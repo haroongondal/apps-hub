@@ -293,7 +293,7 @@ Every record uses the same fields. "Exists" names what to reuse. "Not a duplicat
 - **Touches:** Nexus (`src/nexus/receipt-reminder.ts`, `app/scan/receipt.tsx`), Inflow ADD_TODO.
 - **Exists:** the warranty "Remind me" flow.
 - **New:** a "Document" mode with the date typed or read.
-- **Evidence (owner's SMS sample, 2026-11-25):** two senders (Easypaisa, Meezan) sent ID-expiry notices over three months, ending in "account blocked" and "can't send or withdraw". A reminder before the ID expired would have avoided both. This raises the value of I10 and B6; it could also start in Inflow, which already receives these texts.
+- **Evidence (owner's SMS sample, 2026-11-25):** two senders (Easypaisa, Meezan) sent ID-expiry notices over three months, ending in "account blocked" and "can't send or withdraw" (the Easypaisa block is now resolved). A reminder before the ID expired would have avoided it. This raises the value of I10 and B6; it could also start in Inflow, which already receives these texts.
 - **Effort:** M. **Depends:** F13 or the in-flight Urdu OCR to read dates.
 - **Risks:** document content stays in Nexus; only a title and date cross (as today).
 - **Kill:** fewer than 3 such documents.
@@ -657,7 +657,6 @@ Further improvements, ranked in section 5 with short records:
 | P22 | Halo: measure, then stop the audio tap while the screen is off | Halo | S | V2 R4 → 8 |
 | P23 | HomeNet DNS check measures fresh lookups (verify the cache flaw first) | HomeNet | S | V2 R4 → 8 |
 | P24 | Store: prune old APKs in R2 (`--prune --keep 3`, never the current one) | `tools/store-api`, `tools/release` | S | V2 R4 → 8 |
-| P25 | Inflow parses the one wallet format that carries money in the owner's inbox (Easypaisa "Trx ID …: Received PKR … from …"), with the JazzCash offers as must-not-parse fixtures. Rescored after the 2026-11-25 sample: 2 of 30 wallet and Meezan texts were transactions, none were debits, no HBL | Inflow `Bank.kt` | S | V2 R4 → 8 |
 | P26 | Inflow reports take their totals from SQL; the model writes only the sentences; works with AI off | Inflow | M | V3 R4 → 6 |
 | P27 | Nexus indexes a PDF when it is added, not when opened | Nexus | M | V3 R3 → 4.5 |
 | P28 | AI hub usage by day and job (embed and transcribe counted) | AI hub | M | V2 R4 → 4 |
@@ -672,7 +671,7 @@ Each combines three or more apps and opens with a smaller first slice.
   - 08:00: Halo's always-on screen says "2 things are waiting". Unlocked, Inflow's digest reads "K-Electric due Friday, usually about Rs 8,000" (F18).
   - The owner taps Pay with Deputy (fixed sentence, no amount); Deputy's gate asks before paying.
   - Deputy tells Inflow it started (I1).
-  - The bank SMS arrives. Inflow reads it (Alfalah and UBL are parsed today; Easypaisa credits with P25), and asks "Looks paid?"; one tap closes the bill (I1).
+  - The bank SMS arrives. Inflow reads it (Alfalah and UBL are parsed today), and asks "Looks paid?"; one tap closes the bill (I1).
   - The payment screenshot is attached (built, #110). The paper bill scanned in Nexus links to the transaction (I12).
 - **First slice:** I1 (Inflow only, S).
 - **Score (slice):** 20.
@@ -742,7 +741,6 @@ Each combines three or more apps and opens with a smaller first slice.
 | 15 | P15 | TunnelWall permissions and app picker | setup | 10 | 5 |
 | 16 | P16 | Sieve backup v2 and old-lists notice | backup | 10 | 5 |
 | 17–24 | P17–P24 | see the table in 4.3 | | 8 | 3–5 |
-| 25 | P25 | Inflow Easypaisa credit pattern (rescored from samples) | money | 8 | 4 |
 | 26–29 | P26–P29 | see the table in 4.3 | | 3–6 | 4 |
 
 ---
@@ -766,6 +764,7 @@ Each combines three or more apps and opens with a smaller first slice.
 | AI hub offline queue | Callers already show plain errors and keep their queues. |
 | Bank balances on a widget or the lock screen | A personal number on the lock screen. |
 | Cloud or Google auto-backup | Breaks privacy; Inflow's key is non-exportable anyway. |
+| P25: deterministic parsers for wallets (JazzCash, Easypaisa, Meezan, HBL) | The owner confirmed on 2026-11-25 that the only money outside Alfalah and UBL was two Easypaisa credits in about nine months; the AI path already reads those when AI is on. Not worth a parser. Keep the JazzCash offers only as must-not-parse test texts if Bank.kt is ever widened. |
 | Parsing wallet pushes into Inflow's ledger | Contradicts owner decision R17 (2026-11-19); raise only as a question. |
 | Local LLM for Inflow reports | AI goes through AI hub to Groq or Gemini only. |
 | Halo reading notification text for keyword flashes | Halo's anti-goal is no text in logs or storage. |
@@ -836,7 +835,6 @@ Parallel by folder again. The contract changes (I7, I8, B4's heartbeat) go throu
 - B6 papers day.
 - F20 Ask.
 - F18 recurring bills.
-- P25 Easypaisa credit pattern (small; can move to Wave 1 once the fixtures are re-redacted).
 - F30 canvas Urdu (after a Fabric RTL spike).
 - F31 (after open question 1).
 
@@ -848,7 +846,7 @@ Parallel by folder again. The contract changes (I7, I8, B4's heartbeat) go throu
 2. **The in-flight Arabic/Urdu OCR:** will it write `scan_pages.ocr_text` and the Library body for scans? If yes, F13 shrinks to the cloud path for hard pages; if no, F13 is the way scans become searchable.
 3. **Backups:** Android backup was turned off on purpose. Is a passphrase-sealed file you save yourself (system file picker, never automatic) acceptable? It decides P4, P8, P20 and B2.
 4. **Strongroom pass expiry and Wi-Fi entry:** the brief lists them as in flight, but there is no code. Still wanted?
-5. **Wallet texts:** answered 2026-11-25 with 30 redacted SMS. Result: P25 shrinks to one Easypaisa pattern; I10 gains evidence. Before they become fixtures, redo the redaction so dates and times stay valid (the sample has "4721-88-13 64:52:96", which a date-checking parser would reject).
+5. **Wallet texts:** answered 2026-11-25. The only money outside Alfalah and UBL was two Easypaisa credits, so P25 moved to "Do not build"; I10 gained evidence.
 
 ---
 
