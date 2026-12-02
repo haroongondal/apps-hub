@@ -117,10 +117,23 @@ async function analyzePageText(pdfPage, lib, index, vp) {
   const shows = pdfjsShows(await pdfPage.getOperatorList({ annotationMode: pdfjsLib.AnnotationMode.DISABLE }));
   const textOps = ops.filter(o => TEXT_OPS.has(o.op));
   if (textOps.length !== shows.length) throw new Error(`found ${textOps.length} text operators but PDF.js decoded ${shows.length}`);
+  // a graphics state can set the font and size too (ExtGState /Font); this reader only follows Tf, so it
+  // would measure the text wrong: such a page can't be read
+  const gstates = lib.getPage(index).node.Resources()?.lookupMaybe(PDFLib.PDFName.of('ExtGState'), PDFLib.PDFDict);
+  for (const o of ops) {
+    const d = o.op === 'gs' && gstates && o.args[0]?.name && gstates.lookup(PDFLib.PDFName.of(o.args[0].name));
+    if (d instanceof PDFLib.PDFDict && d.has(PDFLib.PDFName.of('Font'))) throw new Error('a font is set through a graphics state');
+  }
 
   const fonts = new Map();
   for (const key of new Set(shows.map(s => s.font))) {
-    const face = await new Promise(r => pdfPage.commonObjs.get(key, r));
+    // PDF.js names no font for text shown before any font is set; asking for it would wait forever
+    if (!key) throw new Error('text is shown with no font');
+    let timer;
+    const face = await Promise.race([
+      new Promise(r => pdfPage.commonObjs.get(key, r)),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('a font did not load')), 10000); }),
+    ]).finally(() => clearTimeout(timer));
     fonts.set(key, { face, map: new Map(), bpc: face.composite ? undefined : 1 });
   }
 

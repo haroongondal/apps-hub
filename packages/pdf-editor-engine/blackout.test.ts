@@ -333,6 +333,20 @@ test('a soft mask whose drawing holds text stops Save', async () => {
   await assert.rejects(save(makePdf(onePage('q 1 0 0 1 100 690 cm /Fm0 Do Q', { res: '/XObject << /Fm0 6 0 R >>', extra: [form, mask('BT /F1 12 Tf 0 0 Td (MaskSecret) Tj ET')] })), { boxes: { 0: [OVER_SECRET] } }), refuses('grouped'));
 });
 
+test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
+  const within = <T,>(p: Promise<T>) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([p, new Promise<T>((_, no) => { timer = setTimeout(() => no(new Error('Save hung')), 20000); })]).finally(() => clearTimeout(timer));
+  };
+  const res = '/ExtGState << /GS1 << /Font [5 0 R 12] >> >>';
+  // no Tf at all: PDF.js names no font for the show, and waiting for one never ended
+  await assert.rejects(within(save(makePdf(onePage('/GS1 gs BT 72 700 Td (Name: Secret) Tj ET', { res })), { boxes: { 0: [OVER_SECRET] } })), refuses('unreadable'));
+  // Tf 1, then the graphics state sets 12: the glyphs were measured 12 times too small and missed the box
+  await assert.rejects(within(save(makePdf(onePage('BT /F1 1 Tf /GS1 gs 72 700 Td (Name: Secret) Tj ET', { res })), { boxes: { 0: [OVER_SECRET] } })), refuses('unreadable'));
+  // a graphics state without /Font is fine
+  await assertGone(await save(makePdf(onePage(`/GS1 gs ${LINE}`, { res: '/ExtGState << /GS1 << /CA 1 >> >>' })), { boxes: { 0: [OVER_SECRET] } }), 'Secret');
+});
+
 test('text split oddly in the stream (octal escapes, CR LF in a string, hex with spaces, no BT, drawn twice) is removed', async () => {
   for (const c of [
     'BT /F1 12 Tf 72 700 Td (Name: \\123ecret) Tj ET',
