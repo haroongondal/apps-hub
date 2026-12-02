@@ -17,6 +17,24 @@ object ShareRules {
   private const val MAX_NAME = 120
   private val HEIF = setOf("heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1")
 
+  const val ACTION_SEND = "android.intent.action.SEND"
+  const val ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
+  const val ACTION_VIEW = "android.intent.action.VIEW"
+
+  // SEND and SEND_MULTIPLE come from a share sheet; VIEW is "Open with" on a PDF. Every other action is refused.
+  fun acceptsAction(action: String?): Boolean = action == ACTION_SEND || action == ACTION_SEND_MULTIPLE || action == ACTION_VIEW
+
+  // Where each action carries its files: SEND one EXTRA_STREAM, SEND_MULTIPLE a list of them, VIEW the intent's data only.
+  fun <T : Any> streams(action: String?, single: () -> T?, multiple: () -> List<T?>?, data: () -> T?): List<T> = when (action) {
+    ACTION_SEND -> listOfNotNull(single())
+    ACTION_SEND_MULTIPLE -> multiple().orEmpty().filterNotNull()
+    ACTION_VIEW -> listOfNotNull(data())
+    else -> emptyList()
+  }
+
+  // An opened file is only that file: text or a subject the opening app adds is not read.
+  fun readsText(action: String?): Boolean = action == ACTION_SEND || action == ACTION_SEND_MULTIPLE
+
   fun sniff(b: ByteArray): String {
     fun u(i: Int) = if (i < b.size) b[i].toInt() and 0xFF else -1
     fun at(i: Int, s: String) = b.size >= i + s.length && s.indices.all { u(i + it) == s[it].code }

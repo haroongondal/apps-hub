@@ -31,6 +31,13 @@
         <data android:mimeType="image/*" />
         <data android:mimeType="audio/*" />
       </intent-filter>
+      <!-- Open with Nexus: a PDF another app opens, from a content:// address only. It goes to the same Add to Nexus? screen. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" />
+        <data android:mimeType="application/pdf" />
+      </intent-filter>
     </activity>
   </application>
 </manifest>
