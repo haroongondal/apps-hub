@@ -36,7 +36,9 @@ export function parseCommonPasswords(text: string): Set<string> {
 
 export function passwordBits(pw: string): number {
   const u = units(pw);
-  const pool = (u.some(isLower) ? 26 : 0) + (u.some(isUpper) ? 26 : 0) + (u.some(isDigit) ? 10 : 0) + (u.some((c) => !isLetterOrDigit(c)) ? 33 : 0);
+  const pool = (u.some(isLower) ? 26 : 0) + (u.some(isUpper) ? 26 : 0) + (u.some(isDigit) ? 10 : 0) + (u.some((c) => !isLetterOrDigit(c)) ? 33 : 0) +
+    // Letters without case (Urdu, Arabic, Chinese…) count like one more alphabet, not as nothing.
+    (u.some((c) => isLetter(c) && !isLower(c) && !isUpper(c)) ? 26 : 0);
   if (pool === 0) return 0;
   return (pw.length * Math.log(pool)) / Math.log(2);
 }

@@ -19,7 +19,7 @@ type Case = { why: string; password: string; username: string; site: string; nam
 
 test('every shared fixture case gets the flags the phone gives it', () => {
   const cases = JSON.parse(read('test/resources/password-health-cases.json')) as Case[];
-  assert.equal(cases.length, 10);
+  assert.equal(cases.length, 12);
   for (const c of cases) {
     assert.deepEqual(new Set(passwordFlags(login(c.password, c.name, c.username, c.site), common)), new Set(c.flags), c.why);
   }

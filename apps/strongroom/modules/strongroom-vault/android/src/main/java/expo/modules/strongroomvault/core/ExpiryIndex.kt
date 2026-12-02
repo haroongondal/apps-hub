@@ -63,8 +63,12 @@ object ExpiryIndex {
       emptyList()
     } catch (e: DateTimeException) {
       emptyList()
+    } catch (e: StackOverflowError) {
+      emptyList() // kotlinx recurses on array nesting; the provider would otherwise throw an Error at the caller
     }
   }
 
-  private fun label(name: String, fallback: String): String = name.trim().take(MAX_LABEL).ifEmpty { fallback }
+  // A cut that would split an emoji's surrogate pair drops its first half too, so the share never carries half a character.
+  private fun label(name: String, fallback: String): String =
+    name.trim().take(MAX_LABEL).let { if (it.length == MAX_LABEL && Character.isHighSurrogate(it.last())) it.dropLast(1) else it }.ifEmpty { fallback }
 }

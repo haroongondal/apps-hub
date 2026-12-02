@@ -1,6 +1,7 @@
 package expo.modules.strongroomvault.core
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,6 +18,7 @@ class OtpTest {
     val rfc6238 = root["rfc6238"]!!.jsonArray.map { it.jsonObject.let { o -> Triple(o.num("t"), o.str("sha1"), o.str("sha256") to o.str("sha512")) } }
     val sixDigit = root["sixDigit"]!!.jsonArray.map { it.jsonObject.let { o -> Quad(o.num("t"), o.str("digest"), o.str("code")) } }
     val periodEdges = root["periodEdges"]!!.jsonArray.map { it.jsonObject.let { o -> Triple(o.num("period").toInt(), o.num("t"), o.str("code")) } }
+    val refusals = root["refusals"]!!.jsonArray.map { it.jsonObject.let { o -> Triple(o.str("why"), o.str("uri"), o["refusal"]!!.jsonPrimitive.contentOrNull) } }
 
     private fun kotlinx.serialization.json.JsonObject.str(k: String) = this[k]!!.jsonPrimitive.content
     private fun kotlinx.serialization.json.JsonObject.num(k: String) = this[k]!!.jsonPrimitive.content.toLong()
@@ -50,6 +52,11 @@ class OtpTest {
     for (row in vectors.sixDigit) {
       assertEquals("t=${row.t} ${row.digest}", row.code, Otp.code(Otp.parse(uri(vectors.secrets[row.digest]!!, row.digest.uppercase(), 6))!!, row.t))
     }
+  }
+
+  @Test fun sharedRefusalRows() {
+    // The extension's otp.test.ts runs the same rows: digits and period are ASCII numbers only on both sides.
+    for ((why, uri, refusal) in vectors.refusals) assertEquals(why, refusal, Otp.refusal(uri))
   }
 
   @Test fun periodEdges() {

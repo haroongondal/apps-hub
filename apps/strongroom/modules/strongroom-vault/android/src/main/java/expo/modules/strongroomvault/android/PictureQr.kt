@@ -54,6 +54,8 @@ internal object PictureQr {
         decoder.setTargetSampleSize(sample)
         // Software pixels, so getPixels can read them; never a hardware bitmap.
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        // Mutable, so eraseColor below can clear the pixels: on an immutable bitmap it throws, and every picture read as unreadable.
+        decoder.isMutableRequired = true
         decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_LOW_RAM
       }
     } catch (e: Refusal) {

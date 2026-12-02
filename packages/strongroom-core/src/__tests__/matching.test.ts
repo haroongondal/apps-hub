@@ -138,3 +138,40 @@ test('empty labels give no registrable domain', () => {
   assert.equal(publicSuffixRegistrableDomain('a.github.io'), 'a.github.io');
   assert.equal(publicSuffixRegistrableDomain('github.io'), null);
 });
+
+// The same edges as the phone's MatchingEdgeTest (Wave 7), so both ends fill the same pages.
+test('lookalike, public-suffix, IDN, address and port edges match as on the phone', () => {
+  const fills = (saved: string, page: string, savedHttps = true, pageHttps = true) => m(s(savedHttps, saved), s(pageHttps, page));
+  assert.ok(fills('a.example.co.uk', 'b.example.co.uk'));
+  assert.ok(fills('EXAMPLE.COM.', 'example.com'));
+  for (const page of ['example.com.evil.com', 'evil-example.com', 'examp1e.com', 'еxample.com', 'exämple.com', 'example.co', 'xn--exmple-cua.com']) {
+    assert.ok(!fills('example.com', page), page);
+  }
+  assert.ok(!fills('example.co.uk', 'other.co.uk'));
+  assert.ok(!fills('alice.github.io', 'bob.github.io'));
+  assert.ok(fills('alice.github.io', 'www.alice.github.io'));
+  assert.equal(registrableDomain('co.uk'), null);
+  assert.ok(fills('co.uk', 'co.uk'));
+  assert.ok(!fills('co.uk', 'example.co.uk'));
+  assert.ok(fills('bücher.de', 'xn--bcher-kva.de'));
+  assert.ok(fills('BÜCHER.de', 'www.bücher.de'));
+  assert.ok(fills('مثال.إختبار', 'www.مثال.إختبار'));
+  assert.ok(!fills('fass.de', 'faß.de'));
+  assert.ok(!fills('example.com', 'example.com', true, false));
+  assert.ok(fills('example.com', 'example.com', false, true));
+  assert.ok(fills('192.168.1.1', '192.168.1.1'));
+  assert.ok(!fills('192.168.1.1', '192.168.1.10'));
+  assert.ok(!fills('192.168.1.1', '192.168.1.1:8080'));
+  assert.ok(fills('[::1]', '[::1]'));
+  assert.ok(!fills('[::1]', '[::2]'));
+  assert.ok(!fills('localhost', 'localhost:3000'));
+  assert.ok(fills('nas.local:5001', 'nas.local:5001'));
+  assert.ok(fills('example.com:8443', 'example.com'));
+  assert.deepEqual(siteFromUrl('https://user:pw@evil.com@example.com/login'), s(true, 'example.com'));
+  assert.deepEqual(siteFromUrl('https://example.com\\@evil.com/'), s(true, 'example.com'));
+  assert.deepEqual(siteFromUrl('HTTPS://EXAMPLE.COM:443/x'), s(true, 'example.com'));
+  assert.deepEqual(siteFromUrl('http://example.com:8080'), s(false, 'example.com:8080'));
+  for (const url of ['javascript:alert(1)//https://example.com', 'https://exa mple.com/', 'https://example.com:99999/', 'https://:443/']) {
+    assert.equal(siteFromUrl(url), null, url);
+  }
+});

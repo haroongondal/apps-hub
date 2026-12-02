@@ -98,8 +98,9 @@ const eqIgnoreCase = (a: string, b: string): boolean => a.toUpperCase() === b.to
 const DIGESTS: readonly Digest[] = ['SHA1', 'SHA256', 'SHA512'];
 const digestOf = (s: string): Digest | null => DIGESTS.find((d) => eqIgnoreCase(s, d)) ?? null;
 
-// Java's Character.isWhitespace (what Kotlin trims and filters on), not JavaScript's \s, which also eats non-breaking spaces.
-const WS = '\\t\\n\\x0B\\f\\r\\x1C-\\x1F \\u1680\\u2000-\\u200A\\u2028\\u2029\\u205F\\u3000';
+// Kotlin's Char.isWhitespace (what it trims and filters on): Java's Character.isWhitespace plus every space separator, so the
+// non-breaking U+00A0 and U+202F count; not JavaScript's \s, which also eats U+FEFF.
+const WS = '\\t\\n\\x0B\\f\\r\\x1C-\\x1F \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000';
 const LEFT_WS = new RegExp(`^[${WS}]+`);
 const RIGHT_WS = new RegExp(`[${WS}]+$`);
 const WS_GLOBAL = new RegExp(`[${WS}]`, 'g');
@@ -215,10 +216,11 @@ export function decodeBase32(text: string): Uint8Array | null {
 }
 
 // Percent-decoding for the label and parameter values: `+` stays a plus, malformed escapes fail.
-// Each kept char contributes its low 8 bits, as Kotlin's Char.code.toByte() does.
+// A char that is not escaped keeps its UTF-8 bytes (a lone surrogate becomes U+FFFD), as on the phone.
 const HEX_ESCAPE = /^([+-]?)([0-9a-fA-F]+)$/;
 // ignoreBOM keeps a leading U+FEFF as content, like Kotlin's String(bytes, UTF_8).
 const UTF8 = new TextDecoder('utf-8', { ignoreBOM: true });
+const UTF8_OUT = new TextEncoder();
 
 function percentDecode(text: string): string {
   if (!text.includes('%')) return text;
@@ -227,8 +229,10 @@ function percentDecode(text: string): string {
   while (i < text.length) {
     const c = text[i];
     if (c !== '%') {
-      bytes.push(c.charCodeAt(0) & 0xff);
-      i++;
+      const next = text.indexOf('%', i);
+      const end = next < 0 ? text.length : next;
+      for (const b of UTF8_OUT.encode(text.slice(i, end))) bytes.push(b);
+      i = end;
       continue;
     }
     if (i + 2 >= text.length) bad('This QR is malformed');
