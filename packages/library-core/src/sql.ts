@@ -17,6 +17,11 @@ export interface SqlPort {
   exec(sql: string): Promise<void>;
   /** BEGIN IMMEDIATE … COMMIT; ROLLBACK and rethrow on error. No nesting. */
   transaction<T>(fn: (tx: SqlPort) => Promise<T>): Promise<T>;
+  /**
+   * Holds the write queue for the whole of `fn` and hands it direct calls with no transaction around them, for work that must
+   * run statements outside a transaction (a pragma) and the transaction itself as one job. `fn` runs BEGIN and COMMIT itself.
+   */
+  exclusive<T>(fn: (c: SqlPort) => Promise<T>): Promise<T>;
 }
 
 /**
@@ -48,6 +53,9 @@ export function serialPort(raw: RawSql): SqlPort {
     transaction: async () => {
       throw new Error('Nested transactions are not supported');
     },
+    exclusive: async () => {
+      throw new Error('Nested transactions are not supported');
+    },
   };
 
   return {
@@ -55,6 +63,7 @@ export function serialPort(raw: RawSql): SqlPort {
     first: direct.first,
     run: (sql, params = []) => enqueue(() => direct.run(sql, params)),
     exec: (sql) => enqueue(() => direct.exec(sql)),
+    exclusive: <T>(fn: (c: SqlPort) => Promise<T>) => enqueue(() => fn(tx)),
     transaction: <T>(fn: (t: SqlPort) => Promise<T>) =>
       enqueue(async () => {
         await raw.exec('BEGIN IMMEDIATE');
