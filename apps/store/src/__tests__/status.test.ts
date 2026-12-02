@@ -50,3 +50,14 @@ test('installed by another source offers a one-time reinstall', () => {
 test('apps without an Android build are unavailable', () => {
   assert.equal(appStatus({ ...app, android: undefined }, null).kind, 'unavailable');
 });
+
+// Android refuses an APK with a lower versionCode over a higher one (a rollback is a new, higher release), so a
+// Reinstall button over a newer copy could only fail, with a message about the phone being incompatible.
+test('a newer copy installed elsewhere is not offered a Reinstall that would be a downgrade', () => {
+  const newer = installed({ installer: 'com.android.shell', versionCode: 6, versionName: '0.3.0' });
+  const s = appStatus(app, newer);
+  assert.equal(s.kind, 'installed');
+  assert.equal(s.action, null);
+  assert.match(s.warning ?? '', /Not installed by Store/);
+  assert.equal(appStatus(app, installed({ versionCode: 6 })).action, null);
+});

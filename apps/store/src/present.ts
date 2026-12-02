@@ -26,7 +26,7 @@ export function statusPill(s: AppStatus): { label: string; tone: PillTone } {
     case 'update':
       return { label: 'Update ready', tone: 'accent' };
     case 'installed':
-      return s.warning && !s.action ? { label: 'Different key', tone: 'warn' } : { label: 'Installed', tone: 'ok' };
+      return s.differentKey ? { label: 'Different key', tone: 'warn' } : { label: 'Installed', tone: 'ok' };
     case 'not-installed':
       return { label: 'Not installed', tone: 'neutral' };
     default:

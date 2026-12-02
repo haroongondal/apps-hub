@@ -101,3 +101,9 @@ test('installFailure explains download errors and stays quiet for Store stages',
   assert.equal(installFailure('DOWNLOADED', null), null);
   assert.equal(installFailure('INSTALLING', null), null);
 });
+
+test('a newer copy installed elsewhere reads Installed, not Different key', () => {
+  const newer = installed({ installer: 'com.android.shell', versionCode: 6 });
+  assert.deepEqual(statusPill(appStatus(app, newer)), { label: 'Installed', tone: 'ok' });
+  assert.deepEqual(statusPill(appStatus(app, installed({ signingCertSha256: [] }))), { label: 'Different key', tone: 'warn' });
+});
