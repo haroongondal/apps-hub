@@ -1,4 +1,4 @@
-import { requireNativeModule } from 'expo';
+import { requireOptionalNativeModule } from 'expo';
 
 export type ReminderTrigger = 'arrive' | 'leave';
 
@@ -27,4 +27,13 @@ export interface PlaceRemindersModule {
   currentPlace(): Promise<CurrentPlace>;
 }
 
-export const PlaceReminders = requireNativeModule<PlaceRemindersModule>('PlaceReminders');
+export const PlaceReminders: PlaceRemindersModule =
+  requireOptionalNativeModule<PlaceRemindersModule>('PlaceReminders') ??
+  androidOnly<PlaceRemindersModule>('Place reminders are on Android only.');
+
+// Not linked on iOS ("platforms": ["android"]): every call rejects there instead of the import stopping the app at start.
+function androidOnly<T extends object>(message: string): T {
+  return new Proxy({} as T, {
+    get: (_target, key) => (typeof key !== 'string' || key === 'then' ? undefined : () => Promise.reject(new Error(message))),
+  });
+}
