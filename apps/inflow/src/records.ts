@@ -65,4 +65,6 @@ export const scamWarning = (reason: Item['scam']): string | null =>
     ? 'This text names a bank or wallet but came from an ordinary phone number. Banks and wallets text from short codes or their own name. Don’t open its link or call the number in it; call the bank on the number on your card.'
     : reason === 'threat'
       ? 'This text threatens to block your account and wants you to open a link fast. That is a common scam. Don’t open the link; check in your bank’s app or call the number on your card.'
-      : null;
+      : reason === 'prize'
+        ? 'This text promises aid money or a prize but came from an ordinary phone number. BISP texts only from 8171, and a real prize never asks for a fee. Don’t open its link, call the number in it or pay anything.'
+        : null;

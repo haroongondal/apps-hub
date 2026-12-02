@@ -47,5 +47,9 @@ test('a likely scam has a chip and a warning that says what to do, and anything 
   }
   assert.match(records.scamWarning('brand') ?? '', /ordinary phone number/);
   assert.match(records.scamWarning('threat') ?? '', /block/);
+  const prize = records.scamWarning('prize') ?? '';
+  assert.match(prize, /ordinary phone number/);
+  assert.match(prize, /8171/);
+  assert.match(prize, /Don’t open its link, call the number in it or pay anything/);
   assert.equal(records.scamWarning(null), null);
 });
