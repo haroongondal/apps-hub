@@ -22,11 +22,9 @@ import expo.modules.deputyagent.core.GateCopy
 import expo.modules.deputyagent.core.GateKind
 
 object Notifier {
-  // New ids: the old channels were made before they were locked, and Android fixes a channel's lock-screen visibility when it is first made.
-  private const val APPROVALS = "deputy-approvals-locked"
-  private const val RUN = "deputy-run-locked"
-  private const val SCHEDULES = "deputy-schedules-locked"
-  private val OLD = mapOf(APPROVALS to "deputy-approvals", RUN to "deputy-run", SCHEDULES to "deputy-schedules")
+  private const val APPROVALS = "deputy-approvals"
+  private const val RUN = "deputy-run"
+  private const val SCHEDULES = "deputy-schedules"
   const val RUN_ID = 1
   private const val GATE_ID = 2
   private const val DONE_ID = 3
@@ -37,27 +35,13 @@ object Notifier {
 
   private fun nm(c: Context) = c.getSystemService(NotificationManager::class.java)
 
-  /**
-   * Task text, steps and summaries are personal. VISIBILITY_PRIVATE on a notification hides them on a secure lock screen only when
-   * the owner has turned off "Show sensitive content" (Android shows it by default); a channel made with lockscreenVisibility
-   * PRIVATE forces the public version whatever that setting says. An old channel the owner turned off stays off.
-   */
-  fun channels(c: Context) {
-    val nm = nm(c)
+  fun channels(c: Context) = nm(c).createNotificationChannels(
     listOf(
       NotificationChannel(APPROVALS, "Approvals", NotificationManager.IMPORTANCE_HIGH).apply { description = "Deputy asks before steps that can't be undone." },
       NotificationChannel(RUN, "Running task", NotificationManager.IMPORTANCE_LOW).apply { description = "Shows what Deputy is doing, with Stop." },
       NotificationChannel(SCHEDULES, "Repeating tasks", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Tells you when Deputy skips a repeating task." },
-    ).forEach { ch ->
-      val old = OLD.getValue(ch.id)
-      if (nm.getNotificationChannel(ch.id) == null) {
-        if (nm.getNotificationChannel(old)?.importance == NotificationManager.IMPORTANCE_NONE) ch.importance = NotificationManager.IMPORTANCE_NONE
-        ch.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        nm.createNotificationChannel(ch)
-      }
-      nm.deleteNotificationChannel(old)
-    }
-  }
+    ),
+  )
 
   fun run(c: Context, text: String): Notification = Notification.Builder(c, RUN)
     .setSmallIcon(ICON)
