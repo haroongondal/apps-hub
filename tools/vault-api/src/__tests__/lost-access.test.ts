@@ -569,3 +569,34 @@ test('a refused escrow PUT (stale or missing ifRev, setup already done, oversize
   assert.equal(w.escrowRow(), undefined);
   assert.equal((await w.call('GET', '/v1/records', RECOVERY)).status, 200);
 });
+
+test('a stranger cannot replace the owner\'s unconfirmed request until it expires at 24 hours, and an expired link no longer confirms', async () => {
+  const w = world();
+  await setUp(w);
+  await enroll(w);
+  const owner = toBase64(randomBytes(32));
+  await w.call('POST', '/v1/lost/request', undefined, { claimHash: owner });
+  const ownerLink = tokenParam(w.mails[0].text);
+  for (const at of [NOW + HOUR, NOW + 12 * HOUR, NOW + DAY - 1000]) {
+    w.setClock(at);
+    await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
+    assert.equal(w.lostRow()?.claimHash, owner, `still the owner's at +${(at - NOW) / HOUR} h`);
+  }
+  assert.equal(w.mails.length, 1);
+  // Within 24 hours the owner's link still confirms.
+  const kept = world();
+  await setUp(kept);
+  await enroll(kept);
+  await kept.call('POST', '/v1/lost/request', undefined, { claimHash: owner });
+  const link = tokenParam(kept.mails[0].text);
+  kept.setClock(NOW + DAY - 1000);
+  assert.match(String((await kept.confirmLink(link)).body), /Confirmed/);
+  // At 24 hours it has expired: its link is dead, and a new request takes the slot.
+  w.setClock(NOW + DAY);
+  assert.match(String((await w.confirmLink(ownerLink)).body), /no longer valid/);
+  assert.equal(w.lostRow()?.releaseAt, null);
+  const next = toBase64(randomBytes(32));
+  await w.call('POST', '/v1/lost/request', undefined, { claimHash: next });
+  assert.equal(w.lostRow()?.claimHash, next);
+  assert.equal(w.mails.length, 2);
+});

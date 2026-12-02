@@ -7,6 +7,9 @@ export interface Mailer { send(to: string, subject: string, text: string): Promi
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+// An unconfirmed request lives this long: its link confirms until then, and no one can replace it before then,
+// so a stranger's request can't break the owner's confirm link.
+const CONFIRM_TTL_MS = DAY_MS;
 // Long enough that a device which only just finished recovering still has time to call /lost/release; short enough that an abandoned or already-used request doesn't block a real future recovery forever.
 const RELEASE_GRACE_MS = 7 * DAY_MS;
 export const link = (publicUrl: string | undefined, path: string, token: Uint8Array) => `${publicUrl ?? ''}${path}?t=${encodeURIComponent(toBase64(token))}`;
@@ -28,7 +31,7 @@ export async function requestLostAccess(db: Db, claimHash: string, now: number, 
   const escrow = await getEscrow(db);
   if (!escrow) return;
   const token = randomBytes(32);
-  const claimed = await claimLostRequest(db, claimHash, tokenHash(token), now, HOUR_MS, RELEASE_GRACE_MS);
+  const claimed = await claimLostRequest(db, claimHash, tokenHash(token), now, CONFIRM_TTL_MS, RELEASE_GRACE_MS);
   if (!claimed) return;
   try {
     await mail!.send(escrow.email, 'Strongroom: confirm you lost access', `Open this link to start the 24-hour wait: ${link(publicUrl, '/v1/lost/confirm', token)}`);
@@ -39,7 +42,7 @@ export async function requestLostAccess(db: Db, claimHash: string, now: number, 
 
 export async function confirmLostAccess(db: Db, token: string, now: number, mail: Mailer | undefined, publicUrl: string | undefined): Promise<boolean> {
   if (!BASE64_32_BYTES.test(token)) return false;
-  const ok = await confirmLostRequest(db, tokenHash(fromBase64(token)), now + DAY_MS);
+  const ok = await confirmLostRequest(db, tokenHash(fromBase64(token)), now, now + DAY_MS, CONFIRM_TTL_MS);
   if (!ok) return false;
   try {
     const escrow = await getEscrow(db);

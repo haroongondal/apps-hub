@@ -128,7 +128,7 @@ export const getLostRequest = (db: Db) =>
     .prepare('SELECT claim_hash AS claimHash, confirm_hash AS confirmHash, requested_at AS requestedAt, release_at AS releaseAt, cancelled FROM lost_request WHERE id = 1')
     .first<LostRequest>();
 
-// Atomic claim-or-skip, one write per race. A confirmed row is replaceable only graceMs after release_at — not the
+// Atomic claim-or-skip, one write per race. An unconfirmed row is replaceable only once it has expired (cooldownMs, 24 hours). A confirmed row is replaceable only graceMs after release_at — not the
 // instant it releases — so a stranger can't wipe it out from under the real claimant before they call /lost/release.
 export const claimLostRequest = async (db: Db, claimHash: string, confirmHash: string, now: number, cooldownMs: number, graceMs: number): Promise<boolean> =>
   (await db
@@ -144,8 +144,12 @@ export const claimLostRequest = async (db: Db, claimHash: string, confirmHash: s
     .first()) !== null;
 
 // release_at IS NULL means not yet confirmed: a second confirm of an already-confirmed (or already-released) request is a no-op, not a fresh 24-hour wait.
-export const confirmLostRequest = async (db: Db, confirmHash: string, releaseAt: number): Promise<boolean> =>
-  (await db.prepare('UPDATE lost_request SET release_at = ? WHERE id = 1 AND confirm_hash = ? AND cancelled = 0 AND release_at IS NULL RETURNING id').bind(releaseAt, confirmHash).first()) !== null;
+// Only while the unconfirmed request is still alive (younger than ttlMs), the same lifetime claimLostRequest protects it for.
+export const confirmLostRequest = async (db: Db, confirmHash: string, now: number, releaseAt: number, ttlMs: number): Promise<boolean> =>
+  (await db
+    .prepare('UPDATE lost_request SET release_at = ? WHERE id = 1 AND confirm_hash = ? AND cancelled = 0 AND release_at IS NULL AND ? - requested_at < ? RETURNING id')
+    .bind(releaseAt, confirmHash, now, ttlMs)
+    .first()) !== null;
 
 export const cancelLostRequestByToken = async (db: Db, confirmHash: string): Promise<void> => {
   await db.prepare('UPDATE lost_request SET cancelled = 1 WHERE id = 1 AND confirm_hash = ?').bind(confirmHash).all();
