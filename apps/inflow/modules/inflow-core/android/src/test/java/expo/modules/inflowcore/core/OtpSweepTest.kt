@@ -8,10 +8,7 @@ import org.junit.Test
 
 class OtpSweepTest {
   private val sms = "com.google.android.apps.messaging"
-  private val now = 1_800_000_000_000L
-  private val ttl = 300_000L
-
-  @Test fun anOldUrduDigitCodeIsMarkedLikeANewOtp() {
+  @Test fun anOldUrduDigitCodeIsFound() {
     val rows = listOf(
       StoredText(1, sms, "آپ کا کوڈ ۴۸۲۹۱۳ ہے"),
       StoredText(2, sms, "Your OTP is ٤٨٢٩١٣. Do not share it."),
@@ -20,7 +17,25 @@ class OtpSweepTest {
       StoredText(5, "com.whatsapp", "کوڈ ۴۸۲۹۱۳"),
       StoredText(6, sms, "Your OTP is 482913"),   // ASCII: Ingest already marked these when they arrived
     )
-    assertEquals(listOf(1L to now + ttl, 2L to now + ttl), OtpSweep.marks(rows, now, ttl))
+    assertEquals(listOf(1L, 2L), OtpSweep.marks(rows))
+  }
+
+  // The sentinel against the SQL conditions as written in SqlItemStore (pinned below): sending needs NULL, the screens need NULL or > now, the purge needs <= now.
+  @Test fun aSweptItemIsKeptFromSendingStaysOnScreenAndIsNeverPurged() {
+    val at: Long? = OtpSweep.KEEP_HIDDEN
+    val sendable = at == null
+    assertFalse("NEVER_SEND_FILTER, the queue filter and the Nexus shares need otp_expires_at IS NULL", sendable)
+    val nows = listOf(0L, System.currentTimeMillis(), 4_102_444_800_000L /* 2100 */, 253_402_300_799_000L /* 9999-12-31 */, Long.MAX_VALUE - 1)
+    for (now in nows) {
+      assertFalse("purged at $now", at != null && at <= now)
+      assertTrue("not listed on the screens at $now", at == null || at > now)
+    }
+    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText()
+    assertTrue(store.contains("internal val NEVER_SEND_FILTER = \"i.otp_expires_at IS NULL AND "))
+    assertTrue(store.contains("return \"i.otp_expires_at IS NULL AND (\$SMS_OR_EMAIL_TERMS OR \$pickedChat)"))
+    assertTrue(store.contains("run(\"DELETE FROM items WHERE otp_expires_at IS NOT NULL AND otp_expires_at <= ?\", now)"))
+    assertTrue(store.contains("private const val VISIBLE_I = \"(i.otp_expires_at IS NULL OR i.otp_expires_at > ?)\""))
+    assertTrue(File("src/main/java/expo/modules/inflowcore/android/SqlBackfillStore.kt").readText().contains("i.otp_expires_at IS NULL"))
   }
 
   @Test fun itRunsOnceAndLooksOnlyForTheTwentyDigits() {
@@ -44,9 +59,11 @@ class OtpSweepTest {
     assertTrue(store.contains("run(\"UPDATE items SET otp_expires_at = ? WHERE id = ? AND otp_expires_at IS NULL\", expiresAt, id)"))
     val holder = File("src/main/java/expo/modules/inflowcore/android/StoreHolder.kt").readText()
     val sweep = holder.substringAfter("private fun sweepOtpDigits(").substringBefore("\n  }\n")
-    assertTrue(sweep.indexOf("OtpSweep.needed(") in 0 until sweep.indexOf("store.markOtp(id, at)"))
-    assertTrue("the marker is written after the marks", sweep.indexOf("store.markOtp(id, at)") < sweep.indexOf("store.setMeta(OtpSweep.META, OtpSweep.DONE)"))
-    assertTrue(sweep.contains("Ingest.OTP_TTL_MS"))
+    val mark = "store.markOtp(id, OtpSweep.KEEP_HIDDEN)"
+    assertTrue(sweep.indexOf("OtpSweep.needed(") in 0 until sweep.indexOf(mark))
+    assertTrue("the marker is written after the marks", sweep.indexOf(mark) < sweep.indexOf("store.setMeta(OtpSweep.META, OtpSweep.DONE)"))
+    assertFalse("no purge expiry", sweep.contains("OTP_TTL_MS") || sweep.contains("currentTimeMillis"))
+    assertEquals(Long.MAX_VALUE, OtpSweep.KEEP_HIDDEN)
     assertTrue(holder.substringAfter("private fun backfillStep(").contains("if (started == null) sweepOtpDigits(store)"))
   }
 }

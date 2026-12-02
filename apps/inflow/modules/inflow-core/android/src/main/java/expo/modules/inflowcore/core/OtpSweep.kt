@@ -5,12 +5,16 @@ data class StoredText(val id: Long, val pkg: String, val text: String)
 /**
  * Messages saved before Inflow read Urdu and Arabic digits (wave 1, P6) kept no OTP mark, so a code written in those digits
  * could still reach the AI and the Nexus shares. Once (a meta marker), the stored items whose text holds U+0660..0669 or
- * U+06F0..06F9 are checked again with Ingest's rule, and a code gets the expiry a new OTP gets: the never-send filters skip
- * it at once and housekeeping removes it like any expired code.
+ * U+06F0..06F9 are checked again with Ingest's rule, and a code gets [KEEP_HIDDEN] as its OTP expiry: every send path
+ * (never-send filter, Autopilot queue, Nexus shares, ledger backfill) needs otp_expires_at IS NULL, so it is kept from them,
+ * while housekeeping's purge (otp_expires_at <= now) never reaches it, so nothing in the archive is deleted. The screens
+ * still list it (they show an item while otp_expires_at is NULL or later than now).
  */
 object OtpSweep {
   const val META = "otpDigitSweep"
   const val DONE = "1"
+  /** Far-future OTP expiry: kept from every send path, never purged. */
+  const val KEEP_HIDDEN = Long.MAX_VALUE
 
   /** The digits the candidate query looks for, one bound parameter each (instr, so nothing needs escaping). */
   val DIGITS: List<String> = (('٠'..'٩') + ('۰'..'۹')).map(Char::toString)
@@ -20,7 +24,7 @@ object OtpSweep {
   /** Ingest's rule: a code, unless the text is a bank pattern (money news, never an OTP). */
   fun isOtp(pkg: String, text: String): Boolean = OtpDetector.isOtp(pkg, text) && BankParser.parse(text) == null
 
-  /** The ids to mark, each with its expiry (now + Ingest.OTP_TTL_MS, as for a new OTP). */
-  fun marks(rows: List<StoredText>, now: Long, ttl: Long): List<Pair<Long, Long>> =
-    rows.filter { r -> r.text.any { it.toString() in DIGITS } && isOtp(r.pkg, r.text) }.map { it.id to now + ttl }
+  /** The ids to mark with [KEEP_HIDDEN]. */
+  fun marks(rows: List<StoredText>): List<Long> =
+    rows.filter { r -> r.text.any { it.toString() in DIGITS } && isOtp(r.pkg, r.text) }.map { it.id }
 }

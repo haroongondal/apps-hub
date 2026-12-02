@@ -89,12 +89,12 @@ object StoreHolder {
     if (backfilling.compareAndSet(false, true)) InflowListener.executor.execute { backfillStep(context.applicationContext, null) }
   }
 
-  // Once: codes in Urdu or Arabic digits saved before Inflow could read them get the OTP mark (OtpSweep). A failure leaves the marker unset, so it runs again next time.
+  // Once: codes in Urdu or Arabic digits saved before Inflow could read them are kept from every send path, never deleted (OtpSweep). A failure leaves the marker unset, so it runs again next time.
   private fun sweepOtpDigits(store: SqlItemStore) {
     try {
       if (!OtpSweep.needed(store.meta(OtpSweep.META))) return
-      val marks = OtpSweep.marks(store.otpSweepCandidates(), System.currentTimeMillis(), Ingest.OTP_TTL_MS)
-      store.inTransaction { marks.forEach { (id, at) -> store.markOtp(id, at) } }
+      val marks = OtpSweep.marks(store.otpSweepCandidates())
+      store.inTransaction { marks.forEach { id -> store.markOtp(id, OtpSweep.KEEP_HIDDEN) } }
       store.setMeta(OtpSweep.META, OtpSweep.DONE)
     } catch (e: Exception) {
       Log.w("StoreHolder", "code sweep failed: ${e.javaClass.simpleName}")
