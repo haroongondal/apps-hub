@@ -13,7 +13,8 @@ object TunnelNotice {
   const val TEXT_BLOCKING = "Internet is blocked until the VPN reconnects. Open TunnelWall to connect or stop blocking."
   const val REQUEST_CODE = 2
 
-  data class Action(val label: String, val serviceAction: String)
+  /** [authenticationRequired]: the phone must be unlocked first (Android 12+), so nobody can drop the VPN from the lock screen. */
+  data class Action(val label: String, val serviceAction: String, val authenticationRequired: Boolean = true)
 
   fun text(blocking: Boolean): String = if (blocking) TEXT_BLOCKING else TEXT_RUNNING
 

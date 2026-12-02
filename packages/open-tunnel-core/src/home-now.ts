@@ -49,14 +49,20 @@ export interface HomeTrustInput {
   /** The last read, or null when HomeNet is missing, not trusted, refused, timed out or answered nothing. */
   reading: HomeNowReading | null;
   nowMs: number;
+  /**
+   * When TunnelWall saw this network appear (0 for the first network after its watch started). Two Wi-Fi connections can
+   * overlap for a moment, so a check HomeNet started before the change may still describe the old one.
+   */
+  networkSinceMs: number;
 }
 
 /**
  * True only when the switch is on, the phone is on Wi-Fi, and HomeNet says on_home=1 from a check at most
- * HOME_NOW_MAX_AGE_MS old and not in the future. Everything else, including any failure, is "not home" (fail closed).
+ * HOME_NOW_MAX_AGE_MS old, not in the future, and started no earlier than this network appeared. Everything else, including any failure, is "not home" (fail closed).
  */
-export function homeTrusted({ enabled, connected, wifi, reading, nowMs }: HomeTrustInput): boolean {
+export function homeTrusted({ enabled, connected, wifi, reading, nowMs, networkSinceMs }: HomeTrustInput): boolean {
   if (!enabled || !connected || !wifi || reading === null || !reading.onHome) return false;
   if (reading.checkedAt <= 0 || reading.checkedAt > nowMs || nowMs - reading.checkedAt > HOME_NOW_MAX_AGE_MS) return false;
+  if (reading.checkedAt < networkSinceMs) return false;
   return reading.since <= reading.checkedAt;
 }

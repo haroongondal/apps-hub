@@ -49,7 +49,8 @@ export function parseTrustedNetworks(raw: unknown): TrustedNetwork[] {
 function networkKey(network: NetworkInfo): string | null {
   if (!network.connected) return null;
   if (!network.wifi) return 'mobile';
-  return `wifi:${network.ssid ?? '?'}:${network.bssid ?? '?'}`;
+  // The connection id makes a direct switch to another Wi-Fi a new network even when Android hides both names.
+  return `wifi:${network.ssid ?? '?'}:${network.bssid ?? '?'}:${network.connection ?? '?'}`;
 }
 
 export interface AutoConnectInput {

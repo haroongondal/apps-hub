@@ -169,6 +169,8 @@ export interface NetworkInfo {
   wifi: boolean;
   ssid: string | null;
   bssid: string | null;
+  /** Opaque id of this connection (Android's network handle), so a switch between two unnamed Wi-Fis is a change. Kept in memory only; never stored or shared. */
+  connection: string | null;
 }
 
 export interface ProtectionNativeApi {

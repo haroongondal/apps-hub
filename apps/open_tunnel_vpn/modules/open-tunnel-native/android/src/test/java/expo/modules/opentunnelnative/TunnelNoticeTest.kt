@@ -16,6 +16,11 @@ class TunnelNoticeTest {
     assertEquals(TunnelNotice.TEXT_BLOCKING, TunnelNotice.text(blocking = true))
   }
 
+  @Test fun bothButtonsNeedTheUnlockedPhone() {
+    assertEquals(true, TunnelNotice.action(blocking = false).authenticationRequired)
+    assertEquals(true, TunnelNotice.action(blocking = true).authenticationRequired)
+  }
+
   @Test fun neverAConnectOrAnyOtherServiceAction() {
     for (blocking in listOf(true, false)) {
       val a = TunnelNotice.action(blocking)

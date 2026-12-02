@@ -513,7 +513,7 @@ export function normalizeKillSwitchStatus(raw: unknown): KillSwitchStatus {
   return { blocking: value.blocking === true, alwaysOn: flag(value.alwaysOn), lockdown: flag(value.lockdown) };
 }
 
-const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null };
+const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null };
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
 
@@ -523,7 +523,13 @@ export function normalizeNetworkInfo(raw: unknown): NetworkInfo {
   const value = raw as Record<string, unknown>;
   if (value.connected !== true) return OFFLINE;
   const wifi = value.wifi === true;
-  return { connected: true, wifi, ssid: wifi ? text(value.ssid) : null, bssid: wifi ? text(value.bssid) : null };
+  return {
+    connected: true,
+    wifi,
+    ssid: wifi ? text(value.ssid) : null,
+    bssid: wifi ? text(value.bssid) : null,
+    connection: text(value.connection),
+  };
 }
 
 /** Kill switch and network state: the in-app blocking interface, Android's Always-on reading, the phone's own network. */

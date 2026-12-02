@@ -93,6 +93,8 @@ function OpenTunnelApp() {
   // HomeNet's answer for one network object (each network event is a new object): yes or no, and whether auto-connect may decide.
   const [homeRead, setHomeRead] = useState<{ network: NetworkInfo; trusted: boolean; settled: boolean } | null>(null);
   const lastNetworkKey = useRef<string | null>(null);
+  // When each network event arrived (0 for the first one of a watch): HomeNet's answer must come from a check started after it.
+  const networkSince = useRef(new WeakMap<NetworkInfo, number>());
   // Turning Trusted Wi-Fi on never connects on the network the user is on right then; they can mark it first.
   const skipNextNetwork = useRef(false);
   const mountedRef = useRef(true);
@@ -333,7 +335,14 @@ function OpenTunnelApp() {
       lastNetworkKey.current = null;
       return;
     }
-    const handle = protectionBinding.addOnNetworkChanged(setNetwork);
+    let prev: NetworkInfo | null = null;
+    const handle = protectionBinding.addOnNetworkChanged((next) => {
+      // The same connection with new details (a name now readable) keeps its time; a new connection starts now.
+      const same = prev !== null && next.connection !== null && next.connection === prev.connection;
+      networkSince.current.set(next, prev === null ? 0 : same ? (networkSince.current.get(prev) ?? 0) : Date.now());
+      prev = next;
+      setNetwork(next);
+    });
     protectionBinding.startNetworkWatch().catch((error: unknown) => {
       if (mountedRef.current) setTrustedWifiError(error instanceof Error ? error.message : String(error));
     });
@@ -356,7 +365,14 @@ function OpenTunnelApp() {
     setHomeRead({ network, trusted: false, settled: false });
     const ask = async (last: boolean): Promise<boolean> => {
       const reading = await protectionBinding.readHomeNow();
-      const yes = homeTrusted({ enabled: true, connected: network.connected, wifi: network.wifi, reading, nowMs: Date.now() });
+      const yes = homeTrusted({
+        enabled: true,
+        connected: network.connected,
+        wifi: network.wifi,
+        reading,
+        nowMs: Date.now(),
+        networkSinceMs: networkSince.current.get(network) ?? 0,
+      });
       if (!cancelled) setHomeRead((prev) => ({ network, trusted: yes, settled: yes || last || (prev?.network === network && prev.settled) }));
       return yes;
     };
