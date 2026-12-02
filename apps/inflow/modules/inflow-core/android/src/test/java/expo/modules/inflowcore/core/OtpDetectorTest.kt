@@ -167,4 +167,29 @@ class OtpDetectorTest {
       "Rs. 1,250 sent to Ali on 12-11-2026. OTP was not needed. Ref 4829 1234",
     )) assertFalse(t, OtpDetector.isOtp(sms, t))
   }
+
+  // Wave 9 red team: a code split by a no-break, thin or narrow space, a non-breaking hyphen or an en dash, or a double space, and
+  // the Arabic words for code (رمز, الكود, Urdu کوڈ written with the Arabic kaf), were read as ordinary text and could reach the AI.
+  @Test fun aCodeSplitByAnyUnicodeSpaceOrDashIsACode() {
+    for (sep in listOf("\u00A0", "\u2011", "\u2013", "\u2009", "\u202F", "  ", "\u2212")) {
+      val t = "Your OTP is 482${sep}913"
+      assertTrue(t, OtpDetector.isOtp(sms, t))
+      assertTrue(t, OtpDetector.statesCode(sms, t))
+    }
+    assertTrue(OtpDetector.isOtp(sms, "PKR 1,000 will be charged. Your OTP is 482\u00A0913"))
+    assertTrue("bidi isolates around the code", OtpDetector.isOtp(sms, "Rs. 500 will be debited. Your OTP is \u20684829\u2069"))
+    assertTrue("a soft hyphen inside the word", OtpDetector.isOtp(sms, "Your O\u00ADTP is 482913"))
+    assertFalse(OtpDetector.isOtp(sms, "PKR 2,000 sent to Ali. Never share your OTP. Tx ID:\u00A048291377"))
+    assertEquals("482 913 482-913", OtpDetector.fold("482\u00A0\u2009913 482\u2011913"))
+  }
+
+  @Test fun arabicCodeWordsAreKeywords() {
+    for (t in listOf("رمز التحقق الخاص بك: 482913", "الكود 4821", "كوڈ ۴۸۲۹۱۳ ہے", "رمز التحقق هو ٤٨٢٩١٣", "وللكود 4821")) {
+      assertTrue(t, OtpDetector.isOtp(sms, t))
+    }
+    assertTrue(OtpDetector.hasKeyword("رمزك"))
+    assertFalse("a longer word holding رمز is not the word", OtpDetector.hasKeyword("رمزية"))
+    assertFalse(OtpDetector.isOtp(sms, "الكود سيصل قريبا"))
+    for (pkg in OtpDetector.EXEMPT_PKGS) assertFalse(pkg, OtpDetector.isOtp(pkg, "الكود 4821"))
+  }
 }

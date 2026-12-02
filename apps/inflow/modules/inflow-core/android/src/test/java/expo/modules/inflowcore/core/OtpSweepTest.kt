@@ -87,7 +87,7 @@ class OtpSweepTest {
     assertEquals(listOf(11L, 12L, 13L, 14L, 15L), OtpSweep.statedMarks(wider))
     for (r in wider) assertTrue(r.text, OtpSweep.STATED_WORDS.any { it in r.text.lowercase() })
     assertTrue(OtpSweep.needed(null))
-    assertEquals("otpStatedSweep2", OtpSweep.STATED_META)   // the wider rule runs again where the first version already ran
+    assertEquals("otpStatedSweep3", OtpSweep.STATED_META)   // the wider rule runs again where the first version already ran
     assertFalse(OtpSweep.STATED_META == OtpSweep.META)
     // Every candidate word is lowercase (the query lowercases the text) and reaches the rule's words.
     assertTrue(OtpSweep.STATED_WORDS.all { it == it.lowercase() })
