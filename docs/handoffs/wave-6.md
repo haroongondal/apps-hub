@@ -66,3 +66,50 @@ This is the last step, after all Wave 6 merges and before the docs pass. Set ver
 - The Electron apps' `package.json`.
 
 Then run the full gates, because some tests may pin versions. This changes no release: the owner still releases each app.
+
+## Done (2026-12-02)
+
+**Wave 6 is DONE.** These are merged into `wave-6`:
+- Halo 3c39fe85;
+- TunnelWall 96fa16b8 and e7dd4f97 (the notification actions already existed);
+- Strongroom 2e699501, with fix 0af213d4;
+- Deputy 662982db and f5ac76aa (the mic chip already existed);
+- Nexus 85e3c0f4, with trampoline 9ac710a9 (the notification Stop already existed);
+- version 2.0.0, 624710f9;
+- docs 65452220.
+
+**Reviews:**
+- Strongroom: 3 minors, fixed.
+- Deputy, TunnelWall and Halo: 0 findings.
+
+**Gates:**
+- `pnpm -r test`: exit 0.
+- typecheck: exit 0.
+- release: 74/0.
+
+**Harness:**
+
+| Module | Result |
+|---|---|
+| strongroom-vault | 295 tests; 53 failed while the harness ignored test resources, 295/0 once it loads them |
+| halo-engine | 230/0 |
+| open-tunnel-native | 81/0 |
+| deputy-agent | 156/0 |
+| audio-chunks | 32/0 |
+
+**Not compiled here:**
+- the tile services;
+- QuickDraftActivity and TaskShortcuts;
+- ShortcutActivity;
+- ScanActivity and PictureQr;
+- all manifests.
+
+**Phone risks:**
+- HyperOS may hide the tiles and shortcuts.
+- The launcher must be able to start Deputy's and Nexus's non-exported shortcut targets.
+- A Halo tile may not be allowed to start the service in the background.
+
+**Owner to-dos:**
+- Run the Gradle gates on the Mac.
+- Run the Wave 4, 5 and 6 phone checks.
+- Release. Every app is now versionName 2.0.0.
