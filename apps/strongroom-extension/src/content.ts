@@ -73,7 +73,8 @@ function setValue(el: HTMLInputElement, value: string) {
 
 function fillForm(username: string, password: string, near?: HTMLInputElement): ParentNode {
   const all = passwordFields();
-  const pw = (near && all.find((p) => p === near || usernameFor(p) === near)) ?? all[0];
+  // From the page menu, never a password box in another form: on a username-only step beside a sign-up form, the chosen box alone is filled.
+  const pw = (near && all.find((p) => p === near || usernameFor(p) === near)) ?? all.find((p) => !near || p.form === near.form);
   const user = pw ? usernameFor(pw) : near && isUserField(near) ? near : null;
   if (user && username) setValue(user, username);
   if (pw) setValue(pw, password);
