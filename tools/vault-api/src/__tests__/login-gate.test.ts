@@ -8,7 +8,6 @@ import { durableGate, FailureQueue, LoginGate, type Gate, type GateNamespace } f
 import { d1FromNodeSqlite } from './d1-fake.ts';
 
 const NOW = 1_800_000_000_000;
-const MIN = 60 * 1000;
 const SETUP = 'setup-token-for-tests-0123456789abcdef';
 const HEADER = JSON.stringify({ version: 1, kdf: { memoryKiB: 65536, iterations: 3, parallelism: 1 }, salt: 'AAECAwQFBgcICQoLDA0ODw==', passwordWrap: 'cA==', recoveryWrap: 'cg==', accountKey: true });
 const tok = (n: number) => new Uint8Array(32).fill(n);
@@ -27,25 +26,28 @@ test('the queue gives each refusal its own delay when they arrive one after anot
 
 test('refusals arriving together wait one after another, never side by side', () => {
   const q = new FailureQueue(() => NOW);
-  assert.deepEqual([2000, 4000, 8000, 16000].map((d) => q.reserve(d)), [2000, 6000, 14000, 30000]);
+  assert.deepEqual([2000, 4000, 8000, 16000].map((d) => q.reserve(d)), [2000, 6000, 14000, 20000]);
 });
 
-test('a flood is capped at 10 minutes ahead, and a refusal never waits less than its own delay', () => {
+// Under both clients' 30 s timeouts, as auth.ts promises, so a refused token reads as "sign in again", never "offline".
+test('a flood is capped at 20 seconds ahead, and a refusal never waits less than its own delay', () => {
   let clock = NOW;
   const q = new FailureQueue(() => clock);
-  for (let i = 0; i < 100; i++) q.reserve(20000);
-  assert.equal(q.reserve(20000), 10 * MIN);
-  clock += 10 * MIN;
+  for (let i = 0; i < 100; i++) assert.ok(q.reserve(20000) <= 20000);
   assert.equal(q.reserve(20000), 20000);
+  assert.equal(q.reserve(2000), 20000);
+  clock += 20000;
+  assert.equal(q.reserve(2000), 2000);
 });
 
 test('the Durable Object class hands out back-to-back slots and ignores a bad delay', async () => {
   const gate = new LoginGate();
   const wait = async (q: string) => Number(await (await gate.fetch(new Request(`https://login-gate/?${q}`))).text());
-  const first = await wait('delay=20000');
-  const second = await wait('delay=20000');
-  assert.ok(first > 19000 && first <= 20000, String(first));
-  assert.ok(second - first > 19000, `${first} then ${second}`);
+  const first = await wait('delay=5000');
+  const second = await wait('delay=5000');
+  assert.ok(first > 4000 && first <= 5000, String(first));
+  assert.ok(second - first > 4000, `${first} then ${second}`);
+  assert.ok((await wait('delay=600000')) <= second, 'a delay over the cap adds nothing');
   const bad = await wait('delay=-5');
   assert.ok(bad <= second && bad > second - 1000, `bad delay adds nothing: ${bad}`);
 });
