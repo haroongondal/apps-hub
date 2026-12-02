@@ -19,3 +19,15 @@ This continues the owner's standing instruction of 2026-12-02. The branch is `wa
 Started 2026-12-02. Ledger: `w9-ledger.md` in the scratchpad.
 
 **Resume:** merge any `w9/*` branch that has commits not yet merged, after its review, then run the gates.
+
+## Decision taken for the owner (2026-12-02, recommended approach)
+
+Lock-screen notifications: marking a notification private (VISIBILITY_PRIVATE) hides its text only when the owner has turned off "Show sensitive content", and Android shows it by default. An app cannot force a channel's lock-screen visibility. So, recommended and applied:
+- Personal detail is never in the content of a notification that can show on a secure lock screen.
+- Medicine reminders say "Time for your <time> dose", with no name.
+- Reply, bill and report notifications are generic, or hidden while locked (VISIBILITY_SECRET).
+- Deputy's run notification says only "Deputy is working on a task". Its OK request and its finished or skipped notices show only after unlock, so the owner always unlocks before approving.
+- HomeNet's new-device and Nexus's place reminders are generic or hidden while locked.
+- Channels are not renamed, so the owner's sound and importance settings stay.
+
+The owner can reverse any of this; it is a UX trade-off made for privacy.
