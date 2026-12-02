@@ -99,7 +99,7 @@ class TcpProbeClassifierTest {
       assertNull("an offline verdict has no RTT", r.elapsedMs)
       assertFalse(HandshakeProbe.measure("192.168.1.20", 80, 350, failing(error)).isRttCarrier)
     }
-    assertTrue(HandshakeProbe.measure("192.168.1.20", 80, 350, failing(java.net.ConnectException("refused"))).isRttCarrier)
+    assertTrue(HandshakeProbe.measure("192.168.1.20", 80, 350, failing(java.net.ConnectException("Connection refused"))).isRttCarrier)
   }
 
   @Test
