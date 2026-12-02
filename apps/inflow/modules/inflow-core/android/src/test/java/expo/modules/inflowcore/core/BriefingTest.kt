@@ -26,7 +26,9 @@ class BriefingTest {
     var healthCalls = 0
     override fun due() = dueList
     override fun txns(from: Long, to: Long) = txnList.filter { it.at >= from && it.at < to }
-    override fun todos(before: Long) = todoList.filter { it.dueAt < before }.sortedWith(compareBy({ it.dueAt }, { it.id }))
+    // Bounded like SqlItemStore.openTodos (50, soonest first); the count has its own query.
+    override fun todos(before: Long) = todoList.filter { it.dueAt < before }.sortedWith(compareBy({ it.dueAt }, { it.id })).take(50)
+    override fun todosDue(from: Long, to: Long) = todoList.count { it.dueAt >= from && it.dueAt < to }
     override fun health(): BriefingHealth {
       healthCalls++
       return source ?: throw AssertionError("the health source was read")
@@ -181,6 +183,12 @@ class BriefingTest {
     assertEquals(listOf<Long?>(null), lines.map { it.at })
     for (l in lines) assertFalse(l.text, l.text.contains("CANARY") || l.text.contains("Ignore") || l.text.contains("lock"))
     assertEquals("1 to-do due today", Briefing.build(Inputs(todoList = todos.take(1)), now, zone).single().text)
+  }
+
+  @Test fun manyOverdueToDosNeverHideTheCountOfTodays() {
+    val overdue = (1L..60L).map { OpenTodo(it, "old $it", at("2026-11-20T10:00") + it) }
+    val today = listOf(OpenTodo(100, "a", at("2026-11-24T18:00")), OpenTodo(101, "b", at("2026-11-24T19:00")))
+    assertEquals(listOf("2 to-dos due today"), Briefing.build(Inputs(todoList = overdue + today), now, zone).map { it.text })
   }
 
   @Test fun noToDoDueTodayIsNoLine() {

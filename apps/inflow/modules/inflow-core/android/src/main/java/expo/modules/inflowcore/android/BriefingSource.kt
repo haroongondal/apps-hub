@@ -33,6 +33,8 @@ class StoreBriefingInputs(private val store: SqlItemStore, private val context: 
 
   override fun todos(before: Long): List<OpenTodo> = store.openTodos(before, System.currentTimeMillis())
 
+  override fun todosDue(from: Long, to: Long): Int = store.countTodosDue(from, to, System.currentTimeMillis())
+
   override fun health(): BriefingHealth = StoreBriefingHealth(SqlHealthStore(store.db), SqlMedicineStore(store))
 
   // Never on the main thread, and never while serving another app's call into Inflow's own provider (that binder thread must answer fast).

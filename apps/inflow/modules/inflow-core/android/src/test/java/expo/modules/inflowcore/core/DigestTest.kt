@@ -85,7 +85,9 @@ class DigestTest {
     var healthCalls = 0
     override fun due() = dueList
     override fun txns(from: Long, to: Long) = txnList.filter { it.at >= from && it.at < to }
-    override fun todos(before: Long) = todoList.filter { it.dueAt < before }.sortedWith(compareBy({ it.dueAt }, { it.id }))
+    // Bounded like SqlItemStore.openTodos (50, soonest first); the count has its own query.
+    override fun todos(before: Long) = todoList.filter { it.dueAt < before }.sortedWith(compareBy({ it.dueAt }, { it.id })).take(50)
+    override fun todosDue(from: Long, to: Long) = todoList.count { it.dueAt >= from && it.dueAt < to }
     override fun health(): BriefingHealth {
       healthCalls++
       return source ?: throw AssertionError("the health source was read")

@@ -107,6 +107,12 @@ class OtpDetectorTest {
     assertEquals("کوڈ 0123456789 0123456789 0123 ٫٬", folded)
     assertEquals(text.length, folded.length)
     assertEquals("plain 123", Digits.ascii("plain 123"))
+    // Any decimal digit: fullwidth (U+FF10..FF19) and Devanagari (U+0966..096F) too; superscripts and Roman numerals are not.
+    assertEquals("0123456789 0123456789", Digits.ascii("\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17\uFF18\uFF19 \u0966\u0967\u0968\u0969\u096A\u096B\u096C\u096D\u096E\u096F"))
+    assertEquals("x\u00B2 \u216B", Digits.ascii("x\u00B2 \u216B"))
+    assertTrue(OtpDetector.isOtp(sms, "Your OTP is \uFF14\uFF18\uFF12\uFF19\uFF11\uFF13"))
+    assertTrue(OtpDetector.isOtp(sms, "\u0906\u092A\u0915\u093E OTP \u096A\u096E\u0968\u096F\u0967\u0969 \u0939\u0948"))
+    assertTrue(150_000L in Amounts.inText("PKR \uFF11,\uFF15\uFF10\uFF10"))
   }
 
   // Owner decision P6: these texts stay treated as codes (it fails safe: they are kept from the AI and the Nexus shares).

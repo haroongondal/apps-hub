@@ -19,6 +19,7 @@ import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ReminderState
 import java.time.ZoneId
 import java.util.Date
+import java.util.concurrent.TimeUnit
 
 object MedicineReminders {
   const val CHANNEL = "medicines"
@@ -28,6 +29,7 @@ object MedicineReminders {
   const val ACTION_SKIP = "expo.modules.inflowcore.medicine.SKIP"
   const val ACTION_SNOOZE = "expo.modules.inflowcore.medicine.SNOOZE"
   private const val LOG_TAG = "MedicineReminders"
+  private const val BOOT_WAIT_S = 8L
   private const val CONTENT_CODE = 2_000_000   // clear of ReportNotifier's and SuggestionNotifier's request codes
   private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
@@ -37,6 +39,16 @@ object MedicineReminders {
   fun rearm(ctx: Context) {
     val app = ctx.applicationContext
     InflowListener.executor.execute { run(app) }
+  }
+
+  /** At boot: the sweep on its own thread, waited for (at most 8 s) so the receiver's goAsync is not finished before it runs. */
+  fun rearmAndWait(ctx: Context) {
+    val app = ctx.applicationContext
+    try {
+      InflowListener.executor.submit { run(app) }.get(BOOT_WAIT_S, TimeUnit.SECONDS)
+    } catch (e: Exception) {
+      Log.w(LOG_TAG, "boot re-arm did not finish: ${e.javaClass.simpleName}")
+    }
   }
 
   internal fun run(ctx: Context) {

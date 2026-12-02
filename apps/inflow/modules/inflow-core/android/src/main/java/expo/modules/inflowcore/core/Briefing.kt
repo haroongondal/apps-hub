@@ -34,8 +34,11 @@ interface BriefingInputs {
 
   fun txns(from: Long, to: Long): List<Txn>
 
-  /** Not-done to-dos due before [before] (overdue ones too), soonest first. */
+  /** Not-done to-dos due before [before] (overdue ones too), soonest first; bounded, so not for counting. */
   fun todos(before: Long): List<OpenTodo>
+
+  /** How many not-done to-dos are due in [from, to): a count, no titles. */
+  fun todosDue(from: Long, to: Long): Int
 
   fun health(): BriefingHealth
 
@@ -69,7 +72,7 @@ object Briefing {
       }
 
     // A count built in code, never a title.
-    inputs.todos(ms(today.plusDays(1), zone)).count { it.dueAt >= dayStart }.takeIf { it > 0 }
+    inputs.todosDue(dayStart, ms(today.plusDays(1), zone)).takeIf { it > 0 }
       ?.let { n -> out += line(BriefingKind.TODOS, 0, todoCount(n), null) }
 
     inputs.txns(ms(today.minusDays(1), zone), dayStart)

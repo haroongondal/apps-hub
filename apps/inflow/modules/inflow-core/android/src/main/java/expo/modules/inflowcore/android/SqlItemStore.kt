@@ -274,6 +274,14 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       before, now,
     ).use { c -> buildList { while (c.moveToNext()) add(OpenTodo(c.getLong(0), c.getString(1), c.getLong(2))) } }
 
+  /** The briefing's count: not done, due in [from, to), listed like the to-do list. A COUNT, no titles. */
+  fun countTodosDue(from: Long, to: Long, now: Long): Int =
+    query(
+      "SELECT COUNT(*) FROM todos t LEFT JOIN items i ON i.id = t.item_id " +
+        "WHERE t.done = 0 AND t.due_at >= ? AND t.due_at < ? AND (t.item_id = $MANUAL_TODO OR (i.id IS NOT NULL AND $VISIBLE_I))",
+      from, to, now,
+    ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
   fun addTodo(text: String, dueAt: Long?) {
     run("INSERT INTO todos(item_id, text, due_at) VALUES ($MANUAL_TODO, ?, ?)", text, dueAt)
   }

@@ -76,7 +76,7 @@ class DigestBootReceiver : BroadcastReceiver() {
     val pending = goAsync()
     DigestAlarm.executor.execute {
       try {
-        BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearm(app) })
+        BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearmAndWait(app) })
       } finally {
         pending.finish()
       }
