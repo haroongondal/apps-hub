@@ -1,0 +1,307 @@
+// Cross-app wiring, read from the source of every app: each share's provider, each action's activity, the CHANGED ping, the
+// extras specs every sender and receiver copies into Kotlin, and the <queries> entries the reader and sender rules need.
+// Each app binds its own side to a fixture; this file checks that the sides of different apps meet.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { ADD_MEDICINE, ADD_TODO, auditManifest, CHANGED_PING, HEALTH_AUTHORITIES, LINK_PERMISSION, LINK_RECEIPT, PROPOSE_TASK, SIBLING_PACKAGES } from '../index.ts';
+import type { Action, ExtraSpec } from '../index.ts';
+
+const repo = path.resolve(import.meta.dirname, '../../../..');
+const read = (file: string) => fs.readFileSync(file, 'utf8');
+const rel = (file: string) => path.relative(repo, file);
+
+// Release app id to folder under apps/; the Store serves no share but reads every health row.
+const APPS: Record<string, string> = {
+  netlens: 'netlens',
+  'open-tunnel': 'open_tunnel_vpn',
+  deputy: 'deputy',
+  strongroom: 'strongroom',
+  inflow: 'inflow',
+  'pdf-editor': 'pdf-editor-mobile',
+  clipboard: 'clipboard',
+  halo: 'halo',
+  'design-editor': 'design-editor-mobile',
+  'ai-hub': 'ai-hub',
+  store: 'store',
+};
+const PACKAGES: Record<string, string> = { ...SIBLING_PACKAGES, store: 'com.haroon.store' };
+const ACTIONS: Action<Record<string, ExtraSpec>>[] = [PROPOSE_TASK, ADD_TODO, ADD_MEDICINE, LINK_RECEIPT];
+const SKIP = new Set(['node_modules', 'build', '.gradle', '.cxx', 'ios', '__tests__', 'test', 'androidTest', '.expo', 'dist']);
+
+function walk(dir: string, keep: (name: string) => boolean, out: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP.has(e.name)) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walk(full, keep, out);
+    else if (keep(e.name)) out.push(full);
+  }
+  return out;
+}
+
+const appDir = (id: string) => path.join(repo, 'apps', APPS[id]);
+/** Kotlin and TypeScript an app ships (tests and the copied guard folder left out: they name every sibling). */
+// The Store's links-map.ts only describes every link for a screen; it reaches nothing.
+const sources = (id: string) =>
+  walk(appDir(id), (n) => /\.(kt|ts|tsx)$/.test(n) && !n.endsWith('.d.ts') && n !== 'links-map.ts').filter((f) => !f.includes(`${path.sep}applink${path.sep}`));
+const kotlin = (id: string) => sources(id).filter((f) => f.endsWith('.kt'));
+const code = (id: string) => sources(id).map(read).join('\n');
+
+const workspacePackages = Object.fromEntries(
+  fs.readdirSync(path.join(repo, 'packages')).filter((d) => fs.existsSync(path.join(repo, 'packages', d, 'package.json')))
+    .map((d) => [JSON.parse(read(path.join(repo, 'packages', d, 'package.json'))).name as string, path.join(repo, 'packages', d)]),
+);
+const uncomment = (xml: string) => xml.replace(/<!--[\s\S]*?-->/g, '');
+/** Without comments and without <queries> blocks, whose <provider> and <intent> entries only ask to see another app. */
+const components = (xml: string) => uncomment(xml).replace(/<queries>[\s\S]*?<\/queries>/g, '');
+/** The app's own manifests plus those of the workspace packages it depends on (Gradle merges them into the app). */
+function manifests(id: string): string[] {
+  const own = walk(appDir(id), (n) => n === 'AndroidManifest.xml').filter((f) => !f.includes(`${path.sep}debug${path.sep}`));
+  const deps = JSON.parse(read(path.join(appDir(id), 'package.json'))).dependencies ?? {};
+  const linked = Object.keys(deps).filter((d) => workspacePackages[d]).flatMap((d) => walk(path.join(workspacePackages[d], 'android'), (n) => n === 'AndroidManifest.xml'));
+  return [...own, ...linked];
+}
+const ownManifests = (id: string) => walk(appDir(id), (n) => n === 'AndroidManifest.xml').filter((f) => !f.includes(`${path.sep}debug${path.sep}`));
+
+interface Tag { tag: string; attrs: Record<string, string>; body: string; file: string }
+/** Elements named `tag` with their attributes and inner text (a small scanner, enough for these manifests). */
+function elements(file: string, tag: string): Tag[] {
+  const xml = tag === 'queries' ? uncomment(read(file)) : components(read(file));
+  const out: Tag[] = [];
+  for (const m of xml.matchAll(new RegExp(`<${tag}(?=[\\s/>])((?:"[^"]*"|[^>"])*?)(/?)>`, 'g'))) {
+    const attrs = Object.fromEntries([...m[1].matchAll(/[\w.-]+:([\w.-]+)\s*=\s*"([^"]*)"/g)].map((a) => [a[1], a[2]]));
+    let body = '';
+    if (!m[2]) {
+      const end = xml.indexOf(`</${tag}>`, m.index);
+      body = end < 0 ? '' : xml.slice(m.index + m[0].length, end);
+    }
+    out.push({ tag, attrs, body, file });
+  }
+  return out;
+}
+
+const OWN_AUTHORITY: Record<string, string> = { ...HEALTH_AUTHORITIES };
+const AUTHORITY_OWNER: Record<string, string> = Object.fromEntries(Object.entries(HEALTH_AUTHORITIES).map(([id, a]) => [a, id]));
+const LINK_AUTHORITY = /com\.haroon\.[a-z]+\.applink\b|com\.haroon\.inflow\.autopilot\b/g;
+const ACTION_LITERAL = /com\.haroon\.[a-z]+\.action\.[A-Z][A-Z_]*/g;
+
+/** The sibling apps `id` reads from (another app's link authority in its code) or starts (another app's action, or the ping). */
+function reaches(id: string): { reads: Set<string>; starts: Set<string> } {
+  const text = code(id);
+  const reads = new Set([...text.matchAll(LINK_AUTHORITY)].map((m) => AUTHORITY_OWNER[m[0]] ?? `unknown authority ${m[0]}`).filter((o) => o !== id));
+  const starts = new Set<string>();
+  for (const m of text.matchAll(ACTION_LITERAL)) {
+    const action = ACTIONS.find((a) => a.name === m[0]);
+    const target = action ? Object.keys(PACKAGES).find((k) => action.name.startsWith(`com.haroon.${k}.`)) : undefined;
+    if (!target) starts.add(`unknown action ${m[0]}`);
+    else if (target !== id) starts.add(target);
+  }
+  if (id !== 'halo' && text.includes(CHANGED_PING.action)) starts.add('halo');
+  return { reads, starts };
+}
+
+test('the scan finds the links it should (guards the source walk itself)', () => {
+  assert.deepEqual([...reaches('halo').reads].sort(), ['deputy', 'inflow', 'netlens', 'open-tunnel']);
+  assert.deepEqual([...reaches('pdf-editor').reads].sort(), ['clipboard', 'deputy', 'inflow']);
+  assert.deepEqual([...reaches('pdf-editor').starts].sort(), ['deputy', 'inflow']);
+  assert.deepEqual([...reaches('inflow').reads].sort(), ['deputy', 'netlens', 'open-tunnel', 'pdf-editor', 'strongroom']);
+  assert.ok(manifests('inflow').some((f) => f.includes('ai-hub-client')), 'the app manifests include a linked workspace package');
+});
+
+test('every module manifest in every app passes the link audit (Deputy has its one grandfathered headless activity)', () => {
+  const RUN = 'expo.modules.deputyagent.android.RunSuggestionActivity';
+  for (const id of Object.keys(APPS)) {
+    for (const file of ownManifests(id)) assert.deepEqual(auditManifest(read(file), { allowHeadless: id === 'deputy' ? [RUN] : [] }), [], rel(file));
+  }
+});
+
+test('each link authority is served by exactly one exported provider, in the app it belongs to, behind the link permission on read and write', () => {
+  const providers = Object.keys(APPS).flatMap((id) => ownManifests(id).flatMap((f) => elements(f, 'provider').map((p) => ({ id, p }))));
+  for (const [owner, authority] of Object.entries(HEALTH_AUTHORITIES)) {
+    const found = providers.filter(({ p }) => (p.attrs.authorities ?? '').split(';').includes(authority));
+    assert.equal(found.length, 1, `${authority} is declared by ${found.length} providers`);
+    const { id, p } = found[0];
+    assert.equal(id, owner, `${authority} is declared in apps/${APPS[id]}`);
+    assert.equal(p.attrs.exported, 'true', authority);
+    assert.equal(p.attrs.readPermission ?? p.attrs.permission, LINK_PERMISSION, authority);
+    assert.equal(p.attrs.writePermission ?? p.attrs.permission, LINK_PERMISSION, authority);
+    assert.notEqual(p.attrs.grantUriPermissions, 'true', authority);
+  }
+  // No app declares a link-shaped authority the contract does not know.
+  for (const { p } of providers) {
+    for (const a of (p.attrs.authorities ?? '').split(';')) if (/\.applink$|\.autopilot$/.test(a)) assert.ok(AUTHORITY_OWNER[a], `unknown link authority ${a} in ${rel(p.file)}`);
+  }
+});
+
+/** The body of `fun name(` in a Kotlin class text, up to the matching brace (or the `= expression` line). */
+function fnBody(text: string, name: string): string | null {
+  const m = new RegExp(`override fun ${name}\\(`).exec(text);
+  if (!m) return null;
+  let i = m.index;
+  let depth = 0;
+  // skip the parameter list
+  for (; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) break;
+  }
+  const rest = text.slice(i + 1);
+  const open = rest.search(/[{=]/);
+  if (rest[open] === '=') return rest.slice(open, rest.indexOf('\n', open));
+  depth = 0;
+  for (let j = open; j < rest.length; j++) {
+    if (rest[j] === '{') depth++;
+    else if (rest[j] === '}' && --depth === 0) return rest.slice(open + 1, j);
+  }
+  return null;
+}
+
+const firstStatements = (body: string) => body.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//'));
+const CONTEXT_LINE = /^val \w+ = context( \?: throw SecurityException\("[^"]*"\))?$/;
+
+test('every link provider runs the caller check first in query, is read-only, and overrides nothing that skips the permission', () => {
+  let checked = 0;
+  for (const id of Object.keys(APPS)) {
+    for (const file of ownManifests(id)) {
+      for (const p of elements(file, 'provider')) {
+        if (!(p.attrs.authorities ?? '').split(';').some((a) => AUTHORITY_OWNER[a])) continue;
+        const simple = (p.attrs.name ?? '').split('.').pop()!;
+        const moduleDir = path.dirname(path.dirname(path.dirname(file)));
+        const candidates = walk(moduleDir, (n) => n === `${simple}.kt`).filter((f) => new RegExp(`class ${simple}\\b[^{]*:\\s*ContentProvider\\(\\)`).test(read(f)));
+        assert.equal(candidates.length, 1, `provider class ${simple} for ${rel(file)}`);
+        const text = read(candidates[0]);
+        const who = rel(candidates[0]);
+        const guard = /AppLinkCaller\.allowed\(|requireSibling\(\)/;
+        const query = firstStatements(fnBody(text, 'query') ?? '');
+        const first = query.find((l) => !CONTEXT_LINE.test(l));
+        assert.match(first ?? '', guard, `${who}: query must check the caller before anything else, starts with ${JSON.stringify(first)}`);
+        if (/requireSibling\(\)/.test(first ?? '')) assert.match(fnBody(text, 'requireSibling') ?? text.slice(text.indexOf('fun requireSibling')), /AppLinkCaller\.allowed\(/, who);
+        assert.match(text, /import [\w.]+\.applink\.AppLinkCaller\b/, `${who} uses its own copy of AppLinkCaller`);
+        for (const fn of ['insert', 'delete']) assert.match(fnBody(text, fn) ?? '', /^= throw UnsupportedOperationException/, `${who}: ${fn} must throw`);
+        const update = fnBody(text, 'update') ?? '';
+        // Inflow's legacy `update` on suggestions/# (README, "Reference host") is the one write path; it checks the caller first.
+        if (id === 'inflow') assert.match(firstStatements(update)[0] ?? '', guard, `${who}: update must check the caller first`);
+        else assert.match(update, /^= throw UnsupportedOperationException/, `${who}: update must throw`);
+        for (const fn of ['call', 'openFile', 'openAssetFile', 'openTypedAssetFile', 'applyBatch', 'bulkInsert', 'refresh']) {
+          assert.equal(fnBody(text, fn), null, `${who} overrides ${fn}, which the manifest permission does not fully cover`);
+        }
+        checked++;
+      }
+    }
+  }
+  assert.equal(checked, Object.keys(HEALTH_AUTHORITIES).length);
+});
+
+test('each action is declared by exactly one activity, in its target app, exported behind the permission, and checks its caller first', () => {
+  for (const action of ACTIONS) {
+    const found = Object.keys(APPS).flatMap((id) => ownManifests(id).flatMap((f) => elements(f, 'activity').filter((a) => a.body.includes(`"${action.name}"`)).map((a) => ({ id, a }))));
+    assert.equal(found.length, 1, `${action.name} has ${found.length} activities`);
+    const { id, a } = found[0];
+    assert.ok(action.name.startsWith(`com.haroon.${id}.action.`), `${action.name} is declared in apps/${APPS[id]}`);
+    assert.equal(a.attrs.exported, 'true', action.name);
+    assert.equal(a.attrs.permission, LINK_PERMISSION, action.name);
+    assert.doesNotMatch(a.attrs.theme ?? '', /NoDisplay|Translucent/, action.name);
+    for (const other of ['service', 'receiver', 'activity-alias']) {
+      for (const f of Object.keys(APPS).flatMap(ownManifests)) assert.ok(!elements(f, other).some((e) => e.body.includes(`"${action.name}"`)), `${other} with ${action.name} in ${rel(f)}`);
+    }
+    const simple = (a.attrs.name ?? '').split('.').pop()!;
+    const files = kotlin(id).filter((f) => new RegExp(`class ${simple}\\b`).test(read(f)));
+    assert.equal(files.length, 1, simple);
+    const body = firstStatements(fnBody(read(files[0]), 'onCreate') ?? '');
+    assert.match(body[0] ?? '', /^super\.onCreate\(/, `${simple}.onCreate`);
+    assert.match(body[1] ?? '', /^if \(!AppLinkActivityCaller\.allowed\(this\)\)/, `${simple}.onCreate must check the caller right after super.onCreate`);
+  }
+});
+
+const KOTLIN_TYPE: Record<string, ExtraSpec['type']> = { STRING: 'string', STRING_ARRAY: 'stringArray', LONG: 'long' };
+
+/** Every `"key" to ExtraSpec(...)` map in a Kotlin file, each tied to the nearest action string written above it. */
+function kotlinSpecs(file: string): { action: string; spec: Record<string, ExtraSpec> }[] {
+  const text = read(file);
+  const consts = Object.fromEntries([...text.matchAll(/const val ([A-Z_]+) = (\d+)\b/g)].map((m) => [m[1], Number(m[2])]));
+  const out: { action: string; spec: Record<string, ExtraSpec> }[] = [];
+  for (const block of text.matchAll(/mapOf\(\s*\n((?:\s*"\w+" to (?:AppLinkGuard\.)?ExtraSpec\([^)]*\),?\s*\n)+)\s*\)/g)) {
+    const before = [...text.slice(0, block.index).matchAll(ACTION_LITERAL)];
+    const action = before.at(-1)?.[0] ?? '(none)';
+    const spec: Record<string, ExtraSpec> = {};
+    for (const e of block[1].matchAll(/"(\w+)" to (?:AppLinkGuard\.)?ExtraSpec\((?:AppLinkGuard\.)?ExtraType\.(\w+)((?:,\s*\w+\s*=\s*\w+)*)\)/g)) {
+      const s: Record<string, unknown> = { type: KOTLIN_TYPE[e[2]] ?? e[2] };
+      for (const kv of e[3].matchAll(/(\w+)\s*=\s*(\w+)/g)) s[kv[1]] = kv[1] === 'required' ? kv[2] === 'true' : (consts[kv[2]] ?? Number(kv[2]));
+      spec[e[1]] = s as unknown as ExtraSpec;
+    }
+    out.push({ action, spec });
+  }
+  return out;
+}
+
+test('every Kotlin copy of an action extras spec, sender or receiver, equals the contract', () => {
+  const seen: string[] = [];
+  for (const id of Object.keys(APPS)) {
+    for (const file of kotlin(id).filter((f) => read(f).includes('ExtraSpec('))) {
+      const specs = kotlinSpecs(file);
+      const entries = (read(file).match(/ExtraSpec\(/g) ?? []).length;
+      assert.equal(specs.reduce((n, s) => n + Object.keys(s.spec).length, 0), entries, `${rel(file)}: an ExtraSpec the scan did not read`);
+      for (const { action, spec } of specs) {
+        const contract = ACTIONS.find((a) => a.name === action);
+        assert.ok(contract, `${rel(file)}: spec for unknown action ${action}`);
+        assert.deepEqual(spec, contract.extras, `${rel(file)} ${action}`);
+        seen.push(`${id} ${action}`);
+      }
+    }
+  }
+  // Senders: HomeNet, Inflow, Nexus and Design Editor to Deputy; Clipboard and Nexus to Inflow. Receivers: Deputy, Inflow.
+  for (const s of ['netlens com.haroon.deputy.action.PROPOSE_TASK', 'inflow com.haroon.deputy.action.PROPOSE_TASK', 'pdf-editor com.haroon.deputy.action.PROPOSE_TASK',
+    'design-editor com.haroon.deputy.action.PROPOSE_TASK', 'deputy com.haroon.deputy.action.PROPOSE_TASK', 'clipboard com.haroon.inflow.action.ADD_TODO',
+    'pdf-editor com.haroon.inflow.action.ADD_TODO', 'inflow com.haroon.inflow.action.ADD_TODO', 'pdf-editor com.haroon.inflow.action.ADD_MEDICINE',
+    'inflow com.haroon.inflow.action.ADD_MEDICINE', 'pdf-editor com.haroon.inflow.action.LINK_RECEIPT', 'inflow com.haroon.inflow.action.LINK_RECEIPT']) {
+    assert.ok(seen.includes(s), `no spec found for ${s}`);
+  }
+});
+
+test('the CHANGED ping: one receiver (Halo, exported behind the permission), and every sender checks Halo and sends with the permission', () => {
+  const receivers = Object.keys(APPS).flatMap((id) => ownManifests(id).flatMap((f) => elements(f, 'receiver').filter((r) => r.body.includes(`"${CHANGED_PING.action}"`)).map((r) => ({ id, r }))));
+  assert.equal(receivers.length, 1);
+  assert.equal(PACKAGES[receivers[0].id], CHANGED_PING.targetPackage);
+  assert.equal(receivers[0].r.attrs.exported, 'true');
+  assert.equal(receivers[0].r.attrs.permission, LINK_PERMISSION);
+  const senders = Object.keys(APPS).filter((id) => id !== receivers[0].id && code(id).includes(CHANGED_PING.action));
+  assert.deepEqual(senders.sort(), ['deputy', 'inflow', 'netlens', 'open-tunnel']);
+  for (const id of senders) {
+    const text = kotlin(id).map(read).join('\n');
+    assert.match(text, /AppLinkTarget\.trustedReceiver\(/, id);
+    assert.ok(text.includes('"com.haroon.halo"') || text.includes('SiblingPackages.HALO'), `${id} names Halo's package`);
+    for (const line of text.split('\n').filter((l) => /\.sendBroadcast\(/.test(l))) assert.match(line, /sendBroadcast\(.*,\s*[\w.]*PERMISSION\)/, `${id}: ${line.trim()}`);
+  }
+});
+
+test('every app that reads a share asks AppLinkTarget.trustedProvider, and every app that starts an action asks trustedActivity', () => {
+  for (const id of Object.keys(APPS)) {
+    const { reads, starts } = reaches(id);
+    const text = kotlin(id).map(read).join('\n');
+    if (reads.size) assert.match(text, /AppLinkTarget\.trustedProvider\(/, `${id} reads ${[...reads]}`);
+    if ([...starts].some((t) => t !== 'halo')) assert.match(text, /AppLinkTarget\.trustedActivity\(/, `${id} starts ${[...starts]}`);
+    for (const r of [...reads, ...starts]) assert.ok(!r.startsWith('unknown'), `${id}: ${r}`);
+  }
+  // The Store reads every health row; its authority comes from the contract at run time, so the scan above cannot see it.
+  assert.match(kotlin('store').map(read).join('\n'), /AppLinkTarget\.trustedProvider\(/);
+});
+
+test('every app can see the siblings it reads from or starts: a <queries> package entry, or QUERY_ALL_PACKAGES', () => {
+  for (const id of Object.keys(APPS)) {
+    const files = manifests(id);
+    const all = files.some((f) => /<uses-permission\s+android:name="android\.permission\.QUERY_ALL_PACKAGES"(?![^>]*tools:node="remove")/.test(uncomment(read(f))));
+    const visible = new Set(files.flatMap((f) => elements(f, 'queries').flatMap((q) => [...q.body.matchAll(/<package\s+android:name="([^"]+)"/g)].map((m) => m[1]))));
+    const { reads, starts } = reaches(id);
+    for (const sibling of [...reads, ...starts]) {
+      assert.ok(all || visible.has(PACKAGES[sibling]), `apps/${APPS[id]} reaches ${sibling} (${PACKAGES[sibling]}) but cannot see it: add <queries><package android:name="${PACKAGES[sibling]}" /></queries>`);
+    }
+  }
+});
+
+test('the share authorities each app treats as its own are the contract ones (no app answers on a sibling authority)', () => {
+  for (const [id, authority] of Object.entries(OWN_AUTHORITY)) {
+    const declared = ownManifests(id).flatMap((f) => elements(f, 'provider')).flatMap((p) => (p.attrs.authorities ?? '').split(';')).filter((a) => AUTHORITY_OWNER[a]);
+    assert.deepEqual(declared, [authority], id);
+  }
+});
