@@ -27,6 +27,7 @@ import { downloadLabel, installFailure, listSummary, statusPill, versionLines } 
 import { appStatus, type Installed } from './src/status';
 import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
 import { HealthScreen } from './src/HealthScreen';
+import { LinksScreen } from './src/LinksScreen';
 
 const CHECK_INTERVALS = [
   { key: '0', label: 'Off' },
@@ -140,6 +141,9 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const [hours, setHours] = useState(() => StoreInstaller.getUpdateCheckHours());
   const [showHealth, setShowHealth] = useState(false);
   const closeHealth = useCallback(() => setShowHealth(false), []);
+  const [showLinks, setShowLinks] = useState(false);
+  const closeLinks = useCallback(() => setShowLinks(false), []);
+  const openLinks = useCallback(() => setShowLinks(true), []);
 
   const setBusy = (pkg: string, b: Busy | null) => setProgress(({ [pkg]: _, ...rest }) => (b ? { ...rest, [pkg]: b } : rest));
   const report = (pkg: string, p: Problem | null) =>
@@ -289,7 +293,8 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const subtitle = manifest ? listSummary(statuses) : error ? undefined : 'Loading your apps';
   const retry = <Button label="Try again" variant="secondary" size="sm" onPress={refresh} busy={refreshing} />;
 
-  if (showHealth) return <HealthScreen names={Object.fromEntries(apps.map((a) => [a.id, a.name]))} onBack={closeHealth} />;
+  if (showHealth && showLinks) return <LinksScreen onBack={closeLinks} />;
+  if (showHealth) return <HealthScreen names={Object.fromEntries(apps.map((a) => [a.id, a.name]))} onBack={closeHealth} onOpenLinks={openLinks} />;
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={refresh}>

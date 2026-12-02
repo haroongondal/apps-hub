@@ -55,7 +55,7 @@ function HealthLine({ line, app }: { line: Line; app: HealthApp }) {
   );
 }
 
-export function HealthScreen({ names, onBack }: { names: Record<string, string>; onBack: () => void }) {
+export function HealthScreen({ names, onBack, onOpenLinks }: { names: Record<string, string>; onBack: () => void; onOpenLinks: () => void }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -87,6 +87,10 @@ export function HealthScreen({ names, onBack }: { names: Record<string, string>;
   return (
     <Screen scroll refreshing={loading} onRefresh={load}>
       <Header title="Setup and health" subtitle="What each of your apps needs on this phone, and whether it has it." trailing={back} />
+
+      <Group>
+        <Row title="What your apps share" subtitle="Every link between your apps and the switches that turn each on." onPress={onOpenLinks} />
+      </Group>
 
       {snap && snap.apps.length === 0 && <Empty title="No apps installed yet" body="Install an app from Store and it shows up here." />}
 
