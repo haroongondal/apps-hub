@@ -1563,3 +1563,14 @@ test('captures from two tabs at once are both kept, and forgetting one never dro
   assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
   assert.equal((await s.call<Pending>({ type: 'pending', tabId: 23 }))?.username, 'cy');
 });
+
+// The phone's Saves.decide uses the same rule (username-cases.json), so a sign-in saved on either end updates the one synced login.
+test('a captured username is matched as on the phone: case and edge spaces ignored, nothing else', async () => {
+  const s = await unlocked();
+  await add(s, { username: 'Me@Bank.com' });
+  const at = page('https://login.bank.com/', 31);
+  await s.call({ type: 'capture', username: ' me@bank.com\t', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'update');
+  await s.call({ type: 'capture', username: 'me@bank.com​', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'new');
+});

@@ -1,0 +1,24 @@
+{
+  "note": "When a saved sign-in updates an existing login: the usernames are the same after removing leading and trailing space, tab, CR, LF, form feed, vertical tab and no-break space, and lowercasing with Unicode's locale-free full mapping. Kotlin (Usernames.same) and TypeScript (sameUsername) read this file. Strings use \\u escapes so an editor cannot change them.",
+  "same": [
+    ["me", "me"],
+    ["Me@Example.com", "me@example.com"],
+    ["  me@example.com\t", "me@example.com"],
+    [" me\r\n", "ME"],
+    ["İstanbul", "i̇stanbul"],
+    ["ΟΔΟΣ", "οδος"],
+    ["مثال", "مثال"],
+    ["ہارون", "ہارون"],
+    ["", "   "]
+  ],
+  "different": [
+    ["me", "me2"],
+    ["me", "m e"],
+    ["istanbul", "İstanbul"],
+    ["ı", "i"],
+    ["ي", "ی"],
+    ["ك", "ک"],
+    ["me​", "me"],
+    ["", "me"]
+  ]
+}

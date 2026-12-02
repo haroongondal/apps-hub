@@ -60,9 +60,11 @@ class SavesTest {
     assertEquals(SaveAction.Create("Example"), Saves.decide(emptyList(), site, "me", "Example"))
   }
 
-  @Test fun usernamesCompareExactly() {
+  // The extension compares the same way (strongroom-core sameUsername), so a sign-in saved on either end updates the one login.
+  @Test fun usernamesIgnoreCaseAndEdgeSpacesAsTheExtensionDoes() {
     val index = listOf(item("x", "Me@Example.com", sites = listOf(Site(true, "example.com"))))
-    assertEquals(SaveAction.Create("L"), Saves.decide(index, site, "me@example.com", "L"))
+    assertEquals(SaveAction.Update("x"), Saves.decide(index, site, " me@example.com ", "L"))
+    assertEquals(SaveAction.Create("L"), Saves.decide(index, site, "me2@example.com", "L"))
   }
 
   @Test fun firstMatchingItemWins() {

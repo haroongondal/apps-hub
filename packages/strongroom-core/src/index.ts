@@ -16,4 +16,5 @@ export * from './sync/merge.ts';
 export * from './sync/protocol.ts';
 export * from './sync/signin.ts';
 export * from './sync/transport.ts';
+export * from './username.ts';
 export * from './vault.ts';

@@ -17,7 +17,7 @@ data class PendingSave(val requester: Requester, val label: String, val username
 
 object Saves {
   fun decide(index: List<IndexItem>, r: Requester, username: String, label: String): SaveAction =
-    MatchIndex.find(index, r).firstOrNull { it.username == username }?.let { SaveAction.Update(it.id) } ?: SaveAction.Create(label)
+    MatchIndex.find(index, r).firstOrNull { Usernames.same(it.username, username) }?.let { SaveAction.Update(it.id) } ?: SaveAction.Create(label)
 
   fun link(login: Entry.Login, r: Requester): Entry.Login =
     if (Matching.matches(login, r)) {
