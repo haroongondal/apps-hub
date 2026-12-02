@@ -16,6 +16,15 @@ class GmailPolicyTest {
     assertEquals(GmailPolicy.NETWORK_ERROR, GmailPolicy.errorCopy(java.io.IOException("reset")))
   }
 
+  @Test fun aRequiredAppPasswordHasItsOwnCopy() {
+    val alert = AuthenticationFailedException("[ALERT] Application-specific password required: https://support.google.com/accounts/answer/185833 (Failure)")
+    assertEquals(GmailPolicy.APP_PASSWORD_ERROR, GmailPolicy.errorCopy(alert))
+    assertEquals("Gmail needs a new app password. Add it in Settings.", GmailPolicy.APP_PASSWORD_ERROR)
+    assertEquals(GmailPolicy.NETWORK_ERROR, GmailPolicy.errorCopy(MessagingException("[ALERT] Application-specific password required")))
+    // No scheduled retries until the owner connects again with a new password (connecting clears the error).
+    assertFalse(GmailPolicy.scheduledMayRun(GmailPolicy.APP_PASSWORD_ERROR))
+  }
+
   @Test fun scheduledRunsStopWhileThePasswordIsRefused() {
     assertFalse(GmailPolicy.scheduledMayRun(GmailPolicy.AUTH_ERROR))
     assertTrue(GmailPolicy.scheduledMayRun(null))
