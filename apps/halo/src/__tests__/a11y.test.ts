@@ -23,3 +23,9 @@ test('the stepper buttons say what they do, not "minus" and "plus", and the valu
   assert.match(src, /label="\+"[^\n]*accessibilityLabel=\{`Raise \$\{name\}`\}/);
   assert.match(src, /accessibilityLabel=\{`\$\{label\} \$\{show\(value\)\}`\} accessibilityLiveRegion="polite"/);
 });
+
+test('the app picker letter stands in for an icon: hidden from screen readers and kept inside its circle', () => {
+  const src = read('../AppPicker.tsx');
+  assert.match(src, /<View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style=\{\{ width: 36, height: 36/);
+  assert.match(src, /<Text variant="bodyStrong" tone="muted" maxFontSizeMultiplier=\{1\.5\}>\s*\{label\.charAt\(0\)/);
+});
