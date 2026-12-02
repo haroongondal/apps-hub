@@ -200,6 +200,24 @@ class ShareRulesTest {
   }
 
   @Test
+  fun aFileStoppedByWhatIsLeftOfTheShareSaysSoNotThatItIsOver100Mb() {
+    // Three 90 MB files: the third has only 70 MB of the 250 MB left, so it is refused for the share, not for its own size.
+    val mb = 1024L * 1024
+    val sizes = listOf(90 * mb, 90 * mb, 90 * mb)
+    var budget = ShareRules.MAX_SHARE_BYTES
+    val reasons = sizes.map { size ->
+      val cap = ShareRules.itemCap(budget)
+      if (size > cap) ShareRules.tooBigReason(cap) else { budget -= size; null }
+    }
+    assertEquals(listOf(null, null, "share-too-big"), reasons)
+    assertEquals("too-big", ShareRules.tooBigReason(ShareRules.itemCap(ShareRules.MAX_SHARE_BYTES)))
+    assertEquals(ShareRules.MAX_ITEM_BYTES, ShareRules.itemCap(ShareRules.MAX_SHARE_BYTES))
+    assertEquals(0L, ShareRules.itemCap(0))
+    assertEquals(0L, ShareRules.itemCap(-5))
+    assertEquals("share-too-big", ShareRules.tooBigReason(0))
+  }
+
+  @Test
   fun inboxIdsCarryTheirTimeAndMatchTheAppsPattern() {
     val now = 1_795_000_000_000L
     val id = ShareRules.inboxId(now, Random(1))

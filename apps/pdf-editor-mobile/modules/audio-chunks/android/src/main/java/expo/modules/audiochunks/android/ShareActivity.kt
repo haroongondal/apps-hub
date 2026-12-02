@@ -56,7 +56,7 @@ object ShareInbox {
         var budget = ShareRules.MAX_SHARE_BYTES
         val own = OwnStorage(context)
         streams.forEachIndexed { i, uri ->
-          val entry = copyOne(context, own, uri, dir, i.toString(), minOf(ShareRules.MAX_ITEM_BYTES, budget))
+          val entry = copyOne(context, own, uri, dir, i.toString(), ShareRules.itemCap(budget))
           budget -= entry.optLong("size", 0)
           files.put(entry)
         }
@@ -104,7 +104,7 @@ object ShareInbox {
       } ?: return entry.put("refused", "unreadable")
       if (size < 0) {
         out.delete()
-        return entry.put("refused", "too-big")
+        return entry.put("refused", ShareRules.tooBigReason(cap))
       }
       val head = ByteArray(ShareRules.HEAD_BYTES)
       val read = FileInputStream(out).use { it.read(head) }

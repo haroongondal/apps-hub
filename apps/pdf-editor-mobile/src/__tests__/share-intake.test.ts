@@ -86,6 +86,13 @@ test('the native refusals, empty files and oversize photos are explained', () =>
   assert.equal(SAY.tooBig, `This file is over ${MAX_FILE_BYTES / MB} MB, too big to add.`);
 });
 
+test('a file refused because the share as a whole passed 250 MB says so, not that it is over 100 MB', () => {
+  assert.equal(kindOf({ file: null, refused: 'share-too-big' }), SAY.shareTooBig);
+  assert.equal(SAY.shareTooBig, 'The files shared together are over 250 MB, so this one was left out. Share it on its own.');
+  const read = parseInbox(JSON.stringify({ v: 1, createdAt: 1, text: null, subject: null, count: 1, files: [{ file: null, name: 'c.pdf', mime: '', sniffed: 'unknown', size: 0, refused: 'share-too-big' }] }));
+  assert.equal(read?.files[0].refused, 'share-too-big');
+});
+
 test('more than ten files is one refusal and nothing else', () => {
   const files = Array.from({ length: 11 }, (_, i) => file({ file: String(i), sniffed: 'pdf' }));
   const all = classifyShared(share({ count: 11, files: [], text: 'hello' }));

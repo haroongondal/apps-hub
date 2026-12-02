@@ -100,6 +100,12 @@ object ShareRules {
     }
   }
 
+  /** The most one file may copy: 100 MB, or what is left of the share's 250 MB when that is less. */
+  fun itemCap(shareLeft: Long): Long = shareLeft.coerceIn(0L, MAX_ITEM_BYTES)
+
+  /** Why a file over its cap is refused: its own size, or only what was left of the share. */
+  fun tooBigReason(cap: Long): String = if (cap < MAX_ITEM_BYTES) "share-too-big" else "too-big"
+
   fun copyCapped(input: InputStream, output: OutputStream, cap: Long): Long {
     val buffer = ByteArray(64 * 1024)
     var total = 0L
