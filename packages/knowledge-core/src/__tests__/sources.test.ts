@@ -636,3 +636,47 @@ test('Arabic code words with و, ل or لل before them, or ك or كم after the
     assert.equal(looksLikeOneTimeCode(fine), false, fine);
   }
 });
+
+test('a code split by a space or dash, any Unicode space or dash, or with the Urdu letters for OTP, is a one-time code too', async () => {
+  for (const code of [
+    'Your OTP is 482-913',
+    'Your OTP is 482 913',
+    'Your OTP is 48 29 13',
+    'Your OTP is 482\u{00A0}913', // no-break space
+    'Your OTP is 482\u{2011}913', // non-breaking hyphen
+    'Your OTP is 482\u{2013}913', // en dash
+    'Your OTP is 482\u{2009}913', // thin space
+    'Your OTP is 482\u{202F}913', // narrow no-break space
+    'Your OTP is 482  913', // two spaces
+    'Your OTP is 482913'.replace('OTP', 'O\u{00AD}TP'), // a soft hyphen inside the word
+    '\u{0622}\u{067E} \u{06A9}\u{0627} \u{0627}\u{0648} \u{0679}\u{06CC} \u{067E}\u{06CC} 482913 \u{06C1}\u{06D2}', // aap ka O T P ... hai
+    '\u{0627}\u{0648}\u{0679}\u{06CC}\u{067E}\u{06CC} 482913', // OTP written without spaces
+  ]) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of ['Meet at 1530 near the station', 'Order 12345678901 has shipped', 'Call 0300 1234 567 8 tomorrow', 'Rent of 1200 is due on Friday']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+  const w = await world();
+  w.inflow.rows = [msg(1, 'Your OTP is 482\u{00A0}913'), msg(2, 'Your OTP is 48 29 13'), msg(3, 'See you at the depot')];
+  await w.sync.run('inflow');
+  assert.deepEqual(await w.sourceIds('inflow'), [3]);
+});
+
+test('owner rulings: a code spelled out digit by digit next to a code word is a code; a code with no code word is not', () => {
+  for (const code of ['Your OTP is 4 8 2 9 1 3', 'OTP: 4-8-2-9', '4 8 2 9 1 3 is your verification code']) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of ['Rows 1 2 3 4 are free', 'Your OTP is 4 8 2 9 1 3 7 7 5', 'Use 482913 to sign in to Daraz']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+});
+
+test('a code word right against the code, with nothing between, is a one-time code too', () => {
+  for (const code of ['OTP482913', 'code:482913', 'code482913', 'otp_482913', '482913OTP', '\u{0631}\u{0645}\u{0632}482913', '\u{06A9}\u{0648}\u{0688}\u{06F4}\u{06F8}\u{06F2}\u{06F9}\u{06F1}\u{06F3}']) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of ['Decoded5521 items', 'Barcode 5521 is on the box', 'Meet at 1530 near the station']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+});
