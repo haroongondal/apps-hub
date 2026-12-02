@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_ALLOWED_HOSTS,
   addAllowedHost,
+  developmentHosts,
   hostAllowed,
   hostOf,
   normaliseHost,
@@ -159,5 +160,40 @@ describe('editing the sites an automation may open', () => {
     const two = definition(base.steps, ['b.example', 'c.example'])
     expect(removeAllowedHost(two, 'b.example').allowedHosts).toEqual(['c.example'])
     expect(removeAllowedHost(definition(base.steps, ['b.example']), 'b.example')).toEqual(base)
+  })
+})
+
+describe('hosts too broad to allow', () => {
+  it('refuses a one-word host except localhost, and the shared suffixes', () => {
+    for (const broad of ['com', 'io', 'intranet', 'co.uk', 'github.io', 'com.pk', 'vercel.app']) {
+      expect(normaliseHost(broad)).toBeNull()
+    }
+    expect(normaliseHost('localhost')).toBe('localhost')
+    expect(normaliseHost('owner.github.io')).toBe('owner.github.io')
+    expect(normaliseHost('shop.co.uk')).toBe('shop.co.uk')
+  })
+
+  it('refuses an imported routine that lists one', () => {
+    const steps: ActionStep[] = [{ kind: 'navigate', url: 'https://a.example' }]
+    expect(() => assertRoutineDefinition({ steps, allowedHosts: ['com'] })).toThrow(/bare host/)
+    expect(() => assertRoutineDefinition({ steps, allowedHosts: ['github.io'] })).toThrow(/shared suffix/)
+  })
+
+  it('derives nothing from a step that opens a bare suffix', () => {
+    expect(routineHosts(definition([{ kind: 'navigate', url: 'https://co.uk/' }]), {})).toEqual([])
+  })
+})
+
+describe('the development allowlist', () => {
+  it('is ignored in a packaged build', () => {
+    expect(developmentHosts(true, 'example.com')).toEqual([])
+  })
+
+  it('keeps only entries that are real hosts, normalised', () => {
+    expect(developmentHosts(false, 'com, example.com, https://Shop.Example.org/x, two words, github.io,')).toEqual([
+      'example.com',
+      'shop.example.org'
+    ])
+    expect(developmentHosts(false, undefined)).toEqual([])
   })
 })

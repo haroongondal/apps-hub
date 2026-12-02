@@ -110,7 +110,7 @@ function assertAllowedHosts(hosts: unknown): void {
   }
   hosts.forEach((host, i) => {
     if (typeof host !== 'string' || normaliseHost(host) !== host) {
-      throw new Error(`definition.allowedHosts[${i}] must be a bare host in lower case, such as example.com`)
+      throw new Error(`definition.allowedHosts[${i}] must be a bare host in lower case with a site name, such as example.com, and not a shared suffix such as co.uk`)
     }
   })
 }

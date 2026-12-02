@@ -41,6 +41,7 @@ import {
   NavigationBlockedError,
   RunCancelledError,
   RunPausedError,
+  StepExecutionError,
   type AutomationSession,
   type PageSnapshot,
   type StepOutput,
@@ -358,7 +359,7 @@ export class AutomationOrchestrator {
   ): void {
     if (step.kind !== 'navigate' || this.routineSites === null) return;
     const host = hostOf(resolveTemplate(step.url, vars));
-    if (host !== null && !hostAllowed(host, this.routineSites))
+    if (host === null || !hostAllowed(host, this.routineSites))
       throw new NavigationBlockedError(host);
   }
 
@@ -959,6 +960,11 @@ export class AutomationOrchestrator {
 
         const ranAt = Date.now();
         try {
+          if (step.kind === 'navigate' && hostOf(step.url) === null)
+            throw new StepExecutionError(
+              step,
+              'only http and https addresses with a site name can be opened'
+            );
           const output = await this.browser.runStep(step);
           measure.browserMs += Date.now() - ranAt;
           traceStep({ outcome: { ...output, ms: Date.now() - ranAt } });

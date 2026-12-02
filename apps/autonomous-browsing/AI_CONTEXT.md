@@ -53,9 +53,10 @@ are worth consulting before you re-derive why something is shaped the way it is.
 (`1` for a per-step trace, `dom` to also dump each step's filtered DOM — see
 §9); `AUTOMATION_INPUT` (`cdp` or `synthetic` to pin one input path,
 default `auto`); `AUTOMATION_BACKEND` (`playwright` — the default — or
-`extension`); `AUTOMATION_NAV_ALLOWLIST` (comma-separated hosts every run may
-also navigate to, subdomains included, on top of each routine's own sites — see
-§8, "navigation is default-deny"); and
+`extension`); `AUTOMATION_NAV_ALLOWLIST` (dev builds only: comma-separated hosts every run
+may also navigate to, subdomains included, on top of each routine's own sites;
+`developmentHosts` drops it in a packaged build and runs each entry through
+`normaliseHost` — see §8, "navigation is default-deny"); and
 `AUTOMATION_CHROME_PATH` for a Chrome binary outside the standard install
 locations. In dev, `loadEnvFile` reads
 `.env` from the app path at startup and an already-exported shell value wins.
@@ -248,7 +249,7 @@ Line numbers drift; symbol names do not. Search by name.
 | DOM squeeze / screenshot squeeze       | `filterDom`, `optimizeScreenshot`            | main/lib/TokenOptimizer.ts      |
 | URL protocol + credential refusal      | `assertNavigable`                            | background.js & playwright-session.ts |
 | Which hosts a run may open             | `routineHosts`, `hostAllowed`, `assertRoutineSite`, `askToVisit`, `NavigationBlockedError` | shared/nav-scope.ts, orchestrator, session.ts |
-| The development host allowlist         | `navAllowlist` (read once in index.ts, passed as `extraHosts`) | playwright-session.ts |
+| The development host allowlist         | `developmentHosts` (read once in index.ts, passed as `extraHosts`; empty when packaged) | shared/nav-scope.ts |
 | Page content fenced as untrusted data  | `PAGE_FENCE_RULE`, `describePage`            | automation/claude-client.ts     |
 | A page impersonating the engine        | `UntrustedPageError`                         | automation/session.ts           |
 | Message ordering, and what bypasses it | `serialize`, `CONTROL_TYPES`                 | extension/background.js         |
@@ -528,7 +529,11 @@ when nothing is coming back at all.
   entry also covers its subdomains. `assertRoutineSite` checks every navigate the
   orchestrator sends, repairs and resume replays included, and throws
   `NavigationBlockedError`, which `isHealable` rejects, so the run ends `error`
-  and nothing reaches the browser. Never fill hosts from the run's `vars`: an
+  and nothing reaches the browser. A navigate with no web host (no scheme,
+  `javascript:`, `data:`, `file:`) is blocked the same way; in a goal run it is a
+  healable failure the model is told about, never sent to the browser. A host
+  must have a dot (except `localhost`) and must not be in `PUBLIC_SUFFIXES`, or
+  `com` or `github.io` would allow every site under it. Never fill hosts from the run's `vars`: an
   `extract` value is page-controlled, and letting it name a host reopens the
   exfiltration path. A goal run has no fixed sites: the host of every page it is
   shown joins its set, and before a `navigate` to any other host `askToVisit`

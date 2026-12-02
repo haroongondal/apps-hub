@@ -65,10 +65,12 @@ export class AssertionFailedError extends Error {}
 export class UntrustedPageError extends Error {}
 
 export class NavigationBlockedError extends Error {
-  constructor(readonly host: string) {
+  constructor(readonly host: string | null) {
     super(
-      `navigation blocked: ${host} is not one of this automation's sites. ` +
-        `To let it go there, add ${host} to the automation's allowed sites.`
+      host === null
+        ? 'navigation blocked: only http and https addresses with a site name can be opened'
+        : `navigation blocked: ${host} is not one of this automation's sites. ` +
+            `To let it go there, add ${host} to the automation's allowed sites.`
     )
   }
 }

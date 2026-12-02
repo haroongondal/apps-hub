@@ -9,7 +9,8 @@ import { enableRunDebug } from './automation/debug-log'
 import { ExtensionBridge } from './automation/extension-bridge'
 import { ExtensionSession } from './automation/extension-session'
 import { AutomationOrchestrator } from './automation/orchestrator'
-import { navAllowlist, PlaywrightSession } from './automation/playwright-session'
+import { PlaywrightSession } from './automation/playwright-session'
+import { developmentHosts } from '../shared/nav-scope'
 import { RunQueue } from './automation/run-queue'
 import type { AutomationSession, RunContext } from './automation/session'
 import type { QueueDisposition, QueueWork } from '../shared/types'
@@ -212,7 +213,7 @@ if (!app.requestSingleInstanceLock()) {
       session,
       new ClaudeAutomationClient(() => currentKey().key),
       sites,
-      navAllowlist()
+      developmentHosts(app.isPackaged, process.env['AUTOMATION_NAV_ALLOWLIST'])
     )
 
     const broadcast = (channel: IpcChannel, payload?: unknown): void => {
