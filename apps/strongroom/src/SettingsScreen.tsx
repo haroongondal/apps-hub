@@ -90,7 +90,12 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
       // Without the permission the phone never delivers the message, so a denied request leaves the toggle off.
       if (on) {
         const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS);
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) return;
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          // Once refused for good Android shows no dialog, so the switch would do nothing with no word why.
+          if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) Linking.openSettings();
+          setError('Codes from SMS need the SMS permission. Allow SMS for Strongroom in App info, then turn this on again.');
+          return;
+        }
       }
       Vault.setSmsFill(on);
       refresh();
