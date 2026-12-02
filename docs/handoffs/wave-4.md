@@ -1,0 +1,82 @@
+# Wave 4: handoff
+
+Wave 4 builds the remaining ideas from `docs/ideas/round-3.md` that need no new owner decision. It ran unattended on 2026-12-02 in a claude.ai cloud container, because the owner asked for the next phase.
+
+- **Base:** the unpushed `wave-3` branch (d2814485), which already holds Waves 1-3. `origin/main` is still at 4a9fadb0.
+- **Branches:** one per area, `w4/<name>`, merged into `wave-4`.
+- **Nothing is pushed, released, deployed or installed.**
+
+## Scope
+
+| Area | Items |
+|---|---|
+| Deputy | B2: export and import of saved and repeating tasks (imported schedules arrive off). P14: the confirmation gate reads Urdu, Arabic and Roman Urdu button labels |
+| HomeNet | B2: export and import of device names and tags (never the guest Wi-Fi password or the router ID). F28: a reverse-DNS name for a new device, shown only in the private alert |
+| Halo | B2: theme and settings export and import (link switches arrive off). P22: the audio tap pauses while the screen is off. I9: briefing and waiting lines on the Notch card, only while the phone is unlocked |
+| TunnelWall | B2: export and import of WireGuard nodes and settings, sealed with a passphrase (PBKDF2 + AES-GCM) |
+| PDF engine | F26: a "Black out" tool that removes the text under the box on save, refuses a save when it can't cover a picture, and strips metadata |
+| Autonomous Browsing | F31: scheduled read-only routines, only while the app is open, with no model calls and a notice when a run fails or needs you |
+| Inflow (+ Nexus, app-link-contract) | F23: a local "Looks like a scam" chip on SMS. I13: an ADD_MEDICINE screen-first action, with "Add medicine to Inflow" on Minutes items in Nexus |
+| Clipboard | F29: image clips (bytes kept, a thumbnail, pasting back through a private file provider) |
+| packages/ui | P10: Urdu and Arabic shown correctly (mirroring, line height, field alignment). P29: an Undo primitive (not used in any app yet) |
+| Sieve, Strongroom extension, tools | P16: Sieve backup v2 and a notice when the filter lists are old. P6: Urdu and Arabic code words in the extension. P9: a phone baseline script (never run here) |
+
+## Rulings
+
+- Ruling: these come from the owner's backup decision (2026-12-02).
+  - Every export is started by the owner and saved through the system file picker.
+  - Readable exports carry a plain warning; an export holding secrets (TunnelWall's WireGuard keys) is sealed with a passphrase.
+  - An import shows what it will change and applies only on a tap.
+  - An import never turns a schedule, a link switch or a VPN connection on by itself.
+- Ruling: `packages/ui` is changed in this wave. Every app's next release picks it up, and all of them change in these waves anyway.
+- Ruling: the same limits as Waves 1-3 apply.
+  - There is no Android build: no SDK here, and Google Maven is blocked.
+  - Pure Kotlin goes through the JVM harness.
+  - TypeScript tests run normally.
+  - The release tool's schema registry is updated whenever a database version changes.
+
+## Not in this run
+
+| Item | Why |
+|---|---|
+| I11: an "untrusted Wi-Fi" line before Pay | It touches Inflow and Deputy, which are both busy this wave |
+| I12: a receipt round trip | It needs an Inflow schema change |
+| F12: scanning a 2FA QR code from a picture | Owner decision (DESIGN §15.4) |
+| Tiles and launcher shortcuts | They need a HyperOS phone check first |
+| The Autonomous Browsing AI provider | Owner decision |
+
+## Ledger (as of the handoff)
+
+### ui (a8b275ee P10, 8b137dfe P29)
+P10: Group divider marginLeft -> marginStart; src/script.ts (hasArabicScript, lineHeightFor, textOfChildren); Text raises line height for Arabic-script string/number children (≥ round(fontSize × 1.7), never below the token); Field textAlign/writingDirection auto, line height 28 when value has Arabic script; src/gallery.tsx manual check screen (not exported/shipped). P29: src/undo.ts createDeferredDelete (pure), src/undo-bar.tsx UndoBar (c.text background, c.bg text) + useDeferredDelete (flush on unmount; a newer delete commits the first); not adopted in apps. Tests: ui 38/38 (script 3, undo 6 new), typecheck clean, root typecheck clean; no token change. Note: a8b275ee alone references the undo files (cosmetic bisect issue). Rulings: 1.7 ratio unmeasured (ARABIC_LINE_HEIGHT_RATIO); nested Text not raised; Notice/Row/Segmented/Sheet left (symmetric or mirror under RTL). Phone (all apps pick up ui): Urdu system language screens don't mis-mirror or clip; Urdu typed in a Field aligns right; gallery Nastaliq marks not cut.
+### clipboard (28f629c9) — F29 image clips (RISKY: new FileProvider)
+After pause/never-save checks, image bytes read up to 25 MB + 1; >25 MB, not real PNG/JPEG/WebP (magic bytes), unreadable or undecodable -> no row, no file; accepted -> files/clips/<id> + 160 px PNG thumbnail in files/clip-thumbs/<id>.png (not served); row thumbnail via Row.leading (Clip.thumb); Copy via ClipImageProvider (non-exported FileProvider com.haroon.clipboard.clipimages, grantUriPermissions, serves only files-path clips/); bytes deleted on remove (after Undo), clearAll, prune expiry; prune sweeps orphans; images never in pinned share; own provider URIs never re-captured; no schema change (thumb by file presence; older image rows say "saved before Clipboard kept pictures"). Tests: clipboard 48/48 (manifest pins: provider not exported, grants, only clips/, other provider keeps AUTOPILOT), typecheck clean; harness 69/0/0 (ImageClipTest 8); links.test.ts pin changed to allow grantUriPermissions only on the image provider (exactly one). Not compiled: ClipStore.kt, ClipboardCoreModule.kt, ClipImageProvider.kt, manifest, clip_image_paths.xml (androidx FileProvider assumed via expo-modules-core). Phone: screenshot thumbnail; paste image in chat; >25 MB no row; delete removes files; pause/never-save; no duplicate on copy back; Nexus gets no images.
+### deputy (79918211 P14, e4e02c48 B2) — RISKY (confirmation gate; import of tasks)
+P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu variants (ي/ى→ی, ك→ک, أ/إ/آ→ا, ة/ہ→ه), drops diacritics; Urdu, Arabic and Roman Urdu verbs for send/pay/delete/post/buy/confirm/transfer; multi-word verbs as phrases; English first; "حول" left out. B2: core/TaskExport.kt (deputy-tasks v1, 1 MB cap; saved tasks name/task/apps; repeating name/task/hour/minute/days/enabled; no ids, key or run data); newer/malformed/wrong format/empty refused plainly; bad entries dropped; plan() skips duplicates by trimmed text and forces repeating off; module exportTasks (ACTION_CREATE_DOCUMENT), pickTaskImport (ACTION_OPEN_DOCUMENT), commitTaskImport, cancelTaskImport; Schedules.addImported adds off and drops what ScheduledRun.paymentRefusal refuses; Settings "Back up your tasks" with the warning before Export and "Add <summary>?" after pick. Tests: harness 136/0/0 (17 main, 15 test; VerbMatcherTest +5, TaskExportTest 9); TS 28/28; tsc clean. Not compiled: DeputyAgentModule.kt, OwnerStore.kt, Schedules.kt; TS screens typechecked. Rulings: no apps on repeating tasks; pending picker promise (codes 7302/7303); TaskExport takes plain entries; payment-like repeating tasks skipped silently; confirm before picker. Phone: export JSON has no key/history; import on clean phone, Cancel/Add, repeating off; second import "Nothing new"; corrupt/>1 MB/v2 refused; gate stops on إرسال, ادا کریں, bhejo.
+
+
+## Current state (2026-12-02, stopped at 85% context, by the owner's handoff rule)
+
+**Merged into `wave-4`:** ui (a8b275ee, 8b137dfe), clipboard (28f629c9) and deputy (79918211, e4e02c48).
+
+**Still running when the lead stopped.** Each agent commits only to its own branch, `w4/<name>`, in `/home/user/apps-hub-wt/w4-<name>`:
+- homenet
+- halo
+- tunnelwall
+- pdfengine
+- browsing
+- inflow (includes Nexus and app-link-contract)
+- macext
+- a security review of clipboard 28f629c9 and deputy e4e02c48 / 79918211
+
+**Exact next steps:**
+1. For each still-running area, check its branch: `git log wave-3..w4/<name>`. Confirm the author is the owner and there are no Claude lines, then `git merge --no-ff w4/<name>` into `wave-4`.
+2. Security reviews (read-only, opus):
+   - **Batch 1:** tunnelwall (sealed export crypto), inflow (ADD_MEDICINE exported action, scam rules), halo (Notch card while unlocked), pdfengine (redaction completeness: re-check in Chromium).
+   - **Batch 2:** browsing (scheduler gating), homenet (PTR lookup, export).
+   - Fix the findings in each owning worktree, then merge.
+3. JVM harness: run `/home/user/jvmcheck/run.sh <module>/android` on every changed module. Expect the known baseline failures: strongroom 53, netlens 1, design-media 89.
+4. In the `wave-4` worktree, not an export, so the schema-registry test can see `.git`: `pnpm -r --no-bail test` and `pnpm typecheck`. Then `node --test tools/release/src/__tests__/*.test.ts`. Update `tools/release/src/schemas.ts` if any database version changed.
+5. A docs-keeper pass covering AGENTS.md, `phone-checks.md` "Wave 4 (NOT RUN)" and the app handoffs. Then fill in this ledger, commit, and bundle `origin/main..wave-4`.
+
+**If this container is gone:** the bundle `apps-hub-waves.bundle` sent to the owner on 2026-12-02 holds `wave-1` through `wave-4`, `ideas/round-3` and every `w4/*` branch at their tips at the time of the handoff. Areas still running then are missing from it and must be rebuilt from the Scope table above.
