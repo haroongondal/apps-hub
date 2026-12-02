@@ -57,7 +57,7 @@ const runFrom = (content: string, items: Array<number | { adv: number }>, extra:
   const op = te.lexContent(enc(content)).find((o: Run) => te.TEXT_OPS.has(o.op));
   const nBytes = (op.op === 'TJ' ? op.args[0] : [op.op === '"' ? op.args[2] : op.args[0]]).reduce((n: number, e: Run) => n + (e.str ? e.str.length : 0), 0);
   const th = items.reduce((n: number, it) => n + (typeof it === 'number' ? -it : it.adv), 0);
-  return { op: op.op, args: op.args, start: op.start, end: op.end, th, items, nBytes, M: [1, 0, 0, 1, 0, 0], lo: -2.5, hi: 9, scale: 0.01, box: [0, -2.5, th * 0.01, 9], locked: false, ...extra };
+  return { op: op.op, args: op.args, start: op.start, end: op.end, th, items, nBytes, M: [1, 0, 0, 1, 0, 0], lo: -2.5, hi: 9, glo: -3, ghi: 11, scale: 0.01, box: [0, -2.5, th * 0.01, 9], locked: false, ...extra };
 };
 const g = (adv = 500) => ({ adv });
 
@@ -78,7 +78,7 @@ test('overlaps ignores boxes that only touch and counts a zero-width glyph insid
 
 test('glyphBoxes places each glyph after the TJ offsets before it', () => {
   const r = runFrom('BT [(AB) -200 (C)] TJ ET', [g(), g(), -200, g()]);
-  assert.deepEqual(rd.glyphBoxes(r, id).map((b: number[]) => b.map(v => +v.toFixed(2))), [[0, -2.5, 5, 9], [5, -2.5, 10, 9], [12, -2.5, 17, 9]]);
+  assert.deepEqual(rd.glyphBoxes(r, id).map((b: number[]) => b.map(v => +v.toFixed(2))), [[0, -3, 5, 11], [5, -3, 10, 11], [12, -3, 17, 11]]);
 });
 
 test('planRun removes only the glyphs under the box and keeps the line advance', () => {
@@ -165,4 +165,42 @@ test('every getDocument call in redact.js loads with eval off', () => {
   const calls = read('./redact.js').match(/getDocument\(.*/g) ?? [];
   assert.ok(calls.length > 0);
   for (const call of calls) assert.match(call, /isEvalSupported: false/, call);
+});
+
+test('a box over only the tops of tall letters still removes them, from -0.3 to 1.1 em', () => {
+  const r = runFrom('BT (AB) Tj ET', [g(), g()]);
+  assert.equal(rd.planRun(r, [[0, 10, 20, 12]], id, 1)?.text, '[-1000] TJ');
+  assert.equal(rd.planRun(r, [[0, -2.9, 20, -2.8]], id, 1)?.text, '[-1000] TJ');
+  assert.equal(rd.planRun(r, [[0, 11, 20, 12]], id, 1), null);
+});
+
+test('annotationDrops takes popups and replies of a dropped note with it, through chains', () => {
+  const none = { hit: false, parent: -1, irt: -1, popup: -1 };
+  const items = [
+    { ...none, hit: true, popup: 1 }, // 0: note under the box
+    { ...none, parent: 0 }, // 1: its popup, away from the box
+    { ...none, irt: 0, popup: 3 }, // 2: a reply to the note
+    { ...none, parent: 2 }, // 3: the reply's popup
+    { ...none, irt: 2 }, // 4: a reply to the reply
+    { ...none }, // 5: unrelated
+    { ...none, parent: 6, irt: 5 }, // 6: points at kept things only
+  ];
+  assert.deepEqual([...rd.annotationDrops(items)].sort(), [0, 1, 2, 3, 4]);
+  // a hit popup goes; its kept note stays (cleanPage then deletes the note's /Popup)
+  assert.deepEqual([...rd.annotationDrops([{ ...none, popup: 1 }, { ...none, hit: true, parent: 0 }])], [1]);
+});
+
+test('formOpsVerdict refuses a grouped drawing that carries text in marked content', () => {
+  const v = (s: string, named: (n: string) => string[] = () => []) => rd.formOpsVerdict(te.lexContent(enc(s)), named);
+  assert.equal(v('/Span <</ActualText (Secret)>> BDC 0 0 m 5 5 l f EMC'), 'grouped');
+  assert.equal(v('/Figure /MC0 BDC 0 0 m 5 5 l f EMC', n => (n === 'MC0' ? ['Alt'] : [])), 'grouped');
+  assert.equal(v('/Span <</E (Sec.)>> BDC EMC'), 'grouped');
+  assert.equal(v('BT /F1 9 Tf (x) Tj ET'), 'grouped');
+  assert.equal(v('BI /W 1 /H 1 ID \x00 EI'), 'picture');
+  assert.equal(v('/OC /oc1 BDC 0 0 10 10 re f EMC /P <</MCID 2>> BDC EMC'), null);
+});
+
+test('patternPaints finds paths painted with a pattern, with the matrix in force', () => {
+  const p = rd.patternPaints(te.lexContent(enc('q 2 0 0 2 10 10 cm /Pattern cs /P0 scn 0 0 5 5 re f Q 0 0 1 1 re f /P1 SCN 4 w 0 0 m 10 0 l S 0 g /P2 SCN 1 0 0 rg 0 0 1 1 re f')), id);
+  assert.deepEqual(p, [{ name: 'P0', box: [10, 10, 20, 20] }, { name: 'P1', box: [-3, -3, 13, 3] }]);
 });
