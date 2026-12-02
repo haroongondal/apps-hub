@@ -26,9 +26,19 @@ export function targetSelector(step: ActionStep): string | null {
   }
 }
 
-// Query strings and fragments often carry tokens, and a report is a file that gets shared.
+// Query strings, fragments and a user:password@ part often carry secrets, and a report is
+// a file that gets shared.
 function withoutQuery(url: string): string {
-  return url.split(/[?#]/)[0] ?? url
+  try {
+    const parsed = new URL(url)
+    parsed.username = ''
+    parsed.password = ''
+    parsed.search = ''
+    parsed.hash = ''
+    return parsed.href
+  } catch {
+    return url.split(/[?#]/)[0] ?? url
+  }
 }
 
 // Typed text and chosen values never appear: a parameter may hold a password.

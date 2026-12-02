@@ -167,6 +167,18 @@ describe('wouldDo', () => {
   })
 })
 
+describe('wouldDo for an address that carries a sign-in', () => {
+  it('leaves the user name and password out, along with the query and fragment', () => {
+    const line = wouldDo({ kind: 'navigate', url: 'https://owner:hunter2@mail.example.com/inbox?token=abc#top' })
+    expect(line).toBe('Open https://mail.example.com/inbox')
+    expect(wouldDo({ kind: 'navigate', url: 'https://owner@example.com:8443/a' })).toBe('Open https://example.com:8443/a')
+  })
+
+  it('still leaves the query out of an address it cannot read', () => {
+    expect(wouldDo({ kind: 'navigate', url: 'not a url?token=abc' })).toBe('Open not a url')
+  })
+})
+
 describe('the report on disk', () => {
   it('writes markdown and one picture per step that has one', async () => {
     const session = new FakeSession()
