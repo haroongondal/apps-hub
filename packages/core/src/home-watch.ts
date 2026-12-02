@@ -58,6 +58,8 @@ export type HomeWatchStatus =
       settings: HomeWatchSettings;
       people: HomeWatchPerson[];
       newDevices: HomeWatchNewDevice[];
+      /** When a background worker last ran (any network), or null before the first run. Written only by the workers, never by opening the app. */
+      lastCheckAt: number | null;
     };
 
 export interface SnapshotPerson {
@@ -197,8 +199,10 @@ export function parseHomeWatchStatus(raw: unknown): HomeWatchStatus {
           routerUrl: str(h.routerUrl) ?? '',
         }
       : null;
+  const lastCheck = num(r.lastCheckAt);
   return {
     supported: true,
+    lastCheckAt: lastCheck > 0 ? lastCheck : null,
     settings: {
       whoIsHome: s.whoIsHome === true,
       newDevices: s.newDevices === true,

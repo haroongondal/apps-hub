@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 
 class WhoIsHomeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
-    HomeWatchStore.heartbeat(applicationContext)
+    HomeWatchStore.checkRan(applicationContext)
     HomeWatch.checkWhoIsHome(applicationContext)
     return Result.success()
   }
@@ -38,7 +38,7 @@ class WhoIsHomeWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
 class NewDeviceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
-    HomeWatchStore.heartbeat(applicationContext)
+    HomeWatchStore.checkRan(applicationContext)
     HomeWatch.checkNewDevices(applicationContext)
     return Result.success()
   }

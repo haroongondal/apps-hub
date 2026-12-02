@@ -11,6 +11,7 @@ object HomeWatchStore {
   private const val PREFS = "homenet_home_watch"
   private const val KEY = "state"
   private const val HEARTBEAT = "heartbeatAt"
+  private const val LAST_CHECK = "lastCheckAt"
   private const val LAST_PING = "lastPingAt"
   private const val MAX_PEOPLE = 16
   private const val MAX_IPS_PER_PERSON = 4
@@ -28,14 +29,30 @@ object HomeWatchStore {
     next
   }
 
-  /** The health row's last_seen_at: written when the app opens or a background check runs, never by a share query. */
+  private fun stamps(context: Context): CheckClock.Stamps {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    return CheckClock.Stamps(prefs.getLong(HEARTBEAT, 0L), prefs.getLong(LAST_CHECK, 0L))
+  }
+
+  private fun writeStamps(context: Context, s: CheckClock.Stamps) =
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(HEARTBEAT, s.heartbeatAt).putLong(LAST_CHECK, s.lastCheckAt).commit()
+
+  /** The health row's last_seen_at, written when the app opens. It never moves lastCheckAt. */
   fun heartbeat(context: Context, now: Long = System.currentTimeMillis()) = synchronized(lock) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(HEARTBEAT, now).commit()
+    writeStamps(context, CheckClock.appOpened(stamps(context), now))
+  }
+
+  /** A background worker ran: moves the heartbeat and lastCheckAt. Called only from the workers in HomeWatchWork.kt. */
+  fun checkRan(context: Context, now: Long = System.currentTimeMillis()) = synchronized(lock) {
+    writeStamps(context, CheckClock.workerRan(stamps(context), now))
   }
 
   fun lastSeenAt(context: Context): Long? = synchronized(lock) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(HEARTBEAT, 0L).takeIf { it > 0L }
+    stamps(context).heartbeatAt.takeIf { it > 0L }
   }
+
+  /** When a background worker last ran (any network), for the "Last check ran" line; null before the first run. */
+  fun lastCheckAt(context: Context): Long? = synchronized(lock) { CheckClock.lastCheck(stamps(context)) }
 
   /** True when a CHANGED ping is due (ChangedPing.due), and records it as sent. */
   fun claimPing(context: Context, newDevice: Boolean, presenceChanged: Boolean, now: Long = System.currentTimeMillis()): Boolean =
@@ -103,8 +120,9 @@ object HomeWatchStore {
     return if (next.settings.home?.networkId == storedHome.networkId) next else prev
   }
 
-  fun status(state: HomeWatchState): Map<String, Any?> = mapOf(
+  fun status(state: HomeWatchState, lastCheckAt: Long? = null): Map<String, Any?> = mapOf(
     "supported" to true,
+    "lastCheckAt" to lastCheckAt,
     "settings" to mapOf(
       "whoIsHome" to state.settings.whoIsHome,
       "newDevices" to state.settings.newDevices,
