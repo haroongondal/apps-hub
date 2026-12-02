@@ -1,0 +1,12 @@
+Battery History (0% used, 4 used of 256KB, 12 strings using 756):
+  Estimated power use (mAh):
+    Capacity: 5000, Computed drain: 123, actual drain: 100-110
+    Uid 0: 4.5 ( cpu=4.5 ) Excluded from smearing
+    Uid u0a234: 12.34 ( cpu=8.1 wifi=2.2 sensor=2.04 )
+    Uid u0a231: 0.52 ( cpu=0.52 )
+    Uid 1000: 7.8 ( cpu=7.8 )
+    Uid u10a234: 1,001.5 ( cpu=1 )
+    Screen: 50.1 Excluded from smearing
+    Cell standby: 9
+
+  All kernel wake locks:

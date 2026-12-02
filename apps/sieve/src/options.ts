@@ -6,6 +6,7 @@ import { NAMES, count, save, setBlocking, setList, toggle } from './controls.ts'
 import { h, type Child } from './dom.ts';
 import { downloadsSection } from './dl/options-downloads.ts';
 import { FILTERS_CHANGED, TOO_MANY_TO_STORE, saveMyFilters, type SaveResult } from './my-filters.ts';
+import { oldListsNotice } from '@apps-hub/sieve-core/src/backup.ts';
 import { backupSection } from './options-backup.ts';
 import { shortcutsSection } from './options-shortcuts.ts';
 import { youtubeSection } from './options-youtube.ts';
@@ -29,6 +30,7 @@ const listToggle = (f: FeatureKey, label = NAMES[f]) => liveToggle(label, (s) =>
 const section = (id: string, title: string, ...kids: Child[]) => h('section', { id }, h('h2', { class: 'ui-heading' }, title), ...kids);
 
 const listsAt = new Date(meta.listsAt);
+const oldNotice = oldListsNotice(meta.listsAt, new Date());
 const blocking = section(
   'blocking',
   'Blocking',
@@ -52,6 +54,7 @@ const lists = section(
     { class: 'ui-meta' },
     `Lists from ${listsAt.getDate()} ${MONTHS[listsAt.getMonth()]} ${listsAt.getFullYear()}. To update them, run pnpm --filter sieve build -- --refresh, then reload Sieve.`,
   ),
+  ...(oldNotice ? [h('p', { class: 'ui-meta notice', role: 'status' }, oldNotice)] : []),
 );
 
 let edited = false;
