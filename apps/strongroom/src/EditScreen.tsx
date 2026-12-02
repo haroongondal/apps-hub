@@ -6,6 +6,13 @@ import { isLocked, messageOf } from './call.ts';
 import { editableWifi, normalisePassCode, validateExpiry, validatePass, validateWifi, wifiCode, type WifiSecurity } from './forms.ts';
 import { BackButton, SecretField } from './parts.tsx';
 
+// What the Generate button makes: a length and whether it holds symbols (some sites refuse them).
+const GENERATE = [
+  { key: '20s', label: '20, symbols' },
+  { key: '32s', label: '32, symbols' },
+  { key: '20n', label: '20, no symbols' },
+];
+
 // Wi-Fi is a pass whose code is a WIFI: string (forms.ts), so it is a screen kind and not an entry type.
 type Kind = EntryInput['type'] | 'wifi';
 
@@ -78,6 +85,7 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
   const [shown, setShown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [apps, setApps] = useState<string[]>([]);
+  const [genKind, setGenKind] = useState('20s');
   const [keepApps, setKeepApps] = useState<string[] | null>(null);
 
   const fail = (e: unknown) => (isLocked(e) ? onLocked() : setError(messageOf(e)));
@@ -150,6 +158,16 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
       .catch(fail);
   };
 
+  // The password goes straight into the field and is shown so the owner sees what was made; it is never logged.
+  const generate = () => {
+    try {
+      set({ password: Vault.generatePassword(genKind.startsWith('32') ? 32 : 20, !genKind.endsWith('n')) });
+      setShown(true);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const dropTotp = () => {
     set({ totp: '' });
     setTotp(null);
@@ -167,6 +185,8 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
             <>
               <Field label="Username" value={draft.username} onChangeText={(username) => set({ username })} autoCapitalize="none" autoCorrect={false} />
               <SecretField label="Password" shown={shown} value={draft.password} onChangeText={(password) => set({ password })} />
+              <Segmented options={GENERATE} value={genKind} onChange={setGenKind} accessibilityLabel="Generated password style" />
+              <Button label="Generate password" variant="ghost" onPress={generate} accessibilityHint="Fills the password field with a new random password" />
               <Field
                 label="Websites"
                 hint="One per line, such as example.com. Strongroom fills the login on these sites."

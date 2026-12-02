@@ -193,6 +193,8 @@ export interface SyncReport {
 export interface StrongroomVaultApi {
   getStatus(): Status;
   generateRecoveryKey(): string;
+  // A random password of length 8 to 64 (other values are clamped); symbols false gives letters and digits only. Needs an unlocked vault.
+  generatePassword(length: number, symbols: boolean): string;
   setUp(password: string, recoveryKey: string): Promise<void>;
   unlock(password: string): Promise<boolean>;
   unlockWithBiometric(): Promise<boolean>;
