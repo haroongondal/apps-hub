@@ -29,7 +29,8 @@ import { serverHoldsSlot } from './src/firewall/status.ts';
 import type { KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
 import { killSwitchView } from './src/tunnel/kill-switch.ts';
 import { autoConnectDecision, forgetNetwork, trustNetwork, untrustedNow, waitsForHome } from './src/tunnel/trusted-wifi.ts';
-import { firewallBinding, openTunnelBinding, nativeTcpProbe, protectionBinding } from './src/tunnel/native-tcp-probe.ts';
+import { backupBinding, firewallBinding, openTunnelBinding, nativeTcpProbe, protectionBinding } from './src/tunnel/native-tcp-probe.ts';
+import { applyImport, type ImportPlan } from './src/backup/settings-file.ts';
 import { MAX_ATTEMPTS, bestRelayFailure, isAuthError } from './src/tunnel/relay-failover.ts';
 import {
   createTunnelClient,
@@ -628,6 +629,20 @@ function OpenTunnelApp() {
     [],
   );
 
+  // B2: the owner's Apply tap on an import they reviewed. Nothing here connects, starts the firewall or turns on auto-connect.
+  const applySettingsImport = useCallback(
+    async (plan: ImportPlan, confirmKillSwitch: boolean) => {
+      if (database === null || settings === null) throw new Error('settings are not loaded yet');
+      try {
+        return await applyImport(plan, settings, database.settings, (uid, rule) => firewallBinding.setAppRule(uid, rule), confirmKillSwitch);
+      } finally {
+        const next = await database.settings.loadSettings().catch(() => null);
+        if (next !== null && mountedRef.current) setSettings(next);
+      }
+    },
+    [database, settings],
+  );
+
   const openSystemSettings = useCallback(() => {
     void client.openSystemVpnSettings();
   }, [client]);
@@ -721,6 +736,9 @@ function OpenTunnelApp() {
           onRemoveDisallowedApp={(packageName) => void removeDisallowedApp(packageName)}
           onChangeDataBudget={(cycleDay, capBytes) => void changeDataBudget(cycleDay, capBytes)}
           loadInstalledApps={loadInstalledApps}
+          backup={backupBinding}
+          loadAppRules={() => firewallBinding.getAppRules()}
+          onApplyImport={applySettingsImport}
           onOpenSystemSettings={() => {
             setSheet('none');
             openSystemSettings();

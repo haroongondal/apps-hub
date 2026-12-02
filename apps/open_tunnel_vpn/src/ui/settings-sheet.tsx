@@ -20,11 +20,13 @@ import {
   space,
 } from '@apps-hub/ui';
 
-import type { KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
+import type { AppRule, BackupApi, KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
+import type { ImportPlan, ImportResult } from '../backup/settings-file.ts';
 import type { TunnelSettings } from '../data/settings-store.ts';
 import { capToBytes, capToField, parseCapAmount, parseCycleDay, type CapUnit } from '../firewall/data-cycle.ts';
 import { OWN_PACKAGE } from '../tunnel/own-package.ts';
 import { filterPickable, labelFor, pickableApps, type PickableApp } from './app-picker.ts';
+import { SettingsFilePanel } from './settings-file-panel.tsx';
 import { lockdownHint } from '../tunnel/kill-switch.ts';
 import { describeNetwork, isTrusted, trustNetwork } from '../tunnel/trusted-wifi.ts';
 
@@ -53,6 +55,11 @@ export interface SettingsSheetProps {
   /** Installed apps for the picker (the firewall's app list); rejects where it cannot be read. */
   loadInstalledApps(): Promise<readonly PickableApp[]>;
   onOpenSystemSettings(): void;
+  /** B2: the sealed settings file (Android only). */
+  backup: BackupApi;
+  /** The firewall's app list with UIDs and rules, for the export and for matching an import. */
+  loadAppRules(): Promise<readonly AppRule[]>;
+  onApplyImport(plan: ImportPlan, confirmKillSwitch: boolean): Promise<ImportResult>;
 }
 
 const KILL_SWITCH_OPTIONS = [
@@ -93,6 +100,9 @@ export function SettingsSheet({
   onChangeDataBudget,
   loadInstalledApps,
   onOpenSystemSettings,
+  backup,
+  loadAppRules,
+  onApplyImport,
 }: SettingsSheetProps) {
   const [draftApp, setDraftApp] = useState('');
   const [draftError, setDraftError] = useState<string | null>(null);
@@ -434,10 +444,14 @@ export function SettingsSheet({
         </Group>
       )}
 
+      {Platform.OS === 'android' && (
+        <SettingsFilePanel settings={settings} backup={backup} loadAppRules={loadAppRules} onApply={onApplyImport} />
+      )}
+
       <Group title="Privacy">
         <Row
           title="My data lives only on this phone"
-          subtitle="No accounts, no analytics, and the server cache dies with the app."
+          subtitle="No accounts, no analytics, and the server cache dies with the app. Settings leave it only in a sealed file you export yourself."
         />
         <Row
           title="Free relays are not anonymous"

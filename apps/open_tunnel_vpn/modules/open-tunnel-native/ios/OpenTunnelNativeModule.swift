@@ -937,5 +937,22 @@ public class OpenTunnelNativeModule: Module {
     AsyncFunction("openUsageAccessSettings") { (promise: Promise) in
       promise.reject(ErrorCode.firewallNotSupported, firewallNotSupportedMessage)
     }
+
+    // The sealed settings file (B2) is Android only for now: every call rejects with the typed code, never a fake file.
+    AsyncFunction("saveSealedExport") { (json: String, passphrase: String, fileName: String, promise: Promise) in
+      promise.reject(ErrorCode.notSupported, "Export and import of settings are on Android only.")
+    }
+
+    AsyncFunction("pickSealedImport") { (promise: Promise) in
+      promise.reject(ErrorCode.notSupported, "Export and import of settings are on Android only.")
+    }
+
+    AsyncFunction("openSealedImport") { (passphrase: String, promise: Promise) in
+      promise.reject(ErrorCode.notSupported, "Export and import of settings are on Android only.")
+    }
+
+    AsyncFunction("cancelSealedImport") { (promise: Promise) in
+      promise.resolve(nil)
+    }
   }
 }
