@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Text } from './components.tsx';
+import { Text, useAnnounce } from './components.tsx';
 import { useTheme } from './theme.tsx';
 import { radius, space, touch } from './tokens.ts';
 import { createDeferredDelete, DEFAULT_UNDO_MS } from './undo.ts';
@@ -12,6 +12,7 @@ export const DELETE_FAILED_MESSAGE = 'Could not delete it, so it is back in the 
 /** The "Deleted. Undo" bar. Place it at the bottom of a screen while `useDeferredDelete().pending` is set. */
 export function UndoBar({ message = 'Deleted.', undoLabel = 'Undo', onUndo }: { message?: string; undoLabel?: string; onUndo: () => void }) {
   const { c } = useTheme();
+  useAnnounce(message);
   return (
     <View
       accessibilityLiveRegion="polite"
