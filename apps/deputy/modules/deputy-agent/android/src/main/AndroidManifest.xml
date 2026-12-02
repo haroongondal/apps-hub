@@ -89,5 +89,7 @@
         <package android:name="com.haroon.inflow" />
         <!-- AppLinkTarget checks the resolved Halo's receiver permission and signature before every CHANGED ping. -->
         <package android:name="com.haroon.halo" />
+        <!-- TunnelWall: AppLinkTarget checks its package and signature before the OK screen reads its shield share. -->
+        <package android:name="com.opentunnel.open_tunnel_vpn" />
     </queries>
 </manifest>

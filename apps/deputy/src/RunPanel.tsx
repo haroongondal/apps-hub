@@ -4,6 +4,7 @@ import { Button, Field, Group, Notice, Pill, Readout, Row, Segmented, Text, spac
 import DeputyAgent, { type Gate, type RunEvent, type RunSnapshot, type RunStatus, type ServiceState } from 'deputy-agent';
 import { canRun } from './setup';
 import { SPEECH_LANGUAGES, speechLanguageId, type SpeechLanguageId } from './speechLanguage';
+import { UntrustedWifiLine } from './UntrustedWifiLine';
 
 const LANGUAGE_OPTIONS = SPEECH_LANGUAGES.map((l) => ({ key: l.id, label: l.label }));
 
@@ -185,6 +186,8 @@ function GateCard({ gate, onAnswered }: { gate: Gate; onAnswered: () => void }) 
         {gate.reason && <Text tone="muted">{`Deputy says: ${gate.reason}`}</Text>}
         <Button label="Approve" onPress={() => answer(true, null)} block />
         <Button label="Deny" variant="secondary" onPress={() => answer(false, null)} block />
+        {/* Below the buttons, so the line appearing never moves Approve or Deny under a finger. */}
+        {gate.payment === true && <UntrustedWifiLine />}
         {stale && <Text tone="muted">That request has expired or was already answered.</Text>}
       </View>
     </Notice>
