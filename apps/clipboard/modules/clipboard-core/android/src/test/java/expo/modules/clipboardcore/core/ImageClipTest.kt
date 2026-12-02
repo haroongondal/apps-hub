@@ -64,4 +64,22 @@ class ImageClipTest {
     assertEquals(160 to 1, ImageClip.thumbSize(100000, 10))
     assertEquals(1 to 1, ImageClip.thumbSize(0, 0))
   }
+
+  @Test fun `only a content address that is not ours is opened`() {
+    assertTrue(ImageClip.uriAllowed("content", "media"))
+    assertFalse(ImageClip.uriAllowed("file", "media"))
+    assertFalse(ImageClip.uriAllowed("http", "example.com"))
+    assertFalse(ImageClip.uriAllowed(null, "media"))
+    assertFalse(ImageClip.uriAllowed("content", null))
+    assertFalse(ImageClip.uriAllowed("content", ""))
+    assertFalse(ImageClip.uriAllowed("content", ImageClip.AUTHORITY))
+    assertFalse(ImageClip.uriAllowed("content", ImageClip.LINK_AUTHORITY))
+  }
+
+  @Test fun `the read has a 5 second limit and stale temp files are swept`() {
+    assertFalse(ImageClip.timedOut(1000, 5999))
+    assertTrue(ImageClip.timedOut(1000, 6000))
+    assertFalse(ImageClip.staleTemp(0, 59_999))
+    assertTrue(ImageClip.staleTemp(0, 60_000))
+  }
 }

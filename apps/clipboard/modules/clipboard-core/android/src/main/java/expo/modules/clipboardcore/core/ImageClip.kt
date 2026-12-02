@@ -48,8 +48,29 @@ object ImageClip {
   /** The files in [names] whose clip no longer exists, which a sweep deletes (a crash or a failed delete can leave them). */
   fun orphans(names: List<String>, liveIds: Set<Long>): List<String> = names.filter { n -> idOf(n)?.let { it !in liveIds } ?: true }
 
-  /** A clip from our own provider is never saved again: putting an image back on the clipboard must not create a new clip. */
-  fun isOwnUri(authority: String?): Boolean = authority == AUTHORITY
+  /** The link provider's authority; Clipboard never reads its own providers. */
+  const val LINK_AUTHORITY = "com.haroon.clipboard.applink"
+
+  /** A clip from our own providers is never saved again: putting an image back on the clipboard must not create a new clip. */
+  fun isOwnUri(authority: String?): Boolean = authority == AUTHORITY || authority == LINK_AUTHORITY
+
+  /** Bytes checked for the image magic before the rest is read. */
+  const val HEAD_BYTES = 16
+
+  /** The whole read of another app's image may take this long; then the stream is closed and nothing is saved. */
+  const val TIMEOUT_MS = 5_000L
+
+  /** Folder under files/ for a download in progress; not served by any provider. */
+  const val TMP_DIR = "clip-tmp"
+
+  /** Only a content:// address with an authority, and not one of our own, is opened. */
+  fun uriAllowed(scheme: String?, authority: String?): Boolean =
+    scheme == "content" && !authority.isNullOrEmpty() && !isOwnUri(authority)
+
+  fun timedOut(startMs: Long, nowMs: Long): Boolean = nowMs - startMs >= TIMEOUT_MS
+
+  /** A leftover temp file (a crash or a stuck read) is swept once it is a minute old, long after the 5 s limit. */
+  fun staleTemp(modifiedMs: Long, nowMs: Long): Boolean = nowMs - modifiedMs >= 60_000L
 
   /** Thumbnail size keeping the aspect ratio, longest side at most [THUMB_PX], never zero. */
   fun thumbSize(width: Int, height: Int): Pair<Int, Int> {

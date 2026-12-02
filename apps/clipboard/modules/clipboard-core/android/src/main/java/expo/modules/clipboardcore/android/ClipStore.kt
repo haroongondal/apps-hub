@@ -11,6 +11,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.FileProvider
 import expo.modules.clipboardcore.core.CaptureGate
 import expo.modules.clipboardcore.core.CapturePolicy
@@ -20,8 +22,12 @@ import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
 import expo.modules.clipboardcore.core.ImageClip
 import expo.modules.clipboardcore.core.SharedText
-import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private const val STRONGROOM = "com.haroon.strongroom"
 private const val DISMISSED = "dismissed_fingerprint"
@@ -53,6 +59,8 @@ data class Clip(
 class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context, "clips.db", null, 2) {
   private val app: Context = context
   @Volatile private var lastFingerprint: Int? = null
+  private val imageBusy = AtomicBoolean(false)
+  private val mainHandler = Handler(Looper.getMainLooper())
   private val prefs = context.getSharedPreferences("clip_store", Context.MODE_PRIVATE)
 
   override fun onCreate(db: SQLiteDatabase) {
@@ -87,55 +95,99 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   }
 
   /**
-   * Saves an image clip with its bytes. The policy gates already ran in [capture]. Nothing is saved, and no row is made, when the bytes are over
-   * 25 MB, are not a real PNG, JPEG or WebP, cannot be read, or cannot be decoded into a thumbnail.
+   * Saves an image clip with its bytes, off the calling thread: another app's provider can be slow or never answer, so the read runs on its own
+   * thread with a 5 s limit and the row appears when it is done (then [onAdded] fires). The policy gates already ran in [capture] and run
+   * again before the row is made. Nothing is saved, and no row is made, for a scheme other than content, our own providers, bytes without a real
+   * PNG, JPEG or WebP magic, over 25 MB, a read that fails or times out, or an image that cannot be decoded into a thumbnail. Returns false: the row is not there yet.
    */
   private fun captureImage(resolver: ContentResolver, uri: Uri, source: String?, via: String, grabMs: Long?): Boolean {
-    if (ImageClip.isOwnUri(uri.authority)) return false
+    if (!ImageClip.uriAllowed(uri.scheme, uri.authority)) return false
     val fingerprint = uri.toString().hashCode()
     if (gateSkips(via, fingerprint)) return false
-    val bytes = readLimited(resolver, uri)
-    // A refused image is remembered in memory so it is not read again on every app open.
-    val mime = bytes?.let { ImageClip.accept(it.size.toLong(), it.copyOf(minOf(16, it.size))) }
-    if (bytes == null || mime == null) { lastFingerprint = fingerprint; return false }
-    return addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint) { id -> saveImage(id, bytes) } > 0L
+    if (!imageBusy.compareAndSet(false, true)) return false
+    // Remembered now so the same image is not read again on every app open, whether this read works or not.
+    lastFingerprint = fingerprint
+    val released = AtomicBoolean(false)
+    val timedOut = AtomicBoolean(false)
+    val stream = AtomicReference<InputStream?>(null)
+    fun release() { if (released.compareAndSet(false, true)) imageBusy.set(false) }
+    val watchdog = watchdogs.schedule({
+      timedOut.set(true)
+      runCatching { stream.get()?.close() }
+      release()
+    }, ImageClip.TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    val tmp = File(tmpDir().also { it.mkdirs() }, "t-${System.nanoTime()}")
+    Thread {
+      try {
+        val mime = readToTemp(resolver, uri, tmp, { stream.set(it) }, timedOut)
+        if (mime == null || timedOut.get() || !mayCapture(source)) {
+          tmp.delete()
+        } else {
+          val id = addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint) { id -> promoteImage(id, tmp) }
+          if (id > 0L) mainHandler.post { onAdded?.invoke() } else tmp.delete()
+        }
+      } catch (_: Throwable) {
+        tmp.delete()
+      } finally {
+        watchdog.cancel(false)
+        release()
+      }
+    }.apply { isDaemon = true; name = "clip-image-read" }.start()
+    return false
   }
 
-  /** The bytes behind [uri], or null when unreadable or over the limit (reading stops one byte past it). */
-  private fun readLimited(resolver: ContentResolver, uri: Uri): ByteArray? = runCatching {
+  /** Streams [uri] into [tmp]; the mime type when it is a real image within the limit, else null. Checks the first 16 bytes before reading on. */
+  private fun readToTemp(resolver: ContentResolver, uri: Uri, tmp: File, opened: (InputStream) -> Unit, timedOut: AtomicBoolean): String? = try {
     resolver.openInputStream(uri)?.use { input ->
-      val out = ByteArrayOutputStream()
-      val buf = ByteArray(64 * 1024)
-      var total = 0L
-      while (true) {
-        val n = input.read(buf)
-        if (n < 0) break
-        total += n
-        if (total > ImageClip.MAX_BYTES) return@use null
-        out.write(buf, 0, n)
+      opened(input)
+      if (timedOut.get()) return@use null
+      val head = ByteArray(ImageClip.HEAD_BYTES)
+      var n = 0
+      while (n < head.size) {
+        val r = input.read(head, n, head.size - n)
+        if (r < 0) break
+        n += r
       }
-      out.toByteArray()
+      val magic = head.copyOf(n)
+      if (ImageClip.sniff(magic) == null) return@use null
+      var total = n.toLong()
+      var refused = false
+      tmp.outputStream().use { out ->
+        out.write(magic)
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+          val r = input.read(buf)
+          if (r < 0) break
+          total += r
+          if (!ImageClip.sizeAllowed(total) || timedOut.get()) { refused = true; break }
+          out.write(buf, 0, r)
+        }
+      }
+      if (refused) return@use null
+      ImageClip.accept(total, magic)
     }
-  }.getOrNull()
+  } catch (_: Throwable) {
+    null
+  }
 
   private fun imageDir() = File(app.filesDir, ImageClip.DIR)
   private fun thumbDir() = File(app.filesDir, ImageClip.THUMB_DIR)
+  private fun tmpDir() = File(app.filesDir, ImageClip.TMP_DIR)
 
-  /** Writes the bytes to files/clips/<id> and a small thumbnail; false (and nothing left behind) when either fails. */
-  private fun saveImage(id: Long, bytes: ByteArray): Boolean {
+  /** Makes the thumbnail from the temp file and moves it to files/clips/<id>; false (and nothing left behind) when either fails. */
+  private fun promoteImage(id: Long, tmp: File): Boolean {
     val ok = runCatching {
       val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-      val (w, h) = ImageClip.thumbSize(bounds.outWidth, bounds.outHeight)
+      BitmapFactory.decodeFile(tmp.path, bounds)
       if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+      val (w, h) = ImageClip.thumbSize(bounds.outWidth, bounds.outHeight)
       var sample = 1
       while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h) sample *= 2
-      val small = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching false
+      val small = BitmapFactory.decodeFile(tmp.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching false
       val thumb = Bitmap.createScaledBitmap(small, w, h, true)
       imageDir().mkdirs(); thumbDir().mkdirs()
-      File(imageDir(), ImageClip.fileName(id)).writeBytes(bytes)
       File(thumbDir(), ImageClip.thumbName(id)).outputStream().use { thumb.compress(Bitmap.CompressFormat.PNG, 100, it) }
-      true
+      tmp.renameTo(File(imageDir(), ImageClip.fileName(id)))
     }.getOrDefault(false)
     if (!ok) deleteImageFiles(listOf(id))
     return ok
@@ -235,6 +287,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val newest = newest(db)
     db.delete("clips", null, null)
     imageDir().deleteRecursively()
+    tmpDir().deleteRecursively()
     thumbDir().deleteRecursively()
     forget(newest?.second)
   }
@@ -403,6 +456,8 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   /** Deletes image files whose clip is gone (a failed delete or a crash can leave them). */
   private fun sweepImages(live: Set<Long>) {
+    val now = System.currentTimeMillis()
+    tmpDir().listFiles()?.forEach { if (ImageClip.staleTemp(it.lastModified(), now)) it.delete() }
     for (dir in listOf(imageDir(), thumbDir())) {
       val names = dir.list()?.toList() ?: continue
       ImageClip.orphans(names, live).forEach { File(dir, it).delete() }
@@ -440,6 +495,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   companion object {
     @Volatile private var instance: ClipStore? = null
     @Volatile var onAdded: (() -> Unit)? = null
+    private val watchdogs = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "clip-image-watchdog").apply { isDaemon = true } }
 
     fun get(context: Context): ClipStore =
       instance ?: synchronized(this) { instance ?: ClipStore(context.applicationContext).also { instance = it } }
