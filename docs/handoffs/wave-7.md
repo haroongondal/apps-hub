@@ -101,3 +101,33 @@ text-ocr: nothing is pure Kotlin.
 - **halo:** 8 bugs fixed; follow-up for the peek on the lock screen, bidi characters in Notch text, and duplicate themes on import.
 - **deputy:** 9 bugs fixed; in security review.
 - **strongroom:** 7 bugs fixed, including the Wave 6 picture scan that always failed (immutable bitmap); in security review.
+
+**Batch A is DONE and merged (2026-12-02):** inflow, deputy, strongroom, halo, netlens and tunnelwall, plus aihub from batch B.
+- Every bug-fix set got a code or security review, and every finding was fixed before merge.
+- Gates on wave-7: `pnpm -r test` exit 0, typecheck exit 0, release 74/0.
+- Harness results:
+
+| Module | Result |
+|---|---|
+| inflow-core | 749/0 |
+| deputy-agent | 459/0 |
+| strongroom-vault | 684/0 |
+| halo-engine | 261/0 |
+| notch-island | 142/0 |
+| netlens-core | 60/0 |
+| open-tunnel-native | 124/0 |
+| ai-hub-core | 183/0 |
+
+Notable bugs found and fixed in batch A:
+- **Deputy:** gate words hidden by joiners, and hidden tag characters in imports. Both were found by review of the fixes.
+- **Inflow:** OTPs stated in looser forms reached the AI and Nexus.
+- **Strongroom:** the Wave 6 picture scan always failed.
+- **HomeNet:** ENETUNREACH was counted as alive.
+- **Halo/Notch:** the per-channel lock-screen setting was ignored.
+- **AI hub:** one bad key character broke every call; a deep request crashed the hub; Strongroom test builds were not refused.
+
+**Batch B in progress:**
+- design: review minors being fixed.
+- store: invariant review fixes being made.
+- nexus: in security review.
+- clipboard: builder still running.
