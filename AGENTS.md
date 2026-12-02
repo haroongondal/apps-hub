@@ -484,18 +484,21 @@ Current apps:
   shown under 'Use AI'. The background batch, categories and reports never carry health text (`HubRoutingTest`,
   `AskRunTest`). The health row's `ai_source` is `hub` while AI is on and `none` while off.
   Wave 1 (2026-12-02): after a reboot the boot receiver re-arms the medicine reminders as well as
-  the summary, once each (`BootRearm`), even with notification access off. Arabic-Indic and Persian
-  digits are folded to ASCII before the one-time-code check and amount parsing, so an Urdu-digit
-  code is still never sent to AI or Nexus; PIN-reset and device-registered texts stay codes. The
+  the summary, once each (`BootRearm`, waiting up to 8 s for the sweep), even with notification
+  access off. Every Unicode digit (Arabic-Indic, Persian, fullwidth, Devanagari) is folded to ASCII
+  before the one-time-code check and amount parsing, so an Urdu-digit code is never sent to AI or
+  Nexus; PIN-reset and device-registered texts stay codes. A one-time `OtpSweep` re-checks items
+  saved earlier that hold Arabic-Indic or Persian digits and marks codes it finds with
+  `otp_expires_at = KEEP_HIDDEN` (never sent anywhere, never purged, still shown in Inflow). The
   morning and evening summaries add "To do: A, B and N more" (due today and overdue; a summary that shows
   them is secret on a secure lock screen), and the `briefing` share gains a
   `todos` line, "N to-dos due today": a count only, not personal, never a title. Ask AI narrows
   its pick by the plan's words and sender (saved name or raw sender), after the never-send filter
   and before the limit, so it only ever sends fewer items; with no match it sends the newest as
   before and tells the model nothing matched. A waiting bill shows "Looks paid?" when the same
-  amount went out within 7 days of its due date (not an own transfer, closest payment wins):
-  Done is the owner's tap, "Not yet" hides that payment for that bill (kept in meta, at most 200
-  pairs); nothing closes by itself.
+  amount went out in PKR within 7 days of its due date (not an own transfer, closest payment
+  wins): Done is the owner's tap and moves only a bill that is still waiting, "Not yet" hides that
+  payment for that bill (kept in meta, at most 200 pairs); nothing closes by itself.
 
 - **clipboard** (`apps/clipboard`) — the owner's own clipboard history, replacing Gboard's
   1-hour delete. Android only, private Store only (`com.haroon.clipboard`). An
