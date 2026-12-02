@@ -1,4 +1,5 @@
 import { BACKUP_MAX_CHARS, BACKUP_TOO_BIG, backupFileName, makeBackup, readBackup } from '@apps-hub/sieve-core/src/backup.ts';
+import { DOWNLOADS_KEY, validateDownloadSettings, type DownloadSettings } from '@apps-hub/sieve-core/src/dl-settings.ts';
 import { validateSettings, type Settings } from '@apps-hub/sieve-core/src/settings.ts';
 import { YOUTUBE_KEY, validateYouTube, type YouTubeSettings } from '@apps-hub/sieve-core/src/youtube-settings.ts';
 import { count } from './controls.ts';
@@ -9,7 +10,7 @@ import { saveMyFilters } from './my-filters.ts';
 const readSettings = async () => validateSettings((await chrome.storage.local.get('settings')).settings);
 
 export function backupSection(): HTMLElement {
-  let chosen: { settings: Settings; youtube: YouTubeSettings } | null = null;
+  let chosen: { settings: Settings; youtube: YouTubeSettings; downloads: DownloadSettings | null } | null = null;
   const error = h('p', { class: 'error', role: 'alert' });
   const done = h('p', { role: 'status' });
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => void choose() });
@@ -26,9 +27,13 @@ export function backupSection(): HTMLElement {
   async function save(): Promise<void> {
     error.textContent = done.textContent = '';
     try {
-      const [settings, youtube] = await Promise.all([readSettings(), chrome.storage.local.get(YOUTUBE_KEY).then((r) => validateYouTube(r[YOUTUBE_KEY]))]);
+      const [settings, youtube, downloads] = await Promise.all([
+        readSettings(),
+        chrome.storage.local.get(YOUTUBE_KEY).then((r) => validateYouTube(r[YOUTUBE_KEY])),
+        chrome.storage.local.get(DOWNLOADS_KEY).then((r) => validateDownloadSettings(r[DOWNLOADS_KEY])),
+      ]);
       const now = new Date();
-      const url = URL.createObjectURL(new Blob([JSON.stringify(makeBackup(settings, youtube, now), null, 2)], { type: 'application/json' }));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(makeBackup(settings, youtube, downloads, now), null, 2)], { type: 'application/json' }));
       h('a', { href: url, download: backupFileName(now) }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
@@ -49,7 +54,7 @@ export function backupSection(): HTMLElement {
       file.value = '';
       return;
     }
-    ask({ settings: read.settings, youtube: read.youtube });
+    ask({ settings: read.settings, youtube: read.youtube, downloads: read.downloads });
   }
 
   async function replaceSettings(): Promise<void> {
@@ -69,6 +74,7 @@ export function backupSection(): HTMLElement {
           await chrome.storage.local.set({
             settings: { ...backup.settings, blocking: { ...backup.settings.blocking, myFilters: current.blocking.myFilters } },
             [YOUTUBE_KEY]: backup.youtube,
+            ...(backup.downloads ? { [DOWNLOADS_KEY]: backup.downloads } : {}),
           });
         });
       } catch (e) {
@@ -91,7 +97,7 @@ export function backupSection(): HTMLElement {
     'section',
     { id: 'backup' },
     h('h2', { class: 'ui-heading' }, 'Backup and import'),
-    h('p', { class: 'ui-meta' }, 'Save every Sieve setting, your filters, allowlist and YouTube options in one file.'),
+    h('p', { class: 'ui-meta' }, 'Save every Sieve setting, your filters, allowlist, YouTube options and Downloads settings in one file.'),
     h('div', { class: 'row' }, h('button', { class: 'ui-btn', type: 'button', onclick: () => void save() }, 'Save a backup'), h('button', { class: 'ui-btn', type: 'button', onclick: () => file.click() }, 'Import a backup…'), file),
     error,
     done,
