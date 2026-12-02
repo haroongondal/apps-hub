@@ -16,6 +16,7 @@ import { openLibrary } from '../../src/library/open-library';
 import { syncPlaceReminders } from '../../src/places/sync';
 import { itemDir } from '../../src/library/paths';
 import { FolderRow, ItemRow } from '../../src/library/rows';
+import { useTidying } from '../../src/library/tidy';
 import { AddSheet, FolderPickerSheet, NameSheet, TagFilterSheet, TagManageSheet, TagsSheet } from '../../src/library/sheets';
 import { errorMessage, useDebounced, useLibraryData } from '../../src/library/use-library';
 import { refreshTodayShare } from '../../src/nexus/today-share';
@@ -47,6 +48,7 @@ export default function LibraryScreen() {
   const [sheet, setSheet] = useState<SheetState>(null);
   const [busy, setBusy] = useState(false);
   const [unsavedPages, setUnsavedPages] = useState(0);
+  const tidying = useTidying();
   const query = useDebounced(text, 200);
   const data = useLibraryData({ folderId, text: query, kind, tagId, sort });
   const { reload } = data;
@@ -210,6 +212,7 @@ export default function LibraryScreen() {
           }
         />
       ) : null}
+      {tidying ? <Notice tone="accent" title="Tidying your library">This takes a moment, once. Changes you make wait until it is done.</Notice> : null}
       {data.error ? (
         <Notice
           tone="danger"

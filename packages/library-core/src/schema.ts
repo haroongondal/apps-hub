@@ -108,4 +108,10 @@ CREATE TABLE item_expiry (
   expires_on TEXT NOT NULL                  -- YYYY-MM-DD
 );
 `,  // Later rebuilds of items must keep this table too (DROP cascades it).
+  `
+-- Deletes take a word out of the index segments at once, instead of leaving it there until a merge; optimize clears what
+-- earlier deletes left behind (copies of other apps' messages the owner has since turned off).
+INSERT INTO items_fts (items_fts, rank) VALUES ('secure-delete', 1);
+INSERT INTO items_fts (items_fts) VALUES ('optimize');
+`,
 ];

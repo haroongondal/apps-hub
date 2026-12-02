@@ -7,6 +7,8 @@ export { migrate } from './migrate.ts';
 export { normalizeForSearch } from './normalize.ts';
 export { ITEM_ID, orphanDirs } from './orphan-dirs.ts';
 export { snippetParts } from './snippet.ts';
+export { tidyOnce } from './tidy.ts';
+export type { TidyPorts, TidyResult } from './tidy.ts';
 export type { SnippetPart } from './snippet.ts';
 export { serialPort } from './sql.ts';
 export type { RawSql, Row, SqlPort, SqlValue } from './sql.ts';
