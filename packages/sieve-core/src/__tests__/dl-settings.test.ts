@@ -216,3 +216,11 @@ test('validate is idempotent', () => {
     assert.deepEqual(validate(once), once);
   }
 });
+
+test('a folder Chrome would refuse as part of a save path gives the default folder; Urdu, Arabic and emoji names stay', () => {
+  const f = (folder: unknown) => vc([{ id: 'music', folder, extensions: [] }])[1]!.folder;
+  for (const bad of ['My~Music', 'گانے‏', 'a‍b', 'Music.', 'con', 'NUL', 'com1.x', 'lpt9', 'desktop.ini', 'ab', 'a￾b', 'a\ud800b']) {
+    assert.equal(f(bad), 'Music', JSON.stringify(bad));
+  }
+  for (const good of ['گانے', 'أغاني', 'Songs 🎵', 'console', 'v1.2 mixes', 'Con Brio']) assert.equal(f(good), good);
+});

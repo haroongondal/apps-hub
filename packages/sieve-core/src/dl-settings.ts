@@ -78,7 +78,8 @@ function list(x: unknown, ok: RegExp, clean: (s: string) => string, max: number,
 const EXT = /^[a-z0-9]{1,10}$/;
 const MIME = /^[a-z0-9][a-z0-9.+-]*\/([a-z0-9][a-z0-9.+-]*\*?|\*)$/;
 const extensions = (x: unknown, max: number, d: readonly string[]) => list(x, EXT, (s) => s.trim().toLowerCase().replace(/^\.+/, ''), max, d);
-const FOLDER_BAD = /[<>:"/\\|?*\u0000-\u001f\u007f]/;
+// Chrome refuses a save path with these anywhere (`~` and format characters included), a part that ends in a dot, or a Windows device name.
+const FOLDER_BAD = /[<>:"/\\|?*~\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Noncharacter_Code_Point}]|\.$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]|clock\$)(?:\.|$)|^(?:desktop\.ini|thumbs\.db)$/iu;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function category(id: CategoryId, input: unknown[]): CategorySetting {
