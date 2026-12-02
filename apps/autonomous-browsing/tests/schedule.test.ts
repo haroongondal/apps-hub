@@ -192,6 +192,7 @@ describe('what a schedule tells the owner', () => {
     { kind: 'needs-you', stepIndex: 2 },
     { kind: 'held-too-long' },
     { kind: 'failed' },
+    { kind: 'stopped' },
     { kind: 'missed' },
     { kind: 'still-running' },
     { kind: 'turned-off', why: 'changes-pages' }

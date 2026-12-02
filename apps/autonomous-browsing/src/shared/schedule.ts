@@ -5,7 +5,7 @@ export type ScheduleRule =
   | { every: 'hour'; minute: number }
   | { every: 'day' | 'weekday'; hour: number; minute: number }
 
-export type ScheduleOutcome = 'done' | 'needs-you' | 'failed' | 'skipped' | 'turned-off'
+export type ScheduleOutcome = 'done' | 'needs-you' | 'failed' | 'stopped' | 'skipped' | 'turned-off'
 
 export interface Schedule {
   id: string
@@ -35,6 +35,7 @@ export type ScheduledEnd =
   | { kind: 'needs-you'; stepIndex: number }
   | { kind: 'held-too-long' }
   | { kind: 'failed' }
+  | { kind: 'stopped' }
   | { kind: 'missed' }
   | { kind: 'still-running' }
   | { kind: 'turned-off'; why: 'deleted' | 'changes-pages' | 'needs-values' }
@@ -210,6 +211,8 @@ export function outcomeOf(end: ScheduledEnd): ScheduleOutcome {
       return 'needs-you'
     case 'failed':
       return 'failed'
+    case 'stopped':
+      return 'stopped'
     case 'missed':
     case 'still-running':
       return 'skipped'
@@ -234,6 +237,8 @@ export function noteFor(end: ScheduledEnd): string {
       return `It waited ${UNATTENDED_HOLD_LIMIT_MS / MINUTE_MS} minutes for you, then stopped`
     case 'failed':
       return 'Failed'
+    case 'stopped':
+      return 'Stopped by you'
     case 'missed':
       return 'Skipped: the app was closed or the computer was asleep at that time'
     case 'still-running':
