@@ -49,6 +49,45 @@ class StoredDataUpgradeTest {
     assertEquals(Settings(caps = caps), Settings.fromJson(stored))
   }
 
+  private fun stored(vararg changes: Pair<String, Any?>): String {
+    val m = linkedMapOf<String, Any?>(
+      "baseUrl" to Settings.GEMINI_URL, "model" to Settings.GEMINI_MODEL, "customPrices" to false,
+      "maxSteps" to 45, "maxCostUsd" to 0.5, "maxMinutes" to 20, "dailyCostUsd" to 2.0,
+    )
+    m.putAll(changes)
+    return m.entries.joinToString(",", "{", "}") { (k, v) -> "\"$k\":" + if (v is String) "\"$v\"" else v.toString() }
+  }
+
+  @Test fun aModelThatNoLongerValidatesResetsOnlyTheModelAndKeepsTheOwnersLimits() {
+    val s = Settings.fromJson(stored("model" to "gemini-2.0-flash"))
+    assertEquals(Settings.GEMINI_MODEL, s.model)
+    assertEquals(Caps(45, 0.5, 20 * 60_000L, 2.0), s.caps)
+    // An address that is no longer allowed goes the same way.
+    assertEquals(Caps(45, 0.5, 20 * 60_000L, 2.0), Settings.fromJson(stored("baseUrl" to "http://example.com/")).caps)
+  }
+
+  @Test fun eachLimitThatNoLongerValidatesResetsAloneAndTheRestStay() {
+    val steps = Settings.fromJson(stored("maxSteps" to 500))
+    assertEquals(Caps(Caps().maxSteps, 0.5, 20 * 60_000L, 2.0), steps.caps)
+    val minutes = Settings.fromJson(stored("maxMinutes" to 7.5))
+    assertEquals(Caps(45, 0.5, Caps().maxMillis, 2.0), minutes.caps)
+    val model = Settings.fromJson(stored("model" to "openai/gpt-oss-20b", "baseUrl" to Settings.GROQ_URL, "maxSteps" to "lots"))
+    assertEquals("openai/gpt-oss-20b", model.model)
+    assertEquals(Caps().maxSteps, model.caps.maxSteps)
+  }
+
+  @Test fun aCostLimitThatFallsBackNeverRisesAboveWhatTheOwnerStored() {
+    // Above the allowed range: the default, which is lower.
+    assertEquals(Caps().maxCostUsd, Settings.fromJson(stored("maxCostUsd" to 50.0)).caps.maxCostUsd, 0.0)
+    assertEquals(Caps().dailyCostUsd, Settings.fromJson(stored("dailyCostUsd" to 500.0)).caps.dailyCostUsd, 0.0)
+    // Below the range: the smallest limit allowed, never the higher default.
+    assertEquals(0.01, Settings.fromJson(stored("maxCostUsd" to 0.001)).caps.maxCostUsd, 0.0)
+    assertEquals(0.01, Settings.fromJson(stored("dailyCostUsd" to -3.0)).caps.dailyCostUsd, 0.0)
+    // Not a number at all: the default.
+    assertEquals(Caps().dailyCostUsd, Settings.fromJson(stored("dailyCostUsd" to "five")).caps.dailyCostUsd, 0.0)
+    assertEquals(0.5, Settings.fromJson(stored("dailyCostUsd" to "five")).caps.maxCostUsd, 0.0)
+  }
+
   @Test fun aKeySavedBeforeSettingsHadAnAddressStillBelongsToTheGeminiSetting() {
     assertEquals(true, Settings().ownsKeySavedFor(null))
     assertEquals(false, Settings(Settings.GROQ_URL, "openai/gpt-oss-120b").ownsKeySavedFor(null))
