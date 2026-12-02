@@ -318,6 +318,21 @@ test('text under the box drawn with a tiling pattern (whose cell can hold text) 
   assert.deepEqual(RD.textPatterns(te.lexContent(new TextEncoder().encode('/Pattern cs /P0 scn (a) Tj q 0 g /P1 SCN (b) Tj Q (c) Tj'))).map((t: any) => [t.fill, t.stroke]), [['P0', null], [null, 'P1'], ['P0', null]]);
 });
 
+test('a soft mask whose drawing holds text stops Save', async () => {
+  const mask = (body: string, res = '/Font << /F1 5 0 R >>') => stream(`/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency /CS /DeviceGray >> /Resources << ${res} >>`, body);
+  const page = (extra: Obj[]) => onePage('/GS1 gs 0 g 100 690 80 25 re f', { res: '/ExtGState << /GS1 << /SMask << /S /Luminosity /G 6 0 R >> >> >>', extra });
+  await assert.rejects(save(makePdf(page([mask('1 g BT /F1 12 Tf 110 700 Td (MaskSecret) Tj ET')])), { boxes: { 0: [OVER_SECRET] } }), refuses('grouped'));
+  // text two levels down, after a picture, still counts
+  const img = stream('/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8', '\x80');
+  const inner = stream('/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >>', 'BT /F1 12 Tf 110 700 Td (MaskSecret) Tj ET');
+  await assert.rejects(save(makePdf(page([mask('/Im0 Do /Fm1 Do', '/XObject << /Im0 7 0 R /Fm1 8 0 R >>'), img, inner])), { boxes: { 0: [OVER_SECRET] } }), refuses('grouped'));
+  // a mask of shapes only is fine
+  await assertGone(await save(makePdf(onePage(`/GS1 gs ${LINE}`, { res: '/ExtGState << /GS1 << /SMask << /S /Luminosity /G 6 0 R >> >> >>', extra: [mask('1 g 0 0 612 792 re f')] })), { boxes: { 0: [OVER_SECRET] } }), 'Secret');
+  // and a grouped drawing under the box whose own soft mask holds text
+  const form = stream('/Type /XObject /Subtype /Form /BBox [0 0 200 40] /Resources << /ExtGState << /GS1 << /SMask << /S /Luminosity /G 7 0 R >> >> >> >>', '/GS1 gs 0 0 100 20 re f');
+  await assert.rejects(save(makePdf(onePage('q 1 0 0 1 100 690 cm /Fm0 Do Q', { res: '/XObject << /Fm0 6 0 R >>', extra: [form, mask('BT /F1 12 Tf 0 0 Td (MaskSecret) Tj ET')] })), { boxes: { 0: [OVER_SECRET] } }), refuses('grouped'));
+});
+
 test('text split oddly in the stream (octal escapes, CR LF in a string, hex with spaces, no BT, drawn twice) is removed', async () => {
   for (const c of [
     'BT /F1 12 Tf 72 700 Td (Name: \\123ecret) Tj ET',

@@ -243,6 +243,38 @@
     return !!pats && pats.lookup(N(name)) instanceof PDFLib.PDFRawStream;
   };
 
+  // The /G drawing of the soft mask an ExtGState named in res sets, or null.
+  const smaskForm = (res, name) => {
+    const gs = res && res.lookupMaybe(N('ExtGState'), PDFLib.PDFDict);
+    const d = gs && name && gs.lookupMaybe(N(name), PDFLib.PDFDict);
+    const sm = d && d.lookup(N('SMask'));
+    const g = sm instanceof PDFLib.PDFDict && sm.lookup(N('G'));
+    return g instanceof PDFLib.PDFRawStream ? g : null;
+  };
+
+  // Whether a form (a soft mask's drawing, say) holds text anywhere: its own operators, marked content
+  // that repeats text, forms it draws and soft masks it sets. Too deep or unreadable counts as text.
+  function formHasText(stream, resources, depth, seen) {
+    if (depth > 8) return true;
+    if (seen.has(stream)) return false;
+    seen.add(stream);
+    let ops;
+    try { ops = lexContent(PDFLib.decodePDFRawStream(stream).decode()); } catch { return true; }
+    const res = stream.dict.lookupMaybe(N('Resources'), PDFLib.PDFDict) || resources;
+    if (formOpsVerdict(ops, namedKeysIn(res)) === 'grouped') return true;
+    const xobjs = res && res.lookupMaybe(N('XObject'), PDFLib.PDFDict);
+    for (const o of ops) {
+      const name = o.args[0]?.name;
+      if (o.op === 'gs') { const g = smaskForm(res, name); if (g && formHasText(g, res, depth + 1, seen)) return true; }
+      if (o.op !== 'Do' || !xobjs || !name) continue;
+      const x = xobjs.lookup(N(name));
+      if (x instanceof PDFLib.PDFRawStream && x.dict.lookup(N('Subtype')) === N('Form') && formHasText(x, res, depth + 1, seen)) return true;
+    }
+    return false;
+  }
+  // Whether any soft mask the operators set (through gs) draws text.
+  const masksHaveText = (ops, res) => ops.some(o => o.op === 'gs' && (g => g && formHasText(g, res, 0, new Set()))(smaskForm(res, o.args[0]?.name)));
+
   // What a form XObject would leave behind if kept: 'grouped' (text or marked-content text),
   // 'picture' (an image), 'pattern' (a tiling-pattern fill), or null.
   function formContents(lib, stream, resources, depth, seen) {
@@ -253,6 +285,7 @@
     const res = stream.dict.lookupMaybe(N('Resources'), PDFLib.PDFDict) || resources;
     const verdict = formOpsVerdict(ops, namedKeysIn(res));
     if (verdict) return verdict;
+    if (masksHaveText(ops, res)) return 'grouped';
     if (patternPaints(ops, (x, y) => [x, y]).some(p => isTiling(res, p.name))) return 'pattern';
     const xobjs = res && res.lookupMaybe(N('XObject'), PDFLib.PDFDict);
     for (const o of ops) {
@@ -275,6 +308,8 @@
     const ops = lexContent(info.content);
     const resources = lib.getPage(index).node.Resources();
     const xobjs = resources && resources.lookupMaybe(N('XObject'), PDFLib.PDFDict);
+    // a soft mask is drawn like a grouped drawing, anywhere on the page: text in it would stay
+    if (masksHaveText(ops, resources)) throw new BlackOutError('grouped', pageNumber);
     for (const pl of placements(ops)) {
       if (pl.kind === 'BI') { if (hitsAny(mappedBox(pl.ctm, toVp), boxes)) throw new BlackOutError('picture', pageNumber); continue; }
       const x = pl.name && xobjs && xobjs.lookup(N(pl.name));
