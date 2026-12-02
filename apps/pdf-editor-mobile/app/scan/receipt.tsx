@@ -17,7 +17,7 @@ import { candidateLine, dayText, matchLine, readAllDebits, readLine } from '../.
 import { matchReceipt, type Match } from '../../src/nexus/receipt-match';
 import { amountText, buildReceipt } from '../../src/nexus/receipt-parse';
 import { KEPT_OUT_LINE, readFailure, readScanReceipt } from '../../src/nexus/receipt-read';
-import { LINK_HINT, linkOutcomeText, linkReceiptExtras } from '../../src/nexus/receipt-link';
+import { CHECK_FAILED, LINK_HINT, linkGate, linkOutcomeText, linkReceiptExtras } from '../../src/nexus/receipt-link';
 import { warrantyReminder } from '../../src/nexus/receipt-reminder';
 import { openKnowledge } from '../../src/nexus/worker';
 
@@ -109,11 +109,21 @@ export default function ReceiptScreen() {
   };
 
   // I12: only after the owner confirmed the match, from this screen, one tap: Inflow shows the payment from its own data and links on its own Link tap.
-  const linkExtras = outcome?.kind === 'done' ? linkReceiptExtras(id, { id: outcome.debitId }) : null;
+  const linkExtras = outcome?.kind === 'done' && !keptOut ? linkReceiptExtras(id, { id: outcome.debitId }) : null;
   const linkInInflow = async () => {
     if (!linkExtras || busy) return;
     setBusy('link');
     setLinked(null);
+    const gate = await linkGate(async () => (await openKnowledge()).isExcluded(id));
+    if (gate !== 'ok') {
+      if (gate === 'kept-out') {
+        // The same kept-out state as Read receipt: the line shows, the fields and the match go, nothing is sent.
+        setKeptOut(true);
+        setOutcome(null);
+        setPhase({ kind: 'start' });
+      } else setLinked(CHECK_FAILED);
+      return setBusy(null);
+    }
     setLinked(linkOutcomeText(await startLink(NexusLinks, 'com.haroon.inflow.action.LINK_RECEIPT', linkExtras)));
     setBusy(null);
   };

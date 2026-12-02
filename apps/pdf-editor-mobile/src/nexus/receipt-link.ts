@@ -12,6 +12,19 @@ export function linkReceiptExtras(itemId: string, debit: Pick<DebitRow, 'id'>): 
   return { nexusItem: itemId, txnId: debit.id };
 }
 
+/** Keep out is checked again just before Link in Inflow: a receipt kept out of Nexus since it was read is never linked. A failed check links nothing. */
+export type LinkGate = 'ok' | 'kept-out' | 'failed';
+
+export async function linkGate(isExcluded: () => Promise<boolean>): Promise<LinkGate> {
+  try {
+    return (await isExcluded()) ? 'kept-out' : 'ok';
+  } catch {
+    return 'failed';
+  }
+}
+
+export const CHECK_FAILED = "Couldn't check this receipt. Try again.";
+
 export const LINK_HINT = 'Opens Inflow on this payment. Inflow keeps a link to this receipt, and shows Receipt in Nexus on the payment.';
 
 export function linkOutcomeText(result: LinkResult): string {

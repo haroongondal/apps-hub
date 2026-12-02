@@ -99,6 +99,15 @@ class LinkReceiptTest {
     assertTrue(LinkReceipt.parse(mapOf("nexusItem" to item, "txnId" to 9007199254740992L)) is LinkReceiptParse.Rejected)
   }
 
+  // Same key and startActivityForResult are not enough: only Nexus may ask Inflow to link a receipt.
+  @Test fun onlyNexusMayStartTheAction() {
+    assertEquals("com.haroon.pdfeditor", LinkReceipt.NEXUS_PACKAGE)
+    assertTrue(LinkReceipt.callerAllowed("com.haroon.pdfeditor"))
+    for (p in listOf(null, "", "com.haroon.deputy", "com.haroon.clipboard", "com.haroon.inflow", "com.haroon.pdfeditor.evil", "com.haroon.pdfedito", "COM.HAROON.PDFEDITOR")) {
+      assertFalse(p.toString(), LinkReceipt.callerAllowed(p))
+    }
+  }
+
   @Test fun theResultsAreTheOnesLinksTsDeclares() {
     assertEquals(listOf("done", "linked", "cancelled", "cancelled"), listOf(LinkReceipt.STATUS_DONE, LinkReceipt.CODE_LINKED, LinkReceipt.STATUS_CANCELLED, LinkReceipt.CODE_CANCELLED))
     assertEquals("com.haroon.inflow.action.LINK_RECEIPT", LinkReceipt.ACTION)
@@ -211,6 +220,7 @@ class LinkReceiptTest {
     val create = src.substringAfter("override fun onCreate(savedInstanceState: Bundle?) {").substringBefore("\n  }\n").lines().map { it.trim() }.filter { it.isNotEmpty() }
     assertEquals("super.onCreate(savedInstanceState)", create[0])
     assertEquals("if (!AppLinkActivityCaller.allowed(this)) return end()", create[1])
+    assertEquals("if (!LinkReceipt.callerAllowed(callingPackage)) return end()", create[2])
     val unlock = src.substringAfter("private fun unlock() {").substringBefore("\n  }\n")
     val prompt = unlock.indexOf("val (ok, message) = Lock.authenticate(this@LinkReceiptActivity)")
     val refused = unlock.indexOf("if (!ok) {")

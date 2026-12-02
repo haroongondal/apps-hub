@@ -8,7 +8,7 @@ import { formatAmount } from './money.ts';
 import { deleteTxnConfirm } from './records.ts';
 import { MediaGroup } from './ItemSheet.tsx';
 import { ReceiptSheet } from './ReceiptSheet.tsx';
-import { NEXUS_MISSING, NEXUS_RECEIPT_SUBTITLE, NEXUS_RECEIPT_TITLE, NEXUS_REMOVE, nexusOpenLine } from './receipts.ts';
+import { NEXUS_MISSING, NEXUS_RECEIPT_SUBTITLE, NEXUS_RECEIPT_TITLE, NEXUS_REMOVE, nexusOpenLine, removeNexusLinkConfirm } from './receipts.ts';
 
 // The saved messages of a payment that carry a photo.
 const withPhoto = (t: Txn): number[] => t.itemIds.filter((id) => InflowCore.mediaFor(id).some((m) => m.kind === 'image'));
@@ -91,6 +91,13 @@ export function TxnSheet({
     }
     setNexusLinked(false);
     setNexusLine(null);
+  };
+
+  // Always offered while linked, so a link to a receipt deleted in Nexus can go too. Right away when Nexus is missing; otherwise after a confirm.
+  const askRemoveNexusLink = () => {
+    if (nexusLine === NEXUS_MISSING) return removeNexusLink();
+    const c = removeNexusLinkConfirm();
+    confirmAction({ title: c.title, message: c.message, confirmLabel: c.confirmLabel, onConfirm: removeNexusLink });
   };
 
   const choose = (key: 'yes' | 'no') => {
@@ -187,14 +194,8 @@ export function TxnSheet({
               <Row title={NEXUS_RECEIPT_TITLE} subtitle={NEXUS_RECEIPT_SUBTITLE} onPress={openNexus} accessibilityHint="Opens Nexus" />
             ) : null}
           </Group>
-          {nexusLine !== null ? (
-            <Notice
-              tone="neutral"
-              action={nexusLine === NEXUS_MISSING ? <Button label={NEXUS_REMOVE} size="sm" variant="secondary" onPress={removeNexusLink} /> : undefined}
-            >
-              {nexusLine}
-            </Notice>
-          ) : null}
+          {nexusLine !== null ? <Notice tone="neutral">{nexusLine}</Notice> : null}
+          {nexusLinked ? <Button label={NEXUS_REMOVE} variant="secondary" size="sm" onPress={askRemoveNexusLink} /> : null}
           {choices !== null && (
             <Group title="Choose a category">
               <Row title="Let the AI choose" onPress={() => pick(null)} trailing={!categorySet ? <Text variant="meta" tone="accent">Selected</Text> : undefined} />

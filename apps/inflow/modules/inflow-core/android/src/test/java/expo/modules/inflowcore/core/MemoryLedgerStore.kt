@@ -70,9 +70,18 @@ class MemoryLedgerStore : LedgerStore {
 
   override fun sourceCount(txnId: Long) = sources.values.count { it == txnId }
 
+  val receiptLinks = linkedMapOf<Long, ReceiptLink>()
+
   override fun deleteTxn(id: Long) {
     txns.remove(id)
     sources.values.removeAll { it == id }
+    receiptLinks.remove(id)   // as SqlLedgerStore.deleteTxn
+  }
+
+  override fun receiptLink(txnId: Long) = receiptLinks[txnId]
+
+  override fun putReceiptLink(link: ReceiptLink) {
+    receiptLinks[link.txnId] = link
   }
 
   val blocked = mutableSetOf<Long>()   // items whose transaction the owner deleted

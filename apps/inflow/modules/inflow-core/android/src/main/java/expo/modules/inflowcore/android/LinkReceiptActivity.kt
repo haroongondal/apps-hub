@@ -40,6 +40,7 @@ class LinkReceiptActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     if (!AppLinkActivityCaller.allowed(this)) return end()
+    if (!LinkReceipt.callerAllowed(callingPackage)) return end()
     val raw = rawExtras() ?: return end()
     val request = (LinkReceipt.parse(raw) as? LinkReceiptParse.Ok)?.request ?: return end()
     flow = LinkReceiptFlow(request) {

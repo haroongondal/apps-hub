@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { amountsIn, matchReceipt, receiptWindow, nexusOpenLine, NEXUS_LINK_GONE, NEXUS_MISSING, NEXUS_RECEIPT_SUBTITLE, NEXUS_RECEIPT_TITLE, NEXUS_REMOVE } from '../receipts.ts';
+import { amountsIn, matchReceipt, receiptWindow, nexusOpenLine, NEXUS_LINK_GONE, NEXUS_MISSING, NEXUS_RECEIPT_SUBTITLE, NEXUS_RECEIPT_TITLE, NEXUS_REMOVE, removeNexusLinkConfirm } from '../receipts.ts';
 
 test('amounts read with and without separators, in minor units', () => {
   assert.deepEqual(amountsIn('Total PKR 1,250.00'), [125000]);
@@ -45,10 +45,11 @@ test('Receipt in Nexus: opened says nothing, missing offers Remove link, a link 
 });
 
 test('the Nexus receipt copy is sentence case with no emoji', () => {
-  for (const line of [NEXUS_RECEIPT_TITLE, NEXUS_RECEIPT_SUBTITLE, NEXUS_MISSING, NEXUS_LINK_GONE, NEXUS_REMOVE]) {
+  const c = removeNexusLinkConfirm();
+  for (const line of [NEXUS_RECEIPT_TITLE, NEXUS_RECEIPT_SUBTITLE, NEXUS_MISSING, NEXUS_LINK_GONE, NEXUS_REMOVE, c.title, c.message, c.confirmLabel]) {
     assert.match(line, /^[A-Z]/, line);
     assert.doesNotMatch(line, /\b[A-Z]{2,}\b/, line);
-    assert.doesNotMatch(line.replace(/(^|[.?!] )[A-Z]/g, '').replace(/Nexus/g, ''), /[A-Z]/, line);
+    assert.doesNotMatch(line.replace(/(^|[.?!] )[A-Z]/g, '').replace(/Nexus|Inflow/g, ''), /[A-Z]/, line);
     assert.doesNotMatch(line, /\p{Extended_Pictographic}/u, line);
   }
 });
@@ -62,4 +63,6 @@ test('the payment sheet keeps screenshot receipts and adds Receipt in Nexus, whi
   assert.match(src, /const openNexus = \(\) => \{/);
   assert.match(src, /onPress=\{openNexus\}/);
   assert.equal(src.match(/InflowCore\.removeReceiptLink\(/g)?.length, 1);
+  // Remove link is offered whenever a link is saved, Nexus installed or not.
+  assert.match(src, /\{nexusLinked \? <Button label=\{NEXUS_REMOVE\} variant="secondary" size="sm" onPress=\{askRemoveNexusLink\} \/> : null\}/);
 });
