@@ -104,8 +104,10 @@ class Ingest(
     if (!setting.record) return 0
     val h = Email.hash(e)
     if (store.hasEmailHash(h) || store.isTombstoned(h)) return 0
-    // The Alfalah template carries "WhatsApp QR Code" and 4-digit tokens, so the body alone is not enough: the subject must ask for a code too.
+    // The Alfalah template carries "WhatsApp QR Code" and 4-digit tokens, so the body alone is not enough: the subject must ask for a code too,
+    // or the body must state one outright ("Sign in to Daraz" / "Your verification code is 482913") and not be a bank pattern.
     if (OtpDetector.hasKeyword(e.subject) && isOtp(Email.GMAIL, e.text)) return 0
+    if (OtpDetector.statesCode(Email.GMAIL, e.text) && BankParser.parse(e.text) == null) return 0
     val twin = store.emailTwin(e.subject, e.at, Dedup.MERGE_WINDOW_MS)
     if (twin != null) {
       store.claimEmail(twin, h, e.text, SearchText.normalize(e.text))
