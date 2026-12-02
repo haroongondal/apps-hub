@@ -43,7 +43,12 @@ const READ_LABEL = 'strongroom/v1/read';
 const PASSWORD_WRAP_AAD = utf8('strongroom/v1/password-wrap');
 const RECOVERY_WRAP_AAD = utf8('strongroom/v1/recovery-wrap');
 
-export const toBase64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b));
+// In chunks: spreading a whole large record into one call overflows the stack (about 120 KB in V8).
+export function toBase64(b: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < b.length; i += 0x8000) binary += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
 
 export function fromBase64(s: string): Uint8Array {
   if (s.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new SyntaxError('bad base64');
