@@ -404,3 +404,14 @@ test('the sign-in routes never touch the failed-login counter', async () => {
   await w.postForm('/v1/signin/deny', deny);
   assert.deepEqual(w.rows('auth_state'), [{ id: 1, failures: 3 }]);
 });
+
+test('a device name keeps Urdu and Arabic words and digits, and drops direction marks, emoji, control characters and lookalike dots', () => {
+  assert.equal(deviceLabel('ہارون کا فون'), 'ہارون کا فون');
+  assert.equal(deviceLabel('هاتف ١٢٣'), 'هاتف ١٢٣');
+  assert.equal(deviceLabel('‮exe.moc‬'), 'exe moc');
+  assert.equal(deviceLabel('Pixel 9 \u{1F600}‍\u{1F525}'), 'Pixel 9');
+  assert.equal(deviceLabel('\u0000\u0007bell\r\nBcc: x'), 'bell Bcc x');
+  for (const dot of ['．', '。', '․', '﹒']) assert.equal(deviceLabel(`evil${dot}example`), 'evil example');
+  assert.equal(deviceLabel('a'.repeat(300)), 'a'.repeat(60));
+  for (const empty of ['', '   ', '\u{1F600}', null, 42, { name: 'x' }]) assert.equal(deviceLabel(empty), 'Unnamed device');
+});
