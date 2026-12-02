@@ -15,6 +15,17 @@ The memory index and `~/.claude/CLAUDE.md` were not available in this environmen
 
 ---
 
+## Update 2026-12-02 (re-read of origin/main 4a9fadb0)
+
+Twenty commits landed after this report's base. What they change:
+- **Answered: open question 4.** Strongroom pass expiry and Wi-Fi passes are now built (#122).
+- **Answered: open question 2.** Offline Arabic and Urdu OCR is merged (#123), but it feeds only Scan text and nothing writes `scan_pages.ocr_text`, so F13 (scans searchable) is still needed.
+- **Mostly done: P27.** Nexus now reads the text of shared PDFs with a hidden reader (#132). What's left: the set of PDFs already tried lives in memory, so a timeout repeats on every launch (Wave 1 N2).
+- **New in Nexus: "what do you know about me"** (#128, #130). One profile question can send about 52,000 characters with no cap, and it re-embeds 7 probe sentences every time; the phone run timed out at that step. This adds Wave 1 item N1.
+- **Built:** AI hub apiVersion 3 (#115) and Deputy hub-first (#116). The Strongroom extension now asks for a fingerprint before every fill (#129, #131), so finding 3.1.4's dead fingerprint code is now used.
+- **Phone checks:** the first results are in `docs/handoffs/phone-checks.md`. Installs go only through the Store, so no debug build reaches the phone.
+- **Unchanged:** every other Wave 1 item is still needed; see `docs/ideas/wave-1-prompt.md`.
+
 ## 1. Summary: the top 10
 
 All ten passed the skeptic review (section 9), most after fixes.
