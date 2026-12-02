@@ -6,7 +6,9 @@ import expo.modules.inflowcore.core.Direction
 import expo.modules.inflowcore.core.LedgerStore
 import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.Parsed
+import expo.modules.inflowcore.core.Payment
 import expo.modules.inflowcore.core.Txn
+import expo.modules.inflowcore.core.TxnSearch
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteStatement
 
@@ -109,6 +111,10 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   override fun knownCounterparties(excludeId: Long): Set<String> =
     db.rawQuery(COUNTERPARTIES_SQL, excludeId, excludeId).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
 
+  /** F18: every named money-out payment since `from` (own transfers left out), oldest first, for Recurring.detect. Read on the phone only. */
+  fun repeatHistory(from: Long): List<Payment> =
+    db.rawQuery(REPEAT_HISTORY_SQL, from).use { c -> buildList { while (c.moveToNext()) add(Payment(c.getString(0), c.getLong(1), c.getString(2), c.getLong(3))) } }
+
   override fun sourceBlocked(itemId: Long): Boolean =
     db.rawQuery("SELECT 1 FROM tombstones WHERE hash = ?", "$BLOCKED_PREFIX$itemId").use { it.moveToFirst() }
 
@@ -201,6 +207,28 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   fun listTxns(account: String?, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> =
     if (account != null) pageTxns("t.account = ?", listOf(account), before, limit, beforeId) else pageTxns("1 = 1", emptyList(), before, limit, beforeId)
 
+  /**
+   * P17: Money > All's search box, every month. Reads newest first in pages and keeps the rows TxnSearch matches, so Urdu and Arabic
+   * names fold the same way as message search. Paged like listTxns on the last row shown; no words lists everything.
+   */
+  fun searchTxns(query: String, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> {
+    val terms = TxnSearch.terms(query)
+    if (terms.isEmpty()) return listTxns(null, before, limit, beforeId)
+    val out = mutableListOf<Map<String, Any?>>()
+    var b = before
+    var bId = beforeId
+    while (out.size < limit) {
+      val page = pageTxns("1 = 1", emptyList(), b, SEARCH_PAGE, bId)
+      page.filterTo(out) {
+        TxnSearch.matches(terms, it["label"] as String?, it["counterparty"] as String?, it["account"] as String, it["category"] as String?, it["amount"] as Long, it["currency"] as String)
+      }
+      if (page.size < SEARCH_PAGE) break
+      b = page.last()["at"] as Long
+      bId = page.last()["id"] as Long
+    }
+    return out.take(limit)
+  }
+
   private fun pageTxns(clause: String, clauseArgs: List<Any?>, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> {
     val where = mutableListOf(clause)
     val args = clauseArgs.toMutableList()
@@ -275,8 +303,12 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   internal companion object {
     /** Tombstone key prefix for an item whose transaction the owner deleted; SqlBackfillStore.unparsedSql checks it too. */
     const val BLOCKED_PREFIX = "txnsrc:"
+    private const val SEARCH_PAGE = 500
     // Autopilot's money rule: the owner's own money-out amounts of one category and currency since a time (own transfers left out), and every name seen on another transaction.
     const val OUT_HISTORY_SQL = "SELECT amount_minor FROM txns WHERE category = ? AND currency = ? AND direction = 'OUT' AND own = 0 AND at >= ? AND id <> ?"
+    // F18's history: the shown name (PARTY), money out only, own transfers left out, nameless ones skipped.
+    const val REPEAT_HISTORY_SQL = "SELECT COALESCE(label, counterparty), amount_minor, currency, at FROM txns " +
+      "WHERE direction = 'OUT' AND own = 0 AND at >= ? AND trim(COALESCE(label, counterparty, '')) <> '' ORDER BY at, id"
     const val COUNTERPARTIES_SQL = "SELECT counterparty FROM txns WHERE counterparty IS NOT NULL AND id <> ? UNION SELECT label FROM txns WHERE label IS NOT NULL AND id <> ?"
     // The name a person or shop is shown under: the AI's clean name, else the bank's text. Grouping and matching use its lower() (shortcut: lower() folds ASCII only, which covers the names seen so far).
     const val PARTY = "COALESCE(label, counterparty, '')"

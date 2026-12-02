@@ -537,8 +537,8 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       "search" -> {
         // shortcut: LIKE scans every row; switch to FTS5 if search passes ~300 ms on the phone.
         for (term in SearchText.likeTerms(filter["query"] as? String ?: "")) {
-          where += "i.search LIKE ? ESCAPE '\\'"
-          args += term
+          where += SEARCH_WORD
+          repeat(SEARCH_WORD_ARGS) { args += term }
         }
       }
     }
@@ -651,6 +651,13 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     private val SMS_OR_EMAIL = "($SMS_OR_EMAIL_TERMS)"
     internal const val NEVER_SENT_PREFIX = "nosend:"
     internal val NEVER_SEND_FILTER = "i.otp_expires_at IS NULL AND $SMS_OR_EMAIL AND $SENDABLE"
+    // P17: a search word matches the text saved at capture (sender, chat, title, message), the owner's name for the sender or the chat
+    // (sender_names, read live so a rename counts at once) or the AI summary. Names and summary are folded in SQL as SearchText does for
+    // case (ASCII), Arabic yeh and kaf, and tatweel; harakat are not stripped there. SEARCH_WORD_ARGS ?s per word, all the same pattern.
+    private fun folded(x: String) = "replace(replace(replace(lower($x), '\u064A', '\u06CC'), '\u0643', '\u06A9'), '\u0640', '')"
+    internal val SEARCH_WORD = "(i.search LIKE ? ESCAPE '\\' OR ${folded("n.name")} LIKE ? ESCAPE '\\' OR ${folded("r.summary")} LIKE ? ESCAPE '\\' " +
+      "OR EXISTS (SELECT 1 FROM sender_names cn WHERE cn.sender_key = i.conversation_key AND ${folded("cn.name")} LIKE ? ESCAPE '\\'))"
+    internal const val SEARCH_WORD_ARGS = 4
     // Ask AI's words (in the normalised search text) and sender (the saved name or the sender as it arrived), one ? each.
     internal const val ASK_WORD = "i.search LIKE ? ESCAPE '\\'"
     internal const val ASK_SENDER = "(COALESCE(n.name, '') || ' ' || COALESCE(i.sender, '')) LIKE ? ESCAPE '\\'"

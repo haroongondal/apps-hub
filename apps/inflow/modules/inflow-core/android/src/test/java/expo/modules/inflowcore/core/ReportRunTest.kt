@@ -61,7 +61,7 @@ class ReportRunTest {
   private val provider = FakeHub.ai(hub = ::post)
 
   private fun run() = ReportRun(
-    store, { if (aiOn) provider else null }, { spent++ }, { cap }, { "Haroon" }, { listOf("Alfalah 2310") }, { clock }, karachi,
+    store, { if (aiOn) provider else null }, { spent++ }, { cap }, { clock }, karachi,
   ) { id, headline -> allNotified += id to headline }
 
   private fun addTxn(local: String, minor: Long = 150_050) {
@@ -237,25 +237,61 @@ class ReportRunTest {
     assertTrue(notified.isEmpty())   // a manual one never notifies
   }
 
-  @Test fun tooManyTransactionsFailAtOnce() {
-    repeat(ReportJson.MAX_TXNS + 1) { addTxn("2025-11-10T12:00:00") }
+  // P26: the model only sees figures, so a busy week is one ordinary request, not a failure.
+  @Test fun manyTransactionsStillMakeOneReport() {
+    repeat(1_001) { addTxn("2025-11-10T12:00:00", minor = 100) }
     run().runDue()
-    val row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("failed", row.status)
-    assertEquals(ReportRun.TOO_MANY, row.message)
-    assertEquals(3, row.tries)
-    assertTrue(prompts.isEmpty())
-    run().runDue()
-    assertTrue(prompts.isEmpty())
+    val s = store.stored.first { it.row.kind == ReportKind.WEEKLY }
+    assertEquals("ready", s.row.status)
+    assertEquals(1, prompts.size)
+    assertTrue(prompts.single().length < 4_000)
+    assertEquals("1001", currency(s.json!!)["totals"]!!.jsonObject["count"]!!.jsonPrimitive.content)
   }
 
-  @Test fun aiOffMakesNothing() {
+  @Test fun aiOffMakesANumbersOnlyReportOnScheduleWithoutACall() {
     addTxn("2025-11-10T12:00:00")
     aiOn = false
     run().runDue()
-    assertTrue(store.rows.isEmpty())
-    assertEquals(false to ReportRun.AI_OFF, run().make(week1, manual = true))
+    val s = store.stored.first { it.row.kind == ReportKind.WEEKLY }
+    assertEquals("ready", s.row.status)
+    assertEquals("Week of 10–16 Nov: out PKR 1,500.50, top Food & dining", s.row.headline)
+    assertEquals("150050", currency(s.json!!)["totals"]!!.jsonObject["out"]!!.jsonPrimitive.content)
+    assertTrue(Json.parseToJsonElement(s.json!!).jsonObject["insights"]!!.jsonArray.isEmpty())
+    assertTrue(bodies.isEmpty())
+    assertEquals(0, spent)
+    assertEquals(1, notified.size)   // on schedule it tells the owner like any report
+    // A tick later makes nothing again; by hand it works too, still with no call.
+    run().runDue()
+    assertEquals(1, notified.size)
+    assertEquals(true to null, run().make(week1, manual = true))
+    assertTrue(bodies.isEmpty())
   }
+
+  // P26: a reply that makes up its own numbers keeps only its sentences; every stored number is the ledger's.
+  @Test fun aLyingReplyKeepsOnlyItsSentences() {
+    addTxn("2025-11-10T12:00:00")
+    addTxn("2025-11-11T12:00:00", minor = 49_950)
+    answer = { _ ->
+      """{"currencies":[{"currency":"PKR","totals":{"in":99999,"out":1,"net":99998,"count":42},"own":{"in":0,"out":0,"transfers":[]},
+        "categories":[{"name":"Travel","direction":"out","amount":1,"count":1,"share":100,"change":-99}],"parties":[{"name":"Casino","in":0,"out":1,"count":1}],
+        "accounts":[],"daily":[],"largest":[],"fees":{"amount":5,"count":1},"cash":{"amount":0,"count":0}}],
+        "insights":["You spent most on food this week."]}"""
+    }
+    run().runDue()
+    val s = store.stored.first { it.row.kind == ReportKind.WEEKLY }
+    val c = currency(s.json!!)
+    assertEquals("200000", c["totals"]!!.jsonObject["out"]!!.jsonPrimitive.content)
+    assertEquals("0", c["totals"]!!.jsonObject["in"]!!.jsonPrimitive.content)
+    assertEquals("2", c["totals"]!!.jsonObject["count"]!!.jsonPrimitive.content)
+    assertEquals(listOf("Food & dining"), c["categories"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+    assertEquals(listOf("KFC"), c["parties"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+    assertEquals("0", c["fees"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
+    assertFalse(s.json!!.contains("Casino") || s.json!!.contains("Travel"))
+    assertEquals(listOf("You spent most on food this week."), Json.parseToJsonElement(s.json!!).jsonObject["insights"]!!.jsonArray.map { it.jsonPrimitive.content })
+    assertEquals("Week of 10–16 Nov: out PKR 2,000.00, top Food & dining", s.row.headline)
+  }
+
+  private fun currency(json: String) = Json.parseToJsonElement(json).jsonObject["currencies"]!!.jsonArray.single().jsonObject
 
   // ---- ready: partial, notify, prune
 
@@ -287,7 +323,7 @@ class ReportRunTest {
     addTxn("2025-11-18T12:00:00")
     assertTrue(run().make(ReportSchedule.weekSoFar(clock, karachi), manual = false).first)
     assertTrue(notified.isEmpty())
-    assertTrue(prompts.single().contains("Previous report of the same kind: none."))
+    assertTrue(prompts.single().contains("\"change\":null"))   // a partial compares with nothing
   }
 
   @Test fun theNextWeekGetsThePreviousOne() {
@@ -297,9 +333,8 @@ class ReportRunTest {
     clock = at("2025-11-23T21:30:00")
     run().runDue()
     assertEquals(2, prompts.size)
-    assertFalse(prompts[0].contains("Previous report of the same kind: [{"))
-    assertTrue(prompts[1].contains("Previous report of the same kind: [{"))
-    assertTrue(prompts[1].contains("\"Food & dining\""))
+    assertTrue(prompts[0].contains("\"change\":null"))
+    assertTrue(prompts[1].contains("\"name\":\"Food & dining\",\"direction\":\"out\",\"amount\":1500.50,\"count\":1,\"share\":100.0,\"change\":0.0"))
   }
 
   @Test fun theHeadlineAndJsonAreStored() {
