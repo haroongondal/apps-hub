@@ -48,6 +48,10 @@ object Installer {
   // The finished file is always checked against the manifest's SHA-256 before install, resumed or not.
   private fun fetch(url: String, file: File, onProgress: (Long, Long) -> Unit) {
     val part = File(file.path + ".part").apply { parentFile?.mkdirs() }
+    val now = System.currentTimeMillis()
+    part.parentFile?.listFiles()?.map { it.name to now - it.lastModified() }?.let { all ->
+      DownloadResume.partsToDelete(all, part.name).forEach { File(part.parentFile, it).delete() }
+    }
     var offset = DownloadResume.startOffset(part.length(), System.currentTimeMillis() - part.lastModified())
     while (true) {
       val conn = URL(url).openConnection() as HttpURLConnection
@@ -57,7 +61,10 @@ object Installer {
       if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
       try {
         when (val reply = DownloadResume.reply(conn.responseCode, offset, conn.getHeaderField("Content-Range"), conn.contentLengthLong)) {
-          is DownloadResume.Reply.Fail -> throw IOException(reply.message)
+          is DownloadResume.Reply.Fail -> {
+            if (reply.dropPart) part.delete()
+            throw IOException(reply.message)
+          }
           DownloadResume.Reply.DropAndRetry -> {
             part.delete()
             offset = 0

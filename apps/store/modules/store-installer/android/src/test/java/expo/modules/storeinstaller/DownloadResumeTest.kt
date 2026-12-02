@@ -30,6 +30,17 @@ class DownloadResumeTest {
     assertTrue(DownloadResume.reply(206, 40, null, 60) is Reply.Fail)
   }
 
+  @Test fun aWrongPartDropsThePartialSoTheNextTryStartsClean() {
+    assertTrue((DownloadResume.reply(206, 40, "bytes 0-99/100", 100) as Reply.Fail).dropPart)
+    assertTrue(!(DownloadResume.reply(403, 0, null, 0) as Reply.Fail).dropPart)
+  }
+
+  @Test fun deletesPartsOfOtherReleasesAndStaleOnes() {
+    val files = listOf("a.apk.part" to 10L, "b.apk.part" to 10L, "c.apk.part" to DownloadResume.STALE_MS + 1, "d.apk" to 10L)
+    assertEquals(listOf("b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "a.apk.part"))
+    assertEquals(listOf("a.apk.part", "b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "x.apk.part"))
+  }
+
   @Test fun a200MeansTheServerIgnoredRangeSoRestart() {
     assertEquals(Reply.Restart(100), DownloadResume.reply(200, 40, null, 100))
     assertEquals(Reply.Restart(-1), DownloadResume.reply(200, 0, null, -1))

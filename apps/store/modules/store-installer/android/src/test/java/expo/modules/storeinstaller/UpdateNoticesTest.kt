@@ -34,11 +34,12 @@ class UpdateNoticesTest {
     assertEquals(1, UpdateNotices.decide(listOf(Outdated("pkg.a", "A", 6), b2), after.remembered).toNotify.size)
   }
 
-  @Test fun aRolledBackVersionDoesNotRepeat() {
-    val remembered = mapOf("pkg.a" to 6L)
-    val d = UpdateNotices.decide(listOf(a5), remembered)
-    assertEquals(emptyList<Outdated>(), d.toNotify)
-    assertEquals(mapOf("pkg.a" to 6L), d.remembered)
+  @Test fun aRollbackDoesNotRepeatButANewerReleaseAfterItDoes() {
+    val remembered = mapOf("pkg.a" to 22L)
+    val rolled = UpdateNotices.decide(listOf(Outdated("pkg.a", "A", 21)), remembered)
+    assertEquals(emptyList<Outdated>(), rolled.toNotify)
+    assertEquals(mapOf("pkg.a" to 21L), rolled.remembered)
+    assertEquals(1, UpdateNotices.decide(listOf(Outdated("pkg.a", "A", 22)), rolled.remembered).toNotify.size)
   }
 
   @Test fun roundTripsThroughText() {
