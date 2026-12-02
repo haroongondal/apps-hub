@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ANDROID_PACKAGES } from '@apps-hub/store-manifest';
+import { ANDROID_PACKAGES, SIGNING_CERT_SHA256 } from '@apps-hub/store-manifest';
 import { SIBLING_PACKAGES, type HealthAppId } from '@apps-hub/app-link-contract';
 import {
   AUTOSTART_STEPS,
@@ -143,4 +143,45 @@ test('the service table matches each app manifest and package', () => {
     if (services.accessibility) assert.ok(bound(services.accessibility, 'BIND_ACCESSIBILITY_SERVICE'), `${id} accessibility`);
     if (services.listener) assert.ok(bound(services.listener, 'BIND_NOTIFICATION_LISTENER_SERVICE'), `${id} listener`);
   }
+});
+
+test('row edges: exact heartbeat bounds, non-finite numbers, lookalike ids and a mismatch shown as not sure', () => {
+  const ok = (over: Record<string, unknown>) => parseHealthRow([row(over)], 'deputy', NOW) !== null;
+  assert.equal(ok({ last_seen_at: Date.UTC(2024, 0, 1) }), true);
+  assert.equal(ok({ last_seen_at: Date.UTC(2024, 0, 1) - 1 }), false);
+  assert.equal(ok({ last_seen_at: NOW + 86_400_000 }), true);
+  assert.equal(ok({ last_seen_at: NOW + 86_400_001 }), false);
+  for (const v of [Number.NaN, Number.POSITIVE_INFINITY, 1.5, 2 ** 53]) assert.equal(ok({ last_seen_at: v }), false, String(v));
+  for (const v of [Number.NaN, 0.5, -1]) assert.equal(ok({ accessibility: v }), false, String(v));
+  for (const id of ['Deputy', 'deputy ', 'dеputy', 'deputy​', '']) assert.equal(ok({ app_id: id }), false, JSON.stringify(id));
+  for (const s of ['Hub', ' hub', 'هب', '']) assert.equal(ok({ ai_source: s }), false, JSON.stringify(s));
+  assert.equal(parseHealthRow([row()], 'halo', NOW), null);
+  // Settings say off, the app says on: the screen says "not sure" and asks to open the app once.
+  const h = appHealth(app('deputy'), 'Deputy', { accessibility: '', listeners: null }, parseHealthRow([row({ accessibility: 1 })], 'deputy', NOW));
+  assert.deepEqual(h.lines[0], { label: 'Accessibility: not sure', tone: 'warn', todo: 'This phone and Deputy disagree. Open Deputy once, then come back here.', fix: 'accessibility' });
+  assert.equal(h.needsLook, true);
+});
+
+test('the secure setting tolerates junk around entries and never matches a prefix or another package', () => {
+  const cls = SERVICES.deputy!.accessibility!;
+  assert.equal(serviceEnabled(`:${DEPUTY}::`, 'com.haroon.deputy', cls), true);
+  assert.equal(serviceEnabled(`${DEPUTY}X`, 'com.haroon.deputy', cls), false);
+  assert.equal(serviceEnabled(`com.haroon.deputyX/${cls}`, 'com.haroon.deputy', cls), false);
+  assert.equal(serviceEnabled('com.haroon.deputy/.android.DeputyAccessibilityService', 'com.haroon.deputy', 'com.haroon.deputy.android.DeputyAccessibilityService'), true);
+  assert.equal(serviceEnabled('', 'com.haroon.deputy', cls), false);
+});
+
+// The background update check now names packages from this native table (UpdateNotices.packageFor), so an app missing
+// from it would never be announced: every installable id but the Store and the retired notch must be there.
+test('the native sibling table covers every installable app with the same package', () => {
+  const kt = fs.readFileSync(path.join(import.meta.dirname, '../../modules/store-installer/android/src/main/java/expo/modules/storeinstaller/applink/AppLinkTarget.kt'), 'utf8');
+  const consts = Object.fromEntries([...kt.matchAll(/const val (\w+) = "([^"]+)"/g)].map((m) => [m[1]!, m[2]!]));
+  const table = Object.fromEntries([...kt.matchAll(/"([a-z-]+)" to (\w+)/g)].map((m) => [m[1]!, consts[m[2]!]]));
+  const expected = Object.fromEntries(Object.entries(ANDROID_PACKAGES).filter(([id]) => id !== 'store' && id !== 'notch'));
+  assert.deepEqual(table, expected);
+});
+
+test("the background update check's pinned key is the Store's pinned key", () => {
+  const kt = fs.readFileSync(path.join(import.meta.dirname, '../../modules/store-installer/android/src/main/java/expo/modules/storeinstaller/core/UpdateNotices.kt'), 'utf8');
+  assert.equal(/const val SIGNING_CERT_SHA256 = "([0-9a-f]{64})"/.exec(kt)?.[1], SIGNING_CERT_SHA256);
 });

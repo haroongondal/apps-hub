@@ -87,6 +87,9 @@ export const SHARE_LINKS: readonly ShareLink[] = [
     { app: 'inflow', name: 'Use AI (suggestions come from its AI check; Autopilot settings choose what it suggests)' },
     { app: 'halo', name: 'Pulse while something waits, Waiting on the always-on screen or Waiting bubble' },
   ]),
+  share('inflow', INFLOW, 'items', 'The one message a reply suggestion is about, read by Deputy when you tap Run on that suggestion', ['deputy'], [
+    { app: 'inflow', name: 'Use AI (suggestions come from its AI check; Autopilot settings choose what it suggests)' },
+  ]),
   share('inflow', INFLOW, 'briefing', 'Your morning briefing lines (no message text)', ['halo'], [
     { app: 'inflow', name: 'Show my morning briefing in Halo' },
     { app: 'halo', name: 'Briefing on the always-on screen' },
@@ -117,6 +120,10 @@ export const SHARE_LINKS: readonly ShareLink[] = [
   ]),
   share('open-tunnel', 'com.haroon.opentunnel.applink', 'shield', "Whether Shields sees a network you do not trust (no network names). Inflow and Deputy show it as one line on Pay with Deputy and on Deputy's OK screen for a payment, read only while that screen is open; Halo's switch is for Halo only", ['halo', 'inflow', 'deputy'], [
     { app: 'open-tunnel', name: 'Shields' },
+    { app: 'halo', name: 'Red pulse when a network may not be safe' },
+  ]),
+  // The same health row Store reads always; Halo reads it only while its red pulse is on, so it gets its own entry.
+  share('open-tunnel', 'com.haroon.opentunnel.applink', 'health', 'Whether TunnelWall is set up and when it last ran, so Halo can tell Shields is running (no personal data)', ['halo'], [
     { app: 'halo', name: 'Red pulse when a network may not be safe' },
   ]),
   share('deputy', 'com.haroon.deputy.applink', 'waiting', 'What waits for you in Deputy, by the names you gave', ['halo', 'inflow'], [

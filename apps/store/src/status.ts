@@ -1,4 +1,4 @@
-import { SIGNING_CERT_SHA256, type StoreApp } from '@apps-hub/store-manifest';
+import { SIGNING_CERT_SHA256, androidPackageFor, type StoreApp } from '@apps-hub/store-manifest';
 
 export const STORE_PACKAGE = 'com.haroon.store';
 
@@ -14,6 +14,17 @@ export interface AppStatus {
   label: string;
   action: 'Install' | 'Update' | 'Reinstall' | null;
   warning?: string;
+  /** Set only when the installed copy is signed with another key, so Store cannot update it. */
+  differentKey?: true;
+}
+
+/**
+ * The package a row reads its installed version from, and keys its progress and messages by: the one compiled in for
+ * the id, which is also the only one Install will touch. An id this Store does not know falls back to the manifest's
+ * claim for display only (Install refuses it).
+ */
+export function rowPackage(app: StoreApp): string | null {
+  return androidPackageFor(app.id) ?? app.android?.packageName ?? null;
 }
 
 export function appStatus(app: StoreApp, installed: Installed | null): AppStatus {
@@ -28,10 +39,11 @@ export function appStatus(app: StoreApp, installed: Installed | null): AppStatus
       label: `Installed ${current}`,
       action: null,
       warning: 'Signed with a different key. Uninstall it once, then install it from here.',
+      differentKey: true,
     };
   }
   const foreign =
-    release.packageName !== STORE_PACKAGE && installed.installer !== STORE_PACKAGE
+    rowPackage(app) !== STORE_PACKAGE && installed.installer !== STORE_PACKAGE
       ? 'Not installed by Store: the next update asks once, later ones are silent.'
       : undefined;
   if (installed.versionCode < release.versionCode) {
@@ -42,5 +54,7 @@ export function appStatus(app: StoreApp, installed: Installed | null): AppStatus
       warning: foreign,
     };
   }
-  return { kind: 'installed', label: `Installed ${current}`, action: foreign ? 'Reinstall' : null, warning: foreign };
+  // Reinstall only the same versionCode: Android refuses a lower one over a higher one, so over a newer copy it could only fail.
+  const reinstall = foreign && installed.versionCode === release.versionCode;
+  return { kind: 'installed', label: `Installed ${current}`, action: reinstall ? 'Reinstall' : null, warning: foreign };
 }

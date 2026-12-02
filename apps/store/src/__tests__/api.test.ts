@@ -1,0 +1,60 @@
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { SIGNING_CERT_SHA256, emptyManifest, upsertAndroidRelease } from '@apps-hub/store-manifest';
+import { fetchManifest, signUrl } from '../api.ts';
+
+const creds = { apiUrl: 'https://store.example/', token: 't' };
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+function serve(status: number, body: string): string[] {
+  const asked: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    asked.push(url);
+    return new Response(body, { status });
+  }) as typeof fetch;
+  return asked;
+}
+
+const good = upsertAndroidRelease(emptyManifest(), { id: 'netlens', name: 'HomeNet', changelog: '' }, {
+  packageName: 'app.netlens', versionCode: 2, versionName: '2.0.0', minSdk: 24, apkPath: 'apps/netlens/android/2.apk',
+  sha256: 'a'.repeat(64), signingCertSha256: SIGNING_CERT_SHA256, sizeBytes: 10,
+});
+
+test('reads a good manifest from the one address, trailing slash or not', async () => {
+  const asked = serve(200, JSON.stringify(good));
+  assert.deepEqual(await fetchManifest(creds), good);
+  assert.deepEqual(asked, ['https://store.example/manifest.json']);
+});
+
+test('a rejected token and a server error say what happened', async () => {
+  serve(401, '');
+  await assert.rejects(fetchManifest(creds), /Token rejected/);
+  serve(503, '');
+  await assert.rejects(fetchManifest(creds), /HTTP 503/);
+});
+
+// The owner sees this message on the list screen: a zod issue dump or a JSON parser error is no help there.
+test('a list the Store cannot read says so in plain words, with where it broke', async () => {
+  const bad = { ...good, apps: [{ ...good.apps[0], android: { ...good.apps[0]!.android, sha256: 'XYZ' } }] };
+  serve(200, JSON.stringify(bad));
+  await assert.rejects(fetchManifest(creds), (e: Error) => {
+    assert.match(e.message, /^The app list from the server could not be read \(at apps\.0\.android\.sha256\)\. Update Store, then try again\.$/);
+    return true;
+  });
+  serve(200, '<html>502 Bad Gateway</html>');
+  await assert.rejects(fetchManifest(creds), /^Error: The app list from the server could not be read \(it is not JSON\)\./);
+});
+
+test('signUrl returns the link, and refuses an answer without one', async () => {
+  serve(200, JSON.stringify({ url: 'https://store.example/f/apps/x.apk?exp=1&sig=s' }));
+  assert.equal(await signUrl(creds, 'apps/x.apk'), 'https://store.example/f/apps/x.apk?exp=1&sig=s');
+  for (const body of ['{}', '{"url":42}', '{"url":"file:///data/x.apk"}', 'not json']) {
+    serve(200, body);
+    await assert.rejects(signUrl(creds, 'apps/x.apk'), /^Error: The server did not send a download link\. Try again\.$/, body);
+  }
+  serve(403, '');
+  await assert.rejects(signUrl(creds, 'apps/x.apk'), /HTTP 403/);
+});

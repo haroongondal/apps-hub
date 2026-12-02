@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, orderQueue, startQueue, type QueueItem } from '../update-queue.ts';
+import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, orderQueue, resumeQueue, startQueue, type QueueItem } from '../update-queue.ts';
 
 const item = (id: string): QueueItem => ({ id, name: id.toUpperCase(), packageName: `pkg.${id}` });
 const ev = (id: string, status: Parameters<typeof onStatus>[1]['status'], message: string | null = null) => ({ packageName: `pkg.${id}`, status, message });
@@ -92,4 +92,18 @@ test('an empty queue is finished; abortQueue stops with a message', () => {
 test('the note says each Xiaomi app still needs a tap and has no engineering words', () => {
   assert.match(UPDATE_ALL_NOTE, /Xiaomi/);
   assert.match(UPDATE_ALL_NOTE, /tap/);
+});
+
+// A download that ends while Store is in the background reports DOWNLOADED and waits for a tap. The queue keeps that app
+// as current, so tapping Update all again used to do nothing at all until Store was restarted.
+test('a queue paused on a finished background download picks up again from Update all', () => {
+  let s = startQueue(['halo', 'inflow'].map(item));
+  s = { ...s, ...onStatus(s.state, ev('halo', 'DOWNLOADED')) };
+  const r = resumeQueue(s.state);
+  assert.equal(r.start?.id, 'halo');
+  assert.equal(r.finished, false);
+  assert.deepEqual(r.state, s.state);
+  const next = onStatus(r.state, ev('halo', 'SUCCESS'));
+  assert.equal(next.start?.id, 'inflow');
+  assert.equal(resumeQueue({ waiting: [], current: null, done: ['HALO'], stopped: null }).start, null);
 });

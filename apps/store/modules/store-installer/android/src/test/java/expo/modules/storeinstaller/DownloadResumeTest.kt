@@ -36,9 +36,28 @@ class DownloadResumeTest {
   }
 
   @Test fun deletesPartsOfOtherReleasesAndStaleOnes() {
-    val files = listOf("a.apk.part" to 10L, "b.apk.part" to 10L, "c.apk.part" to DownloadResume.STALE_MS + 1, "d.apk" to 10L)
+    val idle = DownloadResume.BUSY_MS + 1
+    val files = listOf("a.apk.part" to 10L, "b.apk.part" to idle, "c.apk.part" to DownloadResume.STALE_MS + 1, "d.apk" to idle)
     assertEquals(listOf("b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "a.apk.part"))
-    assertEquals(listOf("a.apk.part", "b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "x.apk.part"))
+    assertEquals(listOf("b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "x.apk.part"))
+  }
+
+  // Two apps downloading at once (Install tapped on both rows): the second start must not delete the first one's part,
+  // or the first fails after its whole download when it renames the part it was writing.
+  @Test fun leavesAnotherDownloadsLivePartAlone() {
+    val files = listOf("a.apk.part" to 1_000L, "b.apk.part" to 0L, "c.apk.part" to DownloadResume.BUSY_MS - 1)
+    assertEquals(emptyList<String>(), DownloadResume.partsToDelete(files, "b.apk.part"))
+    assertEquals(listOf("a.apk.part"), DownloadResume.partsToDelete(listOf("a.apk.part" to DownloadResume.BUSY_MS), "b.apk.part"))
+    // A part with a time in the future (clock moved) is not trusted as busy.
+    assertEquals(listOf("a.apk.part"), DownloadResume.partsToDelete(listOf("a.apk.part" to -5L), "b.apk.part"))
+  }
+
+  @Test fun anInstallClearsItsOwnFileAndIdleOnesButNotAnotherAppsDownload() {
+    val idle = DownloadResume.BUSY_MS + 1
+    val files = listOf("a.apk" to 5L, "b.apk.part" to 5L, "c.apk" to 5L, "d.apk.part" to idle, "e.apk" to idle)
+    assertEquals(listOf("a.apk", "d.apk.part", "e.apk"), DownloadResume.filesToClearAfterInstall(files, "a.apk"))
+    // An older Store's install result names no file: only idle files go.
+    assertEquals(listOf("d.apk.part", "e.apk"), DownloadResume.filesToClearAfterInstall(files, null))
   }
 
   @Test fun a200MeansTheServerIgnoredRangeSoRestart() {
@@ -61,5 +80,50 @@ class DownloadResumeTest {
     assertNull(DownloadResume.parseContentRange("bytes 9-1/10"))
     assertNull(DownloadResume.parseContentRange("items 1-9/10"))
     assertNull(DownloadResume.parseContentRange(null))
+  }
+
+  @Test fun contentRangeEdges() {
+    assertEquals(DownloadResume.ContentRange(0, 0, 1), DownloadResume.parseContentRange("  bytes 0-0/1 "))
+    assertEquals(DownloadResume.ContentRange(5, 9, null), DownloadResume.parseContentRange("bytes 5-9/*"))
+    // Too big for a Long, other digit scripts, a missing part and two ranges are not read.
+    assertNull(DownloadResume.parseContentRange("bytes 99999999999999999999-1/2"))
+    assertNull(DownloadResume.parseContentRange("bytes ٤-٩/١٠"))
+    assertNull(DownloadResume.parseContentRange("bytes -9/10"))
+    assertNull(DownloadResume.parseContentRange("bytes 0-1/2, 4-5/6"))
+    assertNull(DownloadResume.parseContentRange(""))
+  }
+
+  @Test fun aBigFileResumesPastFourGigabytes() {
+    val offset = 5_000_000_000L
+    assertEquals(offset, DownloadResume.startOffset(offset, 0))
+    assertEquals(Reply.Append(6_000_000_000L), DownloadResume.reply(206, offset, "bytes $offset-5999999999/6000000000", 1_000_000_000L))
+    assertEquals(Reply.Append(-1L), DownloadResume.reply(206, offset, "bytes $offset-5999999999/*", -1L))
+  }
+
+  @Test fun theStaleLimitIsInclusiveAndAFutureTimeIsNotTrusted() {
+    assertEquals(7L, DownloadResume.startOffset(7, DownloadResume.STALE_MS))
+    assertEquals(0L, DownloadResume.startOffset(7, DownloadResume.STALE_MS + 1))
+    assertEquals(listOf("a.part"), DownloadResume.partsToDelete(listOf("a.part" to -1L), "a.part"))
+    assertEquals(emptyList<String>(), DownloadResume.partsToDelete(listOf("a.part" to DownloadResume.STALE_MS, "a.apk" to 0L), "a.part"))
+  }
+
+  // A part kept 40 minutes ago is resumed, but its first new write can be 75 s away. Unless it is marked busy at the
+  // start, another app's download starting in that gap sees it as idle and deletes it.
+  @Test fun aResumedOldPartIsMarkedBusyBeforeItsFirstWrite() {
+    val forty = 40L * 60 * 1000
+    val s = DownloadResume.start(1_000, forty)
+    assertEquals(DownloadResume.Start(1_000, markPartBusy = true), s)
+    assertEquals(listOf("a.apk.part"), DownloadResume.partsToDelete(listOf("a.apk.part" to forty), "b.apk.part"))
+    assertEquals(emptyList<String>(), DownloadResume.partsToDelete(listOf("a.apk.part" to 0L), "b.apk.part"))
+    // Nothing to keep, or too old to trust: there is no part to mark.
+    assertEquals(DownloadResume.Start(0, markPartBusy = false), DownloadResume.start(0, 0))
+    assertEquals(DownloadResume.Start(0, markPartBusy = false), DownloadResume.start(5, DownloadResume.STALE_MS + 1))
+  }
+
+  @Test fun busyIsTheLastThirtyMinutesAndNeverAFutureTime() {
+    assertTrue(DownloadResume.isBusy(0))
+    assertTrue(DownloadResume.isBusy(DownloadResume.BUSY_MS - 1))
+    assertTrue(!DownloadResume.isBusy(DownloadResume.BUSY_MS))
+    assertTrue(!DownloadResume.isBusy(-1))
   }
 }

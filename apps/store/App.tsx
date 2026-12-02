@@ -25,8 +25,8 @@ import StoreInstaller, { type InstallProgress, type InstallStatusEvent } from 's
 import { fetchManifest, signUrl, type Credentials } from './src/api';
 import { formatSize, meteredAsk } from './src/download-size';
 import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
-import { appStatus, type Installed } from './src/status';
-import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
+import { appStatus, rowPackage, type Installed } from './src/status';
+import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, resumeQueue, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
 import { HealthScreen } from './src/HealthScreen';
 import { LinksScreen } from './src/LinksScreen';
 
@@ -153,7 +153,10 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const readInstalled = useCallback((m: StoreManifest | null) => {
     if (!m) return;
     const next: Record<string, Installed | null> = {};
-    for (const app of m.apps) if (app.android) next[app.id] = StoreInstaller.getInstalledVersion(app.android.packageName);
+    for (const app of m.apps) {
+      const pkg = rowPackage(app);
+      if (app.android && pkg) next[app.id] = StoreInstaller.getInstalledVersion(pkg);
+    }
     setInstalled(next);
   }, []);
 
@@ -245,9 +248,14 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     });
 
   const updateAll = async () => {
-    if (queueRef.current) return;
+    const paused = queueRef.current;
+    if (paused) {
+      // Paused on a download that finished in the background: Update all installs it and carries on.
+      if (paused.current && !progress[paused.current.packageName]) void runStep(resumeQueue(paused));
+      return;
+    }
     const due = apps.filter((a, i) => statuses[i].kind === 'update' && a.android);
-    const pending: QueueItem[] = due.map((a) => ({ id: a.id, name: a.name, packageName: androidPackageFor(a.id) ?? a.android!.packageName }));
+    const pending: QueueItem[] = due.map((a) => ({ id: a.id, name: a.name, packageName: rowPackage(a)! }));
     report('', null);
     if (!(await allowMetered(due))) return;
     void runStep(startQueue(pending));
@@ -263,7 +271,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
       return false;
     }
     if (release.signingCertSha256 !== SIGNING_CERT_SHA256) {
-      report(release.packageName, {
+      report(rowPackage(app)!, {
         title: 'Install blocked',
         body: 'The server lists a signing key this Store does not trust, so Store will not install it. Republish it with the apps-hub release key.',
       });
@@ -271,7 +279,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     }
     const pkg = androidPackageFor(app.id);
     if (!pkg) {
-      report(release.packageName, {
+      report(rowPackage(app)!, {
         title: 'Install blocked',
         body: 'This version of Store does not know this app. Update Store, then try again.',
       });
@@ -355,7 +363,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
           {apps.map((item, i) => {
             const status = statuses[i];
             const pill = statusPill(status);
-            const pkg = item.android?.packageName;
+            const pkg = rowPackage(item);
             const busy = pkg ? progress[pkg] : undefined;
             const problem = pkg ? problems[pkg] : undefined;
             const lines = versionLines(item, installed[item.id] ?? null);

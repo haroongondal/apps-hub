@@ -94,6 +94,15 @@ export function onStatus(state: QueueState, e: StatusEvent): Step {
   };
 }
 
+/**
+ * Start the current app again, for a queue paused on it: its download finished while Store was in the background
+ * (DOWNLOADED), so nothing was installed and nothing will happen until the owner taps. The verified file is kept, so
+ * this goes straight to the install.
+ */
+export function resumeQueue(state: QueueState): Step {
+  return { state, start: state.current, message: null, finished: state.current === null };
+}
+
 /** Stop the queue without a failure, for example when the owner leaves or a start was refused. */
 export function abortQueue(state: QueueState, name: string, message: string): Step {
   const text = `Update all stopped: ${name} could not start. ${message}`;

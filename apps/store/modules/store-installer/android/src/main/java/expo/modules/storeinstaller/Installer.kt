@@ -15,6 +15,7 @@ import java.security.MessageDigest
 
 internal const val EXTRA_PACKAGE = "expo.modules.storeinstaller.PACKAGE"
 internal const val EXTRA_NAME = "expo.modules.storeinstaller.NAME"
+internal const val EXTRA_FILE = "expo.modules.storeinstaller.FILE"
 
 object Installer {
   // Kept until an install succeeds, so a retry after Play Protect aborts does not download it again.
@@ -23,19 +24,26 @@ object Installer {
     onProgress: (done: Long, total: Long) -> Unit,
   ): File {
     val file = File(cacheDir(context), "${sha256.lowercase()}.apk")
-    if (!file.exists()) fetch(url, file, onProgress)
+    // A kept file waiting for its install is marked busy so another app's cleanup leaves it until it is checked and committed.
+    if (!file.exists()) fetch(url, file, onProgress) else file.setLastModified(System.currentTimeMillis())
     val archive = Packages.archive(context, file.path)
     ApkVerifier.mismatch(
       packageName, sha256, certSha256,
       archive?.packageName, fileSha256(file), archive?.let(Packages::certs).orEmpty(),
     )?.let {
       file.delete()
-      throw SecurityException(it)
+      throw VerifyFailed(it)
     }
     return file
   }
 
-  fun clearDownloads(context: Context) = cacheDir(context).deleteRecursively()
+  // Leaves another app's download that is running or waiting for a tap; see DownloadResume.filesToClearAfterInstall.
+  fun clearAfterInstall(context: Context, installedName: String?) {
+    val dir = cacheDir(context)
+    val now = System.currentTimeMillis()
+    val all = dir.listFiles()?.map { it.name to now - it.lastModified() } ?: return
+    DownloadResume.filesToClearAfterInstall(all, installedName).forEach { File(dir, it).delete() }
+  }
 
   fun isForeground(): Boolean =
     ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState).importance ==
@@ -52,7 +60,9 @@ object Installer {
     part.parentFile?.listFiles()?.map { it.name to now - it.lastModified() }?.let { all ->
       DownloadResume.partsToDelete(all, part.name).forEach { File(part.parentFile, it).delete() }
     }
-    var offset = DownloadResume.startOffset(part.length(), System.currentTimeMillis() - part.lastModified())
+    val start = DownloadResume.start(part.length(), System.currentTimeMillis() - part.lastModified())
+    if (start.markPartBusy) part.setLastModified(System.currentTimeMillis())
+    var offset = start.offset
     while (true) {
       val conn = URL(url).openConnection() as HttpURLConnection
       conn.connectTimeout = 15_000
@@ -136,6 +146,7 @@ object Installer {
         val intent = Intent(context, InstallResultReceiver::class.java)
           .putExtra(EXTRA_PACKAGE, packageName)
           .putExtra(EXTRA_NAME, name)
+          .putExtra(EXTRA_FILE, file.name)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
       }

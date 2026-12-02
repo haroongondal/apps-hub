@@ -35,6 +35,13 @@ object Packages {
     null
   }
 
+  /** Installed versionCode and signing cert SHA-256s, or null when the app is not installed. */
+  fun installedSigned(context: Context, packageName: String): Pair<Long, List<String>>? = try {
+    context.packageManager.getPackageInfo(packageName, certFlags).let { PackageInfoCompat.getLongVersionCode(it) to certs(it) }
+  } catch (e: PackageManager.NameNotFoundException) {
+    null
+  }
+
   fun archive(context: Context, path: String): PackageInfo? = context.packageManager.getPackageArchiveInfo(path, certFlags)
 
   fun certs(info: PackageInfo): List<String> {

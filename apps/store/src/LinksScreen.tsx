@@ -52,7 +52,7 @@ export function LinksScreen({ onBack }: { onBack: () => void }) {
       </Group>
       <Group title="Shares you turn on" footer="Each share needs the switch in the app that holds it, and where listed, the switch in the app that reads it. All are off by default.">
         {groups.map((l) => (
-          <LinkRow key={`${l.authority}/${l.path}`} link={l} installed={installed} />
+          <LinkRow key={`${l.authority}/${l.path}/${l.readers.join(',')}`} link={l} installed={installed} />
         ))}
       </Group>
       <Group title="Actions" footer="Actions only open a screen in the other app. Nothing starts without your tap.">

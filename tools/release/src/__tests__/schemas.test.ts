@@ -45,6 +45,21 @@ describe('countSteps', () => {
   });
 });
 
+describe('countSteps against the real migration lists', () => {
+  // The rollback guard reads the step count from source text; the app migrates by the array's real length. A string
+  // joined with `+`, a spread or a computed entry would make the two differ, so compare them for every steps source.
+  it('counts exactly as many steps as each array really holds', async () => {
+    const steps = Object.values(SCHEMAS).flat().filter((s): s is Extract<SchemaSource, { kind: 'steps' }> => s.kind === 'steps');
+    assert.ok(steps.length >= 3);
+    for (const s of steps) {
+      const mod = (await import(join(ROOT, s.file))) as Record<string, unknown>;
+      const list = mod[s.name];
+      assert.ok(Array.isArray(list), `${s.file}: ${s.name} is not exported as an array`);
+      assert.equal(countSteps(readFileSync(join(ROOT, s.file), 'utf8'), s.name), list.length, `${s.file}: ${s.name}`);
+    }
+  });
+});
+
 describe('readVersion', () => {
   const pragma: SchemaSource = { kind: 'const', db: 'd', file: 'f', pattern: /PRAGMA user_version = (\d+)/g, version: 0 };
   it('takes the highest match and null when nothing matches', () => {

@@ -249,7 +249,8 @@ in the background; tap the notification and then **Update**.
 What the Store checks before every install: SHA-256 of the downloaded file = manifest, package name = the one
 compiled into the Store for the app id you tapped (`ANDROID_PACKAGES`), signer = the **pinned** cert compiled into
 the Store. It ignores whatever package and cert the manifest claims, and refuses an app id it doesn't know
-("Update Store, then try again"). It does not stop an older build of an app that isn't installed yet: Android
+("Update Store, then try again"). A file that fails a check is deleted and reported as `FAILURE_VERIFY` ("… Store deleted it and
+installed nothing"), not as a download problem. It does not stop an older build of an app that isn't installed yet: Android
 refuses downgrades only for installed apps.
 
 Store permissions: `INTERNET`, `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`,
@@ -317,7 +318,8 @@ go unseen and time out); it posts "ready to install" and waits for the user to t
 - **Resume**: a failed download keeps `<release sha256>.part` and the next try sends `Range: bytes=N-`. A matching
   206 appends, a 200 restarts, a 416 drops the part and retries once, a 206 at the wrong offset drops the part and
   fails. A part older than 7 days is not reused, and every `.part` that is not the current release's is deleted
-  before each fetch. The sha256, package and certificate checks before install are unchanged. **Resume needs the
+  before each fetch, unless it was written in the last 30 minutes (another app's download running at the same time).
+  A successful install deletes its own file and any other download file idle for 30 minutes. The sha256, package and certificate checks before install are unchanged. **Resume needs the
   Worker deployed**: the signed `/f/` route answers Range (206 with `Content-Range`, 416 `bytes */size`,
   `Accept-Ranges`; multi-range or malformed gets the whole file) only after `pnpm run deploy` from
   `tools/store-api`. Against the old Worker every retry starts again from 0.
@@ -367,7 +369,9 @@ lives in a ref in `App.tsx`).
 - **Order**: AI hub, Deputy, then the other apps in the list's own order, the Store last (the Store
   replaces itself and ends the list).
 - **Next app** starts only after the previous one reports `SUCCESS`. Progress stages (`PENDING_USER_ACTION`,
-  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing.
+  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing. A download that finished while the Store
+  was in the background (`DOWNLOADED`) waits for a tap: the app's own Update button or **Update all** installs it from
+  the kept file, and the queue carries on (`resumeQueue`).
 - **Stops** on any failure or cancel (`FAILURE_ABORTED`), or when an install cannot start. The notice
   "Update all stopped" names the app, says how many others were not started, and gives Android's reason.
   Nothing retries; the owner taps the app's own button.

@@ -1,4 +1,4 @@
-import type { StoreApp } from '@apps-hub/store-manifest';
+import { SIGNING_CERT_SHA256, type StoreApp } from '@apps-hub/store-manifest';
 import type { InstallStatusName } from 'store-installer';
 import type { AppStatus, Installed } from './status.ts';
 
@@ -11,8 +11,10 @@ export function versionLines(app: StoreApp, installed: Installed | null): { labe
   if (release && (!installed || installed.versionCode < release.versionCode)) {
     lines.push({ label: 'Available', version: `${release.versionName} (${release.versionCode})` });
   }
-  // Only the published build has a known commit: skip when the installed copy is newer than it.
-  if (release && (!installed || installed.versionCode <= release.versionCode)) {
+  // Only the published build has a known commit: skip when the installed copy is newer than it, or signed with another
+  // key (then it is not the published build at all, whatever its versionCode).
+  const foreignKey = installed !== null && !installed.signingCertSha256.includes(SIGNING_CERT_SHA256);
+  if (release && !foreignKey && (!installed || installed.versionCode <= release.versionCode)) {
     const updating = installed !== null && installed.versionCode < release.versionCode;
     if (release.commit) lines.push({ label: updating ? 'Available build from commit' : 'Build from commit', version: release.commit.slice(0, 7) });
     const back = release.rolledBackFrom;
@@ -26,7 +28,7 @@ export function statusPill(s: AppStatus): { label: string; tone: PillTone } {
     case 'update':
       return { label: 'Update ready', tone: 'accent' };
     case 'installed':
-      return s.warning && !s.action ? { label: 'Different key', tone: 'warn' } : { label: 'Installed', tone: 'ok' };
+      return s.differentKey ? { label: 'Different key', tone: 'warn' } : { label: 'Installed', tone: 'ok' };
     case 'not-installed':
       return { label: 'Not installed', tone: 'neutral' };
     default:
@@ -43,10 +45,19 @@ const failures: Partial<Record<InstallStatusName, string>> = {
   FAILURE_TIMEOUT: 'The install took too long. Try again.',
 };
 
+/** Ends a message from Android or Java with a full stop so the advice after it reads as its own sentence. */
+function sentence(message: string | null, fallback: string): string {
+  const text = message?.trim() || fallback;
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 // FAILURE_ABORTED also covers Play Protect's ~17 s approval window expiring, not only the user tapping Cancel.
 export function installFailure(status: InstallStatusName, message: string | null): string | null {
   if (status === 'SUCCESS' || status === 'PENDING_USER_ACTION' || status === 'DOWNLOADED' || status === 'INSTALLING') return null;
-  if (status === 'FAILURE_DOWNLOAD') return `${message ?? 'The download stopped.'} Check your connection, then try again.`;
+  if (status === 'FAILURE_DOWNLOAD') return `${sentence(message, 'The download stopped.')} Check your connection, then try again.`;
+  if (status === 'FAILURE_VERIFY') {
+    return `${sentence(message, 'The downloaded file did not pass Store’s checks.')} Store deleted it and installed nothing. Pull down to refresh, then try again.`;
+  }
   if (status === 'FAILURE_ABORTED') {
     return 'The install was cancelled. If Google Play Protect asked to scan the app, tap Scan app (or approve within a few seconds), then try again.';
   }
