@@ -122,3 +122,17 @@ test('a refused download says Store deleted it and installed nothing', () => {
   assert.doesNotMatch(text, /connection/);
   assert.match(installFailure('FAILURE_VERIFY', null)!, /^The downloaded file did not pass Store’s checks\. Store deleted it/);
 });
+
+// A copy signed with another key is not the published build, whatever its versionCode, so the row must not say which
+// commit it was built from or that it was rolled back.
+test('a copy signed with another key gets no commit or rollback line', () => {
+  const rolled = { ...app, android: { ...app.android!, commit: 'ab12'.repeat(10), rolledBackFrom: { versionCode: 4, versionName: '0.1.0' } } };
+  const foreignKey = installed({ signingCertSha256: ['0'.repeat(64)] });
+  assert.deepEqual(versionLines(rolled, foreignKey), [{ label: 'Installed', version: '0.2.0 (5)' }]);
+  assert.deepEqual(versionLines(rolled, { ...foreignKey, versionCode: 4 }), [
+    { label: 'Installed', version: '0.2.0 (4)' },
+    { label: 'Available', version: '0.2.0 (5)' },
+  ]);
+  assert.deepEqual(versionLines(rolled, installed()).map((l) => l.label), ['Installed', 'Build from commit', 'Rolled back from']);
+  assert.deepEqual(versionLines(rolled, null).map((l) => l.label), ['Available', 'Build from commit', 'Rolled back from']);
+});

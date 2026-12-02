@@ -1,4 +1,4 @@
-import type { StoreApp } from '@apps-hub/store-manifest';
+import { SIGNING_CERT_SHA256, type StoreApp } from '@apps-hub/store-manifest';
 import type { InstallStatusName } from 'store-installer';
 import type { AppStatus, Installed } from './status.ts';
 
@@ -11,8 +11,10 @@ export function versionLines(app: StoreApp, installed: Installed | null): { labe
   if (release && (!installed || installed.versionCode < release.versionCode)) {
     lines.push({ label: 'Available', version: `${release.versionName} (${release.versionCode})` });
   }
-  // Only the published build has a known commit: skip when the installed copy is newer than it.
-  if (release && (!installed || installed.versionCode <= release.versionCode)) {
+  // Only the published build has a known commit: skip when the installed copy is newer than it, or signed with another
+  // key (then it is not the published build at all, whatever its versionCode).
+  const foreignKey = installed !== null && !installed.signingCertSha256.includes(SIGNING_CERT_SHA256);
+  if (release && !foreignKey && (!installed || installed.versionCode <= release.versionCode)) {
     const updating = installed !== null && installed.versionCode < release.versionCode;
     if (release.commit) lines.push({ label: updating ? 'Available build from commit' : 'Build from commit', version: release.commit.slice(0, 7) });
     const back = release.rolledBackFrom;
