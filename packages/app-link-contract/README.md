@@ -179,9 +179,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
 **When it cannot work.** A start from a service, a broadcast receiver, a notification's `PendingIntent` or a plain `startActivity` has no calling package, so the check refuses it. That is why every "Do with Deputy" or "Add to Inflow" button lives in an app screen, never in a notification, and why an action can never be started by a Deputy run (Deputy works from a service). Never use `getReferrer()` instead: the caller sets it.
 
-## PROPOSE_TASK and ADD_TODO
+## PROPOSE_TASK, ADD_TODO and ADD_MEDICINE
 
-Both are declared in `src/links.ts` with `defineAction`, so both are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.
+All three are declared in `src/links.ts` with `defineAction`, so all are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.
 
 **`com.haroon.deputy.action.PROPOSE_TASK`** opens Deputy's draft screen with a proposed task. Nothing runs until the owner starts it there, and Deputy's confirmation gate still stops anything that sends, pays, deletes or posts.
 
@@ -205,7 +205,20 @@ Results (`PROPOSE_TASK_RESULTS`): `{ status: 'done', code: 'handed_over' }` when
 
 Results (`ADD_TODO_RESULTS`): `{ status: 'done', code: 'added' }` or `{ status: 'cancelled', code: 'cancelled' }`.
 
-Extras cases: `fixtures/propose-task-extras.json` and `fixtures/add-todo-extras.json`, in the shape of `extras-cases.json` (valid, at the limit, too long, wrong type, missing required, unknown key). `links.test.ts` runs them against the live specs and checks each row's `spec` equals the action's extras; Deputy's and Inflow's Kotlin tests run the same files through `AppLinkGuard.validateExtras`.
+**`com.haroon.inflow.action.ADD_MEDICINE`** opens Inflow's "Add medicine" screen, filled in, after Inflow's fingerprint prompt; the medicine is saved (with reminders) only when the owner taps Add. Inbound only: Inflow answers with a status and a code, and nothing about the owner's medicines leaves Inflow (`NEVER_SHARE_DATA`). Nexus sends it from a Minutes action item that reads as a medicine instruction.
+
+| Extra | Type | Limit |
+|---|---|---|
+| `name` | string, required | 80 |
+| `dose` | string | 40 |
+| `timesPerDay` | long | 1 to 4 (Inflow refuses anything else); fills in usual times when `times` is absent |
+| `times` | string array | 4 items, each `HH:MM` (Inflow refuses any other shape) |
+| `note` | string | 200, shown on the screen, not saved (the medicines table has no note) |
+| `source` | string | 40 (the asking app, for display; the screen names the verified calling app instead) |
+
+Results (`ADD_MEDICINE_RESULTS`): `{ status: 'done', code: 'added' }` or `{ status: 'cancelled', code: 'cancelled' }`.
+
+Extras cases: `fixtures/propose-task-extras.json`, `fixtures/add-todo-extras.json` and `fixtures/add-medicine-extras.json`, in the shape of `extras-cases.json` (valid, at the limit, too long, wrong type, missing required, unknown key). `links.test.ts` runs them against the live specs and checks each row's `spec` equals the action's extras; Deputy's and Inflow's Kotlin tests run the same files through `AppLinkGuard.validateExtras`.
 
 ## CHANGED ping
 

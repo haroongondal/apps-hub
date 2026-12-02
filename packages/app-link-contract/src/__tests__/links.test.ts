@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  ADD_TODO, ADD_TODO_RESULTS, CHANGED_PING, LINK_PERMISSION, PROPOSE_TASK, PROPOSE_TASK_RESULTS, auditManifest, validateExtras, validateResult,
+  ADD_MEDICINE, ADD_MEDICINE_RESULTS, ADD_TODO, ADD_TODO_RESULTS, CHANGED_PING, LINK_PERMISSION, PROPOSE_TASK, PROPOSE_TASK_RESULTS, auditManifest, validateExtras, validateResult,
 } from '../index.ts';
 import type { Action, ExtraSpec } from '../index.ts';
 
@@ -19,9 +19,11 @@ test('action names', () => {
   assert.equal(ADD_TODO.name, 'com.haroon.inflow.action.ADD_TODO');
   assert.equal(PROPOSE_TASK.screen, true);
   assert.equal(ADD_TODO.screen, true);
+  assert.equal(ADD_MEDICINE.name, 'com.haroon.inflow.action.ADD_MEDICINE');
+  assert.equal(ADD_MEDICINE.screen, true);
 });
 
-const tables: [string, Action<Record<string, ExtraSpec>>][] = [['propose-task-extras.json', PROPOSE_TASK], ['add-todo-extras.json', ADD_TODO]];
+const tables: [string, Action<Record<string, ExtraSpec>>][] = [['propose-task-extras.json', PROPOSE_TASK], ['add-todo-extras.json', ADD_TODO], ['add-medicine-extras.json', ADD_MEDICINE]];
 for (const [file, action] of tables) {
   const cases = read(file);
 
@@ -45,11 +47,18 @@ for (const [file, action] of tables) {
 }
 
 test('result codes are valid action results', () => {
-  for (const result of [...Object.values(PROPOSE_TASK_RESULTS), ...Object.values(ADD_TODO_RESULTS)]) {
+  for (const result of [...Object.values(PROPOSE_TASK_RESULTS), ...Object.values(ADD_TODO_RESULTS), ...Object.values(ADD_MEDICINE_RESULTS)]) {
     assert.deepEqual(validateResult(result), { ok: true, result });
   }
   assert.deepEqual(Object.keys(PROPOSE_TASK_RESULTS), ['handed_over', 'cancelled']);
   assert.deepEqual(Object.keys(ADD_TODO_RESULTS), ['added', 'cancelled']);
+  assert.deepEqual(ADD_MEDICINE_RESULTS, ADD_TODO_RESULTS);
+});
+
+test('ADD_MEDICINE is inbound only: its extras carry what the caller read, and Inflow answers with a status and a code alone', () => {
+  assert.deepEqual(Object.keys(ADD_MEDICINE.extras), ['name', 'dose', 'timesPerDay', 'times', 'note', 'source']);
+  assert.equal(ADD_MEDICINE.extras.name.required, true);
+  for (const r of Object.values(ADD_MEDICINE_RESULTS)) assert.deepEqual(Object.keys(r), ['status', 'code']);
 });
 
 const P = LINK_PERMISSION;
@@ -58,8 +67,8 @@ const manifest = (app: string) =>
 const activity = (action: string, attrs: string) =>
   `<activity android:name=".Link" android:exported="true" ${attrs}><intent-filter><action android:name="${action}" /></intent-filter></activity>`;
 
-test('both actions follow the manifest rules: permission, and a screen (no NoDisplay)', () => {
-  for (const { name } of [PROPOSE_TASK, ADD_TODO]) {
+test('every action follows the manifest rules: permission, and a screen (no NoDisplay)', () => {
+  for (const { name } of [PROPOSE_TASK, ADD_TODO, ADD_MEDICINE]) {
     assert.deepEqual(auditManifest(manifest(activity(name, `android:permission="${P}" android:theme="@style/Theme.App"`))), [], name);
     assert.equal(auditManifest(manifest(activity(name, `android:theme="@style/Theme.App"`))).length, 1, name);
     assert.match(auditManifest(manifest(activity(name, `android:permission="${P}" android:theme="@android:style/Theme.NoDisplay"`))).join(), /must show a screen/, name);
