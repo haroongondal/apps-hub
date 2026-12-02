@@ -158,3 +158,10 @@ test('upscale: the time estimate and its label', () => {
   assert.deepEqual(est(768, 640, 4), [30, 'About 1 minute'], '57 s rounds to a minute, not "About 60 seconds"');
   assert.equal(upscaleEstimate(1080, 1080, 2).seconds, 25 * 1.9);
 });
+
+test('export bytes: an image too big for the browser fails instead of saving an empty file', () => {
+  const { dataURLtoBytes } = createRequire(import.meta.url)('../image-maths.js');
+  // Chromium answers "data:," when the export canvas (page size times 1x, 2x or 3x) is larger than it can hold
+  assert.throws(() => dataURLtoBytes('data:,'));
+  assert.deepEqual([...dataURLtoBytes('data:image/png;base64,iVBORw==')], [0x89, 0x50, 0x4e, 0x47]);
+});

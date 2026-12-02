@@ -924,7 +924,6 @@ document.addEventListener('keydown', e => {
 });
 
 const download = (ext, data) => native.saveFile({ name: `${docName()}.${ext}`, ext, data });
-const dataURLtoBytes = u => Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0));
 const rgba = c => {
   if (typeof c !== 'string' || !c) return null;
   const [r, g, b, a] = new fabric.Color(c).getSource();
