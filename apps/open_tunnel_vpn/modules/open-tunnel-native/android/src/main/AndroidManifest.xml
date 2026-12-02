@@ -8,6 +8,9 @@
         <package android:name="com.haroon.halo" />
         <!-- HomeNet: read its home_now share for "Trust my home Wi-Fi as HomeNet sees it" (AppLinkTarget first). -->
         <package android:name="app.netlens" />
+        <!-- Inflow and Deputy read the shield share; the provider names the calling package (getPackagesForUid) before it serves a row. -->
+        <package android:name="com.haroon.inflow" />
+        <package android:name="com.haroon.deputy" />
     </queries>
     <application>
         <provider
