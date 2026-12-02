@@ -17,7 +17,7 @@ G.pdfjsLib.GlobalWorkerOptions.workerSrc = here('./vendor/pdf.worker.min.js');
 // textedit.js is a classic script: its functions become globals, as in the page
 vm.runInThisContext(fs.readFileSync(here('./textedit.js'), 'utf8'), { filename: 'textedit.js' });
 const RD = require('./redact.js');
-const { PDFLib, pdfjsLib } = G;
+const { PDFLib, pdfjsLib, analyzePageText, rewritePageText } = G;
 // node has no standard font files; PDF.js says so on every load and falls back to its metrics
 const log = console.log;
 console.log = (...a: unknown[]) => { if (!/^Warning: fetchStandardFontData/.test(String(a[0]))) log(...a); };
@@ -292,7 +292,7 @@ test('a picture under the box stops Save, inline or as an XObject', async () => 
 
 test('top-to-bottom text, a drawn (Type3) font or a tiling-pattern fill under the box stops Save', async () => {
   const vert = TYPE0.slice();
-  vert[0] = vert[0].replace('Identity-H', 'Identity-V');
+  vert[0] = (vert[0] as string).replace('Identity-H', 'Identity-V');
   const v = onePage(`BT /F2 12 Tf 400 700 Td <${cid('Vert')}> Tj ET ${LINE}`, { extra: vert }).map((o, i) => (i === 2 ? (o as string).replace('/F1 5 0 R', '/F1 5 0 R /F2 6 0 R') : o));
   await assert.rejects(save(makePdf(v), { boxes: { 0: [OVER_SECRET] } }), refuses('vertical'));
   const t3 = [
