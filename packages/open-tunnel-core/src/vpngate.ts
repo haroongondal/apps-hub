@@ -20,7 +20,8 @@ export const DEFAULT_VPN_GATE_TRANSPORT: VpnTransport = 'udp';
 export const VPN_GATE_CONNECT_TIMEOUT_MS = 15_000;
 export const VPN_GATE_RECEIVE_TIMEOUT_MS = 120_000;
 
-const REMOTE_LINE = /^\s*remote\s+\S+\s+(\d+)\s*$/im;
+// OpenVPN's `remote <host> <port> [proto]`: a protocol named on the line wins over the `proto` directive.
+const REMOTE_LINE = /^\s*remote\s+\S+\s+(\d+)(?:\s+(tcp4?|tcp6|tcp-client|tcp|udp4?|udp6|udp))?\s*$/im;
 const PROTO_LINE = /^\s*proto\s+(tcp4?|tcp6|tcp|udp4?|udp6|udp)\b/im;
 
 /** The only directives a relay's row may carry; ics-openvpn passes any other option to OpenVPN
@@ -225,7 +226,9 @@ export function extractRemote(configText: string): RemoteEndpoint {
   if (match === null) {
     return { port: null, transport: readTransport(configText) };
   }
-  return { port: parseIntStrict(match[1]!), transport: readTransport(configText) };
+  const onLine = match[2]?.toLowerCase();
+  const transport: VpnTransport = onLine === undefined ? readTransport(configText) : onLine.startsWith('tcp') ? 'tcp' : 'udp';
+  return { port: parseIntStrict(match[1]!), transport };
 }
 
 /** Base64 with whitespace normalization, URL-safe alphabet tolerance, and

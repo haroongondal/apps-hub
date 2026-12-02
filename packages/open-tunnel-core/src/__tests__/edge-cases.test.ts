@@ -71,6 +71,15 @@ test('an IPv6 relay and remote line parse with their port', () => {
   assert.deepEqual(extractRemote('remote 2001:db8::7 443\nproto tcp6\n'), { port: 443, transport: 'tcp' });
 });
 
+test('a remote line that names its protocol still gives its port, and its protocol wins over proto', () => {
+  assert.deepEqual(extractRemote('proto udp\nremote 1.2.3.4 443 tcp\n'), { port: 443, transport: 'tcp' });
+  assert.deepEqual(extractRemote('remote 1.2.3.4 1195 udp\n'), { port: 1195, transport: 'udp' });
+  const node = parseVpnGateCsvRow(csvRow({ ovpnConfig: ovpnConfig({ includeRemote: false, legacyDirectives: ['remote 1.2.3.4 443 tcp'] }) }));
+  assert.ok(node);
+  assert.equal(node.port, 443);
+  assert.equal(node.transportProto, 'tcp');
+});
+
 test('a huge config parses in bounded time and keeps no overlong line', () => {
   const junk = Array.from({ length: 20_000 }, (_, i) => `setenv JUNK${i} ${'x'.repeat(40)}`);
   const longLine = `dev ${'a'.repeat(200_000)}`;
