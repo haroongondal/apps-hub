@@ -21,3 +21,11 @@ test('extract numbers the segments from 0 and answer numbers the sources from 1'
   const [, ask] = answerMessages('why?', ['a', 'b']);
   assert.ok(ask.content.includes('[1] a\n[2] b'));
 });
+
+test('the answer comes in the language and script of the question, in plain and profile answers', () => {
+  for (const opts of [{}, { profile: true }]) {
+    const [system] = answerMessages('mera bill kab hai?', ['a'], opts);
+    assert.match(system.content, /Answer in the language and script of the question/);
+    assert.match(system.content, /Roman Urdu for Roman Urdu/);
+  }
+});
