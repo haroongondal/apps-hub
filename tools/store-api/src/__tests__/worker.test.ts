@@ -265,3 +265,39 @@ test('a Range request still needs a valid signature and a real file', async () =
   assert.equal(bad.status, 403);
   assert.equal((await signedGet(e, 'apps/x/missing.apk', 'bytes=1-')).r.status, 404);
 });
+
+test('a signed URL is bound to its exact key; encoded, dotted or doubled paths never reach another file', async () => {
+  const e = env();
+  await handle(req('PUT', '/admin/apps/netlens/android/2.apk', RELEASE, 'APK'), e);
+  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"secret":1}'), e);
+  const now = 1_800_000_000_000;
+  const signed = await handle(req('POST', '/sign', STORE, JSON.stringify({ path: 'apps/netlens/android/2.apk' })), e, now);
+  const u = new URL(((await signed.json()) as { url: string }).url);
+  const q = u.search;
+  for (const p of [
+    `/f/apps/netlens/android/../../../manifest.json${q}`,
+    `/f/apps%2F..%2F..%2Fmanifest.json${q}`,
+    `/f//apps/netlens/android/2.apk${q}`,
+    `/f/apps/netlens/android/2.apk/${q}`,
+    `/f/APPS/netlens/android/2.apk${q}`,
+    `/f/apps/netlens/android/2.apk${q.replace(/sig=[^&]+/, 'sig=')}`,
+    `/f/apps/netlens/android/2.apk${q.replace(/exp=\d+/, 'exp=99999999999')}`,
+  ]) {
+    assert.equal((await handle(req('GET', p), e, now)).status, 403, p);
+  }
+  for (const path of ['apps/../manifest.json', 'apps/a\nb', '/apps/x', 'apps/%2e%2e/manifest.json', 'apps/x/../../manifest.json', '']) {
+    assert.equal((await handle(req('POST', '/sign', STORE, JSON.stringify({ path })), e, now)).status, 400, JSON.stringify(path));
+  }
+  assert.equal((await handle(req('POST', '/sign', STORE, '{not json'), e, now)).status, 400);
+  assert.equal((await handle(req('POST', '/sign', STORE, JSON.stringify({ path: 5 })), e, now)).status, 400);
+});
+
+test('only a Bearer token of the right kind opens the manifest; a raw or near-miss token does not', async () => {
+  const e = env();
+  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"a":1}'), e);
+  const raw = (h: string) => new Request('https://store.example/manifest.json', { headers: { authorization: h } });
+  for (const h of [`Bearer ${STORE}x`, `Bearer ${STORE.slice(1)}`, `Basic ${STORE}`, `Bearer  ${STORE}`, 'Bearer ']) {
+    assert.equal((await handle(raw(h), e)).status, 401, h);
+  }
+  assert.equal((await handle(raw(`Bearer ${STORE}`), e)).status, 200);
+});
