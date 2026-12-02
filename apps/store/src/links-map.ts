@@ -83,8 +83,8 @@ const NETLENS = 'com.haroon.netlens.applink';
 
 export const SHARE_LINKS: readonly ShareLink[] = [
   ...HEALTH_LINKS,
-  share('inflow', INFLOW, 'suggestions', 'What Inflow suggests you do (reply, pay a bill, add an event)', ['deputy', 'halo'], [
-    { app: 'inflow', name: 'Autopilot' },
+  share('inflow', INFLOW, 'suggestions', 'What Inflow suggests you do (reply, pay a bill, add an event). Deputy also marks one started, state only, when you tap Start on a Pay with Deputy draft Inflow sent', ['deputy', 'halo'], [
+    { app: 'inflow', name: 'Use AI (suggestions come from its AI check; Autopilot settings choose what it suggests)' },
     { app: 'halo', name: 'Pulse while something waits, Waiting on the always-on screen or Waiting bubble' },
   ]),
   share('inflow', INFLOW, 'briefing', 'Your morning briefing lines (no message text)', ['halo'], [
@@ -148,8 +148,8 @@ export const ACTION_LINKS: readonly ActionLink[] = [
     target: 'inflow', starters: ['pdf-editor', 'clipboard'], asksFirst: true,
   },
   {
-    kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again (carries no data)',
-    target: 'halo', starters: ['netlens', 'open-tunnel', 'inflow'], asksFirst: false,
+    kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again (carries no data). Deputy sends it when a confirmation opens or closes, only while its waiting share is on',
+    target: 'halo', starters: ['netlens', 'open-tunnel', 'inflow', 'deputy'], asksFirst: false,
   },
 ];
 
