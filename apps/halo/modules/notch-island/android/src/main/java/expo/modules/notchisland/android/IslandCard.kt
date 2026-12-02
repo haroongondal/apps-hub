@@ -24,6 +24,7 @@ import expo.modules.notchisland.core.MessagePeek
 import expo.modules.notchisland.core.NotchSettings
 import expo.modules.notchisland.core.PillGeometry
 import expo.modules.notchisland.core.Progress
+import expo.modules.notchisland.core.ProgressSnapshot
 import expo.modules.notchisland.core.Transient
 import expo.modules.notchisland.core.alarmLine
 import expo.modules.notchisland.core.batteryText
@@ -60,9 +61,20 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   private val mediaRow = MediaRow(context, density)
   private val timerRow = TimerRow(context, density)
   private val transientRow = TransientRow(context, density)
-  private val progressRow = ProgressRow(context, density)
+  private val progressRow = ProgressRow(context, density).apply {
+    onLocked = {
+      onMessageLocked?.invoke()
+      NotchMedia.changed()
+    }
+  }
   private val alarmRow = AlarmRow(context, density)
-  private val messageRow = MessageRow(context, density).apply { onOpened = { onMessageOpened?.invoke() } }
+  private val messageRow = MessageRow(context, density).apply {
+    onOpened = { onMessageOpened?.invoke() }
+    onLocked = {
+      onMessageLocked?.invoke()
+      NotchMedia.changed()
+    }
+  }
   private val linkRow = LinkRow(context, density).apply {
     onGateClosed = {
       onLinksLocked?.invoke()
@@ -77,6 +89,8 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   var onMessageOpened: (() -> Unit)? = null
   // The phone locked while Halo's links row showed: the service folds the card.
   var onLinksLocked: (() -> Unit)? = null
+  // The phone locked while a message or progress card with no public version showed: the service folds the card.
+  var onMessageLocked: (() -> Unit)? = null
   var transient: Transient? = null
 
   init {
@@ -100,15 +114,18 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   private fun linkCard(): LinkCardRow? =
     LinkCard.shown(LinkRow.lockedNow(context), LinkRow.screenOnNow(context), runCatching { NotchMedia.links?.invoke() }.getOrNull())
 
+  // A private progress card shows only its public title while locked (or when the lock cannot be read), and no card without one.
+  private fun progressForLock(): ProgressSnapshot? = Progress.forLock(NotchMedia.progress, LinkRow.lockedNow(context))
+
   // A transient event alone; else the call row first, a ringing alarm next, then the media and timer rows in widget order, each only when it has something to show, then a peeked message, then Halo's links row, then a progress card last.
   fun activeRows(s: NotchSettings): List<View> {
     if (transient != null) return listOf(transientRow)
     val rows = listOfNotNull(callRow.takeIf { NotchMedia.call != null }, alarmRow.takeIf { AlarmCard.show(s.alarmCard, NotchMedia.alarm?.snap) }) +
       rowsFor(s.widgets).mapNotNull { if (it == "media") mediaRow.takeIf { r -> r.isVisibleFor(NotchMedia.media) } else timerRow }
     val message = messageRow.takeIf {
-      MessagePeek.remainingMs(NotchMedia.message?.snap, s.messagePeek, System.currentTimeMillis(), NotchMedia.messageSeenUntil, NotchMedia.call != null) > 0
+      MessagePeek.remainingMs(MessagePeek.forLock(NotchMedia.message?.snap, LinkRow.lockedNow(context)), s.messagePeek, System.currentTimeMillis(), NotchMedia.messageSeenUntil, NotchMedia.call != null) > 0
     }
-    return rows + listOfNotNull(message, linkRow.takeIf { linkCard() != null }, progressRow.takeIf { Progress.show(s.progressCards, NotchMedia.progress, rows.map(::kind)) })
+    return rows + listOfNotNull(message, linkRow.takeIf { linkCard() != null }, progressRow.takeIf { Progress.show(s.progressCards, progressForLock(), rows.map(::kind)) })
   }
 
   fun activeKinds(s: NotchSettings): List<String> = activeRows(s).map(::kind)
@@ -125,6 +142,13 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   }
 
   // A row takes the date line's place, as an iPhone live activity replaces the idle island.
+  /** The card folded: the rows' lock checks stop and their text goes, so nothing keeps checking behind a folded pill. */
+  fun folded() {
+    messageRow.clear()
+    progressRow.clear()
+    linkRow.clear()
+  }
+
   fun bindRows(s: NotchSettings) {
     accent = Colours.accent(s.accent)
     rows.removeAllViews()
@@ -136,9 +160,9 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
     sub.visibility = if (dateLine && active.isEmpty()) VISIBLE else GONE
     mediaRow.bind(NotchMedia.media, accent, NotchFeed.controller)
     transient?.let { transientRow.bind(it, accent) }
-    NotchMedia.progress?.let { progressRow.bind(it, accent) }
+    if (progressRow in active) NotchMedia.progress?.let { progressRow.bind(it, accent) } ?: progressRow.clear() else progressRow.clear()
     NotchMedia.alarm?.let { alarmRow.bind(it, clockStyle, accent) }
-    NotchMedia.message?.let { messageRow.bind(it) }
+    if (messageRow in active) NotchMedia.message?.let(messageRow::bind) ?: messageRow.clear() else messageRow.clear()
     if (linkRow in active) linkCard()?.let(linkRow::bind) ?: linkRow.clear() else linkRow.clear()
     tickRows()
   }

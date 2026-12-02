@@ -87,7 +87,7 @@ class SettingsFileTest {
   @Test fun aNameClashKeepsBothAndAddsANumber() {
     val mine = Theme("evening", "Evening", "big-digits")
     val theirs = Theme("evening", "Evening", "orbit")
-    val p = SettingsFile.plan(Settings(themes = listOf(mine)), file(Settings(themes = listOf(theirs, theirs.copy(id = "evening-b")))))
+    val p = SettingsFile.plan(Settings(themes = listOf(mine)), file(Settings(themes = listOf(theirs, theirs.copy(id = "evening-b", dim = 0.7)))))
     assertEquals(listOf("Evening", "Evening (2)", "Evening (3)"), p.settings.themes.map { it.name })
     assertEquals(listOf("evening", "evening-2", "evening-b"), p.settings.themes.map { it.id })
     assertEquals("big-digits", p.settings.themes.first().face)
@@ -109,8 +109,8 @@ class SettingsFileTest {
   }
 
   @Test fun themesStopAtTwenty() {
-    val many = (1..19).map { Theme("t$it", "T$it", "orbit") }
-    val p = SettingsFile.plan(Settings(themes = many), file(Settings(themes = listOf(Theme("x", "X", "orbit"), Theme("y", "Y", "orbit")))))
+    val many = (1..19).map { Theme("t$it", "T$it", "orbit", dim = it / 100.0) }
+    val p = SettingsFile.plan(Settings(themes = many), file(Settings(themes = listOf(Theme("x", "X", "orbit", dim = 0.5), Theme("y", "Y", "orbit", dim = 0.6)))))
     assertEquals(20, p.settings.themes.size)
     assertEquals("X", p.settings.themes.last().name)
     assertTrue(p.changes.contains("Theme Y is not added: Halo keeps at most 20 themes."))

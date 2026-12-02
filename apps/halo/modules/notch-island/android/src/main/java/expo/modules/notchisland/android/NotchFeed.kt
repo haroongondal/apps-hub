@@ -14,6 +14,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import expo.modules.notchisland.core.AlarmCard
 import expo.modules.notchisland.core.AlarmSnapshot
+import expo.modules.notchisland.core.LockVisibility
 import expo.modules.notchisland.core.MessagePeek
 import expo.modules.notchisland.core.Progress
 import expo.modules.notchisland.core.ProgressRing
@@ -155,8 +156,16 @@ class NotchFeed(private val service: NotificationListenerService) {
     if (sbn != null && NotchMedia.message?.snap?.key == sbn.key) setMessage(null)
   }
 
+  private val ranking = NotificationListenerService.Ranking()
+
+  // The stricter of the app's visibility and the owner's per-channel lock-screen setting; an unread ranking counts as private at most.
+  private fun visibility(sbn: StatusBarNotification, n: Notification): Int {
+    val override = runCatching { if (service.currentRanking?.getRanking(sbn.key, ranking) == true) ranking.lockscreenVisibilityOverride else null }.getOrNull()
+    return LockVisibility.effective(n.visibility, override)
+  }
+
   // Secret stays hidden. Private shows its full text only while the phone is unlocked; on the lock screen, only the public version.
-  private fun shownExtras(n: Notification): android.os.Bundle? = when (n.visibility) {
+  private fun shownExtras(n: Notification, visibility: Int): android.os.Bundle? = when (visibility) {
     Notification.VISIBILITY_SECRET -> null
     Notification.VISIBILITY_PRIVATE ->
       if (service.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false) n.extras else n.publicVersion?.extras
@@ -171,9 +180,14 @@ class NotchFeed(private val service: NotificationListenerService) {
       val ownCard = "Media" in template || template.endsWith("CallStyle") || x.containsKey(Notification.EXTRA_MEDIA_SESSION)
       val max = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
       if (!Progress.qualifies(sbn.isOngoing, n.category, max, ownCard) || !NotchPrefs.load(service).progressCards) return@runCatching null
-      val title = shownExtras(n)?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() } ?: return@runCatching null
+      // Both titles are kept, so the card picks by the lock state when it binds, not by the lock state at post time.
+      val vis = visibility(sbn, n)
+      if (vis == Notification.VISIBILITY_SECRET) return@runCatching null
+      fun titleOf(b: android.os.Bundle?) = b?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() }
+      val title = titleOf(x) ?: return@runCatching null
+      val lockedTitle = if (vis == Notification.VISIBILITY_PRIVATE) titleOf(n.publicVersion?.extras) else title
       val percent = Progress.percent(x.getInt(Notification.EXTRA_PROGRESS, 0), max, x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
-      ProgressSnapshot(sbn.key, sbn.packageName, title, percent, sbn.postTime)
+      ProgressSnapshot(sbn.key, sbn.packageName, title, percent, sbn.postTime, lockedTitle)
     }.getOrNull()
     val changed = if (snapshot == null) progress.remove(sbn.key) != null else { progress[sbn.key] = snapshot; true }
     if (changed) publishProgress()
@@ -193,7 +207,7 @@ class NotchFeed(private val service: NotificationListenerService) {
       RingNote(sbn.key, sbn.packageName, x.getInt(Notification.EXTRA_PROGRESS, 0), x.getInt(Notification.EXTRA_PROGRESS_MAX, 0), x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE), sbn.postTime)
     }.getOrNull()
     val now = System.currentTimeMillis()
-    if (note == null) ring.removed(sbn.key, now) else ring.posted(note, sbn.isOngoing, n.visibility == Notification.VISIBILITY_SECRET, now)
+    if (note == null) ring.removed(sbn.key, now) else ring.posted(note, sbn.isOngoing, visibility(sbn, n) == Notification.VISIBILITY_SECRET, now)
     publishRing()
   }
 
@@ -211,7 +225,7 @@ class NotchFeed(private val service: NotificationListenerService) {
   private fun alarmPosted(sbn: StatusBarNotification, n: Notification) {
     val info = runCatching {
       if (!AlarmCard.ringing(n.category, sbn.isOngoing, n.fullScreenIntent != null) || !NotchPrefs.load(service).alarmCard) return@runCatching null
-      val shown = shownExtras(n)
+      val shown = shownExtras(n, visibility(sbn, n))
       val actions = n.actions.orEmpty()
       val picked = AlarmCard.actions(actions.map { it.title?.toString() }, actions.map { it.semanticAction })
       val title = AlarmCard.title(shown?.getCharSequence(Notification.EXTRA_TITLE)?.toString())
@@ -229,13 +243,19 @@ class NotchFeed(private val service: NotificationListenerService) {
     NotchMedia.changed()
   }
 
-  // Secret messages never peek; private ones show only their public title and text.
+  // Secret messages never peek; private ones keep their public title and text too, and the row picks by the lock state when it shows.
   private fun messagePosted(sbn: StatusBarNotification, n: Notification) {
     val snap = runCatching {
       val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
       if (!MessagePeek.qualifies(sbn.packageName, sbn.isOngoing, n.category, summary, NotchPrefs.load(service).messagePeek)) return@runCatching null
-      val shown = shownExtras(n) ?: return@runCatching null
-      MessagePeek.snapshot(sbn.key, sbn.packageName, shown?.getCharSequence(Notification.EXTRA_TITLE), shown?.getCharSequence(Notification.EXTRA_TEXT), sbn.postTime)
+      val vis = visibility(sbn, n)
+      if (vis == Notification.VISIBILITY_SECRET) return@runCatching null
+      val x = n.extras
+      val pub = if (vis == Notification.VISIBILITY_PRIVATE) n.publicVersion?.extras else x
+      MessagePeek.snapshot(
+        sbn.key, sbn.packageName, x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT), sbn.postTime,
+        pub?.getCharSequence(Notification.EXTRA_TITLE), pub?.getCharSequence(Notification.EXTRA_TEXT),
+      )
     }.getOrNull()
     val current = NotchMedia.message
     if (snap == null) {
