@@ -1,6 +1,6 @@
 // Test infrastructure, not a test file: a real Worker (tools/vault-api's `handle` over node:sqlite), the phone as a strongroom-core device and a fake chrome.storage.local.
 // The service tests run it in-process; test/e2e.mjs serves the same Worker over plain HTTP, since the extension's fetch transport has no https-only rule.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import {
@@ -21,9 +21,9 @@ export function fakeMailer(): Mailer & { sent: { to: string; subject: string; te
 
 export const SETUP_TOKEN = 'setup-token-for-tests-0123456789abcdef';
 export const PHONE_PASSWORD = 'first master password';
-const migration = readFileSync(new URL('../../../../tools/vault-api/migrations/0001_init.sql', import.meta.url), 'utf8');
-const migration2 = readFileSync(new URL('../../../../tools/vault-api/migrations/0002_escrow.sql', import.meta.url), 'utf8');
-const migration3 = readFileSync(new URL('../../../../tools/vault-api/migrations/0003_signin.sql', import.meta.url), 'utf8');
+// Every migration, in order, so a new one reaches these tests without editing this list.
+const migrationsDir = new URL('../../../../tools/vault-api/migrations/', import.meta.url);
+const migrations = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(new URL(f, migrationsDir), 'utf8'));
 
 export const loginEntry = (name: string, updatedAt: number): Entry => ({ type: 'login', name, username: 'me', password: 'pw', sites: [], apps: [], note: '', updatedAt });
 
@@ -41,12 +41,15 @@ export type World = Awaited<ReturnType<typeof newWorld>>;
 export async function newWorld() {
   const m = await (made ??= make());
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(migration);
-  sqlite.exec(migration2);
-  sqlite.exec(migration3);
+  for (const m of migrations) sqlite.exec(m);
   const env = { DB: d1FromNodeSqlite(sqlite), SETUP_TOKEN };
   const mail = fakeMailer();
-  const serve = (req: Request) => handle(req, env, { sleep: async () => {}, mail });
+  // The Worker allows one lost-access request an hour per network (CF-Connecting-IP), so each request here comes from its own.
+  let ip = 0;
+  const serve = (req: Request) => {
+    if (!req.headers.has('cf-connecting-ip')) req.headers.set('cf-connecting-ip', `2001:db8::${(++ip).toString(16)}`);
+    return handle(req, env, { sleep: async () => {}, mail });
+  };
 
   const world = {
     sqlite, env, serve, mail,
