@@ -143,7 +143,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const model = req.method === 'GET' ? MODEL_PATH.exec(path) : null;
   if (model) return serveModel(env, `models/${model[1]}`);
 
-  if (!env.SIGNING_KEY) return status(500, 'not configured');
+  // Same floor as the tokens: a short key would make download links guessable.
+  if (!(env.SIGNING_KEY?.length >= 32)) return status(500, 'not configured');
 
   if (req.method === 'GET' && path === `/${MANIFEST_PATH}`) {
     if (!(await authorized(req, env, env.STORE_TOKEN, env.RELEASE_TOKEN))) return status(401, 'unauthorized');
@@ -173,6 +174,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     const key = path.slice('/admin/'.length);
     if (!isKey(key)) return status(400, 'bad request');
     const uploadId = url.searchParams.get('uploadId');
+    // An empty uploadId must not fall through to the whole-file PUT below and overwrite the key with one part.
+    if (uploadId === '') return status(400, 'bad upload');
 
     // One request body is capped near 100 MB on Cloudflare, so a big APK goes up in parts:
     // POST ?uploads starts it, PUT ?uploadId&part=N sends a part, POST ?uploadId with {parts} finishes it.

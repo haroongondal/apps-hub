@@ -1,7 +1,7 @@
 import { LIMITS } from 'strongroom-core/src/sync/protocol.ts';
 import type { AccountUpdate, Prelogin, Upsert } from 'strongroom-core/src/sync/protocol.ts';
 import { authorize, BASE64_32_BYTES } from './auth.ts';
-import { cancelLostRequest, cancelSigninRequest, clearEscrow, createAccount, getAccount, pull, push, updateAccount, type Db } from './db.ts';
+import { cancelLostRequest, cancelSigninRequest, clearEscrow, createAccount, getAccount, pull, push, setupDone, updateAccount, type Db } from './db.ts';
 import { durableGate, type Gate, type GateNamespace } from './login-gate.ts';
 import { cancelLostAccessByToken, confirmLostAccess, lostAccessStatus, releaseLostAccess, requestLostAccess, type Mailer } from './lost-access.ts';
 import { createCloudflareMailer, type SendEmailBinding } from './mailer.ts';
@@ -21,6 +21,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const fail = (status: number, error: string) => json({ error }, status);
 const unauthorized = () => fail(401, 'The token was not accepted. Sign in again.');
 const isBase64 = (s: unknown) => typeof s === 'string' && s.length > 0 && s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s);
+// The sealed escrow and sign-in blobs are about 100 bytes; this cap only keeps junk out of D1.
+const MAX_BLOB_CHARS = 4096;
+const isBlob = (s: unknown) => isBase64(s) && (s as string).length <= MAX_BLOB_CHARS;
 const html = (body: string, status = 200) =>
   new Response(`<!doctype html><title>Strongroom</title><p>${body}</p>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' } });
 // A GET must change no state (mail prefetchers open links on arrival), so it only renders a form; the real action runs on the POST that form submits.
@@ -32,26 +35,56 @@ function confirmCancelForm(token: string, action: string, label: string): Respon
     { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' } },
   );
 }
-const formToken = async (req: Request): Promise<string> => {
+// Routes anyone can call read at most 16 KiB (their largest real body, a sign-in request, is under 400 bytes).
+// The declared length is checked first and the bytes as they arrive, so a chunked body with no length can't get past it.
+const MAX_OPEN_BODY = 16 * 1024;
+const tooLarge = () => fail(413, 'The request is too large.');
+async function openBody(req: Request): Promise<string | null> {
+  const declared = req.headers.get('content-length');
+  if (declared !== null && !(Number(declared) <= MAX_OPEN_BODY)) return null;
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_OPEN_BODY) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+const parseJson = (text: string): any => {
   try {
-    const t = (await req.formData()).get('t');
-    return typeof t === 'string' ? t : '';
+    return JSON.parse(text);
   } catch {
-    return '';
+    return null;
   }
 };
+// The mailed links' forms post application/x-www-form-urlencoded, the browser default.
+const formToken = (text: string): string => new URLSearchParams(text).get('t') ?? '';
 
 function escrowOf(o: any): { email: string; blob: string; code: string } | null | undefined {
   if (o?.escrow === undefined) return undefined;
   const { email, blob, code } = o.escrow ?? {};
   const emailOk = typeof email === 'string' && email.length > 0 && email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const codeOk = typeof code === 'string' && code.length > 0 && code.length <= 64;
-  return emailOk && isBase64(blob) && codeOk ? { email, blob, code } : null;
+  return emailOk && isBlob(blob) && codeOk ? { email, blob, code } : null;
 }
 
 function signinOf(o: any): { blob: string } | null | undefined {
   if (o?.signin === undefined) return undefined;
-  return isBase64(o.signin?.blob) ? { blob: o.signin.blob } : null;
+  return isBlob(o.signin?.blob) ? { blob: o.signin.blob } : null;
 }
 
 export function preloginOf(header: string): Prelogin | null {
@@ -112,6 +145,12 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
     const signin = signinOf(raw);
     if (signin === null || (signin && !escrow)) return fail(400, 'A sign-in blob must be base64 and come with escrow.');
     if (escrow && body.recoveryHash === undefined) return fail(400, 'Enrolling escrow needs a new recoveryHash.');
+    // Every refusal is decided before the code is mailed, so the owner never keeps a code whose blob was not stored.
+    // Only a PUT racing another device's change between here and the write can still lose after the mail.
+    if (role === 'setup' && (await setupDone(db))) return fail(403, 'The account already exists. Sign in instead.');
+    if (role !== 'setup' && body.ifRev === undefined) return fail(400, 'Send ifRev, the header revision this change is based on.');
+    const stored = role === 'setup' ? null : await getAccount(db);
+    if (role !== 'setup' && stored?.headerRev !== body.ifRev) return fail(409, 'The account changed on another device. Pull and try again.');
     if (escrow) {
       const use = signin ? 'Use it to recover your vault or to sign in on a new device. Keep this email; ' : 'Keep it safe; ';
       try {
@@ -126,10 +165,8 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
       if (!created) return fail(403, 'The account already exists. Sign in instead.');
       return json({ headerRev: 1 });
     }
-    if (body.ifRev === undefined) return fail(400, 'Send ifRev, the header revision this change is based on.');
-    const stored = body.recoveryHash !== undefined ? await getAccount(db) : null;
-    const clear = !!(stored && stored.recoveryHash !== body.recoveryHash);
-    const headerRev = await updateAccount(db, body, body.ifRev, { clear, set });
+    const clear = body.recoveryHash !== undefined && !!stored && stored.recoveryHash !== body.recoveryHash;
+    const headerRev = await updateAccount(db, body, body.ifRev!, { clear, set });
     if (headerRev === null) return fail(409, 'The account changed on another device. Pull and try again.');
     return json({ headerRev });
   }
@@ -141,8 +178,13 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/request') {
-    const raw = await req.json().catch(() => null);
-    await requestLostAccess(db, typeof raw?.claimHash === 'string' ? raw.claimHash : '', now(), mail, env.PUBLIC_URL);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
+    const source = req.headers.get('cf-connecting-ip') ?? '';
+    const result = await requestLostAccess(db, typeof raw?.claimHash === 'string' ? raw.claimHash : '', source, now(), mail, env.PUBLIC_URL);
+    if (result === 'too-soon') return fail(429, 'A lost-access request came from this network in the last hour. Try again in an hour.');
+    if (result === 'full') return fail(429, 'Too many lost-access requests are waiting. Try again in 24 hours.');
     return json({ ok: true });
   }
 
@@ -151,7 +193,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/confirm') {
-    const ok = await confirmLostAccess(db, await formToken(req), now(), mail, env.PUBLIC_URL);
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
+    const ok = await confirmLostAccess(db, formToken(form), now(), mail, env.PUBLIC_URL);
     return html(ok ? 'Confirmed. Strongroom will let you in after 24 hours.' : 'This link is no longer valid.');
   }
 
@@ -161,7 +205,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/cancel-link') {
-    await cancelLostAccessByToken(db, await formToken(req));
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
+    await cancelLostAccessByToken(db, formToken(form));
     return html('Cancelled. If a lost-access request was pending, it has stopped.');
   }
 
@@ -173,16 +219,20 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
 
   if (req.method === 'GET' && url.pathname === '/v1/lost/status') {
     if (!(await authorize(req, db, env.SETUP_TOKEN, ['login', 'recovery', 'read'], sleep))) return unauthorized();
-    return json(await lostAccessStatus(db));
+    return json(await lostAccessStatus(db, now()));
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/release') {
-    const raw = await req.json().catch(() => null);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
     return json(await releaseLostAccess(db, typeof raw?.claim === 'string' ? raw.claim : '', now()));
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/request') {
-    const raw = await req.json().catch(() => null);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
     await requestSignin(db, typeof raw?.claimHash === 'string' ? raw.claimHash : '', raw?.deviceName, now(), signinWaitMs(env.SIGNIN_WAIT_HOURS), mail, env.PUBLIC_URL);
     return json({ ok: true });
   }
@@ -192,9 +242,11 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/approve') {
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
     const at = now();
     const waitMs = signinWaitMs(env.SIGNIN_WAIT_HOURS);
-    const result = await approveSignin(db, await formToken(req), at);
+    const result = await approveSignin(db, formToken(form), at);
     if (result === 'already') return html('This request is already approved.');
     if (result === 'invalid') return html('This link is no longer valid.');
     return html(waitMs > 0 ? `Approved. The device can sign in from ${new Date(at + waitMs).toUTCString()}. Until then you can still deny it from the email.` : 'Approved. The device can sign in now.');
@@ -205,7 +257,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/deny') {
-    await denySignin(db, await formToken(req));
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
+    await denySignin(db, formToken(form));
     return html('Denied. If that sign-in request was still open, it has stopped.');
   }
 
@@ -216,7 +270,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/release') {
-    const raw = await req.json().catch(() => null);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
     return json(await releaseSignin(db, typeof raw?.claim === 'string' ? raw.claim : '', now(), signinWaitMs(env.SIGNIN_WAIT_HOURS)));
   }
 
