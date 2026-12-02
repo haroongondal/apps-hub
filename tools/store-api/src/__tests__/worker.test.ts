@@ -301,3 +301,9 @@ test('only a Bearer token of the right kind opens the manifest; a raw or near-mi
   }
   assert.equal((await handle(raw(`Bearer ${STORE}`), e)).status, 200);
 });
+
+test('a short signing key is treated as not configured, so download links cannot be guessed', async () => {
+  const e = { ...env(), SIGNING_KEY: 'k'.repeat(31) };
+  assert.equal((await handle(req('POST', '/sign', STORE, JSON.stringify({ path: 'apps/x' })), e)).status, 500);
+  assert.equal((await handle(req('GET', '/manifest.json', STORE), e)).status, 500);
+});

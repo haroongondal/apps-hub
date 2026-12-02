@@ -143,7 +143,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const model = req.method === 'GET' ? MODEL_PATH.exec(path) : null;
   if (model) return serveModel(env, `models/${model[1]}`);
 
-  if (!env.SIGNING_KEY) return status(500, 'not configured');
+  // Same floor as the tokens: a short key would make download links guessable.
+  if (!(env.SIGNING_KEY?.length >= 32)) return status(500, 'not configured');
 
   if (req.method === 'GET' && path === `/${MANIFEST_PATH}`) {
     if (!(await authorized(req, env, env.STORE_TOKEN, env.RELEASE_TOKEN))) return status(401, 'unauthorized');
