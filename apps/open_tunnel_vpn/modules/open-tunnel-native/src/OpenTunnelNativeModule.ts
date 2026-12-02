@@ -187,7 +187,19 @@ export interface ProtectionNativeApi {
   addListener(event: 'onKillSwitchChanged' | 'onNetworkChanged', listener: (payload: unknown) => void): { remove(): void };
 }
 
-export interface OpenTunnelNativeApi extends FirewallNativeApi, ProtectionNativeApi {
+/**
+ * B2 sealed settings file, Android only. Kotlin seals and opens (PBKDF2-HMAC-SHA256 600,000 rounds + AES-256-GCM); the owner
+ * picks every file in the system file picker. False from a picker means nothing was picked.
+ */
+export interface BackupNativeApi {
+  saveSealedExport(json: string, passphrase: string, fileName: string): Promise<unknown>;
+  pickSealedImport(): Promise<unknown>;
+  /** The opened JSON, or null for a wrong passphrase or a changed file (checked by the GCM tag before anything is returned). */
+  openSealedImport(passphrase: string): Promise<unknown>;
+  cancelSealedImport(): Promise<null>;
+}
+
+export interface OpenTunnelNativeApi extends FirewallNativeApi, ProtectionNativeApi, BackupNativeApi {
   startTunnel(config: VpnTunnelConfig): Promise<null>;
   stopTunnel(): Promise<null>;
   getState(): Promise<VpnStatusState>;
@@ -226,6 +238,12 @@ export const OPEN_TUNNEL_ERROR_CODES = {
   NOT_SUPPORTED: 'ERR_NOT_SUPPORTED',
   /** Android could not save the Shields state the link provider serves. */
   LINK_FAILED: 'ERR_LINK_FAILED',
+  /** The settings file could not be sealed, written, read or opened. */
+  BACKUP_FAILED: 'ERR_BACKUP_FAILED',
+  /** The picked file is not a TunnelWall settings file, or it is broken. */
+  BACKUP_FORMAT: 'ERR_BACKUP_FORMAT',
+  /** The picked file was made by a newer TunnelWall. */
+  BACKUP_NEWER: 'ERR_BACKUP_NEWER',
 } as const;
 
 export type OpenTunnelErrorCode =

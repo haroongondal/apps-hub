@@ -21,6 +21,7 @@ import {
   type ActivityEntry,
   type ActivityFilter,
   type AppRule,
+  type BackupNativeApi,
   type DataUseRow,
   type FirewallApi,
   type FirewallNativeApi,
@@ -49,6 +50,7 @@ export type {
   ActivityEntry,
   ActivityFilter,
   AppRule,
+  BackupNativeApi,
   DataUseRow,
   FirewallApi,
   FirewallNativeApi,
@@ -623,4 +625,47 @@ export function createProtectionBinding(options?: BindingOptions): ProtectionApi
   if (platform !== 'android' && platform !== 'ios') return unavailableProtection();
   const native = resolveNativeModule(platform);
   return native == null ? unavailableProtection() : bindProtection(native);
+}
+
+/** B2 sealed settings file. Android only; elsewhere every call rejects `ERR_NOT_SUPPORTED`. */
+export interface BackupApi {
+  /** 'cancelled' when no place to save was picked. */
+  saveSealed(json: string, passphrase: string, fileName: string): Promise<'saved' | 'cancelled'>;
+  /** 'cancelled' when no file was picked; rejects BACKUP_FORMAT or BACKUP_NEWER for a file that can't be opened at all. */
+  pickSealed(): Promise<'picked' | 'cancelled'>;
+  /** The file's JSON, or null for a wrong passphrase or a changed file. */
+  openSealed(passphrase: string): Promise<string | null>;
+  cancelSealed(): Promise<void>;
+}
+
+export function bindBackup(native: BackupNativeApi): BackupApi {
+  return {
+    async saveSealed(json, passphrase, fileName) {
+      return (await native.saveSealedExport(json, passphrase, fileName)) === true ? 'saved' : 'cancelled';
+    },
+    async pickSealed() {
+      return (await native.pickSealedImport()) === true ? 'picked' : 'cancelled';
+    },
+    async openSealed(passphrase) {
+      const text = await native.openSealedImport(passphrase);
+      return typeof text === 'string' ? text : null;
+    },
+    async cancelSealed() {
+      await native.cancelSealedImport();
+    },
+  };
+}
+
+function unsupportedBackup(): BackupApi {
+  const reject = async (): Promise<never> => {
+    throw new OpenTunnelError(OPEN_TUNNEL_ERROR_CODES.NOT_SUPPORTED, 'Export and import of settings are on Android only.');
+  };
+  return { saveSealed: reject, pickSealed: reject, openSealed: reject, cancelSealed: async () => undefined };
+}
+
+export function createBackupBinding(options?: BindingOptions): BackupApi {
+  const platform = options?.platform ?? runtimePlatform();
+  if (platform !== 'android') return unsupportedBackup();
+  const native = resolveNativeModule(platform);
+  return native == null ? unsupportedBackup() : bindBackup(native);
 }
