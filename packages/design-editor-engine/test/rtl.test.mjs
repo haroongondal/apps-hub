@@ -80,3 +80,12 @@ test('both pages and the phone bundle load rtl.js before app.js', () => {
   }
   assert.match(fs.readFileSync(new URL('../build.mjs', import.meta.url), 'utf8'), /'rtl\.js', 'app\.js'/);
 });
+
+test('Urdu and Arabic digits and vowel marks are not strong, like dir="auto"', () => {
+  assert.equal(firstStrong('۲۰۲۶ Eid Mubarak'), 'ltr', 'Urdu digits');
+  assert.equal(firstStrong('١٢ Eid'), 'ltr', 'Arabic digits');
+  assert.equal(firstStrong('۲۰۲۶ ' + UR), 'rtl');
+  assert.equal(firstStrong('۱۲، ۳۴'), null);
+  assert.equal(firstStrong('\u064B Eid'), 'ltr', 'a lone vowel mark');
+  assert.equal(scriptPatch({ text: '۲۰۲۶ Eid Mubarak', fontFamily: 'Jost', direction: 'ltr', textAlign: 'left' }, 'Sans'), null);
+});
