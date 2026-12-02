@@ -346,7 +346,7 @@ export default function DiagnosticsScreen() {
       {shownLog.length > 0 ? (
         <Group
           title="Recent checks"
-          footer="Kept on this phone only. HomeNet keeps your last 100 manual checks and shows 20. Nothing runs in the background."
+          footer="Kept on this phone only. Checks are grouped by router address, so usual can include another Wi-Fi with the same router address. HomeNet keeps your last 100 manual checks and shows 20. Nothing runs in the background."
         >
           {shownLog.map((entry) => {
             const usual = usualBefore(log, entry);
@@ -379,7 +379,7 @@ export default function DiagnosticsScreen() {
             accessibilityHint="Opens the share sheet with a plain-text summary of your recent checks"
           />
           <Text variant="meta" tone="muted">
-            The summary has times, speeds and the result only. It has no device names, addresses or Wi-Fi names, and nothing is sent until you pick where to share it.
+            The summary has times, speeds and the result only. It has no device names, addresses or Wi-Fi names, and can include another Wi-Fi that uses the same router address, and nothing is sent until you pick where to share it.
           </Text>
           {shareNote !== null ? <Notice tone="warn">{shareNote}</Notice> : null}
         </View>
