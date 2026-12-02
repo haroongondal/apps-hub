@@ -200,6 +200,15 @@ export function describeStep(step: ActionStep): string {
   }
 }
 
+// Params arrive from the window and are stored with the run, so each must be text.
+export function assertParamValues(value: unknown): Record<string, string> {
+  if (!isRecord(value)) throw new Error('params must be an object')
+  for (const [name, param] of Object.entries(value)) {
+    if (typeof param !== 'string') throw new Error(`param "${name}" must be text`)
+  }
+  return value as Record<string, string>
+}
+
 export function requiredParams(definition: RoutineDefinition, params: Record<string, string>): string[] {
   const specs = Object.entries(definition.params ?? {})
   const blank = specs.filter(([name, spec]) => spec.required && !ownText(params, name)?.trim())
