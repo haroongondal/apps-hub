@@ -44,6 +44,12 @@ data class Schedule(
       .first { it > now }
   }
 
+  /** Whether `at` is one of this task's run times in `zone`; a run queued before the time zone changed is not. */
+  fun isRunTime(at: Instant, zone: ZoneId): Boolean = nextRun(at.minusMillis(1), zone) == at
+
+  /** The run after the one due at `dueAt`: never that one again, even when the clock was set back while it waited. */
+  fun nextAfter(dueAt: Instant, now: Instant, zone: ZoneId): Instant? = nextRun(maxOf(now, dueAt), zone)
+
   companion object {
     fun toJson(list: List<Schedule>): String = JsonArray(
       list.map { s ->
@@ -92,7 +98,8 @@ object ScheduledRun {
   private val MONEY = Regex("\\b(pay|pays|paying|payment|payments|transfer|send money|buy|purchase|order|checkout|recharge|top up)\\b", RegexOption.IGNORE_CASE)
   private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 
-  fun paymentRefusal(task: String, allowed: Boolean = PAYMENTS_ALLOWED): String? = if (allowed || !MONEY.containsMatchIn(task)) null else NO_PAYMENTS
+  fun paymentRefusal(task: String, allowed: Boolean = PAYMENTS_ALLOWED): String? =
+    if (allowed || !(MONEY.containsMatchIn(task) || PaymentGate.readsLikePayment(task))) null else NO_PAYMENTS
 
   fun blocker(serviceOn: Boolean, keySet: Boolean, busy: Boolean, unlocked: Boolean): String? = when {
     !serviceOn -> "The Deputy accessibility service was off. Open Deputy and turn it on in Setup."

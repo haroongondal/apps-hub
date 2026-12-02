@@ -3,6 +3,7 @@ package expo.modules.deputyagent.core
 import java.time.DayOfWeek
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
@@ -66,11 +67,12 @@ object TaskExport {
   fun parse(bytes: ByteArray): Bundle {
     if (bytes.size > MAX_BYTES) throw Refused("That file is bigger than 1 MB, so it is not a Deputy tasks file. Pick the file Export my tasks saved.")
     val root = try {
-      Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
+      // A text editor may have saved it with a byte order mark.
+      Json.parseToJsonElement(bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")).jsonObject
     } catch (e: Exception) {
       throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
     }
-    if (root["format"]?.jsonPrimitive?.content != FORMAT) throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
+    if ((root["format"] as? JsonPrimitive)?.content != FORMAT) throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
     val version = runCatching { root["version"]!!.jsonPrimitive.int }.getOrNull()
       ?: throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
     if (version > VERSION) throw Refused("That file was saved by a newer Deputy. Update Deputy, then import it again.")
@@ -79,7 +81,7 @@ object TaskExport {
       (root["tasks"]?.jsonArray ?: JsonArray(emptyList())).mapNotNull { e ->
         runCatching {
           val o = e.jsonObject
-          SavedTask("", o["name"]!!.jsonPrimitive.content.trim(), o["task"]!!.jsonPrimitive.content.trim(), o["apps"]!!.jsonArray.map { it.jsonPrimitive.content }.distinct())
+          SavedTask("", text(o["name"]!!), text(o["task"]!!), o["apps"]!!.jsonArray.map { it.jsonPrimitive.content }.distinct())
         }.getOrNull()
       }
     } catch (e: Exception) {
@@ -90,7 +92,7 @@ object TaskExport {
         runCatching {
           val o = e.jsonObject
           val s = ScheduleEntry(
-            o["name"]!!.jsonPrimitive.content.trim(), o["task"]!!.jsonPrimitive.content.trim(),
+            text(o["name"]!!), text(o["task"]!!),
             o["hour"]!!.jsonPrimitive.int, o["minute"]!!.jsonPrimitive.int,
             o["days"]!!.jsonArray.map { DayOfWeek.of(it.jsonPrimitive.int) }.toSet(), o["enabled"]!!.jsonPrimitive.boolean,
           )
@@ -105,6 +107,9 @@ object TaskExport {
     if (tasks.isEmpty() && schedules.isEmpty()) throw Refused("That file has no tasks to add.")
     return Bundle(tasks.filter { runCatching { SavedTask("x", it.name, it.task, it.apps) }.isSuccess }, schedules)
   }
+
+  /** The text becomes the owner's own task, so direction overrides and control characters go, as for shared text: the list shows what the model gets. */
+  private fun text(e: JsonElement) = SharedText.clean(e.jsonPrimitive.content)
 
   private fun key(text: String) = text.trim()
 

@@ -1,5 +1,6 @@
 package expo.modules.deputyagent.core
 
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -9,16 +10,18 @@ import java.util.Locale
  */
 object VerbMatcher {
   private val MARKS = Regex("\\p{M}+")
+  // Soft hyphen, tatweel, joiners, direction marks, word joiner, BOM: dropped in one reading, a word break in the other. A zero-width space always splits.
+  private val INVISIBLE = Regex("[\\u00AD\\u0640\\u061C\\u200C-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]")
 
   private val VERBS = listOf(
     "place order", "sign out", "log out",
     "send", "post", "publish", "reply", "share", "pay", "buy", "purchase", "order", "checkout", "confirm",
     "transfer", "withdraw", "deposit", "invest", "sell", "trade", "submit", "book", "reserve", "subscribe",
     "delete", "remove", "erase", "reset", "uninstall", "install", "call", "allow", "grant", "approve",
-    "pair", "forward", "dial",
+    "pair", "forward", "dial", "unsend", "donate",
   ).map { it.split(' ') }
 
-  // Urdu, Arabic and Roman Urdu: send, pay, delete, post, buy, confirm, transfer. Matched after fold(), so the spelling variants below agree.
+  // Urdu, Arabic and Roman Urdu: send, pay, delete or remove, post, buy, confirm, transfer. Matched after fold(), so the spelling variants below agree.
   private val OTHER_LANGUAGES = listOf(
     "بھیجیں", "بھیجو", "بھیجیے", "بھیجنا", "ارسال", "ارسل", "إرسال", "أرسل",
     "ادا کریں", "ادا کرو", "ادائیگی", "ادفع", "دفع", "الدفع",
@@ -27,8 +30,10 @@ object VerbMatcher {
     "خریدیں", "خریدو", "خرید", "شراء", "اشتر",
     "تصدیق", "تاكيد", "تأكيد", "أكد", "اكد",
     "منتقل", "تحويل", "ٹرانسفر",
+    "بھیج", "ادا کر", "مسح", "امسح", "الارسال",
     "bhejo", "bhejein", "bhejen", "bhej do", "ada karein", "ada karen", "ada karo", "adaigi", "delete karein", "delete karo",
     "hazf karein", "mitayein", "mitao", "kharidein", "tasdeeq", "muntaqil karein",
+    "bhej", "ada kar", "mita do", "mita dein", "hata do", "hata dein", "hatao",
   ).map { it to fold(it).split(' ') }
 
   // One spelling per letter: Arabic yeh, kaf, alef-with-hamza and teh marbuta fold to the Urdu or plain form; marks (harakat) are dropped.
@@ -42,7 +47,15 @@ object VerbMatcher {
 
   fun match(label: String?): String? {
     if (label.isNullOrBlank()) return null
-    val raw = label.substringAfter(":id/").replace(CAMEL, "$1 $2")
+    // NFKC turns Arabic presentation forms and full-width Latin into the plain letters the lists use.
+    val nfkc = Normalizer.normalize(label, Normalizer.Form.NFKC)
+    // An invisible character may sit inside a word ("Se\u00ADnd") or between two ("Delete\u2060it"): try both readings, and
+    // ask when either holds a verb. Asking once too often costs a tap; missing a verb skips the owner.
+    return listOf(nfkc.replace(INVISIBLE, ""), nfkc.replace(INVISIBLE, " ")).firstNotNullOfOrNull(::matchOne)
+  }
+
+  private fun matchOne(text: String): String? {
+    val raw = text.substringAfter(":id/").replace(CAMEL, "$1 $2")
     val words = fold(raw).split(NON_LETTERS).filter { it.isNotEmpty() }
     // The old split too: an English verb glued to a non-ASCII letter ("Confirmé", "Sendبھیجیں") must still match.
     val latin = raw.lowercase(Locale.ROOT).split(NON_LATIN).filter { it.isNotEmpty() }

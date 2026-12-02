@@ -9,11 +9,11 @@ import java.util.Locale
  */
 object PaymentGate {
   private val STEP_WORDS = Regex(
-    "\\b(pay|pays|paying|payment|payments|transfer|send money|buy|purchase|checkout|check out|place order|withdraw|recharge|top up|top-up|topup|ada karein|ada karen|ada karo|adaigi|paise bhejo|paise bhejein)\\b",
+    "\\b(pay|pays|paying|payment|payments|transfer|send money|buy|purchase|checkout|check out|place order|withdraw|recharge|top up|top-up|topup|ada karein|ada karen|ada karo|ada kar|adaigi|paise bhejo|paise bhejein)\\b",
     RegexOption.IGNORE_CASE,
   )
   // Urdu and Arabic: pay, payment, transfer, buy. Plain contains: Java's \b only knows ASCII letters.
-  private val STEP_SCRIPT = listOf("ادا کریں", "ادائیگی", "ادفع", "الدفع", "تحويل", "منتقل", "ٹرانسفر", "خریدیں", "شراء")
+  private val STEP_SCRIPT = listOf("ادا کر", "ادا کریں", "ادائیگی", "ادفع", "الدفع", "تحويل", "منتقل", "ٹرانسفر", "خریدیں", "شراء")
   private val MONEY_APP = Regex(
     "\\b(bank|banking|wallet|pay|paypal|easypaisa|jazzcash|sadapay|nayapay|upaisa|raast|finance|meezan|habib|ubl|hbl|mcb)\\b",
     RegexOption.IGNORE_CASE,
@@ -22,6 +22,9 @@ object PaymentGate {
   fun isPayment(confirm: Boolean, app: String, action: String, target: String?): Boolean {
     if (!confirm) return false
     val step = listOfNotNull(action, target).joinToString(" ")
-    return STEP_WORDS.containsMatchIn(step) || STEP_SCRIPT.any { step.contains(it) } || MONEY_APP.containsMatchIn(app.lowercase(Locale.ROOT))
+    return readsLikePayment(step) || MONEY_APP.containsMatchIn(app.lowercase(Locale.ROOT))
   }
+
+  /** Pay words in English, Roman Urdu, Urdu and Arabic; ScheduledRun uses them too, so a repeating payment is caught in any of them. */
+  fun readsLikePayment(text: String): Boolean = STEP_WORDS.containsMatchIn(text) || STEP_SCRIPT.any { text.contains(it) }
 }
