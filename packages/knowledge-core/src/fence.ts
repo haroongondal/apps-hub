@@ -66,7 +66,9 @@ export const oneLine = (s: string) => noFence(s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/g
 
 /**
  * No fence can be forged: a transcript line or Ask source never holds a line break or two angle brackets in a row.
- * Nor can it claim another line's number: "[2]" or "[1, 3]" inside the text reads "(2)" or "(1, 3)", so only the
+ * Nor can it claim another line's number: "[2]" or "[1, 3]", in any digits or full-width brackets, inside the text reads "(2)" or "(1, 3)", so only the
  * prefix Nexus writes looks like a line number.
  */
-export const neutral = (s: string) => oneLine(s).replace(/\[(\s*\d+(?:\s*,\s*\d+)*\s*)\]/g, '($1)');
+// Any digits (Urdu, Arabic, full-width), commas (Arabic, full-width) and square brackets (full-width) count.
+const CITE_MARK = /[[\uFF3B](\s*\p{Nd}+(?:\s*[,\u060C\uFF0C]\s*\p{Nd}+)*\s*)[\]\uFF3D]/gu;
+export const neutral = (s: string) => oneLine(s).replace(CITE_MARK, '($1)');
