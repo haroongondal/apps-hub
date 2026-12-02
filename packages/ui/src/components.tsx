@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { hasArabicScript, lineHeightFor, textOfChildren } from './script.ts';
 import { useTheme } from './theme.tsx';
 import { fonts, radius, space, touch, type, type Palette, type Tone, type TypeVariant } from './tokens.ts';
 
@@ -35,11 +36,13 @@ export interface TextProps extends RNTextProps {
 export function Text({ variant = 'body', tone = 'text', align, style, ...rest }: TextProps) {
   const { c } = useTheme();
   const t = type[variant];
+  // Arabic-script text (Urdu, Arabic) gets a taller line so Nastaliq and Naskh marks are not clipped.
+  const lineHeight = lineHeightFor(textOfChildren(rest.children), t.size, t.lineHeight);
   return (
     <RNText
       {...rest}
       style={[
-        { fontFamily: fonts[t.font], fontSize: t.size, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, color: c[tone], textAlign: align },
+        { fontFamily: fonts[t.font], fontSize: t.size, lineHeight, letterSpacing: t.letterSpacing, color: c[tone], textAlign: align },
         variant === 'readout' || variant === 'data' ? { fontVariant: ['tabular-nums'] } : null,
         style,
       ]}
@@ -226,6 +229,10 @@ export function Field({ label, hint, error, mono, style, ...input }: FieldProps)
             color: c.text,
             fontFamily: mono ? fonts.mono : fonts.regular,
             fontSize: 16,
+            // Urdu and Arabic input aligns to the right, English to the left, by what is typed.
+            textAlign: 'auto',
+            writingDirection: 'auto',
+            ...(hasArabicScript(typeof input.value === 'string' ? input.value : input.defaultValue) ? { lineHeight: 28 } : null),
           },
           style,
         ]}
@@ -264,7 +271,7 @@ export function Group({ title, footer, trailing, children }: { title?: string; f
         <View style={{ backgroundColor: c.surface, borderRadius: radius.group, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>
           {items.map((child, i) => (
             <Fragment key={child.key ?? i}>
-              {i > 0 && <View style={{ height: 1, backgroundColor: c.line, marginLeft: space.lg }} />}
+              {i > 0 && <View style={{ height: 1, backgroundColor: c.line, marginStart: space.lg }} />}
               {child}
             </Fragment>
           ))}
