@@ -168,3 +168,9 @@ test('a relay that connected recently but missed the TCP probe is not sunk below
   const stale = [{ ...history[0]!, lastOkMs: now - 15 * DAY }, history[1]!];
   assert.deepEqual(rankWithHistory([failing, silent, udpOnly], stale, now).map((n) => n.ip), [failing.ip, silent.ip, udpOnly.ip]);
 });
+
+test('a remote port too big to count exactly is still a port, never mistaken for a missing remote line', () => {
+  assert.equal(extractRemote('remote 1.2.3.4 99999999999999999999\n').port! > 65_535, true);
+  assert.equal(extractRemote('remote 1.2.3.4 0443\n').port, 443);
+  assert.equal(extractRemote('proto udp\n').port, null);
+});

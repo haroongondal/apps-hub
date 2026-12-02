@@ -92,7 +92,7 @@ export function parseVpnGateCsvRow(line: string): VpnNode | null {
   const ip = columns[1]!.trim();
   // A tunnel cannot start without an address or with a remote port outside 1..65535 (validateTunnelConfig refuses both,
   // and a refused start stops the auto-select pass), so such a row is not a relay. No remote line keeps the 1194 default.
-  if (ip.length === 0 || (REMOTE_LINE.test(sanitized) && !isPort(remote.port))) {
+  if (ip.length === 0 || (remote.port !== null && !isPort(remote.port))) {
     return null;
   }
 
@@ -234,7 +234,8 @@ export function extractRemote(configText: string): RemoteEndpoint {
   }
   const onLine = match[2]?.toLowerCase();
   const transport: VpnTransport = onLine === undefined ? readTransport(configText) : onLine.startsWith('tcp') ? 'tcp' : 'udp';
-  return { port: parseIntStrict(match[1]!), transport };
+  // Digits only (the regex), so this is a number; one past the safe range stays a number for the caller to refuse.
+  return { port: Number(match[1]!), transport };
 }
 
 /** Base64 with whitespace normalization, URL-safe alphabet tolerance, and
