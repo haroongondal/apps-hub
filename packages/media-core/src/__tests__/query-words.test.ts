@@ -173,3 +173,12 @@ test('Eid in a year the table lacks falls back to a plain word search', () => {
   assert.equal(q.window, null);
   assert.equal(q.words, 'eid 2040');
 });
+
+test('a word that means something else is not turned into tea or art', () => {
+  // شاہ is "king" (Shah Faisal Mosque); tea is چائے, شای, شاي
+  assert.equal(englishQuery('شاہ فیصل مسجد').text.includes('tea'), false);
+  assert.equal(englishQuery('شاي').text, 'tea');
+  // "fun" is an English word; the Urdu فن still reads as art
+  assert.equal(englishQuery('fun at the beach').text, 'fun at beach');
+  assert.equal(englishQuery('فن').text, 'art');
+});
