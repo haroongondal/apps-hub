@@ -21,6 +21,7 @@ import expo.modules.inflowcore.core.suggestionHook
 import java.time.ZoneId
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -49,6 +50,12 @@ object AiRunner {
   fun runIfDue(ctx: Context) {
     if (!waiting.compareAndSet(false, true)) return
     executor.execute { waiting.set(false); runIfDueNow(ctx) }
+  }
+
+  /** The keep-alive's one-shot: [runIfDue], then a marker on the same thread it can wait on (bounded) until that run is over. */
+  fun runIfDueSoon(ctx: Context): Future<*> {
+    runIfDue(ctx)
+    return executor.submit {}
   }
 
   /** "Send now": waits for any run in progress, then runs. Call it off the main thread. */

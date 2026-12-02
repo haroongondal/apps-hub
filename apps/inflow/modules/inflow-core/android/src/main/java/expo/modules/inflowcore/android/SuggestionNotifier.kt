@@ -1,6 +1,5 @@
 package expo.modules.inflowcore.android
 
-import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -82,7 +81,7 @@ object SuggestionNotifier {
         return plan.message
       }
       is RunPlan.OpenCalendar -> openCalendar(app, plan)
-      is RunPlan.Remind -> remind(app, s, plan, settings)
+      is RunPlan.Remind -> remind(app, store, s, plan, settings)
       is RunPlan.OpenApp -> openApp(app, plan)
       RunPlan.AskDeputy -> askDeputy(app, id, settings)
     }
@@ -108,11 +107,9 @@ object SuggestionNotifier {
     return start(ctx, i, "No calendar app is installed.")
   }
 
-  private fun remind(ctx: Context, s: Suggestion, p: RunPlan.Remind, settings: AutopilotSettings): String? {
-    val i = Intent(ctx, SuggestionReminderReceiver::class.java).putExtra(EXTRA_ID, s.id).putExtra(EXTRA_TITLE, s.title).putExtra(EXTRA_PKG, settings.bankApp)
-    val pi = PendingIntent.getBroadcast(ctx, s.id.toInt(), i, FLAGS)
-    // shortcut: reminders are lost on reboot, upgrade with a BOOT receiver if it matters.
-    ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
+  /** Remembered in meta as well, so a restart or a force-stop (both clear alarms) arms it again. */
+  private fun remind(ctx: Context, store: SqlItemStore, s: Suggestion, p: RunPlan.Remind, settings: AutopilotSettings): String? {
+    BillReminderAlarm.set(ctx, store, s.id, s.title, settings.bankApp, p.at)
     return null
   }
 

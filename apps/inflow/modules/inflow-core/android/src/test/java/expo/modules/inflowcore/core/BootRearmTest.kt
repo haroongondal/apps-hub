@@ -11,18 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BootRearmTest {
-  @Test fun bootReArmsTheSummaryOnceAndTheMedicinesOnce() {
-    var summary = 0
-    var medicines = 0
-    assertTrue(BootRearm.onBoot("android.intent.action.BOOT_COMPLETED", { summary++ }, { medicines++ }))
-    assertEquals(1, summary)
-    assertEquals(1, medicines)
+  @Test fun bootReArmsTheSummaryTheMedicinesTheBillsAndTheKeepAliveOnceEachInThatOrder() {
+    val calls = mutableListOf<String>()
+    assertTrue(BootRearm.onBoot("android.intent.action.BOOT_COMPLETED", { calls += "summary" }, { calls += "medicines" }, { calls += "bills" }, { calls += "keepAlive" }))
+    assertEquals(listOf("summary", "medicines", "bills", "keepAlive"), calls)
   }
 
   @Test fun anyOtherActionReArmsNothing() {
     var calls = 0
     for (a in listOf(null, "", "android.intent.action.LOCKED_BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED", "boot_completed")) {
-      assertFalse(a.toString(), BootRearm.onBoot(a, { calls++ }, { calls++ }))
+      assertFalse(a.toString(), BootRearm.onBoot(a, { calls++ }, { calls++ }, { calls++ }, { calls++ }))
     }
     assertEquals(0, calls)
   }
@@ -30,10 +28,22 @@ class BootRearmTest {
   @Test fun aSummaryThatFailsStillReArmsTheMedicines() {
     var medicines = 0
     try {
-      BootRearm.onBoot(BootRearm.BOOT_COMPLETED, { throw IllegalStateException("store locked") }, { medicines++ })
+      BootRearm.onBoot(BootRearm.BOOT_COMPLETED, { throw IllegalStateException("store locked") }, { medicines++ }, {}, {})
     } catch (_: IllegalStateException) {
     }
     assertEquals(1, medicines)
+  }
+
+  @Test fun anyArmThatFailsStillLetsTheOthersRunAndTheFirstFailureIsThrownAfterThem() {
+    val calls = mutableListOf<String>()
+    var thrown: Throwable? = null
+    try {
+      BootRearm.onBoot(BootRearm.BOOT_COMPLETED, { calls += "summary" }, { throw IllegalStateException("first") }, { throw IllegalArgumentException("second") }, { calls += "keepAlive" })
+    } catch (e: Throwable) {
+      thrown = e
+    }
+    assertEquals(listOf("summary", "keepAlive"), calls)
+    assertEquals("first", thrown?.message)
   }
 
   // The boot receiver and the listener's reconnect both run the sweep after a restart: the second run notifies nothing again.

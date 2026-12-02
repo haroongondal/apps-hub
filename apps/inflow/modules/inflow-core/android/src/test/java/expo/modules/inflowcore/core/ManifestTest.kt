@@ -99,6 +99,16 @@ class ManifestTest {
     )
   }
 
+  // P11: the keep-alive alarm's receiver; no new permission (the summary test above pins the whole list), no exact alarm, nothing outside can start it.
+  @Test fun theKeepAliveReceiverIsNotExportedAndHasNoFilter() {
+    val r = tags("receiver").single { it.attr("name") == ".android.KeepAliveReceiver" }
+    assertEquals("false", r.attr("exported"))
+    assertEquals("", r.attr("permission"))
+    assertEquals(0, r.getElementsByTagName("intent-filter").length)
+    val asked = tags("uses-permission").map { it.attr("name") }
+    for (p in listOf("SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM", "FOREGROUND_SERVICE", "WAKE_LOCK")) assertTrue(p, asked.none { it.endsWith(p) })
+  }
+
   @Test fun deputyIsVisibleToThePackageManager() {
     val packages = tags("package").map { it.attr("name") }
     // Every sibling Inflow reads or starts (and Halo, for the changed ping) is visible, or the AppLinkTarget checks answer "not installed".
