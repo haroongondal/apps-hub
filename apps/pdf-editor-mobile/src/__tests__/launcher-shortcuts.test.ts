@@ -37,13 +37,13 @@ test('the launcher shows exactly the three shortcuts, in sentence case', () => {
   }
 });
 
-test("each shortcut is an explicit view intent to Nexus's own activity, carrying only its link", () => {
+test("each shortcut is an explicit view intent to Nexus's own trampoline, carrying only its link", () => {
   for (const [i, s] of LAUNCHER_SHORTCUTS.entries()) {
     const intents = shortcuts[i].match(/<intent\b[^>]*\/>/g) ?? [];
     assert.equal(intents.length, 1, s.id);
     assert.equal(attr(intents[0], 'action'), 'android.intent.action.VIEW');
     assert.equal(attr(intents[0], 'targetPackage'), 'com.haroon.pdfeditor');
-    assert.equal(attr(intents[0], 'targetClass'), 'com.haroon.pdfeditor.MainActivity');
+    assert.equal(attr(intents[0], 'targetClass'), 'expo.modules.audiochunks.android.ShortcutActivity');
     assert.equal(attr(intents[0], 'data'), s.url);
     assert.ok(s.url.startsWith('pdfeditor://'), s.id);
     assert.doesNotMatch(shortcuts[i], /<extra\b|<categories\b/);
@@ -68,4 +68,30 @@ test('a shortcut only opens the Stream screen: recording still needs the Start r
   assert.ok(effect, 'the shortcut effect is where the test expects it');
   assert.doesNotMatch(effect, /record|toggleRecording|addNote|addRecording|send\(/);
   assert.match(stream, /label="Start recording"[\s\S]*?onPress=\{\(\) => \{\s+setOfferVoice\(false\);\s+void toggleRecording\(\)/);
+});
+
+const MODULE = '../../modules/audio-chunks/android/src/main/';
+
+test('the trampoline forwards only the three fixed links, the same ones the shortcuts carry', () => {
+  const links = read(`${MODULE}java/expo/modules/audiochunks/core/ShortcutLinks.kt`);
+  const allowed = links.match(/val ALLOWED: List<String> = listOf\(([^)]*)\)/)?.[1] ?? '';
+  assert.deepEqual(
+    [...allowed.matchAll(/"([^"]*)"/g)].map((m) => m[1]),
+    LAUNCHER_SHORTCUTS.map((s) => s.url),
+  );
+  const activity = read(`${MODULE}java/expo/modules/audiochunks/android/ShortcutActivity.kt`).replace(/\/\/.*$/gm, ''); // code only
+  assert.match(activity, /ShortcutLinks\.forward\(intent\?\.dataString\)/);
+  assert.match(activity, /setClassName\(this, "\$packageName\.MainActivity"\)/);
+  assert.match(activity, /FLAG_ACTIVITY_NEW_TASK or Intent\.FLAG_ACTIVITY_SINGLE_TOP/);
+  assert.doesNotMatch(activity, /CLEAR_TASK|CLEAR_TOP|putExtra|getExtra|MeetingRecorder|MeetingService/);
+  assert.match(activity, /finally \{\s+finish\(\)/);
+});
+
+test('the trampoline is not exported, has no task of Nexus, no history and no UI', () => {
+  const manifest = read(`${MODULE}AndroidManifest.xml`);
+  const tag = manifest.match(/<activity\s+android:name="expo\.modules\.audiochunks\.android\.ShortcutActivity"[^>]*\/>/)?.[0] ?? '';
+  assert.ok(tag, 'ShortcutActivity is declared with no intent filter');
+  for (const want of ['android:exported="false"', 'android:taskAffinity=""', 'android:noHistory="true"', 'android:excludeFromRecents="true"', 'android:theme="@android:style/Theme.Translucent.NoTitleBar"']) {
+    assert.ok(tag.includes(want), want);
+  }
 });

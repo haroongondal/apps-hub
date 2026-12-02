@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher shortcuts. Each opens a Nexus screen through an explicit intent to Nexus's own MainActivity; nothing records
+<!-- Launcher shortcuts. Each goes through an explicit intent to Nexus's own ShortcutActivity (audio-chunks), which forwards only these fixed links to MainActivity without CLEAR_TASK; nothing records
      or saves until the owner taps on that screen. Kept in step with LAUNCHER_SHORTCUTS in src/nexus/shortcuts.ts. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
   <shortcut
@@ -11,7 +11,7 @@
     <intent
       android:action="android.intent.action.VIEW"
       android:targetPackage="com.haroon.pdfeditor"
-      android:targetClass="com.haroon.pdfeditor.MainActivity"
+      android:targetClass="expo.modules.audiochunks.android.ShortcutActivity"
       android:data="pdfeditor://?capture=voice" />
   </shortcut>
   <shortcut
@@ -23,7 +23,7 @@
     <intent
       android:action="android.intent.action.VIEW"
       android:targetPackage="com.haroon.pdfeditor"
-      android:targetClass="com.haroon.pdfeditor.MainActivity"
+      android:targetClass="expo.modules.audiochunks.android.ShortcutActivity"
       android:data="pdfeditor://meeting" />
   </shortcut>
   <shortcut
@@ -35,7 +35,7 @@
     <intent
       android:action="android.intent.action.VIEW"
       android:targetPackage="com.haroon.pdfeditor"
-      android:targetClass="com.haroon.pdfeditor.MainActivity"
+      android:targetClass="expo.modules.audiochunks.android.ShortcutActivity"
       android:data="pdfeditor://?capture=note" />
   </shortcut>
 </shortcuts>

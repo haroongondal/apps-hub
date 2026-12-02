@@ -1,5 +1,7 @@
-// Launcher shortcuts (long-press the Nexus icon). Each one only opens a screen in Nexus through an explicit intent to
-// Nexus's own MainActivity (android/app/src/main/res/xml/shortcuts.xml); nothing records or saves until the owner taps.
+// Launcher shortcuts (long-press the Nexus icon). Each one only opens a screen in Nexus: an explicit intent to Nexus's
+// own ShortcutActivity (android/app/src/main/res/xml/shortcuts.xml), which forwards only these fixed links
+// (ShortcutLinks in modules/audio-chunks) to MainActivity without CLEAR_TASK, so a recording in progress survives.
+// Nothing records or saves until the owner taps.
 
 export type ShortcutCapture = 'note' | 'voice';
 
