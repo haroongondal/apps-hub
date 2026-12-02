@@ -38,17 +38,13 @@ function over(fg: string, bg: string): string {
   return '#' + [1, 3, 5].map((i) => Math.round(ch(fg, i) * a + ch(bg, i) * (1 - a)).toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-// Pill and Notice (toneColors) put the tone colour as text on its own soft tint, which sits on bg or surface.
-// Light-scheme brand accents on accentSoft are below 4.5:1 for these brands; the accents come from the launcher icons, so
-// darkening them is the owner's call. Every other pair must pass.
-const ACCENT_ON_SOFT_BELOW_AA = new Set(['opentunnel/light', 'pdf/light', 'sieve/light', 'inflow/light', 'clipboard/light', 'halo/light']);
-
+// Pill and Notice (toneColors) put the tone's text colour on its own soft tint, which sits on bg or surface.
+// Accent text there uses accentOnSoft; the tint and every fill keep the launcher accent.
 for (const brand of Object.keys(brands) as BrandKey[]) {
   for (const scheme of ['light', 'dark'] as Scheme[]) {
     test(`${brand}/${scheme}: tone text on its soft tint (Pill, Notice) meets WCAG AA`, () => {
       const p = palette(brand, scheme);
-      const pairs = [['ok', p.ok, p.okSoft], ['warn', p.warn, p.warnSoft], ['danger', p.danger, p.dangerSoft]];
-      if (!ACCENT_ON_SOFT_BELOW_AA.has(`${brand}/${scheme}`)) pairs.push(['accent', p.accent, p.accentSoft]);
+      const pairs = [['ok', p.ok, p.okSoft], ['warn', p.warn, p.warnSoft], ['danger', p.danger, p.dangerSoft], ['accent', p.accentOnSoft, p.accentSoft]];
       for (const base of [p.bg, p.surface]) {
         for (const [k, fg, soft] of pairs) {
           const bg = over(soft, base);
@@ -61,10 +57,23 @@ for (const brand of Object.keys(brands) as BrandKey[]) {
   }
 }
 
-test('the accent-on-tint exceptions are exactly the brands that still fall short (drop one from the list once fixed)', () => {
-  for (const key of ACCENT_ON_SOFT_BELOW_AA) {
-    const [brand, scheme] = key.split('/') as [BrandKey, Scheme];
-    const p = palette(brand, scheme);
-    assert.ok([p.bg, p.surface].some((b) => contrast(p.accent, over(p.accentSoft, b)) < 4.5), `${key} passes now: remove it from ACCENT_ON_SOFT_BELOW_AA`);
+test('accentOnSoft keeps the launcher accent where it passes, and is otherwise a darker shade of the same hue', () => {
+  const hue = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const mx = Math.max(r, g, b);
+    const d = mx - Math.min(r, g, b);
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  for (const brand of Object.keys(brands) as BrandKey[]) {
+    for (const scheme of ['light', 'dark'] as Scheme[]) {
+      const p = palette(brand, scheme);
+      assert.equal(p.accentSoft.slice(0, 7), p.accent, `${brand}/${scheme}: the tint stays the launcher accent`);
+      if (p.accentOnSoft === p.accent) continue;
+      assert.ok(luminance(p.accentOnSoft) < luminance(p.accent), `${brand}/${scheme}: darker`);
+      assert.ok(Math.abs(hue(p.accentOnSoft) - hue(p.accent)) < 3, `${brand}/${scheme}: same hue`);
+      // Only where the accent itself falls short.
+      assert.ok([p.bg, p.surface].some((b) => contrast(p.accent, over(p.accentSoft, b)) < 4.5), `${brand}/${scheme}: accentOnSoft is not needed`);
+    }
   }
 });

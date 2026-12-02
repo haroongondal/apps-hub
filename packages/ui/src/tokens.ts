@@ -15,6 +15,8 @@ export interface Palette {
   accent: string;
   onAccent: string;
   accentSoft: string;
+  /** Accent-coloured text drawn on accentSoft (Pill, Notice). The launcher accent where it reaches 4.5:1 there, else a darker same-hue shade. */
+  accentOnSoft: string;
   ok: string;
   warn: string;
   danger: string;
@@ -28,23 +30,25 @@ interface Brand {
   hue: number;
   accent: Record<Scheme, string>;
   onAccent: Record<Scheme, string>;
+  /** Only where the accent falls below 4.5:1 as text on its own tint; fills and icons keep `accent`. */
+  accentOnSoft?: Partial<Record<Scheme, string>>;
 }
 
 export const brands: Record<BrandKey, Brand> = {
   netlens: { name: 'NetLens', hue: 214, accent: { dark: '#7DD3FC', light: '#0369A1' }, onAccent: { dark: '#062033', light: '#FFFFFF' } },
-  opentunnel: { name: 'OpenTunnel', hue: 158, accent: { dark: '#34D399', light: '#047857' }, onAccent: { dark: '#04261A', light: '#FFFFFF' } },
+  opentunnel: { name: 'OpenTunnel', hue: 158, accent: { dark: '#34D399', light: '#047857' }, onAccent: { dark: '#04261A', light: '#FFFFFF' }, accentOnSoft: { light: '#047353' } },
   store: { name: 'Store', hue: 250, accent: { dark: '#F6B73C', light: '#8A5300' }, onAccent: { dark: '#2A1A00', light: '#FFFFFF' } },
-  pdf: { name: 'PDF Editor', hue: 345, accent: { dark: '#FF6B6B', light: '#C42B2B' }, onAccent: { dark: '#2B0707', light: '#FFFFFF' } },
+  pdf: { name: 'PDF Editor', hue: 345, accent: { dark: '#FF6B6B', light: '#C42B2B' }, onAccent: { dark: '#2B0707', light: '#FFFFFF' }, accentOnSoft: { light: '#BC2929' } },
   design: { name: 'Design Editor', hue: 268, accent: { dark: '#B79CFF', light: '#5B34D6' }, onAccent: { dark: '#1C0E40', light: '#FFFFFF' } },
   // Provisional hue and accent until the launcher icon is chosen (docs/deputy/PRD.md Q4).
   deputy: { name: 'Deputy', hue: 30, accent: { dark: '#FB923C', light: '#B43C0A' }, onAccent: { dark: '#2A1000', light: '#FFFFFF' } },
   strongroom: { name: 'Strongroom', hue: 300, accent: { dark: '#E879F9', light: '#A21CAF' }, onAccent: { dark: '#2A0530', light: '#FFFFFF' } },
-  sieve: { name: 'Sieve', hue: 186, accent: { dark: '#22D3EE', light: '#0E7490' }, onAccent: { dark: '#03262C', light: '#FFFFFF' } },
+  sieve: { name: 'Sieve', hue: 186, accent: { dark: '#22D3EE', light: '#0E7490' }, onAccent: { dark: '#03262C', light: '#FFFFFF' }, accentOnSoft: { light: '#0D6E89' } },
   // Provisional hue and accent until there is a launcher icon.
-  inflow: { name: 'Inflow', hue: 190, accent: { dark: '#5EEAD4', light: '#0F766E' }, onAccent: { dark: '#042F2C', light: '#FFFFFF' } },
-  clipboard: { name: 'Clipboard', hue: 95, accent: { dark: '#A3E635', light: '#4D7C0F' }, onAccent: { dark: '#1A2E05', light: '#FFFFFF' } },
+  inflow: { name: 'Inflow', hue: 190, accent: { dark: '#5EEAD4', light: '#0F766E' }, onAccent: { dark: '#042F2C', light: '#FFFFFF' }, accentOnSoft: { light: '#0E716A' } },
+  clipboard: { name: 'Clipboard', hue: 95, accent: { dark: '#A3E635', light: '#4D7C0F' }, onAccent: { dark: '#1A2E05', light: '#FFFFFF' }, accentOnSoft: { light: '#46710E' } },
   notch: { name: 'Notch', hue: 235, accent: { dark: '#818CF8', light: '#4338CA' }, onAccent: { dark: '#14123A', light: '#FFFFFF' } },
-  halo: { name: 'Halo', hue: 190, accent: { dark: '#22D3EE', light: '#0E7490' }, onAccent: { dark: '#03181D', light: '#FFFFFF' } },
+  halo: { name: 'Halo', hue: 190, accent: { dark: '#22D3EE', light: '#0E7490' }, onAccent: { dark: '#03181D', light: '#FFFFFF' }, accentOnSoft: { light: '#0D6E89' } },
   // Provisional hue and accent until there is a launcher icon.
   aihub: { name: 'AI hub', hue: 60, accent: { dark: '#FACC15', light: '#854D0E' }, onAccent: { dark: '#2A2200', light: '#FFFFFF' } },
 };
@@ -70,7 +74,7 @@ const semantic = {
 } as const;
 
 export function palette(brand: BrandKey, scheme: Scheme): Palette {
-  const { hue, accent, onAccent } = brands[brand];
+  const { hue, accent, onAccent, accentOnSoft } = brands[brand];
   const s = semantic[scheme];
   // Dark tints at 0.14: at 0.16 AI hub's danger text on its tint fell to 4.45:1.
   const soft = scheme === 'dark' ? 0.14 : 0.1;
@@ -84,6 +88,7 @@ export function palette(brand: BrandKey, scheme: Scheme): Palette {
     accent: accent[scheme],
     onAccent: onAccent[scheme],
     accentSoft: alpha(accent[scheme], soft),
+    accentOnSoft: accentOnSoft?.[scheme] ?? accent[scheme],
     ...s,
     okSoft: alpha(s.ok, soft),
     warnSoft: alpha(s.warn, soft),
