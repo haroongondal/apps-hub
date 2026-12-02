@@ -8,6 +8,19 @@ import type { SqlPort } from './sql.ts';
  */
 export async function migrate(db: SqlPort, track: string, steps: readonly string[]): Promise<number> {
   await db.exec('CREATE TABLE IF NOT EXISTS schema_tracks (track TEXT PRIMARY KEY, version INTEGER NOT NULL)');
+  // Foreign keys are off while steps run (SQLite's procedure for changing a schema; the pragma does nothing inside a
+  // transaction): a step that rebuilds a table drops it, and with them on that DROP deletes every row of every other
+  // track's table that cascades from it (library step 2 emptied 1.3.2's scan_pages).
+  const fk = (await db.first('PRAGMA foreign_keys'))?.foreign_keys === 1;
+  if (fk) await db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    return await run(db, track, steps);
+  } finally {
+    if (fk) await db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
+function run(db: SqlPort, track: string, steps: readonly string[]): Promise<number> {
   return db.transaction(async (tx) => {
     const row = await tx.first('SELECT version FROM schema_tracks WHERE track = ?', [track]);
     const version = typeof row?.version === 'number' ? row.version : 0;

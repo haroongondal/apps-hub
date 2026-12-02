@@ -45,8 +45,9 @@ CREATE TRIGGER items_ad AFTER DELETE ON items BEGIN
   DELETE FROM items_fts WHERE rowid = old.rid;
 END;
 `,  // Nexus: adds note, audio and image items. SQLite can't alter a CHECK, so items is rebuilt with
-  // the same rid (items_fts.rowid). DROP TABLE cascades every table that references items (only
-  // item_tags at this step; a later rebuild must also keep aside the kn_* and feature tables).
+  // the same rid (items_fts.rowid). migrate runs steps with foreign keys off, so the DROP deletes no
+  // referencing rows (scan_pages, item_tags); the tags it keeps aside are then still there, hence OR IGNORE.
+  // Edited after shipping: only a database still at version 1 runs it, so no phone past it is affected.
   `
 CREATE TEMP TABLE keep_item_tags AS SELECT item_id, tag_id FROM item_tags;
 CREATE TABLE items_new (
@@ -69,7 +70,7 @@ CREATE INDEX items_updated ON items (updated_at DESC);
 CREATE TRIGGER items_ad AFTER DELETE ON items BEGIN
   DELETE FROM items_fts WHERE rowid = old.rid;
 END;
-INSERT INTO item_tags (item_id, tag_id) SELECT item_id, tag_id FROM temp.keep_item_tags;
+INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, tag_id FROM temp.keep_item_tags;
 DROP TABLE temp.keep_item_tags;
 `,
   `
