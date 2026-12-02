@@ -12,6 +12,7 @@ const RUN_ERROR = "Inflow couldn't start that. Close and reopen the app, then tr
 const SKIP_ERROR = "Inflow couldn't skip that. Close and reopen the app, then try again.";
 const PAY_ERROR = "Inflow couldn't hand that to Deputy. Close and reopen the app, then try again.";
 const DONE_ERROR = "Inflow couldn't mark that done. Close and reopen the app, then try again.";
+const DONE_GONE = 'That bill is no longer waiting, so nothing changed.';
 const REPLY_NOTE = 'Deputy will ask you before it sends anything.';
 const STATE_LABEL: Record<State, string> = { waiting: 'Waiting', started: 'Started', done: 'Done', skipped: 'Skipped', expired: 'Expired' };
 
@@ -84,8 +85,7 @@ export function useSuggestionActions(onChanged: () => void): SuggestionActions {
   // Done and Not yet answer "Looks paid?"; only Done moves the bill.
   const done = (id: number) => {
     try {
-      InflowCore.doneSuggestion(id);
-      setMessage(null);
+      setMessage(InflowCore.doneSuggestion(id) ? null : { tone: 'neutral', text: DONE_GONE });
     } catch {
       setMessage({ tone: 'danger', text: DONE_ERROR });
     }

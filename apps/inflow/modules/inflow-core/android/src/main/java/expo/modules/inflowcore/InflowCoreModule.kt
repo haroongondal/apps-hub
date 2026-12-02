@@ -619,18 +619,24 @@ class InflowCoreModule : Module() {
       LooksPaid.hints(suggestions.waiting(), ledger::between, s.meta(LooksPaid.META)).map(LooksPaid::toMap)
     }
 
-    // "Looks paid?" Done: the existing done move, on the owner's tap only.
+    // "Looks paid?" Done: the existing done move, on the owner's tap only, and only for a bill that is still waiting. False: nothing moved.
     Function("doneSuggestion") { id: Long ->
-      SuggestionMoves.move(SqlSuggestionStore(store().db), id, SuggestionState.DONE, System.currentTimeMillis())
-      SuggestionNotifier.cancel(context, id)
-      sendSuggestions()
+      val suggestions = SqlSuggestionStore(store().db)
+      val now = System.currentTimeMillis()
+      suggestions.expire(now)
+      val moved = LooksPaid.canMarkDone(suggestions.get(id)) && SuggestionMoves.move(suggestions, id, SuggestionState.DONE, now)
+      if (moved) {
+        SuggestionNotifier.cancel(context, id)
+        sendSuggestions()
+      }
+      moved
     }
 
     // "Looks paid?" Not yet: that one transaction is not offered for that bill again; another match still may be.
     Function("notYetPaid") { suggestionId: Long, txnId: Long ->
       val s = store()
       val bills = SqlSuggestionStore(s.db).waiting().filter { it.kind == SuggestionKind.BILL }.map { it.id }.toSet()
-      s.setMeta(LooksPaid.META, LooksPaid.notYet(s.meta(LooksPaid.META), suggestionId, txnId, bills))
+      LooksPaid.notYet(s.meta(LooksPaid.META), suggestionId, txnId, bills)?.let { s.setMeta(LooksPaid.META, it) }
     }
 
     Function("autopilotSettings") { ->

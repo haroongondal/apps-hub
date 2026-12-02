@@ -128,7 +128,7 @@ class Ingest(
   }
 
   // A bank-pattern message is money news, never an OTP, whatever warning text it carries.
-  private fun isOtp(pkg: String, text: String) = OtpDetector.isOtp(pkg, text) && BankParser.parse(text) == null
+  private fun isOtp(pkg: String, text: String) = OtpSweep.isOtp(pkg, text)
 
   private fun searchOf(c: Capture) = SearchText.normalize(listOfNotNull(c.sender, c.conversation, c.title, c.text).joinToString(" "))
 

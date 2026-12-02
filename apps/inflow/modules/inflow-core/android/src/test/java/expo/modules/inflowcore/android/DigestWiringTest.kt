@@ -53,10 +53,20 @@ class DigestWiringTest {
     assertTrue(t.contains("if (intent.action != Intent.ACTION_BOOT_COMPLETED) return"))
     // Decision P1 (wave 1): boot re-arms the medicine reminders too, through their own idempotent rearm, and nothing else.
     val boot = text("android/DigestAlarm.kt").substringAfter("class DigestBootReceiver")
-    assertTrue("the boot receiver arms the summary and the medicines, once each", boot.contains("BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearm(app) })"))
+    assertTrue("the boot receiver arms the summary and the medicines, once each", boot.contains("BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearmAndWait(app) })"))
+    // The medicine sweep runs on the capture thread; the receiver waits for it (bounded) before pending.finish().
+    val wait = text("android/MedicineReminders.kt").substringAfter("fun rearmAndWait(").substringBefore("internal fun run(")
+    assertTrue(wait, wait.contains("InflowListener.executor.submit { run(app) }.get(BOOT_WAIT_S, TimeUnit.SECONDS)") && wait.contains("catch (e: Exception)"))
+    assertTrue(boot.indexOf("BootRearm.onBoot") < boot.indexOf("pending.finish()"))
     assertEquals(1, Regex("DigestAlarm\\.arm\\(").findAll(boot).count())
     assertEquals(1, Regex("MedicineReminders\\.").findAll(boot).count())
     assertTrue("no other reminders are re-armed at boot", !boot.contains("SuggestionNotifier") && !boot.contains("ReportNotifier") && !boot.contains("MedicineReminders.run"))
+  }
+
+  @Test fun theSummarysToDoLineReadsOnlyTheToDos() {
+    val todo = text("core/Digest.kt").substringAfter("fun todoLine(").substringBefore("\n  }\n")
+    assertEquals(listOf("inputs.todos("), Regex("inputs\\.\\w+\\(").findAll(todo).map { it.value }.toList())
+    assertTrue(todo, !todo.contains("health") && !todo.contains("Health"))
   }
 
   @Test fun theSwitchTheHeartbeatAndTheModuleArmTheAlarm() {

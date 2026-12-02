@@ -15,6 +15,8 @@ object LooksPaid {
   const val META = "looksPaidNotYet"
   const val WINDOW_MS = 7 * 86_400_000L
   const val MAX_NOT_YET = 200
+  // The bill keeps no currency (its key holds only the largest number in the text): it is taken as rupees.
+  const val BILL_CURRENCY = "PKR"
 
   /** The amount in minor units from a bill's dedupe key ("bill:<minor>:<date>"); null for 0 (no number in the text) or anything else. */
   fun billMinor(dedupeKey: String): Long? {
@@ -23,12 +25,15 @@ object LooksPaid {
     return parts[1].toLongOrNull()?.takeIf { it > 0 }
   }
 
-  fun match(bill: Suggestion, txns: List<Txn>, notYet: Set<String>): Txn? {
+  /** Done from "Looks paid?" moves only a bill that is still waiting. */
+  fun canMarkDone(s: Suggestion?): Boolean = s != null && s.kind == SuggestionKind.BILL && s.state == SuggestionState.WAITING
+
+  fun match(bill: Suggestion, txns: List<Txn>, notYet: Set<String>, currency: String = BILL_CURRENCY): Txn? {
     if (bill.kind != SuggestionKind.BILL || bill.state != SuggestionState.WAITING) return null
     val due = bill.dueAt ?: return null
     val minor = billMinor(bill.dedupeKey) ?: return null
     return txns
-      .filter { it.direction == Direction.OUT && !it.own && it.amountMinor == minor && abs(it.at - due) <= WINDOW_MS && key(bill.id, it.id) !in notYet }
+      .filter { it.direction == Direction.OUT && !it.own && it.currency == currency && it.amountMinor == minor && abs(it.at - due) <= WINDOW_MS && key(bill.id, it.id) !in notYet }
       .minWithOrNull(compareBy({ abs(it.at - due) }, { it.id }))
   }
 
@@ -47,8 +52,9 @@ object LooksPaid {
   fun parse(meta: String?): Set<String> =
     meta.orEmpty().split(',').map { it.trim() }.filter { Regex("^\\d+:\\d+$").matches(it) }.toSet()
 
-  /** The meta after "Not yet" on this pair: pairs of bills no longer waiting are dropped, and at most [MAX_NOT_YET] newest are kept. */
-  fun notYet(meta: String?, suggestionId: Long, txnId: Long, waitingBills: Set<Long>): String {
+  /** The meta after "Not yet" on this pair, or null (nothing to write) when [suggestionId] is not a waiting bill. Pairs of bills no longer waiting are dropped, and at most [MAX_NOT_YET] newest are kept. */
+  fun notYet(meta: String?, suggestionId: Long, txnId: Long, waitingBills: Set<Long>): String? {
+    if (suggestionId !in waitingBills) return null
     val kept = parse(meta).filter { it.substringBefore(':').toLong() in waitingBills } - key(suggestionId, txnId)
     return (kept + key(suggestionId, txnId)).takeLast(MAX_NOT_YET).joinToString(",")
   }

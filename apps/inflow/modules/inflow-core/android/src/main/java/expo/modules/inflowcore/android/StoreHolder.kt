@@ -8,6 +8,7 @@ import expo.modules.inflowcore.core.AppHealth
 import expo.modules.inflowcore.core.AutopilotSettings
 import expo.modules.inflowcore.core.Ledger
 import expo.modules.inflowcore.core.MoneySuggestions
+import expo.modules.inflowcore.core.OtpSweep
 import expo.modules.inflowcore.core.Ingest
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.LedgerBackfill
@@ -88,6 +89,18 @@ object StoreHolder {
     if (backfilling.compareAndSet(false, true)) InflowListener.executor.execute { backfillStep(context.applicationContext, null) }
   }
 
+  // Once: codes in Urdu or Arabic digits saved before Inflow could read them are kept from every send path, never deleted (OtpSweep). A failure leaves the marker unset, so it runs again next time.
+  private fun sweepOtpDigits(store: SqlItemStore) {
+    try {
+      if (!OtpSweep.needed(store.meta(OtpSweep.META))) return
+      val marks = OtpSweep.marks(store.otpSweepCandidates())
+      store.inTransaction { marks.forEach { id -> store.markOtp(id, OtpSweep.KEEP_HIDDEN) } }
+      store.setMeta(OtpSweep.META, OtpSweep.DONE)
+    } catch (e: Exception) {
+      Log.w("StoreHolder", "code sweep failed: ${e.javaClass.simpleName}")
+    }
+  }
+
   private fun backfillStep(context: Context, started: LedgerBackfill?) {
     try {
       val store = get(context).getOrNull()
@@ -95,6 +108,7 @@ object StoreHolder {
         backfilling.set(false)
         return
       }
+      if (started == null) sweepOtpDigits(store)
       val job = started ?: LedgerBackfill(SqlBackfillStore(store, smsPackages(context)), ledger(store, context), System::currentTimeMillis)
       if (job.runBatch()) {
         InflowListener.executor.execute { backfillStep(context, job) }   // a turn between batches for the notifications waiting behind it

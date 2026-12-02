@@ -115,8 +115,12 @@ class VitalsSqlWiringTest {
     val own = listOf("Digest.kt", "DigestNotifier.kt", "DigestAlarm.kt", "ChangedPing.kt", "HaloPing.kt")
     for (n in own) assertTrue("$n names health code", code(file(n)).none { healthCode.containsMatchIn(noText(it)) || wordMention.containsMatchIn(it) })
     for (n in own) assertTrue("$n asks for health", code(file(n)).none { it.contains(".health()") || it.contains("healthOn") })
-    // The morning is Briefing.build (behind healthOn); the evening has no health line.
-    assertTrue(code(file("Digest.kt")).any { it.contains("DigestKind.MORNING -> Briefing.build(inputs, now, zone)") })
+    // The morning is Briefing.build (behind healthOn) with its to-do count swapped for the titles line (wave 1, I2); the evening has no health line.
+    assertTrue(code(file("Digest.kt")).any { it.contains("DigestKind.MORNING -> morning(Briefing.build(inputs, now, zone)") })
+    // The to-do line reads only the to-dos, never health.
+    val todo = code(file("Digest.kt")).joinToString("\n").substringAfter("fun todoLine(").substringBefore("\n  }\n")
+    assertEquals(listOf("inputs.todos("), Regex("inputs\\.\\w+\\(").findAll(todo).map { it.value }.toList())
+    assertTrue(todo, !todo.contains("health") && !todo.contains("Health"))
     assertTrue(code(file("DigestAlarm.kt")).any { it.contains("Digest.build(kind, StoreBriefingInputs(store, ctx, zone), now, zone)") })
   }
 

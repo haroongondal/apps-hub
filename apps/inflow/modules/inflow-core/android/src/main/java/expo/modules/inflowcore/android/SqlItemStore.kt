@@ -33,8 +33,10 @@ import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.OpenPlan
 import expo.modules.inflowcore.core.OpenTodo
+import expo.modules.inflowcore.core.OtpSweep
 import expo.modules.inflowcore.core.SearchText
 import expo.modules.inflowcore.core.Sms
+import expo.modules.inflowcore.core.StoredText
 import expo.modules.inflowcore.core.openPlan
 import expo.modules.inflowcore.core.pickedChatKey
 import net.zetetic.database.DatabaseErrorHandler
@@ -273,6 +275,25 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
         "ORDER BY t.due_at, t.id LIMIT $OPEN_TODOS_MAX",
       before, now,
     ).use { c -> buildList { while (c.moveToNext()) add(OpenTodo(c.getLong(0), c.getString(1), c.getLong(2))) } }
+
+  /** OtpSweep's candidates: not yet marked, text holding an Urdu or Arabic digit (one bound instr per digit). */
+  fun otpSweepCandidates(): List<StoredText> =
+    query(
+      "SELECT id, pkg, text FROM items WHERE otp_expires_at IS NULL AND (${OtpSweep.DIGITS.joinToString(" OR ") { "instr(text, ?) > 0" }})",
+      *OtpSweep.DIGITS.toTypedArray(),
+    ).use { c -> buildList { while (c.moveToNext()) add(StoredText(c.getLong(0), c.getString(1), c.getString(2))) } }
+
+  fun markOtp(id: Long, expiresAt: Long) {
+    run("UPDATE items SET otp_expires_at = ? WHERE id = ? AND otp_expires_at IS NULL", expiresAt, id)
+  }
+
+  /** The briefing's count: not done, due in [from, to), listed like the to-do list. A COUNT, no titles. */
+  fun countTodosDue(from: Long, to: Long, now: Long): Int =
+    query(
+      "SELECT COUNT(*) FROM todos t LEFT JOIN items i ON i.id = t.item_id " +
+        "WHERE t.done = 0 AND t.due_at >= ? AND t.due_at < ? AND (t.item_id = $MANUAL_TODO OR (i.id IS NOT NULL AND $VISIBLE_I))",
+      from, to, now,
+    ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
   fun addTodo(text: String, dueAt: Long?) {
     run("INSERT INTO todos(item_id, text, due_at) VALUES ($MANUAL_TODO, ?, ?)", text, dueAt)
