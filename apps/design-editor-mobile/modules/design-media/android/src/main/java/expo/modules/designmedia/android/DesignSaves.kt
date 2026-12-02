@@ -13,6 +13,12 @@ import expo.modules.designmedia.core.Saves
 // lets the writer touch its own entries, so a stored design re-saves under the same name instead of
 // piling up "(1)" copies.
 object DesignSaves {
+  // the file saved last, so Share after Save sends that one file and nothing else
+  @Volatile private var last: Pair<String, Uri>? = null
+
+  fun lastSaved(path: String): Uri = last?.takeIf { it.first == path }?.second
+    ?: throw IllegalStateException("That file can't be shared any more. Save it again, then tap Share.")
+
   /** Returns the display path the page uses as its filePath, e.g. `Documents/Design Editor/Poster.json`. */
   fun publish(context: Context, name: String, ext: String, text: String?, base64: String?, filePath: String?): String {
     val resolver = context.contentResolver
@@ -54,7 +60,7 @@ object DesignSaves {
     val finalName = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
       if (c.moveToFirst()) c.getString(0) else displayName
     } ?: displayName
-    return target.folder + finalName
+    return (target.folder + finalName).also { last = it to uri }
   }
 
   private fun findRow(resolver: android.content.ContentResolver, collection: Uri, name: String, folder: String): Uri? =

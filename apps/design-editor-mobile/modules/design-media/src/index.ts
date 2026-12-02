@@ -16,6 +16,9 @@ export interface JobProgressEvent { id: string; fraction: number; attempt: numbe
 export interface QueueEvent { jobs: NativeJobStatus[] }
 // takeShare: copies of what other apps shared since the last call (already in the app's own folder); overCap and blocked count streams left out.
 export interface ShareRead { items: RawShare[]; overCap: number; blocked: number }
+// takeDesign: the one design file (.json) another app shared or opened with Design Editor, copied into the app's own folder;
+// problem is blocked, too_big, no_space, not_design or unreadable (then uri is ''). null when none is waiting.
+export interface DesignRead { uri: string; name: string; bytes: number; problem: string | null }
 export interface VisionToolEntry { tool: 'person' | 'object' | 'upscale'; name: string; url: string; bytes: number; ready: boolean }
 export interface VisionProgressEvent { id: string; fraction: number }
 export type CleanupKind = 'blurry' | 'copies' | 'lookalikes' | 'screenshots' | 'dark';
@@ -82,9 +85,12 @@ export interface DesignMediaModule {
   takeShare(): Promise<ShareRead>; // from the intent the app was opened with, or the one that arrived while it was open
   saveJson(name: string, text: string, filePath: string | null): Promise<string>;
   saveExport(name: string, ext: string, base64: string): Promise<string>;
+  takeDesign(): Promise<DesignRead | null>;
+  shareSaved(path: string): Promise<void>; // the share sheet for the file saveJson or saveExport saved last (that path only), with a read grant
   addListener(name: 'onJobProgress', fn: (e: JobProgressEvent) => void): { remove(): void };
   addListener(name: 'onQueue', fn: (e: QueueEvent) => void): { remove(): void };
   addListener(name: 'onShare', fn: () => void): { remove(): void };
+  addListener(name: 'onDesign', fn: () => void): { remove(): void };
   addListener(name: 'onVisionProgress', fn: (e: VisionProgressEvent) => void): { remove(): void };
 }
 

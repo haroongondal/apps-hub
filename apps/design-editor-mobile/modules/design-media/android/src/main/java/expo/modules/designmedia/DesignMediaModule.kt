@@ -7,6 +7,7 @@ import expo.modules.designmedia.android.CleanupTool
 import expo.modules.designmedia.android.CleanupTrash
 import expo.modules.designmedia.android.CodecReport
 import expo.modules.designmedia.android.CompositionView
+import expo.modules.designmedia.android.DesignIntake
 import expo.modules.designmedia.android.DesignSaves
 import expo.modules.designmedia.android.Handoffs
 import expo.modules.designmedia.android.Heartbeat
@@ -45,7 +46,7 @@ class DesignMediaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DesignMedia")
 
-    Events(MediaJobService.EVENT_PROGRESS, MediaJobService.EVENT_QUEUE, Vision.EVENT_PROGRESS, Shares.EVENT)
+    Events(MediaJobService.EVENT_PROGRESS, MediaJobService.EVENT_QUEUE, Vision.EVENT_PROGRESS, Shares.EVENT, DesignIntake.EVENT)
 
     View(CompositionView::class) {
       Events("onPosition", "onEnded", "onError")
@@ -71,6 +72,8 @@ class DesignMediaModule : Module() {
       readScope.launch {
         runCatching { Shares.capture(context, intent) }
         if (Shares.hasPending()) sendEvent(Shares.EVENT, emptyMap<String, Any?>())
+        runCatching { DesignIntake.capture(context, intent) }
+        if (DesignIntake.hasPending()) sendEvent(DesignIntake.EVENT, emptyMap<String, Any?>())
       }
     }
 
@@ -87,6 +90,9 @@ class DesignMediaModule : Module() {
     }
 
     AsyncFunction("takeShare") { Shares.take(context, appContext.currentActivity?.intent) }.runOnQueue(readScope)
+
+    // A design file shared or opened with the app: the copy in the app's own folder, or null; the editor opens it on the owner's tap
+    AsyncFunction("takeDesign") { DesignIntake.take(context, appContext.currentActivity?.intent) }.runOnQueue(readScope)
 
     AsyncFunction("probe") { uri: String -> Probe.read(context, Uri.parse(uri)) }
 
@@ -210,5 +216,8 @@ class DesignMediaModule : Module() {
     AsyncFunction("saveExport") { name: String, ext: String, base64: String ->
       DesignSaves.publish(context, name, ext, null, base64, null)
     }
+
+    // Share after Save: only the file this app saved last, named by the path saveJson or saveExport returned
+    AsyncFunction("shareSaved") { path: String -> Intents.share(context, DesignSaves.lastSaved(path)) }
   }
 }
