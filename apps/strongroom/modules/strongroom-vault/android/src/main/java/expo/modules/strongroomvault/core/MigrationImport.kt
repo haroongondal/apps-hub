@@ -235,11 +235,13 @@ object MigrationImport {
 
   /**
    * The import's shape: which code attaches to which login (issuer = login name and
-   * account = username, both compared without case; a login that already holds a code
-   * is never an attach target), which become new logins, and which are dropped — a
+   * account = username, both compared without case; a login that already holds a code,
+   * or gets one earlier in this import, is never an attach target), which become new
+   * logins, and which are dropped — a
    * second copy of a code already held (here or in the vault) is a duplicate, a
    * counter-based code is skipped and counted, and anything the §15.1 bounds refuse
-   * is counted with them.
+   * is counted with them, as is a code left with no name at all. Every code lands in
+   * exactly one count.
    */
   fun review(batches: List<Batch>, existing: List<Existing>): Review {
     val items = ArrayList<Item>()
@@ -249,6 +251,7 @@ object MigrationImport {
     var hotp = 0
     var bad = 0
     val taken = HashSet<String>() // base32 secrets already taken into this import
+    val claimed = HashSet<String>() // logins that gain a code in this import: the commit can give each only one
     val vaultSecrets = existing.mapNotNull { e ->
       e.totp?.let { Otp.parse(it)?.let { t -> base32Of(t.secret) } }
     }.toHashSet()
@@ -267,16 +270,18 @@ object MigrationImport {
       // The parsed URI is the single source of truth: what the vault holds is what the
       // entry screen will show, so the attach match and the names come from it.
       val target = if (totp.issuer == null) null else existing.firstOrNull { e ->
-        e.totp == null && e.name.trim().equals(totp.issuer, ignoreCase = true) && when {
+        e.totp == null && e.id !in claimed && e.name.trim().equals(totp.issuer, ignoreCase = true) && when {
           totp.account == null -> e.username.isBlank()
           else -> e.username.trim().equals(totp.account, ignoreCase = true)
         }
       }
       if (target != null) {
+        claimed += target.id
         items += Item.Attach(target.id, target.name, uri, totp.issuer, totp.account)
         attached++
       } else {
-        val loginName = totp.issuer ?: totp.account ?: continue
+        val loginName = totp.issuer ?: totp.account
+        if (loginName == null) { bad++; continue }
         items += Item.Create(loginName, totp.account ?: "", uri, totp.issuer, totp.account)
         created++
       }
