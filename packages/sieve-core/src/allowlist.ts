@@ -4,8 +4,9 @@ import { pageUrl, validateSettings, type AllowEntry } from './settings.ts';
 export const ALLOW_FIRST_ID = 1_000_000; // my-filter rules use ids from 1
 
 const IP = /^[\d.]+$/;
-// A leading `www.` goes only while two labels stay: `www.com` without it would be `com`, an entry that covers every .com site.
-const WWW = /^www\.(?=[^.]+\.[^.])/;
+// A leading `www.` goes only when what stays cannot be a public suffix: three labels or more, or two whose last has 3+ letters.
+// `www.co.uk` and `www.com.au` keep it (`co.uk` would cover every .co.uk site); so does `www.example.de`, the safe way to miss.
+const WWW = /^www\.(?=(?:[^.]+\.){2,}[^.]|[^.]+\.[^.]{3,}\.?$)/;
 
 export function isAllowed(url: string, entries: AllowEntry[]): boolean {
   const page = pageUrl(url);

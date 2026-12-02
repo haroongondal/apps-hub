@@ -145,3 +145,16 @@ test('dropping www. never leaves a bare top-level domain, which would allowlist 
   assert.deepEqual(allowEntry('www.example.co.uk'), { kind: 'site', host: 'example.co.uk' });
   assert.deepEqual(allowEntry('www.'), { kind: 'site', host: 'www' }, 'the one-label host www, as allowEntry("www") and the menu give');
 });
+
+test('www. stays when the rest could be a public suffix: www.co.uk and www.com.au never allowlist a whole country domain', () => {
+  const host = (h: string) => tabSite(`https://${h}/`)?.host;
+  assert.equal(host('www.co.uk'), 'www.co.uk');
+  assert.equal(host('www.com.au'), 'www.com.au');
+  assert.equal(host('www.example.co.uk'), 'example.co.uk');
+  assert.equal(host('www.example.com'), 'example.com');
+  assert.equal(host('www.example.de'), 'www.example.de', 'kept: a two-letter last label could be a suffix, and keeping www. only covers less');
+  assert.deepEqual(allowEntry('www.co.uk'), { kind: 'site', host: 'www.co.uk' });
+  assert.deepEqual(allowEntry('www.com.au'), { kind: 'site', host: 'www.com.au' });
+  assert.deepEqual(allowEntry('www.example.com.'), { kind: 'site', host: 'example.com' });
+  assert.equal(isAllowed('https://bbc.co.uk/', [{ kind: 'site', host: host('www.co.uk')! }]), false);
+});
