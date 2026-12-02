@@ -50,7 +50,7 @@
   .annot.draw polyline { pointer-events:stroke; }
   .annot.sel { outline:2px solid var(--c-accent) !important; }
   .annot.draw.sel polyline { filter:drop-shadow(0 0 2px var(--c-accent)); }
-  body[data-tool="draw"] .layer, body[data-tool="highlight"] .layer, body[data-tool="whiteout"] .layer, body[data-tool="image"] .layer { cursor:crosshair; }
+  body[data-tool="draw"] .layer, body[data-tool="highlight"] .layer, body[data-tool="whiteout"] .layer, body[data-tool="blackout"] .layer, body[data-tool="image"] .layer { cursor:crosshair; }
   body[data-tool="edittext"] .layer { cursor:text; }
   .tbox { position:absolute; white-space:pre; color:transparent; outline:1px solid transparent; }
   body[data-tool="edittext"] .tbox:hover { outline-color:var(--c-accent); }
@@ -59,6 +59,7 @@
 
   #dock { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--c-surface); border-top:1px solid var(--c-line);
     padding-bottom:env(safe-area-inset-bottom); }
+  .hint { margin:0; padding:8px var(--space-md) 0; color:var(--c-muted); }
   .strip { display:flex; gap:var(--space-xs); align-items:center; padding:6px var(--space-md); overflow-x:auto; scrollbar-width:none; }
   .strip::-webkit-scrollbar { display:none; }
   .strip > * { flex:none; }
@@ -95,6 +96,7 @@
   </section>
 </main></div></div>
 <div id="dock">
+  <p id="toolHint" class="hint" role="status" hidden>Black out removes the text under the box when you save.</p>
   <nav class="strip" id="context" aria-label="Document">
     <label class="field" title="Colour"><span class="sr">Colour</span><input id="color" type="color" value="#000000"></label>
     <label class="field">Size <input id="size" class="ui-input" type="number" min="1" max="200" value="14"></label>
@@ -111,6 +113,7 @@
     <button class="ui-btn ui-btn--ghost" data-tool="draw">Draw</button>
     <button class="ui-btn ui-btn--ghost" data-tool="highlight">Highlight</button>
     <button class="ui-btn ui-btn--ghost" data-tool="whiteout">White-out</button>
+    <button class="ui-btn ui-btn--ghost" data-tool="blackout">Black out</button>
     <button class="ui-btn ui-btn--ghost" data-tool="image">Image</button>
     <span class="ui-sep"></span>
     <button class="ui-btn ui-btn--ghost ui-btn--icon" id="undo" title="Undo last add" aria-label="Undo last add">
@@ -135,6 +138,7 @@
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="textedit.js"></script>
+<script src="redact.js"></script>
 <script src="arabic-text.js"></script>
 <script src="core.js"></script>
 <script>

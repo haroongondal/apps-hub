@@ -1,0 +1,308 @@
+// Black out: real redaction for the PDF editor. A classic script (no ES modules) so it
+// loads from file:// after textedit.js; the pure helpers are also exported through
+// CommonJS so engine.test.ts can run them under node.
+//
+// White-out only paints a white box; the text under it stays in the file. A Black out
+// box, on Save:
+//   1. paints an opaque black rectangle (core.js);
+//   2. removes the text under it from the page's content stream. Each text-showing
+//      operator (Tj, TJ, ', ") is split glyph by glyph: a glyph whose box touches a
+//      Black out box becomes an empty move of the same width, so the text around it
+//      stays where it was. A run whose bytes can't be matched to glyphs one for one
+//      (a font with mixed-length codes, no font or size) is removed whole instead.
+//      Marked-content properties that repeat the text (/ActualText, /Alt, /E) are
+//      dropped on that page, inline or named in /Properties;
+//   3. refuses to save when a picture, or text inside a grouped drawing (a form
+//      XObject), sits under a box, because neither can be removed yet;
+//   4. drops annotations that overlap a box, strips the document's metadata (Info,
+//      XMP, page thumbnails, PieceInfo) and deletes every object nothing points to,
+//      so the old content stream does not stay in the file;
+//   5. reads the saved file back and refuses it if any glyph is still under a box.
+(function () {
+  const ACTUAL_TEXT_KEYS = new Set(['ActualText', 'Alt', 'E']);
+  const fmt = x => String(+x.toFixed(3));
+  const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+  const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
+  // Boxes are [x0, y0, x1, y1] with x0 <= x1 and y0 <= y1. Touching edges do not count;
+  // a zero-width glyph inside a box does.
+  const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const hitsAny = (box, boxes) => boxes.some(b => overlaps(box, b));
+  const boundsOf = pts => [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+  // The viewport box of the unit square, or of a rectangle, under a matrix.
+  const mappedBox = (m, toVp, [x0, y0, x1, y1] = [0, 0, 1, 1]) => boundsOf([[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => toVp(...apply(m, x, y))));
+
+  // One box per glyph of a run (textedit.js analyzePageText), in viewport units.
+  // run.items lists the show in order: numbers are TJ offsets (thousandths of text space,
+  // subtracted), objects are glyphs with their advance including Tc and Tw.
+  function glyphBoxes(run, toVp) {
+    const out = [];
+    let x = 0;
+    for (const it of run.items) {
+      if (typeof it === 'number') { x -= it; continue; }
+      const x0 = x * run.scale, x1 = (x + it.adv) * run.scale;
+      out.push(boundsOf([[x0, run.lo], [x1, run.lo], [x0, run.hi], [x1, run.hi]].map(([a, b]) => toVp(...apply(run.M, a, b)))));
+      x += it.adv;
+    }
+    return out;
+  }
+
+  // Which glyphs of a run sit under a box. A run with no font or size can't be laid out
+  // glyph by glyph, so its own box decides for all of it.
+  function runHits(run, boxes, toVp) {
+    if (run.locked) {
+      const hit = hitsAny(run.box, boxes), n = run.items.filter(it => typeof it !== 'number').length;
+      return Array(Math.max(1, n)).fill(hit);
+    }
+    return glyphBoxes(run, toVp).map(b => hitsAny(b, boxes));
+  }
+
+  const hexOf = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+
+  // The replacement for one text operator, or null when no glyph of it is under a box.
+  // bpc is the font's bytes per glyph code (1 for simple fonts; null when unknown).
+  // Returns { text, whole }: whole is true when the run had to be removed in one piece.
+  function planRun(run, boxes, toVp, bpc) {
+    const hits = runHits(run, boxes, toVp);
+    if (!hits.some(Boolean)) return null;
+    const pre = run.op === "'" ? 'T* ' : run.op === '"' ? `${fmt(run.args[0])} Tw ${fmt(run.args[1])} Tc T* ` : '';
+    const whole = { text: `${pre}[${fmt(-run.th)}] TJ`, whole: true };
+    const glyphs = run.items.filter(it => typeof it !== 'number');
+    if (run.locked || !Number.isInteger(bpc) || bpc < 1 || run.nBytes !== glyphs.length * bpc) return whole;
+    const operand = run.op === 'TJ' ? run.args[0] : [run.op === '"' ? run.args[2] : run.args[0]];
+    if (!Array.isArray(operand) || operand.some(e => typeof e !== 'number' && !(e && e.str instanceof Uint8Array && e.str.length % bpc === 0))) return whole;
+    const parts = [];
+    let hex = '', gi = 0;
+    const flush = () => { if (hex) parts.push(`<${hex}>`); hex = ''; };
+    const move = n => { flush(); if (typeof parts[parts.length - 1] === 'number') parts[parts.length - 1] += n; else parts.push(n); };
+    for (const e of operand) {
+      if (typeof e === 'number') { move(e); continue; }
+      for (let i = 0; i < e.str.length; i += bpc, gi++) {
+        if (hits[gi]) move(-glyphs[gi].adv);
+        else hex += hexOf(e.str.subarray(i, i + bpc));
+      }
+    }
+    flush();
+    if (gi !== glyphs.length) return whole;
+    return { text: `${pre}[${parts.map(p => (typeof p === 'number' ? fmt(p) : p)).join(' ')}] TJ`, whole: false };
+  }
+
+  // Where the page content paints XObjects (Do) and inline images (BI), with the matrix in force.
+  function placements(ops) {
+    let ctm = [1, 0, 0, 1, 0, 0];
+    const saved = [], out = [];
+    for (const o of ops) {
+      if (o.op === 'q') saved.push(ctm);
+      else if (o.op === 'Q') ctm = saved.pop() || ctm;
+      else if (o.op === 'cm' && o.args.length >= 6 && o.args.slice(0, 6).every(n => typeof n === 'number')) ctm = mul(o.args.slice(0, 6), ctm);
+      else if (o.op === 'Do') out.push({ kind: 'Do', name: o.args[0]?.name, ctm });
+      else if (o.op === 'BI') out.push({ kind: 'BI', ctm });
+    }
+    return out;
+  }
+
+  // lexContent keeps an inline dictionary as a flat key, value, key, value list.
+  const dictKeys = tokens => (Array.isArray(tokens) ? tokens.filter((t, i) => i % 2 === 0 && t && t.name).map(t => t.name) : []);
+  const repeatsText = keys => keys.some(k => ACTUAL_TEXT_KEYS.has(k));
+
+  // BDC operators whose inline properties carry text (ActualText, Alt, E) become a bare BMC
+  // with the same tag, so the marked-content nesting stays balanced. namedKeys(name) gives the
+  // keys of a property list the page names in /Properties.
+  function stripMarkedText(ops, namedKeys = () => []) {
+    const reps = [];
+    for (const o of ops) {
+      if (o.op !== 'BDC') continue;
+      const [tag, props] = o.args;
+      const keys = props && props.dict ? dictKeys(props.dict) : props && props.name ? namedKeys(props.name) : [];
+      if (repeatsText(keys)) reps.push({ start: o.start, end: o.end, text: `${tag && tag.raw ? tag.raw : '/Span'} BMC`, ...(props.name && { named: props.name }) });
+    }
+    return reps;
+  }
+
+  // Objects reachable from the roots; children(obj) lists the keys an object points to.
+  function reachable(roots, children) {
+    const seen = new Set(), queue = [...roots];
+    while (queue.length) {
+      const k = queue.pop();
+      if (k === undefined || seen.has(k)) continue;
+      seen.add(k);
+      for (const c of children(k)) if (!seen.has(c)) queue.push(c);
+    }
+    return seen;
+  }
+
+  const MESSAGES = {
+    picture: "This page has a picture under the black-out box. Black out can't remove it yet.",
+    grouped: "This page has text inside a grouped drawing under the black-out box. Black out can't remove it yet.",
+    vertical: "This page has top-to-bottom text. Black out can't remove it yet.",
+    unreadable: "Black out can't read the text on this page, so it can't remove it. Nothing was saved.",
+    leftover: 'Black out could not remove all the text under the box on this page. Move the box or undo the text edit next to it, then save again.',
+  };
+
+  class BlackOutError extends Error {
+    constructor(kind, pageNumber) {
+      super(MESSAGES[kind]);
+      this.blackOut = kind;
+      this.pageNumber = pageNumber;
+    }
+  }
+
+  // ---- browser side (needs PDFLib, pdfjsLib and textedit.js) ----
+
+  const N = n => PDFLib.PDFName.of(n);
+  const nums = arr => (arr instanceof PDFLib.PDFArray ? arr.asArray().map(x => (x instanceof PDFLib.PDFNumber ? x.asNumber() : NaN)) : null);
+
+  // What a form XObject would leave behind if kept: 'grouped' (text), 'picture' (an image), or null.
+  function formContents(lib, stream, resources, depth, seen) {
+    if (depth > 8 || seen.has(stream)) return 'grouped'; // too deep to be sure: refuse
+    seen.add(stream);
+    let ops;
+    try { ops = lexContent(PDFLib.decodePDFRawStream(stream).decode()); } catch { return 'grouped'; }
+    if (ops.some(o => TEXT_OPS.has(o.op))) return 'grouped';
+    if (ops.some(o => o.op === 'BI')) return 'picture';
+    const res = stream.dict.lookupMaybe(N('Resources'), PDFLib.PDFDict) || resources;
+    const xobjs = res && res.lookupMaybe(N('XObject'), PDFLib.PDFDict);
+    for (const o of ops) {
+      if (o.op !== 'Do' || !xobjs || !o.args[0]?.name) continue;
+      const x = xobjs.lookup(N(o.args[0].name));
+      if (!(x instanceof PDFLib.PDFRawStream)) continue;
+      const sub = x.dict.lookup(N('Subtype'));
+      if (sub === N('Image')) return 'picture';
+      if (sub === N('Form')) { const r = formContents(lib, x, res, depth + 1, seen); if (r) return r; }
+    }
+    return null;
+  }
+
+  // The plan for one page: { runReps: Map(run -> replacement), dropGroups, extra, named, whole }.
+  // Throws BlackOutError when the page can't be redacted safely.
+  function planPage(info, lib, index, vp, boxes, pageNumber) {
+    if (!info || info.error) throw new BlackOutError('unreadable', pageNumber);
+    if (info.runs.some(r => r.vertical)) throw new BlackOutError('vertical', pageNumber);
+    const toVp = (x, y) => vp.convertToViewportPoint(x, y);
+    const ops = lexContent(info.content);
+    const resources = lib.getPage(index).node.Resources();
+    const xobjs = resources && resources.lookupMaybe(N('XObject'), PDFLib.PDFDict);
+    for (const pl of placements(ops)) {
+      if (pl.kind === 'BI') { if (hitsAny(mappedBox(pl.ctm, toVp), boxes)) throw new BlackOutError('picture', pageNumber); continue; }
+      const x = pl.name && xobjs && xobjs.lookup(N(pl.name));
+      if (!(x instanceof PDFLib.PDFRawStream)) continue;
+      const sub = x.dict.lookup(N('Subtype'));
+      if (sub === N('Image')) {
+        if (hitsAny(mappedBox(pl.ctm, toVp), boxes)) throw new BlackOutError('picture', pageNumber);
+      } else if (sub === N('Form')) {
+        const m = nums(x.dict.lookup(N('Matrix'))) || [1, 0, 0, 1, 0, 0], bb = nums(x.dict.lookup(N('BBox')));
+        const box = bb && bb.length === 4 && bb.every(Number.isFinite) && m.every(Number.isFinite)
+          ? mappedBox(mul(m, pl.ctm), toVp, [Math.min(bb[0], bb[2]), Math.min(bb[1], bb[3]), Math.max(bb[0], bb[2]), Math.max(bb[1], bb[3])])
+          : [-Infinity, -Infinity, Infinity, Infinity];
+        if (!hitsAny(box, boxes)) continue;
+        const left = formContents(lib, x, resources, 0, new Set());
+        if (left) throw new BlackOutError(left, pageNumber);
+      }
+    }
+
+    const runReps = new Map();
+    let whole = 0;
+    for (const r of info.runs) {
+      const fi = info.fonts.get(r.fontKey);
+      const rep = planRun(r, boxes, toVp, fi && !fi.face.composite ? 1 : fi && fi.bpc);
+      if (!rep) continue;
+      runReps.set(r, rep.text);
+      if (rep.whole) whole++;
+    }
+    const dropGroups = new Set(info.groups.filter(g => g.newText !== undefined && g.runs.some(r => runReps.has(r))));
+    const props = resources && resources.lookupMaybe(N('Properties'), PDFLib.PDFDict);
+    const namedKeys = name => {
+      const d = props && props.lookupMaybe(N(name), PDFLib.PDFDict);
+      return d ? d.keys().map(k => k.decodeText()) : [];
+    };
+    const extra = stripMarkedText(ops, namedKeys);
+    return { runReps, dropGroups, extra, named: extra.filter(r => r.named).map(r => r.named), whole };
+  }
+
+  // On the copied page: drop annotations that overlap a box (they draw on top of the page, so
+  // they would show through it), point the rest at this page, and take the text out of the
+  // named property lists whose BDC the plan turned into BMC.
+  function cleanPage(page, vp, boxes, plan) {
+    const props = page.node.Resources()?.lookupMaybe(N('Properties'), PDFLib.PDFDict);
+    for (const name of plan.named) {
+      const d = props && props.lookupMaybe(N(name), PDFLib.PDFDict);
+      if (d) for (const k of ACTUAL_TEXT_KEYS) d.delete(N(k));
+    }
+    const annots = page.node.Annots();
+    if (!annots) return;
+    const toVp = (x, y) => vp.convertToViewportPoint(x, y);
+    for (let i = annots.size() - 1; i >= 0; i--) {
+      const a = annots.lookup(i);
+      const rect = a instanceof PDFLib.PDFDict && nums(a.lookup(N('Rect')));
+      const box = rect && rect.length === 4 && rect.every(Number.isFinite)
+        ? mappedBox([1, 0, 0, 1, 0, 0], toVp, [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])])
+        : null;
+      if (!box || hitsAny(box, boxes)) annots.remove(i);
+      else if (a instanceof PDFLib.PDFDict) a.set(N('P'), page.ref);
+    }
+  }
+
+  // Document-wide clean-up once any page has a Black out box: no Info, no XMP, no page
+  // thumbnails or PieceInfo, stub out page copies that are not in the page tree (pdf-lib
+  // makes them when an annotation or link points at a page), then delete every object
+  // nothing points to, which is where the replaced content streams went.
+  function scrub(out) {
+    const ctx = out.context;
+    ctx.trailerInfo.Info = undefined;
+    const pageRefs = new Set(out.getPages().map(p => p.ref));
+    const dictOf = o => (o instanceof PDFLib.PDFDict ? o : o && o.dict instanceof PDFLib.PDFDict ? o.dict : null);
+    for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+      const d = dictOf(obj);
+      if (!d) continue;
+      d.delete(N('Metadata'));
+      d.delete(N('PieceInfo'));
+      if (d.lookup(N('Type')) === N('Page')) {
+        d.delete(N('Thumb'));
+        if (!pageRefs.has(ref)) for (const k of ['Contents', 'Resources', 'Annots']) d.delete(N(k));
+      }
+    }
+    const kids = o => {
+      if (o instanceof PDFLib.PDFRef) return [o];
+      if (o instanceof PDFLib.PDFArray) return o.asArray().flatMap(kids);
+      const d = dictOf(o);
+      return d ? d.values().flatMap(kids) : [];
+    };
+    const keep = reachable([ctx.trailerInfo.Root], ref => kids(ctx.lookup(ref)));
+    for (const [ref] of ctx.enumerateIndirectObjects()) if (!keep.has(ref)) ctx.delete(ref);
+  }
+
+  // Reads the saved file back with PDF.js and pdf-lib and checks that no glyph of the
+  // rewritten stream is under a box. checks: [{ outIndex, rotation, boxes, streamNumber, pageNumber }]
+  async function verify(bytes, checks) {
+    if (!checks.length) return;
+    const doc = await pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+    try {
+      const lib = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+      for (const c of checks) {
+        const page = await doc.getPage(c.outIndex + 1);
+        const vp = page.getViewport({ scale: 1, rotation: c.rotation });
+        let info;
+        try { info = await analyzePageText(page, lib, c.outIndex, vp); } catch (err) { console.warn('Black out could not read the saved page back', err); throw new BlackOutError('leftover', c.pageNumber); }
+        // only the stream Black out rewrote: text the owner added on top is theirs to keep
+        const contents = lib.getPage(c.outIndex).node.Contents();
+        const refs = contents instanceof PDFLib.PDFArray ? contents.asArray() : [contents];
+        let from = 0, to = -1;
+        for (const r of refs) {
+          const len = PDFLib.decodePDFRawStream(lib.context.lookup(r)).decode().length;
+          if (r instanceof PDFLib.PDFRef && r.objectNumber === c.streamNumber) { to = from + len; break; }
+          from += len + 1;
+        }
+        if (to < 0) throw new BlackOutError('leftover', c.pageNumber);
+        const toVp = (x, y) => vp.convertToViewportPoint(x, y);
+        for (const r of info.runs) {
+          if (r.start < from || r.start >= to) continue;
+          if (runHits(r, c.boxes, toVp).some(Boolean)) throw new BlackOutError('leftover', c.pageNumber);
+        }
+      }
+    } finally { doc.destroy(); }
+  }
+
+  const api = { overlaps, hitsAny, mappedBox, glyphBoxes, runHits, planRun, placements, stripMarkedText, reachable, MESSAGES, BlackOutError, planPage, cleanPage, scrub, verify };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.pdfEditorRedact = api;
+})();

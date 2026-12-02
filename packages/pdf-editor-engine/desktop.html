@@ -18,6 +18,7 @@
   #color::-webkit-color-swatch-wrapper { padding:0; }
   #color::-webkit-color-swatch { border:none; border-radius:7px; }
   #size { width:64px; padding:0 var(--space-sm); font-variant-numeric:tabular-nums; }
+  .hint { flex-basis:100%; margin:0; padding:2px var(--space-sm) 4px; color:var(--c-muted); }
   #name { margin-left:auto; padding:0 var(--space-sm); color:var(--c-muted); max-width:30ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
   #pages { display:flex; flex-direction:column; align-items:center; gap:var(--space-xl); padding:var(--space-lg) var(--space-xl) 80px; }
@@ -44,7 +45,7 @@
   .page canvas { display:block; }
   .layer { position:absolute; inset:0; touch-action:none; }
   body[data-tool="text"] .layer { cursor:text; }
-  body[data-tool="draw"] .layer, body[data-tool="highlight"] .layer, body[data-tool="whiteout"] .layer, body[data-tool="image"] .layer { cursor:crosshair; }
+  body[data-tool="draw"] .layer, body[data-tool="highlight"] .layer, body[data-tool="whiteout"] .layer, body[data-tool="blackout"] .layer, body[data-tool="image"] .layer { cursor:crosshair; }
   .annot { position:absolute; }
   .annot.text { font-family:Helvetica, Arial, sans-serif; line-height:1.2; white-space:pre; min-width:1ch; outline:1px dashed transparent; }
   body[data-tool="text"] .annot.text { outline-color:#999; }
@@ -72,6 +73,7 @@
     <button class="ui-btn ui-btn--ghost" data-tool="draw">Draw</button>
     <button class="ui-btn ui-btn--ghost" data-tool="highlight">Highlight</button>
     <button class="ui-btn ui-btn--ghost" data-tool="whiteout">White-out</button>
+    <button class="ui-btn ui-btn--ghost" data-tool="blackout" title="Black out removes the text under the box when you save.">Black out</button>
     <button class="ui-btn ui-btn--ghost" data-tool="image">Image</button>
   </div>
   <span class="ui-sep"></span>
@@ -86,6 +88,7 @@
   </button>
   <span id="name"></span>
   <button class="ui-btn ui-btn--primary" id="save" disabled>Save PDF</button>
+  <p id="toolHint" class="hint" role="status" hidden>Black out removes the text under the box when you save.</p>
 </header>
 <main id="pages">
   <section id="empty">
@@ -104,6 +107,7 @@
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="textedit.js"></script>
+<script src="redact.js"></script>
 <script src="arabic-text.js"></script>
 <script src="core.js"></script>
 <script>
