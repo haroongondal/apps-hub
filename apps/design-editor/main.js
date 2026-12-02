@@ -1,8 +1,9 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage, session } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { openMediaWindow, registerMedia } from './media.js';
 import { aiSanitise, createSender, labelOf, serviceOf } from './ai-keys.js';
+import { denyPermissions, webPreferences } from './windows.js';
 
 if (process.env.DESIGN_EDITOR_DATA) app.setPath('userData', process.env.DESIGN_EDITOR_DATA);
 const autosavePath = () => path.join(app.getPath('userData'), 'autosave.json');
@@ -169,9 +170,10 @@ ipcMain.on('doc-state', (_, { title, dirty, filePath }) => {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(menu);
+  denyPermissions(session.defaultSession);
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 600, title: 'Design Editor',
-    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
+    webPreferences: webPreferences(),
   });
   // a stray drop or link would navigate away from the editor and lose the open design
   win.webContents.on('will-navigate', e => e.preventDefault());

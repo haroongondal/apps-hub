@@ -11,6 +11,7 @@ import {
   DESTINATIONS, ffmpegArgs, ffprobeArgs, fromFfprobe, keyframeArgs, loudnormMeasureArgs, nextGifAttempt, nextRunnable, nextSizeAttempt, optimizeImage, outputName,
   parseKeyframe, parseLoudnorm, parseProgress, planAudio, planClip, planConvert, planFrame, planGif, planImage, planQuality, planReverse, planSize, planStabilize, planVolume, reduce, thumbArgs, validateSpec,
 } from './vendor/media-core/index.ts';
+import { webPreferences } from './windows.js';
 
 // Electron cannot run a binary inside app.asar; the packager unpacks vendor/ffmpeg beside it.
 const BIN = path.join(import.meta.dirname, 'vendor/ffmpeg').replace('app.asar', 'app.asar.unpacked');
@@ -48,7 +49,7 @@ export function openMediaWindow() {
   }
   mediaWin = new BrowserWindow({
     width: 1120, height: 780, minWidth: 900, minHeight: 600, title: 'Media tools',
-    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
+    webPreferences: webPreferences(),
   });
   mediaWin.webContents.on('will-navigate', e => e.preventDefault());
   mediaWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
