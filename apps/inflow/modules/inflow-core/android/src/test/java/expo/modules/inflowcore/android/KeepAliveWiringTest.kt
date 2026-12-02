@@ -21,7 +21,7 @@ class KeepAliveWiringTest {
     // Ruling: no notification of its own (the in-app "lost its connection" notice already exists).
     assertTrue("the keep-alive posts nothing", !Regex("Notification(Compat)?\\.Builder|\\.notify\\(|Notifier\\.").containsMatchIn(t))
     val r = t.substringAfter("class KeepAliveReceiver")
-    assertTrue(r.contains("goAsync()") && r.contains("KeepAliveAlarm.executor.execute") && r.indexOf("KeepAliveAlarm.fire(app)") < r.indexOf("pending.finish()"))
+    assertTrue(r.contains("goAsync()") && r.contains("KeepAliveAlarm.fireExecutor.execute") && r.indexOf("KeepAliveAlarm.fire(app)") < r.indexOf("pending.finish()"))
   }
 
   @Test fun eachActionGoesThroughTheDecisionAndTheExistingOneShotEntryPoints() {
