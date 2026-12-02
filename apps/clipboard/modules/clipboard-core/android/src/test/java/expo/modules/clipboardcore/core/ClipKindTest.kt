@@ -62,4 +62,12 @@ class ClipKindTest {
       assertEquals(t, ClipKind.TEXT, kind(t))
     }
   }
+
+  // Prune re-reads text rows an older build saved, so a code it stored as text is treated as a code (gone after 10 minutes, no text kept).
+  @Test fun `a stored text row that is only a code counts as a code`() {
+    for (t in listOf("۴۸۲۹۱۳", "482 913", "\u200F482913\u200F", "482913")) assertEquals(t, "code", ClipKind.effective("text", t))
+    assertEquals("text", ClipKind.effective("text", "Your code is 482913"))
+    assertEquals("text", ClipKind.effective("text", null))
+    for (k in listOf("secret", "code", "image", "file")) assertEquals(k, k, ClipKind.effective(k, "482913"))
+  }
 }

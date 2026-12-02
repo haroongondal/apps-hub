@@ -20,6 +20,10 @@ enum class ClipKind(val id: String) {
     private fun isCode(text: String): Boolean =
       CODE_TEXT.matches(text) || (GROUPED_CODE.matches(text) && text.count(Character::isDigit) in 4..8)
 
+    /** The kind a stored row counts as: a text row that is only a code (saved by an older build) is a code. */
+    fun effective(kind: String, text: String?): String =
+      if (kind == TEXT.id && text != null && of(false, text, null) == CODE) CODE.id else kind
+
     fun of(sensitive: Boolean, text: String?, uriMime: String?): ClipKind? = when {
       sensitive -> SECRET
       text != null && isCode(text) -> CODE

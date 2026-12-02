@@ -37,6 +37,8 @@ private const val LAST_SEEN = "last_seen_at"
 private const val PAUSED_UNTIL = "paused_until"
 private const val NEVER_APPS = "never_save_apps"
 private const val LAST_COPY_REFUSED = "last_copy_refused"
+/** Longest stored text prune reads back to look for a code an older build saved as text. */
+private const val RECHECK_CHARS = 256
 
 data class Clip(
   val id: Long,
@@ -439,15 +441,21 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val days = retentionDays()
     val all = mutableListOf<Long>()
     val clamps = mutableMapOf<Long, Map<String, Long>>()
-    val expired = db.rawQuery("SELECT id, kind, at, pinned, pinned_at FROM clips", null).use { c ->
+    val toHide = mutableListOf<Long>()
+    // Short text rows are read back too: an older build saved some codes as text, and they follow the code rule (10 minutes, no text).
+    val expired = db.rawQuery(
+      "SELECT id, kind, at, pinned, pinned_at, CASE WHEN kind = 'text' AND length(text) <= $RECHECK_CHARS THEN text END FROM clips", null,
+    ).use { c ->
       buildList {
         while (c.moveToNext()) {
           all.add(c.getLong(0))
+          val kind = ClipKind.effective(c.getString(1), c.getString(5))
           val pinnedAt = if (c.isNull(4)) null else c.getLong(4)
-          if (Expiry.expired(c.getString(1), Expiry.savedAt(c.getString(1), c.getLong(2), pinnedAt), c.getInt(3) != 0, now, days)) {
+          if (Expiry.expired(kind, Expiry.savedAt(kind, c.getLong(2), pinnedAt), c.getInt(3) != 0, now, days)) {
             add(c.getLong(0))
           } else {
-            Expiry.clampColumns(c.getString(1), c.getLong(2), pinnedAt, c.getInt(3) != 0, now).takeIf { it.isNotEmpty() }?.let { clamps[c.getLong(0)] = it }
+            if (kind != c.getString(1)) toHide.add(c.getLong(0))
+            Expiry.clampColumns(kind, c.getLong(2), pinnedAt, c.getInt(3) != 0, now).takeIf { it.isNotEmpty() }?.let { clamps[c.getLong(0)] = it }
           }
         }
       }
@@ -455,6 +463,9 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     // Clips dated in the future after the clock went back: their times come back to now, so they age from here.
     clamps.forEach { (id, cols) ->
       db.update("clips", ContentValues().apply { cols.forEach { (k, v) -> put(k, v) } }, "id = ?", arrayOf(id.toString()))
+    }
+    toHide.forEach { id ->
+      db.update("clips", ContentValues().apply { put("kind", ClipKind.CODE.id); putNull("text") }, "id = ?", arrayOf(id.toString()))
     }
     if (expired.isNotEmpty()) {
       db.beginTransaction()
