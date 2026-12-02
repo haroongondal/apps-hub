@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { Button, Empty, Group, Header, Notice, Pill, RecordMenu, Row, Screen, Segmented, Text, space, useTheme } from '@apps-hub/ui';
+import { Button, Empty, Field, Group, Header, Notice, Pill, RecordMenu, Row, Screen, Segmented, Text, space, useTheme } from '@apps-hub/ui';
 import { AiErrorNotice, HubIssueNotice } from './AiHubNotice.tsx';
 import { hubIssueOf } from './aiHub.ts';
 import InflowCore, { addCapturedListener, type MoneySummary, type PartyTotal, type Repeat, type ReportRow, type Status, type Txn } from 'inflow-core';
@@ -15,6 +15,7 @@ import { TxnSheet } from './TxnSheet.tsx';
 
 const PAGE = 50;
 const PARTIES_SHOWN = 10;
+const SEARCH_WAIT_MS = 300;
 const VIEWS = [
   { key: 'overview', label: 'Overview' },
   { key: 'reports', label: 'Reports' },
@@ -134,6 +135,9 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
   const [view, setView] = useState<MoneyView>('overview');
   const [allParties, setAllParties] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
+  const [query, setQuery] = useState('');
+  const [applied, setApplied] = useState('');
+  const searching = view === 'all' && applied !== '';
   const busy = useRef(false);
   const raw = useRef(0);
   const range = useMemo(() => monthRange(ym.year, ym.month), [ym]);
@@ -147,8 +151,11 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
       try {
         const limit = reset ? Math.max(PAGE, raw.current) : PAGE;
         const first = reset || last === null;
-        const page = InflowCore.listTxns(null, first ? range.to : last.at, limit, first ? null : last.id);
-        const { rows, done } = withinMonth(page, range.from, range.to);
+        // A search covers every month, so its pages are not trimmed to the month shown.
+        const page = searching
+          ? InflowCore.searchTxns(applied, first ? null : last.at, limit, first ? null : last.id)
+          : InflowCore.listTxns(null, first ? range.to : last.at, limit, first ? null : last.id);
+        const { rows, done } = searching ? { rows: page, done: false } : withinMonth(page, range.from, range.to);
         setTxns((prev) => (reset ? rows : [...prev, ...rows]));
         raw.current = reset ? page.length : raw.current + page.length;
         setMore(!done && page.length >= limit);
@@ -170,8 +177,13 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
         setLoaded(true);
       }
     },
-    [range],
+    [range, searching, applied],
   );
+
+  useEffect(() => {
+    const t = setTimeout(() => setApplied(query.trim()), SEARCH_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [query]);
 
   useEffect(() => {
     raw.current = 0;
@@ -277,13 +289,16 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
     <View style={{ gap: space.xl, paddingTop: space.lg, paddingBottom: space.lg }}>
       <Header title="Money" />
       <Segmented options={VIEWS} value={view} onChange={setView} accessibilityLabel="Money view" />
-      {view !== 'reports' && monthSwitcher}
+      {view === 'all' && (
+        <Field label="Search transactions" placeholder="Name, account or amount" value={query} onChangeText={setQuery} returnKeyType="search" autoCorrect={false} />
+      )}
+      {view !== 'reports' && !searching && monthSwitcher}
       {view === 'reports' && <ReportsGroup onOpen={onOpenReport} />}
       {view !== 'reports' && !status.smsGranted && <Notice>Allow SMS in Settings to see your spending.</Notice>}
       {view !== 'reports' && error !== null && <Notice tone="danger">{error}</Notice>}
-      {view !== 'reports' && summary !== null && summary.accounts.length === 0 && error === null && <Text tone="muted">No bank messages this month.</Text>}
+      {view !== 'reports' && !searching && summary !== null && summary.accounts.length === 0 && error === null && <Text tone="muted">No bank messages this month.</Text>}
       {view === 'overview' && overview}
-      {view === 'all' && txns.length > 0 && <Text variant="caption" tone="muted">Transactions</Text>}
+      {view === 'all' && txns.length > 0 && <Text variant="caption" tone="muted">{searching ? 'Matches from every month' : 'Transactions'}</Text>}
     </View>
   );
 
@@ -302,7 +317,13 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
         )}
         onEndReached={() => more && last !== null && load(false, last)}
         onEndReachedThreshold={0.5}
-        ListEmptyComponent={view === 'all' && loaded && error === null && summary !== null && summary.accounts.length > 0 ? <Empty title="No transactions" body="Transactions for this month will appear here." /> : null}
+        ListEmptyComponent={
+          searching && loaded && error === null ? (
+            <Empty title="No matches" body="Try a name, an account or an amount, such as 8000." />
+          ) : view === 'all' && loaded && error === null && summary !== null && summary.accounts.length > 0 ? (
+            <Empty title="No transactions" body="Transactions for this month will appear here." />
+          ) : null
+        }
       />
       <TxnSheet
         txn={selected}

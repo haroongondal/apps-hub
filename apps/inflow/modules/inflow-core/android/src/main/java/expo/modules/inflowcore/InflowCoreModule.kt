@@ -264,6 +264,11 @@ class InflowCoreModule : Module() {
       SqlLedgerStore(store().db).listTxns(account, before, limit, beforeId)
     }
 
+    // P17: the search box on Money > All; every word must match the name, account, category, currency or amount. Every month, newest first.
+    Function("searchTxns") { query: String, before: Long?, limit: Int, beforeId: Long? ->
+      SqlLedgerStore(store().db).searchTxns(query, before, limit, beforeId)
+    }
+
     Function("partyTotals") { name: String?, own: Boolean ->
       SqlLedgerStore(store().db).partyTotals(name, own)
     }

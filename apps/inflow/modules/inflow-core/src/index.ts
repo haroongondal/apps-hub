@@ -415,6 +415,8 @@ export interface InflowCoreApi {
   money(from: number, to: number): MoneySummary;
   // Newest first, paged like listItems.
   listTxns(account: string | null, before: number | null, limit: number, beforeId: number | null): Txn[];
+  // Money > All's search, every month: each word must match the name, account, category, currency or amount ("8000", "8,000.50"). Newest first, paged like listTxns; blank lists all.
+  searchTxns(query: string, before: number | null, limit: number, beforeId: number | null): Txn[];
   setOwnTransfer(txnId: number, own: boolean): void;
   // Paged on the lastAt and key of the last row shown, null for the first page. promo false = the main list, true = the Promotions list only.
   contacts(pkg: string, startOfDay: number, before: number | null, beforeKey: string | null, limit: number, promo: boolean): ContactRow[];

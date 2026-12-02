@@ -8,6 +8,7 @@ import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.Parsed
 import expo.modules.inflowcore.core.Payment
 import expo.modules.inflowcore.core.Txn
+import expo.modules.inflowcore.core.TxnSearch
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteStatement
 
@@ -206,6 +207,28 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   fun listTxns(account: String?, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> =
     if (account != null) pageTxns("t.account = ?", listOf(account), before, limit, beforeId) else pageTxns("1 = 1", emptyList(), before, limit, beforeId)
 
+  /**
+   * P17: Money > All's search box, every month. Reads newest first in pages and keeps the rows TxnSearch matches, so Urdu and Arabic
+   * names fold the same way as message search. Paged like listTxns on the last row shown; no words lists everything.
+   */
+  fun searchTxns(query: String, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> {
+    val terms = TxnSearch.terms(query)
+    if (terms.isEmpty()) return listTxns(null, before, limit, beforeId)
+    val out = mutableListOf<Map<String, Any?>>()
+    var b = before
+    var bId = beforeId
+    while (out.size < limit) {
+      val page = pageTxns("1 = 1", emptyList(), b, SEARCH_PAGE, bId)
+      page.filterTo(out) {
+        TxnSearch.matches(terms, it["label"] as String?, it["counterparty"] as String?, it["account"] as String, it["category"] as String?, it["amount"] as Long, it["currency"] as String)
+      }
+      if (page.size < SEARCH_PAGE) break
+      b = page.last()["at"] as Long
+      bId = page.last()["id"] as Long
+    }
+    return out.take(limit)
+  }
+
   private fun pageTxns(clause: String, clauseArgs: List<Any?>, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> {
     val where = mutableListOf(clause)
     val args = clauseArgs.toMutableList()
@@ -280,6 +303,7 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   internal companion object {
     /** Tombstone key prefix for an item whose transaction the owner deleted; SqlBackfillStore.unparsedSql checks it too. */
     const val BLOCKED_PREFIX = "txnsrc:"
+    private const val SEARCH_PAGE = 500
     // Autopilot's money rule: the owner's own money-out amounts of one category and currency since a time (own transfers left out), and every name seen on another transaction.
     const val OUT_HISTORY_SQL = "SELECT amount_minor FROM txns WHERE category = ? AND currency = ? AND direction = 'OUT' AND own = 0 AND at >= ? AND id <> ?"
     // F18's history: the shown name (PARTY), money out only, own transfers left out, nameless ones skipped.
