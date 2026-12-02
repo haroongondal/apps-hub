@@ -12,14 +12,16 @@
 //      (a font with mixed-length codes, no font or size) is removed whole instead.
 //      Marked-content properties that repeat the text (/ActualText, /Alt, /E) are
 //      dropped on that page, inline or named in /Properties;
-//   3. refuses to save when a picture, or text inside a grouped drawing (a form
-//      XObject), sits under a box, because neither can be removed yet;
-//   4. drops annotations that overlap a box, strips the document's metadata (Info,
+//   3. refuses to save when a picture, text inside a grouped drawing (a form
+//      XObject, including marked-content text there), text in a drawn (Type3) font or
+//      a tiling-pattern fill sits under a box, because none can be removed yet;
+//   4. drops annotations that overlap a box (with their popups and replies), strips the document's metadata (Info,
 //      XMP, page thumbnails, PieceInfo) and deletes every object nothing points to,
 //      so the old content stream does not stay in the file;
 //   5. reads the saved file back and refuses it if any glyph is still under a box.
 (function () {
   const ACTUAL_TEXT_KEYS = new Set(['ActualText', 'Alt', 'E']);
+  const TEXT_OPS_ALL = new Set(['Tj', 'TJ', "'", '"']);
   const fmt = x => String(+x.toFixed(3));
   const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
   const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
@@ -41,7 +43,7 @@
     for (const it of run.items) {
       if (typeof it === 'number') { x -= it; continue; }
       const x0 = x * run.scale, x1 = (x + it.adv) * run.scale;
-      out.push(boundsOf([[x0, run.lo], [x1, run.lo], [x0, run.hi], [x1, run.hi]].map(([a, b]) => toVp(...apply(run.M, a, b)))));
+      out.push(boundsOf([[x0, run.glo], [x1, run.glo], [x0, run.ghi], [x1, run.ghi]].map(([a, b]) => toVp(...apply(run.M, a, b)))));
       x += it.adv;
     }
     return out;
@@ -101,6 +103,54 @@
     return out;
   }
 
+  // Paths painted with a pattern colour, as { name, box } in viewport units. Text shown with a
+  // pattern is not listed: its glyphs go through planRun like any other.
+  const FILLS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*']), STROKES = new Set(['S', 's', 'B', 'B*', 'b', 'b*']);
+  function patternPaints(ops, toVp) {
+    let gs = { ctm: [1, 0, 0, 1, 0, 0], fill: null, stroke: null, lw: 1 }, path = [];
+    const saved = [], out = [];
+    const numsAt = (a, k) => a.length >= k && a.slice(0, k).every(n => typeof n === 'number');
+    const pt = (x, y) => path.push(toVp(...apply(gs.ctm, x, y)));
+    for (const { op, args: a } of ops) {
+      if (op === 'q') saved.push({ ...gs });
+      else if (op === 'Q') gs = saved.pop() || gs;
+      else if (op === 'cm' && numsAt(a, 6)) gs.ctm = mul(a.slice(0, 6), gs.ctm);
+      else if (op === 'w' && numsAt(a, 1)) gs.lw = a[0];
+      else if (op === 'scn' || op === 'SCN') gs[op === 'scn' ? 'fill' : 'stroke'] = a[a.length - 1]?.name || null;
+      else if (['cs', 'sc', 'g', 'rg', 'k'].includes(op)) gs.fill = null;
+      else if (['CS', 'SC', 'G', 'RG', 'K'].includes(op)) gs.stroke = null;
+      else if ((op === 'm' || op === 'l') && numsAt(a, 2)) pt(a[0], a[1]);
+      else if (op === 'c' && numsAt(a, 6)) { pt(a[0], a[1]); pt(a[2], a[3]); pt(a[4], a[5]); }
+      else if ((op === 'v' || op === 'y') && numsAt(a, 4)) { pt(a[0], a[1]); pt(a[2], a[3]); }
+      else if (op === 're' && numsAt(a, 4)) { pt(a[0], a[1]); pt(a[0] + a[2], a[1]); pt(a[0], a[1] + a[3]); pt(a[0] + a[2], a[1] + a[3]); }
+      else if (FILLS.has(op) || STROKES.has(op) || op === 'n') {
+        const name = (FILLS.has(op) && gs.fill) || (STROKES.has(op) && gs.stroke);
+        if (name && path.length) {
+          const box = boundsOf(path), pad = STROKES.has(op) ? Math.abs(gs.lw) * Math.sqrt(Math.abs(gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2])) / 2 + 1 : 0;
+          out.push({ name, box: [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad] });
+        }
+        path = [];
+      }
+    }
+    return out;
+  }
+
+  // Which annotations of a page go: those hit by a box, the popups of any that go, and any
+  // popup (/Parent) or reply (/IRT) of one that goes, until nothing changes. items[i] is
+  // { hit, parent, irt, popup } with the others as indexes into items (or -1).
+  function annotationDrops(items) {
+    const drop = new Set(items.flatMap((it, i) => (it.hit ? [i] : [])));
+    for (let changed = true; changed;) {
+      changed = false;
+      const add = j => { if (j >= 0 && !drop.has(j)) { drop.add(j); changed = true; } };
+      items.forEach((it, i) => {
+        if (drop.has(i)) add(it.popup);
+        else if (drop.has(it.parent) || drop.has(it.irt)) add(i);
+      });
+    }
+    return drop;
+  }
+
   // lexContent keeps an inline dictionary as a flat key, value, key, value list.
   const dictKeys = tokens => (Array.isArray(tokens) ? tokens.filter((t, i) => i % 2 === 0 && t && t.name).map(t => t.name) : []);
   const repeatsText = keys => keys.some(k => ACTUAL_TEXT_KEYS.has(k));
@@ -119,6 +169,15 @@
     return reps;
   }
 
+  // What a form XObject's own operators would leave behind if kept: 'grouped' (text, or
+  // marked content that repeats text), 'picture' (an inline image), or null.
+  function formOpsVerdict(ops, namedKeys) {
+    if (ops.some(o => TEXT_OPS_ALL.has(o.op))) return 'grouped';
+    if (stripMarkedText(ops, namedKeys).length) return 'grouped';
+    if (ops.some(o => o.op === 'BI')) return 'picture';
+    return null;
+  }
+
   // Objects reachable from the roots; children(obj) lists the keys an object points to.
   function reachable(roots, children) {
     const seen = new Set(), queue = [...roots];
@@ -133,6 +192,8 @@
 
   const MESSAGES = {
     picture: "This page has a picture under the black-out box. Black out can't remove it yet.",
+    type3: "This page has text in a drawn font under the black-out box. Black out can't remove it yet.",
+    pattern: "This page has a patterned fill under the black-out box. Black out can't remove it yet.",
     grouped: "This page has text inside a grouped drawing under the black-out box. Black out can't remove it yet.",
     vertical: "This page has top-to-bottom text. Black out can't remove it yet.",
     unreadable: "Black out can't read the text on this page, so it can't remove it. Nothing was saved.",
@@ -152,15 +213,29 @@
   const N = n => PDFLib.PDFName.of(n);
   const nums = arr => (arr instanceof PDFLib.PDFArray ? arr.asArray().map(x => (x instanceof PDFLib.PDFNumber ? x.asNumber() : NaN)) : null);
 
-  // What a form XObject would leave behind if kept: 'grouped' (text), 'picture' (an image), or null.
+  // The keys of a property list named in a resource dictionary's /Properties.
+  const namedKeysIn = res => name => {
+    const props = res && res.lookupMaybe(N('Properties'), PDFLib.PDFDict);
+    const d = props && props.lookupMaybe(N(name), PDFLib.PDFDict);
+    return d ? d.keys().map(k => k.decodeText()) : [];
+  };
+  // A tiling pattern is a stream and can hold text or pictures; a shading pattern is a plain dictionary.
+  const isTiling = (res, name) => {
+    const pats = res && res.lookupMaybe(N('Pattern'), PDFLib.PDFDict);
+    return !!pats && pats.lookup(N(name)) instanceof PDFLib.PDFRawStream;
+  };
+
+  // What a form XObject would leave behind if kept: 'grouped' (text or marked-content text),
+  // 'picture' (an image), 'pattern' (a tiling-pattern fill), or null.
   function formContents(lib, stream, resources, depth, seen) {
     if (depth > 8 || seen.has(stream)) return 'grouped'; // too deep to be sure: refuse
     seen.add(stream);
     let ops;
     try { ops = lexContent(PDFLib.decodePDFRawStream(stream).decode()); } catch { return 'grouped'; }
-    if (ops.some(o => TEXT_OPS.has(o.op))) return 'grouped';
-    if (ops.some(o => o.op === 'BI')) return 'picture';
     const res = stream.dict.lookupMaybe(N('Resources'), PDFLib.PDFDict) || resources;
+    const verdict = formOpsVerdict(ops, namedKeysIn(res));
+    if (verdict) return verdict;
+    if (patternPaints(ops, (x, y) => [x, y]).some(p => isTiling(res, p.name))) return 'pattern';
     const xobjs = res && res.lookupMaybe(N('XObject'), PDFLib.PDFDict);
     for (const o of ops) {
       if (o.op !== 'Do' || !xobjs || !o.args[0]?.name) continue;
@@ -199,6 +274,13 @@
         if (left) throw new BlackOutError(left, pageNumber);
       }
     }
+    if (patternPaints(ops, toVp).some(p => isTiling(resources, p.name) && hitsAny(p.box, boxes))) throw new BlackOutError('pattern', pageNumber);
+    // a Type3 glyph is drawn by its own procedure and can reach past its advance, so allow an em all round
+    for (const r of info.runs) {
+      if (!info.fonts.get(r.fontKey)?.face.isType3Font) continue;
+      const e = Math.max(r.em || 0, 1), b = r.box;
+      if (hitsAny([b[0] - e, b[1] - e, b[2] + e, b[3] + e], boxes)) throw new BlackOutError('type3', pageNumber);
+    }
 
     const runReps = new Map();
     let whole = 0;
@@ -210,12 +292,7 @@
       if (rep.whole) whole++;
     }
     const dropGroups = new Set(info.groups.filter(g => g.newText !== undefined && g.runs.some(r => runReps.has(r))));
-    const props = resources && resources.lookupMaybe(N('Properties'), PDFLib.PDFDict);
-    const namedKeys = name => {
-      const d = props && props.lookupMaybe(N(name), PDFLib.PDFDict);
-      return d ? d.keys().map(k => k.decodeText()) : [];
-    };
-    const extra = stripMarkedText(ops, namedKeys);
+    const extra = stripMarkedText(ops, namedKeysIn(resources));
     return { runReps, dropGroups, extra, named: extra.filter(r => r.named).map(r => r.named), whole };
   }
 
@@ -231,14 +308,24 @@
     const annots = page.node.Annots();
     if (!annots) return;
     const toVp = (x, y) => vp.convertToViewportPoint(x, y);
-    for (let i = annots.size() - 1; i >= 0; i--) {
-      const a = annots.lookup(i);
+    const dicts = annots.asArray().map((_, i) => annots.lookup(i));
+    const at = new Map(dicts.map((d, i) => [d, i]));
+    const idx = (d, key) => (d instanceof PDFLib.PDFDict && at.has(d.lookup(N(key))) ? at.get(d.lookup(N(key))) : -1);
+    const items = dicts.map(a => {
       const rect = a instanceof PDFLib.PDFDict && nums(a.lookup(N('Rect')));
       const box = rect && rect.length === 4 && rect.every(Number.isFinite)
         ? mappedBox([1, 0, 0, 1, 0, 0], toVp, [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])])
         : null;
-      if (!box || hitsAny(box, boxes)) annots.remove(i);
-      else if (a instanceof PDFLib.PDFDict) a.set(N('P'), page.ref);
+      return { hit: !box || hitsAny(box, boxes), parent: idx(a, 'Parent'), irt: idx(a, 'IRT'), popup: idx(a, 'Popup') };
+    });
+    const drop = annotationDrops(items);
+    for (let i = dicts.length - 1; i >= 0; i--) {
+      const a = dicts[i];
+      if (drop.has(i)) { annots.remove(i); continue; }
+      if (!(a instanceof PDFLib.PDFDict)) continue;
+      a.set(N('P'), page.ref);
+      // a kept note must not keep a dropped popup reachable
+      if (drop.has(items[i].popup)) a.delete(N('Popup'));
     }
   }
 
@@ -302,7 +389,7 @@
     } finally { doc.destroy(); }
   }
 
-  const api = { overlaps, hitsAny, mappedBox, glyphBoxes, runHits, planRun, placements, stripMarkedText, reachable, MESSAGES, BlackOutError, planPage, cleanPage, scrub, verify };
+  const api = { overlaps, hitsAny, mappedBox, glyphBoxes, runHits, planRun, placements, patternPaints, annotationDrops, stripMarkedText, formOpsVerdict, reachable, MESSAGES, BlackOutError, planPage, cleanPage, scrub, verify };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.pdfEditorRedact = api;
 })();

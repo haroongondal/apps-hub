@@ -179,7 +179,8 @@ async function analyzePageText(pdfPage, lib, index, vp) {
       em: Math.abs(st.size) * Math.hypot(M[2], M[3]),
       box: [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],
       locked: !!(fi.face.vertical || !st.size || !st.font), vertical: !!fi.face.vertical,
-      M, lo, hi, scale: st.size * st.Th / 1000, items, nBytes: bytes,
+      // Black out tests each glyph against a taller box than the edit box, so a box over only the tops of tall letters still counts
+      M, lo, hi, glo: st.Ts - 0.3 * st.size, ghi: st.Ts + 1.1 * st.size, scale: st.size * st.Th / 1000, items, nBytes: bytes,
     });
     Tm = mul([1, 0, 0, 1, tx, 0], Tm);
   }

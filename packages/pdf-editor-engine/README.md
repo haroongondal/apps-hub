@@ -110,14 +110,15 @@ shift.
 `redact.js` runs on Save for each page that has a Black out box, after `textedit.js` has read the page's text:
 
 - Each text operator is split glyph by glyph. A glyph whose box touches a Black out box becomes an empty move of the same width, so the text around it stays where it was. A run that can't be matched to its glyphs one for one (a font with mixed-length codes, text with no font or size) is removed whole. Marked-content text that repeats it (`/ActualText`, `/Alt`, `/E`) is dropped on that page.
-- Save stops with a plain message, and nothing is written, when a picture or text inside a grouped drawing (a form XObject) is under a box, when the page has top-to-bottom text, or when its text can't be read.
-- Annotations that overlap a box are dropped. The saved file has no title, author, subject, keywords, producer, XMP, page thumbnails or PieceInfo, and every object nothing points to is deleted, so the old content stream does not stay in the file.
+- Each glyph is tested from 0.3 em below its baseline to 1.1 em above it, so a box over only the tops of tall letters still removes them.
+- Save stops with a plain message, and nothing is written, when a picture, text inside a grouped drawing (a form XObject, including text kept in its marked content), text in a drawn (Type3) font or a tiling-pattern fill is under a box, when the page has top-to-bottom text, or when its text can't be read.
+- Annotations that overlap a box are dropped, with their popups and replies. The saved file has no title, author, subject, keywords, producer, XMP, page thumbnails or PieceInfo, and every object nothing points to is deleted, so the old content stream does not stay in the file.
 - The saved file is read back with PDF.js before it is handed over; if a glyph is still under a box, Save stops.
 
 ## Limitations
 
 - Edits work one line at a time; paragraphs don't reflow.
-- Black out can't yet remove pictures or text inside grouped drawings under a box (Save stops instead), and a text edit on a line under a Black out box is dropped. Font programs embedded in the file keep the shapes of the characters the page used, though not the removed text itself.
+- Black out can't yet remove pictures, text inside grouped drawings, Type3 text or pattern fills under a box (Save stops instead), and a text edit on a line under a Black out box is dropped. Font programs embedded in the file keep the shapes of the characters the page used, though not the removed text itself.
 - Fonts are usually embedded as subsets, so characters the document never used fall back to a standard font.
 - Added and fallback text are Latin-only.
 - No form filling, and encrypted PDFs may not save correctly (decrypt them first, for example with `qpdf --decrypt`).
