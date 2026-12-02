@@ -77,3 +77,15 @@ test('accentOnSoft keeps the launcher accent where it passes, and is otherwise a
     }
   }
 });
+
+for (const brand of Object.keys(brands) as BrandKey[]) {
+  for (const scheme of ['light', 'dark'] as Scheme[]) {
+    test(`${brand}/${scheme}: faint (placeholders, which WCAG counts as text) reaches 4.5:1 and stays quieter than muted`, () => {
+      const p = palette(brand, scheme);
+      for (const bg of [p.bg, p.surface]) {
+        assert.ok(contrast(p.faint, bg) >= 4.5, `faint ${p.faint} on ${bg}: ${contrast(p.faint, bg).toFixed(2)}`);
+        assert.ok(contrast(p.muted, bg) > contrast(p.faint, bg), `muted must stay stronger than faint on ${bg}`);
+      }
+    });
+  }
+}

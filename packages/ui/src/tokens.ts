@@ -78,11 +78,11 @@ export function palette(brand: BrandKey, scheme: Scheme): Palette {
   const s = semantic[scheme];
   // Dark tints at 0.14: at 0.16 AI hub's danger text on its tint fell to 4.45:1.
   const soft = scheme === 'dark' ? 0.14 : 0.1;
-  // `muted` must stay >= 4.5:1 on `bg` (tokens.test.ts); `faint` is for disabled/decorative text only.
+  // `muted` and `faint` both stay >= 4.5:1 on `bg` and `surface` (tokens.test.ts): `faint` is the placeholder colour, and WCAG counts placeholders as text.
   const base =
     scheme === 'dark'
-      ? { bg: hsl(hue, 38, 7), surface: hsl(hue, 30, 11), raised: hsl(hue, 26, 16), line: hsl(hue, 20, 23), text: hsl(hue, 30, 96), muted: hsl(hue, 14, 72), faint: hsl(hue, 10, 50) }
-      : { bg: hsl(hue, 24, 96), surface: '#FFFFFF', raised: hsl(hue, 22, 92), line: hsl(hue, 16, 85), text: hsl(hue, 40, 11), muted: hsl(hue, 12, 36), faint: hsl(hue, 8, 55) };
+      ? { bg: hsl(hue, 38, 7), surface: hsl(hue, 30, 11), raised: hsl(hue, 26, 16), line: hsl(hue, 20, 23), text: hsl(hue, 30, 96), muted: hsl(hue, 14, 72), faint: hsl(hue, 10, 54) }
+      : { bg: hsl(hue, 24, 96), surface: '#FFFFFF', raised: hsl(hue, 22, 92), line: hsl(hue, 16, 85), text: hsl(hue, 40, 11), muted: hsl(hue, 12, 36), faint: hsl(hue, 8, 41) };
   return {
     ...base,
     accent: accent[scheme],
