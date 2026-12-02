@@ -136,3 +136,13 @@ test('a copy signed with another key gets no commit or rollback line', () => {
   assert.deepEqual(versionLines(rolled, installed()).map((l) => l.label), ['Installed', 'Build from commit', 'Rolled back from']);
   assert.deepEqual(versionLines(rolled, null).map((l) => l.label), ['Available', 'Build from commit', 'Rolled back from']);
 });
+
+// A copy signed with another key cannot be updated from Store (its row says to uninstall it once), so the header must not
+// call everything up to date while that row waits, older than the published build or not.
+test('list summary does not call a copy signed with another key up to date', () => {
+  const foreign = installed({ versionCode: 4, signingCertSha256: ['b'.repeat(64)] });
+  assert.notEqual(listSummary([appStatus(app, installed()), appStatus(app, foreign)]), 'Everything installed is up to date');
+  assert.equal(listSummary([appStatus(app, installed()), appStatus(app, foreign)]), '1 app is signed with a different key');
+  assert.equal(listSummary([appStatus(app, foreign), appStatus(app, foreign)]), '2 apps are signed with a different key');
+  assert.equal(listSummary([appStatus(app, old), appStatus(app, foreign)]), '1 update ready to install');
+});

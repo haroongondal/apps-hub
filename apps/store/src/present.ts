@@ -77,6 +77,9 @@ export function listSummary(statuses: AppStatus[]): string {
   const updates = statuses.filter((s) => s.kind === 'update').length;
   if (updates > 0) return updates === 1 ? '1 update ready to install' : `${updates} updates ready to install`;
   const available = statuses.filter((s) => s.kind === 'not-installed').length;
+  // Store cannot update a copy signed with another key, so it is never "up to date" here; its row says what to do.
+  const foreign = statuses.filter((s) => s.differentKey).length;
+  if (foreign > 0) return foreign === 1 ? '1 app is signed with a different key' : `${foreign} apps are signed with a different key`;
   if (statuses.some((s) => s.kind === 'installed')) return 'Everything installed is up to date';
   if (available === 0) return 'No Android builds published yet';
   return available === 1 ? '1 app ready to install' : `${available} apps ready to install`;
