@@ -92,3 +92,13 @@ public annotation class OptIn(vararg val markerClass: KClass<out Annotation>)
 public annotation class RequiresOptIn(val level: Level = Level.ERROR, val message: String = "") {
   public enum class Level { WARNING, ERROR }
 }
+
+@Retention(AnnotationRetention.BINARY)
+public annotation class VisibleForTesting(val otherwise: Int = PRIVATE) {
+  public companion object {
+    public const val PRIVATE: Int = 2
+    public const val PACKAGE_PRIVATE: Int = 3
+    public const val PROTECTED: Int = 4
+    public const val NONE: Int = 5
+  }
+}

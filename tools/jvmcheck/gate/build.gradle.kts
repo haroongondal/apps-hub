@@ -10,6 +10,10 @@ val lib = file(providers.gradleProperty("lib").get())
 val gen = file(providers.gradleProperty("gen").get())
 @Suppress("UNCHECKED_CAST")
 val modules = gradle.extra["gateModules"] as Map<String, File>
+@Suppress("UNCHECKED_CAST")
+val nodePackages = gradle.extra["gateNodePackages"] as Map<String, File>
+@Suppress("UNCHECKED_CAST")
+val apps = gradle.extra["gateApps"] as Map<String, File>
 val androidAll = lib.resolve("android-all-16-robolectric-13921718-2.jar")
 val emc: File = repo.resolve("node_modules/.pnpm").listFiles().orEmpty()
   .firstOrNull { it.name.startsWith("expo-modules-core@") }?.resolve("node_modules/expo-modules-core/android")
@@ -24,6 +28,7 @@ val depMap: Map<String, List<String>> = jc.resolve("gate/deps-map.txt").readLine
 fun Project.target(config: String, t: String, declared: String?) {
   val d = dependencies
   when {
+    t == "skip" -> {}
     t == "maven" -> d.add(config, declared!!.substringBefore('@'))
     t.startsWith("maven:") -> d.add(config, t.removePrefix("maven:"))
     t.startsWith("lib:") -> {
@@ -41,6 +46,36 @@ fun Project.mapped(config: String, coords: String) {
   val ts = depMap[ga] ?: throw GradleException("gate: $path declares $coords, which has no line in deps-map.txt")
   ts.forEach { target(config, it, coords) }
 }
+
+// A Groovy build file without its comments; quoted text is kept (`include: '*/obj/*/x.so'` is not a comment).
+fun stripComments(src: String): String {
+  val out = StringBuilder(); var i = 0
+  while (i < src.length) {
+    val c = src[i]
+    when {
+      c == '"' || c == '\'' -> {
+        val j = generateSequence(i + 1) { it + 1 }.first { it >= src.length || (src[it] == c && src[it - 1] != '\\') }
+        out.append(src, i, minOf(j + 1, src.length)); i = j + 1
+      }
+      src.startsWith("//", i) -> i = src.indexOf('\n', i).let { if (it < 0) src.length else it }
+      src.startsWith("/*", i) -> i = src.indexOf("*/", i + 2).let { if (it < 0) src.length else it + 2 }
+      else -> { out.append(c); i++ }
+    }
+  }
+  return out.toString()
+}
+
+// The dependencies a build.gradle declares (implementation, api, compileOnly; not test ones), mapped by deps-map.txt.
+fun Project.declared(buildGradle: File) {
+  val text = stripComments(buildGradle.readText())
+  Regex("""(?m)^\s*(implementation|api|compileOnly)\s*\(?\s*(?:project\s*\(\s*['"]:([\w-]+)['"]\s*\)|["']([^"']+)["'])""")
+    .findAll(text).forEach { m ->
+      val (cfg, proj, coords) = m.destructured
+      if (proj.isNotEmpty()) dependencies.add(cfg, dependencies.project(mapOf("path" to ":$proj")))
+      else mapped(cfg, coords)
+    }
+}
+
 
 subprojects {
   apply(plugin = "org.jetbrains.kotlin.jvm")
@@ -71,19 +106,32 @@ subprojects {
         target(cfg, t, null)
       }
     }
+    name.startsWith("app-") -> {
+      // An app's own android/app: autolinking gives it every module its package.json lists, expo (and
+      // expo-splash-screen when listed) and expo-modules-core; its build.gradle adds the rest, `files(...)` jars too.
+      val app = apps.getValue(name)
+      sources(app.resolve("src/main/java"), app.resolve("src/main/kotlin"), gen.resolve(name))
+      val pkg = app.parentFile.parentFile.resolve("package.json").takeIf { it.isFile }?.readText().orEmpty()
+      fun listed(n: String) = Regex("\"" + Regex.escape(n) + "\"\\s*:").containsMatchIn(pkg)
+      dependencies.add("implementation", dependencies.project(mapOf("path" to ":expo-modules-core")))
+      (modules.keys + nodePackages.keys).filter { it == "expo" || listed(it) }
+        .forEach { dependencies.add("implementation", dependencies.project(mapOf("path" to ":$it"))) }
+      gen.resolve("$name-libs").listFiles().orEmpty().filter { it.name.endsWith(".jar") }
+        .forEach { dependencies.add("implementation", files(it)) }
+      declared(app.resolve("build.gradle"))
+    }
+    name in nodePackages -> {
+      val pkgDir = nodePackages.getValue(name)
+      sources(pkgDir.resolve("src/main/java"), pkgDir.resolve("src/main/kotlin"), gen.resolve(name))
+      dependencies.add("compileOnly", dependencies.project(mapOf("path" to ":expo-modules-core")))
+      declared(pkgDir.resolve("build.gradle"))
+    }
     else -> {
       val mod = modules.getValue(name)
       sources(mod.resolve("src/main/java"), mod.resolve("src/main/kotlin"), gen.resolve(name))
       // What expo-module-gradle-plugin adds to every module: compileOnly(project(":expo-modules-core")).
       dependencies.add("compileOnly", dependencies.project(mapOf("path" to ":expo-modules-core")))
-      val text = mod.resolve("build.gradle").readText()
-        .replace(Regex("""(?s)/\*.*?\*/"""), "").lines().map { it.substringBefore("//") }.joinToString("\n")
-      Regex("""(?m)^\s*(implementation|api|compileOnly)\s*\(?\s*(?:project\s*\(\s*['"]:([\w-]+)['"]\s*\)|["']([^"']+)["'])""")
-        .findAll(text).forEach { m ->
-          val (cfg, proj, coords) = m.destructured
-          if (proj.isNotEmpty()) dependencies.add(cfg, dependencies.project(mapOf("path" to ":$proj")))
-          else mapped(cfg, coords)
-        }
+      declared(mod.resolve("build.gradle"))
     }
   }
 }

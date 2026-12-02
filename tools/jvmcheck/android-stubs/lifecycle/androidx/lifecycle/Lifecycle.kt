@@ -48,3 +48,8 @@ public interface LifecycleOwner {
 public fun interface Observer<T> {
   public fun onChanged(value: T)
 }
+
+// lifecycle-runtime(-ktx): coroutine scopes
+public abstract class LifecycleCoroutineScope internal constructor() : kotlinx.coroutines.CoroutineScope
+public val Lifecycle.coroutineScope: LifecycleCoroutineScope get() = TODO("stand-in")
+public val LifecycleOwner.lifecycleScope: LifecycleCoroutineScope get() = TODO("stand-in")
