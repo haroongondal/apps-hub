@@ -46,15 +46,13 @@ test('a one-pass FFmpeg job (volume) runs and lands in the picked folder', async
   assert.ok(fakeProcess.spawned.at(-1).includes(video));
 });
 
-test('picking a song opens an audio-only dialog and keeps the path in the main process', async () => {
-  const song = path.join(dir, 'song.m4a');
-  fs.writeFileSync(song, 'not really a song');
-  fakeProcess.probe.set(song, { format: { duration: '30' }, streams: [{ index: 0, codec_type: 'audio', codec_name: 'aac' }] });
-  let filters;
-  fake.openDialog = async options => { filters = options.filters; return { canceled: false, filePaths: [song] }; };
-  const info = await fake.invoke('media-pick-song');
-  assert.equal(info.name, 'song.m4a');
-  assert.equal(JSON.stringify(info).includes(dir), false);
-  assert.ok(filters[0].extensions.includes('m4a'));
-  assert.equal(filters[0].extensions.some(e => ['mp4', 'mov', 'png'].includes(e)), false);
+test('Add music is absent: no song channel, and a music job is refused before any planning or FFmpeg', async () => {
+  assert.equal(fake.handlers.has('media-pick-song'), false);
+  const [input] = await pick('media-pick', video);
+  const folder = await pick('media-pick-folder', dir);
+  const spec = { tool: 'music', inputId: input.id, musicInputId: input.id, mode: 'mix', gainDb: 0 };
+  assert.deepEqual(await fake.invoke('media-plan', spec), { ok: false, reason: 'invalid', detail: "This job type isn't supported yet." });
+  const spawned = fakeProcess.spawned.length;
+  await assert.rejects(fake.invoke('media-enqueue', [{ folderId: folder.id, spec }]), /isn't supported yet/);
+  assert.equal(fakeProcess.spawned.length, spawned);
 });
