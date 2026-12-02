@@ -34,3 +34,4 @@ export * from './home-watch.ts';
 export * from './home-watch-controller.ts';
 export * from './home-watch-stale.ts';
 export * from './deputy-proposal.ts';
+export * from './connection-log.ts';

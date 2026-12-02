@@ -27,7 +27,6 @@ import {
   computeSubnetForHost,
   deletePortMapping,
   collectServiceEvents,
-  deputyOutcomeMessage,
   discoverIgd,
   displayNameFor,
   getRouterFacts,
@@ -35,9 +34,7 @@ import {
   listPortMappings,
   rateBps,
   readByteCounters,
-  routerRestartProposal,
   type ByteCounters,
-  type DeputyProposalOutcome,
   type GuestWifi,
   type IgdServices,
   type InterfaceInfo,
@@ -45,8 +42,9 @@ import {
   type RouterFacts,
   wifiQrText,
 } from '@apps-hub/core';
-import { createDeputyBinding, createNetLensNativeBinding } from 'netlens-core';
+import { createNetLensNativeBinding } from 'netlens-core';
 
+import { DeputyRestartCard } from '../components/DeputyRestartCard';
 import { QrCode } from '../components/QrCode';
 import { useNetworkScan } from '../scan/ScanProvider';
 
@@ -237,38 +235,6 @@ function GuestWifiCard() {
         <Row title={<QrCode text={qrText} label={`QR code to join ${form.ssid}`} />} />
       ) : null}
     </Group>
-  );
-}
-
-// Opens a draft in Deputy from this screen; Deputy starts nothing until the owner taps Start there.
-function DeputyRestartCard() {
-  const deputy = useRef(createDeputyBinding()).current;
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<DeputyProposalOutcome | null>(null);
-  const message = outcome === null ? null : deputyOutcomeMessage(outcome);
-
-  const propose = async (): Promise<void> => {
-    setBusy(true);
-    setOutcome(null);
-    setOutcome(await deputy.proposeDeputyTask(routerRestartProposal()));
-    setBusy(false);
-  };
-
-  return (
-    <View style={{ gap: space.sm }}>
-      <Button
-        label="Restart the router with Deputy"
-        variant="secondary"
-        block
-        busy={busy}
-        onPress={() => void propose()}
-        accessibilityHint="Opens Deputy with the restart task ready for you to check"
-      />
-      <Text variant="meta" tone="muted">
-        Deputy shows you the task first. Nothing happens until you tap Start in Deputy.
-      </Text>
-      {message !== null ? <Notice tone={outcome === 'handed_over' ? 'ok' : 'warn'}>{message}</Notice> : null}
-    </View>
   );
 }
 
