@@ -399,3 +399,12 @@ export interface SiteOriginSummary {
   landmarks: number
   lastSeen: number
 }
+
+export type AiKeySource = 'environment' | 'stored' | 'none'
+
+export interface AiKeyStatus {
+  source: AiKeySource
+  saved: boolean
+  unreadable: boolean
+  canSave: boolean
+}

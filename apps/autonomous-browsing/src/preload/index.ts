@@ -4,6 +4,7 @@ import type { RoutineReview, Secret } from '../shared/routine-review'
 import type { ResumePlan, ResumeRefusal } from '../shared/resume'
 import type { SiteLandmark } from '../shared/site-memory'
 import type {
+  AiKeyStatus,
   AutomationHoldEvent,
   AutomationProgressEvent,
   BrowserStatus,
@@ -167,6 +168,11 @@ const api = {
         ipcRenderer.removeListener(IpcChannels.repairsChanged, wrapped)
       }
     }
+  },
+  settings: {
+    aiKeyStatus: (): Promise<AiKeyStatus> => invoke(IpcChannels.settingsAiKeyStatus),
+    saveAiKey: (key: string): Promise<AiKeyStatus> => invoke(IpcChannels.settingsAiKeySave, key),
+    removeAiKey: (): Promise<AiKeyStatus> => invoke(IpcChannels.settingsAiKeyRemove)
   },
   sites: {
     list: (): Promise<SiteOriginSummary[]> => invoke(IpcChannels.sitesList, {}),

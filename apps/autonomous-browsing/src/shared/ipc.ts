@@ -51,7 +51,10 @@ export const IpcChannels = {
   sitesLandmarks: 'sites:landmarks',
   sitesForget: 'sites:forget',
   sitesPurge: 'sites:purge',
-  sitesChanged: 'sites:changed'
+  sitesChanged: 'sites:changed',
+  settingsAiKeyStatus: 'settings:aiKey:status',
+  settingsAiKeySave: 'settings:aiKey:save',
+  settingsAiKeyRemove: 'settings:aiKey:remove'
 } as const
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels]

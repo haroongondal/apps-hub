@@ -15,6 +15,7 @@ import { definitionHash } from '../shared/routine-hash'
 import { planResume } from '../shared/resume'
 import type { ResumePlan, ResumeRefusal } from '../shared/resume'
 import type {
+  AiKeyStatus,
   BrowserStatus,
   RoutineDefinition,
   RoutineFile,
@@ -30,6 +31,7 @@ import type {
   UserRoutine
 } from '../shared/types'
 import { writeDryRunReport } from './dry-run-report'
+import { NO_KEY_MESSAGE } from './lib/ai-key'
 import type { AutomationOrchestrator } from './automation/orchestrator'
 import type { RunQueue } from './automation/run-queue'
 import type { SessionControl } from './automation/session-control'
@@ -62,6 +64,13 @@ export interface BrowserHost {
   browserRunning(): Promise<boolean>
 }
 
+export interface AiKeyHost {
+  status(): AiKeyStatus
+  save(key: unknown): AiKeyStatus
+  remove(): AiKeyStatus
+  available(): boolean
+}
+
 interface IpcDeps {
   system: SystemRoutineStore
   user: UserRoutineStore
@@ -75,6 +84,7 @@ interface IpcDeps {
   accept: <T>(work: () => T) => T
   control: SessionControl
   browserHost: BrowserHost | null
+  aiKey: AiKeyHost
   broadcast: (channel: IpcChannel, payload?: unknown) => void
 }
 
@@ -226,6 +236,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 
   handle(IpcChannels.automationChatSend, async (payload) => {
     const input = assertChatSendInput(payload)
+    if (!deps.aiKey.available()) throw new Error(NO_KEY_MESSAGE)
     await deps.queue.enqueue({ kind: 'chat', input }, { priority: 'interactive' }, () => {
       const observer = runObserver(deps, {
         routineId: null,
@@ -390,6 +401,10 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     if (decided) deps.broadcast(IpcChannels.repairsChanged)
     return decided
   })
+
+  handle(IpcChannels.settingsAiKeyStatus, () => deps.aiKey.status())
+  handle(IpcChannels.settingsAiKeySave, (key) => deps.aiKey.save(key))
+  handle(IpcChannels.settingsAiKeyRemove, () => deps.aiKey.remove())
 
   handle(IpcChannels.sitesList, () => deps.sites.origins())
 

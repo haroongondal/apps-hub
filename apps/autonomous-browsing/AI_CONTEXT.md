@@ -58,7 +58,11 @@ navigate to, subdomains included; unset allows every host — see §12); and
 `AUTOMATION_CHROME_PATH` for a Chrome binary outside the standard install
 locations. In dev, `loadEnvFile` reads
 `.env` from the app path at startup and an already-exported shell value wins.
-Packaged builds read the real environment only. Model calls go to Vercel AI
+**Packaged builds read no `.env` and ignore the environment for the key:**
+`resolveApiKey` gives them only the key the owner saved in Settings, sealed with
+`safeStorage` in `userData/ai-key.bin` by `AiKeyStore`; dev falls back to that
+saved key when the environment has none. The installer carries no `.env`
+(`tests/ai-key.test.ts` reads `electron-builder.yml`). Model calls go to Vercel AI
 Gateway (`https://ai-gateway.vercel.sh`), not to Anthropic directly.
 
 ## 3. Processes and the wire between them
@@ -142,6 +146,8 @@ renderer ──contextBridge──► preload ──ipcRenderer──► main
 | [src/main/automation/run-meter.ts](src/main/automation/run-meter.ts)                 | Per-run model spend: calls, the three token families, repair budget |
 | [src/main/lib/TokenOptimizer.ts](src/main/lib/TokenOptimizer.ts)                     | Screenshot downscale and DOM skeletonisation                     |
 | [src/main/lib/env-file.ts](src/main/lib/env-file.ts)                                 | Dev-only `.env` reader                                           |
+| [src/main/lib/ai-key.ts](src/main/lib/ai-key.ts)                                     | `resolveApiKey` (environment, saved or none), `AiKeyStore` (the `safeStorage`-sealed key), `NO_KEY_MESSAGE` |
+| [src/renderer/src/components/SettingsView.tsx](src/renderer/src/components/SettingsView.tsx) | Settings: save, replace or remove the AI key; never shows it   |
 | [src/preload/index.ts](src/preload/index.ts)                                         | `window.api`, plus IPC-error unwrapping                          |
 | [src/renderer/src/App.tsx](src/renderer/src/App.tsx)                                 | React shell: three rails, the third switched by `View`            |
 | [src/renderer/src/components/](src/renderer/src/components/)                         | One component + CSS module per surface; `ui.tsx` has the primitives |
@@ -199,6 +205,7 @@ Line numbers drift; symbol names do not. Search by name.
 | Refusing to start into a hold           | `BrowserPausedError`                         | automation/session.ts           |
 | Repair budget and verdicts             | `StepHealer.plan`                            | automation/step-healer.ts       |
 | Model id, prompts, tools               | `MODEL`, `SYSTEM_PROMPT`, `REPAIR_PROMPT`    | automation/claude-client.ts     |
+| Which AI key a run uses, and where it lives | `resolveApiKey`, `AiKeyStore`, `keyStatus`, `settings:aiKey:*` | main/lib/ai-key.ts, main/ipc.ts |
 | The goal loop's threaded model call    | `nextAction`, `ThreadTurn`                   | automation/claude-client.ts     |
 | One turn's page payload                | `pageTurn`, `pageText`                       | automation/orchestrator.ts      |
 | What a step deposits into memory       | `createDepositor`                            | automation/orchestrator.ts      |
@@ -497,6 +504,12 @@ when nothing is coming back at all.
 - **Only error _messages_ cross IPC.** Electron drops custom fields and prepends
   invoke plumbing, which the preload strips back off. Match on message text in
   the renderer, never on `code`.
+- **The AI key never reaches the window or a log.** `settings:aiKey:*` answer
+  with an `AiKeyStatus` (source, saved, unreadable, canSave) and nothing else;
+  `checkKey`'s refusals never quote the value; `AiKeyStore.save` refuses rather
+  than write plain text when `safeStorage` cannot encrypt (including Linux's
+  `basic_text` backend). A packaged build never reads `.env` or the environment
+  for the key, and `electron-builder.yml` must not list `.env`.
 - **A dry run never acts.** Every `AutomationSession` the walker touches goes
   through `guardSession`; a new step kind must be added to `READ_ONLY_KINDS` on
   purpose, and until then it is skipped. Reports stay under `userData/dry-runs`

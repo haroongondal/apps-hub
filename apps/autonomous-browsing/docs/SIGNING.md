@@ -19,7 +19,7 @@ Codesign Error — File is not signed at all.  Severity: Fatal
 ```
 
 There is no `Contents/_CodeSignature`, so nothing in `Contents/Resources` —
-`app.asar`, the unpacked native modules, `updates/`, `.env` — is sealed. macOS
+`app.asar`, the unpacked native modules, `updates/` — is sealed. macOS
 reports that bundle as **"'Autonomous Browsing' is damaged and can't be opened.
 You should move it to the Trash"** once it carries a download quarantine flag,
 and offers no "Open Anyway". On Windows the NSIS installer was likewise
@@ -217,10 +217,22 @@ separate failure that looks identical from Finder.
 thing that opens a browser-downloaded artifact on the first double-click, with
 no dialog, for every user, permanently.
 
-## Open issue: `.env` is bundled into the app
+## The AI key is not in the installer
 
-`extraResources` copies `.env` into `Contents/Resources/.env`, so
-`AI_GATEWAY_API_KEY` ships inside every installer. Signing seals that file
-against tampering; it does nothing to hide it — `app.asar` and the resources
-directory are readable by anyone who installs the app. Any build distributed
-outside the team leaks the gateway key.
+Until 2026-12-02 `extraResources` copied `.env` into `Contents/Resources/.env`,
+so `AI_GATEWAY_API_KEY` shipped inside every installer: signing seals that file
+against tampering but does nothing to hide it. That entry is gone, and
+`tests/ai-key.test.ts` fails if `electron-builder.yml` names `.env` again.
+
+A packaged build now reads no `.env` and ignores the environment. The owner
+pastes the key once in the app's **Settings**; it is sealed with Electron
+`safeStorage` (Keychain on a Mac, DPAPI on Windows) into `userData/ai-key.bin`,
+is never logged, and never goes back to the window, which only learns that a key
+is saved and can replace or remove it. On Linux with no keyring `safeStorage`
+falls back to a fixed password, so the app refuses to save there. With no key,
+goal runs do not start and repairs hand the step to a person; routines that run
+cleanly and dry runs make no model call and work as before. Dev builds still read
+`.env` and the environment.
+
+A key that shipped in an installer built before this change is in the hands of
+everyone who got that installer: rotate it in the AI Gateway dashboard.

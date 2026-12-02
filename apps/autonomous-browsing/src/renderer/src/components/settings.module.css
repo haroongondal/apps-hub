@@ -1,0 +1,45 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-6) var(--s-8) var(--s-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.section {
+  display: grid;
+  gap: var(--s-4);
+  max-width: 40rem;
+  padding: var(--s-6) var(--s-8) var(--s-9);
+}
+
+.title {
+  font: var(--t-body-strong);
+}
+
+.line {
+  font: var(--t-body);
+}
+
+.hint {
+  font: var(--t-meta);
+  color: var(--text-3);
+}
+
+.form {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.problem {
+  font: var(--t-meta);
+  color: var(--fault);
+}
