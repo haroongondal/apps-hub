@@ -118,3 +118,10 @@ test('iOS refuses a sweep list over the /24 bound before any probe, like Android
   assert.equal(Number(guard[1]), NATIVE_HOST_LIMIT);
   assert.ok(swiftScan.indexOf(guard[0]) < swiftScan.indexOf('self.tcpScanRunning = true'), 'checked before the scan is marked running');
 });
+
+test('an address iOS cannot parse is offline, never a connect to 0.0.0.0 (this phone)', () => {
+  const parse = /guard inet_pton\(AF_INET, ip, &sinAddr\) == 1 else \{\s*return TcpProbeResult\(outcome: \.unreachable, elapsedMs: nil/.exec(swiftProbe);
+  assert.ok(parse, 'the probe ignores a failed inet_pton');
+  assert.ok(swiftProbe.indexOf(parse[0]) < swiftProbe.indexOf('Darwin.connect('), 'checked before the connect');
+  assert.doesNotMatch(swiftProbe, /\n\s*inet_pton\(/, 'no unchecked inet_pton left');
+});

@@ -53,6 +53,13 @@ enum TcpProbeEngine {
   static func probe(host ip: String, port: Int, timeoutMs: Int) -> TcpProbeResult {
     let startedAt = DispatchTime.now()
 
+    // Not a dotted IPv4 address: inet_pton would leave 0.0.0.0, which Darwin connects to this phone itself, so a bad
+    // address would read as a live host. It is offline instead, as an address Android cannot resolve is UNREACHABLE.
+    var sinAddr = in_addr()
+    guard inet_pton(AF_INET, ip, &sinAddr) == 1 else {
+      return TcpProbeResult(outcome: .unreachable, elapsedMs: nil, port: port)
+    }
+
     let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
     guard fd >= 0 else {
       return TcpProbeResult(outcome: .unreachable, elapsedMs: nil, port: port)
@@ -65,8 +72,6 @@ enum TcpProbeEngine {
     var addr = sockaddr_in()
     addr.sin_family = sa_family_t(AF_INET)
     addr.sin_port = in_port_t(UInt16(port & 0xFFFF).bigEndian)
-    var sinAddr = in_addr()
-    inet_pton(AF_INET, ip, &sinAddr)
     addr.sin_addr = sinAddr
 
     let connectResult = withUnsafePointer(to: &addr) { pointer -> Int32 in
