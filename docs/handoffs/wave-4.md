@@ -57,7 +57,7 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 
 ## Current state (2026-12-02, stopped at 85% context, by the owner's handoff rule)
 
-**Merged into `wave-4`:** ui (a8b275ee, 8b137dfe), clipboard (28f629c9), deputy (79918211, e4e02c48) and homenet (73d32fa2 export and import of device names; f2a3f375 a PTR name in the private new-device alert; core 420/420; harness DeviceNameLookupTest 2/0/0; not compiled: NetlensCoreModule.kt, DeviceFile.kt, HomeWatchWork.kt, HomeRules.kt, HomeRulesTest.kt; risk to note: some routers forward PTR queries for private addresses upstream). homenet still needs its security review.
+**Merged into `wave-4`:** ui (a8b275ee, 8b137dfe), clipboard (28f629c9), deputy (79918211, e4e02c48) and homenet (73d32fa2 export and import of device names; f2a3f375 a PTR name in the private new-device alert; core 420/420; harness DeviceNameLookupTest 2/0/0; not compiled: NetlensCoreModule.kt, DeviceFile.kt, HomeWatchWork.kt, HomeRules.kt, HomeRulesTest.kt; risk to note: some routers forward PTR queries for private addresses upstream). homenet still needs its security review. Also merged: tunnelwall (692d031b `core/SealedExport.kt`: PBKDF2-HMAC-SHA256 600k, AES-256-GCM, header as AAD, 1 MiB cap; add6e380 SAF native functions; c01cbe5f settings file build/parse/plan/apply and its UI. Tests: open_tunnel_vpn 214/214, open-tunnel-core 66/66, harness 72/0/0 with SealedExportTest 12. Not compiled: OpenTunnelNativeModule.kt and .swift. Finding: TunnelWall has NO saved WireGuard nodes, so the sealed file holds settings only; Wi-Fi names and BSSIDs are never exported; import never turns Trusted Wi-Fi, Shields or the firewall on, and the kill switch changes only on an explicit Yes). It needs its security review.
 
 **Review of clipboard 28f629c9 and deputy 79918211 / e4e02c48 (done after the handoff). The findings are NOT fixed yet; fix them first when resuming:**
 - **IMPORTANT, clipboard:** `ClipStore.kt:97,106` reads up to 25 MB of image bytes from another app's provider on the main thread. The service calls it through `CaptureService.kt:102-103`, and the app-open path through `ClipboardCoreModule.kt:63`. A hostile app's never-closing pipe freezes Clipboard (ANR) and stops capture.
@@ -71,7 +71,6 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 
 **Still running when the lead stopped.** Each agent commits only to its own branch, `w4/<name>`, in `/home/user/apps-hub-wt/w4-<name>`:
 - halo
-- tunnelwall
 - pdfengine
 - browsing
 - inflow (includes Nexus and app-link-contract)
