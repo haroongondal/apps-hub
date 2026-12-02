@@ -19,6 +19,8 @@ export const getAccount = (db: Db) =>
 export type EscrowSet = { email: string; blob: string; now: number; signinBlob?: string };
 export type EscrowChange = { clear: boolean; set: EscrowSet | null };
 
+export const setupDone = async (db: Db): Promise<boolean> => (await db.prepare("SELECT 1 AS done FROM meta WHERE k = 'setup_done'").first()) !== null;
+
 // The primary key on setup_done is the once-ever guard: a second create fails here even after the account row is deleted.
 export async function createAccount(db: Db, a: AccountCreate, escrow?: EscrowSet): Promise<boolean> {
   try {
@@ -33,7 +35,7 @@ export async function createAccount(db: Db, a: AccountCreate, escrow?: EscrowSet
     await db.batch(stmts);
     return true;
   } catch (e) {
-    if (await db.prepare("SELECT 1 AS done FROM meta WHERE k = 'setup_done'").first()) return false;
+    if (await setupDone(db)) return false;
     throw e;
   }
 }

@@ -1,7 +1,7 @@
 import { LIMITS } from 'strongroom-core/src/sync/protocol.ts';
 import type { AccountUpdate, Prelogin, Upsert } from 'strongroom-core/src/sync/protocol.ts';
 import { authorize, BASE64_32_BYTES } from './auth.ts';
-import { cancelLostRequest, cancelSigninRequest, clearEscrow, createAccount, getAccount, pull, push, updateAccount, type Db } from './db.ts';
+import { cancelLostRequest, cancelSigninRequest, clearEscrow, createAccount, getAccount, pull, push, setupDone, updateAccount, type Db } from './db.ts';
 import { durableGate, type Gate, type GateNamespace } from './login-gate.ts';
 import { cancelLostAccessByToken, confirmLostAccess, lostAccessStatus, releaseLostAccess, requestLostAccess, type Mailer } from './lost-access.ts';
 import { createCloudflareMailer, type SendEmailBinding } from './mailer.ts';
@@ -21,6 +21,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const fail = (status: number, error: string) => json({ error }, status);
 const unauthorized = () => fail(401, 'The token was not accepted. Sign in again.');
 const isBase64 = (s: unknown) => typeof s === 'string' && s.length > 0 && s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s);
+// The sealed escrow and sign-in blobs are about 100 bytes; this cap only keeps junk out of D1.
+const MAX_BLOB_CHARS = 4096;
+const isBlob = (s: unknown) => isBase64(s) && (s as string).length <= MAX_BLOB_CHARS;
 const html = (body: string, status = 200) =>
   new Response(`<!doctype html><title>Strongroom</title><p>${body}</p>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' } });
 // A GET must change no state (mail prefetchers open links on arrival), so it only renders a form; the real action runs on the POST that form submits.
@@ -46,12 +49,12 @@ function escrowOf(o: any): { email: string; blob: string; code: string } | null 
   const { email, blob, code } = o.escrow ?? {};
   const emailOk = typeof email === 'string' && email.length > 0 && email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const codeOk = typeof code === 'string' && code.length > 0 && code.length <= 64;
-  return emailOk && isBase64(blob) && codeOk ? { email, blob, code } : null;
+  return emailOk && isBlob(blob) && codeOk ? { email, blob, code } : null;
 }
 
 function signinOf(o: any): { blob: string } | null | undefined {
   if (o?.signin === undefined) return undefined;
-  return isBase64(o.signin?.blob) ? { blob: o.signin.blob } : null;
+  return isBlob(o.signin?.blob) ? { blob: o.signin.blob } : null;
 }
 
 export function preloginOf(header: string): Prelogin | null {
@@ -112,6 +115,12 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
     const signin = signinOf(raw);
     if (signin === null || (signin && !escrow)) return fail(400, 'A sign-in blob must be base64 and come with escrow.');
     if (escrow && body.recoveryHash === undefined) return fail(400, 'Enrolling escrow needs a new recoveryHash.');
+    // Every refusal is decided before the code is mailed, so the owner never keeps a code whose blob was not stored.
+    // Only a PUT racing another device's change between here and the write can still lose after the mail.
+    if (role === 'setup' && (await setupDone(db))) return fail(403, 'The account already exists. Sign in instead.');
+    if (role !== 'setup' && body.ifRev === undefined) return fail(400, 'Send ifRev, the header revision this change is based on.');
+    const stored = role === 'setup' ? null : await getAccount(db);
+    if (role !== 'setup' && stored?.headerRev !== body.ifRev) return fail(409, 'The account changed on another device. Pull and try again.');
     if (escrow) {
       const use = signin ? 'Use it to recover your vault or to sign in on a new device. Keep this email; ' : 'Keep it safe; ';
       try {
@@ -126,10 +135,8 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
       if (!created) return fail(403, 'The account already exists. Sign in instead.');
       return json({ headerRev: 1 });
     }
-    if (body.ifRev === undefined) return fail(400, 'Send ifRev, the header revision this change is based on.');
-    const stored = body.recoveryHash !== undefined ? await getAccount(db) : null;
-    const clear = !!(stored && stored.recoveryHash !== body.recoveryHash);
-    const headerRev = await updateAccount(db, body, body.ifRev, { clear, set });
+    const clear = body.recoveryHash !== undefined && !!stored && stored.recoveryHash !== body.recoveryHash;
+    const headerRev = await updateAccount(db, body, body.ifRev!, { clear, set });
     if (headerRev === null) return fail(409, 'The account changed on another device. Pull and try again.');
     return json({ headerRev });
   }

@@ -547,3 +547,25 @@ test('an abandoned confirmed request (never released) is still replaceable only 
   assert.deepEqual(nowReplaces, { status: 200, body: { ok: true } });
   assert.equal(w.lostRow()?.claimHash, claimHash);
 });
+
+// The mailed code is only worth keeping when its blob was stored: a PUT that is refused must not mail a code that opens nothing.
+test('a refused escrow PUT (stale or missing ifRev, setup already done, oversize blob) mails no code and stores nothing', async () => {
+  const w = world();
+  await setUp(w);
+  const escrow = { email: 'owner@example.com', blob: btoa('sealed'), code: 'DUD-CODE' };
+  const rotated = account({ recoveryHash: tokenHash(tok(9)) });
+  const refused: [number, Uint8Array | string, Body][] = [
+    [409, LOGIN, { ...rotated, ifRev: 7, escrow }],
+    [400, LOGIN, { ...rotated, escrow }],
+    [403, SETUP, { ...rotated, escrow }],
+    [400, LOGIN, { ...rotated, ifRev: 1, escrow: { ...escrow, blob: 'A'.repeat(4100) } }],
+    [400, LOGIN, { ...rotated, ifRev: 1, escrow, signin: { blob: 'A'.repeat(4100) } }],
+  ];
+  for (const [status, auth, body] of refused) {
+    const r = await w.call('PUT', '/v1/account', auth, body);
+    assert.equal(r.status, status, JSON.stringify(body).slice(0, 120));
+    assert.deepEqual(w.mails, [], `no mail for a ${status}`);
+  }
+  assert.equal(w.escrowRow(), undefined);
+  assert.equal((await w.call('GET', '/v1/records', RECOVERY)).status, 200);
+});
