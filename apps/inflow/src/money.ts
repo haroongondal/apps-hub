@@ -1,4 +1,4 @@
-import type { MoneySummary, Repeat, Txn } from 'inflow-core';
+import type { ExportRange, MoneySummary, Repeat, Txn } from 'inflow-core';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -91,4 +91,20 @@ export function repeatLine(r: Pick<Repeat, 'cadence' | 'day' | 'amount' | 'curre
 export function repeatNext(next: string, thisYear: number): string {
   const [y, m, d] = next.split('-').map(Number);
   return `Next likely ${d} ${SHORT_MONTHS[m - 1]}${y === thisYear ? '' : ` ${y}`}`;
+}
+
+// P4: the same words as MoneyCsv.WARNING on the native side.
+export const EXPORT_WARNING = 'This file is plain text. Anyone who opens it can see your payments and balances.';
+export const EXPORT_FAILED = "Inflow couldn't save the file. Try again, or pick another folder.";
+export const EXPORT_RANGES: { key: ExportRange; label: string }[] = [
+  { key: 'month', label: 'This month' },
+  { key: 'three_months', label: '3 months' },
+  { key: 'year', label: 'This year' },
+  { key: 'all', label: 'Everything' },
+];
+
+// null: the owner closed the file picker, so nothing is said.
+export function exportMessage(rows: number | null): string | null {
+  if (rows === null) return null;
+  return rows === 1 ? 'Saved 1 transaction.' : `Saved ${rows} transactions.`;
 }

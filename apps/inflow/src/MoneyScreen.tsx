@@ -8,6 +8,7 @@ import { Bar } from './Bar.tsx';
 import { whenLabel } from './format.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from './money.ts';
+import { ExportSheet } from './ExportSheet.tsx';
 import { deleteTxnConfirm, txnName } from './records.ts';
 import { reportTitle } from './report.ts';
 import { TxnEditSheet } from './TxnEditSheet.tsx';
@@ -137,6 +138,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
   const [editing, setEditing] = useState<Txn | null>(null);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
+  const [exporting, setExporting] = useState(false);
   const searching = view === 'all' && applied !== '';
   const busy = useRef(false);
   const raw = useRef(0);
@@ -292,6 +294,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
       {view === 'all' && (
         <Field label="Search transactions" placeholder="Name, account or amount" value={query} onChangeText={setQuery} returnKeyType="search" autoCorrect={false} />
       )}
+      {view === 'all' && <Button label="Export money as CSV" variant="secondary" size="sm" onPress={() => setExporting(true)} />}
       {view !== 'reports' && !searching && monthSwitcher}
       {view === 'reports' && <ReportsGroup onOpen={onOpenReport} />}
       {view !== 'reports' && !status.smsGranted && <Notice>Allow SMS in Settings to see your spending.</Notice>}
@@ -338,6 +341,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
           load(true, null);
         }}
       />
+      <ExportSheet visible={exporting} onClose={() => setExporting(false)} />
       <TxnEditSheet
         txn={editing}
         onClose={() => setEditing(null)}

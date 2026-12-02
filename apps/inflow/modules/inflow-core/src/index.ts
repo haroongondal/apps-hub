@@ -197,6 +197,9 @@ export interface Repeat {
   lastAt: number;
 }
 
+// this month, this month and the two before, since 1 January, or everything.
+export type ExportRange = 'month' | 'three_months' | 'year' | 'all';
+
 export type ReportKind = 'weekly' | 'monthly';
 
 export interface ReportRow {
@@ -547,6 +550,8 @@ export interface InflowCoreApi {
   doctorSummarize(fromDay: string, toDay: string, include: DoctorInclude, hash: string): Promise<DoctorSummary>;
   // false = the owner closed the file picker.
   saveDoctorPdf(summary: string, fromDay: string, toDay: string): Promise<boolean>;
+  // P4: only on the owner's tap after the plain-text warning; opens the system file picker. null = the picker was closed, else how many rows were saved.
+  exportMoneyCsv(range: ExportRange): Promise<number | null>;
   healthInAsk(): boolean;
   setHealthInAsk(on: boolean): void;
   healthInBriefing(): boolean;
