@@ -98,13 +98,15 @@ object ShareInbox {
       entry.put("mime", resolver.getType(uri) ?: "")
       entry.put("name", ShareRules.displayName(nameOf(context, uri)))
       // The same call openInputStream makes, kept open so the bytes copied come from the descriptor whose path was checked.
+      var reported: Long? = null
       val size = resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
         if (!own.allows(uri, realPath(afd.parcelFileDescriptor))) return entry.put("refused", "not-allowed")
+        reported = afd.length.takeIf { it >= 0 } ?: sizeOf(context, uri)
         afd.createInputStream().use { input -> FileOutputStream(out).use { ShareRules.copyCapped(input, it, cap) } }
       } ?: return entry.put("refused", "unreadable")
       if (size < 0) {
         out.delete()
-        return entry.put("refused", ShareRules.tooBigReason(cap))
+        return entry.put("refused", ShareRules.tooBigReason(cap, reported))
       }
       val head = ByteArray(ShareRules.HEAD_BYTES)
       val read = FileInputStream(out).use { it.read(head) }
@@ -121,6 +123,14 @@ object ShareInbox {
         if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
       }
     }.getOrNull() ?: uri.lastPathSegment
+
+  // The size the sending app reports, when the descriptor has none; only used to word a refusal.
+  private fun sizeOf(context: Context, uri: Uri): Long? =
+    runCatching {
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+      }
+    }.getOrNull()
 
   private fun realPath(fd: ParcelFileDescriptor): String? = runCatching { Os.readlink("/proc/self/fd/${fd.fd}") }.getOrNull()
 
