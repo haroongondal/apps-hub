@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
 const { registerIpcHandlers, trustSender } = await import('../src/main/ipc')
 const { IpcChannels } = await import('../src/shared/ipc')
 
-const ROUTINE = {
+const READ_ONLY = {
   id: 'r1',
   name: 'Read the page',
   description: null,
@@ -21,16 +21,37 @@ const ROUTINE = {
   definition: { steps: [{ kind: 'navigate', url: 'https://example.com/{{q}}' }], params: { q: { required: true } } }
 }
 
+let ROUTINE: unknown = READ_ONLY
+const CLICKS = {
+  ...READ_ONLY,
+  definition: { steps: [...READ_ONLY.definition.steps, { kind: 'click', selector: '#buy' }], params: READ_ONLY.definition.params }
+}
+
 const trusted = { id: 'window' }
 const enqueue = vi.fn(() => Promise.resolve(undefined))
+const runRoutine = vi.fn((..._args: unknown[]) => Promise.resolve({ runId: 'x', extracted: {}, artifacts: [], repairs: [] }))
+const saveSchedule = vi.fn((input: unknown) => input)
+const setEnabled = vi.fn((id: string, enabled: boolean) => ({ id, enabled }))
+let runner: { runScheduled(schedule: never): Promise<unknown> }
 
 beforeEach(() => {
   handlers.clear()
   enqueue.mockClear()
+  runRoutine.mockClear()
+  saveSchedule.mockClear()
+  setEnabled.mockClear()
+  ROUTINE = READ_ONLY
   trustSender(trusted as never)
-  registerIpcHandlers({
+  runner = registerIpcHandlers({
     system: { get: () => ROUTINE },
     user: { get: () => ROUTINE },
+    automation: { runRoutine },
+    schedules: {
+      save: saveSchedule,
+      get: () => ({ id: 's1', routineKind: 'user', routineId: 'r1', params: { q: 'cats' } }),
+      setEnabled
+    },
+    timeZone: () => 'UTC',
     runs: {
       get: () => ({ source: 'routine', routineId: 'r1', routineKind: 'user', params: { q: 'cats' } })
     },
@@ -77,5 +98,44 @@ describe('the values a run is given', () => {
     await call(IpcChannels.automationRun, trusted, { kind: 'user', id: 'r1', params: { q: 'cats' } })
     await call(IpcChannels.runsRerun, trusted, { runId: 'run1', params: { q: 'dogs' } })
     expect(enqueue).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('the schedule gate at the edge of the main process', () => {
+  const schedule = { routineKind: 'user', routineId: 'r1', rule: { every: 'hour', minute: 5 }, params: { q: 'cats' } }
+
+  it('saves a schedule for an automation that only reads', () => {
+    call(IpcChannels.schedulesSave, trusted, schedule)
+    expect(saveSchedule).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to save or turn on a schedule for an automation that clicks', () => {
+    ROUTINE = CLICKS
+    expect(() => call(IpcChannels.schedulesSave, trusted, schedule)).toThrow(/Step 2 is a "click" step/)
+    expect(() => call(IpcChannels.schedulesSetEnabled, trusted, { id: 's1', enabled: true })).toThrow(/click/)
+    expect(saveSchedule).not.toHaveBeenCalled()
+    expect(setEnabled).not.toHaveBeenCalled()
+  })
+
+  it('still lets the owner turn such a schedule off', () => {
+    ROUTINE = CLICKS
+    call(IpcChannels.schedulesSetEnabled, trusted, { id: 's1', enabled: false })
+    expect(setEnabled).toHaveBeenCalledWith('s1', false)
+  })
+
+  it('refuses a schedule that is missing a value the automation needs', () => {
+    expect(() => call(IpcChannels.schedulesSave, trusted, { ...schedule, params: {} })).toThrow(/needs a value for q/)
+  })
+
+  it('runs a scheduled automation unattended, so it never repairs or waits', async () => {
+    await runner.runScheduled({ routineKind: 'user', routineId: 'r1', params: { q: 'cats' } } as never)
+    expect(runRoutine).toHaveBeenCalledTimes(1)
+    expect(runRoutine.mock.calls[0]?.[4]).toEqual({ unattended: true })
+  })
+
+  it('refuses at run start when the automation changed to click after it was scheduled', async () => {
+    ROUTINE = CLICKS
+    expect(() => runner.runScheduled({ routineKind: 'user', routineId: 'r1', params: { q: 'cats' } } as never)).toThrow(/click/)
+    expect(runRoutine).not.toHaveBeenCalled()
   })
 })
