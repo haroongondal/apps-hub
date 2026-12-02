@@ -56,7 +56,7 @@ class ClipKindTest {
 
   @Test fun `grouped digits that are too long, too short, oddly split or a date stay text`() {
     for (t in listOf(
-      "1234 56789", "12 34 56 78 90", "1 2 3 4", "1-234", "48  21", "48 - 21", "48--21", "482 913 x", "Code 482 913",
+      "1234 56789", "12 34 56 78 90", "1 2 3 4", "1-234", "48--21", "482 913 x", "Code 482 913",
       "0300-1234567", "2024-11-30", "30-11-2024", "12-11-24", "482-913 491-882", "482_913", "482.913", "482/913",
     )) {
       assertEquals(t, ClipKind.TEXT, kind(t))
@@ -69,5 +69,28 @@ class ClipKindTest {
     assertEquals("text", ClipKind.effective("text", "Your code is 482913"))
     assertEquals("text", ClipKind.effective("text", null))
     for (k in listOf("secret", "code", "image", "file")) assertEquals(k, k, ClipKind.effective(k, "482913"))
+  }
+
+  // Security review: what phones and apps actually put between the groups of a code.
+  @Test fun `codes split by any space, dash or invisible mark, and in supplementary digits, are codes`() {
+    val bold = "\uD835\uDFD2\uD835\uDFD6\uD835\uDFD0" // 482 in mathematical bold digits, one code point each, two UTF-16 chars
+    for (t in listOf(
+      "482\u202F913", // narrow no-break space
+      "482\u2009913", // thin space
+      "482\u2011913", // non-breaking hyphen
+      "482\u2010913", "482\u2012913", "482\u2013913", "482\u2014913", "482\u2015913", "482\u2212913", // hyphen, dashes, minus
+      "482\u200F913", "482\u200E913", "482 \u200F913", "482\u200E-\u200E913", // RLM and LRM between the groups
+      "48  21", "48 - 21", "48\u2009\u200F21\u2009\u200F93",
+      "$bold $bold", "$bold-$bold", "${bold}913", "$bold$bold",
+    )) {
+      assertEquals(t.map { "%04x".format(it.code) }.toString(), ClipKind.CODE, kind(t))
+    }
+    for (t in listOf("$bold $bold $bold 1", "$bold$bold$bold", "12\u201311\u201324")) assertEquals(t, ClipKind.TEXT, kind(t))
+  }
+
+  @Test(timeout = 5_000) fun `a huge clip of spaces and digit pairs is sorted quickly`() {
+    val gaps = "\u2009\u200F".repeat(100_000)
+    assertEquals(ClipKind.TEXT, kind("48$gaps-${gaps}21${gaps}x"))
+    assertEquals(ClipKind.TEXT, kind("12 34 ".repeat(50_000)))
   }
 }
