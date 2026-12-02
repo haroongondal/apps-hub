@@ -79,6 +79,8 @@ test("Clipboard's pinned rows become embed-only Nexus items, and a code inside a
     for (const secret of f.secrets) assert.ok(!text.includes(secret));
   }
   assert.ok(looksLikeOneTimeCode(f.clips.find((c: { id: number }) => c.id === 9).text));
+  // Nexus's own check catches every code Clipboard holds back too, split ones included, should one ever cross.
+  for (const code of f.oneTimeCodes) assert.ok(looksLikeOneTimeCode(code), code);
   await env.drain();
   assert.equal(env.ai.calls.extract, 0, 'source items never go to the graph model');
 });
