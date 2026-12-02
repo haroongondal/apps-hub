@@ -13,7 +13,7 @@ import type {
   RunStepRecord,
   StepRepair,
 } from '../../shared/types';
-import { describeStep, resolveStep } from '../../shared/routines';
+import { MAX_WAIT_MS, describeStep, resolveStep } from '../../shared/routines';
 import { hostAllowed, hostOf, routineHosts } from '../../shared/nav-scope';
 import { MAX_REPAIRS_PER_RUN } from '../../shared/resume';
 import {
@@ -531,9 +531,9 @@ export class AutomationOrchestrator {
         if (plan.outcome !== 'retry')
           throw new NeedsHumanError(problem, plan.reason);
 
-        const replacement = plan.actions.find(
-          action => action.selector
-        )?.selector;
+        const replacement = textField(
+          plan.actions.find(action => textField(action.selector))?.selector
+        );
         if (!replacement)
           throw new NeedsHumanError(
             problem,
@@ -1050,50 +1050,63 @@ export class AutomationOrchestrator {
   }
 }
 
+// The model's tool input is only shaped by a schema it may ignore, and a page can talk
+// it into odd values: a field of the wrong type counts as missing, and a wait stays
+// inside the limit a saved automation has, so a step never parks a run for good.
+function textField(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function waitMs(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1000;
+  return Math.min(MAX_WAIT_MS, Math.max(0, value));
+}
+
 export function toActionStep(decision: AgentAction): ActionStep {
-  const intent = decision.step_description;
+  const description = textField(decision.step_description);
+  const intent = description === undefined ? {} : { intent: description };
+  const selector = textField(decision.selector);
+  const text = textField(decision.text);
   switch (decision.action) {
     case 'click':
-      if (!decision.selector)
+      if (!selector)
         throw new Error('Claude returned a click action without a selector');
-      return { kind: 'click', selector: decision.selector, intent };
+      return { kind: 'click', selector, ...intent };
     case 'type':
-      if (!decision.selector || decision.text === undefined)
+      if (!selector || text === undefined)
         throw new Error(
           'Claude returned a type action without a selector or text'
         );
       return {
         kind: 'type',
-        selector: decision.selector,
-        text: decision.text,
+        selector,
+        text,
         ...(decision.submit ? { submit: true } : {}),
-        intent,
+        ...intent,
       };
     case 'navigate':
-      if (!decision.text)
+      if (!text)
         throw new Error('Claude returned a navigate action without a url');
-      return { kind: 'navigate', url: decision.text, intent };
+      return { kind: 'navigate', url: text, ...intent };
     case 'select':
-      if (!decision.selector || decision.text === undefined)
+      if (!selector || text === undefined)
         throw new Error(
           'Claude returned a select action without a selector or value'
         );
       return {
         kind: 'select',
-        selector: decision.selector,
-        value: decision.text,
-        intent,
+        selector,
+        value: text,
+        ...intent,
       };
     case 'wait':
-      if (decision.selector)
-        return { kind: 'wait', forSelector: decision.selector, intent };
-      return { kind: 'wait', ms: decision.ms ?? 1000, intent };
+      if (selector) return { kind: 'wait', forSelector: selector, ...intent };
+      return { kind: 'wait', ms: waitMs(decision.ms), ...intent };
     case 'scroll':
-      if (decision.selector)
-        return { kind: 'scroll', selector: decision.selector, intent };
-      return { kind: 'scroll', to: 'bottom', intent };
+      if (selector) return { kind: 'scroll', selector, ...intent };
+      return { kind: 'scroll', to: 'bottom', ...intent };
     default:
-      throw new Error(`unsupported action "${decision.action}"`);
+      throw new Error(`unsupported action "${String(decision.action)}"`);
   }
 }
 

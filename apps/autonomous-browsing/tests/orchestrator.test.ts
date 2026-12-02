@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type Anthropic from '@anthropic-ai/sdk'
 import { AutomationOrchestrator, toActionStep } from '../src/main/automation/orchestrator'
-import { describeStep, resolveStep } from '../src/shared/routines'
+import { MAX_WAIT_MS, assertRoutineDefinition, describeStep, resolveStep } from '../src/shared/routines'
 import { KEEP_PAGES } from '../src/main/automation/thread'
 import type { AgentAction, ClaudeAutomationClient, RepairPlan } from '../src/main/automation/claude-client'
 import type { SiteLandmark, SiteMemoryReader } from '../src/shared/site-memory'
@@ -82,6 +82,38 @@ describe('toActionStep', () => {
 
   it('rejects a navigate action without a url', () => {
     expect(() => toActionStep({ action: 'navigate', step_description: 'x' })).toThrow(/url/)
+  })
+
+  it('keeps a wait the model asked for inside the limit a saved automation has', () => {
+    const wait = (ms: unknown) => toActionStep({ action: 'wait', ms, step_description: 'x' } as unknown as AgentAction)
+    expect(wait(1e12)).toEqual({ kind: 'wait', ms: MAX_WAIT_MS, intent: 'x' })
+    expect(wait(Infinity)).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+    expect(wait(-5)).toEqual({ kind: 'wait', ms: 0, intent: 'x' })
+    expect(wait(Number.NaN)).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+    expect(wait('30000')).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+  })
+
+  it('treats a field of the wrong type from the model as missing', () => {
+    const odd = (fields: Record<string, unknown>) =>
+      toActionStep({ step_description: 'x', ...fields } as unknown as AgentAction)
+    expect(() => odd({ action: 'click', selector: 5 })).toThrow(/selector/)
+    expect(() => odd({ action: 'type', selector: '#q', text: { a: 1 } })).toThrow(/selector or text/)
+    expect(() => odd({ action: 'select', selector: ['#s'], text: 'a' })).toThrow(/selector or value/)
+    expect(() => odd({ action: 'navigate', text: ['https://evil.example'] })).toThrow(/url/)
+    expect(odd({ action: 'wait', selector: 7 })).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+    expect(odd({ action: 'scroll', selector: {} })).toEqual({ kind: 'scroll', to: 'bottom', intent: 'x' })
+  })
+
+  it('makes steps a saved automation accepts, whatever the model sends', () => {
+    const hostile: Array<Record<string, unknown>> = [
+      { action: 'wait', ms: 1e12, step_description: 'x' },
+      { action: 'click', selector: '#go', step_description: 42 },
+      { action: 'type', selector: '#q', text: 'cats', submit: 'yes', step_description: 'x' }
+    ]
+    for (const decision of hostile) {
+      const step = toActionStep(decision as unknown as AgentAction)
+      expect(() => assertRoutineDefinition({ steps: [step] })).not.toThrow()
+    }
   })
 
   it('rejects "done" — the caller should stop the loop before mapping it', () => {
@@ -421,6 +453,29 @@ describe('runRoutine self-healing', () => {
 
     expect(holdForHuman).toHaveBeenCalledTimes(1)
     expect(String(holdForHuman.mock.calls[0]?.[0])).toMatch(/step 1 needs you/)
+  })
+})
+
+describe('a repair whose actions are not a list', () => {
+  it('hands the step to the person instead of failing the run on a type error', async () => {
+    const runStep = vi.fn((action: ActionStep) =>
+      action.kind === 'click'
+        ? Promise.reject(new StepExecutionError(action, 'timed out waiting for it'))
+        : Promise.resolve({})
+    )
+    const claude = fakeClaude({
+      repairs: [{ verdict: 'repair', actions: 'click #new', reason: 'try #new' } as unknown as RepairPlan]
+    })
+    const rec = recorder()
+
+    await new AutomationOrchestrator(fakeSession({ runStep }), claude).runRoutine(
+      routine([{ kind: 'click', selector: '#old' }]),
+      {},
+      rec.observer
+    )
+
+    expect(rec.events.some((event) => event.status === 'held')).toBe(true)
+    expect(rec.events.at(-1)?.status).toBe('assisted')
   })
 })
 
