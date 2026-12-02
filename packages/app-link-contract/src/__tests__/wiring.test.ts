@@ -408,3 +408,18 @@ test('no served column names a kind of data that never crosses (NEVER_SHARE_DATA
   const never: string[] = JSON.parse(read(path.join(repo, 'packages/autopilot-contract/fixtures/never-share-data.json')));
   for (const [key, s] of served()) for (const c of s.columns) for (const word of never) assert.ok(!c.includes(word), `${key} column ${c} names ${word}`);
 });
+
+test('each app carries the guard copies its role needs (copies.test.ts checks their content)', () => {
+  // The JVM tests live under src/test, which `walk` skips, so look in the whole android tree here.
+  const find = (dir: string, file: string): boolean => fs.readdirSync(dir, { withFileTypes: true }).some((e) =>
+    e.isDirectory() ? !['node_modules', 'build', '.gradle', '.cxx'].includes(e.name) && find(path.join(dir, e.name), file) : e.name === file);
+  const has = (id: string, file: string) => find(appDir(id), file);
+  for (const id of Object.keys(APPS)) {
+    const text = kotlin(id).map(read).join('\n');
+    const need: string[] = [];
+    if (OWN_AUTHORITY[id]) need.push('AppLinkGuard.kt', 'AppLinkCaller.kt');
+    if (/AppLinkActivityCaller\.allowed\(/.test(text)) need.push('AppLinkActivityCaller.kt');
+    if (/AppLinkTarget\.trusted\w+\(/.test(text)) need.push('AppLinkTarget.kt', 'AppLinkTargetTest.kt');
+    for (const f of need) assert.ok(has(id, f), `apps/${APPS[id]} needs a copy of ${f}`);
+  }
+});
