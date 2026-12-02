@@ -291,21 +291,13 @@ object HomeWatch {
         .map { NewDevices.Alert(it.ip, now, NewDevices.guess(it.port), acknowledged = false) }
       s.copy(alerts = NewDevices.record(s.alerts, fresh, now), known = NewDevices.refreshKnown(s.known, alive.keys, now))
     }
-    // Reverse lookup of each address that gets a notification: one UDP 53 datagram to the default gateway, 350 ms, one try. Text only.
-    fresh.take(MAX_NOTIFICATIONS).forEach { notifyNewDevice(context, it, home.label, deviceName(lan, home.gatewayIp, it.ip)) }
+    fresh.take(MAX_NOTIFICATIONS).forEach { notifyNewDevice(context, it) }
     if (fresh.isNotEmpty()) ping(context, newDevice = true, presenceChanged = false)
   }
 
   fun notificationId(ip: String): Int = 0x4e440000 or (ip.hashCode() and 0xffff)
 
-  /** What the router calls [ip], or null. Sent only to [gatewayIp] (the saved home gateway) on port 53; no other address, no ARP, no multicast. */
-  private suspend fun deviceName(lan: HomeLan, gatewayIp: String, ip: String): String? = runCatching {
-    DeviceNameLookup.nameFrom(
-      NameProbes.udpRequest(gatewayIp, DeviceNameLookup.PORT, DeviceNameLookup.buildPtrQuery(ip, DeviceNameLookup.queryId()), DeviceNameLookup.TIMEOUT_MS, { lan.network.bindSocket(it) }, requireBind = true),
-    )
-  }.getOrNull()
-
-  private fun notifyNewDevice(context: Context, alert: NewDevices.Alert, networkLabel: String, name: String?) {
+  private fun notifyNewDevice(context: Context, alert: NewDevices.Alert) {
     if (Build.VERSION.SDK_INT >= 33 &&
       context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return
@@ -331,12 +323,12 @@ object HomeWatch {
     )
     val public = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(context))
       .setSmallIcon(android.R.drawable.ic_dialog_info)
-      .setContentTitle(NewDeviceNotice.PUBLIC_TITLE)
+      .setContentTitle(NewDeviceNotice.TITLE)
       .build()
     val notification = builder
       .setSmallIcon(android.R.drawable.ic_dialog_info)
-      .setContentTitle(NewDeviceNotice.title(networkLabel))
-      .setContentText(NewDeviceNotice.text(alert, name))
+      .setContentTitle(NewDeviceNotice.TITLE)
+      .setContentText(NewDeviceNotice.TEXT)
       .setVisibility(Notification.VISIBILITY_PRIVATE)
       .setPublicVersion(public)
       .setAutoCancel(true)

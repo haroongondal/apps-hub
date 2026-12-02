@@ -164,14 +164,6 @@ class NotchFeed(private val service: NotificationListenerService) {
     return LockVisibility.effective(n.visibility, override)
   }
 
-  // Secret stays hidden. Private shows its full text only while the phone is unlocked; on the lock screen, only the public version.
-  private fun shownExtras(n: Notification, visibility: Int): android.os.Bundle? = when (visibility) {
-    Notification.VISIBILITY_SECRET -> null
-    Notification.VISIBILITY_PRIVATE ->
-      if (service.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false) n.extras else n.publicVersion?.extras
-    else -> n.extras
-  }
-
   // Another app's extras can fail to unparcel; that notification is then simply not a card.
   private fun progressPosted(sbn: StatusBarNotification, n: Notification) {
     val snapshot = runCatching {
@@ -221,15 +213,15 @@ class NotchFeed(private val service: NotificationListenerService) {
     NotchMedia.changed()
   }
 
-  // Secret alarms show "Alarm", private ones their public title.
+  // Secret alarms show "Alarm", private ones their public title while locked; both titles are kept, so the row picks by the lock state when it binds.
   private fun alarmPosted(sbn: StatusBarNotification, n: Notification) {
     val info = runCatching {
       if (!AlarmCard.ringing(n.category, sbn.isOngoing, n.fullScreenIntent != null) || !NotchPrefs.load(service).alarmCard) return@runCatching null
-      val shown = shownExtras(n, visibility(sbn, n))
+      fun titleOf(b: android.os.Bundle?) = b?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+      val (title, lockedTitle) = AlarmCard.titles(visibility(sbn, n), titleOf(n.extras), titleOf(n.publicVersion?.extras))
       val actions = n.actions.orEmpty()
       val picked = AlarmCard.actions(actions.map { it.title?.toString() }, actions.map { it.semanticAction })
-      val title = AlarmCard.title(shown?.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-      val snap = AlarmSnapshot(sbn.key, title, n.`when`.takeIf { it > 0 } ?: sbn.postTime, sbn.postTime, picked.snooze, picked.dismiss)
+      val snap = AlarmSnapshot(sbn.key, title, n.`when`.takeIf { it > 0 } ?: sbn.postTime, sbn.postTime, picked.snooze, picked.dismiss, lockedTitle)
       AlarmInfo(snap, actions.getOrNull(picked.snooze)?.actionIntent, actions.getOrNull(picked.dismiss)?.actionIntent)
     }.getOrNull()
     val changed = if (info == null) alarms.remove(sbn.key) != null else { alarms[sbn.key] = info; true }
