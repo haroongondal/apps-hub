@@ -81,6 +81,7 @@ for (const dir of ['rules', 'sources', 'cosmetic']) mkdirSync(join(out, dir), { 
 const listsAt = Math.min(...FEATURES.flatMap((f) => LISTS[f].urls ?? []).map((url) => statSync(cached(url)).mtimeMs));
 const meta = { listsAt: new Date(listsAt).toISOString(), maxPriority: 0, features: {}, scriptlets: [] };
 const rows = [];
+const regexRules = {};
 const usedScriptlets = new Set();
 for (const feature of FEATURES) {
   const list = LISTS[feature];
@@ -126,6 +127,7 @@ for (const feature of FEATURES) {
   const hosts = new Set([cosmetic.hide, cosmetic.unhide, cosmetic.scriptlets, cosmetic.scriptletExcept].flatMap(Object.keys).concat(cosmetic.generichide, cosmetic.elemhide));
   hosts.delete('*');
   const regex = compiled.rules.filter((r) => r.condition.regexFilter).length;
+  regexRules[feature] = regex;
   const reasons = Object.entries(dropped).map(([reason, n]) => `${reason} ${n}`).join(', ') || '-';
   rows.push([feature, compiled.rules.length, regex, genericCss.length, hosts.size, genericExcept.size, expanded, compiled.errors.length, reasons]);
 }
@@ -155,6 +157,11 @@ if (defaultOn > 30_000) {
   console.warn(
     `Warning: the default lists have ${defaultOn} rules, more than the 30,000 Chrome guarantees. The rest come from a pool shared with your other extensions, so Chrome may leave a list off; check that the extension card shows no warning.`,
   );
+}
+// Chrome counts regex rules across every enabled static ruleset together, against one limit of 1,000 (regexLimit caps each list only).
+const defaultRegex = FEATURES.filter(onByDefault).reduce((n, f) => n + (regexRules[f] ?? 0), 0);
+if (defaultRegex > 1000) {
+  console.warn(`Warning: the default lists have ${defaultRegex} regex rules, more than the 1,000 Chrome allows across all lists, so Chrome will leave a list off. Turn one off in Settings.`);
 }
 
 await build({
