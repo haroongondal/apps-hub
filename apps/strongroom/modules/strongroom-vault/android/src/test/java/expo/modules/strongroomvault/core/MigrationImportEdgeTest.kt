@@ -56,6 +56,17 @@ class MigrationImportEdgeTest {
     assertEquals("L1", (r.items.single { it is Item.Attach } as Item.Attach).loginId)
   }
 
+  @Test fun anIssuerWithAColonKeepsTheAccountWhole() {
+    // The label splits at its first colon, so the issuer's own colon must not move part of it into the username.
+    for (name in listOf("bob@example.com", "Microsoft: Outlook:bob@example.com")) {
+      val r = MigrationImport.review(listOf(batch(params(1, name, "Microsoft: Outlook"))), emptyList())
+      val item = r.items.single() as Item.Create
+      assertEquals(name, "Microsoft: Outlook", item.loginName)
+      assertEquals(name, "bob@example.com", item.username)
+      assertEquals(name, "bob@example.com", Otp.parse(item.totp)!!.account)
+    }
+  }
+
   @Test fun theSameSecretTwiceIsOneCodeAndOneDuplicate() {
     val r = MigrationImport.review(listOf(batch(params(1, "a", "X"), params(1, "b", "Y"))), emptyList())
     assertEquals(1, r.created)

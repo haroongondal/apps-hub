@@ -309,10 +309,12 @@ object MigrationImport {
       2L -> "8"
       else -> return null
     }
+    // The label splits at its first colon, so the issuer's own colons become spaces there; the issuer parameter keeps them.
     val label = when {
       issuer != null && name != null && name.length > issuer.length + 1 &&
-        name.startsWith(issuer, ignoreCase = true) && name[issuer.length] == ':' -> name // already "Issuer:account"
-      issuer != null -> "$issuer:" + (name ?: "")
+        name.startsWith(issuer, ignoreCase = true) && name[issuer.length] == ':' ->
+        issuer.replace(':', ' ') + name.substring(issuer.length) // already "Issuer:account"
+      issuer != null -> issuer.replace(':', ' ') + ":" + (name ?: "")
       else -> name!!
     }
     val params = buildList {
