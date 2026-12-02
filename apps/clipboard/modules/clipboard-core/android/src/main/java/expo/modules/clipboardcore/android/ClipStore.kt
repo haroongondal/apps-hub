@@ -5,15 +5,23 @@ import android.content.ClipDescription
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.core.content.FileProvider
 import expo.modules.clipboardcore.core.CaptureGate
 import expo.modules.clipboardcore.core.CapturePolicy
 import expo.modules.clipboardcore.core.ClipLinks
 import expo.modules.clipboardcore.core.ClipKind
 import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
+import expo.modules.clipboardcore.core.ImageClip
 import expo.modules.clipboardcore.core.SharedText
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 private const val STRONGROOM = "com.haroon.strongroom"
 private const val DISMISSED = "dismissed_fingerprint"
@@ -33,14 +41,17 @@ data class Clip(
   val via: String,
   val grabMs: Long?,
   val pinned: Boolean,
+  /** An image clip's thumbnail as a file:// address inside this app, or null. */
+  val thumb: String? = null,
 ) {
   fun toMap() = mapOf(
     "id" to id, "at" to at, "kind" to kind, "text" to text, "mime" to mime,
-    "source" to source, "via" to via, "grabMs" to grabMs, "pinned" to pinned,
+    "source" to source, "via" to via, "grabMs" to grabMs, "pinned" to pinned, "thumb" to thumb,
   )
 }
 
 class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context, "clips.db", null, 2) {
+  private val app: Context = context
   @Volatile private var lastFingerprint: Int? = null
   private val prefs = context.getSharedPreferences("clip_store", Context.MODE_PRIVATE)
 
@@ -70,8 +81,79 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val mime = uri?.let { runCatching { resolver.getType(it) }.getOrNull() }
       ?: (0 until desc.mimeTypeCount).firstNotNullOfOrNull { desc.getMimeType(it) }
     val kind = ClipKind.of(sensitive, text, if (text == null && uri != null) mime else null) ?: return false
+    if (kind == ClipKind.IMAGE && uri != null) return captureImage(resolver, uri, source, via, grabMs)
     val fingerprint = (text ?: uri.toString()).hashCode()
     return add(kind, if (kind.hidden) null else text ?: uri?.toString(), mime, source, via, grabMs, fingerprint)
+  }
+
+  /**
+   * Saves an image clip with its bytes. The policy gates already ran in [capture]. Nothing is saved, and no row is made, when the bytes are over
+   * 25 MB, are not a real PNG, JPEG or WebP, cannot be read, or cannot be decoded into a thumbnail.
+   */
+  private fun captureImage(resolver: ContentResolver, uri: Uri, source: String?, via: String, grabMs: Long?): Boolean {
+    if (ImageClip.isOwnUri(uri.authority)) return false
+    val fingerprint = uri.toString().hashCode()
+    if (gateSkips(via, fingerprint)) return false
+    val bytes = readLimited(resolver, uri)
+    // A refused image is remembered in memory so it is not read again on every app open.
+    val mime = bytes?.let { ImageClip.accept(it.size.toLong(), it.copyOf(minOf(16, it.size))) }
+    if (bytes == null || mime == null) { lastFingerprint = fingerprint; return false }
+    return addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint) { id -> saveImage(id, bytes) } > 0L
+  }
+
+  /** The bytes behind [uri], or null when unreadable or over the limit (reading stops one byte past it). */
+  private fun readLimited(resolver: ContentResolver, uri: Uri): ByteArray? = runCatching {
+    resolver.openInputStream(uri)?.use { input ->
+      val out = ByteArrayOutputStream()
+      val buf = ByteArray(64 * 1024)
+      var total = 0L
+      while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > ImageClip.MAX_BYTES) return@use null
+        out.write(buf, 0, n)
+      }
+      out.toByteArray()
+    }
+  }.getOrNull()
+
+  private fun imageDir() = File(app.filesDir, ImageClip.DIR)
+  private fun thumbDir() = File(app.filesDir, ImageClip.THUMB_DIR)
+
+  /** Writes the bytes to files/clips/<id> and a small thumbnail; false (and nothing left behind) when either fails. */
+  private fun saveImage(id: Long, bytes: ByteArray): Boolean {
+    val ok = runCatching {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+      val (w, h) = ImageClip.thumbSize(bounds.outWidth, bounds.outHeight)
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+      var sample = 1
+      while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h) sample *= 2
+      val small = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching false
+      val thumb = Bitmap.createScaledBitmap(small, w, h, true)
+      imageDir().mkdirs(); thumbDir().mkdirs()
+      File(imageDir(), ImageClip.fileName(id)).writeBytes(bytes)
+      File(thumbDir(), ImageClip.thumbName(id)).outputStream().use { thumb.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      true
+    }.getOrDefault(false)
+    if (!ok) deleteImageFiles(listOf(id))
+    return ok
+  }
+
+  private fun deleteImageFiles(ids: Collection<Long>) {
+    ids.forEach { id ->
+      File(imageDir(), ImageClip.fileName(id)).delete()
+      File(thumbDir(), ImageClip.thumbName(id)).delete()
+    }
+  }
+
+  private fun thumbOf(id: Long): String? = File(thumbDir(), ImageClip.thumbName(id)).takeIf { it.isFile }?.let { Uri.fromFile(it).toString() }
+
+  private fun clipRow(c: Cursor): Clip {
+    val clip = Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
+      c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0)
+    return if (clip.kind == ClipKind.IMAGE.id) clip.copy(thumb = thumbOf(clip.id)) else clip
   }
 
   /**
@@ -97,18 +179,27 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   // Hidden clips dedupe on an in-memory fingerprint only: a hash stored on disk would leak them.
   @Synchronized
-  private fun add(kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int): Boolean {
+  private fun add(kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int): Boolean =
+    addId(kind, text, mime, source, via, grabMs, fingerprint, null) > 0L
+
+  private fun gateSkips(via: String, fingerprint: Int): Boolean {
     val dismissed = if (prefs.contains(DISMISSED)) prefs.getInt(DISMISSED, 0) else null
-    if (CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed)) return false
+    return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed)
+  }
+
+  /** Inserts the row and returns its id, or 0 when nothing was added. [afterInsert] stores the image bytes; when it fails the row is removed again. */
+  @Synchronized
+  private fun addId(kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int, afterInsert: ((Long) -> Boolean)?): Long {
+    if (gateSkips(via, fingerprint)) return 0L
     lastFingerprint = fingerprint
     val db = writableDatabase
     prune(db)
     if (!kind.hidden) {
       db.rawQuery("SELECT kind, text FROM clips ORDER BY at DESC, id DESC LIMIT 1", null).use { c ->
-        if (c.moveToFirst() && c.getString(0) == kind.id && c.getString(1) == text) return false
+        if (c.moveToFirst() && c.getString(0) == kind.id && c.getString(1) == text) return 0L
       }
     }
-    db.insert("clips", null, ContentValues().apply {
+    val id = db.insert("clips", null, ContentValues().apply {
       put("at", System.currentTimeMillis())
       put("kind", kind.id)
       put("text", text)
@@ -117,8 +208,13 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
       put("via", via)
       put("grab_ms", grabMs)
     })
+    if (id <= 0L) return 0L
+    if (afterInsert != null && !afterInsert(id)) {
+      db.delete("clips", "id = ?", arrayOf(id.toString()))
+      return 0L
+    }
     prefs.edit().remove(DISMISSED).apply()
-    return true
+    return id
   }
 
   // Deleting the newest clip remembers it, so the same clipboard isn't saved again on the next open.
@@ -127,6 +223,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val db = writableDatabase
     val newest = newest(db)
     db.delete("clips", "id = ?", arrayOf(id.toString()))
+    deleteImageFiles(listOf(id))
     if (newest?.first != id) return
     forget(newest.second)
   }
@@ -137,6 +234,8 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val db = writableDatabase
     val newest = newest(db)
     db.delete("clips", null, null)
+    imageDir().deleteRecursively()
+    thumbDir().deleteRecursively()
     forget(newest?.second)
   }
 
@@ -161,8 +260,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     ).use { c ->
       buildList {
         while (c.moveToNext()) {
-          add(Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
-            c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0))
+          add(clipRow(c))
         }
       }
     }
@@ -188,8 +286,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
         while (size < max && c.moveToNext()) {
           if (!ClipSearch.matches(c.getString(3), words)) continue
           if (skip > 0) { skip--; continue }
-          add(Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
-            c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0))
+          add(clipRow(c))
         }
       }
     }
@@ -282,16 +379,33 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   private fun prune(db: SQLiteDatabase) {
     val now = System.currentTimeMillis()
     val days = retentionDays()
+    val all = mutableListOf<Long>()
     val expired = db.rawQuery("SELECT id, kind, at, pinned, pinned_at FROM clips", null).use { c ->
-      buildList { while (c.moveToNext()) if (Expiry.expired(c.getString(1), Expiry.savedAt(c.getString(1), c.getLong(2), if (c.isNull(4)) null else c.getLong(4)), c.getInt(3) != 0, now, days)) add(c.getLong(0)) }
+      buildList {
+        while (c.moveToNext()) {
+          all.add(c.getLong(0))
+          if (Expiry.expired(c.getString(1), Expiry.savedAt(c.getString(1), c.getLong(2), if (c.isNull(4)) null else c.getLong(4)), c.getInt(3) != 0, now, days)) add(c.getLong(0))
+        }
+      }
     }
-    if (expired.isEmpty()) return
-    db.beginTransaction()
-    try {
-      expired.forEach { db.delete("clips", "id = ?", arrayOf(it.toString())) }
-      db.setTransactionSuccessful()
-    } finally {
-      db.endTransaction()
+    if (expired.isNotEmpty()) {
+      db.beginTransaction()
+      try {
+        expired.forEach { db.delete("clips", "id = ?", arrayOf(it.toString())) }
+        db.setTransactionSuccessful()
+      } finally {
+        db.endTransaction()
+      }
+      deleteImageFiles(expired)
+    }
+    sweepImages((all - expired.toSet()).toSet())
+  }
+
+  /** Deletes image files whose clip is gone (a failed delete or a crash can leave them). */
+  private fun sweepImages(live: Set<Long>) {
+    for (dir in listOf(imageDir(), thumbDir())) {
+      val names = dir.list()?.toList() ?: continue
+      ImageClip.orphans(names, live).forEach { File(dir, it).delete() }
     }
   }
 
@@ -305,6 +419,22 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     db.update("clips", ContentValues().apply { put("at", System.currentTimeMillis()) }, "id = ?", arrayOf(id.toString()))
     lastFingerprint = text.hashCode()
     return text
+  }
+
+  /**
+   * An image clip's address on our own FileProvider, moved to the top, or null when the clip is not an image or its bytes are gone. The clipboard
+   * gives the app that pastes it a temporary read grant. The fingerprint is set so the copy we just made is not saved again.
+   */
+  @Synchronized
+  fun reuseImage(id: Long): Uri? {
+    val db = writableDatabase
+    val isImage = db.rawQuery("SELECT 1 FROM clips WHERE id = ? AND kind = 'image'", arrayOf(id.toString())).use { it.moveToFirst() }
+    if (!isImage) return null
+    val file = File(imageDir(), ImageClip.fileName(id)).takeIf { it.isFile } ?: return null
+    val uri = runCatching { FileProvider.getUriForFile(app, ImageClip.AUTHORITY, file) }.getOrNull() ?: return null
+    db.update("clips", ContentValues().apply { put("at", System.currentTimeMillis()) }, "id = ?", arrayOf(id.toString()))
+    lastFingerprint = uri.toString().hashCode()
+    return uri
   }
 
   companion object {

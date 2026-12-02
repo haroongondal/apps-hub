@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, FlatList, Switch, View } from 'react-native';
+import { AppState, FlatList, Image, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme } from '@apps-hub/ui';
 import ClipboardCore, { type Clip } from 'clipboard-core';
-import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel } from './src/rows';
+import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel, uncopiedNotice } from './src/rows';
 import { clipTodo, inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
 import { PAUSE_CHOICES, isPaused, pausedText, pickerRows } from './src/pause';
 import { smartActions, type SmartAction } from './src/smart';
@@ -102,7 +102,7 @@ function Home() {
 
   const copy = (clip: Clip) => {
     const copied = ClipboardCore.copy(clip.id);
-    setNotice(copied ? { text: 'Copied. Long-press a text field to paste.', tone: 'ok' } : { text: 'This clip has no text to copy back yet.', tone: 'warn' });
+    setNotice(copied ? { text: 'Copied. Long-press a text field to paste.', tone: 'ok' } : { text: uncopiedNotice(clip), tone: 'warn' });
     reload();
   };
   const togglePin = (clip: Clip) => {
@@ -347,6 +347,11 @@ function Home() {
                   title={<Text numberOfLines={3}>{clipTitle(item)}</Text>}
                   subtitle={clipSubtitle(item, now)}
                   onPress={() => copy(item)}
+                  leading={
+                    item.thumb ? (
+                      <Image source={{ uri: item.thumb }} accessibilityLabel="Image preview" style={{ width: 48, height: 48, borderRadius: radius.control }} resizeMode="cover" />
+                    ) : undefined
+                  }
                   trailing={
                     <RecordMenu
                       title={clipTitle(item).slice(0, 40)}

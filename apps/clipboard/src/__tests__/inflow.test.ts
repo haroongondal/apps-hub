@@ -10,7 +10,7 @@ import { smartActions } from '../smart.ts';
 const ROOT = path.join(import.meta.dirname, '..', '..', '..', '..');
 const cases = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'app-link-contract', 'fixtures', 'add-todo-extras.json'), 'utf8')) as Array<{ spec: unknown }>;
 const clip = (text: string, kind: Clip['kind'] = 'text'): Clip => ({
-  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false,
+  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null,
 });
 
 test('ADD_TODO is the action the contract fixture describes', () => {

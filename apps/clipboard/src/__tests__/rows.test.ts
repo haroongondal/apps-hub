@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Clip } from 'clipboard-core';
-import { clipSubtitle, clipTitle, keepLabel } from '../rows.ts';
+import { clipSubtitle, clipTitle, keepLabel, uncopiedNotice } from '../rows.ts';
 
-const base: Clip = { id: 1, at: 0, kind: 'text', text: 'hello', mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false };
+const base: Clip = { id: 1, at: 0, kind: 'text', text: 'hello', mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null };
 
 test('hidden kinds never show text', () => {
   assert.equal(clipTitle({ ...base, kind: 'secret', text: null }), 'Password · hidden');
@@ -32,4 +32,10 @@ test('keep labels', () => {
   assert.equal(keepLabel(7), '7 days');
   assert.equal(keepLabel(30), '30 days');
   assert.equal(keepLabel(365), '1 year');
+});
+
+test('the notice when Copy finds nothing says why', () => {
+  assert.match(uncopiedNotice({ ...base, kind: 'image', text: 'content://x' }), /saved before Clipboard kept pictures/);
+  assert.match(uncopiedNotice({ ...base, kind: 'code', text: null }), /never kept/);
+  assert.match(uncopiedNotice({ ...base, kind: 'file', text: 'content://x' }), /no text to copy back/);
 });

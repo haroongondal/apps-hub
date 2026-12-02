@@ -1,0 +1,67 @@
+package expo.modules.clipboardcore.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ImageClipTest {
+  private fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
+  private val png = bytes(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0)
+  private val jpeg = bytes(0xFF, 0xD8, 0xFF, 0xE0, 0)
+  private val webp = bytes(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50)
+
+  @Test fun `real PNG JPEG and WebP bytes are recognised`() {
+    assertEquals("image/png", ImageClip.sniff(png))
+    assertEquals("image/jpeg", ImageClip.sniff(jpeg))
+    assertEquals("image/webp", ImageClip.sniff(webp))
+  }
+
+  @Test fun `other bytes are refused whatever the declared type`() {
+    assertNull(ImageClip.sniff("GIF89a".toByteArray()))
+    assertNull(ImageClip.sniff("<svg xmlns".toByteArray()))
+    assertNull(ImageClip.sniff(bytes(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20)))
+    assertNull(ImageClip.sniff(bytes(0x89, 0x50)))
+    assertNull(ImageClip.sniff(ByteArray(0)))
+  }
+
+  @Test fun `size limit is 25 MB inclusive and empty is refused`() {
+    assertTrue(ImageClip.sizeAllowed(1))
+    assertTrue(ImageClip.sizeAllowed(25L * 1024 * 1024))
+    assertFalse(ImageClip.sizeAllowed(25L * 1024 * 1024 + 1))
+    assertFalse(ImageClip.sizeAllowed(0))
+  }
+
+  @Test fun `accept needs both a good size and real image bytes`() {
+    assertEquals("image/png", ImageClip.accept(1000, png))
+    assertNull(ImageClip.accept(ImageClip.MAX_BYTES + 1, png))
+    assertNull(ImageClip.accept(1000, "%PDF-1.7".toByteArray()))
+  }
+
+  @Test fun `a sweep keeps files of live clips and removes the rest`() {
+    val names = listOf("1", "2", "3.png", "4.png", "notes.txt", "")
+    assertEquals(listOf("2", "4.png", "notes.txt", ""), ImageClip.orphans(names, setOf(1L, 3L)))
+    assertEquals(names, ImageClip.orphans(names, emptySet()))
+  }
+
+  @Test fun `names map back to clip ids`() {
+    assertEquals(12L, ImageClip.idOf(ImageClip.fileName(12)))
+    assertEquals(12L, ImageClip.idOf(ImageClip.thumbName(12)))
+    assertNull(ImageClip.idOf("../12"))
+  }
+
+  @Test fun `our own provider's images are not saved again`() {
+    assertTrue(ImageClip.isOwnUri(ImageClip.AUTHORITY))
+    assertFalse(ImageClip.isOwnUri("media"))
+    assertFalse(ImageClip.isOwnUri(null))
+  }
+
+  @Test fun `thumbnail keeps the aspect ratio and never grows or hits zero`() {
+    assertEquals(160 to 80, ImageClip.thumbSize(4000, 2000))
+    assertEquals(80 to 160, ImageClip.thumbSize(1000, 2000))
+    assertEquals(100 to 50, ImageClip.thumbSize(100, 50))
+    assertEquals(160 to 1, ImageClip.thumbSize(100000, 10))
+    assertEquals(1 to 1, ImageClip.thumbSize(0, 0))
+  }
+}

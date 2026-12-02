@@ -15,6 +15,8 @@ export interface Clip {
   grabMs: number | null;
   /** Pinned clips are listed first and stay until deleted, except a one-time code, which goes after 10 minutes. */
   pinned: boolean;
+  /** An image clip's thumbnail (a file:// address inside this app), or null. Images saved before Clipboard kept their bytes have none. */
+  thumb: string | null;
 }
 
 export interface ServiceState {
