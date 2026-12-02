@@ -3,6 +3,8 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   MISSED_AFTER_MS,
+  ScheduleRefusedError,
+  assertStillSchedulable,
   assertScheduleInput,
   assertScheduleRule,
   describeRule,
@@ -171,6 +173,11 @@ describe('the read-only gate', () => {
     ]
     expect(scheduleBlockers({ steps }).map((blocker) => blocker.index)).toEqual([1, 2, 3])
     expect(scheduleRefusal({ steps })).toMatch(/^Step 2 is a "click" step/)
+  })
+
+  it('lets the run refuse a routine edited to change pages after it was scheduled', () => {
+    expect(() => assertStillSchedulable({ steps: [{ kind: 'navigate', url: 'https://a.example' }] })).not.toThrow()
+    expect(() => assertStillSchedulable({ steps: [{ kind: 'click', selector: '#buy' }] })).toThrow(ScheduleRefusedError)
   })
 
   it('refuses a step kind it does not know, because the dry-run list is default-deny', () => {

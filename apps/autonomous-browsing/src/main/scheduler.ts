@@ -6,6 +6,7 @@ import {
   noticeFor,
   outcomeOf,
   planTick,
+  ScheduleRefusedError,
   scheduleBlockers,
   type Schedule,
   type ScheduledEnd
@@ -98,7 +99,10 @@ export class Scheduler {
 
   private launch(schedule: Schedule, name: string): void {
     this.inFlight.add(schedule.id)
+    let refusedAtStart: ScheduledEnd | null = null
     const job = async (): Promise<unknown> => {
+      refusedAtStart = refusalFor(this.deps.routine(schedule.routineKind, schedule.routineId), schedule)
+      if (refusedAtStart) throw new ScheduleRefusedError(noteFor(refusedAtStart))
       this.activeId = schedule.id
       try {
         return await this.deps.start(schedule)
@@ -117,7 +121,7 @@ export class Scheduler {
     queued
       .then(
         () => this.settle(schedule, name, { kind: 'done' }),
-        (error: unknown) => this.settle(schedule, name, endFor(error))
+        (error: unknown) => this.settle(schedule, name, refusedAtStart ?? endFor(error))
       )
       .finally(() => this.inFlight.delete(schedule.id))
   }
@@ -167,6 +171,7 @@ function refusalFor(routine: ScheduledRoutine | null, schedule: Schedule): Sched
 function endFor(error: unknown): ScheduledEnd {
   if (error instanceof NeedsYouError) return { kind: 'needs-you', stepIndex: error.stepIndex }
   if (error instanceof UnattendedHoldError) return { kind: 'held-too-long' }
+  if (error instanceof ScheduleRefusedError) return { kind: 'turned-off', why: 'changes-pages' }
   if (error instanceof RunCancelledError || error instanceof EntryCancelledError) return { kind: 'stopped' }
   return { kind: 'failed' }
 }

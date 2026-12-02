@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Scheduler, type ScheduledRoutine, type SchedulerDeps } from '../src/main/scheduler'
 import { NeedsYouError, RunCancelledError, UnattendedHoldError } from '../src/main/automation/session'
 import { EntryCancelledError } from '../src/main/automation/run-queue'
-import { MISSED_AFTER_MS, UNATTENDED_HOLD_LIMIT_MS, type Schedule, type ScheduleOutcome } from '../src/shared/schedule'
+import {
+  MISSED_AFTER_MS,
+  ScheduleRefusedError,
+  UNATTENDED_HOLD_LIMIT_MS,
+  type Schedule,
+  type ScheduleOutcome
+} from '../src/shared/schedule'
 
 const NINE = Date.UTC(2026, 5, 10, 9, 0)
 
@@ -47,7 +53,11 @@ interface Harness {
 
 function harness(
   rows: Schedule[],
-  options: { routine?: ScheduledRoutine | null; start?: () => Promise<unknown> } = {}
+  options: {
+    routine?: ScheduledRoutine | null | (() => ScheduledRoutine | null)
+    start?: () => Promise<unknown>
+    enqueue?: (schedule: Schedule, job: () => Promise<unknown>) => Promise<unknown>
+  } = {}
 ): Harness {
   const outcomes: Harness['outcomes'] = []
   const advanced: number[] = []
@@ -55,8 +65,9 @@ function harness(
   const clock = { now: NINE + 10_000 }
   const control = Object.assign(new EventEmitter(), { abandon: vi.fn() })
   const start = vi.fn(options.start ?? (() => Promise.resolve({})))
-  const enqueue = vi.fn((_schedule: Schedule, job: () => Promise<unknown>) => job())
-  const routine = options.routine === undefined ? HEALTH_CHECK : options.routine
+  const enqueue = vi.fn(options.enqueue ?? ((_schedule: Schedule, job: () => Promise<unknown>) => job()))
+  const chosen = options.routine === undefined ? HEALTH_CHECK : options.routine
+  const routine = typeof chosen === 'function' ? chosen : () => chosen
 
   const deps: SchedulerDeps = {
     schedules: {
@@ -73,7 +84,7 @@ function harness(
         if (row) row.enabled = false
       }
     },
-    routine: () => routine,
+    routine,
     enqueue,
     start,
     control,
@@ -133,6 +144,36 @@ describe('Scheduler', () => {
         body: 'Its schedule is off because the automation now has a step that can change things on a page.'
       }
     ])
+  })
+
+  it('refuses a run whose automation was edited to change pages while it waited in the queue', async () => {
+    let current: ScheduledRoutine = HEALTH_CHECK
+    let release: () => void = () => {}
+    const h = harness([schedule()], {
+      routine: () => current,
+      enqueue: (_schedule, job) => new Promise((resolve, reject) => (release = () => job().then(resolve, reject)))
+    })
+    h.scheduler.tick()
+    current = {
+      name: 'Web Health Check',
+      definition: { ...HEALTH_CHECK.definition, steps: [...HEALTH_CHECK.definition.steps, { kind: 'click', selector: '#buy' }] }
+    }
+    release()
+    await settled()
+
+    expect(h.start).not.toHaveBeenCalled()
+    expect(h.outcomes).toEqual([
+      { outcome: 'turned-off', note: 'Turned off: the automation now has a step that can change things on a page' }
+    ])
+    expect(h.notices).toHaveLength(1)
+  })
+
+  it('turns the schedule off when the run itself finds the automation now changes pages', async () => {
+    const h = harness([schedule()], { start: () => Promise.reject(new ScheduleRefusedError('Step 4 is a "click" step')) })
+    h.scheduler.tick()
+    await settled()
+
+    expect(h.outcomes[0]?.outcome).toBe('turned-off')
   })
 
   it('turns the schedule off when the automation is gone or needs a value it does not have', async () => {
