@@ -136,6 +136,13 @@ JVBERi0xLjQK
     override fun writeTo(os: java.io.OutputStream) { throw error() }
   }
 
+  // G3: a failed download is tried again later; a message gone or too big is dropped at once.
+  @Test fun aFailedDownloadIsWorthAnotherTryButGoneOrTooBigIsNot() {
+    assertEquals(Email.Download.Failed, Email.download(failing { jakarta.mail.MessagingException("bad part") }, 1000))
+    assertEquals(Email.Download.Dropped, Email.download(failing { jakarta.mail.MessageRemovedException("gone") }, 1000))
+    assertEquals(Email.Download.Dropped, Email.download(failing { jakarta.mail.MessagingException("bad part") }, 5))
+  }
+
   @Test fun anUndownloadableMessageIsSkipped() {
     assertNull(Email.fromMessage(failing { jakarta.mail.MessagingException("bad part") }, 1000))
     assertNull(Email.fromMessage(failing { jakarta.mail.MessageRemovedException("gone") }, 1000))
