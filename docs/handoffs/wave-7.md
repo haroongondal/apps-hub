@@ -73,3 +73,31 @@ netlens-core: the one failure is DiagnosticProbesTest, which needs network.
 text-ocr: nothing is pure Kotlin.
 
 **Batch A started:** inflow, deputy, strongroom, halo, netlens, tunnelwall.
+
+## Progress (2026-12-02)
+
+**Harness:**
+- The drop list now starts clean on every run (544ad5c8). Before this, a stale shared cache had left out TunnelWall's KillSwitch and FirewallContract tests.
+- The harness now has bcprov, zxing, coroutines and angus-mail, plus the ai-hub-client core (68d767e2).
+- More of each module now runs on the wave-7 base:
+
+| Module | Before | Now |
+|---|---|---|
+| deputy-agent | 156 | 323/0 |
+| strongroom-vault | 295 | 649/0 |
+| inflow-core | 616 | 723/0 |
+
+**Merged:**
+- **netlens:**
+  - Bugs fixed: an address-like hostname in the export; emoji splits; alert names with no letter; the HomeRulesTest compile error.
+  - "This is mine" now lasts 30 days from the tap (`acknowledgedAt`).
+  - Hard rule 2: an ENETUNREACH ConnectException no longer counts as alive.
+- **tunnelwall:**
+  - Bugs fixed: relay ranking, with a recent connect also counted as answered; NaN fitness; bad CSV rows; the `remote` line port; base64 surrogates.
+  - Auto-select moves on to the next relay after a start failure.
+
+**In review or follow-up:**
+- **inflow:** 6 bugs fixed; follow-up for the remaining emoji cuts, the OTP re-sweep, dose dedupe across time zone changes, and BISP/Jeeto scam texts.
+- **halo:** 8 bugs fixed; follow-up for the peek on the lock screen, bidi characters in Notch text, and duplicate themes on import.
+- **deputy:** 9 bugs fixed; in security review.
+- **strongroom:** 7 bugs fixed, including the Wave 6 picture scan that always failed (immutable bitmap); in security review.
