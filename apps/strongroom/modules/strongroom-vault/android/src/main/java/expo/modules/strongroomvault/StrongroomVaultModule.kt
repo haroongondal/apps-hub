@@ -284,8 +284,9 @@ class StrongroomVaultModule : Module() {
     Function("reveal") { id: String, field: String -> guard { secret(vault(), id, field) } }
 
     // §15.5: the entry screen's live code and countdown. The code is derived here, never stored.
+    // The screen asks every second, so this is not use: no touch, or the vault never locks while a code is on screen.
     Function("totpCode") { id: String ->
-      guard { currentTotp(vault(), id).let { mapOf("code" to it.code, "secondsLeft" to it.secondsLeft, "period" to it.period) } }
+      guard { currentTotp(VaultHolder.get(context), id).let { mapOf("code" to it.code, "secondsLeft" to it.secondsLeft, "period" to it.period) } }
     }
 
     Function("copy") { id: String, field: String ->
