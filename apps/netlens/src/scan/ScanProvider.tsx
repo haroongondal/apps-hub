@@ -29,6 +29,7 @@ import {
   type NetLensNativeBinding,
   type ReconciledDevice,
   type ServiceEvent,
+  type StoredDevice,
   type StoredNetwork,
   type SubnetPlan,
   type TagCarry,
@@ -81,6 +82,8 @@ export interface NetworkScan {
   /** Rows that only call themselves "<person>'s …": the tag moves only when the owner confirms. */
   tagSuggestions: TagCarry[];
   moveTag(suggestion: TagCarry): void;
+  /** Saves rows an import changed and puts the new names, tags and trusted flags onto the devices on screen; false when the store refused. */
+  applyImported(rows: StoredDevice[]): Promise<boolean>;
 }
 
 const ScanContext = createContext<NetworkScan | null>(null);
@@ -463,6 +466,27 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
 
   const homeWatch = useHomeWatch(devices, currentNetworkId, iface, networkName, phase === 'done', bindingProxy, locationsByIp);
 
+  const applyImported = useCallback(
+    async (rows: StoredDevice[]): Promise<boolean> => {
+      if (!store) return false;
+      try {
+        for (const row of rows) await store.updateDevice(row);
+      } catch (e: unknown) {
+        setErrorNote(`HomeNet could not save the imported devices: ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+      }
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      commitDevices(
+        devicesRef.current.map((d) => {
+          const r = byId.get(d.id);
+          return r ? { ...d, customName: r.customName, person: r.person, isTrusted: r.isTrusted } : d;
+        }),
+      );
+      return true;
+    },
+    [commitDevices, store],
+  );
+
   const value = useMemo<NetworkScan>(
     () => ({
       iface,
@@ -489,8 +513,10 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       tagReasons,
       tagSuggestions,
       moveTag,
+      applyImported,
     }),
     [
+      applyImported,
       bindingProxy,
       homeWatch,
       tagReasons,

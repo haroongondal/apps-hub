@@ -55,6 +55,8 @@ export interface NetlensCoreApi {
   syncHomeWatch(home: Record<string, unknown>, snapshot: Record<string, unknown>): Promise<Record<string, unknown>>;
   markDeviceMine(ip: string): Promise<Record<string, unknown>>;
   proposeDeputyTask(task: string, context: string): Promise<Record<string, unknown>>;
+  saveTextFile(fileName: string, text: string): Promise<Record<string, unknown>>;
+  pickTextFile(): Promise<Record<string, unknown>>;
   addListener(
     eventName: string,
     listener: (...args: any[]) => void,
