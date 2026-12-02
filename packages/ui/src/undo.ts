@@ -1,6 +1,7 @@
 // Deferred delete with Undo. Pure TypeScript: the timer functions are injected so tests use fake timers.
 // The delete runs only when the window closes, a newer delete replaces it, or the screen flushes it on leaving.
-// Undo cancels it and nothing runs. Mirrors the hand-rolled pattern in apps/clipboard/App.tsx.
+// Undo cancels it and nothing runs. A delete that throws puts the item back (it is no longer pending) and is reported
+// through onError, never retried. Mirrors the hand-rolled pattern in apps/clipboard/App.tsx.
 
 export const DEFAULT_UNDO_MS = 5000;
 
@@ -9,6 +10,11 @@ export interface DeferredDeleteOptions<T> {
   run: (item: T) => void;
   /** Called whenever the pending item changes (set to the item, or null), so a screen can hide it and show the bar. */
   onChange?: (pending: T | null) => void;
+  /**
+   * Called when `run` throws. The item is no longer pending (onChange(null) has run), so the screen shows it again, and
+   * nothing retries it. Without onError the error is thrown to whoever closed the window.
+   */
+  onError?: (item: T, error: unknown) => void;
   ms?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -49,15 +55,25 @@ export function createDeferredDelete<T>(options: DeferredDeleteOptions<T>): Defe
   };
   const flush = () => {
     const taken = take();
-    if (taken) options.run(taken.value);
+    if (!taken) return;
+    try {
+      options.run(taken.value);
+    } catch (e) {
+      if (!options.onError) throw e;
+      options.onError(taken.value, e);
+    }
   };
   return {
     schedule(next) {
-      flush();
-      item = next;
-      has = true;
-      options.onChange?.(next);
-      handle = setT(flush, ms);
+      // A failed older delete must not cost the newer one its window.
+      try {
+        flush();
+      } finally {
+        item = next;
+        has = true;
+        options.onChange?.(next);
+        handle = setT(flush, ms);
+      }
     },
     undo() {
       return take()?.value ?? null;
