@@ -89,9 +89,7 @@ object HomeWatch {
   private const val HOME_NOW_SOON_WORK = "homenet-home-now-soon"
   private const val HOME_NOW_SOON_DELAY_S = 2L
   private const val HOME_NOW_NETWORK_REQUEST = 0x4e45
-  // A new id: the old channel was made before it was locked, and Android fixes a channel's lock-screen visibility when it is first made.
-  private const val CHANNEL = "homenet-new-devices-locked"
-  private const val OLD_CHANNEL = "homenet-new-devices"
+  private const val CHANNEL = "homenet-new-devices"
   private const val DEVICES_URL = "netlens://devices"
   private const val TIMEOUT_MS = 350
   private const val MAX_NOTIFICATIONS = 5
@@ -313,16 +311,7 @@ object HomeWatch {
     ) return
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
     val builder = if (Build.VERSION.SDK_INT >= 26) {
-      // The text names the device and the Wi-Fi. VISIBILITY_PRIVATE alone hides them only when the owner hides sensitive content
-      // (Android shows it by default); a channel made with lockscreenVisibility PRIVATE forces the public version.
-      if (nm.getNotificationChannel(CHANNEL) == null) {
-        val off = nm.getNotificationChannel(OLD_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
-        nm.createNotificationChannel(
-          NotificationChannel(CHANNEL, "New devices on your Wi-Fi", if (off) NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
-        )
-      }
-      nm.deleteNotificationChannel(OLD_CHANNEL)
+      nm.createNotificationChannel(NotificationChannel(CHANNEL, "New devices on your Wi-Fi", NotificationManager.IMPORTANCE_DEFAULT))
       Notification.Builder(context, CHANNEL)
     } else {
       @Suppress("DEPRECATION") Notification.Builder(context)
