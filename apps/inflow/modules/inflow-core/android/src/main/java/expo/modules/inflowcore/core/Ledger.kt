@@ -69,7 +69,8 @@ object Dedup {
   const val COMPLETE_WINDOW_MS = 2 * 60_000L
 
   fun match(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>, byTxId: Txn?): Long? {
-    if (p.txId != null && byTxId != null) return byTxId.id
+    // Raast gives both legs of one transfer the same ID, so an ID match must also be the same money moving the same way.
+    if (p.txId != null && byTxId != null && byTxId.direction == p.direction && byTxId.amountMinor == p.amountMinor && byTxId.currency == p.currency) return byTxId.id
     return candidates
       .filter {
         it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency && it.account == p.account &&
