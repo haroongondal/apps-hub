@@ -11,12 +11,17 @@ test('every getDocument call in core.js loads with eval off', () => {
   for (const call of calls) assert.match(call, /isEvalSupported: false/, call);
 });
 
-test('the mobile page keeps a CSP with no eval and no web hosts', () => {
-  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(read('./mobile.html'))?.[1];
-  assert.ok(csp, 'mobile.html carries a CSP meta');
-  assert.match(csp, /default-src 'none'/);
-  assert.doesNotMatch(csp, /unsafe-eval|https?:|\*/);
-});
+// The desktop page opens untrusted PDFs from file://, where a script could read other local files; connect-src
+// leaves out 'self' so nothing can fetch a file: URL, and no web host can receive one.
+for (const page of ['./mobile.html', './desktop.html']) {
+  test(`${page} keeps a CSP with no eval, no web hosts and no fetch of local files`, () => {
+    const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(read(page))?.[1];
+    assert.ok(csp, `${page} carries a CSP meta`);
+    assert.match(csp, /default-src 'none'/);
+    assert.doesNotMatch(csp, /unsafe-eval|https?:|\*/);
+    assert.match(csp, /connect-src data: blob:(;|$)/);
+  });
+}
 
 import { createRequire } from 'node:module';
 const arabic = createRequire(import.meta.url)('./arabic-text.js');
