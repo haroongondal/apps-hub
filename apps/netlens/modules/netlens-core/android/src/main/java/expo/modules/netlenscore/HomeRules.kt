@@ -72,15 +72,14 @@ object NewDevices {
     known.map { if (it.ip in aliveIps) it.copy(lastSeenAt = maxOf(it.lastSeenAt, now)) else it }
 }
 
-/** New-device notification words: no address, and only the public title on the lock screen or to other apps' listeners. */
+/**
+ * New-device notification words: the same generic words on and off the lock screen. No address, guess, device name or Wi-Fi
+ * name: Android shows a private notification's full content on a secure lock screen unless the owner turned off "Show
+ * sensitive content" (on by default). The details are in the app's device list.
+ */
 object NewDeviceNotice {
-  const val PUBLIC_TITLE = "New device on your Wi-Fi"
-
-  fun title(networkLabel: String): String = "A new device joined ${networkLabel.ifBlank { "your Wi-Fi" }}"
-
-  /** [name] is a reverse-DNS name already made safe by DeviceNameLookup.displayName; it appears only here, never in the stored alert or the share. */
-  fun text(alert: NewDevices.Alert, name: String? = null): String =
-    if (name == null) "${alert.label}. Tap to see your devices." else "New device: $name. Tap to see your devices."
+  const val TITLE = "New device on your home Wi-Fi"
+  const val TEXT = "Tap to see your devices."
 }
 
 object HomeSubnet {

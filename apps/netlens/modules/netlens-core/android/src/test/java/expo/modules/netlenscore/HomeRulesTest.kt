@@ -165,20 +165,25 @@ class HomeRulesTest {
     )
   }
 
-  @Test fun theNewDeviceNotificationNeverShowsTheAddress() {
-    val alert = NewDevices.Alert("192.168.1.50", 1, "iPhone or iPad", acknowledged = false)
-    val words = listOf(NewDeviceNotice.PUBLIC_TITLE, NewDeviceNotice.title("Home"), NewDeviceNotice.text(alert))
-    assertFalse(words.toString(), words.any { it.contains("192.168.") })
-    assertEquals("iPhone or iPad. Tap to see your devices.", NewDeviceNotice.text(alert))
-    assertEquals("A new device joined your Wi-Fi", NewDeviceNotice.title(" "))
-    assertFalse("the lock-screen version names no network", NewDeviceNotice.PUBLIC_TITLE.contains("Home"))
+  // The notice said "New device: <router's name for it>" and "A new device joined <Wi-Fi name>" as VISIBILITY_PRIVATE, which a
+  // default lock screen ("Show sensitive content" on) shows in full. Its content is now the same generic words wherever it shows.
+  @Test fun theNewDeviceNotificationSaysTheSameGenericWordsOnAndOffTheLockScreen() {
+    assertEquals("New device on your home Wi-Fi", NewDeviceNotice.TITLE)
+    assertEquals("Tap to see your devices.", NewDeviceNotice.TEXT)
+    val alert = NewDevices.Alert("192.168.1.50", 1, NewDevices.guess(62078), acknowledged = false)
+    for (w in listOf(NewDeviceNotice.TITLE, NewDeviceNotice.TEXT)) {
+      assertFalse(w, w.contains("192.168.") || w.contains(alert.label) || w.contains("Galaxy") || w.contains("Home "))
+    }
+    assertEquals("iPhone or iPad", alert.label)
   }
 
-  @Test fun aFoundNameGoesOnlyInTheNoticeTextAndTheStoredLabelStaysThePlainGuess() {
-    val alert = NewDevices.Alert("192.168.1.50", 1, NewDevices.guess(62078), acknowledged = false)
-    assertEquals("New device: Galaxy-A54. Tap to see your devices.", NewDeviceNotice.text(alert, "Galaxy-A54"))
-    assertEquals("iPhone or iPad", alert.label)
-    assertFalse(NewDeviceNotice.text(alert, "Galaxy-A54").contains("192.168."))
-    assertEquals(NewDeviceNotice.text(alert), NewDeviceNotice.text(alert, null))
+  // The glue needs a device, so its source text is pinned: no guess, router name or Wi-Fi name reaches the notification.
+  @Test fun theWorkerPostsOnlyTheGenericWordsAndAsksTheRouterForNoName() {
+    val t = java.io.File("src/main/java/expo/modules/netlenscore/HomeWatchWork.kt").readLines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
+    val notify = t.substringAfter("private fun notifyNewDevice(").substringBefore("nm.notify(")
+    assertTrue(notify, notify.startsWith("context: Context, alert: NewDevices.Alert)"))
+    assertTrue(notify.contains(".setContentTitle(NewDeviceNotice.TITLE)") && notify.contains(".setContentText(NewDeviceNotice.TEXT)"))
+    assertFalse(notify.contains("alert.label") || notify.contains("networkLabel") || notify.contains("name"))
+    assertFalse("no reverse lookup for a notice that no longer shows a name", t.contains("DeviceNameLookup"))
   }
 }
