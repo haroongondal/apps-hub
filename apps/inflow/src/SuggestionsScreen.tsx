@@ -7,6 +7,7 @@ import { dueLabel } from './ai.ts';
 import { groupByState, kindLabel, paidHintsFor, paidPrompt, payWithDeputyMessage, runDoneMessage } from './autopilot.ts';
 import { LOAD_ERROR } from './messages.ts';
 import { useHardwareBack } from './useHardwareBack.ts';
+import { UntrustedWifiLine } from './UntrustedWifiLine.tsx';
 
 const RUN_ERROR = "Inflow couldn't start that. Close and reopen the app, then try again.";
 const SKIP_ERROR = "Inflow couldn't skip that. Close and reopen the app, then try again.";
@@ -131,6 +132,8 @@ export function SuggestionRowItem({ row, now, actions, paid }: { row: Suggestion
         </View>
       )}
       {waiting && row.kind === 'bill' && <Button label="Pay with Deputy" variant="ghost" size="sm" onPress={() => onPay(row.id)} accessibilityHint={`Ask Deputy to help pay: ${row.title}`} />}
+      {/* Below the button, so the line appearing never moves the button under a finger. */}
+      {waiting && row.kind === 'bill' && <UntrustedWifiLine />}
       {waiting && row.kind === 'reply' && (
         <Text variant="caption" tone="muted">
           {REPLY_NOTE}
