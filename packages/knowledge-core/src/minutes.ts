@@ -78,15 +78,19 @@ The JSON between the lines ${NOTES_OPEN} and ${NOTES_CLOSE} holds the minutes of
 Write one summary of the whole meeting. Merge decisions or actions that say the same thing into one, joining their "cite" lists; keep every other one with its cites. Use only line numbers that appear in the data.
 ${SHAPE}`;
 
-// No fence can be forged: a transcript line never holds a line break or two angle brackets in a row, not even with
-// invisible characters (zero-width spaces, joiners, bidi marks) or spaces between them, or as full-width or small forms.
-export const neutral = (s: string) =>
+/**
+ * Text that never holds two angle brackets in a row, not even with invisible characters (zero-width spaces, joiners,
+ * bidi marks) or spaces between them, or as full-width or small forms, so it cannot spell a <<<FENCE>>>. Line breaks stay.
+ */
+export const noFence = (s: string) =>
   s
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
-    .replace(/[＜﹤]/g, '<')
-    .replace(/[＞﹥]/g, '>')
+    .replace(/[\uFF1C\uFE64]/g, '<')
+    .replace(/[\uFF1E\uFE65]/g, '>')
     .replace(/<(?:[\p{Cf}\s]*<)+/gu, '<')
     .replace(/>(?:[\p{Cf}\s]*>)+/gu, '>');
+
+// No fence can be forged: a transcript line never holds a line break or two angle brackets in a row.
+export const neutral = (s: string) => noFence(s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' '));
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const byNumber = (a: number, b: number) => a - b;

@@ -6,7 +6,7 @@ export { chunkSegments, MAX_CHUNK } from './chunk.ts';
 export { cleanExtraction, normLabel } from './extraction.ts';
 export { Knowledge, locatorLabel, MAX_ATTEMPTS, MERGE_AT, pruneConcepts, STUCK_MS } from './knowledge.ts';
 export type { Answer, Job, JobStage, JobStatus, KnowledgeDeps, RunResult, Source } from './knowledge.ts';
-export { composeMinutes, MINUTES_WINDOW_CHARS, minutesFingerprint, minutesSegments, readMinutes } from './minutes.ts';
+export { composeMinutes, MINUTES_WINDOW_CHARS, minutesFingerprint, minutesSegments, noFence, readMinutes } from './minutes.ts';
 export type { Minutes, MinutesAction, MinutesChat, MinutesCite, MinutesDraft, MinutesOptions, MinutesPoint, SavedMinutes } from './minutes.ts';
 export { EMBED_DIMS, EMBED_MODEL, EMBED_TAG, unit } from './embedding.ts';
 export { answerMessages, SOURCES_CLOSE, SOURCES_OPEN, extractMessages, IMAGE_PROMPT } from './prompts.ts';

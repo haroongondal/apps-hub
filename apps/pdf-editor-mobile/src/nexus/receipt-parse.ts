@@ -1,3 +1,5 @@
+import { noFence } from '@apps-hub/knowledge-core';
+
 import { clean, cut } from './action-links.ts';
 
 export interface Receipt {
@@ -35,7 +37,8 @@ export const RECEIPT_PROMPT = [
 ].join(' ');
 
 export function receiptMessages(readText: string): { system: string; user: string } {
-  const body = readText.split(RECEIPT_OPEN).join('').split(RECEIPT_CLOSE).join('').slice(0, MAX_TEXT);
+  // Removing the markers once would let '<<<END <<<END RECEIPT>>>RECEIPT>>>' close up into one; no two brackets in a row can spell any marker.
+  const body = noFence(readText.slice(0, MAX_TEXT));
   return { system: RECEIPT_PROMPT, user: `${RECEIPT_OPEN}\n${body}\n${RECEIPT_CLOSE}` };
 }
 
