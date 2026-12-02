@@ -72,6 +72,8 @@ internal object PictureQr {
     } catch (e: OutOfMemoryError) {
       throw Refusal(PictureScan.TOO_LARGE)
     } finally {
+      // Clear the decoded pixels themselves, not just the reference.
+      bitmap.eraseColor(0)
       bitmap.recycle()
     }
     try {

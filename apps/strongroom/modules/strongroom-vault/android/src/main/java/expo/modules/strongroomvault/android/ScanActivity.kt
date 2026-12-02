@@ -173,6 +173,9 @@ class ScanActivity : AppCompatActivity() {
       } catch (e: RuntimeException) {
         // Whatever else a broken picture throws is refused plainly; its detail is not shown or logged.
         PictureScan.Outcome.Refused(PictureScan.UNREADABLE)
+      } catch (e: OutOfMemoryError) {
+        // zxing's harder passes on a large picture can run out of memory too.
+        PictureScan.Outcome.Refused(PictureScan.TOO_LARGE)
       }
       runOnUiThread {
         if (isFinishing || isDestroyed || state != State.READING) return@runOnUiThread
