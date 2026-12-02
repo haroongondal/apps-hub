@@ -40,6 +40,8 @@ export interface Gate {
   reason: string | null;
   options: string[];
   expiresAt: number;
+  /** Whether the OK screen asks TunnelWall for "This Wi-Fi isn't trusted". Screen only: never part of the gate's decision. */
+  payment?: boolean;
 }
 
 export type RunEvent =
@@ -211,6 +213,8 @@ interface DeputyAgentApi {
   /** False when the gate is unknown, already answered or expired. A question's answer never counts as approval. */
   resolveGate(gateId: string, approve: boolean, text: string | null): boolean;
   getRun(): RunSnapshot;
+  /** True only while TunnelWall's Shields is on and says this network is not trusted; false on any refusal, timeout (2 s) or bad row. */
+  untrustedWifi(): Promise<boolean>;
   listRuns(limit: number): RunSummary[];
   getRunLog(runId: string): RunEvent[];
   /** Deletes one finished run; false when it is unknown or still running. Today's spend still counts toward the daily limit. */

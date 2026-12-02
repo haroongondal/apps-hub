@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Binder
 import expo.modules.opentunnelnative.applink.AppLinkCaller
 
 class TunnelLinkProvider : ContentProvider() {
@@ -14,7 +15,11 @@ class TunnelLinkProvider : ContentProvider() {
     val ctx = context
     if (ctx == null || !AppLinkCaller.allowed(ctx)) throw SecurityException("Not a signed sibling app")
     val (columns, rows) = when (uri.pathSegments) {
-      listOf(ShieldLink.SHIELD_PATH) -> ShieldLink.SHIELD_COLUMNS to ShieldLink.shieldRows(TunnelLinkStore.shield(ctx), TunnelLinkStore.networkWatched)
+      listOf(ShieldLink.SHIELD_PATH) -> {
+        // Asked on this binder thread, after AppLinkCaller: only Halo, Inflow and Deputy get the row.
+        val reader = runCatching { ShieldLink.shieldReader(ctx.packageManager.getPackagesForUid(Binder.getCallingUid())) }.getOrDefault(false)
+        ShieldLink.SHIELD_COLUMNS to (if (reader) ShieldLink.shieldRows(TunnelLinkStore.shield(ctx), TunnelLinkStore.networkWatched) else emptyList())
+      }
       listOf(ShieldLink.HEALTH_PATH) -> ShieldLink.HEALTH_COLUMNS to ShieldLink.healthRows(TunnelLinkStore.lastSeenAt(ctx))
       else -> throw IllegalArgumentException("Unknown share path")
     }

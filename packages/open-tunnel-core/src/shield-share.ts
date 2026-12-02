@@ -13,7 +13,7 @@ export const SHIELD_SHARE = defineShare<ShieldRow>()({
   path: 'shield',
   columns: { on: 'int', untrusted_now: 'int', since: 'long' },
   maxRows: 1,
-  description: "TunnelWall's Shields: on, whether the phone is on a network the owner does not trust, since when. Read by Halo for its red pulse; no network names or addresses.",
+  description: "TunnelWall's Shields: on, whether the phone is on a network the owner does not trust, since when. Read by Halo for its red pulse, and by Inflow and Deputy for one line before a payment; no network names or addresses.",
 });
 
 export const TUNNEL_HEALTH_SHARE = appHealthShare('open-tunnel');

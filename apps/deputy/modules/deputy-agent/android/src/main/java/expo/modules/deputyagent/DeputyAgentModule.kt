@@ -19,6 +19,7 @@ import expo.modules.deputyagent.android.RunSuggestionActivity
 import expo.modules.deputyagent.android.KeyVault
 import expo.modules.deputyagent.android.OwnerStore
 import expo.modules.deputyagent.android.Schedules
+import expo.modules.deputyagent.android.ShieldWifi
 import expo.modules.deputyagent.android.StopChip
 import expo.modules.deputyagent.core.Begin
 import expo.modules.deputyagent.core.Draft
@@ -128,6 +129,9 @@ class DeputyAgentModule : Module() {
     Function("stopRun") { AgentRuntime.stop() }
     Function("resolveGate") { gateId: String, approve: Boolean, text: String? -> AgentRuntime.resolveGate(context, gateId, approve, text) }
     Function("getRun") { AgentRuntime.snapshot() }
+    // "This Wi-Fi isn't trusted" on the OK screen for a payment: asked only while that screen shows it, false on any failure.
+    // Only the screen sees it: never the gate's decision, the run or the model's prompt.
+    AsyncFunction("untrustedWifi") { -> ShieldWifi.untrusted(context) }
     Function("listRuns") { limit: Int -> AgentRuntime.history(context, limit) }
     Function("getRunLog") { runId: String -> AgentRuntime.readRun(context, runId) }
     Function("deleteRun") { runId: String -> AgentRuntime.deleteRun(context, runId) }

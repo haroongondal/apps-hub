@@ -115,7 +115,7 @@ export const SHARE_LINKS: readonly ShareLink[] = [
   share('netlens', NETLENS, 'home_now', 'Whether this phone is on your home Wi-Fi right now', ['open-tunnel'], [
     { app: 'netlens', name: "Tell my other apps when I'm on my home Wi-Fi" },
   ]),
-  share('open-tunnel', 'com.haroon.opentunnel.applink', 'shield', 'Whether Shields sees a network you do not trust (no network names)', ['halo'], [
+  share('open-tunnel', 'com.haroon.opentunnel.applink', 'shield', "Whether Shields sees a network you do not trust (no network names). Inflow and Deputy show it as one line on Pay with Deputy and on Deputy's OK screen for a payment, read only while that screen is open; Halo's switch is for Halo only", ['halo', 'inflow', 'deputy'], [
     { app: 'open-tunnel', name: 'Shields' },
     { app: 'halo', name: 'Red pulse when a network may not be safe' },
   ]),
