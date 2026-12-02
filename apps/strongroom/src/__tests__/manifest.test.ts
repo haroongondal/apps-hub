@@ -111,6 +111,8 @@ test('the SMS receiver listens to the incoming-message broadcast only', () => {
     vaultModule.match(/<receiver\b[^>]*android:name="expo\.modules\.strongroomvault\.android\.SmsReceiver"[\s\S]*?<\/receiver>/)?.[0] ?? '';
   assert.ok(receiverBlock, 'the SMS receiver is declared');
   assert.equal(attr(receiverBlock, 'android:exported'), 'true');
+  // Exported, so any app could send it an explicit intent with forged pdus (no action, so not refused as a protected broadcast).
+  assert.equal(attr(receiverBlock, 'android:permission'), 'android.permission.BROADCAST_SMS', 'only the telephony stack may deliver SMS');
   assert.match(receiverBlock, /android\.provider\.Telephony\.SMS_RECEIVED/);
   assert.doesNotMatch(vaultModule, /SMS_RETRIEVED|SMS_DELIVER|READ_SMS|WAP_PUSH_RECEIVED|RECEIVE_MMS/);
 });

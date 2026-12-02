@@ -45,10 +45,12 @@
       android:name="expo.modules.strongroomvault.android.ClipboardClearJob"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
-    <!-- §15.3: the code extractor. A protected system broadcast, so only the platform can send it. -->
+    <!-- §15.3: the code extractor. SMS_RECEIVED is a protected broadcast, but any app can send this exported receiver an explicit
+         intent with no action and its own pdus; BROADCAST_SMS (held by the telephony stack only) keeps every other sender out. -->
     <receiver
       android:name="expo.modules.strongroomvault.android.SmsReceiver"
-      android:exported="true">
+      android:exported="true"
+      android:permission="android.permission.BROADCAST_SMS">
       <intent-filter>
         <action android:name="android.provider.Telephony.SMS_RECEIVED" />
       </intent-filter>
