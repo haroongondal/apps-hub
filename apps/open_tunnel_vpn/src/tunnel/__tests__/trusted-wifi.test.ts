@@ -14,12 +14,12 @@ import {
   type AutoConnectInput,
 } from '../trusted-wifi.ts';
 
-const HOME: NetworkInfo = { connected: true, wifi: true, ssid: 'Home', bssid: 'aa:aa:aa:aa:aa:01' };
+const HOME: NetworkInfo = { connected: true, wifi: true, ssid: 'Home', bssid: 'aa:aa:aa:aa:aa:01', connection: '101' };
 const HOME_OTHER_AP: NetworkInfo = { ...HOME, bssid: 'aa:aa:aa:aa:aa:02' };
 const EVIL_TWIN: NetworkInfo = { ...HOME, bssid: 'ee:ee:ee:ee:ee:ee' };
-const HIDDEN: NetworkInfo = { connected: true, wifi: true, ssid: null, bssid: null };
-const MOBILE: NetworkInfo = { connected: true, wifi: false, ssid: null, bssid: null };
-const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null };
+const HIDDEN: NetworkInfo = { connected: true, wifi: true, ssid: null, bssid: null, connection: '102' };
+const MOBILE: NetworkInfo = { connected: true, wifi: false, ssid: null, bssid: null, connection: '103' };
+const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null };
 
 test('a network is trusted only when its name and access point were both marked', () => {
   const trusted = trustNetwork(HOME, [])!;
@@ -140,4 +140,16 @@ test('a Wi-Fi HomeNet vouches for is described without asking for location', () 
   assert.equal(describeNetwork(EVIL_TWIN, [], true), 'Home, trusted by HomeNet');
   assert.equal(describeNetwork(HOME, trustNetwork(HOME, [])!, true), 'Home, trusted');
   assert.equal(describeNetwork(MOBILE, [], true), 'Mobile data, not trusted');
+});
+
+test('without location, going from home Wi-Fi straight to another Wi-Fi is a new network that connects (review fix)', () => {
+  // Both are unnamed; only the connection id differs, and no "lost" event comes between them.
+  const home = autoConnectDecision(null, input(HIDDEN, { trusted: [], home: true }));
+  assert.equal(home.connect, false);
+  const cafe: NetworkInfo = { ...HIDDEN, connection: '205' };
+  const next = autoConnectDecision(home.key, input(cafe, { trusted: [], home: false }));
+  assert.notEqual(next.key, home.key);
+  assert.equal(next.connect, true);
+  assert.equal(untrustedNow(cafe, [], false), true, 'Shields warns on the café once HomeNet has not said yes for it');
+  assert.deepEqual(autoConnectDecision(home.key, input(HIDDEN, { trusted: [], home: false })), { key: home.key, connect: false }, 'the same connection is still decided once');
 });

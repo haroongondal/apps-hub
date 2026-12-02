@@ -88,7 +88,7 @@ test('off a device the binding reports no block, never a protected state', async
 });
 
 test('the network payload keys match on Android, and iOS rejects the watch with the typed code', () => {
-  for (const key of ['connected', 'wifi', 'ssid', 'bssid']) {
+  for (const key of ['connected', 'wifi', 'ssid', 'bssid', 'connection']) {
     assert.match(kotlinModule, new RegExp(`"${key}" to`), `Kotlin is missing ${key}`);
   }
   const start = swiftModule.slice(swiftModule.indexOf('AsyncFunction("startNetworkWatch")'));
@@ -97,7 +97,7 @@ test('the network payload keys match on Android, and iOS rejects the watch with 
 });
 
 test('a malformed or withheld network can never look like a known Wi-Fi', () => {
-  const offline = { connected: false, wifi: false, ssid: null, bssid: null };
+  const offline = { connected: false, wifi: false, ssid: null, bssid: null, connection: null };
   assert.deepEqual(normalizeNetworkInfo(undefined), offline);
   assert.deepEqual(normalizeNetworkInfo({ connected: 'yes', wifi: true, ssid: 'Home', bssid: 'aa:bb:cc:dd:ee:ff' }), offline);
   assert.deepEqual(normalizeNetworkInfo({ connected: true, wifi: true, ssid: '', bssid: 7 }), {
@@ -105,12 +105,21 @@ test('a malformed or withheld network can never look like a known Wi-Fi', () => 
     wifi: true,
     ssid: null,
     bssid: null,
+    connection: null,
   });
   assert.deepEqual(normalizeNetworkInfo({ connected: true, wifi: false, ssid: 'Home', bssid: 'aa:bb:cc:dd:ee:ff' }), {
     connected: true,
     wifi: false,
     ssid: null,
     bssid: null,
+    connection: null,
+  });
+  assert.deepEqual(normalizeNetworkInfo({ connected: true, wifi: true, ssid: null, bssid: null, connection: '432902426637' }), {
+    connected: true,
+    wifi: true,
+    ssid: null,
+    bssid: null,
+    connection: '432902426637',
   });
 });
 

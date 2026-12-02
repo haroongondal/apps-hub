@@ -650,12 +650,14 @@ class OpenTunnelNativeModule : Module() {
             "wifi" to capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
             "ssid" to WifiIdentity.ssid(wifi?.ssid),
             "bssid" to WifiIdentity.bssid(wifi?.bssid),
+            // Opaque and in memory only: without location every Wi-Fi looks alike, so a new connection must still be a new event.
+            "connection" to network.networkHandle.toString(),
           ),
         )
       }
 
       override fun onLost(network: Network) {
-        emitNetwork(mapOf("connected" to false, "wifi" to false, "ssid" to null, "bssid" to null))
+        emitNetwork(mapOf("connected" to false, "wifi" to false, "ssid" to null, "bssid" to null, "connection" to null))
       }
     }
     // The tunnel itself must never count as the phone's network.

@@ -62,6 +62,7 @@ class NetlensCoreModule : Module() {
         moduleScope.launch(Dispatchers.IO) {
           runCatching { HomeWatchStore.heartbeat(ctx) }
           runCatching { HomeWatch.checkHomeNow(ctx) }
+          // Arms the Wi-Fi wake-up only with a saved home and both switches on; otherwise it drops any old one.
           runCatching { HomeWatch.watchWifi(ctx) }
         }
       }

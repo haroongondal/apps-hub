@@ -30,7 +30,7 @@ test("TunnelWall's manifest may see HomeNet, and the native reader asks AppLinkT
 
 const t = 1_764_000_000_000;
 const fresh = { onHome: true, since: t - 3_600_000, checkedAt: t - 60_000 };
-const base: HomeTrustInput = { enabled: true, connected: true, wifi: true, reading: fresh, nowMs: t };
+const base: HomeTrustInput = { enabled: true, connected: true, wifi: true, reading: fresh, nowMs: t, networkSinceMs: 0 };
 
 test('home Wi-Fi as HomeNet sees it: on, Wi-Fi, on_home=1 and a fresh check', () => {
   assert.equal(homeTrusted(base), true);
@@ -69,4 +69,10 @@ test('TunnelWall waits about 10 seconds for HomeNet after a network change, no l
   assert.equal(HOME_NOW_READ_AT_MS[0], 0);
   assert.ok(HOME_NOW_READ_AT_MS.every((ms, i) => i === 0 || ms > HOME_NOW_READ_AT_MS[i - 1]));
   assert.ok(HOME_NOW_READ_AT_MS[HOME_NOW_READ_AT_MS.length - 1] <= 10_000);
+});
+
+test('a check HomeNet made before TunnelWall saw this network appear is about the old one (overlapping Wi-Fis)', () => {
+  assert.equal(homeTrusted({ ...base, networkSinceMs: fresh.checkedAt + 1 }), false);
+  assert.equal(homeTrusted({ ...base, networkSinceMs: fresh.checkedAt }), true);
+  assert.equal(homeTrusted({ ...base, networkSinceMs: 0 }), true, 'the first network after the watch started takes any fresh check');
 });

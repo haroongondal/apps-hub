@@ -111,4 +111,13 @@ class HomeNowTest {
     assertFalse(HomeNow.justConfirmed(null, t, up))
     assertFalse("a clock set back", HomeNow.justConfirmed(c, t - 1, up))
   }
+
+  @Test fun theWifiWakeUpIsArmedOnlyWithAHomeAndBothSwitchesOn() {
+    // HomeSettings() defaults: no home, sharing off, the home Wi-Fi switch off (HomeRules.kt is not on the pure harness).
+    assertEquals("a default install registers nothing", HomeNow.Wake.DISARM, HomeNow.wake(homeSaved = false, share = false, homeNow = false))
+    assertEquals("switch on registers", HomeNow.Wake.ARM, HomeNow.wake(homeSaved = true, share = true, homeNow = true))
+    assertEquals("switch off unregisters", HomeNow.Wake.DISARM, HomeNow.wake(homeSaved = true, share = true, homeNow = false))
+    assertEquals("sharing off unregisters", HomeNow.Wake.DISARM, HomeNow.wake(homeSaved = true, share = false, homeNow = true))
+    assertEquals("no saved home unregisters", HomeNow.Wake.DISARM, HomeNow.wake(homeSaved = false, share = true, homeNow = true))
+  }
 }

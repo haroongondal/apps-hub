@@ -572,6 +572,9 @@ class OpenTunnelVpnService : VpnService() {
       } else {
         PendingIntent.getService(this, TunnelNotice.REQUEST_CODE, stopIntent, PendingIntent.FLAG_IMMUTABLE)
       }
+    val action = Notification.Action.Builder(Icon.createWithResource(this, R.mipmap.ic_launcher), button.label, stop)
+    // Android 12+: the phone must be unlocked before Disconnect or Stop blocking runs from the lock screen.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) action.setAuthenticationRequired(button.authenticationRequired)
     val builder =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Notification.Builder(this, CHANNEL_ID)
@@ -583,7 +586,7 @@ class OpenTunnelVpnService : VpnService() {
       .setContentText(TunnelNotice.text(blocking))
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentIntent(openApp)
-      .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.mipmap.ic_launcher), button.label, stop).build())
+      .addAction(action.build())
       .setOngoing(true)
       .build()
   }

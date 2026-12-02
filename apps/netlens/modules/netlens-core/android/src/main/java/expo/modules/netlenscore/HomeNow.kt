@@ -24,6 +24,15 @@ object HomeNow {
   /** The share is served only while 'Share with my other Haroon apps' and 'Tell my other apps when I'm on my home Wi-Fi' are both on. */
   fun served(share: Boolean, homeNow: Boolean): Boolean = share && homeNow
 
+  enum class Wake { ARM, DISARM }
+
+  /**
+   * Whether HomeNet asks Android to wake it when a Wi-Fi comes up: only with a saved home and both switches on. Anything
+   * else unregisters, so a default install is never started by a Wi-Fi change.
+   */
+  fun wake(homeSaved: Boolean, share: Boolean, homeNow: Boolean): Wake =
+    if (homeSaved && served(share, homeNow)) Wake.ARM else Wake.DISARM
+
   /** Folds a new check into the stored one: since moves only when the answer or the matched connection changes. */
   fun record(prev: Check?, homeId: String, networkHandle: Long?, now: Long): Check {
     val handle = networkHandle?.takeIf { it != 0L } ?: 0L
