@@ -287,3 +287,25 @@ describe('describeStep and resolveStep over assert', () => {
     expect(resolveStep(step, { id: '77' })).toEqual(step)
   })
 })
+
+describe('a routine file written to slip past the step checks', () => {
+  it('refuses a step kind that is only a name every object inherits', () => {
+    for (const kind of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      expect(() => assertRoutineDefinition(JSON.parse(`{"steps":[{"kind":"${kind}"}]}`))).toThrow(/unknown kind/)
+    }
+  })
+
+  it('refuses extra step keys that share a name with an inherited property', () => {
+    const hostile = JSON.parse('{"steps":[{"kind":"click","selector":"#go","constructor":"x","__proto__":{"kind":"type"}}]}')
+    expect(() => assertRoutineDefinition(hostile)).toThrow(/unknown key/)
+    expect(() =>
+      assertRoutineDefinition({ steps: [{ kind: 'click', selector: '#go', toString: 'x' }] })
+    ).toThrow(/unknown key "toString"/)
+  })
+
+  it('refuses extra param keys that share a name with an inherited property', () => {
+    expect(() =>
+      assertRoutineDefinition({ steps: [{ kind: 'screenshot' }], params: { site: { valueOf: 'x' } } })
+    ).toThrow(/unknown key "valueOf"/)
+  })
+})

@@ -45,7 +45,7 @@ function checkFields(value: Record<string, unknown>, fields: Record<string, Fiel
     if (typeof found !== expected) throw new Error(`${at}.${key} must be a ${expected}`)
   }
   for (const key of Object.keys(value)) {
-    if (!skip.includes(key) && !(key in fields)) throw new Error(`${at} has unknown key "${key}"`)
+    if (!skip.includes(key) && !Object.hasOwn(fields, key)) throw new Error(`${at} has unknown key "${key}"`)
   }
 }
 
@@ -57,7 +57,8 @@ function assertStep(step: unknown, index: number): void {
   const at = `steps[${index}]`
   if (!isRecord(step) || typeof step['kind'] !== 'string') throw new Error(`${at} must be an object with a string "kind"`)
   const kind = step['kind']
-  const fields = STEP_FIELDS[kind]
+  // Own keys only: "constructor" or "__proto__" would otherwise find Object's own members.
+  const fields = Object.hasOwn(STEP_FIELDS, kind) ? STEP_FIELDS[kind] : undefined
   if (!fields) throw new Error(`${at} has unknown kind "${kind}"`)
   checkFields(step, fields, at, ['kind'])
   if (kind === 'wait' && step['ms'] === undefined && step['forSelector'] === undefined) {
