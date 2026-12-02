@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import expo.modules.inflowcore.R
+import expo.modules.inflowcore.core.LockScreenNotice
 import expo.modules.inflowcore.core.Dose
 import expo.modules.inflowcore.core.Medicine
 import expo.modules.inflowcore.core.Medicines
@@ -90,12 +91,13 @@ object MedicineReminders {
     if (!ReportNotifier.allowed(ctx)) return
     val manager = NotificationManagerCompat.from(ctx)
     manager.createNotificationChannel(NotificationChannel(CHANNEL, "Medicine reminders", NotificationManager.IMPORTANCE_HIGH))
-    val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle("Medicine reminder").build()
+    // No medicine name or dose: private content still shows on a lock screen that shows sensitive content (LockScreenNotice).
+    val notice = LockScreenNotice.medicine(DateFormat.getTimeFormat(ctx).format(Date(d.dueAt)))
+    val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(LockScreenNotice.MEDICINE_TITLE).build()
     val b = NotificationCompat.Builder(ctx, CHANNEL)
-      .setSmallIcon(R.drawable.inflow_report).setContentTitle("Take ${m.name}")
-      .setContentText("${m.dose} at ${DateFormat.getTimeFormat(ctx).format(Date(d.dueAt))}")
+      .setSmallIcon(R.drawable.inflow_report).setContentTitle(notice.title).setContentText(notice.text)
       .setWhen(d.dueAt).setShowWhen(true).setCategory(NotificationCompat.CATEGORY_REMINDER)
-      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+      .setVisibility(notice.visibility).setPublicVersion(public)
       .setOnlyAlertOnce(true).setTimeoutAfter(d.windowEnd - now)
       .addAction(0, "Taken", action(ctx, ACTION_TAKEN, d)).addAction(0, "Skip", action(ctx, ACTION_SKIP, d))
     if (Medicines.canSnooze(state, d.medicineId, d.dueAt, d.windowEnd, now)) b.addAction(0, "Snooze", action(ctx, ACTION_SNOOZE, d))

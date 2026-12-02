@@ -15,6 +15,7 @@ import expo.modules.inflowcore.R
 import expo.modules.inflowcore.applink.AppLinkTarget
 import expo.modules.inflowcore.core.AUTOPILOT_META
 import expo.modules.inflowcore.core.AutopilotSettings
+import expo.modules.inflowcore.core.LockScreenNotice
 import expo.modules.inflowcore.core.RunPlan
 import expo.modules.inflowcore.core.Suggestion
 import expo.modules.inflowcore.core.SuggestionActions
@@ -50,10 +51,12 @@ object SuggestionNotifier {
     // Run is an activity, not a receiver: Android 12+ blocks starting an activity (Deputy's) from a notification trampoline receiver.
     val run = PendingIntent.getActivity(ctx, code, Intent(ctx, SuggestionRunActivity::class.java).putExtra(EXTRA_ID, s.id), FLAGS)
     val skip = PendingIntent.getBroadcast(ctx, code, Intent(ctx, SuggestionSkipReceiver::class.java).putExtra(EXTRA_ID, s.id), FLAGS)
-    val public = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.inflow_report).setContentTitle("Inflow has a suggestion").build()
+    // A reply or money title can name someone, so that card is secret (LockScreenNotice); private alone shows it on a default lock screen.
+    val notice = LockScreenNotice.suggestion(s.kind, s.title)
+    val public = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.inflow_report).setContentTitle(LockScreenNotice.SUGGESTION_PUBLIC).build()
     val builder = NotificationCompat.Builder(ctx, channel)
-      .setSmallIcon(R.drawable.inflow_report).setContentTitle(s.title)
-      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+      .setSmallIcon(R.drawable.inflow_report).setContentTitle(notice.title)
+      .setVisibility(notice.visibility).setPublicVersion(public)
       .setAutoCancel(true).setOnlyAlertOnce(true)
       .addAction(0, "Run", run).addAction(0, "Skip", skip)
     ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
@@ -137,9 +140,10 @@ object SuggestionNotifier {
     val manager = NotificationManagerCompat.from(ctx)
     manager.createNotificationChannel(NotificationChannel(CHANNEL, "Suggestions", NotificationManager.IMPORTANCE_LOW))
     val launch = pkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) } ?: ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-    val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle("Inflow has a suggestion").build()
-    val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(title)
-      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).setAutoCancel(true)
+    val notice = LockScreenNotice.billReminder(title)
+    val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(LockScreenNotice.SUGGESTION_PUBLIC).build()
+    val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(notice.title)
+      .setVisibility(notice.visibility).setPublicVersion(public).setAutoCancel(true)
     launch?.let { b.setContentIntent(PendingIntent.getActivity(ctx, CONTENT_CODE_BASE + id.toInt(), it, FLAGS)) }
     manager.notify(TAG_REMINDER, id.toInt(), b.build())
   }
