@@ -265,7 +265,6 @@ object MigrationImport {
       if (totp == null) { bad++; continue }
       val key = base32Of(totp.secret)
       if (key in taken || key in vaultSecrets) { duplicates++; continue }
-      taken += key
 
       // The parsed URI is the single source of truth: what the vault holds is what the
       // entry screen will show, so the attach match and the names come from it.
@@ -277,11 +276,13 @@ object MigrationImport {
       }
       if (target != null) {
         claimed += target.id
+        taken += key
         items += Item.Attach(target.id, target.name, uri, totp.issuer, totp.account)
         attached++
       } else {
         val loginName = totp.issuer ?: totp.account
-        if (loginName == null) { bad++; continue }
+        if (loginName == null) { bad++; continue } // refused before its secret is taken, so a named copy later still imports
+        taken += key
         items += Item.Create(loginName, totp.account ?: "", uri, totp.issuer, totp.account)
         created++
       }

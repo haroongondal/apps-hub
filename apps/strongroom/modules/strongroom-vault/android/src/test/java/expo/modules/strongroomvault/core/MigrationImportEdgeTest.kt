@@ -38,6 +38,14 @@ class MigrationImportEdgeTest {
     assertEquals(1, r.bad)
   }
 
+  @Test fun aNamelessCodeDoesNotTakeItsSecretFromALaterNamedCopy() {
+    val r = MigrationImport.review(listOf(batch(params(7, ":", null), params(7, "bob@example.com", "Site"))), emptyList())
+    assertEquals(1, r.bad)
+    assertEquals(0, r.duplicates)
+    assertEquals(1, r.created)
+    assertEquals("bob@example.com", (r.items.single() as Item.Create).username)
+  }
+
   @Test fun urduAndEmojiNamesRoundTripThroughTheStoredUri() {
     val r = MigrationImport.review(listOf(batch(params(1, "علی 🔐", "بینک الفلاح"))), emptyList())
     val item = r.items.single() as Item.Create
