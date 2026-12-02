@@ -15,6 +15,7 @@ import java.security.MessageDigest
 
 internal const val EXTRA_PACKAGE = "expo.modules.storeinstaller.PACKAGE"
 internal const val EXTRA_NAME = "expo.modules.storeinstaller.NAME"
+internal const val EXTRA_FILE = "expo.modules.storeinstaller.FILE"
 
 object Installer {
   // Kept until an install succeeds, so a retry after Play Protect aborts does not download it again.
@@ -35,7 +36,13 @@ object Installer {
     return file
   }
 
-  fun clearDownloads(context: Context) = cacheDir(context).deleteRecursively()
+  // Leaves another app's download that is running or waiting for a tap; see DownloadResume.filesToClearAfterInstall.
+  fun clearAfterInstall(context: Context, installedName: String?) {
+    val dir = cacheDir(context)
+    val now = System.currentTimeMillis()
+    val all = dir.listFiles()?.map { it.name to now - it.lastModified() } ?: return
+    DownloadResume.filesToClearAfterInstall(all, installedName).forEach { File(dir, it).delete() }
+  }
 
   fun isForeground(): Boolean =
     ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState).importance ==
@@ -136,6 +143,7 @@ object Installer {
         val intent = Intent(context, InstallResultReceiver::class.java)
           .putExtra(EXTRA_PACKAGE, packageName)
           .putExtra(EXTRA_NAME, name)
+          .putExtra(EXTRA_FILE, file.name)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
       }

@@ -14,7 +14,7 @@ class InstallResultReceiver : BroadcastReceiver() {
     val name = intent.getStringExtra(EXTRA_NAME) ?: pkg
     val foreground = Installer.isForeground()
     when (status) {
-      PackageInstaller.STATUS_SUCCESS -> Installer.clearDownloads(context)
+      PackageInstaller.STATUS_SUCCESS -> Installer.clearAfterInstall(context, intent.getStringExtra(EXTRA_FILE))
       PackageInstaller.STATUS_PENDING_USER_ACTION -> confirmIntent(intent)?.let {
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // Android blocks starting an activity from the background, so hand the prompt to a notification instead.

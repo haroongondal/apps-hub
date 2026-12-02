@@ -38,9 +38,24 @@ object DownloadResume {
     else -> Reply.Fail("Download failed: the server answered HTTP $code.")
   }
 
-  /** Names of `.part` files to delete: any not belonging to the release being downloaded, and that one when it is stale. */
+  /**
+   * A file written this recently may belong to another app's download running now (each read gives up after 60 s, so a live
+   * one is written to well within this), or to one that finished and waits for the owner's tap. Cleanup leaves it alone.
+   */
+  const val BUSY_MS = 30L * 60 * 1000
+
+  /**
+   * Names of `.part` files to delete: the current release's one when it is stale, and any other that is not busy.
+   * Deleting another download's part while it runs makes that download fail at the end ("Could not save the download").
+   */
   fun partsToDelete(files: List<Pair<String, Long>>, currentPartName: String): List<String> =
-    files.filter { (name, ageMs) -> name.endsWith(".part") && (name != currentPartName || ageMs !in 0..STALE_MS) }.map { it.first }
+    files.filter { (name, ageMs) ->
+      name.endsWith(".part") && if (name == currentPartName) ageMs !in 0..STALE_MS else ageMs !in 0 until BUSY_MS
+    }.map { it.first }
+
+  /** After an install succeeds: the installed file, and every other file that is not busy (see [BUSY_MS]). */
+  fun filesToClearAfterInstall(files: List<Pair<String, Long>>, installedName: String?): List<String> =
+    files.filter { (name, ageMs) -> name == installedName || ageMs !in 0 until BUSY_MS }.map { it.first }
 
   data class ContentRange(val start: Long, val end: Long, val total: Long?)
 

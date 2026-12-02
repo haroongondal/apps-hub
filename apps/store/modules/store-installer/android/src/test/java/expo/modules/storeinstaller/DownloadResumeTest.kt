@@ -36,9 +36,28 @@ class DownloadResumeTest {
   }
 
   @Test fun deletesPartsOfOtherReleasesAndStaleOnes() {
-    val files = listOf("a.apk.part" to 10L, "b.apk.part" to 10L, "c.apk.part" to DownloadResume.STALE_MS + 1, "d.apk" to 10L)
+    val idle = DownloadResume.BUSY_MS + 1
+    val files = listOf("a.apk.part" to 10L, "b.apk.part" to idle, "c.apk.part" to DownloadResume.STALE_MS + 1, "d.apk" to idle)
     assertEquals(listOf("b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "a.apk.part"))
-    assertEquals(listOf("a.apk.part", "b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "x.apk.part"))
+    assertEquals(listOf("b.apk.part", "c.apk.part"), DownloadResume.partsToDelete(files, "x.apk.part"))
+  }
+
+  // Two apps downloading at once (Install tapped on both rows): the second start must not delete the first one's part,
+  // or the first fails after its whole download when it renames the part it was writing.
+  @Test fun leavesAnotherDownloadsLivePartAlone() {
+    val files = listOf("a.apk.part" to 1_000L, "b.apk.part" to 0L, "c.apk.part" to DownloadResume.BUSY_MS - 1)
+    assertEquals(emptyList<String>(), DownloadResume.partsToDelete(files, "b.apk.part"))
+    assertEquals(listOf("a.apk.part"), DownloadResume.partsToDelete(listOf("a.apk.part" to DownloadResume.BUSY_MS), "b.apk.part"))
+    // A part with a time in the future (clock moved) is not trusted as busy.
+    assertEquals(listOf("a.apk.part"), DownloadResume.partsToDelete(listOf("a.apk.part" to -5L), "b.apk.part"))
+  }
+
+  @Test fun anInstallClearsItsOwnFileAndIdleOnesButNotAnotherAppsDownload() {
+    val idle = DownloadResume.BUSY_MS + 1
+    val files = listOf("a.apk" to 5L, "b.apk.part" to 5L, "c.apk" to 5L, "d.apk.part" to idle, "e.apk" to idle)
+    assertEquals(listOf("a.apk", "d.apk.part", "e.apk"), DownloadResume.filesToClearAfterInstall(files, "a.apk"))
+    // An older Store's install result names no file: only idle files go.
+    assertEquals(listOf("d.apk.part", "e.apk"), DownloadResume.filesToClearAfterInstall(files, null))
   }
 
   @Test fun a200MeansTheServerIgnoredRangeSoRestart() {
