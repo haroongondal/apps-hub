@@ -56,3 +56,13 @@ export const disconnectGmailConfirm = (address: string | null): Confirm => ({
   message: 'Inflow forgets the password and stops downloading emails. Saved emails and your sender list stay.',
   confirmLabel: 'Disconnect',
 });
+
+// F23: the chip and the sheet's warning for a likely scam text (ScamCheck in Kotlin; local rules, no AI).
+export const SCAM_CHIP = 'Looks like a scam';
+
+export const scamWarning = (reason: Item['scam']): string | null =>
+  reason === 'brand'
+    ? 'This text names a bank or wallet but came from an ordinary phone number. Banks and wallets text from short codes or their own name. Don’t open its link or call the number in it; call the bank on the number on your card.'
+    : reason === 'threat'
+      ? 'This text threatens to block your account and wants you to open a link fast. That is a common scam. Don’t open the link; check in your bank’s app or call the number on your card.'
+      : null;

@@ -106,6 +106,17 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </activity>
+    <!-- ADD_MEDICINE: another app of the owner's (Nexus, from a doctor visit's minutes) asks Inflow to add a medicine. Same guard and order as ADD_TODO: signature permission, the calling package checked in code, the fingerprint prompt, then a screen; it saves only when the owner taps Add. Inbound only: the answer is a status and a code. -->
+    <activity
+      android:name=".android.AddMedicineActivity"
+      android:exported="true"
+      android:permission="com.haroon.permission.AUTOPILOT"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight">
+      <intent-filter>
+        <action android:name="com.haroon.inflow.action.ADD_MEDICINE" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
     <receiver android:name=".android.SuggestionSkipReceiver" android:exported="false" />
     <receiver android:name=".android.SuggestionReminderReceiver" android:exported="false" />
     <!-- Medicine reminders: the one alarm, and Taken, Skip and Snooze on a reminder. Not exported: only Inflow's own PendingIntents reach them. -->

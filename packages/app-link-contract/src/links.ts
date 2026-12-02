@@ -38,6 +38,28 @@ export const ADD_TODO_RESULTS = {
   cancelled: { status: 'cancelled', code: 'cancelled' },
 } as const satisfies Record<string, ActionResult>;
 
+// Inbound only: another app hands Inflow a medicine to add; nothing about the owner's medicines leaves Inflow (NEVER_SHARE_DATA).
+// `timesPerDay` (1 to 4) fills in usual times when `times` ("HH:MM", at most 4) is absent. `note` is shown on the screen, not saved.
+export const ADD_MEDICINE = defineAction({
+  app: 'inflow',
+  name: 'ADD_MEDICINE',
+  screen: true,
+  extras: {
+    name: { type: 'string', max: 80, required: true },
+    dose: { type: 'string', max: 40 },
+    timesPerDay: { type: 'long' },
+    times: { type: 'stringArray', max: 4 },
+    note: { type: 'string', max: 200 },
+    source: { type: 'string', max: 40 },
+  },
+  description: 'Opens Inflow with a filled-in medicine; it is saved only when the owner taps Add',
+});
+
+export const ADD_MEDICINE_RESULTS = {
+  added: { status: 'done', code: 'added' },
+  cancelled: { status: 'cancelled', code: 'cancelled' },
+} as const satisfies Record<string, ActionResult>;
+
 // Data-free on purpose: no extras ever, so receivers re-read the shares, which keep their own guard.
 export const CHANGED_PING = Object.freeze({
   action: 'com.haroon.autopilot.CHANGED',

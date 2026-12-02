@@ -26,6 +26,18 @@ object Links {
         "source" to ExtraSpec(ExtraType.STRING, max = 40),
       ),
     ),
+    // Inbound to Inflow only: Nexus sends what a Minutes action item says; Inflow answers with a status and a code.
+    "com.haroon.inflow.action.ADD_MEDICINE" to Target(
+      "com.haroon.inflow",
+      mapOf(
+        "name" to ExtraSpec(ExtraType.STRING, max = 80, required = true),
+        "dose" to ExtraSpec(ExtraType.STRING, max = 40),
+        "timesPerDay" to ExtraSpec(ExtraType.LONG),
+        "times" to ExtraSpec(ExtraType.STRING_ARRAY, max = 4),
+        "note" to ExtraSpec(ExtraType.STRING, max = 200),
+        "source" to ExtraSpec(ExtraType.STRING, max = 40),
+      ),
+    ),
     "com.haroon.deputy.action.PROPOSE_TASK" to Target(
       "com.haroon.deputy",
       mapOf(
@@ -56,7 +68,7 @@ object Links {
 
   private val CODE = Regex("^[a-z0-9_]{1,40}$")
 
-  // Inflow's AddTodoActivity and Deputy's ProposeTaskActivity put `status` and `code` extras on the result. `done` needs RESULT_OK too.
+  // Inflow's AddTodoActivity and AddMedicineActivity and Deputy's ProposeTaskActivity put `status` and `code` extras on the result. `done` needs RESULT_OK too.
   fun result(resultOk: Boolean, status: String?, code: String?): Result {
     val c = code?.takeIf { CODE.matches(it) }
     return when {

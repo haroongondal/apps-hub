@@ -38,20 +38,27 @@ class ManifestTest {
 
   @Test fun onlyTheKnownComponentsAreExported() {
     val exported = listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { tags(it) }.filter { it.attr("exported") == "true" }.map { it.attr("name").substringAfterLast('.') }
-    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity"), exported.toSet())
-    assertEquals(6, exported.size)
+    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity", "AddMedicineActivity"), exported.toSet())
+    assertEquals(7, exported.size)
   }
 
-  @Test fun addTodoIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() {
-    val a = tags("activity").single { it.attr("name") == ".android.AddTodoActivity" }
+  private fun assertLinkScreen(name: String, action: String) {
+    val a = tags("activity").single { it.attr("name") == name }
     assertEquals("true", a.attr("exported"))
     assertEquals(permission, a.attr("permission"))
     // a screen: not NoDisplay, not translucent; default launch mode
     assertTrue(a.attr("theme"), a.attr("theme").let { it.isNotEmpty() && !it.contains("NoDisplay") && !it.contains("Translucent") })
     assertEquals("", a.attr("launchMode"))
     val actions = (0 until a.getElementsByTagName("action").length).map { (a.getElementsByTagName("action").item(it) as Element).attr("name") }
-    assertEquals(listOf(AddTodo.ACTION), actions)
+    assertEquals(listOf(action), actions)
+    // nothing else listens for the action
+    val all = (0 until root.getElementsByTagName("action").length).map { (root.getElementsByTagName("action").item(it) as Element).attr("name") }
+    assertEquals(1, all.count { it == action })
   }
+
+  @Test fun addTodoIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddTodoActivity", AddTodo.ACTION)
+
+  @Test fun addMedicineIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddMedicineActivity", AddMedicine.ACTION)
 
   @Test fun healthConnectIsReadOnlyWithTheRationaleScreen() {
     val health = tags("uses-permission").map { it.attr("name") }.filter { it.startsWith("android.permission.health.") }

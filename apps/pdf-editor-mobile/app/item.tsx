@@ -13,6 +13,7 @@ import { openLibrary } from '../src/library/open-library';
 import { itemFile } from '../src/library/paths';
 import { errorMessage, useDebounced } from '../src/library/use-library';
 import { addTodoExtras, proposeTaskExtras } from '../src/nexus/action-links';
+import { addMedicineExtras } from '../src/nexus/medicine';
 import { hubState } from '../src/nexus/ai';
 import { MINUTES_FOOTER, MINUTES_HINT, MINUTES_REPLACE } from '../src/nexus/consent-copy';
 import { HubNotice } from '../src/nexus/hub-notice';
@@ -161,6 +162,7 @@ function MinutesSection({ item, saved, making, ai, playFrom }: { item: Item; sav
         <SendButtons
           inflow={addTodoExtras({ text: a.text, minutesLabel: `From the minutes of ${item.title}`, owner: a.owner, spokenDue: a.due })}
           deputy={proposeTaskExtras({ text: a.text })}
+          medicine={addMedicineExtras({ text: a.text, minutesLabel: `From the minutes of ${item.title}` })}
         />
       </View>
     </View>
