@@ -1,10 +1,10 @@
 import { planSource, transcribeInChunks, type ContentPort, type Segment, type TranscribeSource } from '@apps-hub/knowledge-core';
+import { ScanStore } from '@apps-hub/scan-core';
 import { AudioChunks } from 'audio-chunks';
 import { File, Paths } from 'expo-file-system';
 
 import { openLibrary } from '../library/open-library';
 import { itemFile } from '../library/paths';
-import { getScanService } from '../scan/service';
 
 import { ai } from './ai';
 import { pieceStore } from './piece-store';
@@ -87,6 +87,18 @@ export async function transcribeFiles(
   });
 }
 
+// Scan text is read with pure TS on the Library's connection, so the pdf-scan native module (Android only) is never loaded for it.
+let scans: Promise<ScanStore> | null = null;
+function scanStore(): Promise<ScanStore> {
+  if (!scans) {
+    scans = openLibrary().then((lib) => ScanStore.open(lib.db));
+    scans.catch(() => {
+      scans = null;
+    });
+  }
+  return scans;
+}
+
 export const content: ContentPort = {
   async segments(item, check): Promise<Segment[]> {
     if (item.kind === 'note') {
@@ -107,7 +119,7 @@ export const content: ContentPort = {
       return [{ text: await ai.readImage(file), locator: null }];
     }
     // A scan has text only after the owner tapped Make searchable; it is cited by page, like a PDF.
-    if (item.kind === 'scan') return scanSegments(await (await getScanService()).pageTexts(item.id));
+    if (item.kind === 'scan') return scanSegments(await (await scanStore()).pageTexts(item.id));
     if (item.kind === 'pdf') {
       const pages = itemFile(item.id, 'pages.json');
       if (pages.exists) return (JSON.parse(await pages.text()) as string[]).map((text, i) => ({ text, locator: { page: i + 1 } }));
