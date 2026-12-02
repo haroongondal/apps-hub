@@ -136,6 +136,23 @@
     return out;
   }
 
+  // The pattern (if any) each text-showing operator fills and strokes with, as { start, fill, stroke }.
+  // A tiling pattern's cell is a content stream of its own and can hold text, which removing the glyphs
+  // that showed it would leave in the file.
+  function textPatterns(ops) {
+    let gs = { fill: null, stroke: null };
+    const saved = [], out = [];
+    for (const { op, args: a, start } of ops) {
+      if (op === 'q') saved.push({ ...gs });
+      else if (op === 'Q') gs = saved.pop() || gs;
+      else if (op === 'scn' || op === 'SCN') gs[op === 'scn' ? 'fill' : 'stroke'] = a[a.length - 1]?.name || null;
+      else if (['cs', 'sc', 'g', 'rg', 'k'].includes(op)) gs.fill = null;
+      else if (['CS', 'SC', 'G', 'RG', 'K'].includes(op)) gs.stroke = null;
+      else if (TEXT_OPS_ALL.has(op)) out.push({ start, fill: gs.fill, stroke: gs.stroke });
+    }
+    return out;
+  }
+
   // Which annotations of a page go: those hit by a box, the popups of any that go, and any
   // popup (/Parent) or reply (/IRT) of one that goes, until nothing changes. items[i] is
   // { hit, parent, irt, popup } with the others as indexes into items (or -1).
@@ -276,6 +293,11 @@
       }
     }
     if (patternPaints(ops, toVp).some(p => isTiling(resources, p.name) && hitsAny(p.box, boxes))) throw new BlackOutError('pattern', pageNumber);
+    const paints = new Map(textPatterns(ops).map(t => [t.start, t]));
+    for (const r of info.runs) {
+      const t = paints.get(r.start);
+      if (t && [t.fill, t.stroke].some(n => n && isTiling(resources, n)) && runHits(r, boxes, toVp).some(Boolean)) throw new BlackOutError('pattern', pageNumber);
+    }
     // a Type3 glyph is drawn by its own procedure and can reach past its advance, so allow an em all round
     for (const r of info.runs) {
       if (!info.fonts.get(r.fontKey)?.face.isType3Font) continue;
@@ -430,7 +452,7 @@
     } finally { doc.destroy(); }
   }
 
-  const api = { overlaps, hitsAny, mappedBox, glyphBoxes, runHits, planRun, placements, patternPaints, annotationDrops, stripMarkedText, formOpsVerdict, reachable, MESSAGES, BlackOutError, planPage, cleanPage, scrub, verify };
+  const api = { overlaps, hitsAny, mappedBox, glyphBoxes, runHits, planRun, placements, patternPaints, textPatterns, annotationDrops, stripMarkedText, formOpsVerdict, reachable, MESSAGES, BlackOutError, planPage, cleanPage, scrub, verify };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.pdfEditorRedact = api;
 })();

@@ -17,6 +17,7 @@ G.pdfjsLib.GlobalWorkerOptions.workerSrc = here('./vendor/pdf.worker.min.js');
 // textedit.js is a classic script: its functions become globals, as in the page
 vm.runInThisContext(fs.readFileSync(here('./textedit.js'), 'utf8'), { filename: 'textedit.js' });
 const RD = require('./redact.js');
+const te = require('./textedit.js');
 const { PDFLib, pdfjsLib, analyzePageText, rewritePageText } = G;
 // node has no standard font files; PDF.js says so on every load and falls back to its metrics
 const log = console.log;
@@ -303,6 +304,18 @@ test('top-to-bottom text, a drawn (Type3) font or a tiling-pattern fill under th
   await assert.rejects(save(makePdf(t), { boxes: { 0: [OVER_SECRET] } }), refuses('type3'));
   const pat = [stream('/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 20] /XStep 50 /YStep 20 /Resources << /Font << /F1 5 0 R >> >>', 'BT /F1 8 Tf 0 5 Td (PatSecret) Tj ET')];
   await assert.rejects(save(makePdf(onePage('/Pattern cs /P0 scn 100 690 80 25 re f', { res: '/Pattern << /P0 6 0 R >>', extra: pat })), { boxes: { 0: [OVER_SECRET] } }), refuses('pattern'));
+});
+
+test('text under the box drawn with a tiling pattern (whose cell can hold text) stops Save', async () => {
+  const pat = [stream('/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 20] /XStep 50 /YStep 20 /Resources << /Font << /F1 5 0 R >> >>', 'BT /F1 8 Tf 0 5 Td (PatSecret) Tj ET')];
+  const fill = onePage('/Pattern cs /P0 scn BT /F1 40 Tf 110 690 Td (WWW) Tj ET', { res: '/Pattern << /P0 6 0 R >>', extra: pat });
+  await assert.rejects(save(makePdf(fill), { boxes: { 0: [[100, 680, 250, 740]] } }), refuses('pattern'));
+  const strokeInQ = onePage('q /Pattern CS /P0 SCN BT 1 Tr /F1 40 Tf 110 690 Td (WWW) Tj ET Q', { res: '/Pattern << /P0 6 0 R >>', extra: pat });
+  await assert.rejects(save(makePdf(strokeInQ), { boxes: { 0: [[100, 680, 250, 740]] } }), refuses('pattern'));
+  // the same text away from the box, or a plain colour after Q, is fine
+  const away = onePage('q /Pattern cs /P0 scn BT /F1 12 Tf 72 300 Td (Far away) Tj ET Q BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET', { res: '/Pattern << /P0 6 0 R >>', extra: pat });
+  await assertGone(await save(makePdf(away), { boxes: { 0: [OVER_SECRET] } }), 'Name: Secret', hex('Secret'));
+  assert.deepEqual(RD.textPatterns(te.lexContent(new TextEncoder().encode('/Pattern cs /P0 scn (a) Tj q 0 g /P1 SCN (b) Tj Q (c) Tj'))).map((t: any) => [t.fill, t.stroke]), [['P0', null], [null, 'P1'], ['P0', null]]);
 });
 
 test('text split oddly in the stream (octal escapes, CR LF in a string, hex with spaces, no BT, drawn twice) is removed', async () => {
