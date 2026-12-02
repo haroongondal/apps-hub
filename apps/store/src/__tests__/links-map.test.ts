@@ -48,12 +48,12 @@ test('every share and action the contract packages declare is in the table', () 
 });
 
 test('the table has one health row per app the contract knows, on the contract authority', () => {
-  const health = SHARE_LINKS.filter((l) => l.path === 'health');
+  const health = SHARE_LINKS.filter((l) => l.path === 'health' && l.switches.length === 0);
   assert.deepEqual(health.map((l) => l.provider).sort(), Object.keys(contract.HEALTH_AUTHORITIES).sort());
   for (const l of health) {
     assert.equal(l.authority, contract.HEALTH_AUTHORITIES[l.provider as contract.HealthAppId]);
     assert.deepEqual(l.switches, []);
-    assert.deepEqual(l.readers, l.provider === 'open-tunnel' ? ['store', 'halo'] : ['store']);
+    assert.deepEqual(l.readers, ['store']);
   }
 });
 
@@ -66,7 +66,8 @@ test('home_now is listed for TunnelWall behind the HomeNet switch, whether or no
 });
 
 test('no duplicate keys, every app id and package is known, and every shared-on-switch share names a switch', () => {
-  const keys = ALL_LINKS.map((l) => (l.kind === 'share' ? shareKey(l.authority, l.path) : l.key));
+  // A share read by two apps under different switches has one entry per reader group, so the key includes the readers.
+  const keys = ALL_LINKS.map((l) => (l.kind === 'share' ? `${shareKey(l.authority, l.path)} ${l.readers.join(',')}` : l.key));
   assert.equal(new Set(keys).size, keys.length);
   for (const l of ALL_LINKS) {
     const ids = l.kind === 'share' ? [l.provider, ...l.readers, ...l.switches.map((s) => s.app)] : [l.target, ...l.starters];
@@ -137,10 +138,21 @@ function readsInCode(): { reader: string; key: string; file: string }[] {
 test('every share an app reads in its own code lists that app as a reader', () => {
   const reads = readsInCode();
   assert.ok(reads.length >= 15, `only ${reads.length} reads found`);
-  const byKey = new Map(SHARE_LINKS.map((l) => [shareKey(l.authority, l.path), l]));
   for (const r of reads) {
-    const link = byKey.get(r.key);
-    assert.ok(link, `${r.file} reads ${r.key}, which links-map.ts does not list`);
-    assert.ok(link.readers.includes(r.reader), `${r.file}: ${appName(r.reader)} reads ${r.key}, but links-map.ts lists only ${link.readers.join(', ')}`);
+    const links = SHARE_LINKS.filter((l) => shareKey(l.authority, l.path) === r.key);
+    assert.ok(links.length > 0, `${r.file} reads ${r.key}, which links-map.ts does not list`);
+    assert.ok(links.some((l) => l.readers.includes(r.reader)), `${r.file}: ${appName(r.reader)} reads ${r.key}, but links-map.ts lists only ${links.flatMap((l) => l.readers).join(', ')}`);
   }
+});
+
+// Halo reads TunnelWall's health row only while its red pulse is on (Links.kt reads it under shieldPulse), so its entry
+// names that switch instead of sitting with the always-on rows Store reads.
+test("Halo's read of TunnelWall's health row is behind Halo's red-pulse switch", () => {
+  const rows = SHARE_LINKS.filter((l) => l.authority === 'com.haroon.opentunnel.applink' && l.path === 'health');
+  assert.deepEqual(rows.map((l) => [l.readers, l.switches]), [
+    [['store'], []],
+    [['halo'], [{ app: 'halo', name: 'Red pulse when a network may not be safe' }]],
+  ]);
+  const links = src('halo/modules/halo-engine/android/src/main/java/expo/modules/haloengine/android/Links.kt');
+  assert.match(links, /tunnelSeenAt = if \(l\.shieldPulse\)/);
 });

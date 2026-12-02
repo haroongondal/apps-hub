@@ -74,11 +74,8 @@ const share = (provider: string, authority: string, path: string, title: string,
   kind: 'share', provider, authority, path, title, readers, switches,
 });
 
-// Halo also reads TunnelWall's row for its red pulse (whether Shields is running at all).
-const HEALTH_READERS: Readonly<Record<string, string[]>> = { 'open-tunnel': ['store', 'halo'] };
-
 export const HEALTH_LINKS: readonly ShareLink[] = HEALTH.map(([app, authority]) =>
-  share(app, authority, 'health', 'Whether it is set up and when it last ran (no personal data)', HEALTH_READERS[app] ?? ['store'], []),
+  share(app, authority, 'health', 'Whether it is set up and when it last ran (no personal data)', ['store'], []),
 );
 
 const INFLOW = 'com.haroon.inflow.autopilot';
@@ -123,6 +120,10 @@ export const SHARE_LINKS: readonly ShareLink[] = [
   ]),
   share('open-tunnel', 'com.haroon.opentunnel.applink', 'shield', "Whether Shields sees a network you do not trust (no network names). Inflow and Deputy show it as one line on Pay with Deputy and on Deputy's OK screen for a payment, read only while that screen is open; Halo's switch is for Halo only", ['halo', 'inflow', 'deputy'], [
     { app: 'open-tunnel', name: 'Shields' },
+    { app: 'halo', name: 'Red pulse when a network may not be safe' },
+  ]),
+  // The same health row Store reads always; Halo reads it only while its red pulse is on, so it gets its own entry.
+  share('open-tunnel', 'com.haroon.opentunnel.applink', 'health', 'Whether TunnelWall is set up and when it last ran, so Halo can tell Shields is running (no personal data)', ['halo'], [
     { app: 'halo', name: 'Red pulse when a network may not be safe' },
   ]),
   share('deputy', 'com.haroon.deputy.applink', 'waiting', 'What waits for you in Deputy, by the names you gave', ['halo', 'inflow'], [
