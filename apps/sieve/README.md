@@ -33,7 +33,7 @@ These need your own Chrome and your own accounts, so no automated test covers th
 
 `build.mjs` downloads each list into `filters/cache/` the first time, and reuses that copy afterwards, so a plain rebuild does not update the lists. Only `pnpm --filter sieve build -- --refresh` downloads fresh ones. The build writes the date of the oldest cached list into `dist/meta.json` (`listsAt`), and the settings page shows it with that command. This amends the design's "lists refresh when the extension is rebuilt" to "rebuilt with `--refresh`" (the owner is to confirm it). If a download fails and there is no cached copy, the build stops and names the list. The build writes `dist.next` and swaps it over `dist` at the end, so a failed build leaves the `dist` you have loaded as it was.
 
-The build prints one row per feature: rules, regex rules, generic selectors, hosts with site-specific filters, hosts kept out of the generic CSS ("generic except"), how many of those came from expanding `google.*`-style exceptions into real domains ("from wildcards"), errors, and filters dropped by reason (features Chrome or Sieve can't run). It warns when the lists that are on by default have more than 30,000 rules, the number Chrome guarantees; the rest come from a pool shared with other extensions.
+The build prints one row per feature: rules, regex rules, generic selectors, hosts with site-specific filters, hosts kept out of the generic CSS ("generic except"), how many of those came from expanding `google.*`-style exceptions into real domains ("from wildcards"), errors, and filters dropped by reason (features Chrome or Sieve can't run). It warns when the lists that are on by default have more than 30,000 rules, the number Chrome guarantees, and when they have more than 1,000 regex rules together (Chrome counts them across every enabled list, so it would leave a list off); the rest come from a pool shared with other extensions.
 
 | Feature | List | Default |
 | --- | --- | --- |
@@ -312,7 +312,7 @@ Phase 3 adds four: `alarms` (the schedule windows and a one-minute watchdog that
 
 - Downloads on, take-over on for files **over 5 MB** (more than 5,000,000 bytes) of the listed types: the 56 extensions of the five category lists plus 31 MIME types (`application/octet-stream` is among them, so unnamed binaries are caught). `txt`, `csv`, `html` and source-code extensions are left out. The lists are editable in Settings.
 - 1 part per file (1 to 6 allowed), speed limit off (1,000 KB/s when you turn it on; 1 KB is 1,000 bytes).
-- Six categories (Video, Music, Programs, Archives, Documents, Other): a finished file goes to `Downloads/<category>/<name>`, and a name that is already there becomes `name (1).ext`. You can rename the folders and edit the extension lists, not add categories.
+- Six categories (Video, Music, Programs, Archives, Documents, Other): a finished file goes to `Downloads/<category>/<name>`, and a name that is already there becomes `name (1).ext`. File names and folder names lose format characters (joiners, direction marks); `~` and Windows device names (`con`, `nul.txt`) are refused or prefixed with `_`. You can rename the folders and edit the extension lists, not add categories.
 - One queue, "Main queue", three downloads at once; more can be added (up to 8) with a daily window (start, optional stop, chosen days). Pressing Resume starts a download now, whatever the window or the slot count.
 
 ### How a take-over decides

@@ -581,3 +581,23 @@ Written 2026-12-02 for branch `wave-7`. Every check below is **NOT RUN**. The fi
 ### Inflow
 1. NOT RUN: after the first start, old messages that state a code (split, in Urdu, or beside an amount) are re-swept once. Open one in Inflow: it is kept from AI and not deleted.
 2. NOT RUN: change the phone's time zone west then back; a medicine dose does not fire or log twice.
+
+## Wave 8 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-8`. Every check below is **NOT RUN**. These are bug fixes from a test-and-fix sweep; the Android code was not compiled in the cloud run. Phone checks need Store-signed builds of Strongroom and the PDF editor (Nexus) and the deployed vault server (migration 0004). Claim the phone first (`coord claim device:<serial>`).
+
+### Strongroom
+1. NOT RUN: with two saved logins "Bob" and "bob" for one site, sign in as "bob" in an app: the card offers to update "bob", not "Bob". With only "Bob" saved, signing in as "bob" updates "Bob".
+2. NOT RUN: Settings > Lost access (email recovery): ask for access from the same network twice within an hour; the second says to try again in an hour. The mail says to ignore it if you did not ask.
+
+### Nexus (PDF editor)
+1. NOT RUN: open an encrypted PDF, then Save and Edit text: each refuses with a plain message and nothing is written blank.
+2. NOT RUN: Black out a box over a line in a PDF with form fields and notes: saved file has no text from the box (open it in another viewer and search).
+
+### Chrome checks (not on the phone): Strongroom extension, Sieve
+Reload the unpacked extensions first.
+1. NOT RUN: on a change-password page (current, new, confirm), submit: the card offers to update that login with the new password, never the current one. A page that fills the boxes from script saves nothing.
+2. NOT RUN: on a page with a username-only step beside a sign-up form, choose a login from the page menu: only the chosen form's password box is filled.
+3. NOT RUN: leave the vault unlocked, focus a password field on a page that asks for codes repeatedly: the auto-lock timer is not extended.
+4. NOT RUN: Sieve options > Allowlist: add `www.co.uk`; it stays `www.co.uk`. Add `www.example.com`; it becomes `example.com`.
+5. NOT RUN: Sieve Downloads: set a category folder to `con` or one with `~`; it is refused.

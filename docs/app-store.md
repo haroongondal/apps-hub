@@ -75,7 +75,7 @@ RELEASE_TOKEN=<RELEASE_TOKEN from .dev.vars>
 |---|---|---|
 | `STORE_TOKEN` | your phone (Store app, Keystore-encrypted) | read manifest, get signed download URLs |
 | `RELEASE_TOKEN` | your Mac (`release.env`) | the above plus upload builds, the manifest and model files |
-| `SIGNING_KEY` | Worker only | HMAC for download URLs (10-minute expiry) |
+| `SIGNING_KEY` | Worker only | HMAC for download URLs (10-minute expiry); at least 32 characters, or the Worker answers 500 |
 
 ---
 

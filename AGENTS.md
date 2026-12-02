@@ -144,7 +144,8 @@ Current apps:
   unlocked; while the kill switch is blocking, a tap only opens the app. No Connect and no Stop
   blocking from the tile. Exported only behind `BIND_QUICK_SETTINGS_TILE`. The notification's
   Disconnect and Stop blocking actions already existed.
-- **store** (`apps/store`) — private Android sideload store (`docs/app-store.md`). Its "Setup and
+- **store** (`apps/store`) — private Android sideload store (`docs/app-store.md`). Its Worker
+  (`tools/store-api`) answers 500 "not configured" unless `SIGNING_KEY` is at least 32 characters. Its "Setup and
   health" screen shows, per installed Store app, accessibility and notification access (read by
   the Store from Settings.Secure), the app's own `health` row (app-link-contract, validated by
   `parseHealthRow`, a second opinion only; a mismatch shows "not sure"), where its AI key comes
@@ -341,7 +342,11 @@ Current apps:
   the glyphs under the box from the page, drops `/ActualText`, `/Alt` and `/E`, annotations that
   overlap a box (with popups and replies), Info, XMP, thumbnails and unreachable objects, and
   reads the saved file back. It refuses the save when a picture, text in a form XObject, a Type3
-  font or a tiling-pattern fill is under a box, or when any glyph is still under a box.
+  font or a tiling-pattern fill is under a box, or when any glyph is still under a box. It also
+  refuses text in a soft mask's drawing or drawn with a pattern, and a font set by an ExtGState.
+  Dropped notes and form fields are emptied, and a dropped field leaves its parent's list. Encrypted
+  PDFs open but Save and Edit text refuse them. Lines in a right-to-left script are not offered for
+  in-place editing.
   Launcher shortcuts (Wave 6): Voice note, Meeting and New note open through `ShortcutActivity` in the
   audio-chunks module, a trampoline in its own task that forwards one of three fixed links to
   `MainActivity` without `CLEAR_TASK`, so a recording in progress survives. Each opens a screen and
@@ -584,6 +589,16 @@ Current apps:
   side of sync). Handoffs:
   `docs/handoffs/strongroom-extension.md`, `docs/handoffs/strongroom-sync.md`. Wave 3 (2026-12-02): Settings >
   Password check, the phone's rules ported to `packages/strongroom-core` (see strongroom).
+  Wave 8 (2026-12-02): code requests from a page (`totpCode` previews) do not extend the auto-lock.
+  A password change form saves the new password only when the owner typed it (not script-filled);
+  with no username on the page it updates the site's one login only when the current password typed
+  there matches the saved one. A saved username matches exactly first, then the single
+  case-insensitive match, in the extension (`pickUsername`) and on the phone (`Usernames.kt`), kept
+  in step by shared cases. Vault server (`tools/vault-api`): routes anyone can call read at most
+  16 KiB of body (413 above it); up to 5 unconfirmed lost-access requests live side by side (24
+  hours each) and one anonymous request is taken per hour per network (429 otherwise); a refused
+  sign-in token waits at most 20 s; the deploy workflow applies migration 0004 (`lost_source`, one
+  row per request) with the other new D1 migrations before it deploys.
   Its one-time-code words (English, Urdu, Arabic, including the not-a-code words for postal, card
   and security fields) are kept in step with the phone by a test.
 - **inflow** (`apps/inflow`, formerly Notebox) — personal notification, SMS and
@@ -854,6 +869,10 @@ Current apps:
   settings logic in `packages/sieve-core`; how to install and what is verified in
   `apps/sieve/README.md`. Design: `docs/superpowers/specs/2026-11-06-sieve-design.md`;
   plan: `docs/superpowers/plans/2026-11-06-sieve.md`; progress: `docs/handoffs/sieve.md`.
+  Wave 8: an allowlist entry keeps its leading `www.` when what stays is a public suffix
+  (`www.co.uk`). Download file names and category folders drop format characters (joiners,
+  direction marks) and refuse `~` and Windows device names (`con`, `nul.txt`). `||*^` counts as too
+  general. `build.mjs` warns when the lists on by default together pass Chrome's 1,000 regex rules.
   Backup is version 2 (it adds the Downloads settings). A notice says when the filter lists are
   old.
 - **autonomous-browsing** (`apps/autonomous-browsing`) — Electron desktop app for
@@ -886,6 +905,12 @@ Current apps:
   Stop ends). Page-initiated navigation (clicks, posts, redirects) is not covered. OWNER ACTION:
   rotate the gateway key; installers built before this change carry it.
 
+  Wave 8: only the owner's lists (`allowedHosts`, `AUTOMATION_NAV_ALLOWLIST`) cover subdomains; a
+  host a step names, a page a goal run was shown or a host the person approved covers exactly
+  itself. A dry-run report writes an invalid or non-http(s) address as "Open an address that is not
+  valid". A model's `wait` is capped at `MAX_WAIT_MS` (300,000 ms), and a tool field of the wrong
+  type counts as missing.
+
   Scheduled routines: one schedule per routine, only while the app is open, and only for
   read-only routines (`scheduleBlockers`). The gate is checked at fire time and again when a queued
   run starts. The run makes zero model calls, never repairs a step or holds for a person (it stops
@@ -917,6 +942,8 @@ Current apps:
   (no extras; Halo re-reads the shares). No secrets cross; other people's text is untrusted data
   in the receiving app and never skips Deputy's confirmation gate. Deputy's
   `RunSuggestionActivity` is the one grandfathered headless action; new ones must show a screen.
+  `packages/app-link-contract/src/__tests__/wiring.test.ts` reads every app's source and fails when
+  a provider, action, receiver, `<queries>` entry, health `app_id` or reader drifts from its fixture.
   Every app that reads another app's share must call `AppLinkTarget.trustedProvider` before each
   query, and every app that starts another app's activity or sends it a broadcast must make the
   intent explicit and call `AppLinkTarget.trustedActivity` or `AppLinkTarget.trustedReceiver`
@@ -959,7 +986,9 @@ Planned (do not scaffold yet):
 
 - Right-to-left: dividers use `marginStart`, `Text` and `Field` raise line height and align
   automatically for Arabic-script text (Urdu, Arabic). `UndoBar` and `useDeferredDelete` give a
-  delete with Undo; no app uses them yet.
+  delete with Undo; a delete that throws restores the item and goes to `onError`; no app uses them yet.
+- Contrast (Wave 8): the `accentOnSoft` token is accent text on `accentSoft` (Pill, Notice), 4.5:1
+  in every brand and scheme; `faint` also reaches 4.5:1 on `bg` and `surface`.
 ## Tech Stack & Toolchain
 - React Native 0.81.x + Expo SDK 54 + TypeScript 5.9.x (version-pinned to the
   stack proven in the pdf-editor mobile app).
