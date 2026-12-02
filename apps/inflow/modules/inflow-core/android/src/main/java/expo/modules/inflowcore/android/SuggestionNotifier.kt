@@ -1,6 +1,5 @@
 package expo.modules.inflowcore.android
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
@@ -25,8 +24,9 @@ import java.time.ZoneId
 
 /** The suggestion cards and Run. Every decision is in the pure SuggestionActions.plan; this only carries it out. */
 object SuggestionNotifier {
-  const val CHANNEL = "autopilot"
-  const val CHANNEL_REPLY = "autopilot_reply"
+  // New ids: the old ones were made before the channels were locked (LockedChannel).
+  const val CHANNEL = "autopilot_locked"
+  const val CHANNEL_REPLY = "autopilot_reply_locked"
   const val EXTRA_ID = "id"
   const val EXTRA_TITLE = "title"
   const val EXTRA_PKG = "pkg"
@@ -43,8 +43,8 @@ object SuggestionNotifier {
   fun post(ctx: Context, s: Suggestion) {
     if (!ReportNotifier.allowed(ctx)) return
     val manager = NotificationManagerCompat.from(ctx)
-    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Suggestions", NotificationManager.IMPORTANCE_LOW))
-    manager.createNotificationChannel(NotificationChannel(CHANNEL_REPLY, "Reply suggestions", NotificationManager.IMPORTANCE_HIGH))
+    LockedChannel.ensure(ctx, CHANNEL, "Suggestions", NotificationManager.IMPORTANCE_LOW, "autopilot")
+    LockedChannel.ensure(ctx, CHANNEL_REPLY, "Reply suggestions", NotificationManager.IMPORTANCE_HIGH, "autopilot_reply")
     val channel = if (s.kind == SuggestionKind.REPLY) CHANNEL_REPLY else CHANNEL
     val code = s.id.toInt()
     // Run is an activity, not a receiver: Android 12+ blocks starting an activity (Deputy's) from a notification trampoline receiver.
@@ -135,7 +135,7 @@ object SuggestionNotifier {
   fun remindNow(ctx: Context, id: Long, title: String, pkg: String?) {
     if (!ReportNotifier.allowed(ctx)) return
     val manager = NotificationManagerCompat.from(ctx)
-    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Suggestions", NotificationManager.IMPORTANCE_LOW))
+    LockedChannel.ensure(ctx, CHANNEL, "Suggestions", NotificationManager.IMPORTANCE_LOW, "autopilot")
     val launch = pkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) } ?: ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
     val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle("Inflow has a suggestion").build()
     val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(title)

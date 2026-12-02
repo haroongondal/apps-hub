@@ -1,7 +1,6 @@
 package expo.modules.inflowcore.android
 
 import android.Manifest
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -13,7 +12,8 @@ import expo.modules.inflowcore.core.ReportKind
 
 /** The "your report is ready" notification. On the lock screen it says only that a report is ready; the amounts show once the phone is unlocked. */
 object ReportNotifier {
-  const val CHANNEL = "reports"
+  // A new id: the old one was made before the channel was locked (LockedChannel).
+  const val CHANNEL = "reports_locked"
   const val EXTRA = "inflow.reportId"
 
   /** Silently does nothing when the owner has not allowed notifications. */
@@ -22,7 +22,7 @@ object ReportNotifier {
     val manager = NotificationManagerCompat.from(ctx)
     if (!manager.areNotificationsEnabled()) return
     val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.putExtra(EXTRA, reportId) ?: return
-    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Reports", NotificationManager.IMPORTANCE_DEFAULT))
+    LockedChannel.ensure(ctx, CHANNEL, "Reports", NotificationManager.IMPORTANCE_DEFAULT, "reports")
     val tap = PendingIntent.getActivity(ctx, reportId.toInt(), launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val ready = "Your ${if (kind == ReportKind.WEEKLY) "weekly" else "monthly"} report is ready"
     val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(ready).build()
