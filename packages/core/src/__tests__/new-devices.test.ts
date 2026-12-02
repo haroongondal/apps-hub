@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { buildPtrQuery, parsePtrAnswer } from '../name-formats.ts';
 import {
   NEW_DEVICE_WINDOW_DAYS,
+  alertDeviceName,
+  newDeviceNameText,
   deviceGuess,
   findNewDevices,
   type AliveHost,
@@ -40,4 +43,35 @@ test('deviceGuess names only what a port says in plain words', () => {
   assert.equal(deviceGuess(445), 'Computer');
   assert.equal(deviceGuess(80), 'Unknown device');
   assert.equal(deviceGuess(null), 'Unknown device');
+});
+
+interface PtrCase {
+  name: string;
+  ip: string;
+  id: number;
+  queryHex: string;
+  replyHex: string | null;
+  expectPtr: string | null;
+  expectDisplay: string | null;
+}
+
+const ptrCases: PtrCase[] = JSON.parse(fs.readFileSync(new URL('../../fixtures/ptr-cases.json', import.meta.url), 'utf8'));
+const bytes = (hex: string): number[] => (hex.match(/../g) ?? []).map((h) => parseInt(h, 16));
+
+for (const c of ptrCases) {
+  test(`ptr fixture: ${c.name}`, () => {
+    assert.deepEqual(buildPtrQuery(c.ip, c.id), bytes(c.queryHex));
+    const ptr = c.replyHex === null ? null : parsePtrAnswer(bytes(c.replyHex), c.id);
+    assert.equal(ptr, c.expectPtr);
+    assert.equal(alertDeviceName(ptr), c.expectDisplay);
+  });
+}
+
+test('the ptr fixture has its thirteen cases', () => {
+  assert.equal(ptrCases.length, 13);
+});
+
+test('the notice text carries a name only when one was found', () => {
+  assert.equal(newDeviceNameText('Galaxy-A54'), 'New device: Galaxy-A54');
+  assert.equal(newDeviceNameText(null), null);
 });

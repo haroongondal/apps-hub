@@ -77,7 +77,9 @@ object NewDeviceNotice {
 
   fun title(networkLabel: String): String = "A new device joined ${networkLabel.ifBlank { "your Wi-Fi" }}"
 
-  fun text(alert: NewDevices.Alert): String = "${alert.label}. Tap to see your devices."
+  /** [name] is a reverse-DNS name already made safe by DeviceNameLookup.displayName; it appears only here, never in the stored alert or the share. */
+  fun text(alert: NewDevices.Alert, name: String? = null): String =
+    if (name == null) "${alert.label}. Tap to see your devices." else "New device: $name. Tap to see your devices."
 }
 
 object HomeSubnet {
