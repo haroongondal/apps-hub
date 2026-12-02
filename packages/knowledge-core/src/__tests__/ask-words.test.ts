@@ -196,3 +196,24 @@ test('paged reading picks the same chunks as reading every row, for a question a
     assert.deepEqual(seen.map(textOf), profileExpected, `profile, page ${askPage}`);
   }
 });
+
+test('linked ideas from the graph obey the same filters: "in 2025" leaves out an idea from a 2026 item', async () => {
+  const w = await setup();
+  const mentions = (atom: string) => () => ({ concepts: [{ label: 'Kafka', aliases: [] }], atoms: [{ text: atom, segment: 0, concepts: ['Kafka'] }], relations: [] });
+  w.clock.now = new Date(2025, 3, 1).getTime();
+  w.ai.onExtract = mentions('Kafka keeps an ordered log');
+  await w.add('Systems 2025', 'kafka partitions order events');
+  await w.drain();
+  w.clock.now = new Date(2026, 3, 1).getTime();
+  w.ai.onExtract = mentions('Use Kafka for the audit trail');
+  w.ai.vectors.set('unrelated words here', ZERO);
+  await w.add('Voice 2026', 'unrelated words here', 'audio');
+  await w.drain();
+  let seen: string[] = [];
+  w.ai.onAnswer = (_q, sources) => ((seen = sources), 'ok');
+  await w.kn.ask('how does kafka order events');
+  assert.ok(seen.includes('Voice 2026: Use Kafka for the audit trail'), 'without a filter the linked idea comes along');
+  await w.kn.ask('how does kafka order events in 2025');
+  assert.ok(seen.some((l) => l.startsWith('Systems 2025')));
+  assert.ok(!seen.some((l) => l.startsWith('Voice 2026')), seen.join('\n'));
+});

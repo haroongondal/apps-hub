@@ -138,6 +138,7 @@ export default function ExpiryScreen() {
             accessibilityHint="Saves the date, then opens Inflow to add a to-do two weeks before it expires"
           />
         ) : null}
+        {reminder ? <Text tone="muted">Inflow will show '{reminder.title}' in its to-dos and daily summary.</Text> : null}
         {day && !reminder ? <Text tone="muted">It expires in under two weeks, so there is no time left for a reminder.</Text> : null}
         <Button label="Save date" block variant="secondary" disabled={!day || !!busy} busy={busy === 'save'} onPress={saveOnly} />
         {saved ? <Button label="Remove the date" block variant="secondary" disabled={!!busy} busy={busy === 'clear'} onPress={clear} /> : null}
