@@ -66,6 +66,6 @@ class HubHealthTest {
     val module = source("java/expo/modules/aihubcore/AiHubCoreModule.kt")
     assertTrue(module.contains("Heartbeat.beat(it, force = true)"))
     val service = source("java/expo/modules/aihubcore/android/AiHubService.kt")
-    assertTrue(service.contains("Heartbeat.beat(this)"))
+    assertTrue(service.contains("Heartbeat.beat(this@AiHubService)"))
   }
 }
