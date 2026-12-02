@@ -92,6 +92,16 @@ test('parseSoapResponse survives an out-of-range numeric entity', () => {
   assert.deepEqual(parseSoapResponse(200, body), { ok: true, values: { V: '&#99999999999;x' } });
 });
 
+// A lone surrogate is not text: Java writes it as one "?" byte while utf8Length counts 3, so a value sent back
+// (DeletePortMapping's NewRemoteHost) would carry a wrong Content-Length. NUL is not text either. Same rule as name-formats.
+test('parseSoapResponse keeps a surrogate or NUL character reference as written', () => {
+  const body = '<Body><XResponse><A>&#xD800;</A><B>&#57343;x</B><C>&#0;</C><D>&#x1F600;</D></XResponse></Body>';
+  assert.deepEqual(parseSoapResponse(200, body), {
+    ok: true,
+    values: { A: '&#xD800;', B: '&#57343;x', C: '&#0;', D: '\u{1F600}' },
+  });
+});
+
 function fakeBinding(reply: string | null) {
   const calls: { ip: string; port: number; request: string }[] = [];
   return {
