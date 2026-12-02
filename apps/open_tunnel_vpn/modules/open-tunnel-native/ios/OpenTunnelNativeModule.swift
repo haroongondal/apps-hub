@@ -477,12 +477,14 @@ final class VpnManagerBridge {
   func stop(completion: @escaping (TunnelOutcome) -> Void) {
     TunnelStateRegistry.shared.setStatus(TunnelContracts.statusDisconnecting, nil)
     queue.async {
-      // Read back the kill-switch posture for the release decision.
+      // Read back the kill-switch posture for the release decision. Only a usable kill-switch hand-off stays: a
+      // stale, oversized or broken one can never start the extension (it refuses them too), so it is cleared rather
+      // than leaving its config text, a WireGuard PrivateKey included, in the App Group.
       switch SharedPayload.readActiveConfig() {
-      case let .success(handoff) where !handoff.enableKillSwitch:
-        SharedPayload.clearActiveConfig()
-      case .success, .failure:
+      case let .success(handoff) where handoff.enableKillSwitch:
         break
+      default:
+        SharedPayload.clearActiveConfig()
       }
       guard let manager = self.cachedManager, manager.isOnDemandEnabled else {
         self.cachedManager?.connection.stopVPNTunnel()

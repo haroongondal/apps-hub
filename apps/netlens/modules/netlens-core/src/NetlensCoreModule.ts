@@ -9,7 +9,8 @@ import { requireNativeModule } from 'expo';
  */
 export interface NetlensCoreApi {
   getNetworkInterfaceInfo(): Promise<Record<string, unknown> | null>;
-  startTcpScan(hostIps: string[], ports: number[], timeoutMs: number): Promise<void>;
+  /** timeoutMs: missing means 350 ms, anything else is clamped to 50..2000 ms on both platforms. */
+  startTcpScan(hostIps: string[], ports: number[], timeoutMs?: number | null): Promise<void>;
   stopTcpScan(): Promise<void>;
   startServiceDiscovery(timeoutMs: number): Promise<void>;
   stopServiceDiscovery(): Promise<void>;

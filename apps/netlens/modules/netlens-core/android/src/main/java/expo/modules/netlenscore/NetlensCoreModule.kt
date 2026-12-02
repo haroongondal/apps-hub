@@ -92,7 +92,7 @@ class NetlensCoreModule : Module() {
       }
     }
 
-    AsyncFunction("startTcpScan") { hostIps: List<String>, ports: List<Int>, timeoutMs: Int, promise: Promise ->
+    AsyncFunction("startTcpScan") { hostIps: List<String>, ports: List<Int>, timeoutMs: Int?, promise: Promise ->
       val existing = tcpScanJob
       if (existing != null && existing.isActive) {
         promise.reject(ERR_SCAN_IN_PROGRESS, "A TCP scan is already running", null)
@@ -104,7 +104,7 @@ class NetlensCoreModule : Module() {
             val stats = TcpSweepEngine(
               hostIps = hostIps,
               ports = effectivePorts,
-              timeoutMs = timeoutMs,
+              timeoutMs = TcpProbe.sweepTimeoutMs(timeoutMs),
               newSocket = newSocket,
             ) { host ->
               postEvent(
