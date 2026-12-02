@@ -1173,6 +1173,9 @@ pnpm --filter strongroom-extension build && pnpm --filter strongroom-extension t
 /home/user/jvmcheck/run.sh <module>/android [TestClass]
 # It compiles against Android stand-ins (tools/jvmcheck/stubs, signatures only, every method throws). The RESULT line ends in stubcalls=N: a test that reached a
 # stand-in needs real Android, so list its file in tools/jvmcheck/exclude.txt (empty on 2026-12-02: every module reported stubcalls=0).
+# Compile-only Android gate (no SDK needed): every module and every app's own android/app code against Robolectric's android-all (API 36),
+# real expo-modules-core and react-android, and signature-only androidx stand-ins (tools/jvmcheck/android-stubs). Catches compile errors, runs no tests.
+/home/user/jvmcheck/gate.sh --all <repo>      # or: gate.sh <module>/android … ; it prints GATE <name> errors=N per project
 # Environment sanity:
 pnpm run doctor                 # expo-doctor in every app that ships it (plain `pnpm doctor` is pnpm's own check, not this script)
 ```

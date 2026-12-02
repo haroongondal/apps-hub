@@ -20,3 +20,16 @@ This wave continues the owner's standing instruction of 2026-12-02. The branch i
 ## Current state
 - Started 2026-12-02.
 - Ledger: `w13-ledger.md` in the scratchpad.
+
+## Done (2026-12-02)
+
+**Wave 13 is DONE.**
+- **Gate:** tools/jvmcheck/gate.sh (commits 9008db2f and 9010e81d) compiles 28 projects against Robolectric's android-all API 36, with real expo-modules-core, react-android and the Maven Central libraries. Only Google Maven androidx is replaced by signature-only stand-ins. Those 28 are all 17 Expo modules and all 11 apps' own android/app code, with no files dropped.
+- **Errors found:** across everything Waves 1-12 changed, one real compile error, now fixed: efd7a296, where AiHubService passed the Binder instead of the service as its Context. `gate.sh --all` now reports 0 errors in all 28.
+- **Gate checks:** deliberate errors in netlens-core (3) and Inflow MainActivity (1) were each caught, then reverted.
+- **Robolectric:** 4.18.1 resolves and its API 36 sandbox starts. Its tests still can't run here: they need androidx.test:monitor, which is only on Google Maven. Building it from source isn't possible either, because github.com answers 403 and raw.githubusercontent serves no tags.
+- **AGENTS.md** documents gate.sh in its verification commands.
+
+**What this means for the owner:** the Mac Gradle gates should now compile. They remain the authority for resources, manifests, AAPT and R8, and for the tests that need Android.
+
+**Next:** Wave 14 is a second test-and-fix sweep that targets feature areas Wave 7 did not reach, with the compile gate run after every fix.
