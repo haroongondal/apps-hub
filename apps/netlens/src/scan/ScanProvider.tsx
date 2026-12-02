@@ -11,6 +11,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   TcpScanEngine,
   applyDeviceNames,
+  addServiceType,
   cleanMdnsInstanceName,
   computeSubnetForHost,
   hashNetworkId,
@@ -233,7 +234,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         'onServiceDiscovered',
         (event: ServiceEvent): void => {
           if (event.kind === 'mdns') {
-            if (typeof event.serviceName === 'string') mdns.add(event.serviceName);
+            addServiceType(mdns, event.serviceName);
             return;
           }
           if (typeof event.host !== 'string' || !event.host) return;
