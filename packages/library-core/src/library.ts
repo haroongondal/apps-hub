@@ -70,6 +70,12 @@ export const SOURCE_APPS: readonly SourceApp[] = ['inflow', 'clipboard', 'deputy
 
 const isSourceApp = (app: unknown): app is SourceApp => SOURCE_APPS.includes(app as SourceApp);
 const isTime = (ms: unknown): ms is number => Number.isSafeInteger(ms) && (ms as number) >= 0;
+const isCalendarDay = (day: string): boolean => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+};
 function checkApp(app: unknown): asserts app is SourceApp {
   if (!isSourceApp(app)) throw new LibraryError('invalid_source', `Nexus does not read items from "${String(app)}"`);
 }
@@ -641,6 +647,20 @@ export class Library {
 
   async getDue(itemId: string): Promise<number | null> {
     return ((await this.db.first('SELECT due_at FROM item_due WHERE item_id = ?', [itemId]))?.due_at as number | undefined) ?? null;
+  }
+
+  /** The day a document expires, YYYY-MM-DD; null clears it. Only a real calendar day is kept. */
+  async setExpiry(itemId: string, day: string | null): Promise<void> {
+    if (day !== null && !isCalendarDay(day)) throw new LibraryError('invalid_date', 'The expiry date must be a real day written YYYY-MM-DD');
+    await this.db.transaction(async (tx) => {
+      await ridOf(tx, itemId);
+      if (day === null) await tx.run('DELETE FROM item_expiry WHERE item_id = ?', [itemId]);
+      else await tx.run('INSERT INTO item_expiry (item_id, expires_on) VALUES (?, ?) ON CONFLICT(item_id) DO UPDATE SET expires_on = excluded.expires_on', [itemId, day]);
+    });
+  }
+
+  async getExpiry(itemId: string): Promise<string | null> {
+    return ((await this.db.first('SELECT expires_on FROM item_expiry WHERE item_id = ?', [itemId]))?.expires_on as string | undefined) ?? null;
   }
 
   /** [startMs, endMs). Items read from other apps are left out: the titles shared onward must be the owner's own. */

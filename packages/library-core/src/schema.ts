@@ -101,4 +101,11 @@ CREATE TABLE item_due (
 );
 CREATE INDEX item_due_at ON item_due (due_at);
 `,  // Later rebuilds of items must keep this table too (DROP cascades it).
+  `
+-- When a scanned document (an ID card, a licence, car papers) expires, as the owner typed or confirmed it. A calendar day, not a time.
+CREATE TABLE item_expiry (
+  item_id    TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  expires_on TEXT NOT NULL                  -- YYYY-MM-DD
+);
+`,  // Later rebuilds of items must keep this table too (DROP cascades it).
 ];
