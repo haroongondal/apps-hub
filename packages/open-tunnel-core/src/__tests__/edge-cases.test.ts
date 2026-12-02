@@ -151,3 +151,20 @@ test('relay candidates skip failed ids and never exceed the attempt cap', () => 
   assert.deepEqual(pickRelayCandidates(nodes, new Set(), 0), []);
   assert.deepEqual(pickRelayCandidates([], new Set(), 6), []);
 });
+
+test('a relay that connected recently but missed the TCP probe is not sunk below a failing relay that answered', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = 1_800_000_000_000;
+  // UDP-only relay: no TCP listener, so the probe never answers, but it connected yesterday.
+  const udpOnly = withProbe(makeNode({ ip: '203.0.113.30', transportProto: 'udp' }), { measuredRttMs: null, fitnessScore: 20 });
+  const failing = withProbe(makeNode({ ip: '203.0.113.31' }), { measuredRttMs: 40, fitnessScore: 15 });
+  const silent = withProbe(makeNode({ ip: '203.0.113.32' }), { measuredRttMs: null, fitnessScore: 90 });
+  const history = [
+    { id: udpOnly.id, lastOkMs: now - DAY, fails: 0, lastFailMs: null, lastRttMs: null },
+    { id: failing.id, lastOkMs: null, fails: 3, lastFailMs: now - DAY, lastRttMs: null },
+  ];
+  assert.deepEqual(rankWithHistory([failing, silent, udpOnly], history, now).map((n) => n.ip), [udpOnly.ip, failing.ip, silent.ip]);
+  // A success older than the two-week fade no longer counts as answered.
+  const stale = [{ ...history[0]!, lastOkMs: now - 15 * DAY }, history[1]!];
+  assert.deepEqual(rankWithHistory([failing, silent, udpOnly], stale, now).map((n) => n.ip), [failing.ip, silent.ip, udpOnly.ip]);
+});
