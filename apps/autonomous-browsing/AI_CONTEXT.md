@@ -568,10 +568,12 @@ when nothing is coming back at all.
 - **Navigation is default-deny, and decided in the orchestrator for both
   backends.** A routine run may `navigate` only to `routineHosts` — the hosts of
   its own `navigate` steps, filled from the caller's **params only**, plus its
-  `allowedHosts` — and the `extraHosts` from `AUTOMATION_NAV_ALLOWLIST`; a bare
-  entry also covers its subdomains, unless `isAllowableHost` refuses it (a
-  shared parent such as `s3.amazonaws.com` a goal run was shown, or a one-word
-  host), which then covers itself only. `assertRoutineSite` checks every navigate the
+  `allowedHosts` — and the `extraHosts` from `AUTOMATION_NAV_ALLOWLIST`. Only
+  those two owner lists cover subdomains (`NavScope.wide`, and even there not a
+  `PUBLIC_SUFFIXES` entry or a one-word host); a host a step names, a page a goal
+  run was shown or a host the person approved covers exactly itself
+  (`NavScope.exact`), because no list of shared parents (`storage.googleapis.com`,
+  `r2.dev`, `github.dev`) is ever complete. `assertRoutineSite` checks every navigate the
   orchestrator sends, repairs and resume replays included, and throws
   `NavigationBlockedError`, which `isHealable` rejects, so the run ends `error`
   and nothing reaches the browser. A navigate with no web host (no scheme,
@@ -1224,7 +1226,8 @@ otherwise waste tokens rediscovering.
   (§8) sees every navigate the orchestrator sends, on both backends, but not a
   navigation the page makes itself: a clicked link, a submitted form, a script
   or a redirect can still land on another host, and a goal run then adds that
-  host to its set because it is shown the page. Closing that needs request
+  host to its set because it is shown the page (that exact host only, never its
+  subdomains). Closing that needs request
   interception in the browser (playwright `route`, the extension's
   `declarativeNetRequest`), which is unbuilt. Both backends reject
   `user:pass@host`.

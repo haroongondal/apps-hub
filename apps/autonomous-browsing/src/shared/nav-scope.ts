@@ -55,8 +55,8 @@ export function developmentHosts(packaged: boolean, raw: string | undefined): st
   return [...hosts]
 }
 
-// A goal run lists every host it is shown, so an entry can be a shared parent such as
-// s3.amazonaws.com; that one covers itself only, never the strangers under it.
+// For entries the owner chose (allowedHosts, the development allowlist): each covers its
+// subdomains too, unless it is a shared parent, which covers itself only.
 export function hostAllowed(host: string, allowed: Iterable<string>): boolean {
   const target = host.toLowerCase()
   for (const entry of allowed) {
@@ -78,6 +78,33 @@ export function routineHosts(definition: RoutineDefinition, params: Record<strin
   }
   for (const entry of definition.allowedHosts ?? []) hosts.add(entry)
   return [...hosts]
+}
+
+// Where a run may go. A host it was only shown, or that a step names, is `exact`: no list
+// of shared parents is ever complete (storage.googleapis.com, r2.dev, github.dev), so only
+// the owner's own entries in `wide` cover subdomains.
+export interface NavScope {
+  exact: Set<string>
+  wide: Set<string>
+}
+
+export function navScope(wide: Iterable<string> = []): NavScope {
+  return { exact: new Set(), wide: new Set(wide) }
+}
+
+export function inScope(host: string, scope: NavScope): boolean {
+  const target = host.toLowerCase()
+  return scope.exact.has(target) || hostAllowed(target, scope.wide)
+}
+
+export function routineScope(
+  definition: RoutineDefinition,
+  params: Record<string, string>,
+  extraHosts: readonly string[]
+): NavScope {
+  const scope = navScope([...(definition.allowedHosts ?? []), ...extraHosts])
+  for (const host of routineHosts({ steps: definition.steps }, params)) scope.exact.add(host)
+  return scope
 }
 
 export type HostEdit = { ok: true; definition: RoutineDefinition } | { ok: false; problem: string }

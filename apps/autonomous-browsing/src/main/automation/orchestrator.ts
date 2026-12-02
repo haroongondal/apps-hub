@@ -14,7 +14,7 @@ import type {
   StepRepair,
 } from '../../shared/types';
 import { MAX_WAIT_MS, describeStep, resolveStep } from '../../shared/routines';
-import { hostAllowed, hostOf, routineHosts } from '../../shared/nav-scope';
+import { hostOf, inScope, navScope, routineScope, type NavScope } from '../../shared/nav-scope';
 import { fillTemplate } from '../../shared/template';
 import { MAX_REPAIRS_PER_RUN } from '../../shared/resume';
 import {
@@ -101,7 +101,7 @@ class NeedsHumanError extends Error {
 
 export class AutomationOrchestrator {
   private busy = false;
-  private routineSites: ReadonlySet<string> | null = null;
+  private routineSites: NavScope | null = null;
 
   constructor(
     private readonly browser: AutomationSession,
@@ -131,10 +131,11 @@ export class AutomationOrchestrator {
   ): Promise<RunResult> {
     if (this.busy) throw new OrchestratorBusyError();
     this.busy = true;
-    this.routineSites = new Set([
-      ...routineHosts(routine.definition, params),
-      ...this.extraHosts,
-    ]);
+    this.routineSites = routineScope(
+      routine.definition,
+      params,
+      this.extraHosts
+    );
     const notify = swallowingFailures(observer);
     const runId = randomUUID();
     const steps = routine.definition.steps;
@@ -371,7 +372,7 @@ export class AutomationOrchestrator {
   ): void {
     if (step.kind !== 'navigate' || this.routineSites === null) return;
     const host = hostOf(resolveTemplate(step.url, vars));
-    if (host === null || !hostAllowed(host, this.routineSites))
+    if (host === null || !inScope(host, this.routineSites))
       throw new NavigationBlockedError(host);
   }
 
@@ -636,7 +637,7 @@ export class AutomationOrchestrator {
     let humanSteps = 0;
     let humanHolds = 0;
     const digestedOrigins = new Set<string>();
-    const sitesSeen = new Set<string>(this.extraHosts);
+    const sitesSeen = navScope(this.extraHosts);
 
     const meter = new RunMeter(MODEL);
     let measure = blankMeasure();
@@ -737,7 +738,7 @@ export class AutomationOrchestrator {
         } wants to open ${host}, a site this run has not been on. Resume lets it go there; Stop run ends the run`
       );
       measure.heldMs += Date.now() - heldFrom;
-      sitesSeen.add(host);
+      sitesSeen.exact.add(host);
       traceStep({ approvedHost: host });
     };
     this.browser.setHoldReporter(reason => {
@@ -788,7 +789,7 @@ export class AutomationOrchestrator {
         };
         const snapshot = await this.browser.snapshot();
         const onHost = hostOf(snapshot.url);
-        if (onHost !== null) sitesSeen.add(onHost);
+        if (onHost !== null) sitesSeen.exact.add(onHost);
         const signature = pageSignature(snapshot);
         measure.pageFingerprint = fingerprint(signature);
         if (debugging()) {
@@ -956,7 +957,7 @@ export class AutomationOrchestrator {
 
         if (step.kind === 'navigate') {
           const host = hostOf(step.url);
-          if (host !== null && !hostAllowed(host, sitesSeen))
+          if (host !== null && !inScope(host, sitesSeen))
             await askToVisit(host);
         }
 
