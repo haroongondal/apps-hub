@@ -7,6 +7,7 @@
 window.pdfEditorShell = function (main) {
   const A = main;
   const AR = window.pdfEditorArabic;
+  const RD = window.pdfEditorRedact;
   const S = 1.5, SVG = 'http://www.w3.org/2000/svg';
   const $ = s => document.querySelector(s);
   const sources = [];   // { bytes, doc, lib }
@@ -250,9 +251,10 @@ window.pdfEditorShell = function (main) {
         [...pg.layer.children].find(c => c.annot === a).focus();
       } else if (tool === 'draw') {
         drag = { kind: 'draw', a: add(pg, { type: 'draw', pts: [[x, y]], ...style() }) };
-      } else if (tool === 'highlight' || tool === 'whiteout') {
-        const hl = tool === 'highlight';
-        drag = { kind: 'rect', from: [x, y], a: add(pg, { type: 'rect', x, y, w: 0, h: 0, color: hl ? $('#color').value : '#ffffff', opacity: hl ? 0.35 : 1 }) };
+      } else if (tool === 'highlight' || tool === 'whiteout' || tool === 'blackout') {
+        // White-out only paints over; a Black out box also removes the text under it on Save (redact.js)
+        const hl = tool === 'highlight', bo = tool === 'blackout';
+        drag = { kind: 'rect', from: [x, y], a: add(pg, { type: 'rect', x, y, w: 0, h: 0, color: hl ? $('#color').value : bo ? '#000000' : '#ffffff', opacity: hl ? 0.35 : 1, ...(bo && { blackout: true }) }) };
       } else if (tool === 'image') {
         pendingImage = { pg, x, y };
         A.pickImage(pages.indexOf(pg), x, y);
@@ -306,6 +308,8 @@ window.pdfEditorShell = function (main) {
     tool = t; document.body.dataset.tool = t;
     if (t === 'edittext') analyzeAll();
     document.querySelectorAll('button[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
+    const hint = $('#toolHint');
+    if (hint) hint.hidden = t !== 'blackout';
     pages.forEach(renderAnnots);
   }
   document.querySelectorAll('button[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
@@ -348,7 +352,10 @@ window.pdfEditorShell = function (main) {
 
   async function buildPdf() {
     const { PDFDocument, StandardFonts, degrees, LineCapStyle } = PDFLib;
-    const out = await PDFDocument.create();
+    // any Black out box: the saved file carries no title, author, producer or other metadata
+    const blackout = pages.some(pg => pg.annots.some(a => a.blackout));
+    const out = await PDFDocument.create({ updateMetadata: !blackout });
+    const checks = [];
     const font = await out.embedFont(StandardFonts.Helvetica), fontCache = new Map();
     // shortcut: encrypted PDFs load with ignoreEncryption and may save broken; decrypt them first (e.g. qpdf --decrypt)
     const copied = await Promise.all(sources.map(async (s, src) => {
@@ -357,18 +364,31 @@ window.pdfEditorShell = function (main) {
       const cp = await out.copyPages(lib, idx);
       return new Map(idx.map((i, k) => [i, cp[k]]));
     }));
-    for (const pg of pages) {
+    for (const [n, pg] of pages.entries()) {
       const p = copied[pg.src].get(pg.index);
       out.addPage(p);
       p.setRotation(degrees((p.getRotation().angle + pg.rot) % 360));
-      if (pg.text?.groups?.some(g => g.newText !== undefined)) {
-        const bytes = await rewritePageText(pg.text, out, p, fontCache);
-        p.node.set(PDFLib.PDFName.of('Contents'), out.context.obj([out.context.register(out.context.flateStream(bytes))]));
+      const boxes = pg.annots.filter(a => a.blackout && a.w > 0 && a.h > 0).map(a => [a.x, a.y, a.x + a.w, a.y + a.h]);
+      let plan = null;
+      if (boxes.length) {
+        const s = sources[pg.src];
+        s.lib ??= await PDFDocument.load(s.bytes, { ignoreEncryption: true });
+        if (!pg.text) {
+          try { pg.text = await analyzePageText(pg.pdfPage, s.lib, pg.index, pg.vp); } catch (err) { pg.text = { groups: [], error: err.message }; }
+        }
+        plan = RD.planPage(pg.text, s.lib, pg.index, pg.vp, boxes, n + 1);
+        RD.cleanPage(p, pg.vp, boxes, plan);
+      }
+      if (plan || pg.text?.groups?.some(g => g.newText !== undefined)) {
+        const bytes = await rewritePageText(pg.text, out, p, fontCache, plan);
+        const ref = out.context.register(out.context.flateStream(bytes));
+        p.node.set(PDFLib.PDFName.of('Contents'), out.context.obj([ref]));
+        if (plan) checks.push({ outIndex: n, rotation: pg.vp.rotation, boxes, streamNumber: ref.objectNumber, pageNumber: n + 1 });
       }
       const P = (x, y) => pg.vp.convertToPdfPoint(x, y);
       const box = a => { const [x1, y1] = P(a.x, a.y), [x2, y2] = P(a.x + a.w, a.y + a.h); return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) }; };
       for (const a of pg.annots) {
-        if (a.type === 'rect') p.drawRectangle({ ...box(a), color: toRgb(a.color), opacity: a.opacity });
+        if (a.type === 'rect') p.drawRectangle({ ...box(a), color: a.blackout ? PDFLib.rgb(0, 0, 0) : toRgb(a.color), opacity: a.blackout ? 1 : a.opacity });
         if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), box(a));
         if (a.type === 'draw') for (let i = 1; i < a.pts.length; i++) {
           const [sx, sy] = P(...a.pts[i - 1]), [ex, ey] = P(...a.pts[i]);
@@ -385,13 +405,21 @@ window.pdfEditorShell = function (main) {
         });
       }
     }
-    return out.save();
+    if (blackout) RD.scrub(out);
+    const bytes = await out.save();
+    // read the file back: nothing is handed to the shell while a glyph is still under a box
+    await RD.verify(bytes, checks);
+    return bytes;
   }
 
   $('#save').onclick = async () => {
     try {
       A.savePdf(await buildPdf(), `${fileName}-edited.pdf`);
-    } catch (err) { A.alert(AR.saveFailureMessage(err)); }
+    } catch (err) {
+      if (!err?.blackOut) return A.alert(AR.saveFailureMessage(err));
+      pages[err.pageNumber - 1]?.slot.scrollIntoView({ block: 'start' });
+      A.alert(err.message);
+    }
   };
 
   // Native-side command entry for bridge pushes (mobile): open/image/toast/goto-page.

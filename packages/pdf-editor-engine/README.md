@@ -12,6 +12,7 @@ apps-hub/
 └── packages/pdf-editor-engine/  the shared editor engine (this folder)
     ├── vendor/            unmodified PDF.js 3.11.174 + pdf-lib 1.17.1
     ├── textedit.js        content-stream lexer/rewriter for in-place text edits
+    ├── redact.js          Black out: removes the text under a box on Save
     ├── core.js            controller, booted by either shell via pdfEditorShell()
     ├── desktop.html       desktop chrome (native dialogs, download save); styled by packages/ui/web
     ├── mobile.html        mobile chrome (touch strips, toast + confirm sheet)
@@ -27,6 +28,7 @@ the desktop app still works from `file://` with no server and no build step.
 
 - **Edit existing text in place.** Click a line and retype it. The editor rewrites the PDF's own text, so the result stays real, selectable text. When every character you type is already in the embedded font, the original font is reused; otherwise that line falls back to the closest standard font (Helvetica, Times or Courier, keeping bold and italic).
 - **Add content:** text, freehand drawing, highlights, white-out boxes and images, in any colour and size.
+- **Black out** hides something for real: on Save it paints a black box and removes the text under it from the page, so it can't be selected, searched or copied. White-out only paints a white box over the text, which stays in the file.
 - **Pages:** reorder, rotate, delete, and merge in pages from another PDF (Add PDF on desktop, Add on mobile, or drop a file onto the desktop window).
 - Undo (Cmd/Ctrl+Z) and delete the selected item (Delete).
 
@@ -103,9 +105,19 @@ of an edited line is replaced with the new text, and the rest are replaced
 with empty moves of the same width, so text after them on the page doesn't
 shift.
 
+## How Black out works
+
+`redact.js` runs on Save for each page that has a Black out box, after `textedit.js` has read the page's text:
+
+- Each text operator is split glyph by glyph. A glyph whose box touches a Black out box becomes an empty move of the same width, so the text around it stays where it was. A run that can't be matched to its glyphs one for one (a font with mixed-length codes, text with no font or size) is removed whole. Marked-content text that repeats it (`/ActualText`, `/Alt`, `/E`) is dropped on that page.
+- Save stops with a plain message, and nothing is written, when a picture or text inside a grouped drawing (a form XObject) is under a box, when the page has top-to-bottom text, or when its text can't be read.
+- Annotations that overlap a box are dropped. The saved file has no title, author, subject, keywords, producer, XMP, page thumbnails or PieceInfo, and every object nothing points to is deleted, so the old content stream does not stay in the file.
+- The saved file is read back with PDF.js before it is handed over; if a glyph is still under a box, Save stops.
+
 ## Limitations
 
 - Edits work one line at a time; paragraphs don't reflow.
+- Black out can't yet remove pictures or text inside grouped drawings under a box (Save stops instead), and a text edit on a line under a Black out box is dropped. Font programs embedded in the file keep the shapes of the characters the page used, though not the removed text itself.
 - Fonts are usually embedded as subsets, so characters the document never used fall back to a standard font.
 - Added and fallback text are Latin-only.
 - No form filling, and encrypted PDFs may not save correctly (decrypt them first, for example with `qpdf --decrypt`).

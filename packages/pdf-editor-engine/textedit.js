@@ -101,6 +101,9 @@ function pdfjsShows(opl) {
   return shows;
 }
 
+// `'` and `"` move to the next line (and `"` sets spacing) before they show, so a replacement keeps that part.
+const showPrefix = r => r.op === "'" ? 'T* ' : r.op === '"' ? `${fmt(r.args[0])} Tw ${fmt(r.args[1])} Tc T* ` : '';
+
 const strBytes = (op, a) => op === 'TJ' ? (Array.isArray(a[0]) ? a[0] : []).reduce((n, x) => n + (x.str ? x.str.length : 0), 0) : ((op === '"' ? a[2] : a[0])?.str?.length ?? 0);
 
 async function analyzePageText(pdfPage, lib, index, vp) {
@@ -145,11 +148,14 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     const show = shows[t++], fi = fonts.get(show.font);
     const fm = fi.face.fontMatrix?.[0] ?? 0.001;
     let th = 0, text = '', nG = 0, nSp = 0;
+    // items keeps the show in order (TJ offsets as numbers, glyphs as advances) so Black out can place each glyph
+    const items = [];
     for (const g of show.glyphs) {
-      if (typeof g === 'number') { th -= g; if (g < -180 && text && !text.endsWith(' ')) text += ' '; continue; }
+      if (typeof g === 'number') { th -= g; items.push(g); if (g < -180 && text && !text.endsWith(' ')) text += ' '; continue; }
       if (!g) continue;
       const w = (g.width || 0) * fm * 1000;
       th += w; nG++;
+      items.push({ adv: w + (st.size ? 1000 * (st.Tc + (g.isSpace ? st.Tw : 0)) / st.size : 0) });
       if (g.isSpace) nSp++;
       text += g.unicode;
       if (g.unicode && !fi.map.has(g.unicode) && g.isInFont !== false) fi.map.set(g.unicode, { code: g.originalCharCode, w, space: g.isSpace });
@@ -172,7 +178,8 @@ async function analyzePageText(pdfPage, lib, index, vp) {
       origin: apply(M, 0, st.Ts), endPt: apply(M, tx, st.Ts), dir: [dir[0] / dl, dir[1] / dl],
       em: Math.abs(st.size) * Math.hypot(M[2], M[3]),
       box: [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],
-      locked: !!(fi.face.vertical || !st.size || !st.font),
+      locked: !!(fi.face.vertical || !st.size || !st.font), vertical: !!fi.face.vertical,
+      M, lo, hi, scale: st.size * st.Th / 1000, items, nBytes: bytes,
     });
     Tm = mul([1, 0, 0, 1, tx, 0], Tm);
   }
@@ -198,7 +205,7 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     }
   }
   groups.forEach(g => { g.text = g.text.trim(); });
-  return { content, fonts, groups };
+  return { content, fonts, groups, runs };
 }
 
 function standardFontFor(face) {
@@ -215,7 +222,8 @@ const cssFontFor = face => {
 };
 
 // Each replacement keeps its operator's original advance, so text drawn after it on the line does not move.
-async function rewritePageText(info, out, outPage, fontCache) {
+// `plan` (from redact.js, only when the page has Black out boxes) adds the redacted runs and drops edits under a box.
+async function rewritePageText(info, out, outPage, fontCache, plan) {
   const reps = [], pageFonts = new Map();
 
   async function encodeLine(text, r, fi) {
@@ -244,11 +252,15 @@ async function rewritePageText(info, out, outPage, fontCache) {
   }
 
   for (const g of info.groups) {
-    if (g.newText === undefined || g.newText === g.text) continue;
+    if (g.newText === undefined || g.newText === g.text || plan?.dropGroups.has(g)) continue;
     for (const [k, r] of g.runs.entries()) {
-      const pre = r.op === "'" ? 'T* ' : r.op === '"' ? `${fmt(r.args[0])} Tw ${fmt(r.args[1])} Tc T* ` : '';
-      reps.push({ start: r.start, end: r.end, text: pre + (k === 0 ? await encodeLine(g.newText, r, info.fonts.get(r.fontKey)) : `[${fmt(-r.th)}] TJ`) });
+      reps.push({ start: r.start, end: r.end, text: showPrefix(r) + (k === 0 ? await encodeLine(g.newText, r, info.fonts.get(r.fontKey)) : `[${fmt(-r.th)}] TJ`) });
     }
+  }
+  if (plan) {
+    const taken = new Set(reps.map(r => r.start));
+    for (const [r, text] of plan.runReps) if (!taken.has(r.start)) reps.push({ start: r.start, end: r.end, text });
+    reps.push(...plan.extra);
   }
 
   reps.sort((a, b) => a.start - b.start);
@@ -263,4 +275,4 @@ async function rewritePageText(info, out, outPage, fontCache) {
 }
 
 // node:test reaches the pure parts through CommonJS; in the page this file stays a classic script.
-if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, TEXT_OPS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, mul, apply, fmt, showPrefix, TEXT_OPS };
