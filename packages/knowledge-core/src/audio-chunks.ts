@@ -72,7 +72,8 @@ const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 export function stitchTranscripts(parts: ChunkTranscript[]): Segment[] {
   const out: Segment[] = [];
   parts.forEach(({ window, segments }, i) => {
-    const last = i === parts.length - 1;
+    // The last piece of each file keeps everything past its end: the next file starts afresh, so no later piece holds those words.
+    const last = i === parts.length - 1 || parts[i + 1].window.file !== window.file;
     for (const s of segments) {
       if (!s.locator || !('startSec' in s.locator)) {
         out.push(s);

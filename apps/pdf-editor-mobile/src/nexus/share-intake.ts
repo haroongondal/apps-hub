@@ -11,7 +11,7 @@ export interface SharedFile {
   mime: string;
   sniffed: Sniffed;
   size: number;
-  refused: 'too-big' | 'unreadable' | 'not-allowed' | null;
+  refused: 'too-big' | 'share-too-big' | 'unreadable' | 'not-allowed' | null;
 }
 
 export interface SharedPayload {
@@ -39,6 +39,7 @@ export type Refusal = Extract<IntakeEntry, { ok: false }>;
 
 export const MAX_ITEMS = 10;
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_SHARE_BYTES = 250 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_TEXT = 100_000;
@@ -50,6 +51,7 @@ const LABEL: Record<IntakeKind, string> = { pdf: 'PDF', link: 'Link', image: 'Ph
 export const SAY = {
   tooMany: `You can add up to ${MAX_ITEMS} files at a time. Share fewer and try again.`,
   tooBig: `This file is over ${MAX_FILE_BYTES / 1024 / 1024} MB, too big to add.`,
+  shareTooBig: `The files shared together are over ${MAX_SHARE_BYTES / 1024 / 1024} MB, so this one was left out. Share it on its own.`,
   imageTooBig: `This photo is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB, too big to add.`,
   unreadable: "Nexus couldn't read this file. Try sharing it again.",
   notAllowed: 'Nexus only takes files that another app shares with it.',
@@ -134,6 +136,7 @@ function classifyFile(f: SharedFile): IntakeEntry {
   const name = displayName(f.name);
   const no = (label: string, reason: string): IntakeEntry => ({ ok: false, label, name, reason });
   if (f.refused === 'too-big') return no('File', SAY.tooBig);
+  if (f.refused === 'share-too-big') return no('File', SAY.shareTooBig);
   if (f.refused === 'not-allowed') return no('File', SAY.notAllowed);
   if (f.refused !== null || f.file === null) return no('File', SAY.unreadable);
   if (f.size <= 0) return no('File', SAY.empty);
@@ -236,7 +239,7 @@ export function staleInboxes(names: string[], now: number): string[] {
 }
 
 const SNIFFED = new Set<string>(Object.keys(SNIFFED_FAMILY));
-const REFUSED = new Set<unknown>([null, 'too-big', 'unreadable', 'not-allowed']);
+const REFUSED = new Set<unknown>([null, 'too-big', 'share-too-big', 'unreadable', 'not-allowed']);
 const str = (v: unknown): v is string => typeof v === 'string';
 const optStr = (v: unknown) => (str(v) ? v : null);
 

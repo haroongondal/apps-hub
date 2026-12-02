@@ -185,3 +185,51 @@ test('jsonPart keeps the object and leaves other text alone', () => {
   assert.equal(jsonPart('Here: {"a":{"b":1}} done'), '{"a":{"b":1}}');
   assert.equal(jsonPart('plain'), 'plain');
 });
+
+test('Ask and the graph fence their data with the code the app gives, fresh for every call', async () => {
+  let n = 0;
+  const fake = fakeHub();
+  const ai = hubAi({ hub: fake.hub, nonce: () => (++n).toString(16).padStart(16, '0') });
+  await ai.answer('why?', ['a'], {});
+  await ai.answer('why?', ['a'], {});
+  await ai.extract(['a']).catch(() => {});
+  const users = fake.requests.map((r) => (r.req as { messages: { role: string; content: string }[] }).messages.find((m) => m.role === 'user')!.content);
+  assert.deepEqual(users.map((u) => u.split('\n')[0]), ['<<<SOURCES 0000000000000001>>>', '<<<SOURCES 0000000000000002>>>', '<<<DOCUMENT 0000000000000003>>>']);
+  assert.equal(ai.nonce?.(), '0000000000000004', 'minutes and receipts get the same source');
+});
+
+test("the fence code comes from the phone's SecureRandom when nexus-links is there, and crypto only where it is not", async () => {
+  const { platformNonce } = await import('../nexus/nonce.ts');
+  let asked = 0;
+  const phone = { randomHex: (b: number) => (asked++, 'cd'.repeat(b)) };
+  const saved = globalThis.crypto;
+  try {
+    // A global getRandomValues is ignored on Android: it could be a Math.random polyfill.
+    Object.defineProperty(globalThis, 'crypto', { value: { getRandomValues: (a: Uint8Array) => a.fill(7) }, configurable: true });
+    assert.equal(platformNonce(phone)(), 'cd'.repeat(16));
+    assert.equal(asked, 1);
+    for (const bad of [{ randomHex: () => 'not hex' }, { randomHex: () => 'CD'.repeat(16) }, { randomHex: (): string => { throw new Error('gone'); } }]) {
+      assert.throws(() => platformNonce(bad)(), (e: unknown) => e instanceof AiError && e.kind === 'bad_request', 'a failing native module never falls back');
+    }
+    // No native module (iOS, tests): the global crypto.
+    assert.equal(platformNonce(null)(), '07'.repeat(16));
+    assert.equal(platformNonce({})(), '07'.repeat(16));
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+    assert.throws(() => platformNonce(null)(), (e: unknown) => e instanceof AiError && e.kind === 'bad_request');
+    const { ai, requests } = setup();
+    await assert.rejects(ai.answer('why?', ['a'], {}));
+    assert.equal(requests.length, 0, 'no prompt goes out without a code');
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { value: saved, configurable: true });
+  }
+});
+
+test('no safe fence code is a bad request the owner reads at once, never a wait for AI hub', async () => {
+  const fake = fakeHub();
+  const ai = hubAi({ hub: fake.hub, nonce: () => 'not a code' });
+  const unsafe = (e: unknown) => e instanceof AiError && e.kind === 'bad_request' && e.message === 'Nexus could not make a safe request on this phone.';
+  await assert.rejects(ai.answer('why?', ['a'], {}), unsafe);
+  await assert.rejects(ai.extract(['a']), unsafe);
+  assert.equal(fake.requests.length, 0);
+  assert.ok(!PAUSING.includes('bad_request'), 'the queue does not pause on it');
+});

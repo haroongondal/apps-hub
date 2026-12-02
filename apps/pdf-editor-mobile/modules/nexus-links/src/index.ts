@@ -36,6 +36,8 @@ export interface NexusLinksModule {
   startLink<A extends LinkAction>(action: A, extras: LinkExtras[A]): Promise<LinkResult>;
   /** Opens the Store or AI hub. `unavailable`: not installed, or not signed like Nexus. */
   openApp(app: OpenableApp): Promise<LinkResult>;
+  /** `bytes` (8 to 32) from the phone's SecureRandom as lower-case hex: the code in each AI prompt's fences, preferred over any global crypto.getRandomValues. */
+  randomHex(bytes: number): string;
 }
 
 export const NexusLinks = requireOptionalNativeModule<NexusLinksModule>('NexusLinks');

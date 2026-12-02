@@ -2,10 +2,12 @@ import { AiError } from '@apps-hub/knowledge-core';
 import { API_VERSION } from 'ai-hub-client/src/contract.ts';
 import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
+import { NexusLinks } from 'nexus-links';
 
 import { platformHub } from './hub-binding';
 import { hubAi, type AiSource, type Hub, type NexusAi } from './hub-ai.ts';
 import { hubGate, hubStateOf, type HubState } from './hub-state.ts';
+import { platformNonce } from './nonce.ts';
 import { oldKeyCleanup } from './old-keys.ts';
 
 // Every AI call goes through AI hub (com.haroon.aihub). Nexus holds no key and has no AI provider of its own.
@@ -60,4 +62,4 @@ export const aiReady = async (): Promise<boolean> => (await hubState()) === 'rea
 /** The owner went to fix something in AI hub or the Store: look again. */
 export const recheckHub = (): void => gate.forget();
 
-export const ai: NexusAi = hubAi({ hub, onState, onWorked: () => void oldKeys.worked().catch(warn) });
+export const ai: NexusAi = hubAi({ hub, onState, onWorked: () => void oldKeys.worked().catch(warn), nonce: platformNonce(NexusLinks) });
