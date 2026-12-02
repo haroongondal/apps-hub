@@ -163,3 +163,15 @@ test('release builds ignore the phone proof switches', () => {
   assert.match(syncTestNetwork, /<debug-overrides>\s*<trust-anchors>[^]*<certificates src="@raw\/strongroom_sync_ca" \/>[^]*<\/trust-anchors>\s*<\/debug-overrides>/);
   assert.equal(syncTestNetwork.match(/strongroom_sync_ca/g)?.length, 1);
 });
+
+// DESIGN 15.3: RECEIVE_SMS is asked for from the Settings switch. A refusal used to leave the switch off with no
+// word why, and once refused for good Android shows no dialog, so the switch seemed broken.
+test('turning on codes from SMS says why when the permission is refused', () => {
+  const settings = read('src', 'SettingsScreen.tsx');
+  const toggle = settings.match(/const toggleSmsFill = async[\s\S]*?\n {2}\};/)?.[0] ?? '';
+  assert.ok(toggle, 'toggleSmsFill exists');
+  assert.match(toggle, /PERMISSIONS\.RECEIVE_SMS/);
+  assert.match(toggle, /setError\('Codes from SMS need the SMS permission\./);
+  assert.match(toggle, /RESULTS\.NEVER_ASK_AGAIN\) Linking\.openSettings\(\)/);
+  assert.doesNotMatch(toggle, /if \(granted !== PermissionsAndroid\.RESULTS\.GRANTED\) return;/);
+});
