@@ -16,3 +16,15 @@ test('back arrows point the reading direction in Urdu: the icon button and the e
   assert.match(read('../library/icon-button.tsx'), /style=\{rtlIconTransform\(icon, I18nManager\.isRTL\)\}/);
   assert.match(read('../../app/editor.tsx'), /name="chevron-back" size=\{24\} color=\{c\.text\} style=\{rtlIconTransform\('chevron-back', I18nManager\.isRTL\)\}/);
 });
+
+test('the folder and tag pickers say which choice is current, not only with a drawn tick', () => {
+  const sheets = read('../library/sheets.tsx');
+  // Every row that shows a single-choice tick also reports it as selected.
+  const ticks = [...sheets.matchAll(/trailing=\{<Check on=\{([^}]+)\} \/>\}/g)].map((m) => m[1]);
+  assert.ok(ticks.length >= 5);
+  for (const on of ticks) {
+    if (on.startsWith('selected.includes')) continue; // TagsSheet names the state in its label
+    assert.ok(sheets.includes(`accessibilityState={{ selected: ${on} }}`), on);
+  }
+  assert.match(sheets, /accessibilityLabel=\{selected\.includes\(name\) \? `\$\{name\}, selected` : name\}/);
+});
