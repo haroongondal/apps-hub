@@ -132,7 +132,7 @@ class HomeRulesTest {
   }
 
   @Test fun everyBackgroundSettingIsOffByDefault() {
-    assertEquals(HomeSettings(false, false, 6, false, null), HomeSettings())
+    assertEquals(HomeSettings(false, false, 6, false, false, null), HomeSettings())
   }
 
   private val homeRouter = HomeNetwork("net_1", "192.168.1.1", "Home", "uuid:home-router-1", "http://192.168.1.1:5000/rootDesc.xml")
