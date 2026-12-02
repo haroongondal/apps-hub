@@ -72,3 +72,41 @@ test('a falsy item still counts as pending', () => {
   mock.timers.tick(5000);
   assert.deepEqual(ran, [0]);
 });
+
+test('an undone delete leaves no timer behind: the next delete gets its full window', () => {
+  const { d, ran } = make();
+  d.schedule('a');
+  mock.timers.tick(3000);
+  d.undo();
+  d.schedule('b');
+  mock.timers.tick(2000); // when a's window would have closed
+  assert.deepEqual(ran, []);
+  assert.equal(d.pending(), 'b');
+  mock.timers.tick(3000);
+  assert.deepEqual(ran, ['b']);
+});
+
+test('a delete that throws has already hidden the bar and is not retried', () => {
+  const shown: Array<string | null> = [];
+  let calls = 0;
+  const d = createDeferredDelete<string>({ run: () => { calls++; throw new Error('disk full'); }, onChange: (p) => shown.push(p) });
+  d.schedule('a');
+  assert.throws(() => d.flush(), /disk full/);
+  assert.deepEqual(shown, ['a', null]);
+  assert.equal(d.pending(), null);
+  d.flush();
+  mock.timers.tick(10000);
+  assert.equal(calls, 1);
+});
+
+test('the window is measured from the newest delete, with the injected timer', () => {
+  const timers: Array<{ fn: () => void; ms: number }> = [];
+  const ran: string[] = [];
+  const d = createDeferredDelete<string>({ ms: 7000, run: (i) => ran.push(i), setTimer: (fn, ms) => timers.push({ fn, ms }), clearTimer: () => {} });
+  d.schedule('a');
+  assert.equal(timers[0].ms, 7000);
+  d.undo();
+  // A clearTimer that cannot cancel: the stale callback fires, but nothing is pending, so nothing runs.
+  timers[0].fn();
+  assert.deepEqual(ran, []);
+});
