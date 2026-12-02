@@ -28,7 +28,7 @@ const MIUI = (() => {
   }
 })();
 
-export type SettingsFlow = 'password' | 'fingerprint' | 'newKey' | 'import' | 'authenticator' | 'sync' | 'emailRecovery' | 'export' | 'imports' | 'deleteAll' | 'check';
+export type SettingsFlow = 'password' | 'fingerprint' | 'newKey' | 'import' | 'authenticator' | 'sync' | 'emailRecovery' | 'export' | 'imports' | 'deleteAll' | 'check' | 'backIn';
 
 interface Props {
   status: Status;
@@ -191,6 +191,7 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
         <Row title="Change master password" onPress={() => onOpen('password')} />
         <Row title="New recovery key" subtitle="Replaces the key you wrote down." onPress={() => onOpen('newKey')} />
         <Row title="Email recovery" subtitle={emailTitle === 'Email recovery' ? undefined : emailTitle} onPress={() => onOpen('emailRecovery')} />
+        <Row title="Can I get back in?" subtitle="Check that you could open your vault on a new phone." onPress={() => onOpen('backIn')} />
       </Group>
       <Group title="Sync">
         <SyncSettingsRow onOpen={() => onOpen('sync')} />

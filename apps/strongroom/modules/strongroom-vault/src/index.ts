@@ -175,6 +175,24 @@ export interface EmailRecoveryStatus {
   keyUnseen: boolean;
 }
 
+export interface EntryCounts {
+  logins: number;
+  cards: number;
+  notes: number;
+  passes: number;
+}
+
+// "Can I get back in?": the server copy, pulled with the read token and opened with this phone's key, beside this phone's own counts. Counts only.
+// opens is false when no row of it opens with this phone's key; unreadable counts the rows that don't; sameHeader is false when the server holds other vault settings
+// (usually a new master password or recovery key that hasn't synced yet).
+export interface ServerCopyCheck {
+  opens: boolean;
+  server: EntryCounts;
+  local: EntryCounts;
+  unreadable: number;
+  sameHeader: boolean;
+}
+
 // What a lost-access (or email sign-in) claim on this phone has reached; releaseAt is null until the owner opens the emailed link.
 export type LostAccessState = { state: 'none' } | { state: 'waiting'; releaseAt: number | null } | { state: 'ready' };
 
@@ -254,6 +272,10 @@ export interface StrongroomVaultApi {
   // accountKey is needed only on a phone that holds none (a new phone, or one whose Keystore lost it); nothing can check it, so ask for it twice.
   recoverSync(recoveryKey: string, newPassword: string, accountKey?: string): Promise<void>;
   syncNow(): Promise<SyncReport>;
+  // Read only: uploads, merges and records nothing, and a failure leaves sync as it was. Rejects with SYNC_OFF, SYNC_SIGN_IN, SYNC_OFFLINE, SYNC_SERVER or LOCKED.
+  checkServerCopy(): Promise<ServerCopyCheck>;
+  // True when the typed key opens this vault's header to the key in use; changes nothing. BAD_RECOVERY_KEY for one that isn't 32 characters of the key alphabet.
+  proveRecoveryKey(recoveryKey: string): Promise<boolean>;
   // A data:image/png;base64 barcode on a white background; rejects with a plain message when the stored code is not valid for its format. Needs an unlocked vault.
   passImage(id: string, widthPx: number): Promise<string>;
   // Arms the NFC tag for 60 s (a URI record for an http(s) code, else text). Rejects when the phone has no NFC, NFC is off, the vault is locked or the code is too long. Same auth gate as showing a card number.
