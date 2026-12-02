@@ -1,3 +1,5 @@
+import { OTP_NOT, OTP_WORD, foldDigits, patternIsNumeric } from './otp-words.ts';
+
 type Row = { id: string; name: string; username: string; totp?: boolean };
 type Candidates = { locked: boolean; rows: Row[]; gated?: boolean };
 type TotpState = { code: string; secondsLeft: number; period: number };
@@ -28,10 +30,7 @@ const passwordFields = () => [...document.querySelectorAll<HTMLInputElement>('in
 const isUserField = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement && ['text', 'email', 'tel'].includes(el.type) && !el.disabled && !el.readOnly && visible(el);
 
-// DESIGN §15.2's bounded keyword heuristic, mirroring FormDetector.kt (including its Roman-Urdu words).
-// "security code" and "card code" are excluded with the CVC words: they are payment fields, not codes.
-const OTP_WORD = /(^|[^a-z0-9])(code|otp|pin|verification|2\s?fa|confirmation|tasdeeq|tasdiq|tasdeek)([^a-z0-9]|$)/i;
-const OTP_NOT = /(^|[^a-z0-9])(cvc|cvv|csc|card|postal|post|zip|country|area|security)([^a-z0-9]|$)/i;
+// DESIGN §15.2's bounded keyword heuristic, mirroring FormDetector.kt (Roman-Urdu, Urdu and Arabic words included); the lists live in otp-words.ts.
 const camelLower = (text: string) => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
 
 function fieldText(el: HTMLInputElement): string {
@@ -45,12 +44,12 @@ function fieldText(el: HTMLInputElement): string {
 function isOtpField(el: Element): boolean {
   if (!(el instanceof HTMLInputElement) || el.type === 'password' || el.disabled || el.readOnly || !visible(el)) return false;
   if (!['text', 'tel', 'number'].includes(el.type)) return false;
-  const text = camelLower(fieldText(el));
+  const text = camelLower(foldDigits(fieldText(el)));
   if (OTP_NOT.test(text)) return false;
   if (el.autocomplete.split(/\s+/).some((token) => token.toLowerCase() === 'one-time-code')) return true;
   if (!OTP_WORD.test(text)) return false;
   const numeric = el.type === 'number' || el.inputMode === 'numeric'
-    || /(\[0-9\]|\\d|0-9)/.test(el.getAttribute('pattern') ?? '');
+    || patternIsNumeric(el.getAttribute('pattern') ?? '');
   return numeric || (el.maxLength >= 4 && el.maxLength <= 8);
 }
 
