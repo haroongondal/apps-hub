@@ -20,6 +20,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.inflowcore.android.AiConfig
 import expo.modules.inflowcore.android.AiRunner
 import expo.modules.inflowcore.applink.AppLinkTarget
+import expo.modules.inflowcore.applink.SiblingPackages
 import expo.modules.inflowcore.android.BriefingRefresh
 import expo.modules.inflowcore.android.DigestAlarm
 import expo.modules.inflowcore.android.Lock
@@ -45,6 +46,7 @@ import expo.modules.inflowcore.android.SqlItemStore
 import expo.modules.inflowcore.android.SqlJournalStore
 import expo.modules.inflowcore.android.SqlMedicineStore
 import expo.modules.inflowcore.android.SqlLedgerStore
+import expo.modules.inflowcore.android.SqlReceiptLinkStore
 import expo.modules.inflowcore.android.SqlSuggestionStore
 import expo.modules.inflowcore.android.SuggestionNotifier
 import expo.modules.inflowcore.android.StoreHolder
@@ -65,6 +67,7 @@ import expo.modules.inflowcore.core.HealthForAsk
 import expo.modules.inflowcore.core.GmailPolicy
 import expo.modules.inflowcore.core.HealthAggregate
 import expo.modules.inflowcore.core.Journal
+import expo.modules.inflowcore.core.LinkReceipt
 import expo.modules.inflowcore.core.LooksPaid
 import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ProposeReply
@@ -101,6 +104,9 @@ class InflowCoreModule : Module() {
     StoreHolder.get(context).getOrElse { throw CodedException("STORE_UNAVAILABLE", it.message, it) }
 
   private fun clearOpened(olderThanMs: Long = 0L) = MediaStore.clearOpened(File(context.cacheDir, "open"), olderThanMs)
+
+  // Explicit: Nexus's own package, and the address LinkReceipt.nexusUri built from a stored Nexus item id.
+  private fun nexusView(uri: String) = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(SiblingPackages.NEXUS)
 
   private fun open(intent: Intent) {
     context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -357,6 +363,23 @@ class InflowCoreModule : Module() {
     Function("deleteTxn") { txnId: Long ->
       val store = store()
       store.inTransaction { StoreHolder.ledger(store).deleteByOwner(txnId) }
+    }
+
+    // I12: the Nexus receipt the owner linked to this payment through LINK_RECEIPT, or null. Only the opaque Nexus item id is stored.
+    Function("receiptLink") { txnId: Long ->
+      SqlReceiptLinkStore(store()).get(txnId)?.let { mapOf("nexusItem" to it.nexusItem, "linkedAt" to it.linkedAt) }
+    }
+
+    // The owner's "Remove link". False when there was none.
+    Function("removeReceiptLink") { txnId: Long ->
+      SqlReceiptLinkStore(store()).remove(txnId)
+    }
+
+    // "Receipt in Nexus": opens the linked scan in Nexus by an explicit intent, only after the sender rule says it resolves to Nexus with our signature.
+    // "opened", "missing" (Nexus is not on this phone or not signed like Inflow; nothing opened) or "none" (no link).
+    Function("openNexusReceipt") { txnId: Long ->
+      val link = SqlReceiptLinkStore(store()).get(txnId)
+      LinkReceipt.open(link, { uri -> AppLinkTarget.trustedActivity(context, nexusView(uri), requireLinkPermission = false) }, { uri -> open(nexusView(uri)) })
     }
 
     Function("getItem") { id: Long ->

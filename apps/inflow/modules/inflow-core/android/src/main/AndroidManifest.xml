@@ -117,6 +117,17 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </activity>
+    <!-- LINK_RECEIPT: Nexus, after the owner confirmed "Match to Inflow" on a receipt, asks Inflow to link that receipt to the payment. Same guard and order as ADD_TODO: signature permission, the calling package checked in code, the fingerprint prompt, then a screen showing the payment from Inflow's own ledger; it saves only when the owner taps Link. Two opaque ids in, a status and a code out. -->
+    <activity
+      android:name=".android.LinkReceiptActivity"
+      android:exported="true"
+      android:permission="com.haroon.permission.AUTOPILOT"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight">
+      <intent-filter>
+        <action android:name="com.haroon.inflow.action.LINK_RECEIPT" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
     <receiver android:name=".android.SuggestionSkipReceiver" android:exported="false" />
     <receiver android:name=".android.SuggestionReminderReceiver" android:exported="false" />
     <!-- Medicine reminders: the one alarm, and Taken, Skip and Snooze on a reminder. Not exported: only Inflow's own PendingIntents reach them. -->

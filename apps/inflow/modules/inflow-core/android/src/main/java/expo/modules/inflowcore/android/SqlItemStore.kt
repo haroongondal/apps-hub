@@ -638,7 +638,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
 
   companion object {
     private const val DB_NAME = "inflow.db"
-    private const val SCHEMA_VERSION = 10
+    private const val SCHEMA_VERSION = 11
     private const val GENERIC_FAILURE =
       "Inflow can't open your saved history. The history file is kept, not deleted. Restart the phone and try again."
     private const val ITEM_COLUMNS = "i.id, i.pkg, i.app_label, i.sender, i.sender_key, COALESCE(n.name, i.sender), i.conversation, " +
@@ -877,6 +877,12 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       "CREATE INDEX journal_at ON journal(at)",
     )
 
+    // Not idempotent, like the others. receipt_links: the Nexus receipt the owner linked to a payment (LINK_RECEIPT), one per transaction; only Nexus's opaque item id is kept.
+    // No foreign key, like txn_sources: SqlLedgerStore.deleteTxn deletes a transaction's link with it, because a txns id can come back (no AUTOINCREMENT).
+    internal val SCHEMA_V11 = listOf(
+      "CREATE TABLE receipt_links(txn_id INTEGER PRIMARY KEY, nexus_item TEXT NOT NULL, linked_at INTEGER NOT NULL)",
+    )
+
     // Runs after SCHEMA_V6, in its transaction: the old names become the new ones (money out), and a money-in txn holding a name that is not a money-in category is cleared to be categorised again.
     internal const val V6_RENAME = "UPDATE txns SET category = ? WHERE category = ? AND direction = 'OUT'"
     internal val V6_CLEAR_IN = "UPDATE txns SET category = NULL WHERE direction = 'IN' AND category IS NOT NULL AND category NOT IN (${Categories.IN.joinToString { "?" }})"
@@ -976,6 +982,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
           if (db.version < 8) SCHEMA_V8.forEach(db::execSQL)
           if (db.version < 9) SCHEMA_V9.forEach(db::execSQL)
           if (db.version < 10) SCHEMA_V10.forEach(db::execSQL)
+          if (db.version < 11) SCHEMA_V11.forEach(db::execSQL)
           db.version = SCHEMA_VERSION
           db.setTransactionSuccessful()
         } finally {
