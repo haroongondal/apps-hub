@@ -113,4 +113,18 @@ class ScamCheckTest {
     assertNull(sms("03001234567", "مجھے احساس ہے، رابطہ کرو 03001234567"))
     assertNull(ScamCheck.check(false, "03001234567", "BISP ka inaam, rabta 03001234567"))
   }
+
+  // Wave 7 review: names and everyday words are not the aid or a prize ("Inam" and "Benazir" are names, "wasool" is "collect").
+  @Test fun personalTextsNamingInamOrBenazirGetNoChip() {
+    assertNull(sms("03001234567", "Inam bhai, school ki fee de di hai. Call me on 0300 1234567"))
+    assertNull(sms("03001234567", "Inaam ne registration kar li, rabta 0300 1234567"))
+    assertNull(sms("03001234567", "Benazir aunty ne kiraya wasool kar liya, rabta karo 0300 1234567"))
+    assertNull(sms("03001234567", "بینظیر باجی نے فیس دے دی، رابطہ کریں 03001234567"))
+    assertNull(sms("03001234567", "انعام بھائی کی فیس جمع ہو گئی، کال کرو 03001234567"))
+    assertNull(sms("03001234567", "Paise wasool ho gaye, call me 0300 1234567"))
+    // The programme's name, BISP and 8171 still count.
+    assertEquals(Reason.PRIZE, sms("03001234567", "Benazir Income Support: aap ki qist tayyar hai, rabta 0300 7654321"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "Aap ka inaam nikla hai! Rabta karein 03001234567"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "آپ کا انعام نکلا ہے، رابطہ کریں 03001234567"))
+  }
 }

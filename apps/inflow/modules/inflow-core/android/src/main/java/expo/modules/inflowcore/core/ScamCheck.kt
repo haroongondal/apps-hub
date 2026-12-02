@@ -8,8 +8,8 @@ package expo.modules.inflowcore.core
  * (JazzCash's offers from "JazzCash", with a link, money and "tonight only") quiet. A text is flagged when it
  *  - [Reason.BRAND]: names a bank or wallet and carries a link, or a number to call with a bank-like pretext (account, verify, prize, PIN …), or
  *  - [Reason.THREAT]: threatens a block or suspension, with urgency words (English or Roman Urdu), and carries a link, or
- *  - [Reason.PRIZE]: names government aid (BISP, its short code 8171, Benazir, Ehsaas) or a prize (Jeeto Pakistan, a lucky draw, a lottery,
- *    "inaam") in English, Roman Urdu or Urdu, and asks for something: a link, a number to call, a claim, a registration or a fee.
+ *  - [Reason.PRIZE]: names government aid (BISP, its short code 8171, Benazir Income Support, the Ehsaas programme) or a prize (Jeeto Pakistan, a lucky draw, a lottery,
+ *    "inaam nikla") in English, Roman Urdu or Urdu, and asks for something: a link, a number to call, a claim, a registration or a fee.
  *    BISP itself texts only from 8171, a short code, which is never checked.
  */
 object ScamCheck {
@@ -62,21 +62,23 @@ object ScamCheck {
 
   /** Aid that scams pretend to pay out. Urdu spellings in Urdu script, spaced or joined. */
   val AID: Regex = words(
-    "bisp", "8171", "benazir", "be\\s*nazir", "ehsaas\\s+(?:program\\w*|kafalat|rashan)", "ehsas\\s+(?:program\\w*|kafalat|rashan)", "kafalat",
+    // A bare "Benazir" is a person's name, so only the programme's name counts.
+    "bisp", "8171", "be\\s*nazir\\s+income(?:\\s+support)?", "ehsaas\\s+(?:program\\w*|kafalat|rashan)", "ehsas\\s+(?:program\\w*|kafalat|rashan)", "kafalat",
     // "احساس" and "ehsaas" alone mean "feeling", so only the programme's name counts.
-    "بی\\s*آئی\\s*ایس\\s*پی", "بینظیر", "بے\\s*نظیر", "احساس\\s*(?:پروگرام|کفالت|راشن)", "کفالت",
+    "بی\\s*آئی\\s*ایس\\s*پی", "بینظیر\\s*انکم", "بے\\s*نظیر\\s*انکم", "احساس\\s*(?:پروگرام|کفالت|راشن)", "کفالت",
   )
 
   /** Prizes that scams pretend to give. */
   val PRIZE: Regex = words(
-    "jeeto\\s+pakistan", "lucky\\s+(?:draw|winner)", "lottery", "inaam", "inam", "you\\s+(?:have\\s+)?won",
-    "جیتو\\s*پاکستان", "انعام", "لاٹری", "قرعہ\\s*اندازی",
+    // "Inam" and "Inaam" are names too: only "the prize came out" counts.
+    "jeeto\\s+pakistan", "lucky\\s+(?:draw|winner)", "lottery", "ina+m\\s+(?:\\w+\\s+)?nikl\\w*", "you\\s+(?:have\\s+)?won",
+    "جیتو\\s*پاکستان", "انعام\\s+نکل\\S*", "لاٹری", "قرعہ\\s*اندازی",
   )
 
   // What the scam asks for besides a link or a number: to claim, to register or to pay a fee first.
   private val ASK = words(
-    "claim", "fee", "fees", "charges", "registration", "register", "wasool\\w*", "wasooli",
-    "رجسٹریشن", "فیس", "وصول\\S*", "کلیم",
+    "claim", "fee", "fees", "charges", "registration", "register",
+    "رجسٹریشن", "فیس", "کلیم",
   )
 
   fun senderKind(sender: String?): SenderKind {
