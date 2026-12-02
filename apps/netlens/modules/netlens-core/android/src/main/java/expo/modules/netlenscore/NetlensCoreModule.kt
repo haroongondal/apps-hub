@@ -55,10 +55,16 @@ class NetlensCoreModule : Module() {
 
     OnStartObserving { }
 
-    // The health row's heartbeat: the app opened.
+    // The health row's heartbeat: the app opened. With the home Wi-Fi share on, the app opening is also a home check.
     OnCreate {
       val ctx = resolvedContext()?.applicationContext
-      if (ctx != null) moduleScope.launch(Dispatchers.IO) { runCatching { HomeWatchStore.heartbeat(ctx) } }
+      if (ctx != null) {
+        moduleScope.launch(Dispatchers.IO) {
+          runCatching { HomeWatchStore.heartbeat(ctx) }
+          runCatching { HomeWatch.checkHomeNow(ctx) }
+          runCatching { HomeWatch.watchWifi(ctx) }
+        }
+      }
     }
 
     AsyncFunction("getNetworkInterfaceInfo") { promise: Promise ->

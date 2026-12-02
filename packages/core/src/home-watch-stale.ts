@@ -8,10 +8,12 @@ export const WHO_IS_HOME_MINUTES = 15;
 /** A check counts as late only after this many missed intervals. */
 export const STALE_AFTER_INTERVALS = 3;
 
-/** The shortest interval among the checks that are on, in ms; null when none is on. */
-export function checkIntervalMs(s: Pick<HomeWatchSettings, 'whoIsHome' | 'newDevices' | 'newDeviceHours'>): number | null {
+/** The shortest interval among the checks that are on, in ms; null when none is on. The home Wi-Fi check runs only while sharing is on. */
+export function checkIntervalMs(
+  s: Pick<HomeWatchSettings, 'whoIsHome' | 'newDevices' | 'newDeviceHours'> & Partial<Pick<HomeWatchSettings, 'homeNow' | 'share'>>,
+): number | null {
   const intervals: number[] = [];
-  if (s.whoIsHome) intervals.push(WHO_IS_HOME_MINUTES * MINUTE);
+  if (s.whoIsHome || (s.homeNow === true && s.share === true)) intervals.push(WHO_IS_HOME_MINUTES * MINUTE);
   if (s.newDevices) intervals.push(s.newDeviceHours * HOUR);
   return intervals.length === 0 ? null : Math.min(...intervals);
 }
@@ -21,7 +23,7 @@ export function checkIntervalMs(s: Pick<HomeWatchSettings, 'whoIsHome' | 'newDev
  * No run yet (null) is not late: the owner may have just turned it on. A time in the future is not late either.
  */
 export function isCheckStale(
-  s: Pick<HomeWatchSettings, 'whoIsHome' | 'newDevices' | 'newDeviceHours' | 'home'>,
+  s: Pick<HomeWatchSettings, 'whoIsHome' | 'newDevices' | 'newDeviceHours' | 'home'> & Partial<Pick<HomeWatchSettings, 'homeNow' | 'share'>>,
   lastCheckAt: number | null,
   now: number,
 ): boolean {

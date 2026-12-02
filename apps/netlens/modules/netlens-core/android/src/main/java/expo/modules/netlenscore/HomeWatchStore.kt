@@ -13,6 +13,7 @@ object HomeWatchStore {
   private const val HEARTBEAT = "heartbeatAt"
   private const val LAST_CHECK = "lastCheckAt"
   private const val LAST_PING = "lastPingAt"
+  private const val HOME_NOW = "homeNow"
   private const val MAX_PEOPLE = 16
   private const val MAX_IPS_PER_PERSON = 4
   private const val MAX_KNOWN = 512
@@ -63,6 +64,30 @@ object HomeWatchStore {
       due
     }
 
+  /** The last home_now check (HomeNow), or null. Read by the provider: no network I/O there. */
+  fun homeNowCheck(context: Context): HomeNow.Check? = synchronized(lock) {
+    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(HOME_NOW, null) ?: return@synchronized null
+    runCatching {
+      val o = JSONObject(raw)
+      HomeNow.Check(o.getString("homeId"), o.getBoolean("onHome"), o.getLong("handle"), o.getLong("checkedAt"), o.getLong("since"))
+    }.getOrNull()
+  }
+
+  /** Records one home check, only while the share is served and the checked home is still the saved one. */
+  fun recordHomeNow(context: Context, homeId: String, networkHandle: Long?, now: Long = System.currentTimeMillis()) = synchronized(lock) {
+    val s = load(context).settings
+    if (!HomeNow.served(s.share, s.homeNow) || s.home?.networkId != homeId) return@synchronized
+    val c = HomeNow.record(homeNowCheck(context), homeId, networkHandle, now)
+    val json = JSONObject().put("homeId", c.homeId).put("onHome", c.onHome).put("handle", c.networkHandle)
+      .put("checkedAt", c.checkedAt).put("since", c.since)
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(HOME_NOW, json.toString()).commit()
+  }
+
+  /** Forgets the last check: the switches went off or the home changed. */
+  fun clearHomeNow(context: Context) = synchronized(lock) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(HOME_NOW).commit()
+  }
+
   /** Applies settings and a device-list snapshot sent by the app; values from JS are checked, not trusted. */
   fun applyFromApp(prev: HomeWatchState, settings: Map<String, Any?>, snapshot: Map<String, Any?>?): HomeWatchState {
     val home = (settings["home"] as? Map<*, *>)?.let { h ->
@@ -80,6 +105,7 @@ object HomeWatchStore {
       newDevices = settings["newDevices"] == true,
       newDeviceHours = hours?.takeIf { it in HomeSettings.NEW_DEVICE_HOURS } ?: HomeSettings.DEFAULT_NEW_DEVICE_HOURS,
       share = settings["share"] == true,
+      homeNow = settings["homeNow"] == true,
       home = home,
     )
     val homeChanged = nextSettings.home?.networkId != prev.settings.home?.networkId
@@ -107,13 +133,14 @@ object HomeWatchStore {
   fun applyHomeSync(prev: HomeWatchState, home: Map<String, Any?>, snapshot: Map<String, Any?>): HomeWatchState {
     val stored = prev.settings
     val storedHome = stored.home
-    if (storedHome == null || !(stored.whoIsHome || stored.newDevices)) return prev
+    if (storedHome == null || !stored.pinsHome) return prev
     if (home["networkId"] != storedHome.networkId || home["routerId"] != storedHome.routerId) return prev
     val keepSwitches = mapOf<String, Any?>(
       "whoIsHome" to stored.whoIsHome,
       "newDevices" to stored.newDevices,
       "newDeviceHours" to stored.newDeviceHours,
       "share" to stored.share,
+      "homeNow" to stored.homeNow,
       "home" to home,
     )
     val next = applyFromApp(prev, keepSwitches, snapshot)
@@ -128,6 +155,7 @@ object HomeWatchStore {
       "newDevices" to state.settings.newDevices,
       "newDeviceHours" to state.settings.newDeviceHours,
       "share" to state.settings.share,
+      "homeNow" to state.settings.homeNow,
       "home" to state.settings.home?.let {
         mapOf("networkId" to it.networkId, "gatewayIp" to it.gatewayIp, "label" to it.label, "routerId" to it.routerId, "routerUrl" to it.routerUrl)
       },
@@ -152,6 +180,7 @@ object HomeWatchStore {
       .put("newDevices", s.settings.newDevices)
       .put("newDeviceHours", s.settings.newDeviceHours)
       .put("share", s.settings.share)
+      .put("homeNow", s.settings.homeNow)
       .put("home", s.settings.home?.let {
         JSONObject().put("networkId", it.networkId).put("gatewayIp", it.gatewayIp).put("label", it.label)
           .put("routerId", it.routerId).put("routerUrl", it.routerUrl)
@@ -176,6 +205,7 @@ object HomeWatchStore {
         newDevices = s.optBoolean("newDevices"),
         newDeviceHours = s.optInt("newDeviceHours", HomeSettings.DEFAULT_NEW_DEVICE_HOURS),
         share = s.optBoolean("share"),
+        homeNow = s.optBoolean("homeNow"),
         home = h?.let {
           HomeNetwork(it.optString("networkId"), it.optString("gatewayIp"), it.optString("label"), it.optString("routerId"), it.optString("routerUrl"))
         },

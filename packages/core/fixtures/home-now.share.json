@@ -1,0 +1,6 @@
+{
+  "authority": "com.haroon.netlens.applink",
+  "path": "home_now",
+  "columns": ["on_home", "since", "checked_at"],
+  "maxRows": 1
+}

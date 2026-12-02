@@ -13,12 +13,15 @@ import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -44,6 +47,31 @@ class NewDeviceWorker(context: Context, params: WorkerParameters) : CoroutineWor
   }
 }
 
+/** The home_now check (HomeNow) every 15 minutes; then it re-arms the Wi-Fi wake-up, which a reboot drops. */
+class HomeNowWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork(): Result {
+    HomeWatchStore.checkRan(applicationContext)
+    HomeWatch.checkHomeNow(applicationContext)
+    HomeWatch.watchWifi(applicationContext)
+    return Result.success()
+  }
+}
+
+/** One home_now check soon after a Wi-Fi came up. It never re-arms the wake-up, so it cannot wake itself again. */
+class HomeNowSoonWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork(): Result {
+    HomeWatch.checkHomeNow(applicationContext, soon = true)
+    return Result.success()
+  }
+}
+
+/** Android sends this (not exported) when a Wi-Fi network comes up, while the home Wi-Fi share is on; it only queues a check. */
+class HomeNowNetworkReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    runCatching { HomeWatch.checkHomeNowSoon(context) }
+  }
+}
+
 /** "This is mine" on a new-device notification: the device counts as known from now on. */
 class ThisIsMineReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -57,6 +85,10 @@ object HomeWatch {
   const val EXTRA_IP = "expo.modules.netlenscore.extra.IP"
   private const val WHO_IS_HOME_WORK = "homenet-who-is-home"
   private const val NEW_DEVICE_WORK = "homenet-new-devices"
+  private const val HOME_NOW_WORK = "homenet-home-now"
+  private const val HOME_NOW_SOON_WORK = "homenet-home-now-soon"
+  private const val HOME_NOW_SOON_DELAY_S = 2L
+  private const val HOME_NOW_NETWORK_REQUEST = 0x4e45
   private const val CHANNEL = "homenet-new-devices"
   private const val DEVICES_URL = "netlens://devices"
   private const val TIMEOUT_MS = 350
@@ -89,6 +121,89 @@ object HomeWatch {
     } else {
       work.cancelUniqueWork(NEW_DEVICE_WORK)
     }
+    if (settings.home != null && HomeNow.served(settings.share, settings.homeNow)) {
+      work.enqueueUniquePeriodicWork(
+        HOME_NOW_WORK,
+        ExistingPeriodicWorkPolicy.UPDATE,
+        PeriodicWorkRequest.Builder(HomeNowWorker::class.java, 15, TimeUnit.MINUTES).setConstraints(constraints).build(),
+      )
+      watchWifi(context)
+      checkHomeNowSoon(context)
+    } else {
+      work.cancelUniqueWork(HOME_NOW_WORK)
+      work.cancelUniqueWork(HOME_NOW_SOON_WORK)
+      unwatchWifi(context)
+      HomeWatchStore.clearHomeNow(context)
+    }
+  }
+
+  /** One home_now check soon (a Wi-Fi came up, the app opened or the switch went on); a newer request replaces a waiting one. */
+  fun checkHomeNowSoon(context: Context) {
+    val s = HomeWatchStore.load(context).settings
+    if (s.home == null || !HomeNow.served(s.share, s.homeNow)) return
+    WorkManager.getInstance(context).enqueueUniqueWork(
+      HOME_NOW_SOON_WORK,
+      ExistingWorkPolicy.REPLACE,
+      OneTimeWorkRequest.Builder(HomeNowSoonWorker::class.java)
+        .setInitialDelay(HOME_NOW_SOON_DELAY_S, TimeUnit.SECONDS)
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .build(),
+    )
+  }
+
+  private fun wifiIntent(context: Context, extra: Int): PendingIntent? = PendingIntent.getBroadcast(
+    context,
+    HOME_NOW_NETWORK_REQUEST,
+    Intent(context, HomeNowNetworkReceiver::class.java),
+    PendingIntent.FLAG_IMMUTABLE or extra,
+  )
+
+  /**
+   * Asks Android to wake HomeNet when a Wi-Fi network comes up, even while HomeNet is not running. Registering the same
+   * PendingIntent again replaces the old request, so the switch, the app opening and each periodic run re-arm it (a
+   * reboot drops it). Android also sends it at once for a Wi-Fi already up, so only HomeNowSoonWorker answers it and that
+   * worker never re-arms: no loop. Immutable: the receiver reads nothing from the intent.
+   */
+  fun watchWifi(context: Context) {
+    runCatching {
+      val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+      val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
+      wifiIntent(context, PendingIntent.FLAG_UPDATE_CURRENT)?.let { cm.registerNetworkCallback(request, it) }
+    }
+  }
+
+  private fun unwatchWifi(context: Context) {
+    runCatching {
+      val pending = wifiIntent(context, PendingIntent.FLAG_NO_CREATE) ?: return
+      (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.unregisterNetworkCallback(pending)
+      pending.cancel()
+    }
+  }
+
+  /**
+   * Checks the saved home once (one router fetch, HomeRouter.TIMEOUT_MS) and stores the answer for the home_now share.
+   * [soon] (the Wi-Fi wake-up) skips a home answer confirmed moments ago on a connection that is still up.
+   */
+  suspend fun checkHomeNow(context: Context, soon: Boolean = false) {
+    val s = HomeWatchStore.load(context).settings
+    val home = s.home ?: return
+    if (!HomeNow.served(s.share, s.homeNow)) return
+    if (soon && HomeNow.justConfirmed(HomeWatchStore.homeNowCheck(context), System.currentTimeMillis()) { wifiStillUp(context, it) }) return
+    recordHomeNow(context, home, homeLan(context, home))
+  }
+
+  /** The Wi-Fi connection with this handle is still up: Wi-Fi, not a VPN. A reconnect gets a new handle. Local lookup only. */
+  @Suppress("DEPRECATION") // allNetworks: a one-shot lookup, as in homeLan
+  fun wifiStillUp(context: Context, handle: Long): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    val network = cm.allNetworks.firstOrNull { it.networkHandle == handle } ?: return false
+    val caps = cm.getNetworkCapabilities(network) ?: return false
+    return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+  }
+
+  /** Every home check stores its answer for home_now; HomeWatchStore drops it unless the share is on and the home is unchanged. */
+  private fun recordHomeNow(context: Context, home: HomeNetwork, lan: HomeLan?) {
+    runCatching { HomeWatchStore.recordHomeNow(context, home.networkId, lan?.network?.networkHandle) }
   }
 
   /** The Wi-Fi network whose gateway is the saved home gateway AND answers with the saved router ID (HomeRouter); else null. */
@@ -126,7 +241,7 @@ object HomeWatch {
     val state = HomeWatchStore.load(context)
     val home = state.settings.home ?: return
     if (!state.settings.whoIsHome) return
-    val lan = homeLan(context, home) ?: return
+    val lan = homeLan(context, home).also { recordHomeNow(context, home, it) } ?: return
     val ips = state.people.flatMap { it.ips }.filter { HomeSubnet.sameSlash24(it, lan.localIp) }.distinct()
     val alive = sweep(lan, ips)
     val now = System.currentTimeMillis()
@@ -155,7 +270,7 @@ object HomeWatch {
     val state = HomeWatchStore.load(context)
     val home = state.settings.home ?: return
     if (!state.settings.newDevices) return
-    val lan = homeLan(context, home) ?: return
+    val lan = homeLan(context, home).also { recordHomeNow(context, home, it) } ?: return
     val alive = sweep(lan, HomeSubnet.sweepHosts(lan.localIp))
     val now = System.currentTimeMillis()
     val ordered = HomeSubnet.sweepHosts(lan.localIp).mapNotNull { alive[it] }.map { NewDevices.Alive(it.ip, it.winningPort) }

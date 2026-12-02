@@ -103,4 +103,14 @@ class HomeWatchStoreTest {
     val off = stored.copy(settings = stored.settings.copy(whoIsHome = false, newDevices = false))
     assertEquals(off, HomeWatchStore.applyHomeSync(off, synced, snapshot))
   }
+
+  @Test fun theHomeWifiSwitchIsReadOnlyAsTrueKeptByTheSyncAndAloneKeepsTheHome() {
+    assertTrue(HomeWatchStore.applyFromApp(HomeWatchState(), on + ("homeNow" to true), null).settings.homeNow)
+    assertFalse(HomeWatchStore.applyFromApp(HomeWatchState(), on + ("homeNow" to "true"), null).settings.homeNow)
+    val alone = HomeWatchStore.applyFromApp(HomeWatchState(), on + ("whoIsHome" to false) + ("newDevices" to false) + ("homeNow" to true), null)
+    val s = HomeWatchStore.applyHomeSync(alone, synced, snapshot)
+    assertEquals("Flat 4", s.settings.home?.label)
+    assertTrue(s.settings.homeNow)
+    assertEquals(alone.settings.copy(home = s.settings.home), s.settings)
+  }
 }

@@ -15,6 +15,8 @@ test('interval: the shortest check that is on', () => {
   assert.equal(checkIntervalMs(on({ whoIsHome: true })), 15 * MIN);
   assert.equal(checkIntervalMs(on({ newDevices: true, newDeviceHours: 12 })), 12 * HOUR);
   assert.equal(checkIntervalMs(on({ whoIsHome: true, newDevices: true, newDeviceHours: 3 })), 15 * MIN);
+  assert.equal(checkIntervalMs(on({ homeNow: true, share: true })), 15 * MIN, 'the home Wi-Fi check runs every 15 minutes');
+  assert.equal(checkIntervalMs(on({ homeNow: true, share: false })), null, 'it does not run while sharing is off');
 });
 
 test('stale: only after three times the interval', () => {

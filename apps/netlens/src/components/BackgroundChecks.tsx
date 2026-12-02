@@ -46,7 +46,7 @@ export function BackgroundChecks() {
     });
   };
   const where = s.home ? s.home.label : 'your home Wi-Fi';
-  const checking = s.home !== null && (s.whoIsHome || s.newDevices);
+  const checking = s.home !== null && (s.whoIsHome || s.newDevices || (s.homeNow && s.share));
   const now = Date.now();
   const stale = isCheckStale(s, status.lastCheckAt, now);
 
@@ -92,6 +92,17 @@ export function BackgroundChecks() {
           value={s.share}
           disabled={saving}
           onChange={(share) => change({ share })}
+        />
+        <SwitchRow
+          title="Tell my other apps when I'm on my home Wi-Fi"
+          subtitle={
+            s.share
+              ? 'Lets TunnelWall trust your home Wi-Fi without the location permission. Only on or off and when HomeNet last checked, never the Wi-Fi name, addresses or router ID.'
+              : 'Needs "Share with my other Haroon apps" on too. Only on or off, never the Wi-Fi name, addresses or router ID.'
+          }
+          value={s.homeNow}
+          disabled={saving}
+          onChange={(homeNow) => change({ homeNow })}
         />
       </Group>
       {checking ? (

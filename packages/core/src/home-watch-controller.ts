@@ -2,6 +2,7 @@ import { hashNetworkId, type ReconciledDevice } from './device-repository.ts';
 import {
   DEFAULT_HOME_WATCH_SETTINGS,
   homeWatchSnapshot,
+  pinsHome,
   postScanSyncHome,
   type HomeWatchSettings,
   type HomeWatchStatus,
@@ -52,8 +53,8 @@ export function createHomeWatchController(binding: OrderedHomeWatch, hooks: Home
   const save = async (patch: HomeWatchPatch, ctx: HomeWatchContext): Promise<string | null> => {
     const prev = latest ?? DEFAULT_HOME_WATCH_SETTINGS;
     const next: HomeWatchSettings = { ...prev, ...patch };
-    if (!next.whoIsHome && !next.newDevices) next.home = null;
-    else if (!prev.whoIsHome && !prev.newDevices) {
+    if (!pinsHome(next)) next.home = null;
+    else if (!pinsHome(prev)) {
       const { iface, currentNetworkId, networkName } = ctx;
       const gatewayIp = iface?.gatewayIp ?? null;
       if (iface === null || gatewayIp === null || currentNetworkId === null || hashNetworkId(gatewayIp, MAX_SWEEP_PREFIX) !== currentNetworkId) {

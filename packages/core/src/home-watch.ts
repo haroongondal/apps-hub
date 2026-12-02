@@ -27,7 +27,14 @@ export interface HomeWatchSettings {
   newDevices: boolean;
   newDeviceHours: number;
   share: boolean;
+  /** "Tell my other apps when I'm on my home Wi-Fi": the home_now share, served only while share is on too. */
+  homeNow: boolean;
   home: HomeNetworkRef | null;
+}
+
+/** A home is pinned while any switch that checks it is on; with all three off it is forgotten. Twin of HomeSettings.pinsHome (Kotlin). */
+export function pinsHome(s: Pick<HomeWatchSettings, 'whoIsHome' | 'newDevices' | 'homeNow'>): boolean {
+  return s.whoIsHome || s.newDevices || s.homeNow;
 }
 
 export const DEFAULT_HOME_WATCH_SETTINGS: HomeWatchSettings = {
@@ -35,6 +42,7 @@ export const DEFAULT_HOME_WATCH_SETTINGS: HomeWatchSettings = {
   newDevices: false,
   newDeviceHours: DEFAULT_NEW_DEVICE_HOURS,
   share: false,
+  homeNow: false,
   home: null,
 };
 
@@ -146,7 +154,7 @@ export function postScanSyncHome(
   networkName: string | null,
 ): HomeNetworkRef | null {
   const saved = latest?.home;
-  if (!latest || !saved || !(latest.whoIsHome || latest.newDevices)) return null;
+  if (!latest || !saved || !pinsHome(latest)) return null;
   // Another router at the same address is not home.
   if (router.routerId !== saved.routerId) return null;
   return { ...saved, label: networkName ?? saved.label, routerUrl: router.routerUrl };
@@ -208,6 +216,7 @@ export function parseHomeWatchStatus(raw: unknown): HomeWatchStatus {
       newDevices: s.newDevices === true,
       newDeviceHours: (NEW_DEVICE_HOURS as readonly number[]).includes(hours) ? hours : DEFAULT_NEW_DEVICE_HOURS,
       share: s.share === true,
+      homeNow: s.homeNow === true,
       home,
     },
     people: list(r.people).flatMap((p) =>
