@@ -250,3 +250,24 @@ test('stripSections drops the named sections up to the next one', () => {
     'a\n! fanboy_social_general_block.txt\nc',
   );
 });
+
+test('$badfilter cancels a hide or $document exception wherever it comes, with the options in any order', async () => {
+  const out = await compileFilters(
+    [
+      '@@||c.com^$generichide,badfilter',
+      '@@||c.com^$generichide',
+      '@@||a.com^$document',
+      '@@||a.com^$document,badfilter',
+      '@@||e.com^$third-party,elemhide',
+      '@@||e.com^$badfilter,elemhide,third-party',
+      '@@||kept.com^$elemhide',
+      '@@||kept.com^$generichide,badfilter',
+    ].join('\n'),
+    { firstId: 1 },
+  );
+  assert.deepEqual(out.cosmetic.generichide, []);
+  assert.deepEqual(out.cosmetic.elemhide, ['kept.com']);
+  assert.deepEqual(out.cosmetic.scriptletExcept, {}, 'a cancelled $document exception leaves scriptlets on');
+  assert.deepEqual(out.rules, []);
+  assert.deepEqual(out.errors, []);
+});

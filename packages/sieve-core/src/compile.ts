@@ -114,6 +114,7 @@ export async function compileFilters(text: string, opts: CompileOptions): Promis
   const out: CompiledList = { rules: [], sources: {}, allowIds: [], modifyIds: [], cosmetic: emptyCosmetic(), maxPriority: 0, dropped: {}, errors: [], skipped: [], filterLines: 0 };
   const drop = (reason: string, count = 1) => (out.dropped[reason] = (out.dropped[reason] ?? 0) + count);
   const network: { line: number; text: string }[] = [];
+  const hideExceptions: HideExceptions = { pending: [], bad: new Set() };
 
   text.split(/\r\n?|\n/).forEach((rawLine, i) => {
     const raw = rawLine.trim();
@@ -136,7 +137,7 @@ export async function compileFilters(text: string, opts: CompileOptions): Promis
       }
       if (node.category !== 'Network' || node.type !== 'NetworkRule') return;
       if (NON_ASCII.test(node.pattern.value)) return fail('Write the address in plain ASCII, with xn-- names for non-Latin sites');
-      if (addCosmeticException(node, out.cosmetic, skip)) return;
+      if (addCosmeticException(node, hideExceptions, skip)) return;
       const rules = Rule.parseFromNode(1, 0, node); // throws what the batch converter would only report without a line
       if (rules.some(blocksEverySite)) return fail('Rule is too general: add an address or a domain= so it does not block every site');
       network.push({ line: i + 1, text: raw });
@@ -145,6 +146,11 @@ export async function compileFilters(text: string, opts: CompileOptions): Promis
     }
   });
 
+  for (const e of hideExceptions.pending) {
+    if (hideExceptions.bad.has(e.key)) continue;
+    for (const kind of e.kinds) out.cosmetic[kind].push(...e.hosts);
+    if (e.document) for (const host of e.hosts) push(out.cosmetic.scriptletExcept, host, '*');
+  }
   if (network.length) await convertNetwork(network, opts, out, drop);
   out.errors.sort((a, b) => a.line - b.line);
   out.skipped.sort((a, b) => a.line - b.line);
@@ -204,24 +210,42 @@ function blocksEverySite(rule: Rule): boolean {
   return !rule.allowlist && /^[|*]*$/.test(rule.pattern) && !rule.permittedDomains && !rule.permittedToDomains && !rule.advancedModifierName;
 }
 
+// `$badfilter` cancels the filter it repeats wherever that comes, so hide exceptions wait in `pending` until every line is read.
+interface HideExceptions {
+  pending: { key: string; kinds: Set<'generichide' | 'elemhide'>; hosts: string[]; document: boolean }[];
+  bad: Set<string>;
+}
+
+// The filter as `$badfilter` names it: the same pattern and the same options in any order, without badfilter itself.
+function filterKey(node: NetworkRule): string {
+  const options = (node.modifiers?.children ?? [])
+    .filter((m) => m.name.value !== 'badfilter')
+    .map((m) => `${m.exception ? '~' : ''}${m.name.value}${m.value ? `=${m.value.value}` : ''}`)
+    .sort();
+  return `${node.exception ? '@@' : ''}${node.pattern.value}$${options.join(',')}`;
+}
+
 // $generichide/$elemhide/$specifichide only touch cosmetics (true: keep the line from the converter);
 // $document also allows every request, so it still goes on to become an allowAllRequests rule.
-function addCosmeticException(node: NetworkRule, cosmetic: CosmeticSet, drop: (reason: string) => void): boolean {
+function addCosmeticException(node: NetworkRule, hide: HideExceptions, drop: (reason: string) => void): boolean {
   const names = (node.modifiers?.children ?? []).filter((m) => !m.exception).map((m) => m.name.value);
   const namesDocument = names.some((n) => n === 'document' || n === 'doc');
   const document = node.exception && namesDocument;
   const kinds = new Set(names.flatMap((n) => HIDE_KINDS.get(n) ?? []));
   // Extra modifiers (`$generichide,third-party`) must not turn a hide exception into a network allow rule.
   const cosmeticOnly = kinds.size > 0 && !namesDocument;
-  if ((!kinds.size && !document) || names.includes('badfilter')) return cosmeticOnly;
+  if (!kinds.size && !document) return cosmeticOnly;
+  if (names.includes('badfilter')) {
+    if (node.exception) hide.bad.add(filterKey(node));
+    return cosmeticOnly;
+  }
   const hosts = exceptionHosts(node);
   if (!node.exception || !hosts.length) {
     if (cosmeticOnly) drop(node.exception ? 'hide-exception-pattern' : 'hide-not-exception');
     return cosmeticOnly;
   }
   if (document) kinds.add('elemhide');
-  for (const kind of kinds) cosmetic[kind].push(...hosts);
-  if (document) for (const host of hosts) push(cosmetic.scriptletExcept, host, '*');
+  hide.pending.push({ key: filterKey(node), kinds, hosts, document });
   return cosmeticOnly;
 }
 
