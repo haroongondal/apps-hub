@@ -67,7 +67,7 @@ class DigestAlarmReceiver : BroadcastReceiver() {
   }
 }
 
-/** After a restart the alarms are gone: arm the summary and the medicine reminders again, each once (both are idempotent; the older suggestion reminders are not touched). */
+/** After a restart the alarms are gone: arm the summary, the medicine reminders, the bill reminders Run set and the keep-alive again, each once (all are idempotent). */
 class DigestBootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
@@ -76,7 +76,7 @@ class DigestBootReceiver : BroadcastReceiver() {
     val pending = goAsync()
     DigestAlarm.executor.execute {
       try {
-        BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearmAndWait(app) })
+        BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearmAndWait(app) }, { BillReminderAlarm.rearmNow(app) }, { KeepAliveAlarm.arm(app) })
       } finally {
         pending.finish()
       }

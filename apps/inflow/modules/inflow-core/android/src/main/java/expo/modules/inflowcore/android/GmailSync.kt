@@ -12,6 +12,7 @@ import jakarta.mail.UIDFolder
 import jakarta.mail.search.FromStringTerm
 import org.eclipse.angus.mail.imap.IMAPFolder
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -54,6 +55,16 @@ object GmailSync {
     if (!periodic.compareAndSet(false, true)) return
     executor.scheduleWithFixedDelay({ runAndNotify(ctx) }, 1, PERIOD_MIN, TimeUnit.MINUTES)
   }
+
+  /** The keep-alive's one-shot: the same coalesced run as a Gmail notification asks for, then a marker it can wait on (bounded) until that run is over. */
+  fun runSoon(ctx: Context): Future<*> {
+    schedule(ctx, 0)
+    return executor.submit {}
+  }
+
+  /** Signed in, and not stopped by a refused password (a scheduled run would do nothing). */
+  fun scheduledReady(store: SqlItemStore): Boolean =
+    !store.meta(ADDRESS).isNullOrBlank() && !store.meta(PASSWORD).isNullOrBlank() && GmailPolicy.scheduledMayRun(store.meta(ERROR))
 
   private fun runAndNotify(ctx: Context) {
     try {
