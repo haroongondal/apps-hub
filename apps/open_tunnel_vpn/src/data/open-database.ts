@@ -1,6 +1,7 @@
 /** On-device storage wiring (React Native app only). */
 import * as SQLite from 'expo-sqlite';
 import { VpnNodeCache } from './node-cache.ts';
+import { RelayHistoryStore } from './relay-history.ts';
 import { AppSettingsStore } from './settings-store.ts';
 import { expoSqliteDriver } from './sqlite-driver.ts';
 
@@ -8,6 +9,7 @@ import { expoSqliteDriver } from './sqlite-driver.ts';
 export interface AppDatabase {
   nodes: VpnNodeCache;
   settings: AppSettingsStore;
+  relays: RelayHistoryStore;
 }
 
 /**
@@ -26,5 +28,6 @@ export async function openAppDatabase(
   return {
     nodes: new VpnNodeCache(driver),
     settings: new AppSettingsStore(driver),
+    relays: new RelayHistoryStore(driver),
   };
 }

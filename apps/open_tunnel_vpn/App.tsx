@@ -16,6 +16,8 @@ import {
   VpnGateService,
   connectRankedRelay,
   homeTrusted,
+  rankWithHistory,
+  shouldRefreshList,
   type RelayAttempt,
   type VpnNode,
 } from 'open-tunnel-core';
@@ -99,6 +101,9 @@ function OpenTunnelApp() {
   const skipNextNetwork = useRef(false);
   const mountedRef = useRef(true);
   const failedIds = useRef(new Set<string>());
+  // The phone's own network while the watch runs; the metered flag decides whether an automatic list refresh may use it.
+  const networkRef = useRef<NetworkInfo | null>(null);
+  networkRef.current = network;
 
   const busy = tunnel.state === 'connecting' || tunnel.state === 'disconnecting';
   const live = tunnel.state === 'connected' || tunnel.state === 'reasserting' || busy;
@@ -151,26 +156,64 @@ function OpenTunnelApp() {
     return () => subscription.remove();
   }, []);
 
-  const refreshList = useCallback(async (opened: AppDatabase): Promise<readonly VpnNode[] | null> => {
+  // Android's metered flag for the phone's own network: the watch's reading when it runs, else one read; null when unknown.
+  const readMetered = useCallback(async (): Promise<boolean | null> => {
+    const watched = networkRef.current;
+    return watched !== null ? watched.metered : protectionBinding.isNetworkMetered();
+  }, []);
+
+  // Cached order with what the phone remembers about each relay: ones that connected before first, repeat failures last.
+  const rankByHistory = useCallback(async (opened: AppDatabase | null, list: readonly VpnNode[]): Promise<VpnNode[]> => {
+    if (opened === null) return [...list];
+    try {
+      return rankWithHistory(list, await opened.relays.loadAll(), Date.now());
+    } catch {
+      return [...list];
+    }
+  }, []);
+
+  // A fetch that failed or came back empty keeps the cache, and brings back the last relays that connected (with their config).
+  const keepRemembered = useCallback(
+    async (opened: AppDatabase) => {
+      try {
+        const remembered = await opened.relays.loadRemembered();
+        if (remembered.length === 0) return;
+        await opened.nodes.restoreNodes(remembered);
+        const ranked = await rankByHistory(opened, await opened.nodes.loadNodes());
+        if (mountedRef.current) setNodes(ranked);
+      } catch {
+        // The cached list stays as it was.
+      }
+    },
+    [rankByHistory],
+  );
+
+  // `manual` is the owner's pull or tap and always fetches; an automatic refresh waits while the network is metered.
+  const refreshList = useCallback(async (opened: AppDatabase, manual = true): Promise<readonly VpnNode[] | null> => {
+    if (!shouldRefreshList({ lastFetchedAtMs: null, nowMs: Date.now(), staleAfterMs: 0, metered: await readMetered(), manual })) {
+      return null;
+    }
     setRefreshing(true);
     setLoadError(null);
     try {
-      await opened.nodes.replaceAllNodes(
-        await new VpnGateService({ fetcher: xhrVpnGateFetcher() }).fetchNodes(),
-      );
+      const fetched = await new VpnGateService({ fetcher: xhrVpnGateFetcher() }).fetchNodes();
+      // An empty list is a failed fetch: it must not wipe the cache.
+      if (fetched.length === 0) throw new Error('VPN Gate returned no relays. Try again later.');
+      await opened.nodes.replaceAllNodes(fetched);
       // The cache holds one VPN Gate fetch (~100 relays); all of them load so every country is offered.
-      const ranked = await prober.probeAndScoreNodes(await opened.nodes.loadNodes());
+      const ranked = await rankByHistory(opened, await prober.probeAndScoreNodes(await opened.nodes.loadNodes()));
       if (mountedRef.current) setNodes(ranked);
       return ranked;
     } catch (error) {
       if (mountedRef.current) {
         setLoadError(error instanceof Error ? error.message : String(error));
       }
+      await keepRemembered(opened);
       return null;
     } finally {
       if (mountedRef.current) setRefreshing(false);
     }
-  }, []);
+  }, [readMetered, rankByHistory, keepRemembered]);
 
   // Auto-refresh only a stale cache: VPN Gate relays come and go within
   // hours, so the app refetches when the cache is an hour old or more,
@@ -194,14 +237,22 @@ function OpenTunnelApp() {
           const node = await opened.nodes.getNode(loaded.lastNodeId, { withConfig: false });
           if (!cancelled && node) setActiveNode(node);
         }
-        const cached = await opened.nodes.loadNodes();
+        const cached = await rankByHistory(opened, await opened.nodes.loadNodes());
         if (cancelled) return;
         setNodes(cached);
         const lastFetchedAt = await opened.nodes.lastFetchedAtMs();
         if (cancelled) return;
-        // An empty cache has never been fetched (stamp null), so it counts as stale.
-        if (lastFetchedAt === null || Date.now() - lastFetchedAt >= AUTO_REFRESH_AFTER_MS) {
-          await refreshList(opened);
+        // An empty cache has never been fetched (stamp null), so it counts as stale. Mobile data waits for the owner.
+        if (
+          shouldRefreshList({
+            lastFetchedAtMs: lastFetchedAt,
+            nowMs: Date.now(),
+            staleAfterMs: AUTO_REFRESH_AFTER_MS,
+            metered: await readMetered(),
+            manual: false,
+          })
+        ) {
+          await refreshList(opened, false);
         }
       })
       .catch((error: unknown) => {
@@ -210,7 +261,7 @@ function OpenTunnelApp() {
     return () => {
       cancelled = true;
     };
-  }, [client, refreshList]);
+  }, [client, refreshList, rankByHistory, readMetered]);
 
   const connect = useCallback(
     async (node: VpnNode) => {
@@ -271,10 +322,13 @@ function OpenTunnelApp() {
     setScanning(true);
     try {
       // A refetched list comes back probed and ranked; a failed refetch falls back to the cache.
-      const refetched = refetch && database !== null ? await refreshList(database) : null;
+      const refetched = refetch && database !== null ? await refreshList(database, false) : null;
       // Bounded native probe (concurrency 8) + fitness scoring; socket work
       // happens in the native module, never on the JS thread.
-      const ranked = refetched !== null ? inCountry(refetched) : await prober.probeAndScoreNodes(shown, { concurrency: 8 });
+      const ranked =
+        refetched !== null
+          ? inCountry(refetched)
+          : await rankByHistory(database, await prober.probeAndScoreNodes(shown, { concurrency: 8 }));
       const rankedIds = new Set(ranked.map((node) => node.id));
       if (mountedRef.current) setNodes((all) => [...ranked, ...all.filter((node) => !rankedIds.has(node.id))]);
       const options = {
@@ -291,7 +345,7 @@ function OpenTunnelApp() {
       if (result.outcome === 'none-left' && database !== null) {
         const lastFetchedAt = await database.nodes.lastFetchedAtMs();
         if (lastFetchedAt !== null && Date.now() - lastFetchedAt >= AUTO_REFRESH_AFTER_MS) {
-          const refreshed = await refreshList(database);
+          const refreshed = await refreshList(database, false);
           if (refreshed !== null) {
             const reRanked = inCountry(refreshed);
             const reRankedIds = new Set(reRanked.map((node) => node.id));
@@ -309,7 +363,7 @@ function OpenTunnelApp() {
     } finally {
       if (mountedRef.current) setScanning(false);
     }
-  }, [busy, scanning, connect, shown, client, database, refreshList, inCountry]);
+  }, [busy, scanning, connect, shown, client, database, refreshList, inCountry, rankByHistory]);
 
   const lastState = useRef(tunnel.state);
   useEffect(() => {
@@ -317,7 +371,11 @@ function OpenTunnelApp() {
     lastState.current = tunnel.state;
     if (tunnel.state !== 'error' || was === 'error') return;
     // Auto-select skips relays that already failed this session, whoever picked them.
-    if (activeNode !== null) failedIds.current.add(activeNode.id);
+    if (activeNode !== null) {
+      failedIds.current.add(activeNode.id);
+      // Remembered across restarts: repeated failures rank a relay lower for a few days.
+      void database?.relays.recordFailure(activeNode.id, activeNode.hostName, Date.now()).catch(() => undefined);
+    }
     // A tunnel that was up and dropped moves to the best relay of a fresh
     // list; an auth rejection fails over even on a first connect — the
     // relay refused this client, so retrying it cannot succeed. Failed
@@ -326,6 +384,12 @@ function OpenTunnelApp() {
     const auth = tunnel.code !== null && isAuthError(tunnel.code);
     if (was === 'connected' || was === 'reasserting' || auth) void autoSelect(true);
   }, [tunnel.state, tunnel.code, activeNode, autoSelect]);
+
+  // A relay that connected is remembered with its config, so a failed list fetch can still offer it.
+  useEffect(() => {
+    if (tunnel.state !== 'connected' || activeNode === null || database === null) return;
+    void database.relays.recordSuccess(activeNode, Date.now()).catch(() => undefined);
+  }, [tunnel.state, activeNode?.id, database]);
 
   const shieldsOn = Platform.OS === 'android' && settings?.shieldsEnabled === true;
   const watchingNetwork = Platform.OS === 'android' && (settings?.trustedWifiEnabled === true || shieldsOn);

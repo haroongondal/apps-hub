@@ -171,6 +171,8 @@ export interface NetworkInfo {
   bssid: string | null;
   /** Opaque id of this connection (Android's network handle), so a switch between two unnamed Wi-Fis is a change. Kept in memory only; never stored or shared. */
   connection: string | null;
+  /** Android's metered flag for this connection (mobile data, or a Wi-Fi the owner marked metered); false when unknown or offline. Kept in memory only. */
+  metered: boolean;
 }
 
 export interface ProtectionNativeApi {
@@ -180,6 +182,8 @@ export interface ProtectionNativeApi {
   publishShield(on: boolean, untrustedNow: boolean): Promise<null>;
   /** HomeNet's home_now row ({on_home, since, checked_at}) or null; Android only, never rejects for a missing or untrusted HomeNet. */
   readHomeNow(): Promise<unknown>;
+  /** Android's metered flag for the active network; absent on a runtime that cannot say. */
+  isNetworkMetered?(): Promise<unknown>;
   addListener(event: 'onKillSwitchChanged' | 'onNetworkChanged', listener: (payload: unknown) => void): { remove(): void };
 }
 

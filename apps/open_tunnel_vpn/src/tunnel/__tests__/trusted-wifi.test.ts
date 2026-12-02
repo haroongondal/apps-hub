@@ -14,12 +14,12 @@ import {
   type AutoConnectInput,
 } from '../trusted-wifi.ts';
 
-const HOME: NetworkInfo = { connected: true, wifi: true, ssid: 'Home', bssid: 'aa:aa:aa:aa:aa:01', connection: '101' };
+const HOME: NetworkInfo = { connected: true, wifi: true, ssid: 'Home', bssid: 'aa:aa:aa:aa:aa:01', connection: '101', metered: false };
 const HOME_OTHER_AP: NetworkInfo = { ...HOME, bssid: 'aa:aa:aa:aa:aa:02' };
 const EVIL_TWIN: NetworkInfo = { ...HOME, bssid: 'ee:ee:ee:ee:ee:ee' };
-const HIDDEN: NetworkInfo = { connected: true, wifi: true, ssid: null, bssid: null, connection: '102' };
-const MOBILE: NetworkInfo = { connected: true, wifi: false, ssid: null, bssid: null, connection: '103' };
-const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null };
+const HIDDEN: NetworkInfo = { connected: true, wifi: true, ssid: null, bssid: null, connection: '102', metered: false };
+const MOBILE: NetworkInfo = { connected: true, wifi: false, ssid: null, bssid: null, connection: '103', metered: false };
+const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null, metered: false };
 
 test('a network is trusted only when its name and access point were both marked', () => {
   const trusted = trustNetwork(HOME, [])!;
