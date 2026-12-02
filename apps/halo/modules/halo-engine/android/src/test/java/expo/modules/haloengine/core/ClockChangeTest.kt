@@ -22,4 +22,15 @@ class ClockChangeTest {
     val w = LinkPulse.step(st.state, shield = true, waiting = true, quiet = false, now = st.nextAt!!)
     assertEquals(PulseKind.WAITING, w.show)
   }
+
+  @Test fun aClockSetBackDoesNotHoldReminderFlashesUntilItCatchesUp() {
+    val r = NotifyRules("com.haroon.halo")
+    val s = SettingsNotify(reminderMin = 5)
+    val noon = 12 * 60
+    r.onPosted(PostedNote("k", "com.chat", false, 3, false, null, t), s, noon, t)
+    val back = t - day
+    assertTrue("the next reminder is due within one period, not a day", r.nextReminderAtMs(s, back)!! - back <= 5 * 60_000L)
+    assertEquals(1, r.dueReminders(s, noon, back + 5 * 60_000L).size)
+    assertTrue(r.dueReminders(s, noon, back + 5 * 60_000L + 1).isEmpty())
+  }
 }

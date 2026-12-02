@@ -144,8 +144,9 @@ object NotifyFlash {
 
   private fun schedule(ctx: Context) {
     main.removeCallbacks(remind)
-    val at = rules?.nextReminderAtMs(SettingsStore.load(ctx).notify) ?: return
-    main.postDelayed(remind, maxOf(0L, at - System.currentTimeMillis()))
+    val now = System.currentTimeMillis()
+    val at = rules?.nextReminderAtMs(SettingsStore.load(ctx).notify, now) ?: return
+    main.postDelayed(remind, maxOf(0L, at - now))
   }
 
   private fun remind() {
