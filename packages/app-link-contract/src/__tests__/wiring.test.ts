@@ -193,6 +193,41 @@ test('every link provider runs the caller check first in query, is read-only, an
   assert.equal(checked, Object.keys(HEALTH_AUTHORITIES).length);
 });
 
+// An exported receiver can be sent an explicit broadcast by any app: the intent filter does not apply to it, and only a broadcast
+// that names a protected action is refused to a third-party sender. So a receiver without a permission may listen only to protected
+// system broadcasts, one that takes SMS needs BROADCAST_SMS (as Inflow's does), and each one checks the action before anything else.
+const PROTECTED_WITHOUT_PERMISSION = new Set([
+  'android.intent.action.BOOT_COMPLETED',
+  'android.intent.action.LOCKED_BOOT_COMPLETED',
+  'android.intent.action.MY_PACKAGE_REPLACED',
+]);
+const SMS_RECEIVED = 'android.provider.Telephony.SMS_RECEIVED';
+
+test('every exported receiver is guarded: protected system broadcasts or a permission, SMS behind BROADCAST_SMS, and the action checked first', () => {
+  let checked = 0;
+  for (const id of Object.keys(APPS)) {
+    for (const file of ownManifests(id)) {
+      for (const r of elements(file, 'receiver')) {
+        const filters = /<intent-filter\b/.test(r.body);
+        if (r.attrs.exported !== 'true' && !(r.attrs.exported === undefined && filters)) continue;
+        const simple = (r.attrs.name ?? '').split('.').pop()!;
+        const actions = [...r.body.matchAll(/<action\b[^>]*android:name="([^"]+)"/g)].map((m) => m[1]);
+        const where = `${simple} in ${rel(file)}`;
+        assert.ok(actions.length > 0, `${where} is exported with no action to listen to`);
+        if (actions.includes(SMS_RECEIVED)) assert.equal(r.attrs.permission, 'android.permission.BROADCAST_SMS', `${where} takes SMS from any app`);
+        if (!r.attrs.permission) for (const a of actions) assert.ok(PROTECTED_WITHOUT_PERMISSION.has(a), `${where} listens to ${a} with no permission`);
+        const moduleDir = path.dirname(path.dirname(path.dirname(file)));
+        const candidates = walk(moduleDir, (n) => n === `${simple}.kt`).filter((f) => new RegExp(`class ${simple}\\b[^{]*:\\s*BroadcastReceiver\\(\\)`).test(read(f)));
+        assert.equal(candidates.length, 1, `receiver class ${simple} for ${rel(file)}`);
+        const first = firstStatements(fnBody(read(candidates[0]), 'onReceive') ?? '')[0] ?? '';
+        assert.match(first, /^if \(intent\.action [!=]= /, `${rel(candidates[0])}: onReceive must check the action first, starts with ${JSON.stringify(first)}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked >= 5, `only ${checked} exported receivers found (guards the scan itself)`);
+});
+
 test('each action is declared by exactly one activity, in its target app, exported behind the permission, and checks its caller first', () => {
   for (const action of ACTIONS) {
     const found = Object.keys(APPS).flatMap((id) => ownManifests(id).flatMap((f) => elements(f, 'activity').filter((a) => a.body.includes(`"${action.name}"`)).map((a) => ({ id, a }))));
