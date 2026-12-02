@@ -426,7 +426,7 @@ class NetlensCoreModule : Module() {
     }
     moduleScope.launch(Dispatchers.IO) {
       try {
-        promise.resolve(HomeWatchStore.status(work(context)))
+        promise.resolve(HomeWatchStore.status(work(context), HomeWatchStore.lastCheckAt(context)))
       } catch (error: Exception) {
         promise.reject("HOME_WATCH_FAILED", error.message, error)
       }

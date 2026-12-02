@@ -69,6 +69,7 @@ test('parse: a well-formed Android status passes through', () => {
     },
     people: [{ label: 'Sara', present: true, lastSeenAt: 9 }],
     newDevices: [{ ip: '192.168.1.50', firstSeenAt: 4, label: 'Computer', acknowledged: false }],
+    lastCheckAt: 1_764_000_000_000,
   };
   assert.deepEqual(parseHomeWatchStatus(raw), raw);
 });
@@ -82,6 +83,7 @@ test('parse: bad fields fall back to safe values, never to "on"', () => {
   });
   assert.deepEqual(parsed, {
     supported: true,
+    lastCheckAt: null,
     settings: { whoIsHome: false, newDevices: false, newDeviceHours: 6, share: false, home: null },
     people: [{ label: 'Ali', present: false, lastSeenAt: 0 }],
     newDevices: [{ ip: '192.168.1.9', firstSeenAt: 0, label: 'Unknown device', acknowledged: false }],
@@ -188,7 +190,7 @@ test('save queue: an answer older than a call made after it is dropped, a failed
 });
 
 test('save queue: a save whose newer call then fails still shows its answer', async () => {
-  const saved = { supported: true as const, settings: { ...DEFAULT_HOME_WATCH_SETTINGS, share: true }, people: [], newDevices: [] };
+  const saved = { supported: true as const, settings: { ...DEFAULT_HOME_WATCH_SETTINGS, share: true }, people: [], newDevices: [], lastCheckAt: null };
   const queue = orderHomeWatch({
     getHomeWatch: async () => ({ supported: false }),
     setHomeWatch: async () => saved,

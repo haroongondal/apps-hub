@@ -32,4 +32,5 @@ export * from './presence.ts';
 export * from './new-devices.ts';
 export * from './home-watch.ts';
 export * from './home-watch-controller.ts';
+export * from './home-watch-stale.ts';
 export * from './deputy-proposal.ts';
