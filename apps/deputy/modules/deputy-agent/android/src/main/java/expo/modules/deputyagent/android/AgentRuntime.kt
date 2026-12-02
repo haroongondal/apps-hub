@@ -209,7 +209,6 @@ object AgentRuntime {
     store?.record(e)
     when (e) {
       is RunEvent.Step -> {
-        Notifier.progress(app, "Step ${e.n}: ${e.action}")
         StopChip.step(e.n)
       }
       is RunEvent.GateOpened -> {
