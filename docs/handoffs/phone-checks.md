@@ -553,3 +553,31 @@ Written 2026-12-02 for branch `wave-6`. Every check below is **NOT RUN**. They n
 3. NOT RUN: a large picture (a full-size camera photo, and one over 20 MB if you have it) either reads or gets a plain message, without a crash or a long freeze.
 4. NOT RUN: the screen stays unrecordable (no screenshot of it), and the picker asks for no permission.
 5. NOT RUN: the same from Settings > Import from Google Authenticator with an export screenshot.
+
+## Wave 7 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-7`. Every check below is **NOT RUN**. The fixes are bug fixes from a test-and-fix sweep; much of the Android code was not compiled in the cloud run. They need Store-signed release builds of Strongroom, Halo, Nexus, Clipboard, Store and Inflow. Claim the phone first (`coord claim device:<serial>`).
+
+### Strongroom
+1. NOT RUN: "Scan from a picture" with a screenshot of one authenticator QR reads it (before the fix every picture failed as unreadable). The picture is not kept and the screen stays unrecordable.
+
+### Halo and Notch
+1. NOT RUN: in Android's notification settings, set a channel's lock screen to hide sensitive content (or do not show). A message from that channel, marked public by its app, shows no full text in the Notch peek on the lock screen, and its progress ring does not show a title.
+2. NOT RUN: a message peek and a progress card are gone from the lock screen after you lock the phone (also with Lockdown), and the lock check does not keep running after the card folds.
+
+### Nexus
+1. NOT RUN: Ask my life still answers on Android (the prompt fence code now comes from SecureRandom through nexus-links). If it says "Nexus could not make a safe request on this phone", note it.
+2. NOT RUN: Minutes and a receipt read still work.
+
+### Clipboard
+1. NOT RUN: add an app to never save (or pause saving), copy in it, then kill Clipboard from recents and open it. The copy is not saved.
+2. NOT RUN: a one-time code in Urdu digits, or split by a space, is stored as a code (no text) and goes after 10 minutes. Pinned, it is not shared with Nexus.
+
+### Store
+1. NOT RUN: start a download, kill the Store, reopen it. The download resumes and its partial file is not deleted while another app installs.
+2. NOT RUN: finish a download with the Store in the background, open it, tap Update all: the app installs and the queue carries on.
+3. NOT RUN: a copy signed with another key gets no "Update available" notice and no "Build from commit" line.
+
+### Inflow
+1. NOT RUN: after the first start, old messages that state a code (split, in Urdu, or beside an amount) are re-swept once. Open one in Inflow: it is kept from AI and not deleted.
+2. NOT RUN: change the phone's time zone west then back; a medicine dose does not fire or log twice.

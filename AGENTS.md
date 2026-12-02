@@ -11,7 +11,7 @@ Current apps:
   Android-first, iOS second. Feature docs: `docs/netlens/`.
   Background checks and shares (Android only, all off by default): "Tell me who is home" runs a
   WorkManager job about every 15 minutes that TCP-probes only the last known addresses of the
-  phones the owner tagged (default ports, 350 ms, RST counts as home) and marks a person away only
+  phones the owner tagged (default ports, 350 ms; only a refused connection (RST) counts as home, an unreachable network such as ENETUNREACH or any other connect error does not) and marks a person away only
   after 3 missed checks in a row. "Tell me when a new device joins" runs a bounded /24 TCP sweep
   through the existing engine (Semaphore 64, 350 ms, no mDNS or SSDP, so no multicast lock) every
   3, 6 (default), 12 or 24 hours. Besides the TCP probes, the sweep may name a new device with one
@@ -20,8 +20,8 @@ Current apps:
   lookup to their upstream DNS. A name that looks like an address (four groups of 1 to 3 digits,
   such as `ip-192-168-1-5`) is refused. It raises a local notification for an address that is not this
   phone, not the router, not a saved device seen in the last 30 days, not tagged or trusted, and
-  not reported or marked "This is mine" in the last 30 days; the notification shows the device
-  guess, never its address, and is private on the lock screen. Both run only while the phone is on
+  not reported or marked "This is mine" in the last 30 days (counted from the tap); the notification shows the device
+  guess, never its address, and is private on the lock screen. A name that looks like an address (a reverse-DNS label with no letter, such as "-" or "12-34") is never shown as a name in the alert, and the device export refuses it as a last known name. Both run only while the phone is on
   a Wi-Fi network (not VPN, not mobile data) matched by its router: the default gateway is the
   saved home gateway AND the router answers with the UPnP device ID (UDN) pinned when home was
   saved. A router that gives no ID cannot be saved as home, so the checks stay off (fail closed).
@@ -105,7 +105,7 @@ Current apps:
   or has not yet reported (for example after the process died); a FROZEN process (HyperOS) still
   serves its last row until it thaws. No Wi-Fi name, access point or address leaves the phone;
   when the red-pulse state flips it sends Halo the data-free `com.haroon.autopilot.CHANGED` ping.
-  Shares: `packages/open-tunnel-core/src/shield-share.ts`.
+  Shares: `packages/open-tunnel-core/src/shield-share.ts`. Relay ranking (`relay-memory.ts`, `fitness.ts`): relays that answered the TCP probe stay ahead of silent ones whatever their history or listed ping; a relay that connected within the last fade window still counts as answered, so one missed probe does not sink it; a negative uptime no longer makes fitness NaN. VPN Gate rows with no address or a remote port outside 1 to 65535 are not listed, and a remote line that names its protocol keeps its port. Auto-select counts a relay that cannot start as failed and moves on to the next, instead of stopping as cancelled.
   Wave 2 (2026-12-02): "Trust my home Wi-Fi as HomeNet sees it" (Settings, Android 12+, off by
   default) lets HomeNet's `home_now` row decide Trusted Wi-Fi auto-connect and the Shields
   `untrusted_now` row (`homeTrusted` in `packages/open-tunnel-core/src/home-now.ts`). Native reads
@@ -148,7 +148,7 @@ Current apps:
   health" screen shows, per installed Store app, accessibility and notification access (read by
   the Store from Settings.Secure), the app's own `health` row (app-link-contract, validated by
   `parseHealthRow`, a second opinion only; a mismatch shows "not sure"), where its AI key comes
-  from, and the HyperOS Autostart steps. The Store holds `com.haroon.permission.AUTOPILOT`
+  from, and the HyperOS Autostart steps. The background update check announces only apps whose installed copy is signed with the pinned key; a copy with another key gets no "Update available" and no "Build from commit" or rollback lines (its row says to uninstall it once). Downloads in progress and kept APKs are marked busy, so another app's download or install does not clean them up as idle. The Store holds `com.haroon.permission.AUTOPILOT`
   (signature) only to read those rows; no personal data crosses. An app's row also shows
   "Build from commit <7 hex>" when the release recorded its commit (`android.commit` in the
   manifest), and hides the line when there is none. "Update all" (two or more updates) installs one
@@ -201,7 +201,7 @@ Current apps:
   after the first successful hub chat or embed (a marker file records it).
   Logic is in `packages/knowledge-core`, glue in `apps/pdf-editor-mobile/src/nexus`. Design
   `docs/superpowers/specs/2026-11-18-nexus-design.md`, progress `docs/handoffs/nexus.md`.
-  Long recordings: over 25 MB is planned by `planSource` into pieces under 90% of the upload
+  Prompt fences: every prompt that carries untrusted text (Ask sources, Minutes, receipts and graph extraction) wraps it in markers with a fresh 128-bit random code per request (`knowledge-core` `fence.ts`), and the system text says only markers with that code count. On Android the code comes from SecureRandom through nexus-links `randomHex`, with no fallback: if it fails, nothing is sent and the owner sees "Nexus could not make a safe request on this phone". Graph extraction is fenced too. Segment and line numbers are read as ASCII only, so a forged `[n]` in Urdu, Arabic or full-width digits does not count. Items read from other apps drop one-time codes written in Urdu or Arabic digits, words and prefixed forms. Long recordings: over 25 MB is planned by `planSource` into pieces under 90% of the upload
   limit with 2 s overlap, cut by the Android `audio-chunks` module without re-encoding (iOS has no
   cutter); Whisper on Groq returns segment times per piece, stitched onto the whole recording's
   clock; each piece result is saved on success to `library/<id>/transcribe/piece-<n>.json` so a
@@ -382,7 +382,7 @@ Current apps:
   "Send to Nexus" shares 1 to 10 gallery photos (`ACTION_SEND_MULTIPLE`, read grants,
   `setPackage("com.haroon.pdfeditor")`, gallery image addresses only) to Nexus's share screen,
   which asks before it adds them. "Make a reel from my photos" searches, picks and renders on the
-  phone; no photo leaves the phone through Design Editor itself. Free songs (the reel screen and
+  phone; no photo leaves the phone through Design Editor itself. A song preview downloads only from `freesound.org` or a host under it. A shared audio-only MP4 (M4A, M4B, M4P, F4A, F4B) is refused, not taken for a video. Free songs (the reel screen and
   the Video screen's Sound section) use Freesound over the network when the owner opens the
   panel: the search words and the owner's own Freesound key, kept in the app's private folder,
   go to freesound.org, and a chosen preview is downloaded.
@@ -431,7 +431,7 @@ Current apps:
   a "Run now" notification, and nothing queues or catches up. A scheduled run uses the same data
   as a typed task (the owner's task text, the screens it reads and route memory from past runs)
   and, like any run, sends it only to the configured model; nothing goes in the untrusted block.
-  The confirmation gate is unchanged: every send, pay, delete or post waits for the owner's tap,
+  The gate reads each label twice, with joiners dropped and with each joiner as a space, and asks if either reading holds a verb. Shared and imported text loses every invisible format (Cf) character, tag characters included, before it reaches the model; line breaks, tabs, Urdu and emoji stay. The confirmation gate is unchanged: every send, pay, delete or post waits for the owner's tap,
   and five minutes without one counts as no
   (`AgentLoopTest.aScheduledRunMeetsTheSameGateAsAManualRunAndNeverActsWithoutTheOwner`).
   Schedules live in `deputy-settings`, and their history (last 30, up to 30 days) in
@@ -482,7 +482,7 @@ Current apps:
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
-  `docs/strongroom/PHASE-1-PLAN.md` and `docs/handoffs/strongroom.md`. Password check
+  `docs/strongroom/PHASE-1-PLAN.md` and `docs/handoffs/strongroom.md`. Authenticator links: digits and period are ASCII numbers only on the phone and in the extension (shared `otp-vectors.json`). Scan from a picture decodes into a mutable software bitmap. Password check
   (Settings): Kotlin reads the unlocked vault's logins and flags weak passwords (plain rules),
   reused ones (in-memory hashes, never stored or logged) and ones on the bundled SecLists 10k
   list (MIT); only entry ids, flag kinds and counts reach JS, and nothing leaves the vault
@@ -547,7 +547,7 @@ Current apps:
   the package name, key, isOngoing, whether visibility is secret, the post time and
   EXTRA_PROGRESS / EXTRA_PROGRESS_MAX / EXTRA_PROGRESS_INDETERMINATE, kept in memory only, never
   text; it shows a fraction only (lock screen included) and secret notifications never ring.
-  Halo reads from the owner's other apps only while a matching switch under Home > Your other apps
+  Notch takes the stricter of the app's own notification visibility and the owner's per-channel lock-screen setting (`LockVisibility.effective`; an unread setting counts as private at most), for the peek and the progress ring. While the phone is locked, a message peek and a progress card show only the public form or fold and clear their rows (checked on every bind and every 500 ms, also after a Lockdown lock). Halo reads from the owner's other apps only while a matching switch under Home > Your other apps
   is on; all six are off by default and nothing leaves the phone. Red pulse: TunnelWall `shield` +
   `health` and HomeNet `new_devices`. Waiting pulse, always-on Waiting row and bubble: Inflow
   `suggestions` and Deputy `waiting`. Briefing: Inflow `briefing` (column `personal`, not
@@ -629,6 +629,8 @@ Current apps:
   grace (2 minutes, `src/lockGrace.ts`) keeps the app unlocked only while a system picker or
   permission screen is open; on return it judges the time away and locks if it was 2 minutes or
   more.
+  One-time codes and other rules (Wave 7): a stated code ("code is", OTP) counts even when split by a space or dash, written with Urdu or Arabic digits or words, or placed next to an amount and a money verb (bank patterns excepted). Such a code is never sent to AI and never shared. A second one-time sweep (marker `otpStatedSweep`) re-checks messages saved before the fix and sets `KEEP_HIDDEN` on a code it finds; nothing is deleted. The "Looks like a scam" prize reason needs a prize pattern (BISP, 8171, Benazir Income Support, Jeeto and similar); a bare Inam, Benazir or "wasool" in a personal text does not count. Dose times stay on the local wall clock, but a time zone change never fires or logs a dose twice, and a long trip east does not hide the next dose. Raast gives both legs of an own transfer one Tx ID: the money out and the money in stay two transactions (the lookup takes the direction too), paired as the owner's own, and a late copy of the money in is not a third. Text cuts (titles, briefing lines) never split an emoji.
+
   Links to the other apps (P2; nothing here adds a network flow from Inflow). The link provider
   `com.haroon.inflow.autopilot` runs `requireSibling()` first on every path (signature permission
   plus same key), and every path is read-only. Shares: `health` (one row, no personal data) to
@@ -759,7 +761,7 @@ Current apps:
   AccessibilityService (`CaptureService` in `modules/clipboard-core`) saves copies in the
   background; a draggable bubble, shown only while the keyboard is open, pastes a clip into the
   focused field; swipe deletes with Undo. Clips are kept 7, 30 (default) or 90 days or 1 year,
-  one-time codes 10 minutes (pinned or not), other pinned clips until deleted. Smart actions: a
+  one-time codes 10 minutes (pinned or not, also after the clock was set back; a clip dated in the future goes at once), other pinned clips until deleted. A code counts in any script (Urdu, Arabic or full-width digits), wrapped in direction marks or no-break spaces, or split by a space, thin space or dash. Smart actions: a
   text clip's row offers Open link (http/https), Call (dialer only, never places a call), Open
   map, Track parcel (the carrier's public page in the browser) and Copy IBAN (mod-97 checked),
   recognised on the phone only when the row is drawn, never for passwords, codes or clips marked
@@ -784,7 +786,7 @@ Current apps:
   longer message is stored as plain text and goes if pinned, which is why the setting says not to
   pin a password; text up to 2000 characters, 200 rows, paged by `pinned/<sinceId>`) served only
   to Nexus (`com.haroon.pdfeditor`, checked by calling package) and only while "Let Nexus read my
-  pinned clips" is on (off by default). This is the one route from Clipboard to an app with
+  pinned clips" is on (off by default). `pinned` re-runs the code check on every row before it is served, so a code an older build saved as text is left out. Image clips refuse every `com.haroon.clipboard` authority, with or without a `<user>@` prefix. The refused-copy mark (never-save or paused) is stored as the time of the refusal and written with `commit()`, so it survives a kill; on app open only a clip copied more than 2 s after it is saved. This is the one route from Clipboard to an app with
   internet: Nexus may send those clips to AI (Gemini embeddings, Groq answers) when the owner
   turns on Ask my life. Image clips: PNG, JPEG or WebP up to 25 MB (checked by their first bytes)
   are kept with a 160 px thumbnail and pasted back through a private, non-exported FileProvider
@@ -810,9 +812,9 @@ Current apps:
   (`modules/ai-hub-core`); RN only renders. No OpenAI, no Anthropic, no local LLM. The service
   is guarded by the signature permission `com.haroon.permission.AI_HUB`; `Callers.identify`
   checks every call. Keys never leave the hub: there is no API that returns a key, and none may
-  be added. Unknown apps are denied by default; a same-signed app is served only after the owner
+  be added. A key must be visible ASCII (a pasted key with an invisible character is refused when added and skipped by the key ring). A request nested deeper than 64 levels is a bad request. Unknown apps are denied by default; a same-signed app is served only after the owner
   turns it on in the hub, and a refused app is listed as pending (package and last time only, at
-  most 20). Strongroom is always refused. The hub keeps per-app counts (calls, tokens, last used)
+  most 20). Strongroom is always refused, and so is every `com.haroon.strongroom.*` package (test builds). The hub keeps per-app counts (calls, tokens, last used)
   and a per-call log of app, job, service and time (never prompt, reply or key; newest 200; the
   owner can clear it; whether it stays is the owner's call). Apps use it through
   `packages/ai-hub-client` (Kotlin `AiHubClient` plus TS `aiHub`; the AIDL copy is checked byte
@@ -1053,6 +1055,8 @@ pnpm --filter pdf-editor-desktop test:e2e   # desktop + Electron + mobile-bridge
 pnpm --filter design-editor test:e2e
 # Chrome extension in real Chromium (build first; needs playwright-core, see its README):
 pnpm --filter strongroom-extension build && pnpm --filter strongroom-extension test:e2e
+# No Android SDK (cloud container): JVM-only check of a module's pure Kotlin, see tools/jvmcheck/README.md
+/home/user/jvmcheck/run.sh <module>/android [TestClass]
 # Environment sanity:
 pnpm run doctor                 # expo-doctor in every app that ships it (plain `pnpm doctor` is pnpm's own check, not this script)
 ```

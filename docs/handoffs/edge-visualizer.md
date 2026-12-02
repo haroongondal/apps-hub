@@ -198,3 +198,4 @@ Open naming: app name, package (com.haroon.<name>), Store release id, @apps-hub/
 
 - 2026-12-02 Wave 4: Settings and themes file (link switches never imported on); the audio tap rests while the screen is off; the Notch card's waiting and briefing lines show only while unlocked, with a 500 ms lock check. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
 - 2026-12-02 Wave 6: two Quick Settings tiles (Edge lights, Always-on screen) that flip the stored switches. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 6).
+- 2026-12-02 Wave 7 (test-and-fix): Notch honours the owner's channel lock-screen setting; peeks and progress cards clear on lock; clock-back and time-zone fixes; invisible characters stripped. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 7).

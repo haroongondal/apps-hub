@@ -482,3 +482,4 @@ Regression audit of the E2 hub work said the briefing refresher wiring, the hub 
 
 - 2026-12-02 Wave 4: "Looks like a scam" chip (local rules); ADD_MEDICINE action (screen first, fingerprint, saves only on Add). Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
 - 2026-12-02 Wave 5: "This Wi-Fi isn't trusted" line on Pay with Deputy and Home (reads TunnelWall `shield`, fails closed, never blocks); LINK_RECEIPT action (Nexus only, screen first, schema v11 `receipt_links`) and "Receipt in Nexus". Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 5).
+- 2026-12-02 Wave 7 (test-and-fix): codes stated, split, in Urdu or Arabic are one-time codes (old messages re-swept once); prize scam reason no longer flags Inam or Benazir; dose dedupe after a time zone change; own Raast transfer keeps two legs. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 7).
