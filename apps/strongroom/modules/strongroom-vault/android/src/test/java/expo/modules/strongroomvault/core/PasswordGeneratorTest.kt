@@ -2,6 +2,7 @@ package expo.modules.strongroomvault.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,5 +36,22 @@ class PasswordGeneratorTest {
 
   @Test fun symbolsOnEveryPasswordWhenAsked() {
     repeat(200) { val p = PasswordGenerator.generate(8, symbols = true); assertTrue(p, p.any { it in "!@#%-_" }) }
+  }
+
+  // A box that holds 16 characters cut a 20-character suggestion to its first 16, which can lose the one digit or symbol a site asks
+  // for, and the save then kept the cut one. The suggestion fits the smallest box it fills; a box under 8 gets none.
+  @Test fun theSuggestionFitsTheBoxesItFills() {
+    assertEquals(20, PasswordGenerator.lengthFor(listOf(null, null)))
+    assertEquals(20, PasswordGenerator.lengthFor(listOf(100)))
+    assertEquals(16, PasswordGenerator.lengthFor(listOf(null, 16)))
+    assertEquals(12, PasswordGenerator.lengthFor(listOf(30, 12)))
+    assertEquals(8, PasswordGenerator.lengthFor(listOf(8)))
+    assertNull(PasswordGenerator.lengthFor(listOf(7)))
+    assertNull(PasswordGenerator.lengthFor(listOf(null, 4)))
+    repeat(200) {
+      val p = PasswordGenerator.generate(PasswordGenerator.lengthFor(listOf(12))!!)
+      assertEquals(p, 12, p.length)
+      assertTrue(p, p.any { it in 'A'..'Z' } && p.any { it in 'a'..'z' } && p.any { it in '0'..'9' } && p.any { it in "!@#%-_" })
+    }
   }
 }
