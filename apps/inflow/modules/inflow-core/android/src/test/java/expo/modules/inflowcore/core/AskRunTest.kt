@@ -164,21 +164,4 @@ class AskRunTest {
     assertFalse("the plan request carries no saved item", sent[0].contains("Imtiaz") || sent[0].contains("PKR 500"))
     assertTrue(sent[1].contains("PKR 500 charged at Imtiaz") && !sent[1].contains("Lunch"))
   }
-
-  // The never-send rules are SQL that cannot run here: this pins that the words and sender are only ever ANDed after them, never ORed around them.
-  @Test fun theNeverSendFilterStaysFirstAndTheWordsOnlyNarrow() {
-    val store = java.io.File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").also { assertTrue("from ${java.io.File(".").absoluteFile}", it.isFile) }.readText()
-    val ask = store.substringAfter("fun askItems(").substringBefore("\n  }\n")
-    assertTrue(ask.contains("val where = StringBuilder(\"i.posted_at BETWEEN ? AND ? AND i.posted_at >= ? AND \$NEVER_SEND_FILTER\")"))
-    assertTrue(ask.contains("where.append(\" AND \$ASK_WORD\")") && ask.contains("where.append(\" AND \$ASK_SENDER\")"))
-    assertFalse(ask.contains("queueFilter") || ask.contains(" OR "))
-    assertTrue(ask.indexOf("NEVER_SEND_FILTER") < ask.indexOf("ASK_WORD"))
-    assertTrue("the limit is the last argument", ask.substringAfter("args += term").substringAfter("args += term").contains("args += limit.toLong()"))
-    for (c in listOf("internal const val ASK_WORD = \"i.search LIKE ? ESCAPE '\\\\'\"", "internal const val ASK_SENDER = \"(COALESCE(n.name, '') || ' ' || COALESCE(i.sender, '')) LIKE ? ESCAPE '\\\\'\"")) {
-      assertTrue(c, store.contains(c))
-    }
-    assertTrue(store.contains("internal val NEVER_SEND_FILTER = \"i.otp_expires_at IS NULL AND \$SMS_OR_EMAIL AND \$SENDABLE\""))
-    val runner = java.io.File("src/main/java/expo/modules/inflowcore/android/AiRunner.kt").readText()
-    assertTrue(runner.contains("store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS, Ask.wordTerms(plan), Ask.senderTerms(plan))"))
-  }
 }

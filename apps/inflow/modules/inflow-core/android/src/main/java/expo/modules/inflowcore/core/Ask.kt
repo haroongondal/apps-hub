@@ -64,6 +64,17 @@ Reply with one JSON object and nothing else:
     return AskPlan(start.atStartOfDay(zone).toInstant().toEpochMilli(), end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1, pkgs, money, text(o, "words"), text(o, "sender"))
   }
 
+  /**
+   * P5: the saved items for [plan], narrowed by its words and sender (they only narrow: [items] ANDs them onto the never-send filter).
+   * When they match nothing, the newest in the range go instead, as before, and the second value is true so the answer is told so.
+   */
+  fun find(plan: AskPlan, items: (AskPlan) -> List<AskItem>): Pair<List<AskItem>, Boolean> {
+    val matched = items(plan)
+    if (matched.isNotEmpty() || (plan.words == null && plan.sender == null)) return matched to false
+    val newest = items(plan.copy(words = null, sender = null))
+    return newest to newest.isNotEmpty()
+  }
+
   /** The LIKE patterns (SearchText.likeTerms: normalised, escaped, at most 8) the saved items must all match: none when the plan has no words or sender. */
   fun wordTerms(plan: AskPlan): List<String> = plan.words?.let(SearchText::likeTerms).orEmpty()
 

@@ -134,4 +134,70 @@ class AskTest {
     assertTrue(Ask.answerUser("q", items, emptyList(), now, karachi, unmatched = true).contains("Messages (1, none had the words or sender searched for, so these are the newest)"))
     assertTrue(Ask.answerUser("q", items, emptyList(), now, karachi).contains("Messages (1)"))
   }
+
+  // What SQLite's LIKE ? ESCAPE '\' does with a "%term%" pattern: a substring match, ASCII letters in any case.
+  private fun like(value: String, pattern: String): Boolean {
+    val term = pattern.removePrefix("%").removeSuffix("%").replace("\\%", "%").replace("\\_", "_").replace("\\\\", "\\")
+    return value.lowercase(java.util.Locale.ROOT).contains(term.lowercase(java.util.Locale.ROOT))
+  }
+
+  // Mirrors SqlItemStore.askItems after the never-send filter: every word term in the normalised search text, every sender term in the saved name or sender, newest first.
+  private class Saved(val name: String?, val sender: String, val at: Long, val text: String) {
+    val search = SearchText.normalize("$sender $text")
+  }
+
+  private fun askItems(saved: List<Saved>, plan: AskPlan): List<AskItem> =
+    saved.filter { s -> Ask.wordTerms(plan).all { like(s.search, it) } && Ask.senderTerms(plan).all { like("${s.name.orEmpty()} ${s.sender}", it) } }
+      .sortedByDescending { it.at }.map { AskItem("Messages", it.name ?: it.sender, it.at, null, it.text) }
+
+  private val saved = listOf(
+    Saved("Landlord", "+923001234567", now - 10 * day, "\u06A9\u0631\u0627\u06CC\u06C1 \u062C\u0645\u0639\u06C1 \u062A\u06A9 \u0628\u06BE\u06CC\u062C \u062F\u06CC\u06BA"),
+    Saved(null, "HBL", now - 2 * day, "PKR 500 charged at Imtiaz"),
+    Saved("Ali Khan", "ali@example.com", now - day, "Lunch on Friday?"),
+  )
+
+  private fun plan(words: String? = null, sender: String? = null) = AskPlan(now - 30 * day, now, emptyList(), false, words, sender)
+
+  @Test fun findNarrowsByUrduWordsWrittenWithArabicLetters() {
+    val (found, unmatched) = Ask.find(plan(words = "\u0643\u0631\u0627\u064A\u06C1")) { askItems(saved, it) }
+    assertEquals(listOf("Landlord"), found.map { it.sender })
+    assertFalse(unmatched)
+  }
+
+  @Test fun findNarrowsBySenderNameOrNumberAndByBoth() {
+    assertEquals(listOf("Ali Khan"), Ask.find(plan(sender = "ali")) { askItems(saved, it) }.first.map { it.sender })
+    assertEquals(listOf("Landlord"), Ask.find(plan(sender = "+92 300 1234567")) { askItems(saved, it) }.first.map { it.sender })
+    assertEquals(listOf("Ali Khan"), Ask.find(plan(words = "friday lunch", sender = "Ali Khan")) { askItems(saved, it) }.first.map { it.sender })
+    assertEquals(emptyList<String>(), askItems(saved, plan(words = "friday", sender = "HBL")).map { it.sender })
+  }
+
+  @Test fun findFallsBackToTheNewestWhenTheWordsMatchNothingAndSaysSo() {
+    val asked = mutableListOf<AskPlan>()
+    val (found, unmatched) = Ask.find(plan(words = "electricity", sender = "WAPDA")) { asked += it; askItems(saved, it) }
+    assertEquals(listOf("Ali Khan", "HBL", "Landlord"), found.map { it.sender })
+    assertTrue(unmatched)
+    assertEquals(listOf(plan(words = "electricity", sender = "WAPDA"), plan()), asked)
+    // No words: one search, as before; nothing at all is not "unmatched".
+    asked.clear()
+    assertEquals(3 to false, Ask.find(plan()) { asked += it; askItems(saved, it) }.let { it.first.size to it.second })
+    assertEquals(1, asked.size)
+    assertEquals(emptyList<AskItem>() to false, Ask.find(plan(words = "x")) { emptyList() })
+  }
+
+  // The never-send rules are SQL that cannot run here (AiFilterTest pins the filter itself): this pins that the words and sender are only ever ANDed after them, never ORed around them.
+  @Test fun theNeverSendFilterStaysFirstAndTheWordsOnlyNarrow() {
+    val store = java.io.File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").also { assertTrue("from ${java.io.File(".").absoluteFile}", it.isFile) }.readText()
+    val ask = store.substringAfter("fun askItems(").substringBefore("\n  }\n")
+    assertTrue(ask.contains("val where = StringBuilder(\"i.posted_at BETWEEN ? AND ? AND i.posted_at >= ? AND \$NEVER_SEND_FILTER\")"))
+    assertTrue(ask.contains("where.append(\" AND \$ASK_WORD\")") && ask.contains("where.append(\" AND \$ASK_SENDER\")"))
+    assertFalse(ask.contains("queueFilter") || ask.contains(" OR "))
+    assertTrue(ask.indexOf("NEVER_SEND_FILTER") < ask.indexOf("ASK_WORD"))
+    assertTrue("the limit is the last argument", ask.substringAfter("args += term").substringAfter("args += term").contains("args += limit.toLong()"))
+    for (c in listOf("internal const val ASK_WORD = \"i.search LIKE ? ESCAPE '\\\\'\"", "internal const val ASK_SENDER = \"(COALESCE(n.name, '') || ' ' || COALESCE(i.sender, '')) LIKE ? ESCAPE '\\\\'\"")) {
+      assertTrue(c, store.contains(c))
+    }
+    assertTrue(store.contains("internal val NEVER_SEND_FILTER = \"i.otp_expires_at IS NULL AND \$SMS_OR_EMAIL AND \$SENDABLE\""))
+    val runner = java.io.File("src/main/java/expo/modules/inflowcore/android/AiRunner.kt").readText()
+    assertTrue(runner.contains("store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS, Ask.wordTerms(plan), Ask.senderTerms(plan))"))
+  }
 }
