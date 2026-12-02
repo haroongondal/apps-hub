@@ -26,8 +26,8 @@ data class Dose(val medicineId: Long, val dueAt: Long, val windowEnd: Long, val 
 
 data class Snooze(val medicineId: Long, val dueAt: Long, val count: Int, val at: Long)
 
-/** A dose slot that already fired or was logged: the medicine, the wall-clock minute of the day it had where it fired, and its instant. */
-data class DoseSlot(val medicineId: Long, val minute: Int, val at: Long)
+/** A dose slot that already fired or was logged: the medicine, the local date (epoch day) and minute of the day it had where it fired, and its instant. */
+data class DoseSlot(val medicineId: Long, val day: Long, val minute: Int, val at: Long)
 
 data class ReminderState(val lastTick: Long, val snoozes: List<Snooze>, val slots: List<DoseSlot> = emptyList())
 
@@ -90,8 +90,6 @@ object Medicines {
   const val LOOKBACK_MS = 31 * 86_400_000L
   const val GONE = "That medicine was deleted."
   private const val AHEAD_DAYS = 8L
-  /** A slot of the same medicine at the same wall-clock time this close to one that already fired or was logged is that dose again (a time zone change), not a new one. */
-  const val SAME_SLOT_MS = 20 * 3_600_000L
   const val SLOT_KEEP_MS = 2 * 86_400_000L
   const val MAX_SLOTS = 500
   private const val STREAK_DAYS = 366L
@@ -173,20 +171,23 @@ object Medicines {
 
   fun minuteOf(at: Long, zone: ZoneId): Int = Instant.ofEpochMilli(at).atZone(zone).let { it.hour * 60 + it.minute }
 
+  private fun slot(medicineId: Long, at: Long, zone: ZoneId) = DoseSlot(medicineId, localDay(at, zone).toEpochDay(), minuteOf(at, zone), at)
+
   /**
    * Owner decision (Wave 7): dose times stay on the local wall clock when the phone's time zone changes, but one dose slot never fires or
-   * is logged twice. After a change, 08:00 here can fall a few hours from 08:00 where the dose already fired or was logged; that slot is
-   * skipped: no reminder, not listed, never logged as missed.
+   * is logged twice. After a change, 08:00 on 10 March here falls hours from 08:00 on 10 March where the dose already fired or was logged;
+   * that slot (same medicine, same local date and time) is skipped: no reminder, not listed, never logged as missed. 08:00 on 11 March is a
+   * new dose however close it falls (Karachi to Sydney puts it 18 hours after the 10 March one).
    */
   fun repeatsSlot(medicineId: Long, dueAt: Long, zone: ZoneId, slots: List<DoseSlot>): Boolean {
-    val minute = minuteOf(dueAt, zone)
-    return slots.any { it.medicineId == medicineId && it.minute == minute && it.at != dueAt && Math.abs(dueAt - it.at) < SAME_SLOT_MS }
+    val here = slot(medicineId, dueAt, zone)
+    return slots.any { it.medicineId == medicineId && it.at != dueAt && it.day == here.day && it.minute == here.minute }
   }
 
-  /** [slots] with these doses added (their minute read in [zone], where they fire or are logged), older than two days dropped, newest [MAX_SLOTS] kept. */
+  /** [slots] with these doses added (their date and minute read in [zone], where they fire or are logged), older than two days dropped, newest [MAX_SLOTS] kept. */
   fun withSlots(slots: List<DoseSlot>, doses: List<Pair<Long, Long>>, now: Long, zone: ZoneId): List<DoseSlot> {
     val known = slots.map { it.medicineId to it.at }.toSet()
-    val added = doses.distinct().filter { it !in known }.map { (id, at) -> DoseSlot(id, minuteOf(at, zone), at) }
+    val added = doses.distinct().filter { it !in known }.map { (id, at) -> slot(id, at, zone) }
     return (slots + added).filter { it.at >= now - SLOT_KEEP_MS }.sortedBy { it.at }.takeLast(MAX_SLOTS)
   }
 
@@ -328,7 +329,7 @@ object Medicines {
   fun localDay(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
   fun stateText(s: ReminderState): String = "${s.lastTick};" + s.snoozes.joinToString(",") { "${it.medicineId}:${it.dueAt}:${it.count}:${it.at}" } +
-    if (s.slots.isEmpty()) "" else ";" + s.slots.joinToString(",") { "${it.medicineId}:${it.minute}:${it.at}" }
+    if (s.slots.isEmpty()) "" else ";" + s.slots.joinToString(",") { "${it.medicineId}:${it.day}:${it.minute}:${it.at}" }
 
   /** "lastTick;snoozes" or, since Wave 7, "lastTick;snoozes;slots". Anything malformed is null (no state). */
   fun parseState(text: String?): ReminderState? {
@@ -336,8 +337,8 @@ object Medicines {
     if (parts.size !in 2..3) return null
     val slots = if (parts.size < 3 || parts[2].isEmpty()) emptyList() else parts[2].split(',').map { e ->
       val f = e.split(':').map { it.toLongOrNull() ?: return null }
-      if (f.size != 3 || f[1] !in 0L..1439L) return null
-      DoseSlot(f[0], f[1].toInt(), f[2])
+      if (f.size != 4 || f[2] !in 0L..1439L) return null
+      DoseSlot(f[0], f[1], f[2].toInt(), f[3])
     }
     val last = parts[0].toLongOrNull() ?: return null
     val snoozes = if (parts[1].isEmpty()) emptyList() else parts[1].split(',').map { e ->
