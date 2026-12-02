@@ -4,11 +4,21 @@ import android.content.pm.PackageManager
 import expo.modules.aihubcore.android.Heartbeat
 import expo.modules.aihubcore.android.HubStore
 import expo.modules.aihubcore.android.KeyVault
+import expo.modules.aihubcore.android.OkHttpTransport
 import expo.modules.aihubcore.core.ApiVersion
 import expo.modules.aihubcore.core.CallLog
+import expo.modules.aihubcore.core.AiError
 import expo.modules.aihubcore.core.CallerPolicy
 import expo.modules.aihubcore.core.Job
+import expo.modules.aihubcore.core.JobCount
+import expo.modules.aihubcore.core.KeyEvent
+import expo.modules.aihubcore.core.KeyHealth
+import expo.modules.aihubcore.core.KeyState
+import expo.modules.aihubcore.core.KeyView
+import expo.modules.aihubcore.core.Provider
+import expo.modules.aihubcore.core.UsageDays
 import expo.modules.aihubcore.core.PendingApps
+import expo.modules.aihubcore.core.KeyRing
 import expo.modules.aihubcore.core.Service
 import expo.modules.aihubcore.core.Settings
 import expo.modules.aihubcore.core.Usage
@@ -16,6 +26,7 @@ import expo.modules.aihubcore.core.labelOf
 import expo.modules.aihubcore.core.serviceOf
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.TimeZone
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -41,7 +52,11 @@ class AiHubCoreModule : Module() {
     AsyncFunction("keys") { keys() }
     AsyncFunction("addKey") { key: String -> addKey(key) }
     AsyncFunction("removeKey") { index: Int -> vault.remove(index) }
-    AsyncFunction("clearKeys") { vault.clear() }
+    AsyncFunction("clearKeys") {
+      vault.clear()
+      store.put("key_health", KeyHealth().toJson())
+    }
+    AsyncFunction("testKey") { index: Int -> testKey(index) }
 
     AsyncFunction("models") { models() }
     AsyncFunction("setModel") { job: String, service: String, model: String -> setModel(job, service, model) }
@@ -53,8 +68,41 @@ class AiHubCoreModule : Module() {
     AsyncFunction("clearCalls") { store.put("call_log", CallLog.toJson(emptyList())) }
   }
 
-  private fun keys(): List<Map<String, Any>> = vault.list().mapIndexed { index, key ->
-    mapOf("index" to index, "service" to (serviceOf(key)?.name?.lowercase() ?: ""), "label" to labelOf(key))
+  private fun keys(): List<Map<String, Any>> {
+    val health = KeyHealth.fromJson(store.get("key_health"))
+    val now = System.currentTimeMillis()
+    return vault.list().mapIndexed { index, key ->
+      val service = serviceOf(key)
+      val label = labelOf(key)
+      mapOf("index" to index, "service" to (service?.name?.lowercase() ?: ""), "label" to label, "health" to healthMap(health.view(label, service?.let(Settings::key).orEmpty(), now)))
+    }
+  }
+
+  private fun healthMap(v: KeyView): Map<String, Any> = buildMap {
+    put("state", v.state.name.lowercase())
+    if (v.state != KeyState.UNKNOWN) put("at", v.atMs)
+    v.untilMs?.let { put("until", it) }
+    v.code?.let { put("code", it) }
+  }
+
+  // One 1-token chat call with this key alone; the result is saved like any other request's and returned. Never returns or logs the key.
+  private fun testKey(index: Int): Map<String, Any> {
+    val key = vault.list().getOrNull(index) ?: throw IllegalArgumentException("That key is gone. Refresh the list.")
+    val service = serviceOf(key) ?: throw IllegalArgumentException("This key isn't a Gemini or Groq key.")
+    val label = labelOf(key)
+    val provider = Provider(KeyRing(listOf(key)), OkHttpTransport(), sleep = {}, onKey = { l, e -> saveKey(l, e) })
+    val event = try {
+      provider.probe(service, key)
+    } catch (e: AiError) {
+      throw IllegalArgumentException("Couldn't reach ${service.label}. Check the phone's connection and test again.")
+    }
+    if (event == null) throw IllegalArgumentException("${service.label} had a problem and did not say if the key works. Test again later.")
+    val health = KeyHealth.fromJson(store.get("key_health"))
+    return healthMap(health.view(label, Settings.key(service), System.currentTimeMillis()))
+  }
+
+  private fun saveKey(label: String, event: KeyEvent) {
+    runCatching { store.update("key_health") { KeyHealth.fromJson(it).record(label, event, System.currentTimeMillis()).toJson() } }
   }
 
   private fun addKey(key: String) {
@@ -90,7 +138,10 @@ class AiHubCoreModule : Module() {
   }
 
   private fun apps(): List<Map<String, Any>> {
-    val usage = Usage.fromJson(store.get("usage")).apps
+    val all = Usage.fromJson(store.get("usage"))
+    val usage = all.apps
+    val now = System.currentTimeMillis()
+    val day = UsageDays.dayOf(now, TimeZone.getDefault().getOffset(now).toLong())
     val switches = switches()
     val pending = PendingApps.parse(store.get("pending")).associate { it.pkg to it.lastMs }
     val packages = (usage.keys + switches.keys + pending.keys).filter { it != context.packageName }.sorted()
@@ -105,9 +156,22 @@ class AiHubCoreModule : Module() {
         "inputTokens" to counts.sumOf { it.inputTokens },
         "outputTokens" to counts.sumOf { it.outputTokens },
         "lastUsed" to (counts.maxOfOrNull { it.lastUsedMs } ?: 0L),
+        "today" to period(all.today(pkg, day)),
+        "last30" to period(all.last30(pkg, day)),
       )
     }
   }
+
+  // Totals plus one entry per job; counts only.
+  private fun period(byJob: Map<String, JobCount>): Map<String, Any> {
+    val total = byJob.values.fold(JobCount()) { a, b -> a + b }
+    return countMap(total) + ("byJob" to byJob.mapValues { (_, c) -> countMap(c) })
+  }
+
+  private fun countMap(c: JobCount): Map<String, Any> = mapOf(
+    "calls" to c.calls, "inputTokens" to c.inputTokens, "outputTokens" to c.outputTokens,
+    "images" to c.images, "texts" to c.texts, "audioSeconds" to c.audioSeconds,
+  )
 
   private fun setAppEnabled(packageName: String, enabled: Boolean) {
     if (packageName.isBlank()) throw IllegalArgumentException("Pick an app first.")

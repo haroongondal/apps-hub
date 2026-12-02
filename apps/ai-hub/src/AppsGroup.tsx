@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Group, Notice, Row, Segmented, Text, space } from '@apps-hub/ui';
 import { apps, setAppEnabled, type AppInfo } from 'ai-hub-core';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
-import { BLOCKED_TEXT, PENDING_TEXT, STRONGROOM, lastUsedText, plainError, usageText } from './format.ts';
+import { BLOCKED_TEXT, PENDING_TEXT, STRONGROOM, lastUsedText, periodText, plainError, usageText } from './format.ts';
 
 export function AppsGroup() {
   const [list, setList] = useState<AppInfo[]>([]);
@@ -35,7 +35,11 @@ export function AppsGroup() {
             <Row
               key={app.packageName}
               title={app.label}
-              subtitle={app.pending ? PENDING_TEXT : `${usageText(app)}. ${lastUsedText(app.lastUsed, Date.now())}.`}
+              subtitle={
+                app.pending
+                  ? PENDING_TEXT
+                  : `${usageText(app)}. ${lastUsedText(app.lastUsed, Date.now())}.\nToday: ${periodText(app.today)}.\nLast 30 days: ${periodText(app.last30)}.`
+              }
             >
               <Segmented
                 accessibilityLabel={`AI for ${app.label}`}

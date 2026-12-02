@@ -159,7 +159,27 @@ class Provider(
   private val ring: KeyRing,
   private val transport: Transport,
   private val sleep: (Long) -> Unit = Thread::sleep,
+  // Told the result for a key by its label only ("Groq key ending 1a2b"), never the key, the request or the reply.
+  private val onKey: (label: String, event: KeyEvent) -> Unit = { _, _ -> },
 ) {
+  // The smallest valid call: one token of chat, to the chat model that service already uses, with only this key.
+  // Returns what the call showed about the key, or null when it showed nothing (the service failed or the request was refused for another reason). Throws AiError when the service could not be reached.
+  fun probe(service: Service, key: String): KeyEvent? {
+    val choice = listOfNotNull(Job.CHAT.default, Job.CHAT.fallback).first { it.service == service }
+    val body = ProviderJson.chatRequest(choice, listOf(Msgs.user("Hi")), emptyList(), 1, null, null).toByteArray()
+    val reply = post(service, key, "chat/completions", body, JSON)
+    val event = when {
+      reply.code in 200..299 -> KeyEvent(KeyStatus.OK)
+      isRefused(reply) -> KeyEvent(KeyStatus.REFUSED, reply.code)
+      isLimited(reply) -> KeyEvent(KeyStatus.LIMITED, 429, waitFor(reply))
+      // The service read the key and refused only this request, so the key itself works.
+      reply.code in setOf(400, 404, 422) -> KeyEvent(KeyStatus.OK)
+      else -> null
+    }
+    if (event != null) onKey(labelOf(key), event)
+    return event
+  }
+
   fun chat(
     choice: ModelChoice,
     messages: List<Msg>,
@@ -231,12 +251,16 @@ class Provider(
           val reply = post(choice.service, key, path, body, contentType)
           when (verdictOf(reply)) {
             Verdict.SUCCESS -> {
+              onKey(labelOf(key), KeyEvent(KeyStatus.OK))
               ring.use(choice.service, i)
               return choice to reply.body
             }
             Verdict.NEXT_KEY -> if (isLimited(reply)) {
-              wait = minOf(wait ?: Long.MAX_VALUE, waitFor(reply))
+              val w = waitFor(reply)
+              onKey(labelOf(key), KeyEvent(KeyStatus.LIMITED, reply.code, w))
+              wait = minOf(wait ?: Long.MAX_VALUE, w)
             } else {
+              onKey(labelOf(key), KeyEvent(KeyStatus.REFUSED, reply.code))
               refused += key
               refusedCode = reply.code
             }

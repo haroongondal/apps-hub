@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Field, Group, Notice, Row, confirmAction, space } from '@apps-hub/ui';
-import { addKey, clearKeys, keys, removeKey, type KeyInfo } from 'ai-hub-core';
-import { keysUnreadable, plainError } from './format.ts';
+import { addKey, clearKeys, keys, removeKey, testKey, type KeyInfo } from 'ai-hub-core';
+import { keyHealthText, keysUnreadable, plainError } from './format.ts';
 
 export function KeysGroup() {
   const [list, setList] = useState<KeyInfo[]>([]);
@@ -56,7 +56,13 @@ export function KeysGroup() {
           <Row
             key={key.index}
             title={key.label}
-            trailing={<Button label="Remove" variant="secondary" size="sm" disabled={busy} onPress={() => confirmRemove(key)} accessibilityLabel={`Remove ${key.label}`} />}
+            subtitle={keyHealthText(key.health, Date.now())}
+            trailing={
+              <View style={{ flexDirection: 'row', gap: space.sm }}>
+                <Button label="Test" variant="secondary" size="sm" disabled={busy} onPress={() => run(async () => void (await testKey(key.index)))} accessibilityLabel={`Test ${key.label}`} />
+                <Button label="Remove" variant="secondary" size="sm" disabled={busy} onPress={() => confirmRemove(key)} accessibilityLabel={`Remove ${key.label}`} />
+              </View>
+            }
           />
         ))}
         <Row title="Add a key">
