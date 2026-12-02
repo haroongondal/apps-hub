@@ -57,7 +57,17 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 
 ## Current state (2026-12-02, stopped at 85% context, by the owner's handoff rule)
 
-**Merged into `wave-4`:** ui (a8b275ee, 8b137dfe), clipboard (28f629c9), deputy (79918211, e4e02c48) and homenet (73d32fa2 export and import of device names; f2a3f375 a PTR name in the private new-device alert; core 420/420; harness DeviceNameLookupTest 2/0/0; not compiled: NetlensCoreModule.kt, DeviceFile.kt, HomeWatchWork.kt, HomeRules.kt, HomeRulesTest.kt; risk to note: some routers forward PTR queries for private addresses upstream). homenet still needs its security review. Also merged: macext (b7218197 Sieve backup v2 and old-lists notice, sieve-core 423/423, sieve 221/221; f8d0c262 extension Urdu/Arabic code words kept in step with the phone by a test, 168/168; 636782c5 tools/phone-baseline (no package.json, so `node --test tools/phone-baseline/parse.test.ts` 11/11), never run on a device). Sieve build not run (needs network for lists).
+**Merged into `wave-4`:** ui (a8b275ee, 8b137dfe), clipboard (28f629c9), deputy (79918211, e4e02c48) and homenet (73d32fa2 export and import of device names; f2a3f375 a PTR name in the private new-device alert; core 420/420; harness DeviceNameLookupTest 2/0/0; not compiled: NetlensCoreModule.kt, DeviceFile.kt, HomeWatchWork.kt, HomeRules.kt, HomeRulesTest.kt; risk to note: some routers forward PTR queries for private addresses upstream). homenet still needs its security review.
+
+**Review of clipboard 28f629c9 and deputy 79918211 / e4e02c48 (done after the handoff). The findings are NOT fixed yet; fix them first when resuming:**
+- **IMPORTANT, clipboard:** `ClipStore.kt:97,106` reads up to 25 MB of image bytes from another app's provider on the main thread. The service calls it through `CaptureService.kt:102-103`, and the app-open path through `ClipboardCoreModule.kt:63`. A hostile app's never-closing pipe freezes Clipboard (ANR) and stops capture.
+  - Fix: read on a background executor with a total limit of about 5 s, close the stream on timeout, and keep the policy checks before the read.
+- **Minor, clipboard:** `ClipStore.kt:94` has no scheme check. Require `content://`, and refuse Clipboard's own authorities, as Nexus `ShareRules.sourceAllowed` does.
+- **Minor, clipboard:** `ClipStore.kt:105-117` checks the type only after reading the whole file. Check the first 16 bytes first, then stream to a temporary file in `files/clips/` (peak memory is about 3x the file size today).
+- **Minor, deputy:** `VerbMatcher.kt:40,44`, splitting on `\P{L}+`, no longer matches English verbs written right next to a non-ASCII letter ("Confirmé", "Sendبھیجیں").
+  - Fix: also match the old `[^a-z]+` split, and pin both with tests.
+- **Minor, deputy:** the import preview shows counts only. Show each name and task text before Add. The `Schedules.kt:70` comment claims payment-like tasks are left out, but that only holds once `PAYMENTS_ALLOWED` is false; fix the comment.
+- **Sound:** the provider (not exported, only `clips/`), the policy checks before reads, file deletion, the pinned share (text only), and Deputy's export contents and import guards. Also merged: macext (b7218197 Sieve backup v2 and old-lists notice, sieve-core 423/423, sieve 221/221; f8d0c262 extension Urdu/Arabic code words kept in step with the phone by a test, 168/168; 636782c5 tools/phone-baseline (no package.json, so `node --test tools/phone-baseline/parse.test.ts` 11/11), never run on a device). Sieve build not run (needs network for lists).
 
 **Still running when the lead stopped.** Each agent commits only to its own branch, `w4/<name>`, in `/home/user/apps-hub-wt/w4-<name>`:
 - halo
@@ -65,7 +75,6 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 - pdfengine
 - browsing
 - inflow (includes Nexus and app-link-contract)
-- a security review of clipboard 28f629c9 and deputy e4e02c48 / 79918211
 
 **Exact next steps:**
 1. For each still-running area, check its branch: `git log wave-3..w4/<name>`. Confirm the author is the owner and there are no Claude lines, then `git merge --no-ff w4/<name>` into `wave-4`.
