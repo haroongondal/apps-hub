@@ -51,8 +51,17 @@ object ImageClip {
   /** The link provider's authority; Clipboard never reads its own providers. */
   const val LINK_AUTHORITY = "com.haroon.clipboard.applink"
 
-  /** A clip from our own providers is never saved again: putting an image back on the clipboard must not create a new clip. */
-  fun isOwnUri(authority: String?): Boolean = authority == AUTHORITY || authority == LINK_AUTHORITY
+  /** The app id every provider of ours is named under (ours, and the ones libraries merge in such as expo-file-system's, which serves all of files/). */
+  const val OWN_PREFIX = "com.haroon.clipboard"
+
+  /**
+   * A clip from our own providers is never saved again: putting an image back on the clipboard must not create a new clip. Android's resolver
+   * strips a "<user>@" prefix and opens the provider behind it, so the check is on the authority without it, and covers every name of ours.
+   */
+  fun isOwnUri(authority: String?): Boolean {
+    val bare = authority?.substringAfterLast('@') ?: return false
+    return bare == AUTHORITY || bare == LINK_AUTHORITY || bare == OWN_PREFIX || bare.startsWith("$OWN_PREFIX.")
+  }
 
   /** Bytes checked for the image magic before the rest is read. */
   const val HEAD_BYTES = 16
@@ -65,7 +74,7 @@ object ImageClip {
 
   /** Only a content:// address with an authority, and not one of our own, is opened. */
   fun uriAllowed(scheme: String?, authority: String?): Boolean =
-    scheme == "content" && !authority.isNullOrEmpty() && !isOwnUri(authority)
+    scheme == "content" && !authority?.substringAfterLast('@').isNullOrEmpty() && !isOwnUri(authority)
 
   fun timedOut(startMs: Long, nowMs: Long): Boolean = nowMs - startMs >= TIMEOUT_MS
 
