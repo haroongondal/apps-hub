@@ -4,8 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
-import expo.modules.clipboardcore.core.ClipKind
 import expo.modules.clipboardcore.core.SharedText
 
 /**
@@ -24,7 +25,6 @@ class SaveTextActivity : Activity() {
     }
     val source = callingPackage
     val pinFirst = intent.component?.className?.endsWith("PinTextActivity") == true
-    val hidden = prepared.kind == ClipKind.CODE
     val store = ClipStore.get(this)
     fun save(pin: Boolean) {
       val done = runCatching { store.saveShared(prepared, source, pin) }.getOrDefault(false)
@@ -32,10 +32,17 @@ class SaveTextActivity : Activity() {
       Toast.makeText(this, if (!done) "Nothing was saved." else if (pin) "Pinned in Clipboard." else "Saved to Clipboard.", Toast.LENGTH_SHORT).show()
       finish()
     }
-    val preview = if (hidden) "This looks like a one-time code, so Clipboard keeps no text for it and drops it after 10 minutes." else prepared.text.orEmpty().let { it.take(PREVIEW_CHARS) + if (it.length > PREVIEW_CHARS) "…" else "" }
+    // The whole capped text, scrollable: what the owner reads is exactly what a tap saves.
+    val body = TextView(this).apply {
+      text = SharedText.preview(prepared)
+      setTextIsSelectable(false)
+      val pad = (16 * resources.displayMetrics.density).toInt()
+      setPadding(pad, pad / 2, pad, 0)
+    }
+    val scroll = ScrollView(this).apply { addView(body) }
     val builder = AlertDialog.Builder(this)
       .setTitle(if (pinFirst) "Pin to Clipboard?" else "Save to Clipboard?")
-      .setMessage(preview)
+      .setView(scroll)
       .setNegativeButton("Cancel") { _, _ -> finish() }
       .setOnCancelListener { finish() }
     if (pinFirst) {
@@ -46,7 +53,4 @@ class SaveTextActivity : Activity() {
     builder.show()
   }
 
-  private companion object {
-    const val PREVIEW_CHARS = 200
-  }
 }
