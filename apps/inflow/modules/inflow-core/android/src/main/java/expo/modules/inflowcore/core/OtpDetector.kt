@@ -35,7 +35,8 @@ object OtpDetector {
   // Stated: a code word with the code right after it ("OTP: 482-913"), or a few words later before "is", "hai", "ہے" or a colon in the same
   // sentence ("Your OTP for Rs. 5,000 sent to Ali is 482913"), "code 4829 hai", or the code before "is your" or "aapka" and the code word.
   // A bare "PIN 0000", "Ref code 482913" or "Never share your OTP. Tx ID: 4829" is not enough. The code may be split once by a dash or a space.
-  private const val TOKEN = "(?<!\\d)(?<!\\d[,.])(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4})(?!\\d)(?![,.]\\d)"
+  // Owner ruling (Wave 9): one space or dash between every digit ("4 8 2 9 1 3") counts too, only here, next to a code word.
+  private const val TOKEN = "(?<!\\d)(?<!\\d[,.])(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4}|(?<!\\d[- ])\\d(?:[- ]\\d){3,7}(?![- ]\\d))(?!\\d)(?![,.]\\d)"
   private const val CODE_WORD = "(?:otp|one[- ]time\\s+(?:password|passcode|pin|code)|passcode|verification\\s+code|security\\s+code|او\\s*ٹی\\s*پی)"
   private const val ANY_CODE = "(?:$CODE_WORD|code|کوڈ)"
   // Within one sentence: a full stop only inside "Rs." or before a number.
@@ -67,8 +68,13 @@ object OtpDetector {
     Digits.ascii(raw).replace(INVISIBLE, "").replace(SPACE, " ").replace(DASH, "-").replace('\u0643', '\u06A9').replace('\u064A', '\u06CC')
 
   // The only guard before AI and the Nexus shares: Urdu and Arabic digits are folded first, so "کوڈ ۴۸۲۹۱۳" is a code too.
-  fun isOtp(pkg: String, raw: String): Boolean {
-    if (pkg in EXEMPT_PKGS) return false
+  fun isOtp(pkg: String, raw: String): Boolean = pkg !in EXEMPT_PKGS && isCode(raw)
+
+  /**
+   * The rule without the chat-app exemption. A chat app's messages are never marked as codes (WhatsApp text is kept forever), but a
+   * conversation the owner picked for Autopilot reaches the AI, so Ingest keeps a code there from the AI with this.
+   */
+  fun isCode(raw: String): Boolean {
     val text = fold(raw)
     if (STATED.containsMatchIn(text)) return true
     if (!KEYWORD.containsMatchIn(text) || !DIGIT_TOKEN.containsMatchIn(text)) return false

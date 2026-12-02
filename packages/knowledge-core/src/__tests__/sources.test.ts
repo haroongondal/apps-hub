@@ -662,3 +662,12 @@ test('a code split by a space or dash, any Unicode space or dash, or with the Ur
   await w.sync.run('inflow');
   assert.deepEqual(await w.sourceIds('inflow'), [3]);
 });
+
+test('owner rulings: a code spelled out digit by digit next to a code word is a code; a code with no code word is not', () => {
+  for (const code of ['Your OTP is 4 8 2 9 1 3', 'OTP: 4-8-2-9', '4 8 2 9 1 3 is your verification code']) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of ['Rows 1 2 3 4 are free', 'Your OTP is 4 8 2 9 1 3 7 7 5', 'Use 482913 to sign in to Daraz']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+});

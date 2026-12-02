@@ -54,7 +54,8 @@ class Ingest(
           // R44: of the notifications only an SMS app's and Gmail's reach the AI, plus the chats the owner picked for Autopilot.
           val picked = pickedChat(c.pkg, c.conversationKey)
           val own = c.sender.equals("You", ignoreCase = true)   // the owner's own line is context for the AI, never a reason to run
-          if (fromSmsApp || c.pkg == Email.GMAIL || picked) queueForAi(id, fast = !own && (picked || (fromSmsApp && FastPath.isPerson(c.sender))))
+          // Owner ruling (Wave 9): a code in a picked chat (exempt from the OTP mark, so kept and shown) still never reaches the AI.
+          if (fromSmsApp || c.pkg == Email.GMAIL || (picked && !OtpDetector.isCode(c.text))) queueForAi(id, fast = !own && (picked || (fromSmsApp && FastPath.isPerson(c.sender))))
         }
       }
     }

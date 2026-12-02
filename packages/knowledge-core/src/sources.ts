@@ -49,7 +49,8 @@ const LINE_BREAKS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 const CONTROL_BUT_LINES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const OTP_WORDS = 'otp|one[- ]?time|verification|verify|passcode|pass code|security code|log[- ]?in code|sign[- ]?in code|auth(?:entication)? code|2fa|code';
 // A code alone or split once by a space or dash ("482 913", "482-913"), as Inflow and Clipboard read it; spaces and dashes are folded first.
-const DIGITS = '(?<!\\d)(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4})(?!\\d)';
+// Owner ruling (Wave 9): one space or dash between every digit ("4 8 2 9 1 3") counts too, next to a code word.
+const DIGITS = '(?<!\\d)(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4}|(?<!\\d[- ])\\d(?:[- ]\\d){3,7}(?![- ]\\d))(?!\\d)';
 const OTP_NEAR = new RegExp(`\\b(?:${OTP_WORDS})\\b[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}\\b(?:${OTP_WORDS})\\b`, 'i');
 const BARE_CODE = /^\s*(?:[a-z]{1,3}-)?\d{4,8}\s*\.?\s*$/i;
 // "code" in Urdu (کوڈ, کود) and Arabic (كود, رمز), as whole words, with و, ال, بال, ل or لل before and ك or كم after. The text is folded

@@ -192,4 +192,26 @@ class OtpDetectorTest {
     assertFalse(OtpDetector.isOtp(sms, "الكود سيصل قريبا"))
     for (pkg in OtpDetector.EXEMPT_PKGS) assertFalse(pkg, OtpDetector.isOtp(pkg, "الكود 4821"))
   }
+
+  // Owner ruling (Wave 9): one space or dash between every digit is a code next to a code word; alone it is not.
+  @Test fun aCodeSpelledOutDigitByDigitNextToACodeWordIsACode() {
+    for (t in listOf("Your OTP is 4 8 2 9 1 3", "OTP: 4-8-2-9", "Rs. 500 will be debited. Your OTP is 4 8 2 9", "4 8 2 9 1 3 is your verification code")) {
+      assertTrue(t, OtpDetector.isOtp(sms, t))
+      assertTrue(t, OtpDetector.statesCode(sms, t))
+    }
+    assertFalse("nine digits", OtpDetector.statesCode(sms, "Your OTP is 4 8 2 9 1 3 7 7 5"))
+    assertFalse("no code word", OtpDetector.isOtp(sms, "Rows 1 2 3 4 are free"))
+    assertFalse(OtpDetector.isOtp(sms, "PKR 2,000 sent to Ali. Never share your OTP. Seats 1 2 3 4"))
+  }
+
+  // Owner ruling (Wave 9): a code with no code word stays an ordinary message; hiding it would hide real transactions too.
+  @Test fun aCodeWithNoCodeWordStaysAMessage() {
+    assertFalse(OtpDetector.isOtp(sms, "Use 482913 to sign in to Daraz"))
+  }
+
+  @Test fun isCodeIsTheRuleWithoutTheChatExemption() {
+    for (pkg in OtpDetector.EXEMPT_PKGS) assertFalse(pkg, OtpDetector.isOtp(pkg, "Your OTP is 482913"))
+    assertTrue(OtpDetector.isCode("Your OTP is 482913"))
+    assertFalse(OtpDetector.isCode("dinner at 8?"))
+  }
 }
