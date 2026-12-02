@@ -21,6 +21,7 @@
  *   - devices not answering in the current sweep remain stored (history)
  *     and are reported with seenThisScan = false.
  */
+import { sanitizeName } from './device-names.ts';
 import type { DiscoveredHost, ProbeOutcome } from './model.ts';
 
 export interface StoredNetwork {
@@ -175,7 +176,8 @@ function enrichedRow(
   now: number,
 ): StoredDevice {
   const hostname = enrichment?.hostname?.trim() ?? null;
-  const vendorOrModel = enrichment?.vendorOrModel?.trim() ?? null;
+  // The SSDP SERVER text, from any device on the LAN; it is a display name, so it is cleaned like one.
+  const vendorOrModel = sanitizeName(enrichment?.vendorOrModel);
   return {
     ...existing,
     // Custom name, trust, person and mac are scan-immutable (AC-3) — never reassigned.
@@ -255,7 +257,7 @@ export async function reconcileScan(
       lastIp: host.ip,
       hostname: enrichment?.hostname?.trim() ?? null,
       customName: null,
-      vendorOrModel: enrichment?.vendorOrModel?.trim() ?? null,
+      vendorOrModel: sanitizeName(enrichment?.vendorOrModel),
       openPortsCsv: openPortsCsvFor(host),
       // mDNS meta-query reports service TYPES network-wide, never per host,
       // so the CSV stays empty here; the UI renders types separately.
