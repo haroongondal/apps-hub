@@ -8,7 +8,7 @@ import {
 import type { Header, RecordStore, StoredRecord, SyncReport, TotpState } from 'strongroom-core';
 import { COMMON_PASSWORDS } from '../common-passwords.ts';
 import { createService } from '../service.ts';
-import type { Ctx, Detail, EmailRecoveryStatus, Fingerprint, FingerprintStatus, ImportPreview, KV, Pending, Row, Status, SyncStatus } from '../service.ts';
+import type { Ctx, Deps, Detail, EmailRecoveryStatus, Fingerprint, FingerprintStatus, ImportPreview, KV, PasswordCheck, Pending, Row, Status, SyncStatus } from '../service.ts';
 import { createLocalStore, localKv } from '../storage.ts';
 import { createDeviceVault } from '../device-vault.ts';
 import type { DeviceVault, KeyStore } from '../device-vault.ts';
@@ -48,13 +48,13 @@ function deviceVault(): DeviceVault {
   return createDeviceVault(memoryKv(), keys);
 }
 
-function setup(device?: DeviceVault, fingerprint?: Fingerprint) {
+function setup(device?: DeviceVault, fingerprint?: Fingerprint, extra: Partial<Deps> = {}) {
   const store = new MemoryStore();
   const session = memoryKv();
   const settings = memoryKv();
   const clock = { t: 1_000_000 };
   const timer = { resets: 0 };
-  const service = createService({ store, session, settings, now: () => clock.t, resetAutoLock: () => timer.resets++, device, fingerprint, ...LOW });
+  const service = createService({ store, session, settings, now: () => clock.t, resetAutoLock: () => timer.resets++, device, fingerprint, ...LOW, ...extra });
   const call = <T>(req: object, ctx?: Ctx) => service.handle(req as never, ctx) as Promise<T>;
   return { store, session, settings, clock, timer, service, call };
 }
@@ -492,6 +492,41 @@ test('records that cannot be read are reported and left in place', async () => {
   assert.equal(list.rows.length, 1);
   assert.equal(list.unreadable, 1);
   assert.ok(s.store.records.has('broken'));
+});
+
+test('password check lists flagged logins by site and username, never a password, and reads the common list only when asked', async () => {
+  let reads = 0;
+  const s = setup(undefined, undefined, { commonPasswords: async () => (reads++, new Set(['sunshine'])) });
+  await s.call({ type: 'setup', password: PASSWORD });
+  const shared = 'Same-Pass-word!93x';
+  const a = await add(s, { name: 'Bank', username: 'me', password: shared, websites: 'https://login.bank.com' });
+  const b = await add(s, { name: 'Mail', username: 'me@mail.example', password: shared, websites: 'https://mail.example' });
+  const c = await add(s, { name: 'Shop', username: 'sam', password: 'Sunshine24!', websites: 'https://shop.example' });
+  await add(s, { name: 'Strong', username: 'sam', password: 'Wv7!qRz2-1234-pXmT8&kL', websites: 'https://strong.example' });
+  assert.equal(reads, 0);
+  const resets = s.timer.resets;
+
+  const r = await s.call<PasswordCheck>({ type: 'passwordCheck' });
+
+  assert.equal(reads, 1);
+  assert.deepEqual([r.checked, r.weak, r.reused, r.common], [4, 0, 2, 1]);
+  const byId = Object.fromEntries(r.logins.map((l) => [l.id, l]));
+  assert.deepEqual(byId[a.id], { id: a.id, site: 'login.bank.com', username: 'me', flags: ['reused'], group: 1 });
+  assert.deepEqual(byId[b.id], { id: b.id, site: 'mail.example', username: 'me@mail.example', flags: ['reused'], group: 1 });
+  assert.deepEqual(byId[c.id], { id: c.id, site: 'shop.example', username: 'sam', flags: ['common'], group: 0 });
+  assert.equal(r.logins.length, 3);
+  const text = JSON.stringify(r);
+  for (const secret of [shared, 'Sunshine24!', 'Wv7!qRz2-1234-pXmT8&kL']) assert.equal(text.includes(secret), false);
+  assert.equal(s.timer.resets, resets + 1);
+});
+
+test('password check needs an unlocked vault and is never answered to a page', async () => {
+  const s = await unlocked();
+  await add(s);
+  await assert.rejects(s.call({ type: 'passwordCheck' }, page('https://login.bank.com/')), /isn't allowed/);
+  assert.deepEqual((await s.call<PasswordCheck>({ type: 'passwordCheck' })).checked, 1); // without the list nothing is well known, the rest still runs
+  await s.call({ type: 'lock', manual: true });
+  await assert.rejects(s.call({ type: 'passwordCheck' }), /locked/);
 });
 
 test('setupRejectsCommonPassword', async () => {

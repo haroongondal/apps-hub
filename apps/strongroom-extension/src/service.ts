@@ -1,11 +1,11 @@
 import {
-  AccountKeyRequired, FLAG_PREFIX, ImportError, KdfOutOfRange, SyncAuthError, SyncHttpError, SyncOfflineError, SyncRollbackError, adoptHeader,
+  AccountKeyRequired, FLAG_PREFIX, checkPasswords, ImportError, KdfOutOfRange, SyncAuthError, SyncHttpError, SyncOfflineError, SyncRollbackError, adoptHeader,
   equalBytes, exportForChrome, formatEmailCode, fromBase64, formatRecoveryKey, generateEmailCode, headerFromJson, headerToJson, kdfWeaker, matches,
   newId, open, openEntry, openEscrow, openSignin, openWithPassword, parseAccountKey, parseEmailCode, parseGoogleExport, parseRecoveryKey, parseTotp, randomBytes, readEntries,
   recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
   signInWithRecovery, siteFromUrl, syncOnce, toBase64, tokenHash, totpState, unlockWithRecovery, utf8, withNewPassword, writeEntries,
 } from 'strongroom-core';
-import type { Entry, Header, KdfParams, Login, RecordStore, Site, SignedIn, SyncReport, SyncStore, TotpState, Transport } from 'strongroom-core';
+import type { Entry, Header, HealthFlag, KdfParams, Login, RecordStore, Site, SignedIn, SyncReport, SyncStore, TotpState, Transport } from 'strongroom-core';
 import { COMMON_PASSWORDS } from './common-passwords.ts';
 import type { DeviceVault } from './device-vault.ts';
 
@@ -31,6 +31,8 @@ export type FingerprintStatus = { available: boolean; on: boolean; sealed: boole
 export type Deps = {
   store: RecordStore; session: KV; settings: KV; now(): number; resetAutoLock(): void; syncAlarm?(on: boolean): void; sync?: SyncDeps; kdf?: KdfParams;
   floor?: KdfParams; device?: DeviceVault; fingerprint?: Fingerprint;
+  // The phone's bundled list of well-known passwords, read only when the owner opens Password check; without it nothing is flagged as well known.
+  commonPasswords?: () => Promise<ReadonlySet<string>>;
 };
 export type PageRef = { url: string; tabId: number };
 export type Ctx = PageRef;
@@ -44,6 +46,7 @@ export type Request =
   | { type: 'recover'; recoveryKey: string; password: string }
   | { type: 'lock'; manual?: boolean }
   | { type: 'list' }
+  | { type: 'passwordCheck' }
   | { type: 'get'; id: string }
   | { type: 'save'; id: string | null; login: LoginInput }
   | { type: 'removeTotp'; id: string }
@@ -81,6 +84,9 @@ export type Status = { state: 'no-vault' | 'locked' | 'unlocked'; recoveryKey: s
 export type Row = { id: string; name: string; username: string; sites: string[]; apps: number; flagged: boolean; totp: boolean };
 // Computed at read time from the stored otpauth URI; the URI itself never leaves the service.
 export type Detail = { id: string; name: string; username: string; password: string; websites: string; note: string; code: TotpState | null };
+// Password check: site and username only, with flag kinds and the reuse group; never a password or anything derived from one.
+export type CheckedLogin = { id: string; site: string; username: string; flags: HealthFlag[]; group: number };
+export type PasswordCheck = { checked: number; weak: number; reused: number; common: number; logins: CheckedLogin[] };
 export type ImportPreview = { added: number; merged: number; flagged: number };
 export type SyncStatus = {
   available: boolean; state: 'off' | 'idle' | 'syncing' | 'needsSignIn' | 'error'; lastSyncAt: number | null; blocked: number; quarantined: number;
@@ -796,6 +802,21 @@ export function createService(deps: Deps) {
           const { found, unreadable } = await logins(await requireKey());
           deps.resetAutoLock();
           return { rows: found.map(row).sort(byName), unreadable };
+        }
+        // In memory only, like the phone's: the report is built, returned to the popup and dropped. Nothing is stored or sent.
+        case 'passwordCheck': {
+          const { found } = await logins(await requireKey());
+          const common = (await deps.commonPasswords?.()) ?? new Set<string>();
+          const report = checkPasswords(found.map(({ id, login }) => ({ id, entry: login })), common);
+          const byId = new Map(found.map((f) => [f.id, f.login]));
+          deps.resetAutoLock();
+          return {
+            checked: report.checked, weak: report.weak, reused: report.reused, common: report.common,
+            logins: report.items.map(({ id, flags, group }) => {
+              const l = byId.get(id)!;
+              return { id, site: l.sites[0]?.host ?? l.name, username: l.username, flags, group };
+            }),
+          } satisfies PasswordCheck;
         }
         case 'get': {
           const target = (await logins(await requireKey())).found.find((f) => f.id === req.id);
