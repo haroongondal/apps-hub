@@ -1,35 +1,26 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button, Header, Notice, Screen } from '@apps-hub/ui';
-import Vault from 'strongroom-vault';
-import { isLocked, messageOf, whileDeriving } from './call.ts';
-import { BACKUP_INTRO, BACKUP_WARNING, RESTORE_INTRO, RESTORE_SYNC_NOTE, WRONG_BACKUP_PASSWORD, restoreProblem, savedNotice } from './backup-flow.ts';
+import Vault, { type EntryCounts } from 'strongroom-vault';
+import { messageOf, whileDeriving } from './call.ts';
+import { BACKUP_INTRO, BACKUP_WARNING, RESTORE_INTRO, RESTORE_SYNC_NOTE, WRONG_BACKUP_PASSWORD, restoreProblem, restoredNotice, savedNotice } from './backup-flow.ts';
+import { AskPassword } from './SettingsFlows.tsx';
 import { BackButton, SecretField } from './parts.tsx';
 
-// Settings > Save a backup file. The owner picks where it goes; nothing is saved anywhere else.
+// Settings > Save a backup file. The master password is checked before the picker opens, as for Export all; the file goes only where the owner picks.
 export function SaveBackupScreen({ onBack, onDone, onLocked }: { onBack: () => void; onDone: (notice: string) => void; onLocked: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      return onDone(savedNotice(await Vault.saveBackup()));
-    } catch (e) {
-      if (isLocked(e)) return onLocked();
-      setError(messageOf(e));
-    }
-    setBusy(false);
-  };
-
+  const counts = useRef<EntryCounts | null>(null);
   return (
-    <Screen scroll>
-      <BackButton onPress={onBack} />
-      <Header title="Save a backup file" subtitle={BACKUP_INTRO} />
-      <Notice tone="warn">{BACKUP_WARNING}</Notice>
-      {error && <Notice tone="danger">{error}</Notice>}
-      <Button label="Choose where to save it" onPress={save} busy={busy} block />
-    </Screen>
+    <AskPassword
+      onBack={onBack}
+      onLocked={onLocked}
+      title="Save a backup file"
+      intro={BACKUP_INTRO}
+      note={<Notice tone="warn">{BACKUP_WARNING}</Notice>}
+      action="Choose where to save it"
+      wrong="That password is wrong. Try again."
+      run={async (pw) => (counts.current = await whileDeriving(() => Vault.saveBackup(pw))) !== null}
+      onSuccess={() => onDone(savedNotice(counts.current!))}
+    />
   );
 }
 
@@ -41,6 +32,7 @@ export function RestoreBackupScreen({ onBack, onRestored }: { onBack: () => void
   const [error, setError] = useState<string | null>(null);
   const [fault, setFault] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [kept, setKept] = useState<string | null>(null);
 
   const back = () => {
     try {
@@ -70,11 +62,14 @@ export function RestoreBackupScreen({ onBack, onRestored }: { onBack: () => void
     if (problem) return;
     setBusy(true);
     try {
-      const ok = await whileDeriving(() => Vault.restoreBackup(password, picked?.needsAccountKey ? accountKey : undefined));
-      if (ok) {
+      const result = await whileDeriving(() => Vault.restoreBackup(password, picked?.needsAccountKey ? accountKey : undefined));
+      if (result) {
         setPassword('');
         setAccountKey('');
-        return onRestored();
+        const note = restoredNotice(result.unreadable);
+        if (note === null) return onRestored();
+        setBusy(false);
+        return setKept(note);
       }
       setError(WRONG_BACKUP_PASSWORD);
     } catch (e) {
@@ -82,6 +77,16 @@ export function RestoreBackupScreen({ onBack, onRestored }: { onBack: () => void
     }
     setBusy(false);
   };
+
+  if (kept !== null) {
+    return (
+      <Screen scroll>
+        <Header title="Your vault is restored" />
+        <Notice tone="warn">{kept}</Notice>
+        <Button label="Continue" onPress={onRestored} block />
+      </Screen>
+    );
+  }
 
   return (
     <Screen scroll>

@@ -224,17 +224,19 @@ class Vault(
   }
 
   /**
-   * Installs a backup the caller has opened with VaultBackup.open, on a phone with no vault, and unlocks it. Records first, as setUp:
-   * a failed write leaves no header, so the restore can be retried. A backup without the key-check record gets one.
+   * Installs a backup the caller has opened with VaultBackup.open, on a phone with no vault, and unlocks it; returns how many records don't
+   * open on this version (kept unchanged). One atomic write replaces everything, so orphans from an earlier failed restore never mix in.
+   * A backup without the key-check record gets one.
    */
-  @Synchronized fun installRestored(headerJson: String, records: Map<String, ByteArray>, vaultKey: ByteArray) {
+  @Synchronized fun installRestored(headerJson: String, records: Map<String, ByteArray>, vaultKey: ByteArray): Int {
     check(store.header() == null) { "already set up" }
     val k = vaultKey.copyOf()
-    zeroOnThrow(k) {
+    return zeroOnThrow(k) {
       val keyCheck = if (KEY_CHECK_ID in records) emptyMap() else mapOf(KEY_CHECK_ID to VaultFormat.sealEntry(k, KEY_CHECK_ID, Entry.Deleted(clock())))
-      store.putAll(records + keyCheck)
-      store.putHeader(headerJson)
-      install(k, countUnreadable(k))
+      store.replaceAll(headerJson, records + keyCheck)
+      val bad = countUnreadable(k)
+      install(k, bad)
+      bad
     }
   }
 

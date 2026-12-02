@@ -555,8 +555,9 @@ class StrongroomVaultModule : Module() {
     }
 
     // P8: the sealed backup file, written only where the owner picks. Needs the vault unlocked; nothing from it is logged.
-    AsyncFunction("saveBackup") Coroutine { ->
-      guard { check(vault().isUnlocked) { "locked" } }
+    // Null for a wrong master password, checked before the picker opens, as Export all does: the file allows offline guessing.
+    AsyncFunction("saveBackup") Coroutine { password: String ->
+      if (!passwordOk(vault(), password)) return@Coroutine null
       val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType("application/octet-stream")
@@ -603,7 +604,8 @@ class StrongroomVaultModule : Module() {
       }
     }
 
-    // False for a wrong master password or account key. Everything is checked before anything is written; sync stays off afterwards.
+    // Null for a wrong master password or account key, else how many entries don't open on this version (kept unchanged). Everything is
+    // checked before anything is written; sync stays off afterwards.
     AsyncFunction("restoreBackup") Coroutine { password: String, accountKey: String? ->
       val b = VaultHolder.pendingBackup ?: throw CodedException("NO_BACKUP", "Pick the backup file again.", null)
       val ak = accountKey?.let {
@@ -616,11 +618,10 @@ class StrongroomVaultModule : Module() {
       try {
         withContext(Dispatchers.IO) {
           if (VaultHolder.get(context).isSetUp) throw vaultExists()
-          backupCall { derive { VaultHolder.sync(context).restore(b, pw, ak) } }.also {
-            if (it) {
-              VaultHolder.pendingBackup = null
-              VaultHolder.afterUnlock(context, byPassword = true)
-            }
+          backupCall { derive { VaultHolder.sync(context).restore(b, pw, ak) } }?.let { unreadable ->
+            VaultHolder.pendingBackup = null
+            VaultHolder.afterUnlock(context, byPassword = true)
+            mapOf("unreadable" to unreadable)
           }
         }
       } finally {

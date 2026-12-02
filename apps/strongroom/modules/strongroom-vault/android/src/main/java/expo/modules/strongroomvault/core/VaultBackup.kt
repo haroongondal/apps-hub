@@ -17,8 +17,9 @@ object VaultBackup {
   fun needsAccountKey(b: Backup): Boolean = header(b).accountKey
 
   /**
-   * The vault key (a copy the caller zeroes) when [password], plus [accountKey] for a header that needs one, opens [b] and the whole file
-   * checks out: its MAC and every record. Null for a wrong password or account key. Throws BackupError.DAMAGED for a file that was changed,
+   * The vault key (a copy the caller zeroes) when [password], plus [accountKey] for a header that needs one, opens [b] and its MAC checks
+   * out. A record that doesn't open on this version (a newer kind of entry) is not damage: like the vault itself, the restore keeps it
+   * unchanged and counts it. Null for a wrong password or account key. Throws BackupError.DAMAGED for a file that was changed,
    * AccountKeyRequired when the header needs an account key and none was given, and KdfOutOfRange for settings outside what Strongroom allows.
    */
   fun open(b: Backup, password: CharArray, accountKey: ByteArray?): ByteArray? {
@@ -34,7 +35,7 @@ object VaultBackup {
       } finally {
         macKey.fill(0)
       }
-      if (!macOk || b.records.any { (id, sealed) -> VaultFormat.openEntry(k, id, sealed) == null }) throw BackupError(BackupError.DAMAGED)
+      if (!macOk) throw BackupError(BackupError.DAMAGED)
       return k
     } catch (e: Throwable) {
       k.fill(0)

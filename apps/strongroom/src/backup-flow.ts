@@ -22,6 +22,12 @@ export function savedNotice(c: EntryCounts): string {
   return `Backup saved with ${parts.slice(0, 3).join(', ')} and ${parts[3]}. Keep the file somewhere safe.`;
 }
 
+// The same words the vault list uses for entries a newer Strongroom wrote.
+export function restoredNotice(unreadable: number): string | null {
+  if (unreadable === 0) return null;
+  return `${plural(unreadable, 'entry', 'entries')} can't be opened on this version of Strongroom. ${unreadable === 1 ? "It's" : "They're"} kept unchanged; update Strongroom to see ${unreadable === 1 ? 'it' : 'them'}.`;
+}
+
 export function restoreProblem(password: string, accountKey: string, needsAccountKey: boolean): string | null {
   if (password === '') return 'Type the master password this backup was saved with.';
   if (needsAccountKey && accountKey.trim() === '') return 'This backup needs your account key too. Type the one you wrote down when you turned on sync.';
