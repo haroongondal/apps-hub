@@ -98,8 +98,9 @@ const eqIgnoreCase = (a: string, b: string): boolean => a.toUpperCase() === b.to
 const DIGESTS: readonly Digest[] = ['SHA1', 'SHA256', 'SHA512'];
 const digestOf = (s: string): Digest | null => DIGESTS.find((d) => eqIgnoreCase(s, d)) ?? null;
 
-// Java's Character.isWhitespace (what Kotlin trims and filters on), not JavaScript's \s, which also eats non-breaking spaces.
-const WS = '\\t\\n\\x0B\\f\\r\\x1C-\\x1F \\u1680\\u2000-\\u200A\\u2028\\u2029\\u205F\\u3000';
+// Kotlin's Char.isWhitespace (what it trims and filters on): Java's Character.isWhitespace plus every space separator, so the
+// non-breaking U+00A0 and U+202F count; not JavaScript's \s, which also eats U+FEFF.
+const WS = '\\t\\n\\x0B\\f\\r\\x1C-\\x1F \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000';
 const LEFT_WS = new RegExp(`^[${WS}]+`);
 const RIGHT_WS = new RegExp(`[${WS}]+$`);
 const WS_GLOBAL = new RegExp(`[${WS}]`, 'g');

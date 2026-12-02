@@ -42,6 +42,13 @@ class OtpEdgeTest {
     }
   }
 
+  @Test fun nonBreakingSpacesAreWhitespace() {
+    // Kotlin's isWhitespace includes U+00A0 and U+202F; the extension's parser must agree (otp.test.ts has the same case).
+    assertEquals(10, Otp.parse("otpauth://totp/a?secret=JBSW%C2%A0Y3DP%E2%80%AFEHPK3PXP")!!.secret.size)
+    assertEquals("Ex", Otp.parse("otpauth://totp/Ex:al?secret=$secret&issuer=%C2%A0")!!.issuer)
+    assertEquals("al", Otp.parse("otpauth://totp/%C2%A0al%C2%A0?secret=$secret")!!.account)
+  }
+
   @Test fun secretBoundsAreExact() {
     // 16 base32 chars = 10 bytes (the minimum); 15 chars = 9 bytes.
     assertNotNull(Otp.parse("otpauth://totp/a?secret=AAAAAAAAAAAAAAAA"))

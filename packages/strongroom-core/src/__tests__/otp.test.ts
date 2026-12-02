@@ -58,6 +58,15 @@ test('raw unicode beside a percent escape keeps its letters, as on the phone', (
   assert.equal(parseTotp(`otpauth://totp/a\ud800%20b?secret=${sha1}`)!.account, 'a\ufffd b');
 });
 
+test('non-breaking spaces are whitespace, as Kotlin trims and filters them on the phone', () => {
+  // A secret shown in groups with non-breaking spaces: the phone accepts it, so the extension must too, or the synced login won't open.
+  const t = parseTotp(`otpauth://totp/a?secret=JBSW%C2%A0Y3DP%E2%80%AFEHPK3PXP`)!;
+  assert.ok(t);
+  assert.equal(t.secret.length, 10);
+  assert.equal(parseTotp(`otpauth://totp/Ex:al?secret=${sha1}&issuer=%C2%A0`)!.issuer, 'Ex');
+  assert.equal(parseTotp(`otpauth://totp/%C2%A0al%C2%A0?secret=${sha1}`)!.account, 'al');
+});
+
 test('scheme, type, parameter names and base32 case do not matter', () => {
   const t = parseTotp(`OTPAUTH://TOTP/a:b?SECRET=${sha1.toLowerCase()}&ALGORITHM=sha256&DIGITS=8&PERIOD=60`)!;
   assert.deepEqual({ algorithm: t.algorithm, digits: t.digits, period: t.period }, { algorithm: 'SHA256', digits: 8, period: 60 });
