@@ -87,7 +87,9 @@ export function locatorLabel(l: Locator): string {
   if (l === null) return '';
   if ('page' in l) return `p. ${l.page}`;
   const s = Math.floor(l.startSec);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  return h ? `${h}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
 
 const toJob = (r: Row): Job => ({
