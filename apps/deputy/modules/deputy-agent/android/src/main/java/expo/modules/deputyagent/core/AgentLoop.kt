@@ -1,5 +1,6 @@
 package expo.modules.deputyagent.core
 
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -86,6 +87,7 @@ class AgentLoop(
     var recentsPkg: String? = null
     var last: Pair<String, Call>? = null
     var repeats = 0
+    val cycle = ArrayDeque<Pair<String, Call>>() // the latest steps with their screens, to catch going back and forth
     var shown = -1 // where the full screen sits in history, and its shortened form
     var stub = ""
     val started = now()
@@ -156,14 +158,21 @@ class AgentLoop(
         repeats = if (last == obs.text to call) repeats + 1 else 1
         last = obs.text to call
         if (repeats >= 5) return end(RunStatus.FAILED, "Deputy got stuck: the same step changed nothing five times.")
+        cycle.addLast(obs.text to call)
+        if (cycle.size > 2 * CYCLES) cycle.removeFirst()
+        // Two screens, one step on each, three times over (A, B, A, B, A, B): the steps undo each other.
+        if (cycle.size == 2 * CYCLES && cycle[0] != cycle[1] && cycle.withIndex().all { (i, s) -> s == cycle[i % 2] }) {
+          return end(RunStatus.FAILED, "Deputy was going back and forth and stopped.")
+        }
 
         val result = when (call) {
           is Call.Finish -> return end(if (call.done) RunStatus.DONE else RunStatus.FAILED, call.summary)
           is Call.Invalid -> call.error.also { step(obs, first.name, "none", it) }
           Call.Info -> device.info().also { step(obs, "Phone info", "allow", it) }
           is Call.FindContact -> when (val v = policy.lookup(device.resolveContacts())) {
-            is Verdict.Deny -> "denied: ${v.reason}".also { step(obs, "Find contact ${call.name}", "deny", it) }
-            else -> device.contacts(call.name).also { step(obs, "Find contact ${call.name}", "allow", it) }
+            is Verdict.Deny -> "denied: ${v.reason}".also { step(obs, FIND_CONTACT, "deny", it) }
+            // The model gets the names and numbers; the run log only how many matched (rule: no contacts in the log).
+            else -> device.contacts(call.name).also { step(obs, FIND_CONTACT, "allow", contactsFound(it, call.name)) }
           }
           is Call.Ask -> {
             val gate = gates.open(runId, GateKind.QUESTION, obs.app, call.question, options = call.options)
@@ -365,16 +374,28 @@ class AgentLoop(
     is Action.OpenLink -> "Open link ${a.url}"
     is Action.Press -> "Press ${a.button.name.lowercase()}"
     is Action.OpenSettings -> "Open ${a.page} settings"
-    is Action.SetAlarm -> "Set an alarm for %02d:%02d".format(a.hour, a.minute)
+    is Action.SetAlarm -> "Set an alarm for %02d:%02d".format(Locale.ROOT, a.hour, a.minute)
     is Action.SetTimer -> "Start a timer for " + if (a.seconds % 60 == 0) "${a.seconds / 60} min" else "${a.seconds} s"
     is Action.MakeVideo -> "Make a video from ${a.photos.size} photo" + if (a.photos.size == 1) "" else "s"
-    else -> a::class.simpleName.orEmpty() + t?.label?.let { " \"$it\"" }.orEmpty()
+    // The run log names the element, never its whole text: a tapped message or article stays on the screen it came from.
+    else -> a::class.simpleName.orEmpty() + t?.label?.let { " \"${if (it.length > LABEL_MAX) it.take(LABEL_MAX).trimEnd(Char::isHighSurrogate) + "…" else it}\"" }.orEmpty()
   }
 
   private fun step(obs: Observation, action: String, verdict: String, result: String) {
     this.verdict = verdict
     emit(RunEvent.Step(runId, guard.steps, obs.app, action, verdict, result, guard.costUsd, modelMs, actMs))
     actMs = 0 // a later step in the same reply that never runs mustn't show this one's time
+  }
+
+  /** One "Name: number" line per contact; any other answer names no contact, but may echo the name asked for. */
+  private fun contactsFound(result: String, name: String): String {
+    val n = result.lines().count { ':' in it }
+    return when {
+      n == 1 -> "Found 1 contact."
+      n > 1 -> "Found $n contacts."
+      name.isNotBlank() && result.contains(name, ignoreCase = true) -> "No contact found."
+      else -> result
+    }
   }
 
   private fun declined() = end(RunStatus.DECLINED, "The owner said no, so Deputy stopped before that step.")
@@ -387,6 +408,9 @@ class AgentLoop(
 
   companion object {
     const val MAX_BATCH = 5
+    private const val CYCLES = 3
+    private const val FIND_CONTACT = "Find a contact"
+    private const val LABEL_MAX = 60
     const val SHOT_WIDTH = 720 // screenshots reach the model at this width, so tap_at uses these pixels
     private const val WAITING = "waiting for the owner"
     private const val STALE = "stale_screen"

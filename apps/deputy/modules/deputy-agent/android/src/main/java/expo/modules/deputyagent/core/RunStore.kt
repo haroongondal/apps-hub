@@ -145,7 +145,8 @@ class RunStore(root: File, private val now: () -> Long, zone: ZoneId = ZoneId.sy
       routes.joinToString("") { (_, past, steps) -> "- \"$past\": ${steps.joinToString("; ")}\n" } + "</memory>"
   }
 
-  private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 && it !in STOP }.toSet()
+  // Combining marks (Devanagari vowel signs, Arabic vowel marks) and ZWNJ/ZWJ are part of a word, not a break in it.
+  private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}\\u200C\\u200D]+")).filter { it.length >= 3 && it !in STOP }.toSet()
 
   private fun failed(result: String) = result == "waiting for the owner" || result == "declined" ||
     listOf("denied", "stale_screen", "not run").any { result.startsWith(it) }

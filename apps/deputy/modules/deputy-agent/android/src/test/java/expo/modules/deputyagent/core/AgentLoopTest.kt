@@ -971,7 +971,7 @@ class AgentLoopTest {
     assertTrue(script.seen[1].contains("battery 80%"))
     assertTrue(script.seen[2].contains("Sara Khan: +923001234567"))
     assertEquals(listOf<Action>(Action.SetAlarm(7, 30, null, "com.clock")), device.performed)
-    assertEquals(listOf("Phone info", "Find contact Sara", "Set an alarm for 07:30"), r.events.filterIsInstance<RunEvent.Step>().map { it.action })
+    assertEquals(listOf("Phone info", "Find a contact", "Set an alarm for 07:30"), r.events.filterIsInstance<RunEvent.Step>().map { it.action })
   }
 
   @Test fun makeVideoIsJudgedByTheGalleryAppItReadsFrom() = runTest {
