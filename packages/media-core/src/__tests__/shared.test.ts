@@ -109,3 +109,14 @@ test('a shared name full of emoji keeps whole emoji, so the inbox address can be
   assert.ok(items[0].name.endsWith('.jpg'));
   assert.doesNotThrow(() => encodeURIComponent(items[0].name));
 });
+
+test('a sound-only MP4 is not taken for a video, and raw and JPEG XL photos are named as pictures', () => {
+  const box = (brand: string) => [0, 0, 0, 0x20, ...text(`ftyp${brand}`), 0, 0, 2, 0];
+  for (const brand of ['M4A ', 'M4B ', 'M4P ', 'F4A ']) assert.equal(sniffFormat(box(brand)), undefined, brand);
+  for (const brand of ['crx ', 'jxl ']) assert.equal(sniffFormat(box(brand)), 'unsupported-image', brand);
+  for (const brand of ['isom', 'mp42', 'qt  ', '3gp4', 'M4V ']) assert.equal(sniffFormat(box(brand)), 'mp4', brand);
+  const { items, refused, discard } = classifyShare([raw({ name: 'Song.m4a', mime: 'audio/mp4', head: box('M4A ') })]);
+  assert.deepEqual(items, []);
+  assert.deepEqual(refused, ["Song isn't a picture or video Design Editor can use."]);
+  assert.deepEqual(discard, ['file:///f/a.part']);
+});
