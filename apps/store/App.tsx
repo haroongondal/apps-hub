@@ -26,7 +26,7 @@ import { fetchManifest, signUrl, type Credentials } from './src/api';
 import { formatSize, meteredAsk } from './src/download-size';
 import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
 import { appStatus, type Installed } from './src/status';
-import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
+import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, resumeQueue, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
 import { HealthScreen } from './src/HealthScreen';
 import { LinksScreen } from './src/LinksScreen';
 
@@ -245,7 +245,12 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     });
 
   const updateAll = async () => {
-    if (queueRef.current) return;
+    const paused = queueRef.current;
+    if (paused) {
+      // Paused on a download that finished in the background: Update all installs it and carries on.
+      if (paused.current && !progress[paused.current.packageName]) void runStep(resumeQueue(paused));
+      return;
+    }
     const due = apps.filter((a, i) => statuses[i].kind === 'update' && a.android);
     const pending: QueueItem[] = due.map((a) => ({ id: a.id, name: a.name, packageName: androidPackageFor(a.id) ?? a.android!.packageName }));
     report('', null);
