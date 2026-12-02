@@ -101,3 +101,11 @@ test('a hostile name never becomes a path and keeps the right ending', () => {
   assert.equal(items[0].name, 'secret.mp4');
   assert.ok(!items[0].name.includes('/'));
 });
+
+test('a shared name full of emoji keeps whole emoji, so the inbox address can be written', () => {
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const { items } = classifyShare([raw({ name: `a${'😀'.repeat(80)}.jpg`, head: JPEG })]);
+  assert.doesNotMatch(items[0].name, lone);
+  assert.ok(items[0].name.endsWith('.jpg'));
+  assert.doesNotThrow(() => encodeURIComponent(items[0].name));
+});
