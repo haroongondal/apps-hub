@@ -307,3 +307,11 @@ test('a short signing key is treated as not configured, so download links cannot
   assert.equal((await handle(req('POST', '/sign', STORE, JSON.stringify({ path: 'apps/x' })), e)).status, 500);
   assert.equal((await handle(req('GET', '/manifest.json', STORE), e)).status, 500);
 });
+
+test('an empty uploadId is refused, never written as the whole file', async () => {
+  const e = env();
+  await handle(req('PUT', '/admin/apps/x/android/3.apk', RELEASE, 'WHOLE'), e);
+  assert.equal((await handle(req('PUT', '/admin/apps/x/android/3.apk?uploadId=&part=1', RELEASE, 'PART'), e)).status, 400);
+  assert.equal((await handle(req('POST', '/admin/apps/x/android/3.apk?uploadId=', RELEASE, JSON.stringify({ parts: [{ partNumber: 1, etag: 'e1' }] })), e)).status, 400);
+  assert.equal(new TextDecoder().decode(e.BUCKET.data.get('apps/x/android/3.apk')!.bytes), 'WHOLE');
+});
