@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Button, Group, Header, Notice, Row, Screen } from '@apps-hub/ui';
 import Vault, { type AuthenticatorProgress, type AuthenticatorReview } from 'strongroom-vault';
 import { hasCode, isLocked, messageOf } from './call.ts';
-import { plural } from './forms.ts';
+import { EXPORT_SCREENSHOT_NOTICE, plural, type ScanSource } from './forms.ts';
 import { BackButton } from './parts.tsx';
 
 const STEPS = [
   'In Google Authenticator, tap Transfer accounts, then Export accounts.',
   'Select every account it lists, then tap Next.',
-  'Scan each QR it shows, one after another.',
+  'Scan each QR it shows, one after another, or take a screenshot of each and pick it with Scan from a picture.',
 ];
 
 interface Props {
@@ -22,7 +22,9 @@ export function AuthenticatorImportScreen({ onBack, onDone, onLocked }: Props) {
   const [review, setReview] = useState<AuthenticatorReview | null>(null);
   const [imported, setImported] = useState<{ created: number; attached: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<ScanSource | null>(null);
+  // Whether any batch came from a screenshot: those stay in the gallery after the import.
+  const [fromPicture, setFromPicture] = useState(false);
 
   // Entering fresh drops whatever an abandoned run left behind.
   useEffect(() => {
@@ -49,24 +51,27 @@ export function AuthenticatorImportScreen({ onBack, onDone, onLocked }: Props) {
     setProgress(null);
     setReview(null);
     setImported(null);
+    setFromPicture(false);
   };
 
-  const scan = async () => {
-    setBusy(true);
+  // A screenshot of a batch QR counts as a scan (owner's decision 2026-12-02); the picture is read in memory and not kept.
+  const scan = async (from: ScanSource) => {
+    setBusy(from);
     setError(null);
     try {
-      const next = await Vault.scanAuthenticatorBatch();
+      const next = await (from === 'picture' ? Vault.scanAuthenticatorBatchFromPicture() : Vault.scanAuthenticatorBatch());
       if (!next) {
-        setBusy(false);
+        setBusy(null);
         return; // the scan screen's Cancel keeps the batches scanned so far
       }
+      if (from === 'picture') setFromPicture(true);
       setProgress(next);
       // Every batch is in: the review list is the confirmation.
       if (next.scanned === next.total) setReview(Vault.authenticatorReview());
     } catch (e) {
       fail(e);
     }
-    setBusy(false);
+    setBusy(null);
   };
 
   const commit = () => {
@@ -130,8 +135,20 @@ export function AuthenticatorImportScreen({ onBack, onDone, onLocked }: Props) {
                 : 'Scan a QR again'
           }
           variant={progress === null ? 'primary' : 'secondary'}
-          onPress={scan}
-          busy={busy}
+          onPress={() => scan('camera')}
+          busy={busy === 'camera'}
+          disabled={busy !== null}
+          block
+        />
+      )}
+      {scanning && (
+        <Button
+          label="Scan from a picture"
+          variant="ghost"
+          onPress={() => scan('picture')}
+          busy={busy === 'picture'}
+          disabled={busy !== null}
+          accessibilityHint="Opens the photo picker to read the next export QR from a screenshot. Strongroom keeps no copy of the picture."
           block
         />
       )}
@@ -188,6 +205,7 @@ export function AuthenticatorImportScreen({ onBack, onDone, onLocked }: Props) {
           <Notice tone="warn">
             Anyone who scans the export QRs gets every code. Delete the moved accounts from Google Authenticator when you are done.
           </Notice>
+          {fromPicture && <Notice tone="warn">{EXPORT_SCREENSHOT_NOTICE}</Notice>}
           <Button label="Done" onPress={onDone} block />
         </>
       )}

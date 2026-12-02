@@ -40,6 +40,17 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 export const entries = (n: number) => plural(n, 'entry', 'entries');
 
+// §15.4 (owner, 2026-12-02): a code read from a picture leaves its secret in the owner's gallery.
+export const SCREENSHOT_NOTICE = "Delete the screenshot from your gallery; it holds the code's secret.";
+// The Authenticator import's version: its export QRs together hold every moved code's secret.
+export const EXPORT_SCREENSHOT_NOTICE = "Delete the export screenshots from your gallery; they hold every code's secret.";
+export type ScanSource = 'camera' | 'picture';
+
+// The notice after a save: only when the code being stored came from a picture. A code left as it
+// was (null), removed ('') or replaced by a camera scan says nothing.
+export const savedTotpNotice = (totp: string | null, source: ScanSource | null): string | null =>
+  totp && source === 'picture' ? SCREENSHOT_NOTICE : null;
+
 // Authenticator apps show a code split in two (123 456); 6 and 8 digit codes both halve cleanly.
 export function groupCode(code: string): string {
   const half = code.length / 2;

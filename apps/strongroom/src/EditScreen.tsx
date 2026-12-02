@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { Button, Field, Group, Header, Notice, Row, Screen, Segmented, confirmAction } from '@apps-hub/ui';
 import Vault, { type EntryInput, type PassFormat, type TotpInfo } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
-import { editableWifi, normalisePassCode, validateExpiry, validatePass, validateWifi, wifiCode, type WifiSecurity } from './forms.ts';
+import { editableWifi, normalisePassCode, savedTotpNotice, validateExpiry, validatePass, validateWifi, wifiCode, type ScanSource, type WifiSecurity } from './forms.ts';
 import { BackButton, SecretField } from './parts.tsx';
 
 // What the Generate button makes: a length and whether it holds symbols (some sites refuse them).
@@ -73,7 +73,8 @@ function build(kind: Kind, d: Draft, keepApps: string[] | null): EntryInput | st
 interface Props {
   id: string | null;
   onBack: () => void;
-  onSaved: (id: string) => void;
+  // notice: shown on the saved entry, such as the reminder to delete a screenshot a code came from.
+  onSaved: (id: string, notice: string | null) => void;
   onLocked: () => void;
 }
 
@@ -81,6 +82,8 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
   const [kind, setKind] = useState<Kind>('login');
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [totp, setTotp] = useState<TotpInfo | null>(null);
+  // Where the code in the draft came from; null for a stored code left as it is.
+  const [source, setSource] = useState<ScanSource | null>(null);
   const [loaded, setLoaded] = useState(id === null);
   const [shown, setShown] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,19 +143,22 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
     const input = build(kind, draft, keepApps);
     if (typeof input === 'string') return setError(input);
     try {
-      onSaved(Vault.save(id, input));
+      const saved = Vault.save(id, input);
+      onSaved(saved, savedTotpNotice(kind === 'login' ? draft.totp : null, source));
     } catch (e) {
       fail(e);
     }
   };
 
   // The scanner holds the secret until the save stores it; only the parsed shape is shown here.
-  const scan = () => {
-    Vault.scanQr()
+  // A picture (owner's decision 2026-12-02) counts as a scan: same preview, same save, nothing typed or pasted.
+  const scan = (from: ScanSource) => {
+    (from === 'picture' ? Vault.scanQrFromPicture() : Vault.scanQr())
       .then((r) => {
         if (!r) return; // cancelled: the entry stays as it was
         set({ totp: r.raw });
         setTotp(r);
+        setSource(from);
         setError(null);
       })
       .catch(fail);
@@ -171,6 +177,7 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
   const dropTotp = () => {
     set({ totp: '' });
     setTotp(null);
+    setSource(null);
   };
 
   return (
@@ -198,11 +205,17 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
               />
               <Field
                 label="Authenticator code"
-                hint={totp ? undefined : 'Optional. Scan the QR code the site shows for its authenticator app.'}
+                hint={totp ? undefined : 'Optional. Scan the QR code the site shows for its authenticator app, or pick a screenshot of it.'}
                 value={totpLabel}
                 editable={false}
               />
-              <Button label={totp ? 'Replace QR code' : 'Scan QR code'} variant="ghost" onPress={scan} />
+              <Button label={totp ? 'Replace QR code' : 'Scan QR code'} variant="ghost" onPress={() => scan('camera')} />
+              <Button
+                label={totp ? 'Replace from a picture' : 'Scan from a picture'}
+                variant="ghost"
+                onPress={() => scan('picture')}
+                accessibilityHint="Opens the photo picker to read the QR code in a screenshot. Strongroom keeps no copy of the picture."
+              />
               {totp && <Button label="Remove code" variant="ghost" onPress={dropTotp} />}
               {linked.length > 0 && (
                 <Group title="Linked apps" footer="Strongroom fills this login in these apps. Unlinking takes effect when you save.">

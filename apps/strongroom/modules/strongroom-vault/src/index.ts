@@ -232,10 +232,15 @@ export interface StrongroomVaultApi {
   // Opens the camera and shows the parsed code for confirmation; null when the scan is cancelled.
   // The raw URI is stored by the following save. It carries the secret, so nothing but save holds it.
   scanQr(): Promise<(TotpInfo & { raw: string }) | null>;
+  // §15.4 (owner, 2026-12-02): the same scan from a picture picked in the system photo picker, read in
+  // memory on the phone and never kept; the same preview, and null when the picker or the screen is cancelled.
+  scanQrFromPicture(): Promise<(TotpInfo & { raw: string }) | null>;
   pickGoogleCsv(): Promise<ImportPreview | null>;
   commitImport(): number;
   // §15.5: scan the Authenticator export's batch QRs one by one, then review and commit once.
   scanAuthenticatorBatch(): Promise<AuthenticatorProgress | null>;
+  // One export batch read from a screenshot of its QR, the same way as scanQrFromPicture.
+  scanAuthenticatorBatchFromPicture(): Promise<AuthenticatorProgress | null>;
   authenticatorReview(): AuthenticatorReview;
   commitAuthenticatorImport(): AuthenticatorCommit;
   cancelAuthenticatorImport(): void;
