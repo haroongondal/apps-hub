@@ -9,9 +9,11 @@ import { StepIndeterminateError } from '../src/main/automation/extension-bridge'
 import {
   AssertionFailedError,
   NavigationBlockedError,
+  NeedsYouError,
   RunCancelledError,
   RunPausedError,
   StepExecutionError,
+  UnattendedHoldError,
   type AutomationSession,
   type PageSnapshot
 } from '../src/main/automation/session'
@@ -2495,5 +2497,105 @@ describe('where a run may navigate', () => {
       RunCancelledError
     )
     expect(opened).toEqual([])
+  })
+})
+
+describe('an unattended (scheduled) routine run', () => {
+  const unattended = { unattended: true }
+
+  it('makes no model call at all on a healthy run', async () => {
+    const claude = fakeClaude()
+    const rec = recorder()
+    await new AutomationOrchestrator(
+      fakeSession({ runStep: (step) => Promise.resolve(step.kind === 'screenshot' ? { value: 'aGk=' } : {}) }),
+      claude
+    ).runRoutine(
+      routine([{ kind: 'navigate', url: 'https://status.example' }, { kind: 'wait', ms: 10 }, { kind: 'screenshot' }]),
+      {},
+      rec.observer,
+      undefined,
+      unattended
+    )
+
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(claude.nextAction).not.toHaveBeenCalled()
+    expect(rec.events.at(-1)?.status).toBe('done')
+    expect(rec.usages.at(-1)?.llmCalls).toBe(0)
+  })
+
+  it('stops a step that needs repair, marked "needs you", without asking the model or holding', async () => {
+    const claude = fakeClaude({
+      repairs: [{ verdict: 'repair', actions: [{ action: 'click', selector: '#new', step_description: 'x' }], reason: 'r' }]
+    })
+    const holdForHuman = vi.fn((_reason: string) => Promise.resolve())
+    const runStep = vi.fn((step: ActionStep) =>
+      step.kind === 'wait' ? Promise.reject(new StepExecutionError(step, 'timed out waiting for #late')) : Promise.resolve({})
+    )
+    const rec = recorder()
+
+    const run = new AutomationOrchestrator(fakeSession({ runStep, holdForHuman }), claude).runRoutine(
+      routine([{ kind: 'screenshot' }, { kind: 'wait', forSelector: '#late' }, { kind: 'screenshot' }]),
+      {},
+      rec.observer,
+      undefined,
+      unattended
+    )
+
+    await expect(run).rejects.toBeInstanceOf(NeedsYouError)
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(holdForHuman).not.toHaveBeenCalled()
+    expect(runStep).toHaveBeenCalledTimes(2)
+    expect(rec.repairs).toEqual([])
+    expect(rec.events.at(-1)).toMatchObject({ status: 'error', stepIndex: 1, errorKind: 'needs-you' })
+    expect(rec.events.at(-1)?.error).toMatch(/^Step 2 needs you: .*timed out waiting for #late/)
+  })
+
+  it('stops an extract that cannot be read the same way', async () => {
+    const claude = fakeClaude()
+    const rec = recorder()
+    const run = new AutomationOrchestrator(
+      fakeSession({
+        extractText: () =>
+          Promise.reject(new StepExecutionError({ kind: 'extract', selector: '#gone', into: 'x' }, 'no such element'))
+      }),
+      claude
+    ).runRoutine(routine([{ kind: 'extract', selector: '#gone', into: 'x' }]), {}, rec.observer, undefined, unattended)
+
+    await expect(run).rejects.toBeInstanceOf(NeedsYouError)
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(rec.events.at(-1)?.errorKind).toBe('needs-you')
+  })
+
+  it('files a hold nobody answered as "needs you", not as the owner cancelling', async () => {
+    const rec = recorder()
+    const run = new AutomationOrchestrator(
+      fakeSession({ runStep: () => Promise.reject(new UnattendedHoldError(10)) }),
+      fakeClaude()
+    ).runRoutine(routine([{ kind: 'screenshot' }]), {}, rec.observer, undefined, unattended)
+
+    await expect(run).rejects.toBeInstanceOf(UnattendedHoldError)
+    expect(rec.events.at(-1)).toMatchObject({ status: 'error', errorKind: 'needs-you' })
+  })
+
+  it('still refuses to open a site the automation does not list', async () => {
+    const runStep = vi.fn(() => Promise.resolve({}))
+    const rec = recorder()
+    const run = new AutomationOrchestrator(
+      fakeSession({ runStep, extractText: () => Promise.resolve('https://elsewhere.example/steal') }),
+      fakeClaude()
+    ).runRoutine(
+      routine([
+        { kind: 'navigate', url: 'https://status.example' },
+        { kind: 'extract', selector: 'a', into: 'next' },
+        { kind: 'navigate', url: '{{next}}' }
+      ]),
+      {},
+      rec.observer,
+      undefined,
+      unattended
+    )
+
+    await expect(run).rejects.toBeInstanceOf(NavigationBlockedError)
+    expect(runStep).toHaveBeenCalledTimes(1)
   })
 })
