@@ -129,6 +129,22 @@ test('a relay with a negative uptime cannot scramble the ranking of the others',
   assert.deepEqual(history.map((n) => n.ip).filter((ip) => ip !== odd.ip), [good.ip, mid.ip, low.ip]);
 });
 
+test('history ranking keeps relays that answered the probe ahead of ones that did not', async () => {
+  // A silent relay with a tiny listed ping scores higher than a far one that answered; the prober puts the one that answered first.
+  const silent = makeNode({ ip: '203.0.113.20', pingMs: 1 });
+  const far = makeNode({ ip: '203.0.113.21', pingMs: 1 });
+  const probed = await new LatencyProber(async (ip) => (ip === far.ip ? 400 : null)).probeAndScoreNodes([silent, far]);
+  assert.deepEqual(probed.map((n) => n.ip), [far.ip, silent.ip]);
+  assert.ok(probed[1]!.fitnessScore > probed[0]!.fitnessScore);
+  // The app ranks that list again with history; with no history at all the order must not change.
+  assert.deepEqual(rankWithHistory(probed, [], Date.now()).map((n) => n.ip), [far.ip, silent.ip]);
+  // History still moves relays within each group.
+  const near = withProbe(makeNode({ ip: '203.0.113.22' }), { measuredRttMs: 30, fitnessScore: 10 });
+  const worked = withProbe(makeNode({ ip: '203.0.113.23' }), { measuredRttMs: 30, fitnessScore: 5 });
+  const ranked = rankWithHistory([near, worked, probed[1]!], [{ id: worked.id, lastOkMs: 1000, fails: 0, lastFailMs: null, lastRttMs: 30 }], 1000);
+  assert.deepEqual(ranked.map((n) => n.ip), [worked.ip, near.ip, silent.ip]);
+});
+
 test('relay candidates skip failed ids and never exceed the attempt cap', () => {
   const nodes: VpnNode[] = [1, 2, 3, 4].map((n) => makeNode({ ip: `203.0.113.${n}` }));
   assert.deepEqual(pickRelayCandidates(nodes, new Set([nodes[0]!.id]), 2).map((n) => n.ip), ['203.0.113.2', '203.0.113.3']);

@@ -41,7 +41,10 @@ export function adjustedScore(node: VpnNode, entry: RelayHistoryEntry | undefine
   return score;
 }
 
-/** Best first by adjusted score; equal scores keep their order. Does not mutate. */
+/**
+ * Best first by adjusted score; equal scores keep their order. Does not mutate. Relays that answered the probe stay ahead of
+ * ones that did not, as LatencyProber ranks them: a silent relay's listed ping must not lift it over one that answered.
+ */
 export function rankWithHistory(
   nodes: readonly VpnNode[],
   history: readonly RelayHistoryEntry[],
@@ -49,8 +52,8 @@ export function rankWithHistory(
 ): VpnNode[] {
   const byId = new Map(history.map((entry) => [entry.id, entry]));
   return nodes
-    .map((node, index) => ({ node, index, score: adjustedScore(node, byId.get(node.id), nowMs) }))
-    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((node, index) => ({ node, index, answered: node.measuredRttMs === null ? 0 : 1, score: adjustedScore(node, byId.get(node.id), nowMs) }))
+    .sort((a, b) => b.answered - a.answered || b.score - a.score || a.index - b.index)
     .map((row) => row.node);
 }
 
