@@ -8,6 +8,7 @@ import { errorMessage } from '../src/library/use-library';
 import { SETTINGS_LEAVES } from '../src/nexus/consent-copy';
 import { AboutYouSettings } from '../src/nexus/about-you-settings';
 import { AskMyLife, TodayShare } from '../src/nexus/ask-settings';
+import { ExportNotes } from '../src/nexus/export-settings';
 import { HubNotice, useHubState } from '../src/nexus/hub-notice';
 import { kick, openKnowledge } from '../src/nexus/worker';
 
@@ -39,6 +40,7 @@ export default function SettingsScreen() {
       <AboutYouSettings />
       <AskMyLife />
       <TodayShare />
+      <ExportNotes />
     </Screen>
   );
 }

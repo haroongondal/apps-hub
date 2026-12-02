@@ -324,13 +324,14 @@ export class Library {
     everywhere?: boolean;
     kind?: ItemKind;
     tagId?: string;
-    sort?: 'recent' | 'title';
+    /** recent: last changed first; created: last added first; title: A to Z. */
+    sort?: 'recent' | 'title' | 'created';
     limit?: number;
     offset?: number;
     /** Leaves out items read from other apps (item_sources). */
     ownOnly?: boolean;
   }): Promise<Item[]> {
-    const order = q.sort === 'title' ? 'i.title COLLATE NOCASE, i.rid' : 'i.updated_at DESC, i.rid DESC';
+    const order = q.sort === 'title' ? 'i.title COLLATE NOCASE, i.rid' : q.sort === 'created' ? 'i.created_at DESC, i.rid DESC' : 'i.updated_at DESC, i.rid DESC';
     const kind = q.kind ?? null;
     const tagId = q.tagId ?? null;
     const rows = await this.db.all(

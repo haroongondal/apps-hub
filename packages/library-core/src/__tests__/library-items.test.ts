@@ -217,3 +217,12 @@ test('open is repeatable on the same database', async () => {
   const second = await Library.open(db, deps);
   assert.equal((await second.list({ everywhere: true })).length, 1);
 });
+
+test('created order lists the last added first, whatever was edited since', async () => {
+  const { lib } = await openLibrary();
+  const first = await lib.createItem({ kind: 'note', title: 'First' });
+  const second = await lib.createItem({ kind: 'note', title: 'Second' });
+  await lib.updateItem(first.id, { title: 'First, edited' });
+  assert.deepEqual((await lib.list({ everywhere: true })).map((i) => i.id), [first.id, second.id]);
+  assert.deepEqual((await lib.list({ everywhere: true, sort: 'created' })).map((i) => i.id), [second.id, first.id]);
+});
