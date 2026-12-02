@@ -85,4 +85,31 @@ class ClipSearchTest {
     assertEquals(200, ClipSearch.page(rows.asSequence(), { it.text }, "clip", 9999, 0).size)
     assertEquals(1, ClipSearch.page(rows.asSequence(), { it.text }, "clip", 0, -5).size)
   }
+
+  @Test fun `presentation forms, full-width letters and no-break spaces fold to what the owner types`() {
+    assertTrue(ClipSearch.matches("ﻛﺘﺎﺏ", ClipSearch.terms("کتاب"))) // Arabic presentation forms, as some PDFs copy them
+    assertTrue(ClipSearch.matches("ＡＢＣ Bank", ClipSearch.terms("abc")))
+    assertEquals(listOf("meet", "ali"), ClipSearch.terms("Meet\u00A0Ali"))
+    assertEquals(listOf("meet", "ali"), ClipSearch.terms("Meet\u3000Ali"))
+    assertTrue(ClipSearch.matches("Meet\u00A0Ali", ClipSearch.terms("meet ali")))
+  }
+
+  @Test fun `marks, tatweel and joiners alone are no query at all`() {
+    for (q in listOf("\u064B\u0650", "\u0640\u0640", "\u200C\u200D", "\u0670")) assertEquals(q, emptyList<String>(), ClipSearch.terms(q))
+  }
+
+  @Test fun `emoji and a cut at the query limit do not break a search`() {
+    assertTrue(ClipSearch.matches("Lunch 🍕 at 2", ClipSearch.terms("🍕")))
+    val q = "a".repeat(ClipSearch.MAX_QUERY_CHARS - 1) + "😀"
+    assertEquals(1, ClipSearch.terms(q).size)
+    assertFalse(ClipSearch.matches("b", ClipSearch.terms(q)))
+  }
+
+  // Rulings: the fold mirrors normalize.ts, which does not turn Urdu digits into ASCII ones or Arabic heh into Urdu heh; changing that is
+  // a change to both (and to the Library index), not a Clipboard fix.
+  @Test fun `Urdu digits and the two hehs are not folded, as in normalize ts`() {
+    assertFalse(ClipSearch.matches("۱۲۳", ClipSearch.terms("123")))
+    assertTrue(ClipSearch.matches("۱۲۳", ClipSearch.terms("۱۲۳")))
+    assertFalse(ClipSearch.matches("که", ClipSearch.terms("کہ")))
+  }
 }

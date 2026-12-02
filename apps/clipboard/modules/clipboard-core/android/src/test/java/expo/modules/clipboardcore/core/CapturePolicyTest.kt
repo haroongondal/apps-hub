@@ -82,4 +82,29 @@ class CapturePolicyTest {
     assertTrue(CapturePolicy.appOpenAllows(false, 0, now, none))
     assertFalse(CapturePolicy.appOpenAllows(false, CapturePolicy.UNTIL_OFF, now, none))
   }
+
+  // Ruling: the pause is a wall-clock end time. The clock going back makes it last longer (fail closed); the clock going forward ends it early,
+  // which no stored time can tell apart from a real hour passing.
+  @Test fun `a timed pause follows the wall clock both ways`() {
+    val until = CapturePolicy.pauseUntil("1h", now)!!
+    assertTrue(CapturePolicy.paused(until, now - 86_400_000L))
+    assertFalse(CapturePolicy.paused(until, now + 3_600_000L))
+    assertTrue(CapturePolicy.paused(CapturePolicy.UNTIL_OFF, Long.MAX_VALUE - 1))
+  }
+
+  @Test fun `a choice is matched exactly, so nothing is paused by a near miss`() {
+    for (bad in listOf("", "10M", " 10m", "10m ", "1H", "until_resumed", "Until-resumed", "60m")) assertNull(bad, CapturePolicy.pauseUntil(bad, now))
+  }
+
+  @Test fun `the stored list survives Windows line ends and spaces and still drops junk`() {
+    assertEquals(setOf("com.a.app", "com.b.app"), CapturePolicy.decode("com.a.app\r\n  com.b.app  \r\ncom.a.app"))
+    assertEquals(none, CapturePolicy.decode("com\n.app\ncom.\n.com.a\ncom..a\ncom.a.app;rm"))
+    assertEquals(none, CapturePolicy.decode("کام.بینک.ایپ"))
+  }
+
+  @Test fun `the list matches a package exactly, never a prefix or another case`() {
+    val never = setOf("com.bank.app")
+    for (src in listOf("com.bank", "com.bank.app2", "COM.BANK.APP", "com.bank.app ", "")) assertTrue(src, CapturePolicy.allows(0, now, src, never))
+    assertFalse(CapturePolicy.allows(0, now, "com.bank.app", never))
+  }
 }
