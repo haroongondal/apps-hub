@@ -103,3 +103,39 @@ test('rolledBackFrom rejects a bad shape, and a reader without the field still p
   const old = AndroidReleaseSchema.omit({ rolledBackFrom: true }).parse({ ...release(2), rolledBackFrom: { versionCode: 1, versionName: 'x' } });
   assert.equal('rolledBackFrom' in old, false);
 });
+
+test('fields a newer release tool adds are dropped, not refused, so an older Store keeps working', () => {
+  const m = upsertAndroidRelease(emptyManifest(), app, release(2));
+  const future = { ...m, extra: 1, apps: [{ ...m.apps[0], badge: 'new', android: { ...m.apps[0].android, abi: ['arm64-v8a'] } }] };
+  const parsed = StoreManifestSchema.parse(future);
+  assert.equal('extra' in parsed, false);
+  assert.equal('badge' in parsed.apps[0], false);
+  assert.equal('abi' in parsed.apps[0].android!, false);
+});
+
+test('malformed versions, sizes and ids are refused', () => {
+  const parseRelease = (over: Record<string, unknown>) => AndroidReleaseSchema.safeParse({ ...release(2), ...over }).success;
+  for (const versionCode of [0, -1, 1.5, '3', Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) assert.equal(parseRelease({ versionCode }), false, String(versionCode));
+  for (const sizeBytes of [0, -1, 0.5]) assert.equal(parseRelease({ sizeBytes }), false, String(sizeBytes));
+  for (const sha256 of ['A'.repeat(64), 'a'.repeat(63), `${'a'.repeat(64)}\n`, ' '.repeat(64)]) assert.equal(parseRelease({ sha256 }), false, JSON.stringify(sha256));
+  for (const id of ['', 'NetLens', 'net lens', 'netlens/../x', 'نیٹ', 'net​lens']) assert.equal(StoreAppSchema.safeParse({ id, name: 'x', changelog: '' }).success, false, id);
+});
+
+test('Urdu, Arabic, RTL and emoji in names and changelogs parse unchanged', () => {
+  const text = 'اردو: نئی تازہ کاری ‮abc‬ 🚀';
+  const parsed = StoreAppSchema.parse({ id: 'netlens', name: text, changelog: text, android: release(2) });
+  assert.equal(parsed.name, text);
+  assert.equal(parsed.changelog, text);
+});
+
+test('a big manifest of many apps parses', () => {
+  const apps = Array.from({ length: 500 }, (_, i) => ({ id: `app-${i}`, name: `App ${i}`, changelog: 'x'.repeat(10_000), android: release(i + 2) }));
+  assert.equal(StoreManifestSchema.parse({ ...emptyManifest(), apps }).apps.length, 500);
+});
+
+test('upsert never goes back: an equal or lower versionCode is refused for a rollback too', () => {
+  const m = upsertAndroidRelease(emptyManifest(), app, release(42));
+  assert.throws(() => upsertAndroidRelease(m, app, { ...release(41), rolledBackFrom: { versionCode: 42, versionName: '2.0.0' } }), /must exceed published 42/);
+  assert.equal(nextVersionCode(m, 'netlens'), 43);
+  assert.equal(nextVersionCode(m, 'store'), 2);
+});
