@@ -63,8 +63,11 @@ object NotifyFlash {
   fun posted(ctx: Context, sbn: StatusBarNotification, map: NotificationListenerService.RankingMap?) {
     val c = ctx.applicationContext
     val pkg = sbn.packageName
-    // Never flash, so skip the settings decode.
-    if (sbn.isOngoing || pkg == c.packageName) return
+    // Never flash, so skip the settings decode; a key posted again as ongoing loses its always-on icon.
+    if (sbn.isOngoing || pkg == c.packageName) {
+      if (icons?.removed(sbn.key) == true) onIcons?.invoke()
+      return
+    }
     remember(c, pkg)
     val n = note(sbn, map)
     if (icons(c).posted(n)) onIcons?.invoke()
