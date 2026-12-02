@@ -124,7 +124,7 @@ function Monogram({ name }: { name: string }) {
       importantForAccessibility="no-hide-descendants"
       style={{ width: 44, height: 44, borderRadius: radius.control + 2, backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}
     >
-      <Text variant="heading" style={{ fontFamily: fonts.heavy }}>
+      <Text variant="heading" style={{ fontFamily: fonts.heavy }} maxFontSizeMultiplier={1.5}>
         {name.charAt(0).toUpperCase()}
       </Text>
     </View>
