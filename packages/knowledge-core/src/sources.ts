@@ -55,6 +55,10 @@ const DIGITS = '(?<!\\d)(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4}|(?<!\\d[- ])\\d(?:[- ]\
 const OTP_WORD = `(?<![a-z])(?:${OTP_WORDS})(?![a-z])`;
 const OTP_NEAR = new RegExp(`${OTP_WORD}[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}${OTP_WORD}`, 'i');
 const BARE_CODE = /^\s*(?:[a-z]{1,3}-)?\d{4,8}\s*\.?\s*$/i;
+// The same split forms as DIGITS, alone (Clipboard's ClipKind and Inflow's rule): split once by a space or dash, or three groups of two or
+// three split by spaces (three dash groups read as dates), 4 to 8 digits in all.
+const BARE_SPLIT = /^\s*(?:\d{2,4} ?- ?\d{2,4}|\d{2,4} \d{2,4}|\d{2,3} \d{2,3} \d{2,3})\s*\.?\s*$/;
+const bareSplit = (text: string) => BARE_SPLIT.test(text) && (text.match(/\d/g) ?? []).length <= 8;
 // "code" in Urdu (کوڈ, کود) and Arabic (كود, رمز), as whole words, with و, ال, بال, ل or لل before and ك or كم after. The text is folded
 // first like the Library's search (NFKC, so full-width digits too; tatweel and marks off; Arabic kaf and yeh to Urdu's).
 const LOCAL_WORDS = '(?<![\\p{L}\\p{M}])\u0648?(?:\u0627\u0644|\u0628\u0627\u0644|\u0644\u0644|\u0644)?(?:\u06A9\u0648\u0688|\u06A9\u0648\u062F|\u0631\u0645\u0632|\u0627\u0648\\s*\u0679\u06CC\\s*\u067E\u06CC)(?:\u06A9\u0645|\u06A9)?(?![\\p{L}\\p{M}])';
@@ -85,7 +89,7 @@ export const sourceBody = (app: SourceApp, row: SourceRow) =>
 
 export const looksLikeOneTimeCode = (raw: string) => {
   const text = asciiDigits(normalizeForSearch(raw)).replace(/\p{Cf}+/gu, '').replace(/[\p{Zs}\t]+/gu, ' ').replace(/[\u2010-\u2015\u2212]/g, '-');
-  return BARE_CODE.test(text) || OTP_NEAR.test(text) || LOCAL_NEAR.test(text);
+  return BARE_CODE.test(text) || bareSplit(text) || OTP_NEAR.test(text) || LOCAL_NEAR.test(text);
 };
 
 function cutText(text: string): string {

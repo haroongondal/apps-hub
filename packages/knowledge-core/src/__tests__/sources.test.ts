@@ -680,3 +680,17 @@ test('a code word right against the code, with nothing between, is a one-time co
     assert.equal(looksLikeOneTimeCode(fine), false, fine);
   }
 });
+
+test('a bare code split as Clipboard and Inflow read it is never kept, with no code word near it', async () => {
+  for (const code of ['482 913', '482-913', '482 - 913', '4829 1306', '48 21 93', '482 913', '‏۴۸۲ ۹۱۳‏', '482–913', ' 48-21 ']) {
+    assert.equal(looksLikeOneTimeCode(code), true, JSON.stringify(code));
+  }
+  // Three groups split by dashes read as dates; 9 or more digits, or text around the code, are not a bare code.
+  for (const fine of ['2026-12-02', '482 913 771', '0300 1234567', 'Flat 482 913 Main Road', '1 2 3 4']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, JSON.stringify(fine));
+  }
+  const w = await world();
+  w.inflow.rows = [msg(1, '482 913'), msg(2, 'See you at the depot')];
+  await w.sync.run('inflow');
+  assert.deepEqual(await w.sourceIds('inflow'), [2]);
+});

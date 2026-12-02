@@ -85,3 +85,13 @@ test('the CHANGED ping is the contract ping: Halo only, the link permission, no 
   assert.match(ping, /sendBroadcast/);
   assert.doesNotMatch(ping, /putExtra|setData|setClipData/);
 });
+
+test('the HomeNet rows in the cross-app flow fixture fit the shares Halo and Inflow read and carry no address', () => {
+  const flow = JSON.parse(fs.readFileSync(new URL('../../../app-link-contract/fixtures/flows/homenet.json', import.meta.url), 'utf8'));
+  assert.deepEqual(flow.whoIsHome.columns, [...WHO_IS_HOME_SHARE.columns]);
+  assert.deepEqual(flow.newDevices.columns, [...NEW_DEVICES_SHARE.columns]);
+  for (const row of flow.whoIsHome.rows) assertRowShape(WHO_IS_HOME_SHARE, row);
+  for (const row of flow.newDevices.rows) assertRowShape(NEW_DEVICES_SHARE, row);
+  const said = JSON.stringify([flow.whoIsHome.rows, flow.newDevices.rows]);
+  assert.doesNotMatch(said, /\d{1,3}(\.\d{1,3}){3}|([0-9a-f]{2}:){5}[0-9a-f]{2}/i);
+});

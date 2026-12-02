@@ -56,14 +56,18 @@ object LinkSurfaces {
 
   fun waitingPhrase(n: Int) = if (n == 1) "1 thing is waiting" else "$n things are waiting"
 
+  // Inflow's who-is-home line names people ("Ali is home"); Halo never shows names, only its own count from HomeNet's rows.
+  const val HOME_KIND = "home"
+
   // Fails closed: while locked only Halo's own phrases built from counts show, never a text column from another app.
   fun aod(s: LinkSnapshot, links: SettingsLinks, locked: Boolean, now: Long): AodLinks {
     val items = if (links.waitingAod) waiting(s, now) else emptyList()
     val waiting = items.size.takeIf { it > 0 }?.let(::waitingPhrase)
-    val open = if (links.briefing) s.briefing.sortedBy { it.lineId }.filter { !it.personal } else emptyList()
+    val briefing = s.briefing.filter { it.kind != HOME_KIND }.sortedBy { it.lineId }
+    val open = if (links.briefing) briefing.filter { !it.personal } else emptyList()
     if (locked) return AodLinks(waiting, emptyList(), if (open.isEmpty()) null else BRIEFING_READY, emptyList())
     val lines = if (!links.briefing) emptyList() else buildList {
-      s.briefing.sortedBy { it.lineId }.filter { !it.personal || links.briefingPrivate }.mapTo(this) { it.text }
+      briefing.filter { !it.personal || links.briefingPrivate }.mapTo(this) { it.text }
       val home = s.home.count { it.present && fresh(it.lastSeenAt, now, HOME_FRESH_MS) }
       if (links.briefingPrivate && home > 0) add(if (home == 1) "1 person at home" else "$home people at home")
     }.distinct().take(AOD_BRIEFING)
