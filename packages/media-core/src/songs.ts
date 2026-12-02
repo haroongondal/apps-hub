@@ -26,6 +26,10 @@ export function songSearchUrl(query: string, token: string, page: number): strin
 const isCc0 = (license: unknown) =>
   typeof license === 'string' && (license === 'Creative Commons 0' || /^https?:\/\/creativecommons\.org\/publicdomain\/zero\//.test(license));
 
+// A preview is downloaded only from Freesound itself (freesound.org or a host under it, such as cdn.freesound.org), so a
+// tampered or odd reply can never make the app fetch from, and show the phone's address to, some other server.
+const FREESOUND_HOST = /^https:\/\/([a-z0-9-]+\.)*freesound\.org\//i;
+
 export function parseSongPage(json: unknown): SongPage {
   if (typeof json !== 'object' || json === null) return { hits: [], hasMore: false };
   const body = json as { results?: unknown; next?: unknown };
@@ -39,7 +43,7 @@ export function parseSongPage(json: unknown): SongPage {
     const durationS = typeof s.duration === 'number' ? s.duration : NaN;
     if (typeof s.id !== 'number' || !Number.isInteger(s.id) || typeof s.name !== 'string') continue;
     if (!isCc0(s.license) || !(durationS > 0)) continue;
-    if (typeof preview !== 'string' || !preview.startsWith('https://')) continue;
+    if (typeof preview !== 'string' || !FREESOUND_HOST.test(preview)) continue;
     hits.push({ id: s.id, name: s.name, durationS, previewUrl: preview });
   }
   return { hits, hasMore: typeof body.next === 'string' && body.next !== '' };

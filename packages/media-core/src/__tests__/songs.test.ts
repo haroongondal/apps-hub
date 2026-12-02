@@ -41,3 +41,15 @@ test('songs: a malformed or empty response gives no songs and no more pages', ()
   assert.deepEqual(parseSongPage({ results: 'nope' }), { hits: [], hasMore: false });
   assert.deepEqual(parseSongPage({ results: [{ id: 'x', name: 1 }], next: null }), { hits: [], hasMore: false });
 });
+
+test('songs: a preview is kept only from Freesound itself, never from another host', () => {
+  const hit = (preview: string) => ({ id: 1, name: 'x', duration: 30, license: 'Creative Commons 0', previews: { 'preview-hq-mp3': preview } });
+  const kept = (preview: string) => parseSongPage({ results: [hit(preview)] }).hits.length === 1;
+  assert.ok(kept('https://cdn.freesound.org/previews/1/1_1-hq.mp3'));
+  assert.ok(kept('https://freesound.org/data/previews/1/1_1-hq.mp3'));
+  for (const bad of [
+    'https://evil.example/previews/1.mp3', 'https://freesound.org.evil.example/1.mp3', 'https://evilfreesound.org/1.mp3',
+    'https://user@freesound.org/1.mp3', 'https://evil.example/?u=https://cdn.freesound.org/', 'http://cdn.freesound.org/1.mp3',
+    'https://freesound.org:8443/1.mp3', 'https://freesound.org', 'file:///data/user/0/x.mp3',
+  ]) assert.ok(!kept(bad), bad);
+});
