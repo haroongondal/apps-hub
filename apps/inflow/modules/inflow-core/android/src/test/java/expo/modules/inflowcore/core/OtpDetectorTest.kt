@@ -122,4 +122,19 @@ class OtpDetectorTest {
     assertTrue(OtpDetector.isOtp(sms, "آپ کا PIN ری سیٹ ہو گیا ہے۔ اگر یہ آپ نے نہیں کیا تو ۱۳۲۶ پر کال کریں"))
     assertTrue(OtpDetector.isOtp(sms, "Your device has been registered for mobile banking. Verification done. If this was not you, call 1326."))
   }
+
+  // A wallet or bank that names the amount and a money verb next to the code ("will be debited", "to be paid") must not send the code to the AI.
+  @Test fun aCodeStatedOutrightIsACodeEvenNextToAnAmountAndAMoneyVerb() {
+    assertTrue(OtpDetector.isOtp(sms, "Rs. 500 will be debited from your JazzCash account. Your OTP is 4829."))
+    assertTrue(OtpDetector.isOtp(sms, "OTP: 482913 to confirm PKR 2,000 to be paid to K-Electric. Do not share."))
+    assertTrue(OtpDetector.isOtp(sms, "482913 is your verification code for PKR 10,000 sent to Ali"))
+    assertTrue(OtpDetector.isOtp(sms, "PKR 1,000 will be transferred. One-time password: ۴۸۲۹۱۳"))
+    assertTrue(OtpDetector.isOtp(sms, "PKR 1,000 will be charged. Your OTP code is 4829"))
+  }
+
+  @Test fun aTransactionThatOnlyWarnsAboutCodesStaysATransaction() {
+    assertFalse(OtpDetector.isOtp(sms, "PKR 2,000 debited from your A/C. Never share your OTP. Ref code 482913"))
+    assertFalse(OtpDetector.isOtp(sms, "PKR 2,000 sent to Ali. Never share OTP or PIN with anyone. Tx ID 48291377"))
+    assertFalse(OtpDetector.isOtp(sms, "PKR 5,000 received. Your OTP is never asked by the bank. Call 042111225111"))
+  }
 }

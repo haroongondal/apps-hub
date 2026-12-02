@@ -28,6 +28,15 @@ object OtpDetector {
     IGNORE,
   )
 
+  // A code stated outright ("Your OTP is 4829", "482913 is your verification code") is a code even when the text also names an amount
+  // and a money verb ("Rs. 500 will be debited. Your OTP is 4829"). A bare "PIN 0000" or "Ref code" next to a number is not enough.
+  private const val TOKEN = "(?<!\\d)(?<!\\d[,.])\\d{4,8}(?!\\d)(?![,.]\\d)"
+  private const val CODE_WORD = "(?:otp|one[- ]time\\s+(?:password|passcode|pin|code)|passcode|verification\\s+code|security\\s+code)"
+  private val STATED = Regex(
+    EDGE_BEFORE + CODE_WORD + "(?:\\s+code)?(?:\\s*(?:is|:|-|#|=))?\\s*" + TOKEN + "|" + TOKEN + "\\s+is\\s+(?:your\\s+)?" + CODE_WORD + EDGE_AFTER,
+    IGNORE,
+  )
+
   fun hasKeyword(text: String): Boolean = KEYWORD.containsMatchIn(text)
 
   // The only guard before AI and the Nexus shares: Urdu and Arabic digits are folded first, so "کوڈ ۴۸۲۹۱۳" is a code too.
@@ -35,6 +44,7 @@ object OtpDetector {
     if (pkg in EXEMPT_PKGS) return false
     val text = Digits.ascii(raw)
     if (!KEYWORD.containsMatchIn(text) || !DIGIT_TOKEN.containsMatchIn(text)) return false
+    if (STATED.containsMatchIn(text)) return true
     val looksLikeTransaction = AMOUNT.containsMatchIn(text) && TRANSACTION_VERB.containsMatchIn(text)
     return !looksLikeTransaction
   }
