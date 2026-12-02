@@ -18,6 +18,7 @@ const FFMPEG = path.join(BIN, 'ffmpeg');
 const FFPROBE = path.join(BIN, 'ffprobe');
 const INPUT_EXTENSIONS = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac', 'ac3', 'eac3', 'mka'];
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg'];
+const SONG_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac'];
 const deflateAsync = promisify(zlib.deflate);
 // Level 9 with both strategies, keeping the smaller: filtered data often packs better with Z_FILTERED. Async, so the main process stays free.
 const ZLIB = {
@@ -234,7 +235,7 @@ async function encodeImage(jobId, plan, input, out) {
   await fs.writeFile(out, bytes);
 }
 
-async function encode(jobId, plan, input, out, tmp) {
+async function encode(jobId, plan, input, out, tmp, song) {
   if (plan.tool === 'image') return encodeImage(jobId, plan, input, out);
   if (plan.tool === 'size' && plan.encoder === 'x264') {
     const passlog = path.join(tmp, 'x264');
