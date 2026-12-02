@@ -43,6 +43,8 @@ import expo.modules.haloengine.core.serviceWanted
 import expo.modules.haloengine.core.shouldWakeForCharge
 import expo.modules.haloengine.core.Spectrum
 import expo.modules.haloengine.core.SpectrumFrame
+import expo.modules.haloengine.core.TapAction
+import expo.modules.haloengine.core.TapPower
 import java.time.LocalTime
 import java.util.concurrent.Executors
 
@@ -74,6 +76,11 @@ class HaloService : Service() {
   private val watch = AudioWatch()
   private var state: AudioState? = null
   private var attempt = 0
+  // The tap runs or a retry for it waits; false while it rests for a dark screen or the always-on screen (P22).
+  private var tapOn = false
+  // Uptime, like the tick's own clock, so a pause counts only time the tick could have written in.
+  private var pausedAt: Long? = null
+  private var resumedAt: Long? = null
   private var patternId = ""
   private var pattern: Pattern = Patterns.create("")
 
@@ -110,6 +117,7 @@ class HaloService : Service() {
     onFlash = { d, c -> overlay?.takeIf { it.attached }?.let { it.flash(d, c); true } ?: false }
     // A listener reconnect leaves the old session watch empty, so it is rebuilt.
     onListener = { main.post { media?.run { stop(); start() } } }
+    onAodShowing = { main.post { syncTap() } }
     applySettings(SettingsStore.load(this))
     Heartbeat.beat(this)
     Links.opened(this)
@@ -171,12 +179,12 @@ class HaloService : Service() {
 
   private fun lightsOn() {
     overlay = EdgeOverlay(this, source).also { it.add() }
-    rules = RuleInputs(this, ::onRules).also { it.start() }
+    rules = RuleInputs(this, ::onRules) { syncTap() }.also { it.start() }
     // Assigned before start(): start() reports an already-playing session through onMedia, which reads `media`.
     media = MediaWatch(this, ::onMedia, ::recomputeColors)
     media?.start()
     runCatching { getSystemService(WallpaperManager::class.java).addOnColorsChangedListener(wallpaperListener, main) }
-    startTap()
+    syncTap()
   }
 
   /** Retries only the window add while the lights are on but the window is missing (overlay access granted later). */
@@ -193,6 +201,9 @@ class HaloService : Service() {
     main.removeCallbacks(randomCheck)
     tap?.stop()
     tap = null
+    tapOn = false
+    pausedAt = null
+    resumedAt = null
     media?.stop()
     media = null
     runCatching { getSystemService(WallpaperManager::class.java).removeOnColorsChangedListener(wallpaperListener) }
@@ -219,9 +230,42 @@ class HaloService : Service() {
     if (!h) overlay?.kick()
   }
 
-  private fun startTap() {
+  private fun startTap(quiet: Boolean = tap?.quiet == true) {
     tap?.stop()
-    tap = AudioTap(this, ::onFft, ::onInit).also { it.start() }
+    tapOn = true
+    tap = AudioTap(this, ::onFft, ::onInit, quiet).also { it.start() }
+  }
+
+  /** P22: the Visualizer at its highest rate rests while nothing can show the music; SCREEN_ON, USER_PRESENT or the always-on screen closing bring it back. */
+  private fun syncTap() {
+    val screenOn = getSystemService(PowerManager::class.java).isInteractive
+    when (TapPower.action(TapPower.wanted(overlay != null, screenOn, aodShowing), tapOn)) {
+      TapAction.STOP -> pauseTap()
+      TapAction.START -> resumeTap()
+      TapAction.NONE -> Unit
+    }
+  }
+
+  private fun pauseTap() {
+    main.removeCallbacks(retry)
+    main.removeCallbacks(randomCheck)
+    tap?.stop(silent = true)
+    tap = null
+    tapOn = false
+    attempt = 0
+    pausedAt = now()
+  }
+
+  private fun resumeTap() {
+    val since = pausedAt
+    pausedAt = null
+    val t = now()
+    if (since != null) {
+      resumedAt = t
+      if (TapPower.logResume(t - since)) ProbeLog.log(this, "audio", "tap resumed after a pause of ${(t - since) / 1000}s awake")
+    }
+    startTap(quiet = since != null)
+    if (playingApp != null) main.postDelayed(randomCheck, RANDOM_CHECK_MS)
   }
 
   private fun onInit(ok: Boolean) {
@@ -266,7 +310,7 @@ class HaloService : Service() {
     val s = if (overlay == null) null else watch.state(now())
     if (s == state) return
     state = s
-    ProbeLog.log(this, "audio", "state=${s?.name ?: "off"}")
+    if (!TapPower.quietState(now(), resumedAt)) ProbeLog.log(this, "audio", "state=${s?.name ?: "off"}")
     publish()
   }
 
@@ -303,6 +347,7 @@ class HaloService : Service() {
         if (i.action == Intent.ACTION_USER_PRESENT) {
           aodPolicy.onUnlocked()
           ProbeLog.log(context, "aod", "phone unlocked, the always-on screen may show again")
+          syncTap()
           return
         }
         if (i.action == Intent.ACTION_POWER_CONNECTED) {
@@ -403,6 +448,7 @@ class HaloService : Service() {
     onListener = null
     onRetryWindow = null
     onFlash = null
+    onAodShowing = null
     unregisterScreenOff()
     lightsOff()
     Links.stop()
@@ -482,7 +528,15 @@ class HaloService : Service() {
 
     /** Set while AodActivity is in front; a screen-off then is the power button, and this ends it. Main thread. */
     var aodClose: (() -> Unit)? = null
+      set(v) {
+        val changed = (field != null) != (v != null)
+        field = v
+        if (changed) onAodShowing?.invoke()
+      }
     val aodShowing: Boolean get() = aodClose != null
+
+    // The running service rests or resumes its audio tap when the always-on screen shows or goes.
+    @Volatile private var onAodShowing: (() -> Unit)? = null
 
     /** Live inputs of the always-on decisions: lock, charger, music (read directly, so it works with the lights off) and the clock. */
     fun aodState(ctx: Context): AodState {

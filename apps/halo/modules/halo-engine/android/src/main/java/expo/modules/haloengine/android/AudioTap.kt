@@ -6,12 +6,17 @@ import android.media.audiofx.Visualizer
 import android.os.Handler
 import android.os.Looper
 import expo.modules.haloengine.core.Probe
+import expo.modules.haloengine.core.TapPower
 
-/** Visualizer(0) FFT tap. Create and release on the main thread; callbacks then arrive on it too. One instance per attempt. */
+/**
+ * Visualizer(0) FFT tap. Create and release on the main thread; callbacks then arrive on it too. One instance per attempt.
+ * quiet: a restart after the screen came back on, which leaves out the start, first-sound and release lines (failures still log).
+ */
 class AudioTap(
   private val ctx: Context,
   private val onFft: (fft: ByteArray, nonZero: Boolean) -> Unit,
   private val onInit: (ok: Boolean) -> Unit,
+  val quiet: Boolean = false,
 ) {
   private val main = Handler(Looper.getMainLooper())
   private var vis: Visualizer? = null
@@ -29,7 +34,7 @@ class AudioTap(
         onInit(false)
         return
       }
-      main.postDelayed(this, 5_000)
+      main.postDelayed(this, TapPower.TICK_MS)
     }
   }
 
@@ -40,14 +45,14 @@ class AudioTap(
       if (fft == null) return
       frames++
       val sound = Probe.anyNonZero(fft)
-      if (sound && nonZero++ == 0L) ProbeLog.log(ctx, "audio", "first non-zero fft frame after frames=$frames rate=$samplingRate")
+      if (sound && nonZero++ == 0L && !quiet) ProbeLog.log(ctx, "audio", "first non-zero fft frame after frames=$frames rate=$samplingRate")
       onFft(fft, sound)
     }
   }
 
   fun start() {
     val granted = ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    ProbeLog.log(ctx, "audio", "RECORD_AUDIO granted=$granted")
+    if (!quiet) ProbeLog.log(ctx, "audio", "RECORD_AUDIO granted=$granted")
     var v: Visualizer? = null
     val ok = try {
       v = Visualizer(0)
@@ -55,10 +60,10 @@ class AudioTap(
       val rate = Visualizer.getMaxCaptureRate()
       val set = v.setDataCaptureListener(listener, rate, false, true)
       val enabled = v.setEnabled(true)
-      ProbeLog.log(ctx, "audio", "Visualizer(0) created captureSize=${v.captureSize} setCaptureSize=$size maxRate=$rate setListener=$set setEnabled=$enabled (0 is success)")
+      if (!quiet) ProbeLog.log(ctx, "audio", "Visualizer(0) created captureSize=${v.captureSize} setCaptureSize=$size maxRate=$rate setListener=$set setEnabled=$enabled (0 is success)")
       if (enabled != Visualizer.SUCCESS || set != Visualizer.SUCCESS) throw IllegalStateException("Visualizer refused to start (setListener=$set setEnabled=$enabled)")
       vis = v
-      main.postDelayed(tick, 5_000)
+      main.postDelayed(tick, TapPower.TICK_MS)
       true
     } catch (e: Exception) {
       ProbeLog.log(ctx, "audio", "Visualizer init FAILED ${e.javaClass.name}: ${e.message}")
@@ -68,13 +73,14 @@ class AudioTap(
     onInit(ok)
   }
 
-  fun stop() {
+  /** silent: a pause for the screen going off, which writes no line. */
+  fun stop(silent: Boolean = quiet) {
     main.removeCallbacks(tick)
     vis?.let { v ->
       runCatching { v.setEnabled(false) }
       runCatching { v.release() }
     }
     vis = null
-    ProbeLog.log(ctx, "audio", "released frames=$frames nonzero=$nonZero")
+    if (!silent) ProbeLog.log(ctx, "audio", "released frames=$frames nonzero=$nonZero")
   }
 }

@@ -27,7 +27,8 @@ import android.view.WindowManager
 import expo.modules.haloengine.core.RuleState
 import expo.modules.haloengine.core.SettingsRules
 
-class RuleInputs(private val ctx: Context, private val onChange: () -> Unit) {
+/** onScreen: the screen went on or off (HaloService rests its audio tap while it is off). */
+class RuleInputs(private val ctx: Context, private val onChange: () -> Unit, private val onScreen: () -> Unit = {}) {
   val state = RuleState(null, fullscreen = false, landscape = false, inCall = false, batterySaver = false, pocket = false)
 
   private val main = Handler(Looper.getMainLooper())
@@ -53,6 +54,7 @@ class RuleInputs(private val ctx: Context, private val onChange: () -> Unit) {
         Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> {
           screenOn = i.action == Intent.ACTION_SCREEN_ON
           rules?.let(::sync)
+          if (started) onScreen()
         }
       }
     }
