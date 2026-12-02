@@ -479,7 +479,10 @@ saved, the params, `next_due_at` and the last outcome (`done`, `needs-you`,
 `failed`, `stopped`, `skipped`, `turned-off`) with a plain note. The gate is
 `scheduleBlockers`: every step `classifyStep` calls read-only, plus `navigate`,
 which the orchestrator's default-deny holds to the automation's own sites. It is
-checked when a schedule is saved or turned on and again at every fire; a routine
+checked when a schedule is saved or turned on, at every fire, and again when the
+queued run starts (the scheduler's job, then `assertStillSchedulable` on the routine
+`runScheduled` actually loads, since an edit or a system sync can land while it
+waits in the queue); a routine
 that fails it, is deleted or lacks a required value is turned off with a
 notification. An Electron `Notification` goes out only for `needs-you`, `failed`
 and `turned-off`, titled with the automation's name; its body is fixed text

@@ -13,7 +13,7 @@ import {
 import { findSecrets, reviewRoutineFile } from '../shared/routine-review'
 import { definitionHash } from '../shared/routine-hash'
 import { planResume } from '../shared/resume'
-import { assertScheduleInput, scheduleRefusal, type Schedule } from '../shared/schedule'
+import { assertScheduleInput, assertStillSchedulable, scheduleRefusal, type Schedule } from '../shared/schedule'
 import type { ResumePlan, ResumeRefusal } from '../shared/resume'
 import type {
   AiKeyStatus,
@@ -587,6 +587,7 @@ function startRoutineRun(
   options: RoutineRunOptions = {}
 ): Promise<RunResult> {
   const { routine, revision } = resolveRoutine(deps, kind, id)
+  if (options.unattended) assertStillSchedulable(routine.definition)
   assertParamsFilled(routine.definition, params)
 
   const target = { name: routine.name, description: routine.description, definition: routine.definition }

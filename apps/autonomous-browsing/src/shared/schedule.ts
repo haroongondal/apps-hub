@@ -73,6 +73,13 @@ export function scheduleRefusal(definition: { steps: ActionStep[] }): string | n
   )
 }
 
+export class ScheduleRefusedError extends Error {}
+
+export function assertStillSchedulable(definition: { steps: ActionStep[] }): void {
+  const refusal = scheduleRefusal(definition)
+  if (refusal) throw new ScheduleRefusedError(refusal)
+}
+
 interface WallTime {
   year: number
   month: number
