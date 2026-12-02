@@ -207,6 +207,8 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
         void runStep(step);
         return;
       }
+      // Another app's result: a waiting app updated from its own button leaves the queue.
+      if (step) queueRef.current = step.state;
       const body = installFailure(e.status, e.message);
       if (body) report(pkg, { title: 'Install failed', body });
     });

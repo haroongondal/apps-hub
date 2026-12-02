@@ -66,11 +66,19 @@ export interface StatusEvent {
   message: string | null;
 }
 
-/** Feed each install status event. Events for other apps and progress stages change nothing. */
+/**
+ * Feed each install status event. Progress stages change nothing. Of another app's events only a SUCCESS for a waiting one
+ * counts: the owner updated it from its own button, so the queue drops it rather than installing it a second time.
+ */
 export function onStatus(state: QueueState, e: StatusEvent): Step {
   const idle: Step = { state, start: null, message: null, finished: state.current === null };
   const cur = state.current;
-  if (!cur || e.packageName !== cur.packageName || isProgress(e.status)) return idle;
+  if (!cur || isProgress(e.status)) return idle;
+  if (e.packageName !== cur.packageName) {
+    const own = e.status === 'SUCCESS' ? state.waiting.find((w) => w.packageName === e.packageName) : undefined;
+    if (!own) return idle;
+    return { ...idle, state: { ...state, waiting: state.waiting.filter((w) => w !== own), done: [...state.done, own.name] } };
+  }
 
   if (e.status === 'SUCCESS') {
     const done = [...state.done, cur.name];

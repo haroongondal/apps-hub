@@ -107,3 +107,20 @@ test('a queue paused on a finished background download picks up again from Updat
   assert.equal(next.start?.id, 'inflow');
   assert.equal(resumeQueue({ waiting: [], current: null, done: ['HALO'], stopped: null }).start, null);
 });
+
+// Rows keep their own Update button while Update all runs. An app the owner updated that way while it was waiting used to be
+// downloaded and installed a second time when the queue reached it, and counted among the updates "not started".
+test('an app updated from its own button while it waited is not installed again', () => {
+  const s = startQueue(['ai-hub', 'halo', 'inflow'].map(item));
+  const own = onStatus(s.state, ev('halo', 'SUCCESS'));
+  assert.equal(own.start, null);
+  assert.equal(own.state.current?.id, 'ai-hub');
+  assert.deepEqual(own.state.waiting.map((x) => x.id), ['inflow']);
+  const next = onStatus(own.state, ev('ai-hub', 'SUCCESS'));
+  assert.equal(next.start?.id, 'inflow');
+  const stop = onStatus(own.state, ev('ai-hub', 'FAILURE_STORAGE'));
+  assert.doesNotMatch(stop.message!, /2 other updates/);
+  assert.match(stop.message!, /1 other update was not started/);
+  // A failure from a waiting app's own button leaves it in the queue: the queue tries it in its turn.
+  assert.deepEqual(onStatus(s.state, ev('halo', 'FAILURE_ABORTED')).state.waiting.map((x) => x.id), ['halo', 'inflow']);
+});

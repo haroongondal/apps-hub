@@ -375,7 +375,8 @@ lives in a ref in `App.tsx`).
 - **Order**: AI hub, Deputy, then the other apps in the list's own order, the Store last (the Store
   replaces itself and ends the list).
 - **Next app** starts only after the previous one reports `SUCCESS`. Progress stages (`PENDING_USER_ACTION`,
-  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing. A download that finished while the Store
+  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing, except a `SUCCESS` for a waiting app
+  (the owner updated it from its own button), which takes it off the queue so it is not installed twice. A download that finished while the Store
   was in the background (`DOWNLOADED`) waits for a tap: the app's own Update button or **Update all** installs it from
   the kept file, and the queue carries on (`resumeQueue`).
 - **Stops** on any failure or cancel (`FAILURE_ABORTED`), or when an install cannot start. The notice
