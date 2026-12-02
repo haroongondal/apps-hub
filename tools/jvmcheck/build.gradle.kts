@@ -6,11 +6,23 @@ val listFile = providers.gradleProperty("lists").get()
 dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
   implementation("org.json:json:20240303")
+  // Libraries some modules use in pure code (all on Maven Central): Strongroom crypto and QR, coroutines, Inflow mail.
+  implementation("org.bouncycastle:bcprov-jdk18on:1.86")
+  implementation("com.google.zxing:core:3.5.3")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
+  implementation("org.eclipse.angus:angus-mail:2.0.3")
+  testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
   testImplementation("junit:junit:4.13.2")
 }
 kotlin { jvmToolchain(21) }
+// A module that uses our own ai-hub-client also compiles that client's pure core sources.
+val repoRoot = generateSequence(moduleDir) { it.parentFile }.firstOrNull { it.resolve("pnpm-workspace.yaml").exists() }
+val extraMain = listOfNotNull(
+  repoRoot?.resolve("packages/ai-hub-client/android/src/main/java/expo/modules/aihubclient/core")
+    ?.takeIf { it.exists() && moduleDir.resolve("build.gradle").readText().contains("':ai-hub-client'") }
+).map { it.path }
 sourceSets {
-  main { kotlin.setSrcDirs(listOf("$listFile.srcmain")); resources.setSrcDirs(listOf(moduleDir.resolve("src/main/resources"))) }
+  main { kotlin.setSrcDirs(listOf("$listFile.srcmain") + extraMain); resources.setSrcDirs(listOf(moduleDir.resolve("src/main/resources"))) }
   test { kotlin.setSrcDirs(listOf("$listFile.srctest")); resources.setSrcDirs(listOf(moduleDir.resolve("src/test/resources"))) }
 }
 // Mirror the module's own `systemProperty 'name', file('path')` test settings (fixture and source dirs).
