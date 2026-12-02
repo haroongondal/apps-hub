@@ -50,18 +50,19 @@ export function Text({ variant = 'body', tone = 'text', align, style, ...rest }:
   );
 }
 
-export function toneColors(c: Palette, tone: Tone): { fg: string; bg: string } {
+/** `fg` is the tone's colour for fills, icons and text on bg or surface; `text` is for text drawn on the tint `bg`. */
+export function toneColors(c: Palette, tone: Tone): { fg: string; bg: string; text: string } {
   switch (tone) {
     case 'accent':
-      return { fg: c.accent, bg: c.accentSoft };
+      return { fg: c.accent, bg: c.accentSoft, text: c.accentOnSoft };
     case 'ok':
-      return { fg: c.ok, bg: c.okSoft };
+      return { fg: c.ok, bg: c.okSoft, text: c.ok };
     case 'warn':
-      return { fg: c.warn, bg: c.warnSoft };
+      return { fg: c.warn, bg: c.warnSoft, text: c.warn };
     case 'danger':
-      return { fg: c.danger, bg: c.dangerSoft };
+      return { fg: c.danger, bg: c.dangerSoft, text: c.danger };
     default:
-      return { fg: c.muted, bg: c.raised };
+      return { fg: c.muted, bg: c.raised, text: c.muted };
   }
 }
 
@@ -339,10 +340,10 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
 
 export function Pill({ label, tone = 'neutral' }: { label: string; tone?: Tone }) {
   const { c } = useTheme();
-  const { fg, bg } = toneColors(c, tone);
+  const { text, bg } = toneColors(c, tone);
   return (
     <View style={{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3, alignSelf: 'flex-start' }}>
-      <Text variant="caption" style={{ color: fg }}>
+      <Text variant="caption" style={{ color: text }}>
         {label}
       </Text>
     </View>
@@ -504,7 +505,7 @@ export function Progress({ value }: { value: number | null }) {
 
 export function Notice({ tone = 'neutral', title, children, action }: { tone?: Tone; title?: string; children?: ReactNode; action?: ReactNode }) {
   const { c } = useTheme();
-  const { fg, bg } = toneColors(c, tone);
+  const { fg, bg, text } = toneColors(c, tone);
   return (
     <View
       accessibilityRole={tone === 'danger' ? 'alert' : undefined}
@@ -514,7 +515,7 @@ export function Notice({ tone = 'neutral', title, children, action }: { tone?: T
       <View style={{ width: 4, backgroundColor: fg }} />
       <View style={{ flex: 1, padding: space.md, gap: space.xs }}>
         {title && (
-          <Text variant="bodyStrong" style={{ color: tone === 'neutral' ? c.text : fg }}>
+          <Text variant="bodyStrong" style={{ color: tone === 'neutral' ? c.text : text }}>
             {title}
           </Text>
         )}

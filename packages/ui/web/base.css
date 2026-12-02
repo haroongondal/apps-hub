@@ -70,7 +70,7 @@ body {
   color: var(--c-muted);
   font: 600 var(--type-caption) var(--font-sans);
 }
-.ui-pill--accent { background: var(--c-accent-soft); color: var(--c-accent); }
+.ui-pill--accent { background: var(--c-accent-soft); color: var(--c-accent-on-soft); }
 .ui-pill--ok { background: var(--c-ok-soft); color: var(--c-ok); }
 .ui-pill--warn { background: var(--c-warn-soft); color: var(--c-warn); }
 .ui-pill--danger { background: var(--c-danger-soft); color: var(--c-danger); }
