@@ -2,10 +2,11 @@
  * Settings sheet (phase-4 plan §6). The kill switch is the engine's
  * in-app packet blocking plus the system deep link — the Android-only
  * packet-bypass API is never referenced. On iOS the same preference is the
- * module's on-demand CONNECT posture. The disallowed-apps picker is manual
- * package-name entry (G2) and renders on Android only.
+ * module's on-demand CONNECT posture. The disallowed-apps picker lists the installed
+ * apps the firewall already reads; the stored value is still the package name.
+ * Typing a package name stays as the fallback when the list cannot load. Android only.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import {
   Button,
@@ -22,6 +23,8 @@ import {
 import type { KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
 import type { TunnelSettings } from '../data/settings-store.ts';
 import { capToBytes, capToField, parseCapAmount, parseCycleDay, type CapUnit } from '../firewall/data-cycle.ts';
+import { OWN_PACKAGE } from '../tunnel/own-package.ts';
+import { filterPickable, labelFor, pickableApps, type PickableApp } from './app-picker.ts';
 import { lockdownHint } from '../tunnel/kill-switch.ts';
 import { describeNetwork, isTrusted, trustNetwork } from '../tunnel/trusted-wifi.ts';
 
@@ -47,6 +50,8 @@ export interface SettingsSheetProps {
   onRemoveDisallowedApp(packageName: string): void;
   /** Saves the billing day and the cap in bytes (null for no cap). */
   onChangeDataBudget(cycleDay: number, capBytes: number | null): void;
+  /** Installed apps for the picker (the firewall's app list); rejects where it cannot be read. */
+  loadInstalledApps(): Promise<readonly PickableApp[]>;
   onOpenSystemSettings(): void;
 }
 
@@ -86,10 +91,34 @@ export function SettingsSheet({
   onAddDisallowedApp,
   onRemoveDisallowedApp,
   onChangeDataBudget,
+  loadInstalledApps,
   onOpenSystemSettings,
 }: SettingsSheetProps) {
   const [draftApp, setDraftApp] = useState('');
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [installed, setInstalled] = useState<PickableApp[] | null>(null);
+  const [listFailed, setListFailed] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android' || installed !== null) return;
+    let cancelled = false;
+    loadInstalledApps().then(
+      (rows) => {
+        if (!cancelled) {
+          setInstalled(pickableApps(rows, OWN_PACKAGE));
+          setListFailed(false);
+        }
+      },
+      () => {
+        if (!cancelled) setListFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, installed, loadInstalledApps]);
 
   const addApp = () => {
     const packageName = draftApp.trim();
@@ -273,29 +302,86 @@ export function SettingsSheet({
       {Platform.OS === 'android' && (
         <Group
           title="Apps outside the tunnel"
-          footer="These app ids bypass the tunnel, for example an updater that must not route through a relay. Applies on the next connect."
+          footer="These apps bypass the tunnel, for example an updater that must not route through a relay. Applies on the next connect."
         >
-          <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
-            <Field
-              label="Package name"
-              placeholder="org.mozilla.firefox"
-              value={draftApp}
-              onChangeText={(value) => {
-                setDraftApp(value);
-                setDraftError(null);
-              }}
-              onSubmitEditing={addApp}
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={draftError}
-            />
-            <Button label="Add" variant="secondary" size="sm" onPress={addApp} />
-          </View>
+          {listFailed || installed === null ? (
+            <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+              {listFailed && (
+                <Text variant="meta" tone="muted">
+                  The app list can't be read on this phone, so type a package name instead.
+                </Text>
+              )}
+              {listFailed && (
+                <Field
+                  label="Package name"
+                  placeholder="org.mozilla.firefox"
+                  value={draftApp}
+                  onChangeText={(value) => {
+                    setDraftApp(value);
+                    setDraftError(null);
+                  }}
+                  onSubmitEditing={addApp}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  error={draftError}
+                />
+              )}
+              {listFailed ? (
+                <Button label="Add" variant="secondary" size="sm" onPress={addApp} />
+              ) : (
+                <Text variant="meta" tone="muted">
+                  Loading apps.
+                </Text>
+              )}
+            </View>
+          ) : (
+            <>
+              <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+                <Button
+                  label={pickerOpen ? 'Close the app list' : 'Choose an app'}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => {
+                    setPickerOpen((open) => !open);
+                    setQuery('');
+                  }}
+                />
+                {pickerOpen && (
+                  <Field
+                    label="Search apps"
+                    placeholder="Name or package"
+                    value={query}
+                    onChangeText={setQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                )}
+              </View>
+              {pickerOpen &&
+                filterPickable(installed, query, settings.disallowedApps).map((app) => (
+                  <Row
+                    key={app.pkg}
+                    title={app.label}
+                    subtitle={app.label === app.pkg ? undefined : app.pkg}
+                    onPress={() => {
+                      onAddDisallowedApp(app.pkg);
+                      setQuery('');
+                    }}
+                    accessibilityLabel={`Keep ${app.label} outside the tunnel`}
+                    accessibilityHint="Adds this app to the list"
+                  />
+                ))}
+              {pickerOpen && filterPickable(installed, query, settings.disallowedApps).length === 0 && (
+                <Row title="No matching apps" />
+              )}
+            </>
+          )}
           {settings.disallowedApps.map((app) => (
             <Row
               key={app}
-              title={app}
-              mono
+              title={installed !== null ? (labelFor(installed, app) ?? app) : app}
+              subtitle={installed !== null && labelFor(installed, app) !== null ? app : undefined}
+              mono={installed === null || labelFor(installed, app) === null}
               trailing={
                 <Button label="Remove" variant="danger" size="sm" onPress={() => onRemoveDisallowedApp(app)} />
               }

@@ -622,6 +622,12 @@ function OpenTunnelApp() {
     [database],
   );
 
+  // The installed apps the firewall already reads, for the "Apps outside the tunnel" picker (the stored value stays the package name).
+  const loadInstalledApps = useCallback(
+    async () => (await firewallBinding.getAppRules()).map((app) => ({ pkg: app.pkg, label: app.label })),
+    [],
+  );
+
   const openSystemSettings = useCallback(() => {
     void client.openSystemVpnSettings();
   }, [client]);
@@ -714,6 +720,7 @@ function OpenTunnelApp() {
           onAddDisallowedApp={(packageName) => void addDisallowedApp(packageName)}
           onRemoveDisallowedApp={(packageName) => void removeDisallowedApp(packageName)}
           onChangeDataBudget={(cycleDay, capBytes) => void changeDataBudget(cycleDay, capBytes)}
+          loadInstalledApps={loadInstalledApps}
           onOpenSystemSettings={() => {
             setSheet('none');
             openSystemSettings();
