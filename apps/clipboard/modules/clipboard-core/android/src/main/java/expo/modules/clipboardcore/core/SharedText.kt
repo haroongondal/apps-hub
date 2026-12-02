@@ -24,4 +24,9 @@ object SharedText {
     val cut = if (Character.isHighSurrogate(text[MAX_CHARS - 1])) MAX_CHARS - 1 else MAX_CHARS
     return text.substring(0, cut)
   }
+
+  const val CODE_NOTICE = "This looks like a one-time code, so Clipboard keeps no text for it and drops it after 10 minutes."
+
+  /** What the sheet shows: the whole capped text that would be saved, never a shorter slice, so nothing can hide past a cut. A code shows no text. */
+  fun preview(p: Prepared): String = if (p.kind.hidden) CODE_NOTICE else p.text.orEmpty()
 }

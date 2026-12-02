@@ -76,6 +76,8 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
    */
   @Synchronized
   fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): Boolean {
+    // Limit: [source] is the activity's callingPackage, which is null when the host did not use startActivityForResult, so this refusal only works
+    // when Android names the caller. Strongroom's own fields are covered because its text menu runs from an Activity.
     if (source == STRONGROOM) return false
     val added = add(prepared.kind, prepared.text, "text/plain", source, "menu", null, prepared.fingerprint)
     if (!pin) return added

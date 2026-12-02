@@ -50,4 +50,14 @@ class SharedTextTest {
     val p = SharedText.prepare("1234" + " ".repeat(3000))!!
     assertEquals(ClipKind.CODE, p.kind)
   }
+
+  @Test fun `the preview is the whole text that would be saved, and a code shows none`() {
+    val long = "a".repeat(1990) + " http://x.example"
+    val p = SharedText.prepare(long)!!
+    assertEquals(p.text, SharedText.preview(p))
+    assertEquals(2000, SharedText.preview(p).length)
+    val code = SharedText.prepare("123456")!!
+    assertEquals(SharedText.CODE_NOTICE, SharedText.preview(code))
+    assertTrue(!SharedText.preview(code).contains("123456"))
+  }
 }
