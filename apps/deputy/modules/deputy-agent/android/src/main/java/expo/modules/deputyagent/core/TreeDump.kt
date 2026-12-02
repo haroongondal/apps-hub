@@ -36,5 +36,16 @@ object TreeDump {
   }
 
   internal fun esc(s: String) =
-    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("<", "&lt;").replace("\r", "").replace("\n", "\\n")
+    unseen(s).replace("\\", "\\\\").replace("\"", "\\\"").replace("<", "&lt;").replace("\r", "").replace("\n", "\\n")
+
+  /**
+   * Format characters no screen draws (tag characters U+E0000-U+E007F, direction marks, zero-width spaces) go: a page or a chat could
+   * spell an instruction with them that the model reads and the owner never sees. ZWNJ and ZWJ stay, for Urdu, Persian and emoji.
+   */
+  private fun unseen(s: String): String {
+    if (s.none { Character.getType(it) == Character.FORMAT.toInt() || it.isSurrogate() }) return s
+    val out = StringBuilder(s.length)
+    s.codePoints().forEach { cp -> if (cp == 0x200C || cp == 0x200D || Character.getType(cp) != Character.FORMAT.toInt()) out.appendCodePoint(cp) }
+    return out.toString()
+  }
 }
