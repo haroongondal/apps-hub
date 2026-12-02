@@ -15,6 +15,7 @@ import {
   Text as RNText,
   TextInput,
   View,
+  type AccessibilityState,
   type StyleProp,
   type TextInputProps,
   type TextProps as RNTextProps,
@@ -316,10 +317,12 @@ export interface RowProps {
   onPress?: () => void;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** For a pressable row that picks one of several (`selected`) or ticks a choice (`checked`): a tick drawn in `trailing` is not read. */
+  accessibilityState?: AccessibilityState;
   children?: ReactNode;
 }
 
-export function Row({ title, subtitle, mono, leading, trailing, onPress, accessibilityLabel, accessibilityHint, children }: RowProps) {
+export function Row({ title, subtitle, mono, leading, trailing, onPress, accessibilityLabel, accessibilityHint, accessibilityState, children }: RowProps) {
   const { c } = useTheme();
   // A pressable is one element to VoiceOver, so a switch, button or menu inside it can never be reached. A trailing
   // slot that holds a control therefore sits beside the row's button instead of inside it.
@@ -351,6 +354,7 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
+      accessibilityState={accessibilityState}
       android_ripple={{ color: c.raised }}
       style={({ pressed }) => [pad, apart && { flex: 1, paddingEnd: space.md }, pressed && { backgroundColor: c.raised }]}
     >

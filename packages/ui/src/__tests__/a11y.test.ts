@@ -98,3 +98,9 @@ test('back and forward icons flip in a right-to-left layout; others do not', () 
 test('the busy bar sweeps from the leading edge in both directions', () => {
   assert.match(body('Progress'), /I18nManager\.isRTL \? \[0\.35 \* width, -width\] : \[-0\.35 \* width, width\]/);
 });
+
+test('a pressable Row passes its selected or checked state to the screen reader', () => {
+  const row = body('Row');
+  assert.match(src, /accessibilityState\?: AccessibilityState;/);
+  assert.match(row, /accessibilityHint=\{accessibilityHint\}\s+accessibilityState=\{accessibilityState\}/);
+});
