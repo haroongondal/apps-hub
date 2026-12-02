@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, FlatList, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Empty, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme } from '@apps-hub/ui';
+import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme } from '@apps-hub/ui';
 import ClipboardCore, { type Clip } from 'clipboard-core';
 import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel } from './src/rows';
 import { clipTodo, inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
@@ -26,6 +26,9 @@ function Home() {
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   const [keep, setKeep] = useState(() => ClipboardCore.getRetentionDays());
   const [nexusPinned, setNexusPinned] = useState(() => ClipboardCore.getNexusReadsPinned());
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Clip[]>([]);
+  const [more, setMore] = useState(false);
   const [pending, setPending] = useState<Clip | null>(null);
   const pendingRef = useRef<Clip | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -66,6 +69,24 @@ function Home() {
   useEffect(() => {
     ClipboardCore.setPalettes(JSON.stringify({ light: palette('clipboard', 'light'), dark: palette('clipboard', 'dark') }));
   }, []);
+
+  // Search runs in native after folding Arabic and Urdu spellings; a blank box shows the newest clips as before.
+  const searching = query.trim().length > 0;
+  useEffect(() => {
+    if (!searching) {
+      setFound([]);
+      setMore(false);
+      return;
+    }
+    const page = ClipboardCore.search(query, LIMIT, 0);
+    setFound(page);
+    setMore(page.length === LIMIT);
+  }, [query, searching, clips]);
+  const showMore = () => {
+    const page = ClipboardCore.search(query, LIMIT, found.length);
+    setFound((prev) => prev.concat(page));
+    setMore(page.length === LIMIT);
+  };
 
   const copy = (clip: Clip) => {
     const copied = ClipboardCore.copy(clip.id);
@@ -138,7 +159,7 @@ function Home() {
     });
 
   const now = Date.now();
-  const shown = clips.filter((clip) => clip.id !== pending?.id);
+  const shown = (searching ? found : clips).filter((clip) => clip.id !== pending?.id);
   const header = (
     <View style={{ paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.xl }}>
       <Header title="Clipboard" subtitle={`Everything you copy, kept for ${keepLabel(keep)}`} />
@@ -195,11 +216,21 @@ function Home() {
           }
         />
       </Group>
+      <Field
+        label="Search clips"
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search what you copied"
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+        clearButtonMode="while-editing"
+      />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.xs, minHeight: 32 }}>
         <Text variant="caption" tone="muted" accessibilityRole="header">
           History
         </Text>
-        {shown.length > 0 ? <Button label="Clear all" variant="ghost" size="sm" tone="danger" onPress={askClearAll} /> : null}
+        {shown.length > 0 && !searching ? <Button label="Clear all" variant="ghost" size="sm" tone="danger" onPress={askClearAll} /> : null}
       </View>
     </View>
   );
@@ -210,7 +241,20 @@ function Home() {
         data={shown}
         keyExtractor={(clip) => String(clip.id)}
         ListHeaderComponent={header}
-        ListEmptyComponent={<Empty title="Nothing saved yet" body="Copy something in any app and it appears here." />}
+        ListEmptyComponent={
+          searching ? (
+            <Empty title="No clips match" body="Passwords and one-time codes are never searchable. Try fewer words." />
+          ) : (
+            <Empty title="Nothing saved yet" body="Copy something in any app and it appears here." />
+          )
+        }
+        ListFooterComponent={
+          searching && more ? (
+            <View style={{ padding: space.lg }}>
+              <Button label="Show more" variant="secondary" onPress={showMore} />
+            </View>
+          ) : null
+        }
         ItemSeparatorComponent={GroupSeparator}
         contentContainerStyle={{ paddingBottom: insets.bottom + space.xxxl }}
         keyboardShouldPersistTaps="handled"

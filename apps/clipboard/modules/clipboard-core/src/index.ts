@@ -27,6 +27,8 @@ interface ClipboardCoreApi {
   openAccessibilitySettings(): void;
   captureNow(): void;
   recent(limit: number): Clip[];
+  /** Text clips that hold every word of `q` (Arabic and Urdu spellings folded), pinned first then newest. A blank `q` gives none. `limit` is capped at 200. */
+  search(q: string, limit: number, offset: number): Clip[];
   copy(id: number): boolean;
   remove(id: number): void;
   setPinned(id: number, pinned: boolean): void;

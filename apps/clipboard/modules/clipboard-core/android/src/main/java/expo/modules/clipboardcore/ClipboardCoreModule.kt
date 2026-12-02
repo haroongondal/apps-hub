@@ -76,6 +76,8 @@ class ClipboardCoreModule : Module() {
 
     Function("recent") { limit: Int -> ClipStore.get(context).recent(limit).map { it.toMap() } }
 
+    Function("search") { query: String, limit: Int, offset: Int -> ClipStore.get(context).search(query, limit, offset).map { it.toMap() } }
+
     Function("copy") { id: Long ->
       val text = ClipStore.get(context).reuse(id) ?: return@Function false
       clipboard.setPrimaryClip(ClipData.newPlainText("Clipboard", text))

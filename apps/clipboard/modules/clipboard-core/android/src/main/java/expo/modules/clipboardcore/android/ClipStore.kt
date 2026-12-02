@@ -10,6 +10,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import expo.modules.clipboardcore.core.CaptureGate
 import expo.modules.clipboardcore.core.ClipLinks
 import expo.modules.clipboardcore.core.ClipKind
+import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
 
 private const val STRONGROOM = "com.haroon.strongroom"
@@ -134,6 +135,33 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     ).use { c ->
       buildList {
         while (c.moveToNext()) {
+          add(Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
+            c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0))
+        }
+      }
+    }
+  }
+
+  /**
+   * Text clips whose folded text holds every word of [query], pinned first then newest, one page. Matching is in Kotlin ([ClipSearch]),
+   * so Arabic and Urdu spellings meet; the table and its columns are unchanged. Expired clips are deleted before reading.
+   */
+  @Synchronized
+  fun search(query: String, limit: Int, offset: Int): List<Clip> {
+    val words = ClipSearch.terms(query)
+    if (words.isEmpty()) return emptyList()
+    val db = writableDatabase
+    prune(db)
+    var skip = offset.coerceAtLeast(0)
+    val max = ClipSearch.clampLimit(limit)
+    return db.rawQuery(
+      "SELECT id, at, kind, text, mime, source, via, grab_ms, pinned FROM clips WHERE kind = 'text' AND text IS NOT NULL ORDER BY pinned DESC, at DESC, id DESC",
+      null,
+    ).use { c ->
+      buildList {
+        while (size < max && c.moveToNext()) {
+          if (!ClipSearch.matches(c.getString(3), words)) continue
+          if (skip > 0) { skip--; continue }
           add(Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
             c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0))
         }
