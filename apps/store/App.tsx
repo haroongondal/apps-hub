@@ -23,6 +23,7 @@ import {
 import { SIGNING_CERT_SHA256, androidPackageFor, type StoreApp, type StoreManifest } from '@apps-hub/store-manifest';
 import StoreInstaller, { type InstallProgress, type InstallStatusEvent } from 'store-installer';
 import { fetchManifest, signUrl, type Credentials } from './src/api';
+import { formatSize, meteredAsk } from './src/download-size';
 import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
 import { appStatus, type Installed } from './src/status';
 import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
@@ -216,7 +217,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     if (step.message) report('', { title: 'Update all stopped', body: step.message });
     if (!step.start) return;
     const next = manifest?.apps.find((a) => a.id === step.start!.id);
-    const started = next ? await install(next) : false;
+    const started = next ? await install(next, true) : false;
     if (!started && queueRef.current) {
       const stop = abortQueue(queueRef.current, step.start.name, 'Try again from its own button.');
       queueRef.current = null;
@@ -224,16 +225,35 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     }
   };
 
-  const updateAll = () => {
+  // On a metered network the owner decides before anything downloads. One question covers a whole update queue.
+  const allowMetered = (list: StoreApp[]): Promise<boolean> =>
+    new Promise((resolve) => {
+      const ask = meteredAsk(
+        StoreInstaller.isActiveNetworkMetered(),
+        list.map((a) => ({ name: a.name, sizeBytes: a.android?.sizeBytes ?? null })),
+      );
+      if (!ask) return resolve(true);
+      Alert.alert(
+        ask.title,
+        ask.message,
+        [
+          { text: ask.cancel, style: 'cancel', onPress: () => resolve(false) },
+          { text: ask.confirm, onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+
+  const updateAll = async () => {
     if (queueRef.current) return;
-    const pending: QueueItem[] = apps
-      .filter((a, i) => statuses[i].kind === 'update' && a.android)
-      .map((a) => ({ id: a.id, name: a.name, packageName: androidPackageFor(a.id) ?? a.android!.packageName }));
+    const due = apps.filter((a, i) => statuses[i].kind === 'update' && a.android);
+    const pending: QueueItem[] = due.map((a) => ({ id: a.id, name: a.name, packageName: androidPackageFor(a.id) ?? a.android!.packageName }));
     report('', null);
+    if (!(await allowMetered(due))) return;
     void runStep(startQueue(pending));
   };
 
-  const install = async (app: StoreApp): Promise<boolean> => {
+  const install = async (app: StoreApp, alreadyAsked = false): Promise<boolean> => {
     const release = app.android!;
     if (!StoreInstaller.canRequestPackageInstalls()) {
       Alert.alert('Allow installs', 'Turn on "Install unknown apps" for Store, then come back and tap again.', [
@@ -257,6 +277,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
       });
       return false;
     }
+    if (!alreadyAsked && !(await allowMetered([app]))) return false;
     report(pkg, null);
     setBusy(pkg, { label: 'Downloading', value: null });
     try {
@@ -348,14 +369,24 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
                     <Pill label={pill.label} tone={pill.tone} />
                   </View>
                 }
-                subtitle={lines.map((l) => (
+                subtitle={[
+                  ...lines.map((l) => (
                   <Text key={l.label} variant="meta" tone="muted">
                     {`${l.label} `}
                     <Text variant="data" tone={l.label === 'Available' && status.kind === 'update' ? 'text' : 'muted'}>
                       {l.version}
                     </Text>
                   </Text>
-                ))}
+                  )),
+                  status.action && item.android ? (
+                    <Text key="size" variant="meta" tone="muted">
+                      {'Download size '}
+                      <Text variant="data" tone="muted">
+                        {formatSize(item.android.sizeBytes)}
+                      </Text>
+                    </Text>
+                  ) : null,
+                ]}
                 trailing={
                   !busy && status.action ? (
                     <Button
