@@ -93,7 +93,10 @@ object AiRunner {
   private fun runIfDueNow(ctx: Context) {
     try {
       val store = StoreHolder.get(ctx).getOrNull() ?: return
-      if (!AiConfig(store).on()) return
+      if (!AiConfig(store).on()) {
+        runReports(ctx, store, AiConfig(store))   // P26: with AI off a report that came due is still made, numbers only, with no AI call
+        return
+      }
       val last = store.meta(AiMeta.LAST_RUN_AT)?.toLongOrNull()
       if (last == null || System.currentTimeMillis() - last >= DUE_MS) execute(ctx)
       else runReports(ctx, store, AiConfig(store))   // Home opened between ticks: a report that came due still gets made
@@ -149,9 +152,7 @@ object AiRunner {
   }
 
   private fun reportRun(ctx: Context, store: SqlItemStore, cfg: AiConfig) = ReportRun(
-    SqlReportStore(store.db), { cfg.provider(ctx) }, cfg::spend, cfg::capReached,
-    { store.meta(StoreHolder.OWNER_NAME)?.takeIf { it.isNotBlank() } }, { SqlLedgerStore(store.db).accounts() },
-    System::currentTimeMillis, ZoneId.systemDefault(),
+    SqlReportStore(store.db), { cfg.provider(ctx) }, cfg::spend, cfg::capReached, System::currentTimeMillis, ZoneId.systemDefault(),
   ) { id, headline -> SqlReportStore(store.db).get(id)?.let { ReportNotifier.notify(ctx, id, headline, it.kind) } }
 
   /** Makes the weekly and monthly report that came due, if any. A failure here never reaches the item run. */

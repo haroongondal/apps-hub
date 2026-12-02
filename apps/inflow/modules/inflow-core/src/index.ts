@@ -230,6 +230,7 @@ export interface ReportCurrency {
 
 export interface ReportData {
   currencies: ReportCurrency[];
+  // Sentences from the AI; empty when AI was off (a numbers-only report). Since P26 every number comes from the ledger, not the model.
   insights: string[];
 }
 
