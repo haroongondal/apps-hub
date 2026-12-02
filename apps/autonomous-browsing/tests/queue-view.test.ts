@@ -81,6 +81,9 @@ describe('labelling queued work', () => {
     expect(workLabel({ kind: 'routine', target: { kind: 'user', id: 'known' }, dryRun: true }, names)).toBe(
       'Weekly invoice pull — dry run'
     )
+    expect(workLabel({ kind: 'routine', target: { kind: 'user', id: 'known' }, scheduled: true }, names)).toBe(
+      'Weekly invoice pull — scheduled'
+    )
     expect(workLabel({ kind: 'chat', input: { sessionId: 's', goal: 'find a flight' } }, names)).toBe('find a flight')
     expect(workLabel({ kind: 'lease', label: 'debug session' }, names)).toBe('debug session')
   })

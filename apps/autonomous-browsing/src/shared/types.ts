@@ -364,7 +364,13 @@ export type QueueDisposition =
   | 'dropped-app-quit'
 
 export type QueueWork =
-  | { kind: 'routine'; target: RunRoutineInput; resume?: { fromRunId: string; startIndex: number }; dryRun?: true }
+  | {
+      kind: 'routine'
+      target: RunRoutineInput
+      resume?: { fromRunId: string; startIndex: number }
+      dryRun?: true
+      scheduled?: true
+    }
   | { kind: 'chat'; input: ChatSendInput }
   | { kind: 'lease'; label: string }
 

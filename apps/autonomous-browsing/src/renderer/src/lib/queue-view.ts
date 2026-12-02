@@ -53,6 +53,7 @@ export function workLabel(work: QueueWork, names: Map<string, string>): string {
   if (work.kind === 'chat') return work.input.goal
   const name = names.get(work.target.id) ?? work.target.id
   if (work.dryRun) return `${name} — dry run`
+  if (work.scheduled) return `${name} — scheduled`
   if (!work.resume) return name
   return `${name} — resumed from step ${work.resume.startIndex + 1}`
 }
