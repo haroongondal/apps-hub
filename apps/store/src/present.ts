@@ -43,10 +43,19 @@ const failures: Partial<Record<InstallStatusName, string>> = {
   FAILURE_TIMEOUT: 'The install took too long. Try again.',
 };
 
+/** Ends a message from Android or Java with a full stop so the advice after it reads as its own sentence. */
+function sentence(message: string | null, fallback: string): string {
+  const text = message?.trim() || fallback;
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 // FAILURE_ABORTED also covers Play Protect's ~17 s approval window expiring, not only the user tapping Cancel.
 export function installFailure(status: InstallStatusName, message: string | null): string | null {
   if (status === 'SUCCESS' || status === 'PENDING_USER_ACTION' || status === 'DOWNLOADED' || status === 'INSTALLING') return null;
-  if (status === 'FAILURE_DOWNLOAD') return `${message ?? 'The download stopped.'} Check your connection, then try again.`;
+  if (status === 'FAILURE_DOWNLOAD') return `${sentence(message, 'The download stopped.')} Check your connection, then try again.`;
+  if (status === 'FAILURE_VERIFY') {
+    return `${sentence(message, 'The downloaded file did not pass Store’s checks.')} Store deleted it and installed nothing. Pull down to refresh, then try again.`;
+  }
   if (status === 'FAILURE_ABORTED') {
     return 'The install was cancelled. If Google Play Protect asked to scan the app, tap Scan app (or approve within a few seconds), then try again.';
   }

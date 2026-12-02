@@ -31,7 +31,7 @@ object Installer {
       archive?.packageName, fileSha256(file), archive?.let(Packages::certs).orEmpty(),
     )?.let {
       file.delete()
-      throw SecurityException(it)
+      throw VerifyFailed(it)
     }
     return file
   }

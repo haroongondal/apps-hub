@@ -21,6 +21,8 @@ export type InstallStatusName =
   | 'FAILURE_TIMEOUT'
   // Store's own stages, from the download job:
   | 'FAILURE_DOWNLOAD'
+  /** The downloaded file failed the SHA-256, package or signer check; it was deleted and nothing was installed. */
+  | 'FAILURE_VERIFY'
   | 'DOWNLOADED'
   | 'INSTALLING';
 

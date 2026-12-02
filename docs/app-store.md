@@ -249,7 +249,8 @@ in the background; tap the notification and then **Update**.
 What the Store checks before every install: SHA-256 of the downloaded file = manifest, package name = the one
 compiled into the Store for the app id you tapped (`ANDROID_PACKAGES`), signer = the **pinned** cert compiled into
 the Store. It ignores whatever package and cert the manifest claims, and refuses an app id it doesn't know
-("Update Store, then try again"). It does not stop an older build of an app that isn't installed yet: Android
+("Update Store, then try again"). A file that fails a check is deleted and reported as `FAILURE_VERIFY` ("… Store deleted it and
+installed nothing"), not as a download problem. It does not stop an older build of an app that isn't installed yet: Android
 refuses downgrades only for installed apps.
 
 Store permissions: `INTERNET`, `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`,
