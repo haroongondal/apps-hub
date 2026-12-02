@@ -48,4 +48,16 @@ class UpdateNoticesTest {
     assertEquals(emptyMap<String, Long>(), UpdateNotices.decode(null))
     assertEquals(mapOf("pkg.a" to 5L), UpdateNotices.decode("junk,pkg.a=5,=3,x=y"))
   }
+
+  @Test fun decodeSkipsBadNumbersAndKeepsTheLastOfARepeat() {
+    assertEquals(mapOf("pkg.a" to 7L), UpdateNotices.decode("pkg.a=5,pkg.a=7,pkg.b=99999999999999999999,pkg.c=-,pkg.d="))
+    assertEquals(emptyMap<String, Long>(), UpdateNotices.decode(""))
+    assertEquals("", UpdateNotices.encode(emptyMap()))
+  }
+
+  @Test fun nothingOutdatedForgetsEverything() {
+    val d = UpdateNotices.decide(emptyList(), mapOf("pkg.a" to 5L))
+    assertEquals(emptyList<Outdated>(), d.toNotify)
+    assertEquals(emptyMap<String, Long>(), d.remembered)
+  }
 }

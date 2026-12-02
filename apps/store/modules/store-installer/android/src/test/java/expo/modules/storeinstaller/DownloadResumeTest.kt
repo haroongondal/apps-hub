@@ -81,4 +81,29 @@ class DownloadResumeTest {
     assertNull(DownloadResume.parseContentRange("items 1-9/10"))
     assertNull(DownloadResume.parseContentRange(null))
   }
+
+  @Test fun contentRangeEdges() {
+    assertEquals(DownloadResume.ContentRange(0, 0, 1), DownloadResume.parseContentRange("  bytes 0-0/1 "))
+    assertEquals(DownloadResume.ContentRange(5, 9, null), DownloadResume.parseContentRange("bytes 5-9/*"))
+    // Too big for a Long, other digit scripts, a missing part and two ranges are not read.
+    assertNull(DownloadResume.parseContentRange("bytes 99999999999999999999-1/2"))
+    assertNull(DownloadResume.parseContentRange("bytes ٤-٩/١٠"))
+    assertNull(DownloadResume.parseContentRange("bytes -9/10"))
+    assertNull(DownloadResume.parseContentRange("bytes 0-1/2, 4-5/6"))
+    assertNull(DownloadResume.parseContentRange(""))
+  }
+
+  @Test fun aBigFileResumesPastFourGigabytes() {
+    val offset = 5_000_000_000L
+    assertEquals(offset, DownloadResume.startOffset(offset, 0))
+    assertEquals(Reply.Append(6_000_000_000L), DownloadResume.reply(206, offset, "bytes $offset-5999999999/6000000000", 1_000_000_000L))
+    assertEquals(Reply.Append(-1L), DownloadResume.reply(206, offset, "bytes $offset-5999999999/*", -1L))
+  }
+
+  @Test fun theStaleLimitIsInclusiveAndAFutureTimeIsNotTrusted() {
+    assertEquals(7L, DownloadResume.startOffset(7, DownloadResume.STALE_MS))
+    assertEquals(0L, DownloadResume.startOffset(7, DownloadResume.STALE_MS + 1))
+    assertEquals(listOf("a.part"), DownloadResume.partsToDelete(listOf("a.part" to -1L), "a.part"))
+    assertEquals(emptyList<String>(), DownloadResume.partsToDelete(listOf("a.part" to DownloadResume.STALE_MS, "a.apk" to 0L), "a.part"))
+  }
 }
