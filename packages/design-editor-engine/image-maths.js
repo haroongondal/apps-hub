@@ -143,8 +143,9 @@ function extractPalette(px, { count = 6, width, height } = {}) {
     if (at < 0) break;
     const box = boxes[at], ch = widest(box);
     box.sort((a, b) => mean(a, ch) - mean(b, ch) || a.key - b.key);
+    const half = size(box) / 2; // once per cut: summing the box on every step made a noisy photo take seconds
     let seen = 0, cut = 0;
-    while (cut < box.length - 1 && seen + box[cut].n <= size(box) / 2) seen += box[cut++].n;
+    while (cut < box.length - 1 && seen + box[cut].n <= half) seen += box[cut++].n;
     cut = Math.max(1, cut);
     boxes.splice(at, 1, box.slice(0, cut), box.slice(cut));
   }

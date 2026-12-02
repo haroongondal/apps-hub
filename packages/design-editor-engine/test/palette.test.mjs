@@ -61,6 +61,18 @@ test('the same pixels always give the same palette', () => {
   assert.ok(a.every((c, i) => i === 0 || a[i - 1].share >= c.share));
 });
 
+test('a 128 px photo full of colours is quick (each cut sums its box once, not on every step)', () => {
+  let s = 0x9e3779b9;
+  const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) & 255; }; // xorshift: every bucket is hit
+  const px = make(128 * 128, () => [rnd(), rnd(), rnd()]);
+  const t = performance.now();
+  const out = extractPalette(px, { count: 6, width: 128, height: 128 });
+  const ms = performance.now() - t;
+  assert.equal(out.length, 6);
+  near(sum(out), 1, 1e-9);
+  assert.ok(ms < 200, `took ${Math.round(ms)} ms`);
+});
+
 test('pixels that do not match the size are refused', () => {
   assert.throws(() => extractPalette(new Uint8ClampedArray(12), { width: 2, height: 2 }), RangeError);
 });
