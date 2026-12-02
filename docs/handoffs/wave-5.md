@@ -72,3 +72,17 @@ Then:
 - The Autonomous Browsing AI provider.
 - Halo tiles and launcher shortcuts: a HyperOS phone check first.
 - Whether to drop HomeNet's salted network ID from the export.
+
+## Current state (2026-12-02, building in the same chat that wrote this brief)
+
+- Agent brief for builders: `/tmp/claude-0/-home-user-apps-hub/db752e61-4761-5de6-9c8f-a6e8ce13360a/scratchpad/w5-common.md` (a copy of Wave 4's with the names changed). If that scratchpad is gone, Wave 4's handoff and this file's Rulings are enough.
+- Worktrees made from `wave-5` at 8a1ed2f1: `/home/user/apps-hub-wt/w5-i11` (branch `w5/i11`) and `/home/user/apps-hub-wt/w5-i12` (branch `w5/i12`).
+- File split so both run at once:
+  - i12 owns Inflow's `AndroidManifest.xml`, its schema and store, and a new activity.
+  - i11 owns only the Pay row UI in Inflow, plus Deputy and TunnelWall's provider. i11 sends the lead any Inflow manifest line it needs (the `<queries>` entry for `com.haroon.opentunnel`), and the lead adds it at merge.
+- Ledger: `w5-ledger.md` in the same scratchpad.
+
+**Resume steps:**
+1. For each of `w5/i11` and `w5/i12`, check `git log wave-5..w5/<n>`. If it has no commit, rebuild that item from Scope and Rulings.
+2. Merge each into `wave-5`.
+3. Then follow Plan steps 1-6 above.
