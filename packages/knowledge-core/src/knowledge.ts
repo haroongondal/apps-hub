@@ -513,7 +513,8 @@ export class Knowledge {
     const pool: Concept[] = rows.map((r) => ({
       id: r.id as string,
       label: r.label as string,
-      norms: new Set([r.norm as string, ...(JSON.parse(r.aliases as string) as string[])]),
+      // folded again on read: a norm saved before the search fold grew (library step 8) must still meet the same label
+      norms: new Set([r.norm as string, ...(JSON.parse(r.aliases as string) as string[])].map(normLabel)),
       embedding: r.embedding instanceof Uint8Array ? fromBlob(r.embedding) : null,
       isNew: false,
       changed: false,

@@ -118,6 +118,20 @@ test('OCR text with direction marks around English runs is found by every word',
   }
 });
 
+// Owner, 2026-12-02: Urdu keyboards type ہ and ی, Arabic text has ه, ة and ى; either may use its own digits.
+test('Urdu heh and yeh find the Arabic forms and the reverse; native digits find ASCII digits', async () => {
+  const { lib } = await openLibrary();
+  const arabic = await lib.createItem({ kind: 'scan', title: 'A', body: '\u{0645}\u{062F}\u{0631}\u{0633}\u{0629} \u{0639}\u{0644}\u{0649}' }); // مدرسة على
+  const urdu = await lib.createItem({ kind: 'scan', title: 'U', body: '\u{0628}\u{06BE}\u{0627}\u{0626}\u{06CC} \u{06F2}\u{06F0}\u{06F2}\u{06F5}' }); // بھائی ۲۰۲۵
+  const latin = await lib.createItem({ kind: 'pdf', title: 'L', body: 'Invoice 2231 park\u{00AD}ing' });
+  assert.deepEqual(ids(await lib.search('\u{0645}\u{062F}\u{0631}\u{0633}\u{06C1}')), [arabic.id]); // مدرسہ
+  assert.deepEqual(ids(await lib.search('\u{0639}\u{0644}\u{06CC}')), [arabic.id]); // علی
+  assert.deepEqual(ids(await lib.search('\u{0628}\u{0647}\u{0627}\u{0626}\u{064A}')), [urdu.id]); // بهائي
+  assert.deepEqual(ids(await lib.search('2025')), [urdu.id]);
+  assert.deepEqual(ids(await lib.search('\u{0662}\u{0662}\u{0663}\u{0661}')), [latin.id]); // ٢٢٣١
+  assert.deepEqual(ids(await lib.search('parking')), [latin.id]);
+});
+
 test('list: scope, kind, sort and paging', async () => {
   const { lib } = await openLibrary();
   const work = await lib.createFolder('Work', null);
