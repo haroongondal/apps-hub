@@ -68,7 +68,8 @@ export function normalizeMac(raw: unknown): string | null {
 
 const clean = (v: string | null | undefined): string | null => {
   const t = v?.trim();
-  return t ? t.slice(0, MAX_TEXT) : null;
+  // By code point, so a cut never leaves half an emoji.
+  return t ? Array.from(t).slice(0, MAX_TEXT).join('') : null;
 };
 
 // A router's reverse-DNS name is often the address itself ("192.168.1.20", "192-168-1-20.lan"): that is no name, and the file carries no addresses.

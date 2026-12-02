@@ -236,3 +236,21 @@ test('a hostname that is an address, or hides one, never goes in the file as the
   const text = serializeDeviceBackup(backup);
   for (const leak of ['192.168', '192-168', '10_0_0']) assert.ok(!text.includes(leak), leak);
 });
+
+test('a long name is cut on a whole character, never half an emoji', () => {
+  const name = `${'a'.repeat(199)}\u{1F600}tail`;
+  const backup = buildDeviceBackup(
+    [net('net_aaaaaaaa', name)],
+    { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff', customName: name, person: name, friendlyName: name })] },
+    1,
+    SALT,
+  );
+  const whole = (v: string | null): boolean => v !== null && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(v);
+  const d = backup.devices[0];
+  for (const v of [d.ownerName, d.person, d.lastKnownName, backup.networks[0].label]) {
+    assert.ok(whole(v), JSON.stringify(v?.slice(-3)));
+    assert.equal(Array.from(v!).length, 200);
+  }
+  const back = parseDeviceBackup(JSON.stringify({ ...backup, devices: [{ ...d, ownerName: name }] }));
+  assert.ok(back.ok && whole(back.backup.devices[0].ownerName));
+});
