@@ -1,5 +1,6 @@
 package expo.modules.deputyagent.core
 
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -365,7 +366,7 @@ class AgentLoop(
     is Action.OpenLink -> "Open link ${a.url}"
     is Action.Press -> "Press ${a.button.name.lowercase()}"
     is Action.OpenSettings -> "Open ${a.page} settings"
-    is Action.SetAlarm -> "Set an alarm for %02d:%02d".format(a.hour, a.minute)
+    is Action.SetAlarm -> "Set an alarm for %02d:%02d".format(Locale.ROOT, a.hour, a.minute)
     is Action.SetTimer -> "Start a timer for " + if (a.seconds % 60 == 0) "${a.seconds / 60} min" else "${a.seconds} s"
     is Action.MakeVideo -> "Make a video from ${a.photos.size} photo" + if (a.photos.size == 1) "" else "s"
     else -> a::class.simpleName.orEmpty() + t?.label?.let { " \"$it\"" }.orEmpty()

@@ -1,5 +1,7 @@
 package expo.modules.deputyagent.core
 
+import java.util.Locale
+
 data class Prices(val inputPerM: Double, val cachedPerM: Double, val outputPerM: Double) {
   companion object {
     val geminiFlashLite = Prices(0.30, 0.03, 2.50) // Google's pricing page, 2026-10-29
@@ -48,10 +50,11 @@ class Guard(private val caps: Caps, private val prices: Prices, private val now:
     else -> null
   }
 
+  /** English copy, so ASCII digits and a dot whatever the phone's language (an Arabic phone wrote "$١٫٥٠", a German one "$1,50"). */
   fun describe(cap: Cap): String = when (cap) {
     Cap.STEPS -> "Stopped at the ${caps.maxSteps}-step limit."
-    Cap.COST -> "Stopped at the $%.2f limit for one task.".format(caps.maxCostUsd)
-    Cap.DAILY -> "Stopped at the $%.2f daily limit.".format(caps.dailyCostUsd)
+    Cap.COST -> "Stopped at the $%.2f limit for one task.".format(Locale.ROOT, caps.maxCostUsd)
+    Cap.DAILY -> "Stopped at the $%.2f daily limit.".format(Locale.ROOT, caps.dailyCostUsd)
     Cap.TIME -> "Stopped at the ${caps.maxMillis / 60_000}-minute limit."
   }
 }
