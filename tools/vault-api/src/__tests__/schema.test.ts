@@ -82,3 +82,11 @@ test('signinMigrationOnlyAddsSigninWithOneRowAndSigninRequestWithOneRowPerClaim'
   db.exec("INSERT INTO signin_request (claim_hash, approve_hash, deny_hash, requested_at) VALUES ('c2', 'a2', 'd2', 1)");
   assert.deepEqual(plain(db.prepare('SELECT approved_at AS approvedAt, cancelled FROM signin_request').all()), [{ approvedAt: null, cancelled: 0 }, { approvedAt: null, cancelled: 0 }]);
 });
+
+test('theLocalPhoneProofServerAppliesEveryMigrationToANewDatabase', () => {
+  // With only 0001 its escrow, lost-access and sign-in routes answered 500 on a fresh vault.db.
+  const src = readFileSync(new URL('../local-https.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /migrations\/0001_init\.sql/);
+  assert.match(src, /new URL\('\.\.\/migrations\/', import\.meta\.url\)/);
+  assert.match(src, /readdirSync\(dir\)/);
+});

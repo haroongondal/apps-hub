@@ -1,6 +1,6 @@
 // Phone proof only (Task 6c, ruling R25): the Worker's `handle` over node:https with the node:sqlite D1 fake, on 127.0.0.1.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -21,7 +21,10 @@ if (!dir) throw new Error(USAGE);
 const dbFile = join(dir, 'vault.db');
 const fresh = !existsSync(dbFile);
 const sqlite = new DatabaseSync(dbFile);
-if (fresh) sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+if (fresh) {
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) sqlite.exec(readFileSync(new URL(f, dir), 'utf8'));
+}
 
 const tokenFile = join(dir, 'setup-token.txt');
 if (!existsSync(tokenFile)) writeFileSync(tokenFile, randomBytes(20).toString('hex'), { mode: 0o600 });
