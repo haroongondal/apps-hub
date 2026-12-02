@@ -24,6 +24,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import expo.modules.haloengine.core.AodScreen
 import expo.modules.haloengine.core.RuleState
 import expo.modules.haloengine.core.SettingsRules
 
@@ -80,7 +81,8 @@ class RuleInputs(private val ctx: Context, private val onChange: () -> Unit, pri
 
   private var proximity = false
   private val near = object : SensorEventListener {
-    override fun onSensorChanged(e: SensorEvent) = set { state.pocket = e.values[0] < e.sensor.maximumRange }
+    // The same 5 cm rule as the always-on screen and the charge wake: a sensor that reports distances counts a hand 8 cm away as far.
+    override fun onSensorChanged(e: SensorEvent) = set { state.pocket = AodScreen.near(e.values[0], e.sensor.maximumRange) }
     override fun onAccuracyChanged(s: Sensor, accuracy: Int) = Unit
   }
 

@@ -55,7 +55,8 @@ val FaceInput.centreX: Float get() = (left + right) / 2f
 fun FaceInput.infoLine(): String {
   val b = StringBuilder()
   if (options.date) b.append(dateText)
-  if (options.battery) {
+  // A negative level is unknown (BatteryManager could not read it): no percent rather than a false 0%.
+  if (options.battery && batteryPct >= 0) {
     if (b.isNotEmpty()) b.append(" · ")
     b.append(batteryPct).append('%')
     if (charging) b.append(" charging")
