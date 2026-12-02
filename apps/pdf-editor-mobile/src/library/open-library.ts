@@ -4,6 +4,7 @@ import * as SQLite from 'expo-sqlite';
 import { newId } from './ids';
 import { expoRawSql } from './sql-expo';
 import { sweepLibrary } from './sweep';
+import { tidyLibrary } from './tidy';
 
 let opening: Promise<Library> | null = null;
 
@@ -16,6 +17,7 @@ export function openLibrary(): Promise<Library> {
         await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
         const lib = await Library.open(serialPort(expoRawSql(db)), { now: Date.now, newId });
         await sweepLibrary(lib).catch((err) => console.warn('Library sweep failed', err));
+        void tidyLibrary(lib).catch((err) => console.warn('Library tidy failed', err)); // not awaited: off the opening path
         return lib;
       } catch (err) {
         await db.closeAsync();
