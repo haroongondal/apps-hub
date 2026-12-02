@@ -118,6 +118,15 @@ class ProviderTest {
     assertEquals(1, http.calls.size)
   }
 
+  // The keys are hidden before the text is cut to 2,000 characters, so a key that sits across the cut never shows in part.
+  @Test fun aLongRejectionIsCutAfterTheKeysAreHidden() {
+    val body = "x".repeat(1_996) + g1 + m1 + "y".repeat(500)
+    val e = failure { provider(Fake(HttpReply(400, body)), g1, m1).chat(groqChat, history, maxTokens = 100) }
+    val tail = e.message!!.substringAfter("(HTTP 400): ")
+    assertEquals(2_000, tail.length)
+    for (k in listOf(g1, m1)) for (i in 0..k.length - 3) assertFalse(k.substring(i, i + 3), tail.contains(k.substring(i, i + 3)))
+  }
+
   @Test fun aServerErrorStopsWithoutTryingAnotherKeyOrService() {
     val http = Fake(HttpReply(500, ""), ok)
     val e = failure { provider(http, g1, g2, m1).chat(groqChat, history, maxTokens = 100) }
