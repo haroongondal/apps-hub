@@ -101,6 +101,14 @@ export class ScanStore {
     return rows.map((r) => (r.ocr_text as string | null) ?? '');
   }
 
+  /** Saves the text read from one page and marks it done; a page that no longer exists changes nothing. */
+  async setPageText(itemId: string, pageId: string, text: string): Promise<boolean> {
+    const before = await this.db.first('SELECT 1 FROM scan_pages WHERE item_id = ? AND page_id = ?', [itemId, pageId]);
+    if (!before) return false;
+    await this.db.run("UPDATE scan_pages SET ocr_text = ?, ocr_state = 'done', ocr_error = NULL WHERE item_id = ? AND page_id = ?", [text, itemId, pageId]);
+    return true;
+  }
+
   async nextPosition(itemId: string): Promise<number> {
     const row = await this.db.first('SELECT COALESCE(MAX(position) + 1, 0) AS n FROM scan_pages WHERE item_id = ?', [itemId]);
     return row!.n as number;

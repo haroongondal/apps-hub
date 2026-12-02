@@ -4,9 +4,11 @@ import { File, Paths } from 'expo-file-system';
 
 import { openLibrary } from '../library/open-library';
 import { itemFile } from '../library/paths';
+import { getScanService } from '../scan/service';
 
 import { ai } from './ai';
 import { pieceStore } from './piece-store';
+import { scanSegments } from './scan-text';
 import { AUDIO_EXTS, AUDIO_TYPES, type AudioExt } from './share-intake';
 
 const MAX_UPLOAD = 25 * 1024 * 1024; // the transcription API's file limit
@@ -86,6 +88,8 @@ export const content: ContentPort = {
       if (!file.exists) throw new Error('The image is missing from this device.');
       return [{ text: await ai.readImage(file), locator: null }];
     }
+    // A scan has text only after the owner tapped Make searchable; it is cited by page, like a PDF.
+    if (item.kind === 'scan') return scanSegments(await (await getScanService()).pageTexts(item.id));
     if (item.kind === 'pdf') {
       const pages = itemFile(item.id, 'pages.json');
       if (pages.exists) return (JSON.parse(await pages.text()) as string[]).map((text, i) => ({ text, locator: { page: i + 1 } }));

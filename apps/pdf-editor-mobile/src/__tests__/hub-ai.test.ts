@@ -146,6 +146,14 @@ test('readImage sends the file to the hub, and a photo over the hub limit is ref
   assert.equal(s.requests.length, 1);
 });
 
+test('readImage sends a fixed prompt of Nexus when one is given, with the same size limit', async () => {
+  const s = setup();
+  await s.ai.readImage({ uri: 'file:///s/pages/p.jpg', size: 10 }, 'Copy the text.');
+  assert.deepEqual(s.requests[0].req, { messages: [{ role: 'user', content: 'Copy the text.' }], image: 'file:///s/pages/p.jpg', mime: 'image/jpeg', maxTokens: HUB_MAX_TOKENS });
+  await assert.rejects(s.ai.readImage({ uri: 'file:///big.jpg', size: HUB_MAX_IMAGE + 1 }, 'Copy the text.'), (e: unknown) => e instanceof AiError && e.kind === 'bad_request');
+  assert.equal(s.requests.length, 1);
+});
+
 test('extract reads a fenced JSON reply, runs in the background and asks for the full token budget', async () => {
   const s = setup({ chat: () => reply('```json\n{"concepts":[]}\n```') });
   assert.deepEqual(await s.ai.extract(['seg']), { concepts: [] });

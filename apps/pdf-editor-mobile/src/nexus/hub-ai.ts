@@ -46,7 +46,8 @@ export interface AudioFile {
 
 export interface NexusAi extends AiPort {
   transcribe(file: AudioFile): Promise<Segment[]>;
-  readImage(file: ImageFile): Promise<string>;
+  /** Reads a photo with the fixed image prompt, or with `prompt` (a fixed prompt of Nexus's own, never the owner's or another app's text). */
+  readImage(file: ImageFile, prompt?: string): Promise<string>;
   /** One chat turn for other features (the CV maker, minutes). `json` asks for one JSON object. */
   complete(system: string, user: string, json: boolean): Promise<string>;
 }
@@ -151,10 +152,10 @@ export function hubAi({ hub, onState, onWorked }: HubAiOptions): NexusAi {
         return json ? jsonPart(text) : text;
       }),
 
-    readImage: (file) =>
+    readImage: (file, prompt = IMAGE_PROMPT) =>
       run(async () => {
         if (file.size > HUB_MAX_IMAGE) throw new AiError('bad_request', 'That photo is too large to read. Use a smaller one.');
-        return hub.vision({ messages: [{ role: 'user', content: IMAGE_PROMPT }], image: file.uri, mime: 'image/jpeg', maxTokens: HUB_MAX_TOKENS }).then(textOf);
+        return hub.vision({ messages: [{ role: 'user', content: prompt }], image: file.uri, mime: 'image/jpeg', maxTokens: HUB_MAX_TOKENS }).then(textOf);
       }),
 
     transcribe: (file) =>

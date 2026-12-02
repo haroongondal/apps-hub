@@ -10,8 +10,22 @@ import { IconButton } from '../../src/library/icon-button';
 import { openLibrary } from '../../src/library/open-library';
 import { itemFile } from '../../src/library/paths';
 import { errorMessage } from '../../src/library/use-library';
+import { ai, hubState } from '../../src/nexus/ai';
+import { SCAN_SEARCHABLE } from '../../src/nexus/consent-copy';
+import { HubNotice, WaitingNotice } from '../../src/nexus/hub-notice';
+import type { HubState } from '../../src/nexus/hub-state';
 import { KEPT_OUT_LINE } from '../../src/nexus/receipt-read';
-import { openKnowledge } from '../../src/nexus/worker';
+import {
+  isCardScan,
+  makeScanSearchable,
+  needsConsent,
+  pagesToRead,
+  SCAN_CARD_LINE,
+  SCAN_KEPT_OUT_LINE,
+  SCAN_TEXT_PROMPT,
+  scanTextLine,
+} from '../../src/nexus/scan-text';
+import { enqueue, openKnowledge } from '../../src/nexus/worker';
 import { openInEditor, saveImages, savedMessage, shareImages, sharePdf } from '../../src/scan/export';
 import { getScanService } from '../../src/scan/service';
 import { discardSession, loadSession, saveSession } from '../../src/scan/session';
@@ -28,6 +42,8 @@ export default function ScanScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hub, setHub] = useState<HubState | null>(null);
+  const [waiting, setWaiting] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -77,12 +93,63 @@ export default function ScanScreen() {
     ]);
   };
 
+  // Only on the owner's tap: each page picture not read yet goes to Gemini through AI hub, one at a time.
+  const readPages = () =>
+    run(
+      'text',
+      async () => {
+        setHub(null);
+        setWaiting(false);
+        const service = await getScanService();
+        const lib = await openLibrary();
+        const result = await makeScanSearchable({
+          keptOut: async () => (await openKnowledge()).isExcluded(id),
+          hubState,
+          pages: () => service.pages(id),
+          file: (pageId) => {
+            const file = itemFile(id, `pages/${pageId}.jpg`);
+            return file.exists ? file : null;
+          },
+          read: (file) => ai.readImage(file, SCAN_TEXT_PROMPT),
+          savePage: async (pageId, text) => void (await service.setPageText(id, pageId, text)),
+          texts: () => service.pageTexts(id),
+          setBody: (text) => lib.setBody(id, text),
+          enqueue: () => enqueue(id),
+        });
+        setPages(await service.pages(id));
+        if (result.kind === 'kept-out') {
+          setKeptOut(true);
+          return SCAN_KEPT_OUT_LINE;
+        }
+        if (result.kind === 'card') return SCAN_CARD_LINE;
+        if (result.kind === 'no-pages') return 'This scan has no pages to read.';
+        if (result.kind === 'hub') return void setHub(result.state);
+        if (result.kind === 'waiting') return void setWaiting(true);
+        if (result.kind === 'failed') throw new Error(scanTextLine(result, pages.length));
+        return scanTextLine(result, pages.length);
+      },
+      "The scan isn't searchable yet.",
+    );
+
+  const makeSearchable = () => {
+    if (!needsConsent(pages)) return readPages();
+    Alert.alert('Make this scan searchable?', SCAN_SEARCHABLE, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Make searchable', onPress: readPages },
+    ]);
+  };
+
+  const cards = isCardScan(pages);
+  const unread = pagesToRead(pages).length;
+
   const count = `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`;
 
   return (
     <Screen scroll>
       <Header title={item?.title ?? 'Scan'} subtitle={count} trailing={<IconButton icon="arrow-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />} />
       {message ? <Notice tone="ok" action={<Button label="Dismiss" size="sm" variant="secondary" onPress={() => setMessage(null)} />}>{message}</Notice> : null}
+      <HubNotice state={hub} />
+      {waiting ? <WaitingNotice /> : null}
       {error ? <Notice tone="danger" title="Something went wrong" action={<Button label="Dismiss" size="sm" variant="secondary" onPress={() => setError(null)} />}>{error}</Notice> : null}
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
@@ -113,6 +180,9 @@ export default function ScanScreen() {
         <Button label="Share images" block variant="secondary" busy={busy === 'images'} disabled={!!busy || pages.length === 0} onPress={() => run('images', () => shareImages(id), "The images couldn't be shared.")} />
         <Button label="Read as receipt" block variant="secondary" disabled={!!busy || pages.length === 0 || keptOut} onPress={() => router.push({ pathname: '/scan/receipt', params: { id } })} />
         {keptOut ? <Text tone="muted">{KEPT_OUT_LINE}</Text> : null}
+        {!keptOut && !cards && unread > 0 ? (
+          <Button label="Make searchable" block variant="secondary" busy={busy === 'text'} disabled={!!busy} onPress={makeSearchable} />
+        ) : null}
         <Button label="Add pages" block variant="secondary" disabled={!!busy || !item} onPress={startAppend} />
       </View>
     </Screen>
