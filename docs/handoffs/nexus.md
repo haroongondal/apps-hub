@@ -623,3 +623,4 @@ Not run (phone), after B6:
 - 2026-12-02 Wave 3: Ask merges full-text and vector hits (rank fusion k=60), filters from the question, answer in the question's language, vectors read 512 at a time; document expiry reminder through Inflow ADD_TODO (library step item_expiry, tracks 6); Export my notes to one Markdown file. knowledge-core 159, library-core 127, pdf-editor-mobile 276. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
 
 - 2026-12-02 Wave 4: "Add medicine to Inflow" on a Minutes action item that reads as a medicine instruction. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
+- 2026-12-02 Wave 5: "Link in Inflow" after a confirmed Match to Inflow, from the receipt screen only, Keep out re-checked first. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 5).

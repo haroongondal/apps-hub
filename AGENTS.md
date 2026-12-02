@@ -98,9 +98,10 @@ Current apps:
   phone. Permissions added: `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`, requested only
   when the user turns Trusted Wi-Fi on, because Android shows the Wi-Fi name only to apps allowed
   precise location. Shields (Settings, Android 12+, off by default) turns on Trusted Wi-Fi
-  auto-connect and shares two rows with Halo through the signature-guarded provider
+  auto-connect and shares two rows through the signature-guarded provider
   `com.haroon.opentunnel.applink`: `shield` {on, untrusted_now, since}, served only while Shields
-  is on, and `health` for the Store. `untrusted_now` is 1 while the network watch is not running
+  is on and only to Halo, Inflow and Deputy (the calling uid's single package; any other signed
+  app, or a shared uid, gets no row), and `health` for the Store. `untrusted_now` is 1 while the network watch is not running
   or has not yet reported (for example after the process died); a FROZEN process (HyperOS) still
   serves its last row until it thaws. No Wi-Fi name, access point or address leaves the phone;
   when the red-pulse state flips it sends Halo the data-free `com.haroon.autopilot.CHANGED` ping.
@@ -325,6 +326,9 @@ Current apps:
   Add medicine to Inflow: a Minutes action item that reads as a medicine instruction gets this
   button. On a tap only, it opens Inflow's ADD_MEDICINE screen with `startActivityForResult`;
   Inflow adds nothing until the owner taps Add.
+  Link in Inflow (Wave 5): after a confirmed 'Match to Inflow', the receipt screen (only) offers
+  it. Keep out is checked again first; then Inflow's `LINK_RECEIPT` screen opens with
+  `startActivityForResult` and saves only on its Link tap.
   Black out (the PDF engine, `redact.js`): real redaction, not a white box. On Save it removes
   the glyphs under the box from the page, drops `/ActualText`, `/Alt` and `/E`, annotations that
   overlap a box (with popups and replies), Info, XMP, thumbnails and unreachable objects, and
@@ -456,6 +460,10 @@ Current apps:
   a tap, skips duplicates, and repeating tasks arrive off. The gate also reads Urdu, Arabic and
   Roman Urdu send, pay, delete, post, buy, confirm and transfer words (`VerbMatcher`), and English
   ones written next to a non-ASCII letter.
+  Wave 5 (2026-12-02): "This Wi-Fi isn't trusted" shows on the in-app gate card only, for steps that
+  look like payments, while TunnelWall's `shield` says Shields is on and the Wi-Fi is not trusted
+  (read through `trustedProvider`, 2 s deadline, fails closed). It is never in the prompt or the run
+  log, the gate is unchanged, and it is not on the notification or the StopChip.
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
@@ -712,6 +720,16 @@ Current apps:
   exported activity behind the signature permission. `AppLinkActivityCaller` first, then the
   fingerprint, then a screen; a medicine is saved only on the owner's Add tap, and the note is
   shown, not saved. Nothing about the owner's medicines leaves Inflow.
+  Wave 5: "This Wi-Fi isn't trusted" shows on Pay with Deputy and on Home while TunnelWall's
+  `shield` says Shields is on and the Wi-Fi is not trusted. It is read only while the screen is
+  shown, through `trustedProvider` with a 2 s deadline, and fails closed (no line). It informs and
+  never blocks Pay. LINK_RECEIPT (`com.haroon.inflow.action.LINK_RECEIPT`, declared in
+  `app-link-contract`): the caller must be Nexus only (`AppLinkActivityCaller`), then the
+  fingerprint, then a screen; the link is saved only on the owner's Link tap. Extras are only the
+  Nexus item id and the transaction id (no amount, no shop text). Schema v11 `receipt_links`.
+  "Receipt in Nexus" on a payment opens `pdfeditor://scan/<id>` by explicit intent after
+  `trustedActivity`; Remove link is always offered. A bank message that replaces an AI-only
+  payment carries its receipt link over.
 - **clipboard** (`apps/clipboard`) — the owner's own clipboard history, replacing Gboard's
   1-hour delete. Android only, private Store only (`com.haroon.clipboard`). An
   AccessibilityService (`CaptureService` in `modules/clipboard-core`) saves copies in the
@@ -867,7 +885,7 @@ Current apps:
   `AppLinkGuard`, `AppLinkCaller` and `AppLinkActivityCaller` are copied into each app's module
   with only the `package` line changed and `copies.test.ts` fails on drift. Declared links:
   `PROPOSE_TASK` (Deputy draft screen; `context` is untrusted and goes only in the untrusted
-  block), `ADD_TODO` and `ADD_MEDICINE` (Inflow; both show a screen and save only on Add), each app's one-row `health` share (`appHealthShare`: accessibility,
+  block), `ADD_TODO` and `ADD_MEDICINE` (Inflow; both show a screen and save only on Add), `LINK_RECEIPT` (Inflow; Nexus only, saves only on Link), each app's one-row `health` share (`appHealthShare`: accessibility,
   listener, `ai_source` hub/own/none, a heartbeat the app writes; no personal data; the Store
   trusts Settings.Secure first) and the data-free `com.haroon.autopilot.CHANGED` ping to Halo only
   (no extras; Halo re-reads the shares). No secrets cross; other people's text is untrusted data

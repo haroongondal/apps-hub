@@ -510,3 +510,18 @@ Written 2026-12-02 for branch `wave-4`. Every check below is **NOT RUN**. They n
 ### Every Store app
 1. NOT RUN: with the phone in Urdu, screens do not mis-mirror or clip, and Urdu typed in a field aligns right.
 2. NOT RUN: `node tools/phone-baseline/run.ts --serial <serial> --i-claimed-device` prints a table and writes a dated JSON file, and changes nothing on the phone.
+
+## Wave 5 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-5`. Every check below is **NOT RUN**. They need Store-signed release builds of TunnelWall, Inflow, Deputy and Nexus. Claim the phone first (`coord claim device:<serial>`).
+
+### Inflow and Deputy
+1. NOT RUN: with Shields on and the phone on a Wi-Fi you have not trusted, "This Wi-Fi isn't trusted" shows on Pay with Deputy and on Home in Inflow, and on the confirmation gate card for a payment step in Deputy. On a trusted Wi-Fi, or with Shields off, it is hidden in both. Pay and the gate still work either way.
+2. NOT RUN: Deputy's notification Approve and the StopChip show no such line.
+
+### Nexus and Inflow
+1. NOT RUN: in Nexus, read a receipt, Match to Inflow and confirm, then Link in Inflow; Inflow asks for the fingerprint, shows the payment, and saves only on Link (Cancel saves nothing). The payment then shows "Receipt in Nexus", which opens the receipt in Nexus.
+2. NOT RUN: Remove link clears it, also with Nexus uninstalled. A kept-out receipt offers no link.
+
+### Link refused
+1. NOT RUN: with a same-key app other than Nexus (for example Clipboard or Deputy), start `LINK_RECEIPT` against Inflow; Inflow refuses and shows no screen.

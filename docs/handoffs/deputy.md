@@ -2051,3 +2051,4 @@ Deputy asks AI hub first (apiVersion 3: `service` gemini, `toolChoice` required,
 - 2026-12-02 Wave 2: mic language chip (English, Urdu, Arabic) stored as `speechLanguage`; unsupported recognizers show a plain message. Not phone-checked; Android code not compiled in the cloud run; Mac gates required. DeputyAgentModule.kt and OwnerStore.kt not compiled.
 
 - 2026-12-02 Wave 4: Export and import of saved and repeating tasks (preview lists every task; repeating arrive off); the gate reads Urdu, Arabic and Roman Urdu verbs. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
+- 2026-12-02 Wave 5: "This Wi-Fi isn't trusted" on the in-app gate card for payment-like steps only (outside the prompt and run log; gate unchanged). Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 5).
