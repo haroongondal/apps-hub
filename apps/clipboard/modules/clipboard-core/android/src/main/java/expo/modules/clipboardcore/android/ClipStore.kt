@@ -36,6 +36,7 @@ private const val NEXUS_PINNED = "nexus_reads_pinned"
 private const val LAST_SEEN = "last_seen_at"
 private const val PAUSED_UNTIL = "paused_until"
 private const val NEVER_APPS = "never_save_apps"
+private const val LAST_COPY_REFUSED = "last_copy_refused"
 
 data class Clip(
   val id: Long,
@@ -397,19 +398,23 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   fun mayCapture(source: String?): Boolean =
     CapturePolicy.allows(pausedUntil(), System.currentTimeMillis(), source, neverSaveApps())
 
-  @Volatile private var lastCopyRefused = false
+  // Kept in prefs, not memory: HyperOS can kill the process between a refused copy and the next app open, and a fresh process must still
+  // know the clipboard holds a copy the policy refused.
+  private fun setLastCopyRefused(refused: Boolean) {
+    if (prefs.getBoolean(LAST_COPY_REFUSED, false) != refused) prefs.edit().putBoolean(LAST_COPY_REFUSED, refused).apply()
+  }
 
   /** The service calls this for every copy it sees, so the app-open read cannot save a copy the policy refused. */
   fun noteCopy(source: String?) {
-    lastCopyRefused = CapturePolicy.refusedAfterCopy(mayCapture(source))
+    setLastCopyRefused(CapturePolicy.refusedAfterCopy(mayCapture(source)))
   }
 
   fun noteRefused() {
-    lastCopyRefused = true
+    setLastCopyRefused(true)
   }
 
   fun mayCaptureOnOpen(): Boolean =
-    CapturePolicy.appOpenAllows(lastCopyRefused, pausedUntil(), System.currentTimeMillis(), neverSaveApps())
+    CapturePolicy.appOpenAllows(prefs.getBoolean(LAST_COPY_REFUSED, false), pausedUntil(), System.currentTimeMillis(), neverSaveApps())
 
   /** Null when saving is allowed, else the plain reason (used by the menu entry). */
   fun refusal(source: String?): String? =
