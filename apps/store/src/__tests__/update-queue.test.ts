@@ -124,3 +124,29 @@ test('an app updated from its own button while it waited is not installed again'
   // A failure from a waiting app's own button leaves it in the queue: the queue tries it in its turn.
   assert.deepEqual(onStatus(s.state, ev('halo', 'FAILURE_ABORTED')).state.waiting.map((x) => x.id), ['halo', 'inflow']);
 });
+
+// Update all used to queue every row marked Update, including ones Install refuses before it starts (an id this Store
+// does not know, or a release the server lists with another signing key). The queue stopped there, so with the Store
+// ranked last an unknown app blocked the very Store update its row asks for.
+test('the Update all plan holds only updates Store can install, by the compiled-in package', async () => {
+  const { updatePlan } = await import('../update-queue.ts');
+  const { SIGNING_CERT_SHA256 } = await import('@apps-hub/store-manifest');
+  const rel = (pkg: string, cert = SIGNING_CERT_SHA256) => ({
+    packageName: pkg, versionCode: 9, versionName: '9', minSdk: 26, apkPath: 'x.apk', sha256: 'a'.repeat(64), signingCertSha256: cert, sizeBytes: 1,
+  });
+  const apps = [
+    { id: 'future-app', name: 'Future', changelog: '', android: rel('com.haroon.future') },
+    { id: 'halo', name: 'Halo', changelog: '', android: rel('com.haroon.halo', 'b'.repeat(64)) },
+    { id: 'inflow', name: 'Inflow', changelog: '', android: rel('com.evil.inflow') },
+    { id: 'deputy', name: 'Deputy', changelog: '', android: rel('com.haroon.deputy') },
+    { id: 'store', name: 'Store', changelog: '', android: rel('com.haroon.store') },
+  ];
+  const kinds = ['update', 'update', 'update', 'installed', 'update'] as const;
+  const plan = updatePlan(apps, kinds.map((kind) => ({ kind })));
+  assert.deepEqual(plan, [
+    { id: 'inflow', name: 'Inflow', packageName: 'com.haroon.inflow' },
+    { id: 'store', name: 'Store', packageName: 'com.haroon.store' },
+  ]);
+  assert.equal(canUpdateAll(plan), true);
+  assert.equal(startQueue(plan).start?.id, 'inflow');
+});

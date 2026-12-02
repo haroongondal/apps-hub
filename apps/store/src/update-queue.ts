@@ -1,3 +1,4 @@
+import { SIGNING_CERT_SHA256, androidPackageFor, type StoreApp } from '@apps-hub/store-manifest';
 import type { InstallStatusName } from 'store-installer';
 import { installFailure } from './present.ts';
 
@@ -20,6 +21,19 @@ export function minimumForUpdateAll(): number {
 
 export function canUpdateAll(pending: readonly unknown[]): boolean {
   return pending.length >= minimumForUpdateAll();
+}
+
+/**
+ * What Update all installs: rows marked Update that Install would start, keyed by the package compiled in for the id.
+ * An id this Store does not know, or a release listed with another signing key, is left to its own row (which says why),
+ * so it cannot stop the queue before the apps after it, the Store last.
+ */
+export function updatePlan(apps: readonly StoreApp[], statuses: readonly { kind: string }[]): QueueItem[] {
+  return apps.flatMap((app, i) => {
+    const pkg = androidPackageFor(app.id);
+    if (statuses[i]?.kind !== 'update' || !pkg || app.android?.signingCertSha256 !== SIGNING_CERT_SHA256) return [];
+    return [{ id: app.id, name: app.name, packageName: pkg }];
+  });
 }
 
 export function orderQueue<T extends { id: string }>(pending: readonly T[]): T[] {

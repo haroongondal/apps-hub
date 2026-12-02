@@ -372,6 +372,8 @@ The Store's main list shows **Update all** when two or more installed apps have 
 app at a time through the normal install path (`apps/store/src/update-queue.ts`, pure and tested; the queue
 lives in a ref in `App.tsx`).
 
+- **Plan**: only rows Install would start (`updatePlan`): an id this Store does not know, or a release listed with
+  another signing key, stays on its own row, which says why, and is not counted or queued.
 - **Order**: AI hub, Deputy, then the other apps in the list's own order, the Store last (the Store
   replaces itself and ends the list).
 - **Next app** starts only after the previous one reports `SUCCESS`. Progress stages (`PENDING_USER_ACTION`,
