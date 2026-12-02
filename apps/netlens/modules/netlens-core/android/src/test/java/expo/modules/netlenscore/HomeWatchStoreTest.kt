@@ -113,4 +113,24 @@ class HomeWatchStoreTest {
     assertTrue(s.settings.homeNow)
     assertEquals(alone.settings.copy(home = s.settings.home), s.settings)
   }
+
+  @Test fun aLongLabelIsCutOnAWholeCharacterSoTheShareNeverCarriesHalfAnEmoji() {
+    val long = "a".repeat(63) + "\uD83D\uDE00" + "b"
+    val urdu = "سارہ".repeat(20)
+    val snapshot = mapOf<String, Any?>("people" to listOf(
+      mapOf("label" to long, "ips" to listOf("192.168.1.20"), "seenNow" to true, "lastSeenAt" to 5.0),
+      mapOf("label" to urdu, "ips" to listOf("192.168.1.21"), "seenNow" to true, "lastSeenAt" to 5.0),
+    ))
+    val s = HomeWatchStore.applyFromApp(HomeWatchState(), on + ("home" to home + ("label" to long)), snapshot)
+    fun whole(v: String) = v.indices.all { i ->
+      val c = v[i]
+      (!c.isHighSurrogate() || (i + 1 < v.length && v[i + 1].isLowSurrogate())) && (!c.isLowSurrogate() || (i > 0 && v[i - 1].isHighSurrogate()))
+    }
+    for (label in s.people.map { it.label } + s.settings.home!!.label) {
+      assertTrue(label, whole(label))
+      assertTrue(label.length <= 64)
+    }
+    assertEquals("a".repeat(63), s.people[0].label)
+    assertEquals(urdu.take(64), s.people[1].label)
+  }
 }

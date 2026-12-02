@@ -97,7 +97,7 @@ object HomeWatchStore {
       val routerUrl = (h["routerUrl"] as? String)?.trim()
       // No router ID, or a description URL off the gateway: no home, so nothing runs (fail closed).
       if (id.isNullOrBlank() || gw == null || !HomeRouter.validId(routerId) || routerUrl == null || HomeRouter.target(routerUrl, gw) == null) null
-      else HomeNetwork(id, gw, (h["label"] as? String).orEmpty().take(64), routerId!!, routerUrl)
+      else HomeNetwork(id, gw, cap((h["label"] as? String).orEmpty()), routerId!!, routerUrl)
     }
     val hours = (settings["newDeviceHours"] as? Number)?.toInt()
     val nextSettings = HomeSettings(
@@ -113,7 +113,7 @@ object HomeWatchStore {
     if (snapshot == null || nextSettings.home == null) return base
     val byLabel = base.people.associateBy { it.label.lowercase() }
     val people = maps(snapshot["people"]).mapNotNull { p ->
-      val label = (p["label"] as? String)?.trim()?.take(64)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+      val label = (p["label"] as? String)?.trim()?.let(::cap)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
       val ips = (p["ips"] as? List<*>).orEmpty().filterIsInstance<String>().filter(::isPrivateIpv4).distinct().take(MAX_IPS_PER_PERSON)
       val lastSeenAt = (p["lastSeenAt"] as? Number)?.toLong() ?: 0L
       PersonWatch(label, ips, Presence.merge(byLabel[label.lowercase()]?.state, p["seenNow"] == true, lastSeenAt))
@@ -170,6 +170,12 @@ object HomeWatchStore {
     if (!Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(ip)) return false
     val addr = runCatching { InetAddress.getByName(ip) }.getOrNull() as? Inet4Address ?: return false
     return addr.isSiteLocalAddress || addr.isLinkLocalAddress
+  }
+
+  /** At most 64 UTF-16 units, never ending on half an emoji (the label goes to the share). */
+  private fun cap(s: String): String {
+    if (s.length <= 64) return s
+    return s.take(if (s[63].isHighSurrogate()) 63 else 64)
   }
 
   private fun maps(v: Any?): List<Map<*, *>> = (v as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
