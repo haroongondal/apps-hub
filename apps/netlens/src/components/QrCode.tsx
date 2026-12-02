@@ -74,7 +74,9 @@ export function QrCode({ text, label }: { text: string; label: string }) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      style={{ width: size, height: size, backgroundColor: PAPER, alignSelf: 'center' }}
+      // Modules sit at physical x positions. In a right-to-left layout (an Urdu phone) React Native turns `left`
+      // into `start`, which would draw the code mirrored, and a mirrored QR code does not scan.
+      style={{ width: size, height: size, backgroundColor: PAPER, alignSelf: 'center', direction: 'ltr' }}
     >
       {runs.map((run) => (
         <View
