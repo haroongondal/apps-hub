@@ -18,7 +18,7 @@ const READ = tok(3);
 const CODE = 'EMAILCODE-0123456789';
 const ESCROW_BLOB = btoa('escrow: recovery key and account key');
 const SIGNIN_BLOB = btoa('signin: account key only');
-const migrations = ['0001_init.sql', '0002_escrow.sql', '0003_signin.sql'].map((f) => readFileSync(new URL(`../../migrations/${f}`, import.meta.url), 'utf8'));
+const migrations = ['0001_init.sql', '0002_escrow.sql', '0003_signin.sql', '0004_lost_requests.sql'].map((f) => readFileSync(new URL(`../../migrations/${f}`, import.meta.url), 'utf8'));
 
 type Body = Record<string, any>;
 const account = (over: object = {}) => ({ header: HEADER, loginHash: tokenHash(LOGIN), recoveryHash: tokenHash(tok(2)), readHash: tokenHash(READ), ...over });

@@ -90,3 +90,19 @@ test('theLocalPhoneProofServerAppliesEveryMigrationToANewDatabase', () => {
   assert.match(src, /new URL\('\.\.\/migrations\/', import\.meta\.url\)/);
   assert.match(src, /readdirSync\(dir\)/);
 });
+
+test('lostRequestsMigrationKeepsTheOldRowAndAllowsSeveralWithUniqueClaimsAndLinks', () => {
+  const db = freshWithEscrow();
+  db.exec(readFileSync(new URL('../../migrations/0003_signin.sql', import.meta.url), 'utf8'));
+  db.exec("INSERT INTO lost_request (id, claim_hash, confirm_hash, requested_at, release_at) VALUES (1, 'c1', 'd1', 5, 9)");
+  db.exec(readFileSync(new URL('../../migrations/0004_lost_requests.sql', import.meta.url), 'utf8'));
+  assert.deepEqual(plain(db.prepare('SELECT id, claim_hash, confirm_hash, requested_at, release_at, cancelled FROM lost_request').all()), [
+    { id: 1, claim_hash: 'c1', confirm_hash: 'd1', requested_at: 5, release_at: 9, cancelled: 0 },
+  ]);
+  db.exec("INSERT INTO lost_request (claim_hash, confirm_hash, requested_at) VALUES ('c2', 'd2', 6)");
+  assert.throws(() => db.exec("INSERT INTO lost_request (claim_hash, confirm_hash, requested_at) VALUES ('c2', 'd3', 7)"), /UNIQUE/);
+  assert.throws(() => db.exec("INSERT INTO lost_request (claim_hash, confirm_hash, requested_at) VALUES ('c3', 'd2', 7)"), /UNIQUE/);
+  db.exec("INSERT INTO lost_source (source, last_at) VALUES ('h', 1)");
+  assert.throws(() => db.exec("INSERT INTO lost_source (source, last_at) VALUES ('h', 2)"), /UNIQUE|PRIMARY KEY/);
+  assert.equal(plain(db.prepare('SELECT * FROM lost_request').all()).length, 2);
+});

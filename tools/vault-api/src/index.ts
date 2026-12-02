@@ -181,7 +181,10 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
     const text = await openBody(req);
     if (text === null) return tooLarge();
     const raw = parseJson(text);
-    await requestLostAccess(db, typeof raw?.claimHash === 'string' ? raw.claimHash : '', now(), mail, env.PUBLIC_URL);
+    const source = req.headers.get('cf-connecting-ip') ?? '';
+    const result = await requestLostAccess(db, typeof raw?.claimHash === 'string' ? raw.claimHash : '', source, now(), mail, env.PUBLIC_URL);
+    if (result === 'too-soon') return fail(429, 'A lost-access request came from this network in the last hour. Try again in an hour.');
+    if (result === 'full') return fail(429, 'Too many lost-access requests are waiting. Try again in 24 hours.');
     return json({ ok: true });
   }
 
@@ -216,7 +219,7 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
 
   if (req.method === 'GET' && url.pathname === '/v1/lost/status') {
     if (!(await authorize(req, db, env.SETUP_TOKEN, ['login', 'recovery', 'read'], sleep))) return unauthorized();
-    return json(await lostAccessStatus(db));
+    return json(await lostAccessStatus(db, now()));
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/release') {

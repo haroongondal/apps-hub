@@ -468,13 +468,18 @@ typed and turn off autocorrect and autocomplete (§7, own screens).
   No sessions.
 - Email recovery (security hardening, below) adds two D1 tables — `escrow`
   (one row: the enrolled email and the sealed recovery+account-key blob) and
-  `lost_request` (one row: the claim/confirm hashes and the 24-hour
-  `release_at`) — and `PUT /v1/account` can carry an `escrow` field that
+  `lost_request` (since migration 0004, up to 5 unconfirmed rows side by side,
+  each with its own claim and confirm hashes; an unconfirmed row and its link
+  live 24 hours, nothing replaces a living row, and `lost_source` allows one
+  anonymous request an hour per hashed `CF-Connecting-IP`; a confirmed row
+  carries the 24-hour `release_at`) — and `PUT /v1/account` can carry an `escrow` field that
   rotates the recovery key and sends the owner a mail with the confirmation
   code. `POST /v1/lost/request`, `POST /v1/lost/release`, and the mailed links'
   `GET` (renders a form, no state change) and `POST` confirm/cancel routes take
   no bearer token. `POST /v1/lost/request` is open to anyone (it only mails the
-  owner a link, and the Worker answers ok whether or not it did); `/v1/lost/release`
+  owner a link that says to ignore it if they did not ask, and the Worker answers ok
+  whether or not it did, except a 429 when that network asked in the last hour or 5
+  requests are already waiting); `/v1/lost/release`
   returns the sealed blob only to the holder of the claim, and only after the
   24-hour wait; the mailed links work only with their one-time token. *(Corrected
   2026-11-11: this used to say the routes were reachable only by someone who holds

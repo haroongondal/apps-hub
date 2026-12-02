@@ -21,6 +21,7 @@ const HEADER = header();
 const migration = readFileSync(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8');
 const escrowMigration = readFileSync(new URL('../../migrations/0002_escrow.sql', import.meta.url), 'utf8');
 const signinMigration = readFileSync(new URL('../../migrations/0003_signin.sql', import.meta.url), 'utf8');
+const lostMigration = readFileSync(new URL('../../migrations/0004_lost_requests.sql', import.meta.url), 'utf8');
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ct = (s: string) => btoa(s);
 
@@ -31,6 +32,7 @@ function world(setupToken = SETUP) {
   sqlite.exec(migration);
   sqlite.exec(escrowMigration);
   sqlite.exec(signinMigration);
+  sqlite.exec(lostMigration);
   const env: Env = { DB: d1FromNodeSqlite(sqlite), SETUP_TOKEN: setupToken };
   const sleeps: number[] = [];
   const deps = { now: () => NOW, sleep: async (ms: number) => void sleeps.push(ms) };
@@ -432,7 +434,7 @@ test('aDatabaseFailureAnswersAPlain500ThatNamesNothingInside', async () => {
 
 test('sqlInterpolatesOnlyFixedFragments', () => {
   // Every value reaches D1 through bind(); a template literal in SQL may only splice these constants.
-  const allowed = new Set(['table', 'unmoved', 'COUNTED']);
+  const allowed = new Set(['table', 'unmoved', 'COUNTED', 'LOST_LIVING']);
   for (const file of ['../db.ts', '../index.ts', '../auth.ts', '../signin.ts', '../lost-access.ts']) {
     const src = readFileSync(new URL(file, import.meta.url), 'utf8');
     for (const m of src.matchAll(/prepare\(\s*`([^`]*)`/g)) {

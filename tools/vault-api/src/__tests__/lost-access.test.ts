@@ -21,6 +21,7 @@ const READ = tok(3);
 const migration1 = readFileSync(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8');
 const migration2 = readFileSync(new URL('../../migrations/0002_escrow.sql', import.meta.url), 'utf8');
 const migration3 = readFileSync(new URL('../../migrations/0003_signin.sql', import.meta.url), 'utf8');
+const migration4 = readFileSync(new URL('../../migrations/0004_lost_requests.sql', import.meta.url), 'utf8');
 
 type Body = Record<string, any>;
 const account = (over: object = {}) => ({ header: HEADER, loginHash: tokenHash(LOGIN), recoveryHash: tokenHash(RECOVERY), readHash: tokenHash(READ), ...over });
@@ -31,6 +32,7 @@ function world() {
   sqlite.exec(migration1);
   sqlite.exec(migration2);
   sqlite.exec(migration3);
+  sqlite.exec(migration4);
   const mails: { to: string; subject: string; text: string }[] = [];
   let failMail = false;
   let clock = NOW;
@@ -42,13 +44,15 @@ function world() {
   };
   const env: Env = { DB: d1FromNodeSqlite(sqlite), SETUP_TOKEN: SETUP, PUBLIC_URL: 'https://vault.example' };
   const deps = { now: () => clock, sleep: async () => {}, mail };
-  const send = (method: string, path: string, auth?: Uint8Array | string, body?: unknown) => {
-    const headers: Record<string, string> = {};
+  // Each request comes from its own network unless a test names one, so only the tests about the per-network limit meet it.
+  let ip = 0;
+  const send = (method: string, path: string, auth?: Uint8Array | string, body?: unknown, from: string | null = `198.51.100.${++ip}`) => {
+    const headers: Record<string, string> = from === null ? {} : { 'cf-connecting-ip': from };
     if (auth !== undefined) headers.authorization = `Bearer ${typeof auth === 'string' ? auth : toBase64(auth)}`;
     return handle(new Request(`https://vault.example${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, deps);
   };
-  const call = async (method: string, path: string, auth?: Uint8Array | string, body?: unknown) => {
-    const res = await send(method, path, auth, body);
+  const call = async (method: string, path: string, auth?: Uint8Array | string, body?: unknown, from?: string | null) => {
+    const res = await send(method, path, auth, body, from);
     const ct = res.headers.get('content-type') ?? '';
     return { status: res.status, body: (ct.includes('json') ? await res.json() : await res.text()) as Body };
   };
@@ -64,9 +68,14 @@ function world() {
   const escrowRow = () => plain<{ email: string; blob: string }>(sqlite.prepare('SELECT email, blob FROM escrow').all()[0]);
   const lostRow = () =>
     plain<{ claimHash: string; confirmHash: string; requestedAt: number; releaseAt: number | null; cancelled: number }>(
-      sqlite.prepare('SELECT claim_hash AS claimHash, confirm_hash AS confirmHash, requested_at AS requestedAt, release_at AS releaseAt, cancelled FROM lost_request').all()[0],
+      sqlite.prepare('SELECT claim_hash AS claimHash, confirm_hash AS confirmHash, requested_at AS requestedAt, release_at AS releaseAt, cancelled FROM lost_request ORDER BY id').all()[0],
     );
-  return { sqlite, mails, call, confirmLink, cancelLink, escrowRow, lostRow, setClock: (ms: number) => void (clock = ms), failMail: (v: boolean) => void (failMail = v) };
+  const lostRows = () =>
+    sqlite
+      .prepare('SELECT claim_hash AS claimHash, confirm_hash AS confirmHash, requested_at AS requestedAt, release_at AS releaseAt, cancelled FROM lost_request ORDER BY id')
+      .all()
+      .map((r) => ({ ...(r as object) }) as { claimHash: string; releaseAt: number | null; cancelled: number });
+  return { sqlite, mails, send, call, lostRows, confirmLink, cancelLink, escrowRow, lostRow, setClock: (ms: number) => void (clock = ms), failMail: (v: boolean) => void (failMail = v) };
 }
 
 async function setUp(w: ReturnType<typeof world>) {
@@ -200,17 +209,18 @@ test('request with escrow mails one confirm link', async () => {
   assert.equal(lost?.cancelled, 0);
 });
 
-test('a second request within an hour sends no second mail', async () => {
+test('a second request adds its own row and its own link, and the first one stays', async () => {
   const w = world();
   await setUp(w);
   await enroll(w);
   const claimHash1 = toBase64(randomBytes(32));
   await w.call('POST', '/v1/lost/request', undefined, { claimHash: claimHash1 });
-  assert.equal(w.mails.length, 1);
   w.setClock(NOW + HOUR - 1000);
-  await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
-  assert.equal(w.mails.length, 1);
-  assert.equal(w.lostRow()?.claimHash, claimHash1);
+  const claimHash2 = toBase64(randomBytes(32));
+  assert.deepEqual(await w.call('POST', '/v1/lost/request', undefined, { claimHash: claimHash2 }), { status: 200, body: { ok: true } });
+  assert.equal(w.mails.length, 2);
+  assert.notEqual(tokenParam(w.mails[0].text), tokenParam(w.mails[1].text));
+  assert.deepEqual(w.lostRows().map((r) => r.claimHash), [claimHash1, claimHash2]);
 });
 
 test('confirming starts a 24-hour wait and mails a notice', async () => {
@@ -413,28 +423,29 @@ test('a stranger cannot overwrite a confirmed, non-cancelled lost_request', asyn
   await w.confirmLink(tokenParam(w.mails[0].text));
   const confirmedRow = w.lostRow();
   assert.equal(confirmedRow?.releaseAt, NOW + DAY);
-  const mailsAfterConfirm = w.mails.length;
 
   w.setClock(NOW + HOUR + 1000);
   const attempt = await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
   assert.deepEqual(attempt, { status: 200, body: { ok: true } });
   assert.deepEqual(w.lostRow(), confirmedRow);
-  assert.equal(w.mails.length, mailsAfterConfirm);
+  assert.equal(w.lostRows().length, 2);
 
   w.setClock(NOW + DAY);
   const release = await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(ownerClaim) });
   assert.deepEqual(release, { status: 200, body: { state: 'ready', blob: btoa('the-real-blob') } });
 });
 
-test('parallel requests claim the rate-limit slot atomically; only one mail is sent', async () => {
+test('parallel requests from many networks never pass the cap of 5; one mail per stored request', async () => {
   const w = world();
   await setUp(w);
   await enroll(w);
   const attempts = await Promise.all(
     Array.from({ length: 10 }, () => w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) })),
   );
-  for (const r of attempts) assert.deepEqual(r, { status: 200, body: { ok: true } });
-  assert.equal(w.mails.length, 1);
+  assert.equal(attempts.filter((r) => r.status === 200).length, 5);
+  for (const r of attempts.filter((r) => r.status !== 200)) assert.deepEqual(r, { status: 429, body: { error: 'Too many lost-access requests are waiting. Try again in 24 hours.' } });
+  assert.equal(w.mails.length, 5);
+  assert.equal(w.lostRows().length, 5);
 });
 
 test('a claim shorter than 32 bytes (Task 15 length) still releases', async () => {
@@ -451,7 +462,7 @@ test('a claim shorter than 32 bytes (Task 15 length) still releases', async () =
 
 const GRACE = 7 * DAY;
 
-test('a released request stays put during its grace period, but a fresh request replaces it once the grace period passes', async () => {
+test('a released request keeps releasing during its grace period, beside newer requests, and is gone after it', async () => {
   const w = world();
   await setUp(w);
   await enroll(w, 'owner@example.com', 'blob-v1');
@@ -459,24 +470,22 @@ test('a released request stays put during its grace period, but a fresh request 
   await w.call('POST', '/v1/lost/request', undefined, { claimHash: tokenHash(claim1) });
   await w.confirmLink(tokenParam(w.mails[0].text));
   w.setClock(NOW + DAY);
-  assert.deepEqual(await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(claim1) }), { status: 200, body: { state: 'ready', blob: btoa('blob-v1') } });
+  const ready = { status: 200, body: { state: 'ready', blob: btoa('blob-v1') } };
+  assert.deepEqual(await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(claim1) }), ready);
   const released = w.lostRow();
 
   w.setClock(NOW + DAY + GRACE - 1000);
-  const withinGrace = await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
-  assert.deepEqual(withinGrace, { status: 200, body: { ok: true } });
+  assert.deepEqual(await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) }), { status: 200, body: { ok: true } });
   assert.deepEqual(w.lostRow(), released);
-  assert.equal(w.mails.length, 2);
+  assert.deepEqual(await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(claim1) }), ready);
 
   w.setClock(NOW + DAY + GRACE + 1000);
   const claim2 = randomBytes(32);
-  const afterGrace = await w.call('POST', '/v1/lost/request', undefined, { claimHash: tokenHash(claim2) });
-  assert.deepEqual(afterGrace, { status: 200, body: { ok: true } });
-  assert.equal(w.mails.length, 3);
-  assert.equal(w.lostRow()?.claimHash, tokenHash(claim2));
-
-  const oldClaimNowRefused = await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(claim1) });
-  assert.deepEqual(oldClaimNowRefused, { status: 200, body: { state: 'waiting', releaseAt: null } });
+  assert.deepEqual(await w.call('POST', '/v1/lost/request', undefined, { claimHash: tokenHash(claim2) }), { status: 200, body: { ok: true } });
+  assert.equal(w.mails.length, 4);
+  assert.ok(!w.lostRows().some((r) => r.claimHash === tokenHash(claim1)));
+  assert.equal(w.lostRows().at(-1)?.claimHash, tokenHash(claim2));
+  assert.deepEqual(await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(claim1) }), { status: 200, body: { state: 'waiting', releaseAt: null } });
 });
 
 // F1 reopened: a stale (losing) PUT must leave the escrow and lost_request completely untouched, not just skip the account row.
@@ -526,26 +535,25 @@ test('a normal, non-conflicting PUT still atomically updates the account and the
   assert.deepEqual(w.escrowRow(), { email: 'owner@example.com', blob: btoa('blob-C') });
 });
 
-test('an abandoned confirmed request (never released) is still replaceable only after the grace period counted from release_at', async () => {
+test('an abandoned confirmed request (never released) lives until the grace period counted from release_at, then is removed', async () => {
   const w = world();
   await setUp(w);
   await enroll(w);
-  await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
+  const claim = randomBytes(32);
+  await w.call('POST', '/v1/lost/request', undefined, { claimHash: tokenHash(claim) });
   await w.confirmLink(tokenParam(w.mails[0].text));
   const confirmedAt = w.lostRow();
   assert.ok(confirmedAt?.releaseAt);
 
   w.setClock(confirmedAt!.releaseAt! + GRACE - 1000);
-  assert.deepEqual(w.lostRow(), confirmedAt);
-  const stillBlocked = await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
-  assert.deepEqual(stillBlocked, { status: 200, body: { ok: true } });
+  assert.deepEqual(await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) }), { status: 200, body: { ok: true } });
   assert.deepEqual(w.lostRow(), confirmedAt);
 
   w.setClock(confirmedAt!.releaseAt! + GRACE + 1000);
   const claimHash = toBase64(randomBytes(32));
-  const nowReplaces = await w.call('POST', '/v1/lost/request', undefined, { claimHash });
-  assert.deepEqual(nowReplaces, { status: 200, body: { ok: true } });
-  assert.equal(w.lostRow()?.claimHash, claimHash);
+  assert.deepEqual(await w.call('POST', '/v1/lost/request', undefined, { claimHash }), { status: 200, body: { ok: true } });
+  assert.ok(!w.lostRows().some((r) => r.claimHash === confirmedAt!.claimHash));
+  assert.deepEqual(await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(claim) }), { status: 200, body: { state: 'waiting', releaseAt: null } });
 });
 
 // The mailed code is only worth keeping when its blob was stored: a PUT that is refused must not mail a code that opens nothing.
@@ -570,33 +578,75 @@ test('a refused escrow PUT (stale or missing ifRev, setup already done, oversize
   assert.equal((await w.call('GET', '/v1/records', RECOVERY)).status, 200);
 });
 
-test('a stranger cannot replace the owner\'s unconfirmed request until it expires at 24 hours, and an expired link no longer confirms', async () => {
+test('strangers\' requests sit beside the owner\'s: the owner\'s link keeps working, a full set is refused, and every link dies at 24 hours', async () => {
   const w = world();
   await setUp(w);
   await enroll(w);
-  const owner = toBase64(randomBytes(32));
-  await w.call('POST', '/v1/lost/request', undefined, { claimHash: owner });
+  const owner = randomBytes(32);
+  await w.call('POST', '/v1/lost/request', undefined, { claimHash: tokenHash(owner) });
   const ownerLink = tokenParam(w.mails[0].text);
-  for (const at of [NOW + HOUR, NOW + 12 * HOUR, NOW + DAY - 1000]) {
+  for (const at of [NOW + HOUR, NOW + 2 * HOUR, NOW + 12 * HOUR, NOW + 20 * HOUR]) {
     w.setClock(at);
-    await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
-    assert.equal(w.lostRow()?.claimHash, owner, `still the owner's at +${(at - NOW) / HOUR} h`);
+    assert.deepEqual(await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) }), { status: 200, body: { ok: true } });
   }
-  assert.equal(w.mails.length, 1);
-  // Within 24 hours the owner's link still confirms.
-  const kept = world();
-  await setUp(kept);
-  await enroll(kept);
-  await kept.call('POST', '/v1/lost/request', undefined, { claimHash: owner });
-  const link = tokenParam(kept.mails[0].text);
-  kept.setClock(NOW + DAY - 1000);
-  assert.match(String((await kept.confirmLink(link)).body), /Confirmed/);
-  // At 24 hours it has expired: its link is dead, and a new request takes the slot.
-  w.setClock(NOW + DAY);
-  assert.match(String((await w.confirmLink(ownerLink)).body), /no longer valid/);
-  assert.equal(w.lostRow()?.releaseAt, null);
-  const next = toBase64(randomBytes(32));
-  await w.call('POST', '/v1/lost/request', undefined, { claimHash: next });
-  assert.equal(w.lostRow()?.claimHash, next);
-  assert.equal(w.mails.length, 2);
+  w.setClock(NOW + DAY - 2000);
+  const full = await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
+  assert.deepEqual(full, { status: 429, body: { error: 'Too many lost-access requests are waiting. Try again in 24 hours.' } });
+  assert.equal(w.mails.length, 5);
+  assert.equal(w.lostRows()[0].claimHash, tokenHash(owner));
+
+  // Each link confirms only its own request.
+  w.setClock(NOW + DAY - 1000);
+  assert.match(String((await w.confirmLink(ownerLink)).body), /Confirmed/);
+  assert.deepEqual(w.lostRows().map((r) => r.releaseAt), [NOW + 2 * DAY - 1000, null, null, null, null]);
+
+  // At 24 hours a stranger's unconfirmed request has expired: its link is dead, and its slot is free again.
+  const strangerLink = tokenParam(w.mails[1].text);
+  w.setClock(NOW + HOUR + DAY);
+  assert.match(String((await w.confirmLink(strangerLink)).body), /no longer valid/);
+  assert.equal(w.lostRows()[1].releaseAt, null);
+  assert.deepEqual(await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) }), { status: 200, body: { ok: true } });
+  w.setClock(NOW + 2 * DAY - 1000);
+  assert.deepEqual(await w.call('POST', '/v1/lost/release', undefined, { claim: toBase64(owner) }), { status: 200, body: { state: 'ready', blob: btoa('sealed-blob') } });
 });
+
+test('one network gets one request an hour, and a request with no address is its own network', async () => {
+  const w = world();
+  await setUp(w);
+  await enroll(w);
+  const ask = (from: string) => w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) }, from);
+  const tooSoon = { status: 429, body: { error: 'A lost-access request came from this network in the last hour. Try again in an hour.' } };
+  assert.deepEqual(await ask('203.0.113.9'), { status: 200, body: { ok: true } });
+  assert.deepEqual(await ask('203.0.113.9'), tooSoon);
+  assert.deepEqual(await ask('2001:db8::1'), { status: 200, body: { ok: true } });
+  const noAddress = () => w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) }, null);
+  assert.deepEqual(await noAddress(), { status: 200, body: { ok: true } });
+  assert.deepEqual(await noAddress(), tooSoon);
+  w.setClock(NOW + HOUR - 1000);
+  assert.deepEqual(await ask('203.0.113.9'), tooSoon);
+  w.setClock(NOW + HOUR);
+  assert.deepEqual(await ask('203.0.113.9'), { status: 200, body: { ok: true } });
+  assert.equal(w.mails.length, 4);
+  assert.equal(w.lostRows().length, 4);
+  // The address is never stored, only a hash of it.
+  assert.ok(!JSON.stringify(w.sqlite.prepare('SELECT * FROM lost_source').all()).includes('203.0.113'));
+});
+
+test('the per-network turn is taken before escrow is read, so a refusal never says whether email recovery is on', async () => {
+  const w = world();
+  await setUp(w);
+  const ask = () => w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) }, '203.0.113.7');
+  assert.deepEqual(await ask(), { status: 200, body: { ok: true } });
+  assert.equal((await ask()).status, 429);
+  assert.equal(w.mails.length, 0);
+});
+
+test('the owner\'s mail says plainly to ignore a request they did not make', async () => {
+  const w = world();
+  await setUp(w);
+  await enroll(w);
+  await w.call('POST', '/v1/lost/request', undefined, { claimHash: toBase64(randomBytes(32)) });
+  assert.match(w.mails[0].text, /If you didn't ask for this, ignore this email and don't open the link\./);
+  assert.match(w.mails[0].text, /the link stops working after 24 hours/);
+});
+
