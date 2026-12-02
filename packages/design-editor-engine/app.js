@@ -13,6 +13,7 @@ const BUNDLED = {
   Jost: 'vendor/fonts/Jost_400Regular vendor/fonts/Jost_700Bold vendor/fonts/Jost_400Regular_Italic vendor/fonts/Jost_700Bold_Italic',
   'Playfair Display': 'vendor/fonts/PlayfairDisplay_400Regular vendor/fonts/PlayfairDisplay_700Bold vendor/fonts/PlayfairDisplay_400Regular_Italic vendor/fonts/PlayfairDisplay_700Bold_Italic',
   'Dancing Script': 'vendor/fonts/DancingScript_400Regular vendor/fonts/DancingScript_700Bold',
+  [ARABIC_FONT]: 'vendor/fonts/NotoNaskhArabic_400Regular vendor/fonts/NotoNaskhArabic_700Bold',
 };
 const FACES = Object.entries(BUNDLED).flatMap(([family, files]) => files.split(' ').map(f => {
   const [, weight, italic] = /_(\d+)\D+?(_Italic)?$/.exec(f);
@@ -225,7 +226,12 @@ canvas.on('object:added', ({ target: o }) => {
 });
 canvas.on('object:removed', record);
 canvas.on('object:modified', record);
-canvas.on('text:changed', record);
+// Urdu or Arabic typed into a box: the Arabic font, right to left (rtl.js decides when)
+canvas.on('text:changed', ({ target: o }) => {
+  const p = scriptPatch(o, SANS);
+  if (p) { o.set(p); o.setCoords(); canvas.requestRenderAll(); if (active() === o) inspect(); }
+  record();
+});
 
 function updateSize() {
   $('#sizeLabel').textContent = COPY.sizeLabel(W, H);
@@ -367,7 +373,12 @@ function buildItems(layout) {
   return layout.items.map(it => {
     const pos = { left: it.x * W, top: it.y * H }, w = it.w * W, h = it.h * H, fill = it.fill || '#1d2433';
     switch (it.type) {
-      case 'text': return new Textbox(it.text || '', { ...pos, width: w, fontSize: (it.size || 0.05) * m, fontFamily: it.font || SANS, fontWeight: it.bold ? 'bold' : 'normal', fontStyle: it.italic ? 'italic' : 'normal', textAlign: it.align || 'center', fill });
+      case 'text': {
+        const t = new Textbox(it.text || '', { ...pos, width: w, fontSize: (it.size || 0.05) * m, fontFamily: it.font || SANS, fontWeight: it.bold ? 'bold' : 'normal', fontStyle: it.italic ? 'italic' : 'normal', textAlign: it.align || 'center', fill });
+        const p = scriptPatch(t, SANS);
+        if (p) t.set(p);
+        return t;
+      }
       case 'rect': return new Rect({ ...pos, width: w, height: h, rx: (it.round || 0) * Math.min(w, h), ry: (it.round || 0) * Math.min(w, h), fill });
       case 'circle': return new Circle({ ...pos, radius: Math.min(w, h) / 2, fill });
       case 'star': return new Polygon(starPoints(Math.min(w, h) / 2), { ...pos, fill });
@@ -784,7 +795,7 @@ function inspect() {
         <button id="fu" class="${o.underline ? 'on' : ''}" aria-label="Underline"><u>U</u></button></div>
       <div class="grid3">${['left', 'center', 'right'].map(a => `<button data-ta="${a}" class="${o.textAlign === a ? 'on' : ''}">${a[0].toUpperCase() + a.slice(1)}</button>`).join('')}</div>
       <div class="row" style="margin-top:6px"><label for="lh">Line spacing</label><input type="number" id="lh" min="0.5" max="4" step="0.05" value="${+o.lineHeight}" style="width:72px"></div>
-      <div class="row"><label for="cs">Letter spacing</label><input type="number" id="cs" min="-200" max="2000" step="10" value="${+o.charSpacing}" style="width:72px"></div>` : ''}
+      ${o.direction === 'rtl' ? '' : `<div class="row"><label for="cs">Letter spacing</label><input type="number" id="cs" min="-200" max="2000" step="10" value="${+o.charSpacing}" style="width:72px"></div>`}` : ''}
     ${isImg ? `
       <h3>Colours in this photo</h3>
       ${palette.length ? `<div class="swatches" id="photoColors">${palette.map(c => `<button class="swatch" style="background:${c}" title="${c}" aria-label="Use ${c} as the page background"></button>`).join('')}</div>
@@ -925,8 +936,9 @@ const fontFile = src => {
   return fontData.get(src);
 };
 async function pdfFont(o, doc, embedded) {
+  // Urdu and Arabic need their letters joined, which one glyph per letter cannot do, so they go in the image layer
   if (!(o instanceof FabricText && Object.hasOwn(BUNDLED, o.fontFamily) && rgba(o.fill) && !(o.stroke && o.strokeWidth) && !o.shadow && !o.path
-    && !o.clipPath && !o.backgroundColor && !o.textBackgroundColor && o.direction !== 'rtl' && o.isEmptyStyles()
+    && !o.clipPath && !o.backgroundColor && !o.textBackgroundColor && o.direction !== 'rtl' && !hasArabicScript(o.text) && o.isEmptyStyles()
     // pdf-lib writes these into the page as given, so a string from the file would become PDF commands
     && [o.fontSize, ...o.calcTransformMatrix()].every(Number.isFinite))) return null;
   const italic = o.fontStyle === 'italic' || o.fontStyle === 'oblique', face = pickFace(o.fontFamily, o.fontWeight, italic);
