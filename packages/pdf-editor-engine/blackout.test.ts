@@ -335,6 +335,40 @@ test('a note under the box goes with its popup and replies; their text leaves th
   await assertGone(out, 'Secret');
 });
 
+test('a form field under the box leaves the file even when a kept field shares its parent', async () => {
+  const ap = (t: string) => stream('/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font << /F1 5 0 R >> >>', `/Tx BMC BT /F1 12 Tf 2 5 Td (${t}) Tj ET EMC`);
+  // person.ssn and person.name, each a field merged with its widget (as Acrobat writes them)
+  const flat = [
+    '<< /T (person) /Kids [7 0 R 8 0 R] >>',
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (ssn) /V (123-45-6789) /Rect [110 690 200 710] /Parent 6 0 R /AP << /N 9 0 R >> >>',
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Alice Example) /Rect [110 100 200 120] /Parent 6 0 R /AP << /N 10 0 R >> >>',
+    ap('123-45-6789'),
+    ap('Alice Example'),
+  ];
+  const out = await save(makePdf(onePage(LINE, { page: '/Annots [7 0 R 8 0 R]', catalog: '/AcroForm << /Fields [6 0 R] >>', extra: flat })), { boxes: { 0: [OVER_SECRET] } });
+  await assertGone(out, '123-45-6789');
+  assert.ok((await everything(out)).includes('Alice Example'));
+  // person.ssn with two widgets, both under the box: the field itself goes too
+  const deep = [
+    '<< /T (person) /Kids [7 0 R 8 0 R] >>',
+    '<< /FT /Tx /T (ssn) /V (987-65-4321) /Parent 6 0 R /Kids [9 0 R 10 0 R] >>',
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Alice Example) /Rect [110 100 200 120] /Parent 6 0 R >>',
+    '<< /Type /Annot /Subtype /Widget /Rect [110 690 150 710] /Parent 7 0 R /AP << /N 11 0 R >> >>',
+    '<< /Type /Annot /Subtype /Widget /Rect [150 690 200 710] /Parent 7 0 R /AP << /N 11 0 R >> >>',
+    ap('987-65-4321'),
+  ];
+  const out2 = await save(makePdf(onePage(LINE, { page: '/Annots [8 0 R 9 0 R 10 0 R]', catalog: '/AcroForm << /Fields [6 0 R] >>', extra: deep })), { boxes: { 0: [OVER_SECRET] } });
+  await assertGone(out2, '987-65-4321');
+  assert.ok((await everything(out2)).includes('Alice Example'));
+  // a broken field tree whose parents point at each other does not hang Save
+  const loop = [
+    '<< /T (a) /Parent 7 0 R /Kids [8 0 R] >>',
+    '<< /T (b) /Parent 6 0 R /Kids [6 0 R] >>',
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (c) /V (LoopSecret) /Rect [110 690 200 710] /Parent 6 0 R >>',
+  ];
+  await assertGone(await save(makePdf(onePage(LINE, { page: '/Annots [8 0 R]', extra: loop })), { boxes: { 0: [OVER_SECRET] } }), 'LoopSecret');
+});
+
 test('an older revision of the page (incremental update) does not reach the saved file', async () => {
   const base = makePdf(onePage('BT /F1 12 Tf 72 700 Td (Name: OldSecret) Tj ET', { extra: ['<< /Title (TitleSecret) /Author (AuthorSecret) >>'] }), '/Root 1 0 R /Info 6 0 R');
   const upd = appendUpdate(base, { 4: stream('', LINE) }, 7, '/Root 1 0 R /Info 6 0 R');

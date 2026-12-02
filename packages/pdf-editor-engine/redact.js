@@ -15,7 +15,7 @@
 //   3. refuses to save when a picture, text inside a grouped drawing (a form
 //      XObject, including marked-content text there), text in a drawn (Type3) font or
 //      a tiling-pattern fill sits under a box, because none can be removed yet;
-//   4. drops annotations that overlap a box (with their popups and replies), strips the document's metadata (Info,
+//   4. drops annotations that overlap a box (with their popups and replies, and out of their form field's /Kids), strips the document's metadata (Info,
 //      XMP, page thumbnails, PieceInfo) and deletes every object nothing points to,
 //      so the old content stream does not stay in the file;
 //   5. reads the saved file back and refuses it if any glyph is still under a box.
@@ -320,6 +320,20 @@
       return { hit: !box || hitsAny(box, boxes), parent: idx(a, 'Parent'), irt: idx(a, 'IRT'), popup: idx(a, 'Popup') };
     });
     const drop = annotationDrops(items);
+    // A dropped form field (widget) also leaves its parent field's /Kids, or a kept field that shares the
+    // parent would keep its value and appearance in the file; a parent left with no kids leaves its own.
+    const seen = new Set();
+    const unlink = d => {
+      if (seen.has(d)) return;
+      seen.add(d);
+      const parent = d instanceof PDFLib.PDFDict ? d.lookup(N('Parent')) : null;
+      if (!(parent instanceof PDFLib.PDFDict) || at.has(parent)) return; // a popup's note is handled above
+      const kids = parent.lookup(N('Kids'));
+      if (!(kids instanceof PDFLib.PDFArray)) return;
+      for (let k = kids.size() - 1; k >= 0; k--) if (kids.lookup(k) === d) kids.remove(k);
+      if (kids.size() === 0) unlink(parent);
+    };
+    for (const i of drop) unlink(dicts[i]);
     for (let i = dicts.length - 1; i >= 0; i--) {
       const a = dicts[i];
       if (drop.has(i)) { annots.remove(i); continue; }
