@@ -164,8 +164,8 @@ class ClipboardCoreModule : Module() {
   }
 
   private fun captureFocused() {
-    // Paused: do not even read the clipboard.
-    if (!ClipStore.get(context).mayCapture(null)) return
+    // Paused, or the last copy was refused by policy: do not even read the clipboard.
+    if (!ClipStore.get(context).mayCaptureOnOpen()) return
     if (ClipStore.get(context).capture(context.contentResolver, clipboard.primaryClip, null, "app", null)) {
       ClipStore.onAdded?.invoke()
     }

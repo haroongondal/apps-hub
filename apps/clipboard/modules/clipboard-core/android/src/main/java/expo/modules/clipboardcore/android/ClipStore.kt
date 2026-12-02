@@ -247,6 +247,20 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   fun mayCapture(source: String?): Boolean =
     CapturePolicy.allows(pausedUntil(), System.currentTimeMillis(), source, neverSaveApps())
 
+  @Volatile private var lastCopyRefused = false
+
+  /** The service calls this for every copy it sees, so the app-open read cannot save a copy the policy refused. */
+  fun noteCopy(source: String?) {
+    lastCopyRefused = CapturePolicy.refusedAfterCopy(mayCapture(source))
+  }
+
+  fun noteRefused() {
+    lastCopyRefused = true
+  }
+
+  fun mayCaptureOnOpen(): Boolean =
+    CapturePolicy.appOpenAllows(lastCopyRefused, pausedUntil(), System.currentTimeMillis(), neverSaveApps())
+
   /** Null when saving is allowed, else the plain reason (used by the menu entry). */
   fun refusal(source: String?): String? =
     CapturePolicy.refusal(pausedUntil(), System.currentTimeMillis(), source, neverSaveApps())

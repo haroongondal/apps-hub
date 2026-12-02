@@ -53,4 +53,14 @@ object CapturePolicy {
 
   fun with(never: Set<String>, pkg: String, on: Boolean): Set<String> =
     if (!PACKAGE.matches(pkg)) never else if (on) never + pkg else never - pkg
+
+  /** The "last copy was refused" flag after the service saw a copy: set when policy refused it, cleared by an allowed copy. */
+  fun refusedAfterCopy(allowed: Boolean): Boolean = !allowed
+
+  /**
+   * Whether the read when the app opens may look at the clipboard. The clipboard then still holds a copy the service refused
+   * (from a never-save app, or during a pause), so it must not be saved just because the source is unknown here.
+   */
+  fun appOpenAllows(lastCopyRefused: Boolean, pausedUntil: Long, now: Long, never: Set<String>): Boolean =
+    !lastCopyRefused && allows(pausedUntil, now, null, never)
 }

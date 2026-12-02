@@ -59,4 +59,27 @@ class CapturePolicyTest {
     assertEquals(none, CapturePolicy.with(one, "com.a.app", false))
     assertEquals(none, CapturePolicy.with(none, "bad name", true))
   }
+
+  @Test fun `after a refused copy the app-open read stores nothing`() {
+    val refused = CapturePolicy.refusedAfterCopy(allowed = CapturePolicy.allows(0, now, "com.bank.app", setOf("com.bank.app")))
+    assertTrue(refused)
+    assertFalse(CapturePolicy.appOpenAllows(refused, 0, now, setOf("com.bank.app")))
+  }
+
+  @Test fun `an allowed copy afterwards clears the flag`() {
+    val refused = CapturePolicy.refusedAfterCopy(allowed = CapturePolicy.allows(0, now, "com.chat.app", setOf("com.bank.app")))
+    assertFalse(refused)
+    assertTrue(CapturePolicy.appOpenAllows(refused, 0, now, setOf("com.bank.app")))
+  }
+
+  @Test fun `a copy made during a pause is not saved when the app opens after the pause ends`() {
+    val until = CapturePolicy.pauseUntil("10m", now)!!
+    val refused = CapturePolicy.refusedAfterCopy(CapturePolicy.allows(until, now, "com.chat.app", none))
+    assertFalse(CapturePolicy.appOpenAllows(refused, until, until + 1, none))
+  }
+
+  @Test fun `with nothing refused the app-open read still follows the pause`() {
+    assertTrue(CapturePolicy.appOpenAllows(false, 0, now, none))
+    assertFalse(CapturePolicy.appOpenAllows(false, CapturePolicy.UNTIL_OFF, now, none))
+  }
 }
