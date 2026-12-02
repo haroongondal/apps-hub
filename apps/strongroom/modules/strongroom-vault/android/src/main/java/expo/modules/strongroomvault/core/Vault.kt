@@ -216,7 +216,13 @@ class Vault(
   /** For sync, which runs without the password: a copy the caller zeroes, null while locked. Not a use, so it doesn't hold the vault open. */
   @Synchronized fun keyCopy(): ByteArray? = live()?.copyOf()
 
-  @Synchronized fun opensWith(vaultKey: ByteArray): Boolean = store.all().any { (id, s) -> VaultFormat.openEntry(vaultKey, id, s) != null }
+  /** "Prove my recovery key": whether [recoveryKey] opens this vault's header to the key in use. Reads only; needs the vault unlocked. */
+  @Synchronized fun recoveryKeyOpens(recoveryKey: ByteArray): Boolean {
+    val k = requireKey() // first, so a locked vault unwraps nothing
+    return RecoveryCheck.proves(VaultFormat.unlockWithRecovery(header(), recoveryKey), k)
+  }
+
+  @Synchronized fun opensWith(vaultKey: ByteArray): Boolean =store.all().any { (id, s) -> VaultFormat.openEntry(vaultKey, id, s) != null }
 
   // The account key goes in only for a flagged header (DESIGN §10), and its copy is zeroed after the one use. [typed] stands in only when the Keystore has none.
   private inline fun <T> keyed(h: Header, typed: ByteArray? = null, block: (ByteArray?) -> T): T {

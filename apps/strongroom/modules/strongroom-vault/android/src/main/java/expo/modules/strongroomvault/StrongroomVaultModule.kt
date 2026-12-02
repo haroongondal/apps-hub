@@ -46,6 +46,7 @@ import expo.modules.strongroomvault.core.Browsers
 import expo.modules.strongroomvault.core.CommonPasswords
 import expo.modules.strongroomvault.core.CsvExport
 import expo.modules.strongroomvault.core.Entry
+import expo.modules.strongroomvault.core.EntryCounts
 import expo.modules.strongroomvault.core.GoogleImport
 import expo.modules.strongroomvault.core.HealthReport
 import expo.modules.strongroomvault.core.HEADER_CHECK
@@ -880,6 +881,33 @@ class StrongroomVaultModule : Module() {
       }
     }
 
+    // "Can I get back in?" (P19), read only: the server copy pulled with the read token and opened with this phone's key, beside this phone's own counts.
+    // Nothing is uploaded, merged or recorded, and a refused or failed check leaves sync as it was.
+    AsyncFunction("checkServerCopy") Coroutine { ->
+      val v = vault()
+      withContext(Dispatchers.IO) {
+        syncCall {
+          val server = VaultHolder.sync(context).checkServerCopy()
+          val local = EntryCounts.of(v.all().values)
+          mapOf(
+            "opens" to (server.opened > 0), "server" to server.counts.toMap(), "local" to local.toMap(),
+            "unreadable" to server.unreadable, "sameHeader" to server.sameHeader,
+          )
+        }
+      }
+    }
+
+    // "Prove my recovery key" (P19): true when the typed key opens this vault's header to the key in use. Changes nothing; the key is wiped after.
+    AsyncFunction("proveRecoveryKey") Coroutine { recoveryKey: String ->
+      val v = vault()
+      val rk = RecoveryKey.parse(recoveryKey) ?: throw CodedException("BAD_RECOVERY_KEY", "That recovery key isn't complete. Check it and try again.", null)
+      try {
+        withContext(Dispatchers.Default) { guard { v.recoveryKeyOpens(rk) } }
+      } finally {
+        rk.fill(0)
+      }
+    }
+
     AsyncFunction("syncNow") Coroutine { ->
       vault()
       val r = withContext(Dispatchers.IO) { syncCall { VaultHolder.syncNow(context) } }
@@ -1047,6 +1075,8 @@ private fun HealthReport.toMap() = mapOf(
   "common" to common,
   "items" to items.map { mapOf("id" to it.id, "flags" to it.flags.map { f -> f.id }, "group" to it.reuseGroup) },
 )
+
+private fun EntryCounts.toMap() = mapOf("logins" to logins, "cards" to cards, "notes" to notes, "passes" to passes)
 
 private fun SyncStatus.toMap() =
   mapOf("state" to state, "lastSyncAt" to lastSyncAt, "blocked" to blocked, "quarantined" to quarantined, "available" to available)

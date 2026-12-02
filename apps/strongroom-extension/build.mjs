@@ -37,4 +37,6 @@ for (const f of readdirSync(join(ui, 'fonts')).filter((n) => n.endsWith('.ttf'))
 const android = root('../strongroom');
 cpSync(join(android, 'assets/icon.png'), join(out, 'icon.png'));
 cpSync(join(android, 'modules/strongroom-vault/android/src/main/resources/public_suffix_list.dat'), join(out, 'public_suffix_list.dat'));
+// The phone's bundled list of well-known passwords (SecLists 10k, MIT), read by Password check only.
+cpSync(join(android, 'modules/strongroom-vault/android/src/main/resources/common_passwords.txt'), join(out, 'common_passwords.txt'));
 console.log('Built', out);

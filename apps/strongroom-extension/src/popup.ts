@@ -1,4 +1,5 @@
-import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, Pending, Request, Row, Status, SyncStatus } from './service.ts';
+import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, PasswordCheck, Pending, Request, Row, Status, SyncStatus } from './service.ts';
+import { checkSections, checkSummary } from './password-check.ts';
 import { syncLines } from './sync-copy.ts';
 
 type Child = Node | string | null | false | undefined;
@@ -358,7 +359,26 @@ async function settingsScreen() {
     call<FingerprintStatus>({ type: 'fingerprintStatus' }),
     fingerprintBlocker(),
   ]);
-  screen('Settings', vaultScreen, h('p', { class: 'ui-muted' }, PROFILE_NOTICE), fingerprintGroup(fp, blocker, settingsScreen), emailRecoveryGroup(s, settingsScreen));
+  const checkMsg = msgBox();
+  const check = h('div', { class: 'ui-group card' }, h('p', { class: 'ui-caption' }, 'Password check'),
+    h('p', { class: 'ui-muted' }, 'Find passwords that are reused, easy to guess or well known. Checked on this computer; nothing is sent anywhere.'),
+    button('Check my passwords', () => guarded(checkMsg, [], passwordCheckScreen)), checkMsg);
+  screen('Settings', vaultScreen, h('p', { class: 'ui-muted' }, PROFILE_NOTICE), check, fingerprintGroup(fp, blocker, settingsScreen), emailRecoveryGroup(s, settingsScreen));
+}
+
+// Worked out in the service from the unlocked vault and dropped once shown: rows carry the site and username only, never a password.
+async function passwordCheckScreen() {
+  const r = await call<PasswordCheck>({ type: 'passwordCheck' });
+  const back = () => passwordCheckScreen();
+  const n = r.logins.length;
+  screen('Password check', settingsScreen,
+    h('p', {}, checkSummary(r)),
+    n > 0 && h('p', { class: 'ui-meta' }, `${n} ${n === 1 ? 'login' : 'logins'} to look at. Open one to change its password.`),
+    ...checkSections(r).map((sec) => h('div', { class: 'stack' },
+      h('p', { class: 'ui-caption' }, sec.title),
+      h('div', { class: 'list' }, ...sec.rows.map((row) => h('button', { class: 'row', type: 'button', onclick: () => detailScreen(row.id, back) },
+        h('span', { class: 'name' }, row.title), row.subtitle && h('span', { class: 'ui-meta' }, row.subtitle)))),
+      sec.footer && h('p', { class: 'ui-meta' }, sec.footer))));
 }
 
 function recoveryScreen(key: string) {
@@ -481,7 +501,7 @@ async function vaultScreen() {
     toast, msg);
 }
 
-async function detailScreen(id: string) {
+async function detailScreen(id: string, back: () => unknown = vaultScreen) {
   const d = await call<Detail>({ type: 'get', id });
   const toast = h('p', { class: 'ui-meta', role: 'status' });
   const msg = msgBox();
@@ -536,7 +556,7 @@ async function detailScreen(id: string) {
     }).catch(() => {});
   }, 1_000);
 
-  screen(d.name, vaultScreen,
+  screen(d.name, back,
     line('Username', h('span', { class: 'grow' }, d.username || 'None'), d.username && button('Copy', () => copy(d.username, 'Username', toast))),
     line('Password', h('span', { class: 'grow' }, shown), toggle, button('Copy', () => copy(d.password, 'Password', toast))),
     d.code && line('Authenticator code', codeText, codeLeft,

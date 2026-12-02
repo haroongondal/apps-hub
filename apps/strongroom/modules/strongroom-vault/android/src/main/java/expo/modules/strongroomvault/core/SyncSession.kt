@@ -208,6 +208,28 @@ class SyncSession(
     }
   }
 
+  /**
+   * "Can I get back in?": the whole server copy, pulled with the read token as a new phone would, opened with this phone's vault key.
+   * Read only: nothing is pushed, staged, merged or recorded, and a refusal or a lost connection leaves the sync state as it was.
+   */
+  @Synchronized fun checkServerCopy(): ServerCopy {
+    val t = server()
+    requireOn()
+    val k = vault.keyCopy() ?: throw IllegalStateException("locked")
+    try {
+      val token = secrets.get(SyncSecret.READ_TOKEN) ?: throw SyncAuthError()
+      try {
+        val p = SyncClient.pullAll(t, token, 0)
+        val same = Header.fromJson(p.header)?.let { it == header() } == true
+        return RecoveryCheck.serverCopy(p.rows.map { it.id to it.sealed }, p.skipped, same) { id, sealed -> VaultFormat.openEntry(k, id, sealed) }
+      } finally {
+        token.fill(0)
+      }
+    } finally {
+      k.fill(0)
+    }
+  }
+
   // Every local header change goes through the session, so its sync bookkeeping is in place before the vault writes the header (prepare).
   @Synchronized fun changePassword(old: CharArray, new: CharArray): Boolean = vault.changePassword(old, new) { prepare(it, new, null) }
 
