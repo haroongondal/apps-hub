@@ -45,3 +45,8 @@ New in this wave: after any Kotlin change, `/home/user/jvmcheck/gate.sh <module>
 ## Current state
 - Batch A started 2026-12-02.
 - Ledger: `w14-ledger.md` in the scratchpad.
+
+## Progress (2026-12-02)
+- Merged: homenet, nexus (Urdu/Arabic search fold + library step 8), deputy, halo.
+- Follow-ups running: strongroom (sync re-read keeps the vault unlocked), inflow (G3 retries, app-password message, empty month, week label, SearchText fold + migration).
+- Batch B started: tunnelwall, clipboard, design, aihub, store.
