@@ -90,3 +90,13 @@ test('a relay probe measures only a finished connect, like the Kotlin NativeTcpP
   assert.match(probe, /queue\.asyncAfter\(deadline: deadline\) \{\s*finish\(nil\)/);
   assert.match(swiftModule, /guard \(1 \.\.\. 15000\)\.contains\(timeoutMs\)/);
 });
+
+test('stop keeps the App Group hand-off only when it is a usable kill-switch config', () => {
+  const stop = section(swiftModule, 'func stop(completion:', '// MARK: Status');
+  const release = /switch SharedPayload\.readActiveConfig\(\) \{([\s\S]*?)\n      \}/.exec(stop)?.[1] ?? '';
+  assert.match(release, /case let \.success\(handoff\) where handoff\.enableKillSwitch:\s*break/);
+  // Stale (over 10 minutes), oversized and unreadable hand-offs are cleared too: the extension refuses them anyway.
+  assert.match(release, /default:\s*SharedPayload\.clearActiveConfig\(\)/);
+  assert.doesNotMatch(release, /case \.failure|\.failure:/, 'a failed read must not keep the config text');
+  assert.match(swiftShared, /case \.stale:[\s\S]*?older than 10 minutes/);
+});
