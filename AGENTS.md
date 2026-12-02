@@ -974,6 +974,31 @@ branches are merged).
 Planned (do not scaffold yet):
 - macOS/Windows targets for NetLens (react-native-macos / Electron) — future scope.
 
+## Network, storage and battery (Wave 10, 2026-12-02)
+Network. `tools/release/src/__tests__/network.test.ts` reads every app's and package's source and fails when a host appears that
+it does not list with a reason, or when a listed host is gone, so this list and the code stay equal. Hosts intended beyond the
+AI and sync ones named above: Design Editor's model downloads (huggingface.co, github.com and the owner's Store Worker, each file
+checked by SHA-256); TunnelWall's public address check (checkip.amazonaws.com, on a tap) and the DNS servers inside the tunnel
+(1.1.1.1 and 9.9.9.9, 149.112.112.112 on iOS); HomeNet's connectivity check (TCP to 1.1.1.1 and 8.8.8.8, port 53, on a tap).
+Redirects are off in the OkHttp transports of AI hub and Deputy (a 3xx is an error reply, so a prompt is never re-sent to another
+host). The Store sends "Store" as its User-Agent (not the phone model) and follows no redirects, in the update check and the APK
+download. Timeouts: the Store's manifest and sign calls and Design Editor's Freesound search stop after 20 s (React Native's fetch
+has none); the Store's background update check uses 15 s to connect and 30 s to read. Nexus has no INTERNET permission in release
+(`apps/pdf-editor-mobile/android/app/src/release/AndroidManifest.xml` removes it; debug keeps it for Metro).
+Storage. Nexus `library.db` (library step 7) sets `PRAGMA secure_delete = ON`, turns on FTS5 `secure-delete`, and runs
+`wal_checkpoint(TRUNCATE)` after a delete, so deleted text leaves the file and the WAL. Once per install `tidyOnce`
+(`packages/library-core/src/tidy.ts`) runs a VACUUM for rows deleted earlier, only with free space of twice the file, and shows
+"Tidying your library" on the Library tab; writes wait until it ends. Inflow turns its recents screenshot off
+(`setRecentsScreenshotEnabled(false)`). Halo's `probe.log` holds no app names, and an older log is deleted once (marker
+`probe.log.wiped-v2`). Nexus stages files for the share sheet (CV, edited PDF) in `cache/export`, which the start-up sweep
+clears; nothing else is written to the cache root but transcription pieces. TunnelWall on iOS marks its database
+(`opentunnel.sqlite3` and its -wal and -shm) and the App Group preferences file out of iCloud and computer backup
+(`BackupExclusion`; Swift not compiled in the cloud run).
+Battery. The Store's update check retries soon only on 408, 429 or a 5xx; other answers wait for the next period
+(`UpdateCheck.afterStatus`). Strongroom's 15-minute sync job cancels itself when sync is off or waiting for setup or a sign-in
+(`keepsBackgroundJob`). TunnelWall's 1 Hz traffic meter ticks only while the app is on screen and JS listens for it
+(`TrafficCadence`), so an Always-on tunnel with the app never opened does not tick.
+
 ## Android permissions
 Each Android app's release manifest holds exactly the permissions on its line: what the app, its local modules,
 the Expo modules it links and its Maven libraries ask for, less what the app drops with `tools:node="remove"`.
@@ -981,6 +1006,10 @@ the Expo modules it links and its Maven libraries ask for, less what the app dro
 the line, so a permission a new library brings in must be removed or written here. Runtime and special-access
 permissions are asked for only on the screen or switch that needs them, never at start-up; a refusal leaves the
 rest of the app working. A name that does not start with `com.` is `android.permission.<name>`.
+Wave 10: HomeNet no longer asks for CHANGE_WIFI_STATE, NEARBY_WIFI_DEVICES or VIBRATE (nothing used them; the first and last are
+blocked in app.json). Nexus asks for approximate location together with precise in one request (Android 12 ignores precise alone),
+then background. Strongroom, when the SMS permission is refused, shows "Codes from SMS need the SMS permission. Allow SMS for
+Strongroom in App info, then turn this on again." and opens App info after a permanent refusal; the switch stays off.
 - `apps/netlens`: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE` (mDNS and SSDP), `POST_NOTIFICATIONS` (asked when a background check is turned on), `FOREGROUND_SERVICE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` (WorkManager), `com.haroon.permission.AUTOPILOT`.
 - `apps/open_tunnel_vpn`: `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` (the VPN and firewall services), `POST_NOTIFICATIONS` (asked at a connect), `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` (asked when Trusted Wi-Fi is turned on), `QUERY_ALL_PACKAGES` (the per-app VPN and firewall lists), `PACKAGE_USAGE_STATS` (special access, the firewall's data use), `RECEIVE_BOOT_COMPLETED` (ics-openvpn persists its keep-alive job; its boot receiver is removed), `com.haroon.permission.AUTOPILOT`.
 - `apps/pdf-editor-mobile`: `ACCESS_NETWORK_STATE`, `CAMERA` (scan and photos, on the tap), `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE` (voice notes and Meeting, on the tap), `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (expo-audio's lock-screen player service, never started), `POST_NOTIFICATIONS`, `VIBRATE` (scan haptics), `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION` (place reminders, asked when the owner adds one), `RECEIVE_BOOT_COMPLETED` (place reminders set again after a restart), `com.haroon.permission.AI_HUB`, `com.haroon.permission.AUTOPILOT`. No internet permission in release: AI goes through AI hub.
@@ -1013,6 +1042,13 @@ rest of the app working. A name that does not start with `com.` is `android.perm
   delete with Undo; a delete that throws restores the item and goes to `onError`; no app uses them yet.
 - Contrast (Wave 8): the `accentOnSoft` token is accent text on `accentSoft` (Pill, Notice), 4.5:1
   in every brand and scheme; `faint` also reaches 4.5:1 on `bg` and `surface`.
+- Accessibility (Wave 10): a pressable `Row` whose `trailing` holds a control (switch, button, `RecordMenu`) puts it beside the
+  row's button, not inside it, because VoiceOver cannot reach a control inside a pressable. `display`, `title` and `readout`
+  text stop growing at 1.5 times the system font scale (body is never capped). `Field` errors and danger `Notice`s are announced
+  on iOS (`useAnnounce`; Android uses live regions). `Segmented` segments reach the 48 dp target. At a font scale of 1.3 or more a
+  `Segmented` or two or more controls in a row's `trailing` move below the title (`stacksTrailing`). Directional icons, the HomeNet
+  guest QR code, crop handles, timelines and the loading sweep are right-to-left safe (`rtlIconTransform`; QR codes and crop
+  handles keep a fixed left-to-right order). `Row` takes `accessibilityState` for a selected or checked choice. Rules: `packages/ui/src/a11y.ts`.
 ## Tech Stack & Toolchain
 - React Native 0.81.x + Expo SDK 54 + TypeScript 5.9.x (version-pinned to the
   stack proven in the pdf-editor mobile app).

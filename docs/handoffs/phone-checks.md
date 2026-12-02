@@ -626,3 +626,14 @@ Written 2026-12-02 for branch `wave-9`. Every check below is **NOT RUN**. These 
 
 ### TunnelWall
 1. NOT RUN: Settings > refresh the relay list: it still loads (the new 64 KB per line and 16 MB per body caps are far above the real list).
+
+## Wave 10 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-10`. Every check below is **NOT RUN**. The Android and Swift code was not compiled in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: Nexus Library, TalkBack on: rename and delete a folder and an item from their row controls. Each control is reachable on its own beside the row, and focus lands on it, not on the whole row. Repeat with VoiceOver on an iPhone if one is at hand.
+2. NOT RUN: HomeNet guest QR code on a phone set to Urdu: the code scans from another phone and joins the Wi-Fi (the layout is right to left; the code must not mirror).
+3. NOT RUN: Nexus, add a place reminder: Android asks for precise and approximate location in one dialog, then "Allow all the time"; with all allowed the reminder saves.
+4. NOT RUN: Nexus, first start after the update: the Library tab shows "Tidying your library" once and the list works after it; the second start shows no notice. With the phone nearly full, the notice does not appear and the library still opens.
+5. NOT RUN: Strongroom, Settings, "Codes from SMS": refuse the SMS permission. The switch stays off and the message reads "Codes from SMS need the SMS permission. Allow SMS for Strongroom in App info, then turn this on again." Refuse for good: App info opens.
+6. NOT RUN: TunnelWall, connected: the traffic meter on the home screen counts. Put the app in the background for a minute, come back: it resumes with the next second's bytes, not a spike.
