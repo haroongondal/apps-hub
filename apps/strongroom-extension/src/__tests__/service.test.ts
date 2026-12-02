@@ -1574,3 +1574,27 @@ test('a captured username is matched as on the phone: case and edge spaces ignor
   await s.call({ type: 'capture', username: 'me@bank.com​', password: PW2 }, at);
   assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'new');
 });
+
+// capture-rules.ts picks the new password in the page; the worker then puts it on the login the form belongs to.
+test('a changed password from a form with no username updates the site\'s one login, and never adds a login without a name', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/account/password', 41);
+  await s.call({ type: 'capture', username: '', password: PW2, change: true }, at);
+  assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 41 }), { intent: 'update', host: 'login.bank.com', username: 'me', name: 'Bank', locked: false });
+  await s.call({ type: 'resolvePending', tabId: 41, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW2);
+  assert.equal((await s.call<{ rows: Row[] }>({ type: 'list' })).rows.length, 1);
+
+  // A named account still goes by its username; with two logins for the site and no name, it is offered as new, not guessed.
+  await s.call({ type: 'capture', username: 'ME', password: 'pw-3', change: true }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'update');
+  await add(s, { username: 'other' });
+  await s.call({ type: 'capture', username: '', password: 'pw-4', change: true }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+  // Without the change flag an empty username is an ordinary sign-in, as before.
+  const lone = await unlocked();
+  await add(lone);
+  await lone.call({ type: 'capture', username: '', password: PW2, change: 'yes' }, at);
+  assert.equal((await lone.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+});

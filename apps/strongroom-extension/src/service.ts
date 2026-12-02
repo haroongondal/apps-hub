@@ -60,7 +60,7 @@ export type Request =
   | { type: 'candidates'; page?: PageRef }
   | { type: 'fill'; id: string }
   | { type: 'totpCode'; id: string }
-  | { type: 'capture'; username: string; password: string }
+  | { type: 'capture'; username: string; password: string; change?: boolean }
   | { type: 'pending'; tabId: number }
   | { type: 'resolvePending'; tabId: number; action: 'save' | 'dismiss' }
   | { type: 'syncStatus' }
@@ -102,7 +102,8 @@ export type LostAccessState = { state: 'none' } | { state: 'waiting'; releaseAt:
 
 export class UserError extends Error {}
 
-type Captured = { url: string; username: string; password: string; at: number };
+// change: the password came from a change-password form (capture-rules.ts), so it replaces a saved one rather than being a sign-in.
+type Captured = { url: string; username: string; password: string; at: number; change?: boolean };
 type Found = { id: string; login: Login };
 
 const MIN_PASSWORD_CHARS = 12;
@@ -273,6 +274,13 @@ export function createService(deps: Deps) {
 
   const existingFor = (all: Found[], site: Site, username: string): Found | undefined =>
     all.find((f) => matches(f.login.sites, site) && sameUsername(f.login.username, username));
+  // A change form often shows no username: its new password then goes to the site's one login, and with several it is offered as new.
+  const existingForCapture = (all: Found[], site: Site, c: Captured): Found | undefined => {
+    const found = existingFor(all, site, c.username);
+    if (found || !c.change || c.username.trim() !== '') return found;
+    const forSite = all.filter((f) => matches(f.login.sites, site));
+    return forSite.length === 1 ? forSite[0] : undefined;
+  };
 
   async function save(id: string | null, input: LoginInput): Promise<{ id: string }> {
     const key = await requireKey();
@@ -913,7 +921,8 @@ export function createService(deps: Deps) {
           const username = String(req.username);
           const password = String(req.password);
           if (!site || !password || username.length > MAX_USERNAME_CHARS || password.length > MAX_PASSWORD_CHARS) return null;
-          await editPending((all) => ({ ...all, [String(ctx!.tabId)]: { url: ctx!.url, username, password, at: now() } }));
+          const change = req.change === true;
+          await editPending((all) => ({ ...all, [String(ctx!.tabId)]: { url: ctx!.url, username, password, at: now(), ...(change && { change }) } }));
           return null;
         }
         case 'pending': {
@@ -922,12 +931,14 @@ export function createService(deps: Deps) {
           if (!captured || !site) return null;
           const key = await keyOrNull();
           if (!key) return { intent: null, host: site.host, username: captured.username, name: null, locked: true } satisfies Pending;
-          const existing = existingFor((await logins(key)).found, site, captured.username);
+          const existing = existingForCapture((await logins(key)).found, site, captured);
           if (existing?.login.password === captured.password) {
             await dropPending(req.tabId);
             return null;
           }
-          return { intent: existing ? 'update' : 'new', host: site.host, username: captured.username, name: existing?.login.name ?? null, locked: false } satisfies Pending;
+          // With no username on the page, the card names the login's own, so the owner sees which account changes.
+          const username = existing && captured.username.trim() === '' ? existing.login.username : captured.username;
+          return { intent: existing ? 'update' : 'new', host: site.host, username, name: existing?.login.name ?? null, locked: false } satisfies Pending;
         }
         case 'resolvePending': {
           if (req.action === 'dismiss') {
@@ -938,7 +949,7 @@ export function createService(deps: Deps) {
           const captured = (await pendingMap())[String(req.tabId)];
           const site = captured && siteFromUrl(captured.url);
           if (!captured || !site) throw new UserError('That sign-in is no longer waiting to be saved.');
-          const existing = existingFor((await logins(key)).found, site, captured.username);
+          const existing = existingForCapture((await logins(key)).found, site, captured);
           if (existing) {
             await writeEntries(store, key, [{ id: existing.id, entry: { ...existing.login, password: captured.password, updatedAt: now() } }]);
           } else {
