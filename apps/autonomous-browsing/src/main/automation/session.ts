@@ -64,6 +64,15 @@ export class AssertionFailedError extends Error {}
 // An impostor engine disables every guard that reads the page through it at once.
 export class UntrustedPageError extends Error {}
 
+export class NavigationBlockedError extends Error {
+  constructor(readonly host: string) {
+    super(
+      `navigation blocked: ${host} is not one of this automation's sites. ` +
+        `To let it go there, add ${host} to the automation's allowed sites.`
+    )
+  }
+}
+
 export class BrowserPausedError extends Error {
   constructor() {
     super('the browser is paused — resume or cancel before starting another run')

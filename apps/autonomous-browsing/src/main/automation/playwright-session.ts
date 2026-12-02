@@ -416,7 +416,7 @@ export class PlaywrightSession extends EventEmitter implements AutomationSession
   private async execute(step: ActionStep): Promise<ExecResult> {
     if (step.kind === 'navigate') {
       try {
-        assertNavigable(step.url)
+        assertNavigable(step.url, [])
         await this.raceCancel(this.requirePage().goto(step.url, { waitUntil: 'load', timeout: NAV_TIMEOUT_MS }))
         return { ok: true }
       } catch (error) {

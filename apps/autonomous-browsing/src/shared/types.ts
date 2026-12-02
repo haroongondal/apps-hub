@@ -29,6 +29,7 @@ export interface RoutineParam {
 export interface RoutineDefinition {
   steps: ActionStep[]
   params?: Record<string, RoutineParam>
+  allowedHosts?: string[]
 }
 
 export interface SystemRoutine {

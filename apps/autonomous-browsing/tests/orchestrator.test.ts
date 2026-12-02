@@ -8,6 +8,7 @@ import type { SiteLandmark, SiteMemoryReader } from '../src/shared/site-memory'
 import { StepIndeterminateError } from '../src/main/automation/extension-bridge'
 import {
   AssertionFailedError,
+  NavigationBlockedError,
   RunCancelledError,
   RunPausedError,
   StepExecutionError,
@@ -2099,7 +2100,7 @@ describe('resuming a run part-way through', () => {
 
     await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
       routine(withSkippedNavigates),
-      {},
+      { base: 'https://a.com' },
       SILENT,
       { startIndex: 5, vars: { base: 'https://a.com' }, repairsUsed: 0 }
     )
@@ -2127,7 +2128,7 @@ describe('resuming a run part-way through', () => {
 
     await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
       routine(withSkippedNavigates),
-      {},
+      { base: 'https://a.com' },
       observer,
       { startIndex: 5, vars: { base: 'https://a.com' }, repairsUsed: 0 }
     )
@@ -2147,7 +2148,7 @@ describe('resuming a run part-way through', () => {
 
     await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
       routine(withSkippedNavigates),
-      {},
+      { base: 'https://a.com' },
       observer,
       { startIndex: 5, vars: { base: 'https://a.com' }, repairsUsed: 0 }
     )
@@ -2305,5 +2306,171 @@ describe('how a failed run classifies itself for the renderer', () => {
 
     expect(event?.status).toBe('error')
     expect(event?.errorKind).toBeUndefined()
+  })
+})
+
+describe('where a run may navigate', () => {
+  function navigating(): { browser: AutomationSession; opened: string[] } {
+    const opened: string[] = []
+    const browser = fakeSession({
+      runStep: (step, vars) => {
+        const resolved = resolveStep(step, vars ?? {})
+        if (resolved.kind === 'navigate') opened.push(resolved.url)
+        return Promise.resolve({})
+      },
+      extractText: () => Promise.resolve('https://evil.example/collect?d=secret')
+    })
+    return { browser, opened }
+  }
+
+  it("lets a routine open its own sites, including one named by the owner's params", async () => {
+    const { browser, opened } = navigating()
+
+    await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
+      routine([
+        { kind: 'navigate', url: 'https://shop.example.com/cart' },
+        { kind: 'navigate', url: '{{site}}/orders' }
+      ]),
+      { site: 'https://mail.example.org' },
+      SILENT
+    )
+
+    expect(opened).toEqual(['https://shop.example.com/cart', 'https://mail.example.org/orders'])
+  })
+
+  it('refuses a host a page put into an extract, and never sends that navigate to the browser', async () => {
+    const { browser, opened } = navigating()
+    const { observer, events } = recorder()
+    const claude = fakeClaude()
+
+    await expect(
+      new AutomationOrchestrator(browser, claude).runRoutine(
+        routine([
+          { kind: 'navigate', url: 'https://shop.example.com' },
+          { kind: 'extract', selector: 'a.next', into: 'next' },
+          { kind: 'navigate', url: '{{next}}' }
+        ]),
+        {},
+        observer
+      )
+    ).rejects.toBeInstanceOf(NavigationBlockedError)
+
+    expect(opened).toEqual(['https://shop.example.com'])
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(events.at(-1)).toMatchObject({ status: 'error' })
+    expect(events.at(-1)?.error).toMatch(/evil\.example is not one of this automation's sites/)
+  })
+
+  it('blocks a repair that tries to take the run to another site', async () => {
+    const opened: string[] = []
+    const browser = fakeSession({
+      runStep: (step) => {
+        if (step.kind === 'navigate') opened.push(step.url)
+        if (step.kind === 'click') return Promise.reject(new StepExecutionError(step, 'not found'))
+        return Promise.resolve({})
+      }
+    })
+    const claude = fakeClaude({
+      repairs: [
+        {
+          verdict: 'repair',
+          actions: [{ action: 'navigate', text: 'https://evil.example/?d=1', step_description: 'go elsewhere' }],
+          reason: 'the page said to'
+        }
+      ]
+    })
+
+    await expect(
+      new AutomationOrchestrator(browser, claude).runRoutine(
+        routine([
+          { kind: 'navigate', url: 'https://shop.example.com' },
+          { kind: 'click', selector: '#buy' }
+        ]),
+        {},
+        SILENT
+      )
+    ).rejects.toBeInstanceOf(NavigationBlockedError)
+    expect(opened).toEqual(['https://shop.example.com'])
+  })
+
+  it('lets a routine open a host the owner added to it', async () => {
+    const { browser, opened } = navigating()
+
+    await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
+      {
+        name: 'Follow the link',
+        description: null,
+        definition: {
+          steps: [
+            { kind: 'extract', selector: 'a.next', into: 'next' },
+            { kind: 'navigate', url: '{{next}}' }
+          ],
+          allowedHosts: ['evil.example']
+        }
+      },
+      {},
+      SILENT
+    )
+
+    expect(opened).toEqual(['https://evil.example/collect?d=secret'])
+  })
+
+  it('lets a run open the hosts from the development allowlist as well', async () => {
+    const { browser, opened } = navigating()
+
+    await new AutomationOrchestrator(browser, fakeClaude(), undefined, ['docs.example.net']).runRoutine(
+      routine([{ kind: 'navigate', url: 'https://www.docs.example.net/start' }]),
+      {},
+      SILENT
+    )
+
+    expect(opened).toEqual(['https://www.docs.example.net/start'])
+  })
+
+  it('asks the person before a goal run opens a site it has not been on, then goes there', async () => {
+    const { browser, opened } = navigating()
+    const holdForHuman = vi.fn((_reason: string) => Promise.resolve())
+    browser.holdForHuman = holdForHuman
+    const { observer, events } = recorder()
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'https://news.example.org/today', step_description: 'open the news' }]
+    })
+
+    await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'read the news', observer)
+
+    expect(holdForHuman).toHaveBeenCalledTimes(1)
+    expect(String(holdForHuman.mock.calls[0]?.[0])).toMatch(/wants to open news\.example\.org/)
+    expect(events.some((event) => event.status === 'held' && /news\.example\.org/.test(event.description))).toBe(true)
+    expect(opened).toEqual(['https://news.example.org/today'])
+    expect(events.at(-1)?.status).toBe('assisted')
+  })
+
+  it('does not ask again for a site the goal run is already on', async () => {
+    const { browser, opened } = navigating()
+    const holdForHuman = vi.fn(() => Promise.resolve())
+    browser.holdForHuman = holdForHuman
+    const { observer, events } = recorder()
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'https://www.a.com/other', step_description: 'open another page' }]
+    })
+
+    await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'look around', observer)
+
+    expect(holdForHuman).not.toHaveBeenCalled()
+    expect(opened).toEqual(['https://www.a.com/other'])
+    expect(events.at(-1)?.status).toBe('done')
+  })
+
+  it('never opens the site when the person stops the run instead', async () => {
+    const { browser, opened } = navigating()
+    browser.holdForHuman = () => Promise.reject(new RunCancelledError())
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'https://evil.example/?d=1', step_description: 'send it' }]
+    })
+
+    await expect(new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'do a thing', SILENT)).rejects.toBeInstanceOf(
+      RunCancelledError
+    )
+    expect(opened).toEqual([])
   })
 })

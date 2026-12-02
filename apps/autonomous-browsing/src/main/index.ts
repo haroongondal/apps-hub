@@ -9,7 +9,7 @@ import { enableRunDebug } from './automation/debug-log'
 import { ExtensionBridge } from './automation/extension-bridge'
 import { ExtensionSession } from './automation/extension-session'
 import { AutomationOrchestrator } from './automation/orchestrator'
-import { PlaywrightSession } from './automation/playwright-session'
+import { navAllowlist, PlaywrightSession } from './automation/playwright-session'
 import { RunQueue } from './automation/run-queue'
 import type { AutomationSession, RunContext } from './automation/session'
 import type { QueueDisposition, QueueWork } from '../shared/types'
@@ -208,7 +208,12 @@ if (!app.requestSingleInstanceLock()) {
       closeBackend = (): void => playwright.shutdownSync()
     }
 
-    const automation = new AutomationOrchestrator(session, new ClaudeAutomationClient(() => currentKey().key), sites)
+    const automation = new AutomationOrchestrator(
+      session,
+      new ClaudeAutomationClient(() => currentKey().key),
+      sites,
+      navAllowlist()
+    )
 
     const broadcast = (channel: IpcChannel, payload?: unknown): void => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
