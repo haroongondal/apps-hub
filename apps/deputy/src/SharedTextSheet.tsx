@@ -20,7 +20,7 @@ export function SharedTextSheet({ input, state, onClose, onSaved, refresh }: { i
   const [instruction, setInstruction] = useState(input.instruction);
   const [apps, setApps] = useState(input.apps);
   const [error, setError] = useState<string | null>(null);
-  const draft = { id: input.id, instruction, text: input.text, subject: input.subject, source: input.source, apps };
+  const draft = { id: input.id, instruction, text: input.text, subject: input.subject, source: input.source, apps, proposalId: input.proposalId };
   const copy = sheetCopy(input);
 
   const save = () => {

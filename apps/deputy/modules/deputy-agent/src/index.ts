@@ -3,6 +3,8 @@ import { requireNativeModule } from 'expo';
 export interface ServiceState {
   /** Switched on in Settings; it may not be bound yet right after a boot. */
   accessibilityEnabled: boolean;
+  /** The service is bound and running now. Enabled but not connected means Android or the phone stopped it. */
+  connected: boolean;
   notificationsAllowed: boolean;
   batteryUnrestricted: boolean;
   keySet: boolean;
@@ -184,7 +186,8 @@ export interface LinkShares {
   runs: boolean;
 }
 
-export type DraftInput = Omit<Draft, 'id' | 'createdAt'> & { id: string | null };
+/** `proposalId` is set only for a draft that another app proposed: the Start tap then tells that app (Inflow: a bill was started). */
+export type DraftInput = Omit<Draft, 'id' | 'createdAt'> & { id: string | null; proposalId?: string | null };
 
 interface DeputyAgentApi {
   getServiceState(): ServiceState;

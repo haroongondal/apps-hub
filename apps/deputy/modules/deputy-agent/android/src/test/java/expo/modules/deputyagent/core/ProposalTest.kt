@@ -14,7 +14,7 @@ class ProposalTest {
 
   @Test fun theTaskIsTheSuggestionAndTheContextStaysText() {
     val p = propose(mapOf("task" to "Reply to the landlord", "context" to hostile, "apps" to listOf("com.whatsapp"), "ref" to 42L))!!
-    assertEquals(Proposal("p1", "Reply to the landlord", hostile, listOf("com.whatsapp"), "Inflow"), p)
+    assertEquals(Proposal("p1", "Reply to the landlord", hostile, listOf("com.whatsapp"), "Inflow", 42L), p)
   }
 
   @Test fun theSourceComesFromTheCallerAndAnExtraCannotSetIt() {

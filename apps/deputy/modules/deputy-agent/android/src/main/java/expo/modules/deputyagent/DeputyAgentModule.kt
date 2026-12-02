@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.speech.RecognizerIntent
 import expo.modules.deputyagent.android.AgentRuntime
 import expo.modules.deputyagent.android.DeputyAccessibilityService
+import expo.modules.deputyagent.android.RunSuggestionActivity
 import expo.modules.deputyagent.android.KeyVault
 import expo.modules.deputyagent.android.OwnerStore
 import expo.modules.deputyagent.android.Schedules
@@ -72,6 +73,7 @@ class DeputyAgentModule : Module() {
       val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
       mapOf(
         "accessibilityEnabled" to ServiceSetting.isEnabled(enabled, context.packageName, DeputyAccessibilityService::class.java.name),
+        "connected" to (DeputyAccessibilityService.instance != null),
         "notificationsAllowed" to context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
         "batteryUnrestricted" to context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
         "keySet" to KeyVault.has(context, OwnerStore.settings(context)),
@@ -141,6 +143,7 @@ class DeputyAgentModule : Module() {
         val draft = OwnerStore.draftFrom(input)
         val trigger = if (draft.source != null) "proposed_task" else "shared_text"
         Draft.begin(draft) { task, apps, untrusted -> AgentRuntime.start(context, task, apps, untrusted, trigger = trigger) }
+          .also { begun -> (input["proposalId"] as? String)?.let(ProposalInbox::refOf)?.let { ref -> RunSuggestionActivity.markStarted(context, ref, begun) } }
       } catch (e: IllegalArgumentException) {
         Begin.Failed(e.message ?: Draft.NO_TEXT)
       }

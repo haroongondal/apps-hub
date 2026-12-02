@@ -10,6 +10,7 @@ import expo.modules.deputyagent.applink.AppLinkTarget
 import expo.modules.deputyagent.applink.SiblingPackages
 import expo.modules.deputyagent.core.Begin
 import expo.modules.deputyagent.core.RunStatus
+import expo.modules.deputyagent.core.StartedWriteBack
 import expo.modules.deputyagent.core.SuggestionItem
 import expo.modules.deputyagent.core.SuggestionRef
 import expo.modules.deputyagent.core.SuggestionTask
@@ -71,6 +72,10 @@ class RunSuggestionActivity : Activity() {
       fun s(col: String) = r[col].orEmpty()
       SuggestionItem(s("app"), s("pkg"), s("conversation").ifBlank { s("sender") }, s("text"))
     }.getOrNull()
+
+    /** The owner tapped Start on a draft another app proposed with this reference: tells Inflow it started. Writes only after the trust check. */
+    fun markStarted(context: Context, ref: Long, started: Begin) =
+      StartedWriteBack.afterStart(started is Begin.Started, ref, { trustedInflow(context) }) { id, state -> setState(context, id, state) }
 
     private fun setState(context: Context, id: Long, state: String) {
       runCatching {

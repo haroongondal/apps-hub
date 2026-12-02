@@ -10,7 +10,7 @@ import { RunPanel } from './src/RunPanel';
 import { SavedTasks } from './src/SavedTasks';
 import { SettingsScreen } from './src/SettingsScreen';
 import { SharedTextSheet, type SharedInput } from './src/SharedTextSheet';
-import { setupComplete, setupRows } from './src/setup';
+import { setupComplete, setupRows, stopped } from './src/setup';
 
 type Tab = 'tasks' | 'repeat' | 'apps' | 'settings';
 
@@ -90,6 +90,10 @@ function Home() {
             {!state.accessibilityEnabled ? (
               <Notice tone="danger" title="Deputy is off" action={openSetup}>
                 Turn on the Deputy accessibility service. Without it Deputy cannot read or tap other apps.
+              </Notice>
+            ) : stopped(state) ? (
+              <Notice tone="danger" title="Deputy was stopped" action={openSetup}>
+                The accessibility service is switched on but not running. Switch it off and on again in Accessibility settings.
               </Notice>
             ) : (
               !setupComplete(setupRows(state)) && (
