@@ -181,7 +181,9 @@ export function ClipStrip({ project, selectedId, onSelect, seekS, onPlayhead, on
   const height = project.music.length ? musicTop + MUSIC_H : top + FILM_H;
 
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setViewW(e.nativeEvent.layout.width)} onTouchMove={onTouchMove} onTouchEnd={endPinch} onTouchCancel={endPinch} style={{ gap: space.sm }}>
+    // Time runs left to right, and clips, the ruler and the playhead sit at physical x. On an Urdu phone React Native
+    // would flip each `left` to the right edge while scrolling and touches stay physical, so the strip stays left to right.
+    <View onLayout={(e: LayoutChangeEvent) => setViewW(e.nativeEvent.layout.width)} onTouchMove={onTouchMove} onTouchEnd={endPinch} onTouchCancel={endPinch} style={{ gap: space.sm, direction: 'ltr' }}>
       {viewW > 0 ? (
         <>
           <View style={{ height }}>
@@ -225,7 +227,7 @@ export function ClipStrip({ project, selectedId, onSelect, seekS, onPlayhead, on
             </ScrollView>
 
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: pad - 30, width: 60, height: 20, borderRadius: radius.pill, backgroundColor: c.text, alignItems: 'center', justifyContent: 'center' }}>
-              <Text variant="caption" style={{ color: c.bg }}>{timeText(headS)}</Text>
+              <Text variant="caption" style={{ color: c.bg }} maxFontSizeMultiplier={1.2}>{timeText(headS)}</Text>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 20, bottom: 0, left: pad - 1, width: 2, backgroundColor: c.text }} />
           </View>

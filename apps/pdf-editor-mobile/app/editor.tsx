@@ -1,4 +1,4 @@
-import { Button, Empty, fonts, space, Text, useTheme } from '@apps-hub/ui';
+import { Button, Empty, fonts, rtlIconTransform, space, Text, useTheme } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Asset } from 'expo-asset';
 import * as DocumentPicker from 'expo-document-picker';
@@ -8,7 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, I18nManager, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
@@ -233,7 +233,7 @@ export default function EditorScreen() {
             accessibilityLabel="Back"
             style={({ pressed }) => [host.iconBtn, pressed && { backgroundColor: c.raised }]}
           >
-            <Ionicons name="chevron-back" size={24} color={c.text} />
+            <Ionicons name="chevron-back" size={24} color={c.text} style={rtlIconTransform('chevron-back', I18nManager.isRTL)} />
           </Pressable>
         </View>
         <Text variant="bodyStrong" align="center" numberOfLines={1} style={host.docName}>

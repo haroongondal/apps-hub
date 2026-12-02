@@ -1,8 +1,10 @@
 import React, { Children, Fragment, isValidElement, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   Animated,
+  I18nManager,
   Keyboard,
   Modal,
   Platform,
@@ -13,14 +15,17 @@ import {
   Text as RNText,
   TextInput,
   View,
+  type AccessibilityState,
   type StyleProp,
   type TextInputProps,
   type TextProps as RNTextProps,
   type TextStyle,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { fieldAccessibilityHint, hasControl, maxFontScaleFor, slopFor, stacksTrailing } from './a11y.ts';
 import { hasArabicScript, lineHeightFor, textOfChildren } from './script.ts';
 import { useTheme } from './theme.tsx';
 import { fonts, radius, space, touch, type, type Palette, type Tone, type TypeVariant } from './tokens.ts';
@@ -40,6 +45,7 @@ export function Text({ variant = 'body', tone = 'text', align, style, ...rest }:
   const lineHeight = lineHeightFor(textOfChildren(rest.children), t.size, t.lineHeight);
   return (
     <RNText
+      maxFontSizeMultiplier={maxFontScaleFor(variant)}
       {...rest}
       style={[
         { fontFamily: fonts[t.font], fontSize: t.size, lineHeight, letterSpacing: t.letterSpacing, color: c[tone], textAlign: align },
@@ -64,6 +70,16 @@ export function toneColors(c: Palette, tone: Tone): { fg: string; bg: string; te
     default:
       return { fg: c.muted, bg: c.raised, text: c.muted };
   }
+}
+
+/**
+ * Reads `message` out on iOS when it appears or changes. Android reads the same text through the view's
+ * `accessibilityLiveRegion`; iOS has no live regions, so an error or a toast would otherwise stay silent.
+ */
+export function useAnnounce(message: string | null | undefined) {
+  useEffect(() => {
+    if (Platform.OS === 'ios' && message) AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
 }
 
 export interface ScreenProps {
@@ -201,9 +217,11 @@ export interface FieldProps extends TextInputProps {
 export function Field({ label, hint, error, mono, style, ...input }: FieldProps) {
   const { c } = useTheme();
   const [focused, setFocused] = useState(false);
+  useAnnounce(error);
   return (
     <View style={{ gap: space.xs + 2 }}>
-      <Text variant="caption" tone="muted">
+      {/* The input carries the label itself, so a screen reader stops once per field, not on the caption too. */}
+      <Text variant="caption" tone="muted" importantForAccessibility="no" accessibilityElementsHidden>
         {label}
       </Text>
       <TextInput
@@ -211,6 +229,8 @@ export function Field({ label, hint, error, mono, style, ...input }: FieldProps)
         placeholderTextColor={c.faint}
         selectionColor={c.accent}
         {...input}
+        // The error (or the hint) is read with the field when it is focused, not only where it is drawn below it.
+        accessibilityHint={fieldAccessibilityHint({ error, hint, own: input.accessibilityHint })}
         onFocus={(e) => {
           setFocused(true);
           input.onFocus?.(e);
@@ -298,11 +318,20 @@ export interface RowProps {
   onPress?: () => void;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** For a pressable row that picks one of several (`selected`) or ticks a choice (`checked`): a tick drawn in `trailing` is not read. */
+  accessibilityState?: AccessibilityState;
   children?: ReactNode;
 }
 
-export function Row({ title, subtitle, mono, leading, trailing, onPress, accessibilityLabel, accessibilityHint, children }: RowProps) {
+export function Row({ title, subtitle, mono, leading, trailing, onPress, accessibilityLabel, accessibilityHint, accessibilityState, children }: RowProps) {
   const { c } = useTheme();
+  // A pressable is one element to VoiceOver, so a switch, button or menu inside it can never be reached. A trailing
+  // slot that holds a control therefore sits beside the row's button instead of inside it.
+  const apart = !!onPress && hasControl(trailing, [RecordMenu]);
+  // At large text a segmented control or a group of buttons beside the title squeezes the title to nothing, so it
+  // moves below the title instead.
+  const { fontScale } = useWindowDimensions();
+  const stack = stacksTrailing(trailing, fontScale, [Segmented], [RecordMenu]);
   const body = (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -317,24 +346,41 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
             subtitle
           )}
         </View>
-        {trailing}
+        {apart || stack ? null : trailing}
       </View>
+      {stack && !apart ? trailing : null}
       {children}
     </>
   );
   const pad: ViewStyle = { paddingHorizontal: space.lg, paddingVertical: space.md + 2, minHeight: touch + 8, justifyContent: 'center', gap: space.md };
   if (!onPress) return <View style={pad}>{body}</View>;
-  return (
+  const button = (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
+      accessibilityState={accessibilityState}
       android_ripple={{ color: c.raised }}
-      style={({ pressed }) => [pad, pressed && { backgroundColor: c.raised }]}
+      style={({ pressed }) => [pad, apart && !stack && { flex: 1, paddingEnd: space.md }, pressed && { backgroundColor: c.raised }]}
     >
       {body}
     </Pressable>
+  );
+  if (!apart) return button;
+  if (stack) {
+    return (
+      <View>
+        {button}
+        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md + 2 }}>{trailing}</View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {button}
+      <View style={{ paddingEnd: space.lg }}>{trailing}</View>
+    </View>
   );
 }
 
@@ -394,6 +440,8 @@ export function Segmented<K extends string>({ options, value, onChange, accessib
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             accessibilityLabel={o.a11yLabel ?? o.label}
+            // 40 high inside a 3 dp padded track: the slop reaches the 48 dp target without overlapping the next segment.
+            hitSlop={{ top: slopFor(40), bottom: slopFor(40) }}
             style={{
               paddingHorizontal: space.md,
               minHeight: 40,
@@ -485,6 +533,7 @@ export function Progress({ value }: { value: number | null }) {
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessibilityRole="progressbar"
       accessibilityValue={value === null ? undefined : { min: 0, max: 100, now: Math.round(value * 100) }}
+      accessibilityState={{ busy: value === null }}
       style={{ height: 4, borderRadius: 2, backgroundColor: c.raised, overflow: 'hidden' }}
     >
       {value === null ? (
@@ -493,7 +542,8 @@ export function Progress({ value }: { value: number | null }) {
             width: '35%',
             height: '100%',
             backgroundColor: c.accent,
-            transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [-0.35 * width, width] }) }],
+            // The bar starts at the leading edge, so in a right-to-left layout the sweep runs the other way.
+            transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: I18nManager.isRTL ? [0.35 * width, -width] : [-0.35 * width, width] }) }],
           }}
         />
       ) : (
@@ -506,6 +556,7 @@ export function Progress({ value }: { value: number | null }) {
 export function Notice({ tone = 'neutral', title, children, action }: { tone?: Tone; title?: string; children?: ReactNode; action?: ReactNode }) {
   const { c } = useTheme();
   const { fg, bg, text } = toneColors(c, tone);
+  useAnnounce(tone === 'danger' ? [title, typeof children === 'string' ? children : null].filter(Boolean).join('. ') : null);
   return (
     <View
       accessibilityRole={tone === 'danger' ? 'alert' : undefined}
@@ -571,7 +622,7 @@ export function Sheet({ visible, onClose, title, doneLabel = 'Done', onDone, chi
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable onPress={onClose} accessibilityLabel="Close" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#00000099' }} />
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#00000099' }} />
         <View
           accessibilityViewIsModal
           style={{

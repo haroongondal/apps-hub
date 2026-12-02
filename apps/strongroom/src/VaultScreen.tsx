@@ -172,8 +172,9 @@ export function VaultScreen({ status, refresh, view, onView, onOpen, onEdit, onA
         title={r.name}
         subtitle={r.subtitle}
         leading={
-          <View style={{ width: 36, height: 36, borderRadius: radius.control, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Text variant="bodyStrong" tone="accent">
+          // The row already reads the name, so the letter is not read again; it must fit the 36 dp box at large text.
+          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 36, height: 36, borderRadius: radius.control, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Text variant="bodyStrong" tone="accent" maxFontSizeMultiplier={1.5}>
               {r.name.trim().charAt(0).toUpperCase() || '?'}
             </Text>
           </View>

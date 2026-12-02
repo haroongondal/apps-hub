@@ -21,11 +21,11 @@ export function Stepper({ label, value, min, max, step, show = String, onChange 
       title={label}
       trailing={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Button label="−" variant="secondary" size="sm" disabled={value <= min} accessibilityHint={`Lower ${name}`} onPress={() => onChange(stepValue(value, -1, min, max, step))} />
-          <Text variant="data" align="center" style={{ minWidth: 40 }} accessibilityLabel={`${label} ${show(value)}`}>
+          <Button label="−" variant="secondary" size="sm" disabled={value <= min} accessibilityLabel={`Lower ${name}`} onPress={() => onChange(stepValue(value, -1, min, max, step))} />
+          <Text variant="data" align="center" style={{ minWidth: 40 }} accessibilityLabel={`${label} ${show(value)}`} accessibilityLiveRegion="polite">
             {show(value)}
           </Text>
-          <Button label="+" variant="secondary" size="sm" disabled={value >= max} accessibilityHint={`Raise ${name}`} onPress={() => onChange(stepValue(value, 1, min, max, step))} />
+          <Button label="+" variant="secondary" size="sm" disabled={value >= max} accessibilityLabel={`Raise ${name}`} onPress={() => onChange(stepValue(value, 1, min, max, step))} />
         </View>
       }
     />
