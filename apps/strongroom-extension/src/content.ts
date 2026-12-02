@@ -72,13 +72,22 @@ function setValue(el: HTMLInputElement, value: string) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+// Password boxes the person typed or pasted into (or Strongroom filled on their click); a box a page filled from script is ignored.
+const typedBoxes = new WeakSet<HTMLInputElement>();
+window.addEventListener('input', (e) => {
+  if (e.isTrusted && e.target instanceof HTMLInputElement && e.target.type === 'password') typedBoxes.add(e.target);
+}, true);
+
 function fillForm(username: string, password: string, near?: HTMLInputElement): ParentNode {
   const all = passwordFields();
   // From the page menu, never a password box in another form: on a username-only step beside a sign-up form, the chosen box alone is filled.
   const pw = (near && all.find((p) => p === near || usernameFor(p) === near)) ?? all.find((p) => !near || p.form === near.form);
   const user = pw ? usernameFor(pw) : near && isUserField(near) ? near : null;
   if (user && username) setValue(user, username);
-  if (pw) setValue(pw, password);
+  if (pw) {
+    setValue(pw, password);
+    typedBoxes.add(pw);
+  }
   return pw?.form ?? near?.form ?? document;
 }
 
@@ -194,11 +203,12 @@ const namedUsername = (scope: ParentNode) => [...scope.querySelectorAll<HTMLInpu
 /** Saves the password capture-rules.ts picks from the form's password boxes: on a change form the new one, never the current one. */
 function report(scope: ParentNode) {
   const boxes = [...scope.querySelectorAll<HTMLInputElement>('input[type=password]')];
-  const chosen = passwordToSave(boxes.map((b) => ({ value: b.value, autocomplete: b.getAttribute('autocomplete') ?? '' })));
+  const chosen = passwordToSave(boxes.map((b) => ({ value: b.value, autocomplete: b.getAttribute('autocomplete') ?? '', typed: typedBoxes.has(b) })));
   const pw = chosen && boxes[chosen.index];
   if (!pw || (pw.value === lastReport.value && Date.now() - lastReport.at < 2000)) return;
   lastReport = { value: pw.value, at: Date.now() };
-  void send({ type: 'capture', username: usernameFor(pw)?.value || namedUsername(scope), password: pw.value, change: chosen.change });
+  const current = chosen.current === undefined ? {} : { current: boxes[chosen.current].value };
+  void send({ type: 'capture', username: usernameFor(pw)?.value || namedUsername(scope), password: pw.value, change: chosen.change, ...current });
 }
 
 // A script's own el.click() or synthetic key event is not a sign-in; only the person's real input counts.

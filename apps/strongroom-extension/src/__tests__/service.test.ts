@@ -1580,7 +1580,7 @@ test('a changed password from a form with no username updates the site\'s one lo
   const s = await unlocked();
   const { id } = await add(s);
   const at = page('https://login.bank.com/account/password', 41);
-  await s.call({ type: 'capture', username: '', password: PW2, change: true }, at);
+  await s.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
   assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 41 }), { intent: 'update', host: 'login.bank.com', username: 'me', name: 'Bank', locked: false });
   await s.call({ type: 'resolvePending', tabId: 41, action: 'save' });
   assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW2);
@@ -1590,7 +1590,7 @@ test('a changed password from a form with no username updates the site\'s one lo
   await s.call({ type: 'capture', username: 'ME', password: 'pw-3', change: true }, at);
   assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'update');
   await add(s, { username: 'other' });
-  await s.call({ type: 'capture', username: '', password: 'pw-4', change: true }, at);
+  await s.call({ type: 'capture', username: '', password: 'pw-4', change: true, current: 'pw-3' }, at);
   assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
   // Without the change flag an empty username is an ordinary sign-in, as before.
   const lone = await unlocked();
@@ -1611,4 +1611,24 @@ test('with "Bob" and "bob" saved, a sign-in updates the exact one, and a third s
   assert.equal((await s.call<Detail>({ type: 'get', id: lower })).password, PW1);
   await s.call({ type: 'capture', username: 'BOB', password: 'pw-3' }, at);
   assert.equal((await s.call<Pending>({ type: 'pending', tabId: 51 })).intent, 'new');
+});
+
+// A page can add hidden current- and new-password boxes of its own: without the saved password typed in, it gets only the "new login" card.
+test('a change with no username names the site\'s login only when the typed current password is that login\'s saved one', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/', 61);
+  for (const current of [undefined, '', 'not-the-password', 42]) {
+    await s.call({ type: 'capture', username: '', password: PW2, change: true, ...(current !== undefined && { current }) }, at);
+    assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 61 }), { intent: 'new', host: 'login.bank.com', username: '', name: null, locked: false }, String(current));
+  }
+  await s.call({ type: 'resolvePending', tabId: 61, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW1);
+  // The current password alone, without the change flag, proves nothing either.
+  const fresh = await unlocked();
+  await add(fresh);
+  await fresh.call({ type: 'capture', username: '', password: PW2, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'new');
+  await fresh.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'update');
 });

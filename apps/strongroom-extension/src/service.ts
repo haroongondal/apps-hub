@@ -60,7 +60,7 @@ export type Request =
   | { type: 'candidates'; page?: PageRef }
   | { type: 'fill'; id: string }
   | { type: 'totpCode'; id: string }
-  | { type: 'capture'; username: string; password: string; change?: boolean }
+  | { type: 'capture'; username: string; password: string; change?: boolean; current?: string }
   | { type: 'pending'; tabId: number }
   | { type: 'resolvePending'; tabId: number; action: 'save' | 'dismiss' }
   | { type: 'syncStatus' }
@@ -102,8 +102,9 @@ export type LostAccessState = { state: 'none' } | { state: 'waiting'; releaseAt:
 
 export class UserError extends Error {}
 
-// change: the password came from a change-password form (capture-rules.ts), so it replaces a saved one rather than being a sign-in.
-type Captured = { url: string; username: string; password: string; at: number; change?: boolean };
+// change: the password came from a change-password form (capture-rules.ts), so it replaces a saved one rather than being a sign-in;
+// current: what the person typed in that form's current-password box, the proof that names the login when the page shows no username.
+type Captured = { url: string; username: string; password: string; at: number; change?: boolean; current?: string };
 type Found = { id: string; login: Login };
 
 const MIN_PASSWORD_CHARS = 12;
@@ -277,12 +278,13 @@ export function createService(deps: Deps) {
     const forSite = all.filter((f) => matches(f.login.sites, site));
     return forSite[pickUsername(forSite.map((f) => f.login.username), username)];
   };
-  // A change form often shows no username: its new password then goes to the site's one login, and with several it is offered as new.
+  // A change form often shows no username: its new password then goes to the site's one login, but only when the current password
+  // typed in the form is that login's saved one, so a page that adds boxes of its own cannot get an update card for the owner's login.
   const existingForCapture = (all: Found[], site: Site, c: Captured): Found | undefined => {
     const found = existingFor(all, site, c.username);
-    if (found || !c.change || c.username.trim() !== '') return found;
+    if (found || !c.change || c.current === undefined || c.username.trim() !== '') return found;
     const forSite = all.filter((f) => matches(f.login.sites, site));
-    return forSite.length === 1 ? forSite[0] : undefined;
+    return forSite.length === 1 && forSite[0].login.password === c.current ? forSite[0] : undefined;
   };
 
   async function save(id: string | null, input: LoginInput): Promise<{ id: string }> {
@@ -925,7 +927,10 @@ export function createService(deps: Deps) {
           const password = String(req.password);
           if (!site || !password || username.length > MAX_USERNAME_CHARS || password.length > MAX_PASSWORD_CHARS) return null;
           const change = req.change === true;
-          await editPending((all) => ({ ...all, [String(ctx!.tabId)]: { url: ctx!.url, username, password, at: now(), ...(change && { change }) } }));
+          const current = change && typeof req.current === 'string' && req.current !== '' && req.current.length <= MAX_PASSWORD_CHARS ? req.current : undefined;
+          await editPending((all) => ({
+            ...all, [String(ctx!.tabId)]: { url: ctx!.url, username, password, at: now(), ...(change && { change }), ...(current !== undefined && { current }) },
+          }));
           return null;
         }
         case 'pending': {
