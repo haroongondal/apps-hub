@@ -108,8 +108,9 @@ function runLine(run: ConnectionRun): string {
 }
 
 /**
- * Plain text for the internet provider: the newest run's network only (so a guest or visited
- * Wi-Fi never mixes in), newest first, at most CONNECTION_LOG_SHOW runs, then the usual numbers
+ * Plain text for the internet provider: runs grouped by router address (the network id is a hash
+ * of the gateway address, so another Wi-Fi with the same router address can be in the group),
+ * newest first, at most CONNECTION_LOG_SHOW runs, then the usual numbers
  * for that network. No device names, MAC addresses, addresses or Wi-Fi names.
  */
 export function buildProviderSummary(runs: readonly ConnectionRun[]): string | null {
@@ -118,7 +119,7 @@ export function buildProviderSummary(runs: readonly ConnectionRun[]): string | n
   const sameNetwork = runs.filter((run) => run.networkId === latest.networkId).slice(0, CONNECTION_LOG_SHOW);
   const lines = [
     `Connection checks from my phone (HomeNet), ${sameNetwork.length} most recent, newest first.`,
-    'Router means the Wi-Fi link to my router. Internet means the path to two public servers. Times are UTC.',
+    'Router means the Wi-Fi link to my router. Internet means the path to two public servers. Times are UTC. Checks are grouped by router address, so they may include another Wi-Fi with the same router address.',
     '',
     ...sameNetwork.map(runLine),
   ];

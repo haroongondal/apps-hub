@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { hashNetworkId } from '../device-repository.ts';
 import {
   CONNECTION_LOG_SHOW,
   buildProviderSummary,
@@ -98,4 +99,14 @@ test('summary holds no address, MAC or network id', () => {
 test('a run without a router reading says so', () => {
   const text = buildProviderSummary([run(1, T, { gatewayMs: null, gatewayLossPct: null })]) ?? '';
   assert.match(text, /router not measured/);
+});
+
+test('grouping is by router address hash and the summary says so', () => {
+  const a = hashNetworkId('192.168.1.1', 24);
+  assert.equal(a, hashNetworkId('192.168.1.1', 24));
+  assert.notEqual(a, hashNetworkId('192.168.0.1', 24));
+  const list = [run(3, T + 3, { networkId: a }), run(2, T + 2, { networkId: hashNetworkId('192.168.0.1', 24), wanMs: 777 }), run(1, T + 1, { networkId: a })];
+  const text = buildProviderSummary(list) ?? '';
+  assert.doesNotMatch(text, /777/);
+  assert.match(text, /grouped by router address/);
 });
