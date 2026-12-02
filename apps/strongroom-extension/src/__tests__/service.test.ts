@@ -1545,3 +1545,21 @@ test('a page asking for codes never holds off the auto-lock', async () => {
   for (let i = 0; i < 3; i++) assert.ok(await s.call<TotpState | null>({ type: 'totpCode', id }, page('https://login.bank.com/')));
   assert.equal(s.timer.resets, base);
 });
+
+// The worker answers messages concurrently: two tabs signing in at once, or a save on one tab while another is forgotten, must each keep the other's capture.
+test('captures from two tabs at once are both kept, and forgetting one never drops another', async () => {
+  const s = await unlocked();
+  await Promise.all([
+    s.call({ type: 'capture', username: 'ann', password: 'secret-1' }, page('https://shop.example.com/', 21)),
+    s.call({ type: 'capture', username: 'bob', password: 'secret-2' }, page('https://mail.example.org/', 22)),
+  ]);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 21 }))?.username, 'ann');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  await Promise.all([
+    s.call({ type: 'resolvePending', tabId: 21, action: 'dismiss' }),
+    s.call({ type: 'capture', username: 'cy', password: 'secret-3' }, page('https://news.example.net/', 23)),
+  ]);
+  assert.equal(await s.call({ type: 'pending', tabId: 21 }), null);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 23 }))?.username, 'cy');
+});

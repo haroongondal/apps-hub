@@ -259,11 +259,17 @@ export function createService(deps: Deps) {
     const all: Record<string, Captured> = JSON.parse((await session.get('pending')) ?? '{}');
     return Object.fromEntries(Object.entries(all).filter(([, c]) => now() - c.at <= PENDING_TTL_MS));
   };
-  const writePending = (all: Record<string, Captured>) => session.set('pending', JSON.stringify(all));
-  const dropPending = async (tabId: number) => {
-    const { [String(tabId)]: _gone, ...rest } = await pendingMap();
-    await writePending(rest);
+  // Messages are answered concurrently and each change rewrites the whole map, so changes run one at a time: two tabs signing in at once both stay.
+  let pendingTail: Promise<unknown> = Promise.resolve();
+  const editPending = (change: (all: Record<string, Captured>) => Record<string, Captured> | null): Promise<void> => {
+    const next = pendingTail.then(async () => {
+      const all = change(await pendingMap());
+      await (all === null ? session.remove('pending') : session.set('pending', JSON.stringify(all)));
+    });
+    pendingTail = next.catch(noop);
+    return next;
   };
+  const dropPending = (tabId: number) => editPending(({ [String(tabId)]: _gone, ...rest }) => rest);
 
   const existingFor = (all: Found[], site: Site, username: string): Found | undefined =>
     all.find((f) => matches(f.login.sites, site) && f.login.username.trim().toLowerCase() === username.trim().toLowerCase());
@@ -745,7 +751,7 @@ export function createService(deps: Deps) {
         }
         case 'lock':
           await session.remove('vaultKey');
-          await session.remove('pending');
+          await editPending(() => null);
           await session.remove('loginToken');
           // A non-manual lock (auto-lock) leaves the device-held keys in place, so background sync keeps answering from them; only stop the alarm when it won't.
           if (req.manual || !deps.device) deps.syncAlarm?.(false);
@@ -907,9 +913,7 @@ export function createService(deps: Deps) {
           const username = String(req.username);
           const password = String(req.password);
           if (!site || !password || username.length > MAX_USERNAME_CHARS || password.length > MAX_PASSWORD_CHARS) return null;
-          const all = await pendingMap();
-          all[String(ctx!.tabId)] = { url: ctx!.url, username, password, at: now() };
-          await writePending(all);
+          await editPending((all) => ({ ...all, [String(ctx!.tabId)]: { url: ctx!.url, username, password, at: now() } }));
           return null;
         }
         case 'pending': {
