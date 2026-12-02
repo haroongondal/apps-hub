@@ -8,11 +8,16 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import expo.modules.notchisland.core.LinkCard
+import expo.modules.notchisland.core.MessagePeek
+import expo.modules.notchisland.core.MessageSnapshot
 import expo.modules.notchisland.core.PillGeometry
 
 // The app's icon, then the app name, the sender and one line of the message. A tap opens the conversation.
@@ -26,6 +31,16 @@ class MessageRow(context: Context, density: Float) : LinearLayout(context) {
   private var label = ""
   private var appIcon: Drawable? = null
   var onOpened: (() -> Unit)? = null
+  /** The phone locked and this message has no public version, so the row emptied itself. */
+  var onLocked: (() -> Unit)? = null
+  private var shown: MessageSnapshot? = null
+  private val main = Handler(Looper.getMainLooper())
+  // The lock is read at every bind and every WATCH_MS while bound: a private message swaps to its public version, or empties, as the phone locks.
+  private val watcher = object : Runnable {
+    override fun run() {
+      if (refresh()) main.postDelayed(this, LinkCard.WATCH_MS)
+    }
+  }
 
   init {
     orientation = HORIZONTAL
@@ -53,10 +68,46 @@ class MessageRow(context: Context, density: Float) : LinearLayout(context) {
     icon.setImageDrawable(appIcon)
     app.text = label
     app.visibility = if (label.isEmpty()) GONE else VISIBLE
-    sender.text = m.snap.sender
-    text.text = m.snap.line
-    text.visibility = if (m.snap.line.isEmpty()) GONE else VISIBLE
-    contentDescription = listOf(label, m.snap.sender, m.snap.line).filter { it.isNotEmpty() }.joinToString(", ")
+    shown = null
+    main.removeCallbacks(watcher)
+    if (refresh()) main.postDelayed(watcher, LinkCard.WATCH_MS)
+  }
+
+  fun clear() {
+    main.removeCallbacks(watcher)
+    info = null
+    blank()
+  }
+
+  /** Shows the text the lock state allows now; false, with the row emptied and onLocked called, when nothing may show. */
+  private fun refresh(): Boolean {
+    val m = info ?: return false
+    val s = MessagePeek.forLock(m.snap, LinkRow.lockedNow(context))
+    if (s == null) {
+      blank()
+      onLocked?.invoke()
+      return false
+    }
+    if (s != shown) {
+      shown = s
+      sender.text = s.sender
+      text.text = s.line
+      text.visibility = if (s.line.isEmpty()) GONE else VISIBLE
+      contentDescription = listOf(label, s.sender, s.line).filter { it.isNotEmpty() }.joinToString(", ")
+    }
+    return true
+  }
+
+  private fun blank() {
+    shown = null
+    sender.text = ""
+    text.text = ""
+    contentDescription = null
+  }
+
+  override fun onDetachedFromWindow() {
+    main.removeCallbacks(watcher)
+    super.onDetachedFromWindow()
   }
 
   // Android 14+ needs the sender to lend its background-start right; the overlay is a visible window, so it has one.

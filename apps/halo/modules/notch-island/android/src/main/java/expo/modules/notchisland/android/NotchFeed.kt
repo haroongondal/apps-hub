@@ -233,13 +233,18 @@ class NotchFeed(private val service: NotificationListenerService) {
     NotchMedia.changed()
   }
 
-  // Secret messages never peek; private ones show only their public title and text.
+  // Secret messages never peek; private ones keep their public title and text too, and the row picks by the lock state when it shows.
   private fun messagePosted(sbn: StatusBarNotification, n: Notification) {
     val snap = runCatching {
       val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
       if (!MessagePeek.qualifies(sbn.packageName, sbn.isOngoing, n.category, summary, NotchPrefs.load(service).messagePeek)) return@runCatching null
-      val shown = shownExtras(n) ?: return@runCatching null
-      MessagePeek.snapshot(sbn.key, sbn.packageName, shown?.getCharSequence(Notification.EXTRA_TITLE), shown?.getCharSequence(Notification.EXTRA_TEXT), sbn.postTime)
+      if (n.visibility == Notification.VISIBILITY_SECRET) return@runCatching null
+      val x = n.extras
+      val pub = if (n.visibility == Notification.VISIBILITY_PRIVATE) n.publicVersion?.extras else x
+      MessagePeek.snapshot(
+        sbn.key, sbn.packageName, x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT), sbn.postTime,
+        pub?.getCharSequence(Notification.EXTRA_TITLE), pub?.getCharSequence(Notification.EXTRA_TEXT),
+      )
     }.getOrNull()
     val current = NotchMedia.message
     if (snap == null) {

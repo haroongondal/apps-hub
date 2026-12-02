@@ -1,6 +1,15 @@
 package expo.modules.notchisland.core
 
-data class MessageSnapshot(val key: String, val pkg: String, val sender: String, val line: String, val postedAt: Long)
+/** lockedSender and lockedLine are what the lock screen may show: the public version of a private message; lockedSender is null without one. */
+data class MessageSnapshot(
+  val key: String,
+  val pkg: String,
+  val sender: String,
+  val line: String,
+  val postedAt: Long,
+  val lockedSender: String? = sender,
+  val lockedLine: String = line,
+)
 
 data class MessagePeekSettings(val on: Boolean = false, val apps: List<String> = emptyList())
 
@@ -29,9 +38,21 @@ object MessagePeek {
     return flat.substring(0, end).trimEnd() + "…"
   }
 
-  fun snapshot(key: String, pkg: String, title: CharSequence?, text: CharSequence?, postedAt: Long): MessageSnapshot? {
+  /** publicTitle and publicText are the lock screen's version (a private message's public version); a null publicTitle means none. */
+  fun snapshot(
+    key: String, pkg: String, title: CharSequence?, text: CharSequence?, postedAt: Long,
+    publicTitle: CharSequence? = title, publicText: CharSequence? = text,
+  ): MessageSnapshot? {
     val sender = line(title).ifEmpty { return null }
-    return MessageSnapshot(key, pkg, sender, line(text), postedAt)
+    val lockedSender = line(publicTitle).ifEmpty { null }
+    return MessageSnapshot(key, pkg, sender, line(text), postedAt, lockedSender, if (lockedSender == null) "" else line(publicText))
+  }
+
+  /** The peek for the lock state now: unlocked shows it all; locked or unknown (null) shows only the public version, and nothing without one. */
+  fun forLock(m: MessageSnapshot?, locked: Boolean?): MessageSnapshot? = when {
+    m == null -> null
+    locked == false -> m
+    else -> m.lockedSender?.let { m.copy(sender = it, line = m.lockedLine) }
   }
 
   // A re-post that says the same thing keeps the first snapshot, so it does not peek again.

@@ -102,4 +102,21 @@ class MessagePeekTest {
     assertFalse(MessagePeek.PACKAGE.matches("com.evil/app"))
     assertFalse(MessagePeek.PACKAGE.matches("a".repeat(151)))
   }
+
+  // A private message peeked while unlocked kept its full sender and text when the phone locked inside its 8 s.
+  @Test fun whileLockedOnlyThePublicVersionShowsAndWithoutOneNothing() {
+    val private = MessagePeek.snapshot("k", "com.whatsapp", "Dr Khan", "Your test results are in", 1_000, publicTitle = "WhatsApp", publicText = "1 new message")!!
+    assertEquals("Dr Khan", MessagePeek.forLock(private, locked = false)?.sender)
+    val locked = MessagePeek.forLock(private, locked = true)!!
+    assertEquals("WhatsApp", locked.sender)
+    assertEquals("1 new message", locked.line)
+    assertEquals(locked, MessagePeek.forLock(private, locked = null))
+    val noPublic = MessagePeek.snapshot("k", "com.whatsapp", "Dr Khan", "Your test results are in", 1_000, publicTitle = null, publicText = null)!!
+    assertNull(MessagePeek.forLock(noPublic, locked = true))
+    assertNull(MessagePeek.forLock(noPublic, locked = null))
+    assertEquals("Your test results are in", MessagePeek.forLock(noPublic, locked = false)?.line)
+    val open = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "On my way", 1_000)!!
+    assertEquals(open, MessagePeek.forLock(open, locked = true))
+    assertNull(MessagePeek.forLock(null, locked = false))
+  }
 }

@@ -63,7 +63,13 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   private val transientRow = TransientRow(context, density)
   private val progressRow = ProgressRow(context, density)
   private val alarmRow = AlarmRow(context, density)
-  private val messageRow = MessageRow(context, density).apply { onOpened = { onMessageOpened?.invoke() } }
+  private val messageRow = MessageRow(context, density).apply {
+    onOpened = { onMessageOpened?.invoke() }
+    onLocked = {
+      onMessageLocked?.invoke()
+      NotchMedia.changed()
+    }
+  }
   private val linkRow = LinkRow(context, density).apply {
     onGateClosed = {
       onLinksLocked?.invoke()
@@ -78,6 +84,8 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   var onMessageOpened: (() -> Unit)? = null
   // The phone locked while Halo's links row showed: the service folds the card.
   var onLinksLocked: (() -> Unit)? = null
+  // The phone locked while a message with no public version showed: the service folds the card.
+  var onMessageLocked: (() -> Unit)? = null
   var transient: Transient? = null
 
   init {
@@ -110,7 +118,7 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
     val rows = listOfNotNull(callRow.takeIf { NotchMedia.call != null }, alarmRow.takeIf { AlarmCard.show(s.alarmCard, NotchMedia.alarm?.snap) }) +
       rowsFor(s.widgets).mapNotNull { if (it == "media") mediaRow.takeIf { r -> r.isVisibleFor(NotchMedia.media) } else timerRow }
     val message = messageRow.takeIf {
-      MessagePeek.remainingMs(NotchMedia.message?.snap, s.messagePeek, System.currentTimeMillis(), NotchMedia.messageSeenUntil, NotchMedia.call != null) > 0
+      MessagePeek.remainingMs(MessagePeek.forLock(NotchMedia.message?.snap, LinkRow.lockedNow(context)), s.messagePeek, System.currentTimeMillis(), NotchMedia.messageSeenUntil, NotchMedia.call != null) > 0
     }
     return rows + listOfNotNull(message, linkRow.takeIf { linkCard() != null }, progressRow.takeIf { Progress.show(s.progressCards, progressForLock(), rows.map(::kind)) })
   }
@@ -142,7 +150,7 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
     transient?.let { transientRow.bind(it, accent) }
     progressForLock()?.let { progressRow.bind(it, accent) }
     NotchMedia.alarm?.let { alarmRow.bind(it, clockStyle, accent) }
-    NotchMedia.message?.let { messageRow.bind(it) }
+    if (messageRow in active) NotchMedia.message?.let(messageRow::bind) ?: messageRow.clear() else messageRow.clear()
     if (linkRow in active) linkCard()?.let(linkRow::bind) ?: linkRow.clear() else linkRow.clear()
     tickRows()
   }

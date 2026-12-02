@@ -129,12 +129,14 @@ class NotchAccessibilityService : AccessibilityService() {
   // A new message from an allowed app opens the folded pill, or takes over from a quick event, for the rest of its 8 s.
   private fun peekMessage() {
     main.removeCallbacks(messageExpired)
-    val m = NotchMedia.message?.snap
+    val raw = NotchMedia.message?.snap
+    // Locked (or a lock that cannot be read): only the public version may peek, and none without one.
+    val m = MessagePeek.forLock(raw, LinkRow.lockedNow(this))
     val left = MessagePeek.remainingMs(m, settings.messagePeek, System.currentTimeMillis(), NotchMedia.messageSeenUntil, NotchMedia.call != null)
     if (m == null || left <= 0) return
     main.postDelayed(messageExpired, left)
-    if (m === peeked) return
-    peeked = m
+    if (raw === peeked) return
+    peeked = raw
     if (open && transient == null) return
     transient = null
     setOpen(true, left)
@@ -251,6 +253,7 @@ class NotchAccessibilityService : AccessibilityService() {
       onTouchDown = this@NotchAccessibilityService::holdOpen
       onMessageOpened = { setOpen(false) }
       onLinksLocked = { setOpen(false) }
+      onMessageLocked = { setOpen(false) }
     }
     card = content
     refresh()
