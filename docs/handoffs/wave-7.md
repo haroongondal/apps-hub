@@ -131,3 +131,54 @@ Notable bugs found and fixed in batch A:
 - store: invariant review fixes being made.
 - nexus: in security review.
 - clipboard: builder still running.
+
+## Done (2026-12-02)
+
+**Wave 7 is DONE.**
+- All 11 apps are swept, reviewed, fixed and merged: inflow, deputy, strongroom, halo, netlens, tunnelwall, clipboard, nexus, design, aihub and store.
+- The docs pass is f26e28dc.
+- Gates on wave-7:
+  - `pnpm -r test`: exit 0.
+  - typecheck: exit 0.
+  - release: 75/0.
+
+Final harness, every module, 0 failures:
+
+| Module | Tests |
+|---|---|
+| ai-hub-core | 183 |
+| clipboard-core | 102 |
+| deputy-agent | 459 |
+| design-media | 310 |
+| halo-engine | 261 |
+| notch-island | 142 |
+| inflow-core | 749 |
+| netlens-core | 60 |
+| open-tunnel-native | 124 |
+| audio-chunks | 34 |
+| nexus-links | 54 |
+| pdf-scan | 59 |
+| place-reminders | 4 |
+| store-installer | 40 |
+| strongroom-vault | 684 |
+| ai-hub-client | 14 |
+
+Roughly 80 bugs were fixed in this wave. The ones that matter most:
+- OTPs reaching the AI or other apps: Inflow, Clipboard and Nexus.
+- Prompt fences that could be forged: Nexus now uses random-nonce fences.
+- Gate words that a fix had hidden: Deputy, found by review.
+- The Wave 6 picture scan, which always failed: Strongroom.
+- ENETUNREACH counted as alive: HomeNet hard rule 2.
+- The channel lock-screen setting ignored: Notch.
+- Crash and lock-up bugs in AI hub, Design Editor and the Store.
+
+**Not compiled here:** all the Android-only files each area lists in its commits. They need the Mac Gradle gates. Phone checks are in "Wave 7 (NOT RUN)".
+
+**Next:** Wave 8 sweeps the parts that are not Android:
+- Sieve;
+- the Strongroom extension;
+- Autonomous Browsing;
+- the PDF engine;
+- app-link-contract and autopilot-contract consistency;
+- packages/ui;
+- tools/vault-api.
