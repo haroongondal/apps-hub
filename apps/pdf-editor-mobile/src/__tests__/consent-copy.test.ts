@@ -11,6 +11,7 @@ const CHAT_TEXTS = {
   SETTINGS_LEAVES: copy.SETTINGS_LEAVES,
   ASK_KEEPS: copy.ASK_KEEPS,
   RECEIPT_START: copy.RECEIPT_START,
+  SCAN_SEARCHABLE: copy.SCAN_SEARCHABLE,
   CV_NEW_HINT: copy.CV_NEW_HINT,
   CV_IMPORT_NOTE: copy.CV_IMPORT_NOTE,
   CV_CHANGE_FOOTER: copy.CV_CHANGE_FOOTER,
@@ -33,4 +34,9 @@ test('the consent texts name no key of the owner and no old provider', () => {
   assert.match(copy.MINUTES_FOOTER, /no keys of its own/);
   assert.match(copy.SETTINGS_LEAVES, /Without AI hub nothing is sent/);
   assert.match(copy.SETTINGS_LEAVES, /name and notes from About you, and your saved CVs/);
+});
+
+test('the scan consent says the page pictures go to Gemini through AI hub', () => {
+  assert.match(copy.SCAN_SEARCHABLE, /^The page pictures go to Gemini, through AI hub, to read their text\./);
+  assert.match(copy.SETTINGS_LEAVES, /Make searchable on a scan, Nexus sends its page pictures to Gemini/);
 });

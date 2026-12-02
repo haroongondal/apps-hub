@@ -294,3 +294,21 @@ test('a new embedding model drops the old vectors, keeps the transcript and grap
   assert.equal((await db.first('SELECT COUNT(*) AS n FROM kn_chunks'))?.n, 1);
   assert.equal((await kn.job(item.id))?.status, 'done');
 });
+
+test('transcribing a recording again keeps its transcript and search text until the new one is saved', async () => {
+  const { kn, lib, texts, content, add, drain } = await setup();
+  const item = await add('Meeting', [{ text: 'old words about the budget', locator: { startSec: 0, endSec: 4 } }], 'audio');
+  await drain();
+  content.hook = async () => {
+    throw new AiError('bad_request', 'The service refused the recording.');
+  };
+  await kn.enqueue(item.id); // Transcribe again
+  assert.equal(await kn.runNext(), 'ran');
+  assert.deepEqual((await kn.segmentsOf(item.id)).map((s) => s.text), ['old words about the budget']);
+  assert.deepEqual((await lib.search('budget')).map((h) => h.id), [item.id]);
+  content.hook = null;
+  texts.set(item.id, [{ text: 'نئے الفاظ new words', locator: { startSec: 0, endSec: 4 } }]);
+  await drain();
+  assert.deepEqual((await kn.segmentsOf(item.id)).map((s) => s.text), ['نئے الفاظ new words']);
+  assert.deepEqual(await lib.search('budget'), []);
+});

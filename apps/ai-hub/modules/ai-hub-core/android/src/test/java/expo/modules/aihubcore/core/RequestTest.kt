@@ -168,6 +168,18 @@ class RequestTest {
     rejects(json("transcribe", "$base,\"segments\":1"), "true or false")
   }
 
+  @Test fun transcribeLanguageRidesVersionThreeAndIsOneOfTheOffered() {
+    val base = "\"fileName\":\"n.m4a\",\"mime\":\"audio/mp4\""
+    for (lang in listOf("en", "ur", "ar")) assertEquals(lang, Request.parse(json("transcribe", "$base,\"language\":\"$lang\"", version = "3")).language)
+    assertNull(Request.parse(json("transcribe", base, version = "3")).language)
+    assertNull(Request.parse(json("transcribe", "$base,\"segments\":true", version = "2")).language)
+    // An older request never had a language: the field is ignored, as the other version 3 fields are.
+    assertNull(Request.parse(json("transcribe", "$base,\"language\":\"ur\"", version = "2")).language)
+    rejects(json("transcribe", "$base,\"language\":\"fr\"", version = "3"), "en, ur or ar")
+    rejects(json("transcribe", "$base,\"language\":\"ur\\r\\nX: y\"", version = "3"), "en, ur or ar")
+    rejects(json("transcribe", "$base,\"language\":7", version = "3"), "en, ur or ar")
+  }
+
   @Test fun rejectsUnknownApiVersion() {
     rejects(json(version = "0"), "unknown")
     rejects(json(version = "\"1\""), "no apiVersion")

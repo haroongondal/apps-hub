@@ -37,6 +37,8 @@ data class Request(
   val toolChoice: String? = null,
   val reasoningEffort: String? = null,
   val service: Service? = null,
+  // apiVersion 3 only: the spoken language for Whisper (en, ur or ar); null lets the service detect it.
+  val language: String? = null,
 ) {
   // A picture in the messages, or a Gemini thought signature in an earlier assistant turn, only Gemini can take.
   val needsGemini: Boolean
@@ -83,6 +85,7 @@ data class Request(
     private val TOOL_CHOICES = setOf("auto", "required", "none")
     private val PART_TYPES = setOf("text", "image_url")
     private val EFFORTS = setOf("low", "medium", "high")
+    val LANGUAGES = setOf("en", "ur", "ar")
     private val ROLES = setOf("system", "user", "assistant", "tool")
     private val JOBS = mapOf("chat" to Job.CHAT, "vision" to Job.VISION, "embed" to Job.EMBED, "transcribe" to Job.TRANSCRIBE)
     private val PRIORITIES = mapOf("foreground" to Priority.FOREGROUND, "background" to Priority.BACKGROUND)
@@ -148,7 +151,9 @@ data class Request(
           val segments = if (root["segments"] == null) false else {
             (root["segments"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: bad("segments must be true or false.")
           }
-          Request(id, job, priority, fileName = fileName, mime = mime, segments = segments)
+          // Like the other version 3 fields, an older request's language is ignored; the client sends version 3 whenever it sets one.
+          val language = if (version < 3 || root["language"] == null) null else root.str("language")?.takeIf { it in LANGUAGES } ?: bad("language must be en, ur or ar, or left out.")
+          Request(id, job, priority, fileName = fileName, mime = mime, segments = segments, apiVersion = version, language = language)
         }
       }
     }

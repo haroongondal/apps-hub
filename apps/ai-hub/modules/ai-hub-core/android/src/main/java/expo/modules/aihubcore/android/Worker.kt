@@ -205,7 +205,7 @@ class Worker(context: Context) {
         Results.chat(turn, r.apiVersion)
       }
       Job.EMBED -> Results.embed(provider.embed(choice, r.texts, r.dimensions), choice.model) { Base64.encodeToString(it, Base64.NO_WRAP) }.also { record(p.pkg, r.job, choice.service, 0, 0) }
-      Job.TRANSCRIBE -> Results.transcribe(provider.transcribe(choice, read(p), r.fileName!!, r.mime!!, r.segments)).also { record(p.pkg, r.job, choice.service, 0, 0) }
+      Job.TRANSCRIBE -> Results.transcribe(provider.transcribe(choice, read(p), r.fileName!!, r.mime!!, r.segments, r.language)).also { record(p.pkg, r.job, choice.service, 0, 0) }
     }
   }
 

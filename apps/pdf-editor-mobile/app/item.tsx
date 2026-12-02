@@ -1,6 +1,6 @@
 import { locatorLabel, sourceLabel, type Job, type MinutesAction, type MinutesPoint, type SavedMinutes, type Segment } from '@apps-hub/knowledge-core';
 import type { Item, ItemSource, PlaceReminder } from '@apps-hub/library-core';
-import { Button, confirmAction, Field, Group, Header, Notice, Pill, Progress, Row, Screen, space, Text } from '@apps-hub/ui';
+import { Button, confirmAction, Field, Group, Header, Notice, Pill, Progress, Row, Screen, Segmented, space, Text } from '@apps-hub/ui';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -18,13 +18,21 @@ import { MINUTES_FOOTER, MINUTES_HINT, MINUTES_REPLACE } from '../src/nexus/cons
 import { HubNotice } from '../src/nexus/hub-notice';
 import type { HubState } from '../src/nexus/hub-state';
 import { saveNote } from '../src/nexus/capture';
-import { audioFile } from '../src/nexus/content';
+import { audioFile, languageFile } from '../src/nexus/content';
 import { jobLabel, minutesDetail, actionError, seekTo, sourceText } from '../src/nexus/labels';
 import { isMakingMinutes, makeMinutes } from '../src/nexus/minutes';
 import { SendButtons } from '../src/nexus/send-buttons';
 import { minutesText, transcriptText } from '../src/nexus/share-text';
 import { TextActions } from '../src/nexus/text-actions';
 import { dueFor, dueText, type QuickPick } from '../src/nexus/today';
+import {
+  canTranscribeAgain,
+  LANGUAGE_OPTIONS,
+  readLanguage,
+  saveLanguage,
+  transcribeAgainMessage,
+  type LanguageChoice,
+} from '../src/nexus/transcribe-language';
 import { refreshTodayShare } from '../src/nexus/today-share';
 import { enqueue, keepOut, kick, onQueueChange, openKnowledge, takeBack } from '../src/nexus/worker';
 import { describePlace } from '../src/places/describe';
@@ -45,6 +53,7 @@ interface Loaded {
   makingMinutes: boolean;
   source: ItemSource | null;
   due: number | null;
+  language: LanguageChoice;
 }
 
 const SAVE_MS = 800;
@@ -281,6 +290,7 @@ export default function ItemScreen() {
       makingMinutes: isMakingMinutes(item.id),
       source,
       due: source ? null : await kn.lib.getDue(item.id),
+      language: item.kind === 'audio' ? await readLanguage(languageFile(item.id)) : 'auto',
     });
   }, [params.id]);
   useEffect(() => {
@@ -321,6 +331,21 @@ export default function ItemScreen() {
       Alert.alert('Could not change Nexus for it', errorMessage(err));
     }
   };
+  // Used by the next transcription of this recording, and by Transcribe again.
+  const setLanguage = async (choice: LanguageChoice) => {
+    try {
+      await saveLanguage(languageFile(item.id), choice);
+      await load();
+    } catch (err) {
+      Alert.alert('Could not save the language', errorMessage(err));
+    }
+  };
+  // The text stage replaces the transcript only once the new one is back, so a failed run keeps the old one.
+  const transcribeAgain = () =>
+    Alert.alert('Transcribe again?', transcribeAgainMessage(data.language), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Transcribe again', onPress: () => void enqueue(item.id).then(load, (err: unknown) => Alert.alert('Could not start the transcription', errorMessage(err))) },
+    ]);
   const removePlace = async (place: PlaceReminder) => {
     try {
       await (await openLibrary()).removeReminder(place.id);
@@ -363,6 +388,16 @@ export default function ItemScreen() {
           }}
         /> : null}
       {data.source ? null : <DueRow due={data.due} onPick={(d) => void setDue(d)} />}
+      {item.kind === 'audio' && !data.keptOut ? (
+        <Group title="Language" footer="The language this recording is spoken in. Auto lets the service find it.">
+          <Row title="Spoken in">
+            <Segmented options={LANGUAGE_OPTIONS} value={data.language} onChange={(c) => void setLanguage(c)} accessibilityLabel="Language of the recording" />
+          </Row>
+        </Group>
+      ) : null}
+      {canTranscribeAgain({ kind: item.kind, keptOut: data.keptOut, hasTranscript: data.segments.length > 0, job }) ? (
+        <Button label="Transcribe again" variant="secondary" onPress={transcribeAgain} />
+      ) : null}
       {item.kind === 'audio' ? (
         <Recording
           item={item}
