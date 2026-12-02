@@ -98,7 +98,8 @@ object ScheduledRun {
   private val MONEY = Regex("\\b(pay|pays|paying|payment|payments|transfer|send money|buy|purchase|order|checkout|recharge|top up)\\b", RegexOption.IGNORE_CASE)
   private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 
-  fun paymentRefusal(task: String, allowed: Boolean = PAYMENTS_ALLOWED): String? = if (allowed || !MONEY.containsMatchIn(task)) null else NO_PAYMENTS
+  fun paymentRefusal(task: String, allowed: Boolean = PAYMENTS_ALLOWED): String? =
+    if (allowed || !(MONEY.containsMatchIn(task) || PaymentGate.readsLikePayment(task))) null else NO_PAYMENTS
 
   fun blocker(serviceOn: Boolean, keySet: Boolean, busy: Boolean, unlocked: Boolean): String? = when {
     !serviceOn -> "The Deputy accessibility service was off. Open Deputy and turn it on in Setup."

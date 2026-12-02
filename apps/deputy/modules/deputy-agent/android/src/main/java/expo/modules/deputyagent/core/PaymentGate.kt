@@ -22,6 +22,9 @@ object PaymentGate {
   fun isPayment(confirm: Boolean, app: String, action: String, target: String?): Boolean {
     if (!confirm) return false
     val step = listOfNotNull(action, target).joinToString(" ")
-    return STEP_WORDS.containsMatchIn(step) || STEP_SCRIPT.any { step.contains(it) } || MONEY_APP.containsMatchIn(app.lowercase(Locale.ROOT))
+    return readsLikePayment(step) || MONEY_APP.containsMatchIn(app.lowercase(Locale.ROOT))
   }
+
+  /** Pay words in English, Roman Urdu, Urdu and Arabic; ScheduledRun uses them too, so a repeating payment is caught in any of them. */
+  fun readsLikePayment(text: String): Boolean = STEP_WORDS.containsMatchIn(text) || STEP_SCRIPT.any { text.contains(it) }
 }
