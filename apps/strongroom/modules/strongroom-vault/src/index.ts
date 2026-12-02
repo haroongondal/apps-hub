@@ -272,6 +272,15 @@ export interface StrongroomVaultApi {
   // accountKey is needed only on a phone that holds none (a new phone, or one whose Keystore lost it); nothing can check it, so ask for it twice.
   recoverSync(recoveryKey: string, newPassword: string, accountKey?: string): Promise<void>;
   syncNow(): Promise<SyncReport>;
+  // P8: writes the sealed backup file (header and sealed records, never plaintext) where the owner picks; the counts are what it holds.
+  // Rejects with BACKUP_CANCELLED when no place was picked, BACKUP_FAILED when the file couldn't be written (the half-made file is deleted), LOCKED.
+  saveBackup(): Promise<EntryCounts>;
+  // Setup only: null when no file was picked. Rejects with VAULT_EXISTS on a phone that has a vault, NOT_A_BACKUP, BACKUP_NEWER, BACKUP_DAMAGED.
+  pickBackup(): Promise<{ needsAccountKey: boolean } | null>;
+  // False for a wrong master password or account key. Checks everything before writing, then installs and unlocks the vault with sync off.
+  // Rejects with BACKUP_DAMAGED, ACCOUNT_KEY_NEEDED, BAD_ACCOUNT_KEY, VAULT_EXISTS, NO_BACKUP, KDF_OUT_OF_RANGE.
+  restoreBackup(password: string, accountKey?: string): Promise<boolean>;
+  cancelRestore(): void;
   // Read only: uploads, merges and records nothing, and a failure leaves sync as it was. Rejects with SYNC_OFF, SYNC_SIGN_IN, SYNC_OFFLINE, SYNC_SERVER or LOCKED.
   checkServerCopy(): Promise<ServerCopyCheck>;
   // True when the typed key opens this vault's header to the key in use; changes nothing. BAD_RECOVERY_KEY for one that isn't 32 characters of the key alphabet.

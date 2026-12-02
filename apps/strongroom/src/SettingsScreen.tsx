@@ -28,7 +28,7 @@ const MIUI = (() => {
   }
 })();
 
-export type SettingsFlow = 'password' | 'fingerprint' | 'newKey' | 'import' | 'authenticator' | 'sync' | 'emailRecovery' | 'export' | 'imports' | 'deleteAll' | 'check' | 'backIn';
+export type SettingsFlow = 'password' | 'fingerprint' | 'newKey' | 'import' | 'authenticator' | 'sync' | 'emailRecovery' | 'export' | 'imports' | 'deleteAll' | 'check' | 'backIn' | 'backup';
 
 interface Props {
   status: Status;
@@ -201,6 +201,7 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
         <Row title="Import from Google" subtitle="Move your saved passwords out of Google Password Manager." onPress={() => onOpen('import')} />
         <Row title="Import from Google Authenticator" subtitle="Move your authenticator codes into Strongroom." onPress={() => onOpen('authenticator')} />
         <Row title="Imported files" subtitle="Delete what one import brought in." onPress={() => onOpen('imports')} />
+        <Row title="Save a backup file" subtitle="A sealed copy of your whole vault, saved where you choose." onPress={() => onOpen('backup')} />
         <Row title="Export all" subtitle="Save every login, card and note to a file." onPress={() => onOpen('export')} />
         <Row title="Delete all passwords" subtitle="Empty the vault." onPress={() => onOpen('deleteAll')} />
       </Group>

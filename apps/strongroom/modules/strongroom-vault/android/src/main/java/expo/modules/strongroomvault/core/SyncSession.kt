@@ -209,6 +209,26 @@ class SyncSession(
   }
 
   /**
+   * Restore from a sealed backup file (P8) onto a phone with no vault. Everything is checked before anything is written; false for a wrong
+   * password or account key. Sync stays off: the owner turns it on or signs in afterwards, under the usual rules (a server holding another
+   * vault is refused as DIFFERENT_VAULT). The account key of a header that needs one reaches the Keystore before the header does.
+   */
+  @Synchronized fun restore(b: Backup, password: CharArray, accountKey: ByteArray?): Boolean {
+    check(store.header() == null) { "already set up" }
+    val needsKey = VaultBackup.needsAccountKey(b)
+    val k = VaultBackup.open(b, password, accountKey) ?: return false
+    try {
+      for (s in listOf(SyncSecret.LOGIN_TOKEN, SyncSecret.READ_TOKEN, SyncSecret.NEXT_LOGIN, SyncSecret.NEXT_READ)) secrets.delete(s)
+      settings.save(SyncState())
+      if (needsKey) storeAll(listOf(SyncSecret.ACCOUNT_KEY to accountKey!!))
+      vault.installRestored(b.headerJson, b.records, k)
+    } finally {
+      k.fill(0)
+    }
+    return true
+  }
+
+  /**
    * "Can I get back in?": the whole server copy, pulled with the read token as a new phone would, opened with this phone's vault key.
    * Read only: nothing is pushed, staged, merged or recorded, and a refusal or a lost connection leaves the sync state as it was.
    */
