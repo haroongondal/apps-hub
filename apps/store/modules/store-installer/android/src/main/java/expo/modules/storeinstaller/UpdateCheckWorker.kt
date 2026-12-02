@@ -46,9 +46,8 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
         val android = app.optJSONObject("android") ?: return@mapNotNull null
         // The same package Install would touch for this id, never the manifest's claim.
         val pkg = UpdateNotices.packageFor(app.getString("id"), SiblingPackages.ALL) ?: return@mapNotNull null
-        val installed = Packages.installedVersionCode(applicationContext, pkg)
-        val available = android.getLong("versionCode")
-        if (installed != null && installed < available) UpdateNotices.Outdated(pkg, app.getString("name"), available) else null
+        val installed = Packages.installedSigned(applicationContext, pkg)
+        UpdateNotices.outdated(pkg, app.getString("name"), installed?.first, installed?.second.orEmpty(), android.getLong("versionCode"))
       }
     } catch (e: org.json.JSONException) {
       return@withContext Result.failure()

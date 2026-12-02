@@ -4,6 +4,18 @@ package expo.modules.storeinstaller
 object UpdateNotices {
   data class Outdated(val packageName: String, val name: String, val versionCode: Long)
 
+  /** The release signing cert the Store pins; equal to SIGNING_CERT_SHA256 in packages/store-manifest (health.test.ts checks). */
+  const val SIGNING_CERT_SHA256 = "e3af4a92b1e858ede650bf53521c9be86702036100b2dc07393a262748d0317d"
+
+  /**
+   * An update worth announcing: the installed copy is older and signed with the pinned key. A copy signed with another
+   * key cannot be updated from the Store (its row says to uninstall it once), so "Update available" would be wrong.
+   */
+  fun outdated(packageName: String, name: String, installedVersionCode: Long?, installedCerts: List<String>, available: Long): Outdated? =
+    if (installedVersionCode != null && installedVersionCode < available && SIGNING_CERT_SHA256 in installedCerts) {
+      Outdated(packageName, name, available)
+    } else null
+
   const val STORE_ID = "store"
   const val STORE_PACKAGE = "com.haroon.store"
 

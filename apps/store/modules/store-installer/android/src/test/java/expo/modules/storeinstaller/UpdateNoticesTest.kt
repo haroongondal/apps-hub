@@ -69,4 +69,18 @@ class UpdateNoticesTest {
     assertEquals(null, UpdateNotices.packageFor("notch", siblings))
     assertEquals(null, UpdateNotices.packageFor("", siblings))
   }
+
+  @Test fun announcesOnlyAnOlderCopySignedWithThePinnedKey() {
+    val pin = listOf(UpdateNotices.SIGNING_CERT_SHA256)
+    assertEquals(Outdated("pkg.a", "A", 5), UpdateNotices.outdated("pkg.a", "A", 4, pin, 5))
+    assertEquals(Outdated("pkg.a", "A", 5), UpdateNotices.outdated("pkg.a", "A", 4, listOf("0".repeat(64)) + pin, 5))
+    // Signed with another key (a debug build, say): Store cannot update it, so nothing is announced.
+    assertEquals(null, UpdateNotices.outdated("pkg.a", "A", 4, listOf("0".repeat(64)), 5))
+    assertEquals(null, UpdateNotices.outdated("pkg.a", "A", 4, emptyList(), 5))
+    assertEquals(null, UpdateNotices.outdated("pkg.a", "A", 4, listOf(UpdateNotices.SIGNING_CERT_SHA256.uppercase()), 5))
+    // Not installed, up to date, or newer.
+    assertEquals(null, UpdateNotices.outdated("pkg.a", "A", null, pin, 5))
+    assertEquals(null, UpdateNotices.outdated("pkg.a", "A", 5, pin, 5))
+    assertEquals(null, UpdateNotices.outdated("pkg.a", "A", 6, pin, 5))
+  }
 }

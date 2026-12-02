@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ANDROID_PACKAGES } from '@apps-hub/store-manifest';
+import { ANDROID_PACKAGES, SIGNING_CERT_SHA256 } from '@apps-hub/store-manifest';
 import { SIBLING_PACKAGES, type HealthAppId } from '@apps-hub/app-link-contract';
 import {
   AUTOSTART_STEPS,
@@ -179,4 +179,9 @@ test('the native sibling table covers every installable app with the same packag
   const table = Object.fromEntries([...kt.matchAll(/"([a-z-]+)" to (\w+)/g)].map((m) => [m[1]!, consts[m[2]!]]));
   const expected = Object.fromEntries(Object.entries(ANDROID_PACKAGES).filter(([id]) => id !== 'store' && id !== 'notch'));
   assert.deepEqual(table, expected);
+});
+
+test("the background update check's pinned key is the Store's pinned key", () => {
+  const kt = fs.readFileSync(path.join(import.meta.dirname, '../../modules/store-installer/android/src/main/java/expo/modules/storeinstaller/core/UpdateNotices.kt'), 'utf8');
+  assert.equal(/const val SIGNING_CERT_SHA256 = "([0-9a-f]{64})"/.exec(kt)?.[1], SIGNING_CERT_SHA256);
 });
