@@ -144,7 +144,9 @@ export function RangeStrip({ uri, durationS, hasVideo, hasSound, mode, range, on
   const ranged = mode === 'range';
 
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setViewW(e.nativeEvent.layout.width)} onTouchMove={onTouchMove} onTouchEnd={endPinch} onTouchCancel={endPinch} style={{ gap: space.sm }}>
+    // Time runs left to right, and clips, the ruler and the playhead sit at physical x. On an Urdu phone React Native
+    // would flip each `left` to the right edge while scrolling and touches stay physical, so the strip stays left to right.
+    <View onLayout={(e: LayoutChangeEvent) => setViewW(e.nativeEvent.layout.width)} onTouchMove={onTouchMove} onTouchEnd={endPinch} onTouchCancel={endPinch} style={{ gap: space.sm, direction: 'ltr' }}>
       {viewW > 0 ? (
         <>
           <View style={{ height: top + body }}>
