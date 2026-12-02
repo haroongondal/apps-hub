@@ -58,4 +58,10 @@ class AmountsTest {
     // Usage the model did report is never replaced by the estimate.
     assertEquals(Prices(0.30, 0.03, 2.50).cost(Usage(10, 0, 0)), prices.cost(Usage(10, 0, 0), inputChars = 4_000, outputChars = 400), 1e-12)
   }
+
+  @Test fun arabicDecimalAndThousandsSeparatorsJoinTheNumber() {
+    assertEquals(setOf(1_250L), Amounts.inText("Bill ١٢٫٥٠ due"))
+    assertEquals(setOf(150_000L), Amounts.inText("واجب الادا ۱٬۵۰۰ روپے"))
+    assertEquals(setOf(123_456L), Amounts.inText("Rs ۱٬۲۳۴٫۵۶"))
+  }
 }
