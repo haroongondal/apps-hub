@@ -369,6 +369,42 @@ test('a form field under the box leaves the file even when a kept field shares i
   await assertGone(await save(makePdf(onePage(LINE, { page: '/Annots [8 0 R]', extra: loop })), { boxes: { 0: [OVER_SECRET] } }), 'LoopSecret');
 });
 
+async function leaks(bytes: Uint8Array, s: string) { return (await everything(bytes)).includes(s); }
+function twoPages(c1: string, c2: string, { p1 = '', p2 = '', extra = [] as Obj[], catalog = '' } = {}) {
+  return [
+    `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
+    '<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R ${p1} >>`,
+    stream('', c1), HELV,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R ${p2} >>`,
+    stream('', c2), ...extra,
+  ];
+}
+
+test('a dropped note answered from another page, or a dropped field named by a kept button, leaves the file', async () => {
+  const notes = [
+    '<< /Type /Annot /Subtype /FreeText /Rect [100 690 200 712] /Contents (NoteSecret) /DA (/F1 12 Tf 0 g) >>', // 8
+    '<< /Type /Annot /Subtype /Text /Rect [400 100 420 120] /Contents (reply) /IRT 8 0 R >>', // 9, on page 2
+  ];
+  const out = await save(makePdf(twoPages(LINE, 'BT /F1 12 Tf 72 700 Td (p2) Tj ET', { p1: '/Annots [8 0 R]', p2: '/Annots [9 0 R]', extra: notes })), { boxes: { 0: [OVER_SECRET] } });
+  assert.equal(await leaks(out, 'NoteSecret'), false);
+  assert.equal(await leaks(out, '(reply)'), true);
+  const fields = [
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (ssn) /V (123-45-6789) /Rect [110 690 200 710] >>', // 6
+    '<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (clear) /Rect [400 100 450 120] /A << /S /ResetForm /Fields [6 0 R] /Next << /S /SubmitForm /F (x) /Fields [6 0 R] >> >> /AA << /U << /S /ResetForm /Fields [6 0 R] >> >> >>', // 7
+  ];
+  const out2 = await save(makePdf(onePage(LINE, { page: '/Annots [6 0 R 7 0 R]', catalog: '/AcroForm << /Fields [6 0 R 7 0 R] >>', extra: fields })), { boxes: { 0: [OVER_SECRET] } });
+  assert.equal(await leaks(out2, '123-45-6789'), false);
+  // the button stays, and no longer names the field
+  const lib = await PDFLib.PDFDocument.load(out2);
+  const btn = lib.getPage(0).node.Annots().lookup(0);
+  assert.equal(btn.lookup(PDFLib.PDFName.of('T')).decodeText(), 'clear');
+  const A = btn.lookup(PDFLib.PDFName.of('A'));
+  assert.equal(A.lookup(PDFLib.PDFName.of('Fields')).size(), 0);
+  assert.equal(A.lookup(PDFLib.PDFName.of('Next')).lookup(PDFLib.PDFName.of('Fields')).size(), 0);
+  assert.equal(btn.lookup(PDFLib.PDFName.of('AA')).lookup(PDFLib.PDFName.of('U')).lookup(PDFLib.PDFName.of('Fields')).size(), 0);
+});
+
 test('an older revision of the page (incremental update) does not reach the saved file', async () => {
   const base = makePdf(onePage('BT /F1 12 Tf 72 700 Td (Name: OldSecret) Tj ET', { extra: ['<< /Title (TitleSecret) /Author (AuthorSecret) >>'] }), '/Root 1 0 R /Info 6 0 R');
   const upd = appendUpdate(base, { 4: stream('', LINE) }, 7, '/Root 1 0 R /Info 6 0 R');

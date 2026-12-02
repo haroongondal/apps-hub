@@ -322,7 +322,7 @@
     const drop = annotationDrops(items);
     // A dropped form field (widget) also leaves its parent field's /Kids, or a kept field that shares the
     // parent would keep its value and appearance in the file; a parent left with no kids leaves its own.
-    const seen = new Set();
+    const seen = new Set(), gone = new Set();
     const unlink = d => {
       if (seen.has(d)) return;
       seen.add(d);
@@ -331,9 +331,12 @@
       const kids = parent.lookup(N('Kids'));
       if (!(kids instanceof PDFLib.PDFArray)) return;
       for (let k = kids.size() - 1; k >= 0; k--) if (kids.lookup(k) === d) kids.remove(k);
-      if (kids.size() === 0) unlink(parent);
+      if (kids.size() === 0) { gone.add(parent); unlink(parent); }
     };
-    for (const i of drop) unlink(dicts[i]);
+    for (const i of drop) {
+      if (dicts[i] instanceof PDFLib.PDFDict) gone.add(dicts[i]);
+      unlink(dicts[i]);
+    }
     for (let i = dicts.length - 1; i >= 0; i--) {
       const a = dicts[i];
       if (drop.has(i)) { annots.remove(i); continue; }
@@ -341,7 +344,30 @@
       a.set(N('P'), page.ref);
       // a kept note must not keep a dropped popup reachable
       if (drop.has(items[i].popup)) a.delete(N('Popup'));
+      // nor a kept button whose reset or submit action names a dropped field
+      for (const act of actionsOf(a)) {
+        const fields = act.lookup(N('Fields'));
+        if (fields instanceof PDFLib.PDFArray) for (let k = fields.size() - 1; k >= 0; k--) if (gone.has(fields.lookup(k))) fields.remove(k);
+      }
     }
+    // Something outside this page can still point at what went (a reply's /IRT on another page, a button
+    // there): empty it, so nothing it held stays in the file.
+    for (const d of gone) for (const k of d.keys()) d.delete(k);
+  }
+
+  // The actions of an annotation: /A, each /AA entry, and every /Next after them.
+  function actionsOf(a) {
+    const out = [], queue = [a.lookup(N('A'))];
+    const aa = a.lookup(N('AA'));
+    if (aa instanceof PDFLib.PDFDict) for (const k of aa.keys()) queue.push(aa.lookup(k));
+    while (queue.length && out.length < 1000) {
+      const x = queue.pop();
+      if (x instanceof PDFLib.PDFArray) { for (let k = 0; k < x.size(); k++) queue.push(x.lookup(k)); continue; }
+      if (!(x instanceof PDFLib.PDFDict) || out.includes(x)) continue;
+      out.push(x);
+      queue.push(x.lookup(N('Next')));
+    }
+    return out;
   }
 
   // Document-wide clean-up once any page has a Black out box: no Info, no XMP, no page
