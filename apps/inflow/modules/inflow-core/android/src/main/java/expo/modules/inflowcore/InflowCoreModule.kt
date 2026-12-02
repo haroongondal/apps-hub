@@ -776,11 +776,17 @@ class InflowCoreModule : Module() {
       val zone = ZoneId.systemDefault()
       val now = System.currentTimeMillis()
       val uri = createCsv.launch(MoneyCsv.fileName(r, now, zone)) ?: return@Coroutine null
-      val txns = withContext(Dispatchers.IO) { MoneyCsv.bounds(r, now, zone).let { (from, to) -> SqlLedgerStore(store().db).between(from, to) } }
-      if (!withContext(Dispatchers.IO) { MoneyCsvFile.save(context, uri, MoneyCsv.build(txns, zone)) }) {
-        throw CodedException("CSV_FAILED", "Inflow couldn't save the file. Try again, or pick another folder.", null)
+      var rows = 0
+      // The picker has made the document: reading, building and writing share one try, so any failure deletes it.
+      val saved = withContext(Dispatchers.IO) {
+        MoneyCsvFile.save(context, uri) {
+          val txns = MoneyCsv.bounds(r, now, zone).let { (from, to) -> SqlLedgerStore(store().db).between(from, to) }
+          rows = txns.size
+          MoneyCsv.build(txns, zone)
+        }
       }
-      txns.size
+      if (!saved) throw CodedException("CSV_FAILED", "Inflow couldn't save the file. Try again, or pick another folder.", null)
+      rows
     }
 
     // True once saved, false when the owner closed the file picker.
