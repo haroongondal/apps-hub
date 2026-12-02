@@ -104,6 +104,7 @@ const HIDE_KINDS = new Map<string, 'generichide' | 'elemhide'>([
 const HOST_IN_PATTERN = /^(?:\|\||\|?(?:[a-z][\w+.-]*)?:\/\/)([a-z0-9.*-]+)/i;
 
 const NON_ASCII = /[^\x00-\x7f]/;
+const NOT_ASCII_PARAM = 'Chrome only takes plain ASCII in a filter\'s address and $removeparam. Percent-encode the other characters.';
 
 const push = <T>(map: Record<string, T[]>, key: string, value: T) => (map[key] ??= []).push(value);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -174,13 +175,25 @@ async function convertNetwork(
       withSourceMap: true,
       maxNumberOfRegexpRules: opts.regexLimit ?? 1000,
     });
-    for (const [i, rule] of (await result.ruleset.getDeclarativeRules()).entries()) {
-      const id = opts.firstId + i;
+    const byText = new Map(network.map((n) => [n.text, n]));
+    const notAscii = new Set<number>();
+    let id = opts.firstId;
+    for (const rule of await result.ruleset.getDeclarativeRules()) {
+      const sources = (await result.ruleset.getRulesById(rule.id)).map((s) => s.sourceRule);
+      // Chrome refuses a urlFilter that is not ASCII (in My filters, the whole save); a `$removeparam=` name ends up in it.
+      if (NON_ASCII.test(String(rule.condition.urlFilter ?? ''))) {
+        for (const entry of sources.flatMap((t) => byText.get(t) ?? [])) {
+          if (!notAscii.has(entry.line)) out.errors.push({ ...entry, reason: NOT_ASCII_PARAM });
+          notAscii.add(entry.line);
+        }
+        continue;
+      }
       out.rules.push({ ...rule, id } as DnrRule);
-      out.sources[id] = (await result.ruleset.getRulesById(rule.id)).map((s) => s.sourceRule).join('\n');
+      out.sources[id] = sources.join('\n');
       if (rule.action.type === 'allow' || rule.action.type === 'allowAllRequests') out.allowIds.push(id);
       else if (!blocksRequest(rule.action)) out.modifyIds.push(id);
       out.maxPriority = Math.max(out.maxPriority, rule.priority ?? 1);
+      id++;
     }
     for (const e of result.errors) {
       const at = isConversionError(e) ? e.rule.index : Number(/index - (\d+)/.exec(e.message)?.[1]);

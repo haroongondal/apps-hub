@@ -271,3 +271,12 @@ test('$badfilter cancels a hide or $document exception wherever it comes, with t
   assert.deepEqual(out.rules, []);
   assert.deepEqual(out.errors, []);
 });
+
+test('a $removeparam name that is not ASCII is an error on its line, since Chrome refuses a urlFilter that is not ASCII', async () => {
+  const out = await compileFilters(['||a.com^', '$removeparam=ü,domain=a.com', '||x.com^$removeparam=ref', '||x.com^$removeparam=név'].join('\n'), { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [2, 4]);
+  assert.match(out.errors[0].reason, /plain ASCII/);
+  assert.deepEqual(out.rules.map((r) => r.id), [1, 2], 'ids stay contiguous');
+  for (const r of out.rules) assert.doesNotMatch(String(r.condition.urlFilter), /[^\x00-\x7f]/);
+  assert.equal(out.sources[2], '||x.com^$removeparam=ref');
+});
