@@ -33,14 +33,14 @@ class GateNonceTest {
 
   @Test fun anAnswerAtTheDeadlineIsDroppedEvenWithNoRunWaiting() {
     var now = 0L
-    val gates = Gates { now }
+    val gates = Gates(now = { now })
     val gate = gates.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send")
     now = gate.expiresAt
     assertFalse(gates.resolve(gate.id, approve = true, text = null))
   }
 
   @Test fun aLongDraftIsCutWithAMark() {
-    val gate = Gates { 0L }.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send", draftText = "a".repeat(250))
+    val gate = Gates(now = { 0L }).open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send", draftText = "a".repeat(250))
     assertEquals(200, gate.draftText!!.length)
     assertTrue(gate.draftText!!.endsWith("…"))
   }
