@@ -333,7 +333,10 @@ convenience.
 **not** by `toActionStep`, which has working cases for `select`, `wait` and
 `scroll` so a repair may use them. So a chat-saved routine is a subset of what a
 hand-written one may express, but change the tool schema to widen it, not the
-narrowing function.
+narrowing function. `toActionStep` does treat the tool input as untrusted: a
+field of the wrong type counts as missing, and a `wait`'s `ms` is held to
+`0..MAX_WAIT_MS`, so a step it makes is always one `assertRoutineDefinition`
+accepts.
 
 The enum also holds two answers that are **not** steps: `done`, and
 `needs_human` for a page only a person can get past. `runChatGoal` branches on
@@ -373,7 +376,9 @@ panel for user routines. It is not part of `definitionHash`, which covers steps.
 `select.value` and `assert.containsText` — never into selectors, so a literal
 `{{…}}` in CSS survives.
 `extract.selector` is resolved by the orchestrator instead, because extraction
-feeds the bag later steps read from. Unknown params resolve to `''`.
+feeds the bag later steps read from. Unknown params resolve to `''`, and so
+do names every object inherits (`{{constructor}}`): all three fillers go
+through `fillTemplate` in `shared/template.ts`, which reads own text values only.
 
 **A run returns `RunResult`** — `{ runId, extracted, artifacts, repairs }`.
 `extracted` holds only what `extract` steps produced, never the caller's params.
@@ -564,7 +569,9 @@ when nothing is coming back at all.
   backends.** A routine run may `navigate` only to `routineHosts` — the hosts of
   its own `navigate` steps, filled from the caller's **params only**, plus its
   `allowedHosts` — and the `extraHosts` from `AUTOMATION_NAV_ALLOWLIST`; a bare
-  entry also covers its subdomains. `assertRoutineSite` checks every navigate the
+  entry also covers its subdomains, unless `isAllowableHost` refuses it (a
+  shared parent such as `s3.amazonaws.com` a goal run was shown, or a one-word
+  host), which then covers itself only. `assertRoutineSite` checks every navigate the
   orchestrator sends, repairs and resume replays included, and throws
   `NavigationBlockedError`, which `isHealable` rejects, so the run ends `error`
   and nothing reaches the browser. A navigate with no web host (no scheme,
