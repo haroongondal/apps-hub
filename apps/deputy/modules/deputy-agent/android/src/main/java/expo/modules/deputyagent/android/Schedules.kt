@@ -62,7 +62,7 @@ object Schedules {
 
   /**
    * Adds the repeating tasks of an import the owner confirmed, always switched off, so nothing starts until the owner turns it on.
-   * A task that reads like a payment is left out, as when typed. Returns how many were added.
+   * A task that reads like a payment is left out, as when typed, but only while ScheduledRun.PAYMENTS_ALLOWED is false. Returns how many were added.
    */
   @Synchronized
   fun addImported(c: Context, added: List<TaskExport.ScheduleEntry>): Int {

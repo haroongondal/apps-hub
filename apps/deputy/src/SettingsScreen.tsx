@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { PermissionsAndroid, Switch, View } from 'react-native';
 import { Button, Field, Group, Header, Notice, Pill, Row, Screen, Text, confirmAction, space, useTheme } from '@apps-hub/ui';
-import DeputyAgent, { type KnownModel, type LinkShares, type ServiceState, type TreeDump } from 'deputy-agent';
+import DeputyAgent, { type TaskImportPreview, type KnownModel, type LinkShares, type ServiceState, type TreeDump } from 'deputy-agent';
 import { fromForm, toForm, type SettingsForm } from './settingsForm';
 import { setupComplete, setupRows, type SetupAction, type SetupRow } from './setup';
 
@@ -316,12 +316,13 @@ function LinkSharesPanel() {
   );
 }
 
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const EXPORT_WARNING = 'This file is plain text. Anyone who opens it can read your saved tasks.';
 
 function TaskFilePanel({ refresh }: { refresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; title: string; body: string } | null>(null);
-  const [found, setFound] = useState<{ tasks: number; schedules: number; skipped: number; summary: string } | null>(null);
+  const [found, setFound] = useState<TaskImportPreview | null>(null);
 
   const doExport = async () => {
     setBusy(true);
@@ -378,6 +379,14 @@ function TaskFilePanel({ refresh }: { refresh: () => void }) {
       <Row title="Import tasks" subtitle="Shows what a file would add before anything is added." trailing={<Button label="Import" onPress={pick} disabled={busy} />} />
       {found && (
         <Row title={nothing ? 'Nothing new in that file' : `Add ${found.summary}?`} subtitle={`${found.skipped > 0 ? `${found.skipped} you already have will be skipped. ` : ''}Repeating tasks arrive switched off.`}>
+          <View style={{ gap: space.sm }}>
+            {found.taskItems.map((t, i) => (
+              <Text key={`t${i}`} variant="meta">{`${t.name}: ${t.task}`}</Text>
+            ))}
+            {found.scheduleItems.map((t, i) => (
+              <Text key={`s${i}`} variant="meta">{`${t.name} (off), ${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')} on ${t.days.map((d) => DAY_NAMES[d - 1]).join(', ')}: ${t.task}`}</Text>
+            ))}
+          </View>
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             {!nothing && <Button label="Add" onPress={add} />}
             <Button label="Cancel" variant="secondary" onPress={() => { DeputyAgent.cancelTaskImport(); setFound(null); }} />

@@ -123,6 +123,16 @@ export interface SavedTask {
   apps: string[];
 }
 
+/** What an import would add, task by task, so the owner reads the text before Add. Days run 1 (Monday) to 7 (Sunday). */
+export interface TaskImportPreview {
+  tasks: number;
+  schedules: number;
+  skipped: number;
+  summary: string;
+  taskItems: { name: string; task: string; apps: string[] }[];
+  scheduleItems: { name: string; task: string; hour: number; minute: number; days: number[] }[];
+}
+
 /** A task Deputy starts by itself. Days run from 1 (Monday) to 7 (Sunday); every day, weekdays and weekly are all day sets. */
 export interface Schedule {
   id: string;
@@ -241,7 +251,7 @@ interface DeputyAgentApi {
    */
   exportTasks(): Promise<{ tasks: number; schedules: number } | null>;
   /** Opens the system file picker and reads the file; adds nothing. Resolves null on cancel, rejects with plain copy for a file Deputy refuses. */
-  pickTaskImport(): Promise<{ tasks: number; schedules: number; skipped: number; summary: string } | null>;
+  pickTaskImport(): Promise<TaskImportPreview | null>;
   /** Adds what `pickTaskImport` read. Imported repeating tasks arrive switched off. Only the owner's Add tap may call this. */
   commitTaskImport(): { tasks: number; schedules: number };
   cancelTaskImport(): void;

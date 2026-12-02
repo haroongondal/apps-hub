@@ -275,7 +275,9 @@ class DeputyAgentModule : Module() {
               val bytes = context.contentResolver.openInputStream(uri)?.use { it.readNBytes(TaskExport.MAX_BYTES + 1) } ?: throw java.io.IOException("no stream")
               val plan = TaskExport.plan(TaskExport.parse(bytes), OwnerStore.tasks(context), Schedules.list(context).map { it.task })
               pendingImport = plan
-              pending.resolve(mapOf("tasks" to plan.tasks.size, "schedules" to plan.schedules.size, "skipped" to plan.skipped, "summary" to plan.summary()))
+              pending.resolve(mapOf("tasks" to plan.tasks.size, "schedules" to plan.schedules.size, "skipped" to plan.skipped, "summary" to plan.summary(),
+                "taskItems" to plan.tasks.map { mapOf("name" to it.name, "task" to it.task, "apps" to it.apps) },
+                "scheduleItems" to plan.schedules.map { mapOf("name" to it.name, "task" to it.task, "hour" to it.hour, "minute" to it.minute, "days" to it.days.sorted().map { d -> d.value }) }))
             } catch (e: TaskExport.Refused) {
               pending.reject("ERR_IMPORT", e.message, e)
             } catch (e: Exception) {
