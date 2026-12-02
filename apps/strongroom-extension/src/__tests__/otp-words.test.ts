@@ -41,6 +41,8 @@ test('Arabic and Urdu labels read as code boxes, and payment words still do not'
   for (const label of ['رمز التحقق', 'كود', 'کوڈ درج کریں', 'تصدیق', 'otp', 'tasdeeq code']) assert.ok(OTP_WORD.test(label), label);
   assert.ok(!OTP_WORD.test('اسم المستخدم'));
   assert.ok(OTP_NOT.test('card code'));
+  for (const label of ['الرمز البريدي', 'رمز البطاقة', 'رمز الأمان']) assert.ok(OTP_WORD.test(label) && OTP_NOT.test(label), label);
+  assert.ok(!OTP_NOT.test('رمز التحقق'));
 });
 
 test('Arabic-Indic and Persian digits fold to ASCII, one for one', () => {
