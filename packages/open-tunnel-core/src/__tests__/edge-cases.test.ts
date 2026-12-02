@@ -31,6 +31,21 @@ test('base64: URL-safe, whitespace and missing padding decode; a stray "=" or no
   assert.deepEqual([...decodeBase64Tolerant('')!], []);
 });
 
+test('UTF-8: Urdu, Arabic and emoji survive; broken, overlong and surrogate sequences become U+FFFD', () => {
+  const text = 'سرور اردو مرحبا 🚀';
+  assert.equal(utf8DecodeTolerant(new Uint8Array(Buffer.from(text, 'utf8'))), text);
+  // A cut 4-byte emoji, an overlong "/" and an encoded lone surrogate (ED A0 80) are not UTF-8.
+  assert.equal(utf8DecodeTolerant(bytes(0x41, 0xf0, 0x9f, 0x9a)), 'A���');
+  assert.equal(utf8DecodeTolerant(bytes(0xc0, 0xaf)), '��');
+  assert.equal(utf8DecodeTolerant(bytes(0xe0, 0x80, 0xaf)), '���');
+  const surrogate = utf8DecodeTolerant(bytes(0xed, 0xa0, 0x80));
+  assert.ok(!/[\uD800-\uDFFF]/.test(surrogate), 'a lone surrogate reached the text');
+  assert.equal(surrogate, '���');
+  // The highest code point still decodes; one past it does not.
+  assert.equal(utf8DecodeTolerant(bytes(0xf4, 0x8f, 0xbf, 0xbf)), '\u{10FFFF}');
+  assert.equal(utf8DecodeTolerant(bytes(0xf4, 0x90, 0x80, 0x80)), '����');
+});
+
 test('lines: CRLF, lone CR and LF all split once, and a multibyte character is never cut', () => {
   const body = new Uint8Array(Buffer.from('a\r\nب\rc\nd', 'utf8'));
   assert.deepEqual(linesFromByteArray(body), ['a', 'ب', 'c', 'd']);
