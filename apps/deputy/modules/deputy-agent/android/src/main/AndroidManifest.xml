@@ -67,6 +67,24 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- The tile and pinned saved-task shortcuts open a draft through this. Not exported: only Deputy's own tile and the shortcuts Deputy pinned reach it. -->
+        <activity
+            android:name="expo.modules.deputyagent.android.QuickDraftActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- "New Deputy task" Quick Settings tile. Only the system can bind it; it opens an empty draft after unlock and never starts a run. -->
+        <service
+            android:name="expo.modules.deputyagent.android.DraftTileService"
+            android:exported="true"
+            android:icon="@drawable/deputy_tile"
+            android:label="@string/deputy_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Read-only shares for signed sibling apps: health always; waiting and runs only while the owner's switch is on. -->
         <provider
             android:name="expo.modules.deputyagent.android.DeputyLinkProvider"
