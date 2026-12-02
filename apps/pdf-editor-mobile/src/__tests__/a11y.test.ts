@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const read = (rel: string) => fs.readFileSync(path.join(import.meta.dirname, rel), 'utf8');
+
+test('the crop handles stay on the page photo on a right-to-left phone', () => {
+  const crop = read('../scan/crop-editor.tsx');
+  // Handles are placed with `left` from the photo's x and dragged by physical x.
+  assert.match(crop, /left: x \* size\.w - HANDLE \/ 2/);
+  assert.match(crop, /style=\{\{ width: '100%', height: size\.h, direction: 'ltr' \}\}/);
+});
+
+test('back arrows point the reading direction in Urdu: the icon button and the editor mirror them', () => {
+  assert.match(read('../library/icon-button.tsx'), /style=\{rtlIconTransform\(icon, I18nManager\.isRTL\)\}/);
+  assert.match(read('../../app/editor.tsx'), /name="chevron-back" size=\{24\} color=\{c\.text\} style=\{rtlIconTransform\('chevron-back', I18nManager\.isRTL\)\}/);
+});
