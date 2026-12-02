@@ -32,3 +32,50 @@ This wave continues the owner's standing instruction of 2026-12-02. The branch i
 ## Current state
 - Started 2026-12-02.
 - Ledger: `w11-ledger.md` in the scratchpad.
+
+## Done (2026-12-02)
+
+**Wave 11 is DONE.** Merged: notes, flows, upgrade. Docs: 7eb7285f.
+
+**Gates:**
+- `pnpm -r test`: 0 failures.
+- typecheck: 0 errors.
+- release: 117/0.
+- Harness, every module: 0 failures, 0 stub calls.
+
+| Module | Tests |
+|---|---|
+| inflow | 1016 |
+| strongroom | 702 |
+| deputy | 509 |
+| design | 329 |
+| halo | 282 |
+| ai-hub | 193 |
+| open-tunnel | 153 |
+| notch | 144 |
+| clipboard | 123 |
+| netlens | 113 |
+| nexus-links | 78 |
+| pdf-scan | 59 |
+| store | 51 |
+| audio | 34 |
+| client | 14 |
+| place | 6 |
+
+**Most important:**
+- **Nexus upgrade data loss:** updating from PDF Editor 1.3.2 to 2.0.0 deleted every scan page (an FK cascade in library step 2). It is fixed with one queued FK-off job and `foreign_key_check`. Pages already lost by the 1.3.2 → 1.4.0 update can't be recovered.
+- **Halo name leak:** Halo showed Inflow's names of people at home. Fixed.
+- **Deputy settings:** they no longer all reset when one setting is stale.
+- **Strongroom backups:** v1 backups stay openable after a future format bump.
+- **Release notes:** 2.0.0 notes for all 16 apps are in docs/release-notes/2.0.0, and a test requires one per app. The release tool has no real dry run, so none was run.
+- **Flow fixtures:** 8 shared cross-app flow fixtures, each run by both the sending and the receiving app.
+
+**Owner to-dos:**
+- Pass the notes with `pnpm release <id> -m "$(cat docs/release-notes/2.0.0/<id>.md)"`.
+- Run the Wave 4-11 phone checks.
+- Run the Gradle gates on the Mac.
+
+**Next: Wave 12:**
+- Desktop Electron sweep: Design Editor Mac, and the PDF desktop main process, IPC and keys.
+- iOS Swift parity review: HomeNet hard rules, TunnelWall, Nexus.
+- AGENTS.md consistency pass.
