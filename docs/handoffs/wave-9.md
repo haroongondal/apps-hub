@@ -31,3 +31,49 @@ Lock-screen notifications: marking a notification private (VISIBILITY_PRIVATE) h
 - Channels are not renamed, so the owner's sound and importance settings stay.
 
 The owner can reverse any of this; it is a UX trade-off made for privacy.
+
+## Done (2026-12-02)
+
+**Wave 9 is DONE.** Merged:
+- stubs 0ab350ac;
+- rt-exported;
+- rt-lock (redone);
+- rt-intake;
+- rt-inject, including d0ff5d72;
+- rt-otp, including 2493c786;
+- docs 8ef1b3f2.
+
+**Gates** (`pnpm -r test` 0 failures, typecheck 0, release 76/0; harness 0 failures and stubcalls 0 in every module):
+
+| Module | Tests |
+|---|---|
+| inflow | 1007 |
+| strongroom | 696 |
+| deputy | 494 |
+| design | 328 |
+| halo | 270 |
+| ai-hub | 187 |
+| open-tunnel | 148 |
+| notch | 144 |
+| clipboard | 118 |
+| netlens | 111 |
+| nexus-links | 76 |
+| pdf-scan | 59 |
+| store | 47 |
+| audio | 34 |
+| client | 14 |
+| place | 6 |
+
+**Most important fixes:**
+- Personal text showed on the default lock screen in Inflow, Deputy, HomeNet, Nexus and Notch. Now it is generic or hidden while locked (owner decision recorded above).
+- Strongroom's SMS receiver let any app inject fake codes.
+- OTPs leaked through unusual separators, Arabic words, glued forms and code emails.
+- Hidden characters steered the AI, including a gate verb hidden by a ZWSP. Deputy tag wrappers now carry a nonce.
+- One crafted email could hang Inflow's Gmail thread.
+
+**Next: Wave 10, red-team round 2:**
+- storage at rest;
+- network and hosts against AGENTS.md;
+- permissions;
+- battery and background work;
+- accessibility of the RN screens.
