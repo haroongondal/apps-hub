@@ -109,7 +109,7 @@ Rules:
         val id = (o["id"] as? JsonPrimitive)?.longOrNull?.takeIf { it in byId && it !in twice } ?: continue
         val category = Categories.canonical((o["category"] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.contentOrNull, byId.getValue(id).direction) ?: continue
         val name = (o["name"] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.contentOrNull
-          ?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_NAME)?.ifEmpty { null }
+          ?.replace(Regex("\\s+"), " ")?.trim()?.let { TextCut.take(it, MAX_NAME) }?.ifEmpty { null }
         out[id] = category to name
       }
       return out

@@ -106,7 +106,7 @@ object Briefing {
   // The cut never splits an emoji's surrogate pair: a lone half would reach Halo, the summary and the shares as a broken character.
   fun clean(text: String, max: Int): String =
     text.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"), " ").replace(Regex("\\s+"), " ").trim()
-      .let { if (max in 1 until it.length && it[max - 1].isHighSurrogate()) it.take(max - 1) else it.take(max) }.trim()
+      .let { TextCut.take(it, max) }.trim()
 
   fun money(currency: String, minor: Long): String =
     if (minor % 100 == 0L) String.format(Locale.ENGLISH, "%s %,d", currency, minor / 100)

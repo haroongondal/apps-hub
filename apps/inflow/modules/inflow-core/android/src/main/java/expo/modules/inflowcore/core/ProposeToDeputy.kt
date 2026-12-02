@@ -55,14 +55,13 @@ object ProposeTaskExtras {
   private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
   fun cleanPayee(raw: String?): String? =
-    raw?.replace(Regex("\\s+"), " ")?.filterNot { Character.isISOControl(it) }?.trim()?.take(PAYEE_MAX)
-      ?.let { if (it.isNotEmpty() && it.last().isHighSurrogate()) it.dropLast(1) else it }?.trim()?.takeIf { it.isNotEmpty() }
+    raw?.replace(Regex("\\s+"), " ")?.filterNot { Character.isISOControl(it) }?.trim()?.let { TextCut.take(it, PAYEE_MAX) }?.trim()?.takeIf { it.isNotEmpty() }
 
   fun billContext(payee: String?, dueAt: Long?, zone: ZoneId): String =
     listOfNotNull(
       cleanPayee(payee)?.let { "Payee: $it." },
       dueAt?.let { "Due: ${DAY.format(Instant.ofEpochMilli(it).atZone(zone))}." },
-    ).joinToString(" ").take(CONTEXT_MAX)
+    ).joinToString(" ").let { TextCut.take(it, CONTEXT_MAX) }
 
   fun forBill(suggestionId: Long, payee: String?, dueAt: Long?, zone: ZoneId): Map<String, Any>? {
     val ctx = billContext(payee, dueAt, zone)

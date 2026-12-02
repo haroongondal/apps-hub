@@ -55,5 +55,5 @@ object NexusShares {
   private fun validId(id: Long) = id in 1..MAX_SAFE_LONG
 
   private fun cap(text: String, max: Int): String =
-    if (text.length <= max) text else text.substring(0, if (text[max - 1].isHighSurrogate()) max - 1 else max)
+    TextCut.take(text, max)
 }
