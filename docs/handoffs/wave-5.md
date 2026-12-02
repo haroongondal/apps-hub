@@ -90,3 +90,10 @@ Then:
 **I11 review (2026-12-02):** no exploitable findings.
 - **Important (still open):** Inflow's manifest needs the `com.opentunnel.open_tunnel_vpn` queries entry, or the line never shows. The lead adds it once w5/i12 is merged.
 - **Minor, accepted and documented:** Deputy shows the line only on the in-app gate card. It is not on the notification's Approve or on the StopChip overlay.
+
+**I12 merged; the Inflow manifest entry for TunnelWall is added (a07da173).** The I12 review (2026-12-02) found no Important issues. Three minors were sent to the i12 builder, together with "Remove link" while Nexus is installed. If `w5/i12` has no commit after ca7ff7ef, make these fixes:
+- LinkReceiptActivity accepts only Nexus as the caller.
+- Nexus re-checks Keep out just before Link in Inflow.
+- A bank message that replaces an AI-only payment carries the receipt link over.
+
+After those: full gates, the docs pass, then the bundle.
