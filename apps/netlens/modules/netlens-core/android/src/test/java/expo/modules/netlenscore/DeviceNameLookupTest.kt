@@ -24,7 +24,7 @@ class DeviceNameLookupTest {
   private fun str(o: kotlinx.serialization.json.JsonElement): String? = if (o is JsonNull) null else o.jsonPrimitive.content
 
   @Test fun everyFixtureCaseMatchesTheTsTwin() {
-    assertEquals(13, cases.size)
+    assertEquals(15, cases.size)
     for (c in cases) {
       val name = c.getValue("name").jsonPrimitive.content
       val id = c.getValue("id").jsonPrimitive.int

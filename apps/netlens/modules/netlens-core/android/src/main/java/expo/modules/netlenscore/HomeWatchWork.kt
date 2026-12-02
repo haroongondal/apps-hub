@@ -301,9 +301,7 @@ object HomeWatch {
   /** What the router calls [ip], or null. Sent only to [gatewayIp] (the saved home gateway) on port 53; no other address, no ARP, no multicast. */
   private suspend fun deviceName(lan: HomeLan, gatewayIp: String, ip: String): String? = runCatching {
     DeviceNameLookup.nameFrom(
-      NameProbes.udpRequest(gatewayIp, DeviceNameLookup.PORT, DeviceNameLookup.buildPtrQuery(ip, DeviceNameLookup.queryId()), DeviceNameLookup.TIMEOUT_MS) {
-        lan.network.bindSocket(it)
-      },
+      NameProbes.udpRequest(gatewayIp, DeviceNameLookup.PORT, DeviceNameLookup.buildPtrQuery(ip, DeviceNameLookup.queryId()), DeviceNameLookup.TIMEOUT_MS, { lan.network.bindSocket(it) }, requireBind = true),
     )
   }.getOrNull()
 

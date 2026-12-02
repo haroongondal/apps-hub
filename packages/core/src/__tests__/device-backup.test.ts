@@ -6,13 +6,17 @@ import {
   backupFileName,
   buildDeviceBackup,
   importSummary,
+  newBackupSalt,
   normalizeMac,
+  saltedNetworkId,
   parseDeviceBackup,
   planImport,
   serializeDeviceBackup,
 } from '../device-backup.ts';
 import type { StoredDevice, StoredNetwork } from '../device-repository.ts';
 
+const SALT = '0123456789abcdef';
+const sn = (id: string): string => saltedNetworkId(SALT, id);
 const net = (networkId: string, customName: string | null): StoredNetwork => ({
   networkId,
   gatewayIp: '192.168.1.1',
@@ -65,15 +69,16 @@ test('export carries only names, tags, trusted flags, MACs and times, never addr
         net_zzzzzzzz: [dev({ id: 3, mac: 'aa:aa:aa:aa:aa:aa' })],
       },
       1000,
+      SALT,
     ),
   );
   const parsed = JSON.parse(text);
   assert.equal(parsed.format, 'homenet-devices');
   assert.equal(parsed.version, 1);
-  assert.deepEqual(parsed.networks, [{ id: 'net_aaaaaaaa', label: 'Home' }, { id: 'net_bbbbbbbb', label: null }]);
+  assert.deepEqual(parsed.networks, [{ id: sn('net_aaaaaaaa'), label: 'Home' }, { id: sn('net_bbbbbbbb'), label: null }]);
   assert.equal(parsed.devices.length, 1);
   assert.deepEqual(parsed.devices[0], {
-    networkId: 'net_aaaaaaaa',
+    networkId: sn('net_aaaaaaaa'),
     mac: 'aa:bb:cc:dd:ee:ff',
     lastKnownName: 'Living room',
     ownerName: 'Dad TV',
@@ -82,13 +87,14 @@ test('export carries only names, tags, trusted flags, MACs and times, never addr
     firstSeenAt: 10,
     lastSeenAt: 20,
   });
+  assert.ok(!text.includes('net_aaaaaaaa'));
   for (const leak of ['192.168', 'gateway', 'secret-server-header', '445', 'airplay', 'password', 'routerId', 'udn']) {
     assert.ok(!text.toLowerCase().includes(leak.toLowerCase()), leak);
   }
 });
 
 test('a file round-trips through parse', () => {
-  const backup = buildDeviceBackup([net('net_aaaaaaaa', 'Home')], { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff', customName: 'TV' })] }, 7);
+  const backup = buildDeviceBackup([net('net_aaaaaaaa', 'Home')], { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff', customName: 'TV' })] }, 7, SALT);
   const back = parseDeviceBackup(serializeDeviceBackup(backup));
   assert.deepEqual(back, { ok: true, backup });
 });
@@ -109,16 +115,17 @@ test('parse drops bad rows and keeps good ones', () => {
     JSON.stringify({
       format: 'homenet-devices',
       version: 1,
-      networks: [{ id: 'net_aaaaaaaa', label: ' Home ' }, { id: 'bad' }, 5],
+      salt: SALT,
+      networks: [{ id: sn('net_aaaaaaaa'), label: ' Home ' }, { id: 'bad' }, 5],
       devices: [
-        { networkId: 'net_aaaaaaaa', mac: 'AA:BB:CC:DD:EE:FF', ownerName: ' TV ', trusted: 'yes', person: 7 },
+        { networkId: sn('net_aaaaaaaa'), mac: 'AA:BB:CC:DD:EE:FF', ownerName: ' TV ', trusted: 'yes', person: 7 },
         { networkId: 'nope', mac: 'aa:bb:cc:dd:ee:ff' },
         null,
       ],
     }),
   );
   assert.ok(r.ok);
-  assert.deepEqual(r.backup.networks, [{ id: 'net_aaaaaaaa', label: 'Home' }]);
+  assert.deepEqual(r.backup.networks, [{ id: sn('net_aaaaaaaa'), label: 'Home' }]);
   assert.equal(r.backup.devices.length, 1);
   assert.equal(r.backup.devices[0].ownerName, 'TV');
   assert.equal(r.backup.devices[0].trusted, false);
@@ -126,7 +133,7 @@ test('parse drops bad rows and keeps good ones', () => {
 });
 
 const file = (devices: object[]) => {
-  const r = parseDeviceBackup(JSON.stringify({ format: 'homenet-devices', version: 1, networks: [], devices }));
+  const r = parseDeviceBackup(JSON.stringify({ format: 'homenet-devices', version: 1, salt: SALT, networks: [], devices }));
   assert.ok(r.ok);
   return r.backup;
 };
@@ -142,10 +149,10 @@ test('import applies to the same MAC on the same network id and nothing else', (
   };
   const plan = planImport(
     file([
-      { networkId: 'net_aaaaaaaa', mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'Dad TV', person: 'Dad', trusted: true },
-      { networkId: 'net_aaaaaaaa', mac: '99:99:99:99:99:99', ownerName: 'Gone' },
-      { networkId: 'net_aaaaaaaa', mac: null, ownerName: 'No MAC' },
-      { networkId: 'net_aaaaaaaa', mac: '11:22:33:44:55:66' },
+      { networkId: sn('net_aaaaaaaa'), mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'Dad TV', person: 'Dad', trusted: true },
+      { networkId: sn('net_aaaaaaaa'), mac: '99:99:99:99:99:99', ownerName: 'Gone' },
+      { networkId: sn('net_aaaaaaaa'), mac: null, ownerName: 'No MAC' },
+      { networkId: sn('net_aaaaaaaa'), mac: '11:22:33:44:55:66' },
     ]),
     local,
   );
@@ -158,7 +165,7 @@ test('import applies to the same MAC on the same network id and nothing else', (
 
 test('import never overwrites a name or tag set on this phone and never un-trusts', () => {
   const local = { net_aaaaaaaa: [dev({ id: 1, mac: 'aa:bb:cc:dd:ee:ff', customName: 'Mine', person: 'Sam', isTrusted: true })] };
-  const plan = planImport(file([{ networkId: 'net_aaaaaaaa', mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'Theirs', person: 'Dad', trusted: false }]), local);
+  const plan = planImport(file([{ networkId: sn('net_aaaaaaaa'), mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'Theirs', person: 'Dad', trusted: false }]), local);
   assert.equal(plan.matched, 1);
   assert.equal(plan.changed, 0);
   assert.deepEqual(plan.updates, []);
@@ -183,4 +190,26 @@ test('file results fail closed', async () => {
   assert.deepEqual(parseFileResult({ supported: true, outcome: 'picked' }), { outcome: 'failed', text: null });
   assert.deepEqual(parseFileResult({ supported: true, outcome: 'saved' }), { outcome: 'saved', text: null });
   assert.deepEqual(parseFileResult({ supported: true, outcome: 'boom' }), { outcome: 'failed', text: null });
+});
+
+test('the network id in the file depends on the file salt, and a new salt each time', () => {
+  assert.notEqual(saltedNetworkId('0123456789abcdef', 'net_aaaaaaaa'), saltedNetworkId('fedcba9876543210', 'net_aaaaaaaa'));
+  assert.match(newBackupSalt(), /^[0-9a-f]{16}$/);
+  assert.notEqual(newBackupSalt(), newBackupSalt());
+  assert.equal(parseDeviceBackup('{"format":"homenet-devices","version":1,"networks":[],"devices":[]}').ok, false);
+});
+
+test('a file from another phone with other salt still merges by recomputing ids', () => {
+  const other = 'fedcba9876543210';
+  const r = parseDeviceBackup(
+    JSON.stringify({
+      format: 'homenet-devices',
+      version: 1,
+      salt: other,
+      networks: [],
+      devices: [{ networkId: saltedNetworkId(other, 'net_aaaaaaaa'), mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'TV' }],
+    }),
+  );
+  assert.ok(r.ok);
+  assert.equal(planImport(r.backup, { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff' })] }).changed, 1);
 });

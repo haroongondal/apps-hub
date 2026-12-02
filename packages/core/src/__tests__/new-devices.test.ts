@@ -67,8 +67,8 @@ for (const c of ptrCases) {
   });
 }
 
-test('the ptr fixture has its thirteen cases', () => {
-  assert.equal(ptrCases.length, 13);
+test('the ptr fixture has its fifteen cases', () => {
+  assert.equal(ptrCases.length, 15);
 });
 
 test('the notice text carries a name only when one was found', () => {
