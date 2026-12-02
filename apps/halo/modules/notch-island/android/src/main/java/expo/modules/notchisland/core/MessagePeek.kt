@@ -57,10 +57,11 @@ object MessagePeek {
     else -> m.lockedSender?.let { m.copy(sender = it, line = m.lockedLine) }
   }
 
-  // A re-post that says the same thing keeps the first snapshot, so it does not peek again.
+  // A re-post that says the same thing keeps the first snapshot, so it does not peek again; one whose lock-screen version changed replaces it.
   fun next(current: MessageSnapshot?, incoming: MessageSnapshot): MessageSnapshot = when {
     current == null -> incoming
-    current.key == incoming.key && current.sender == incoming.sender && current.line == incoming.line -> current
+    current.key == incoming.key && current.sender == incoming.sender && current.line == incoming.line &&
+      current.lockedSender == incoming.lockedSender && current.lockedLine == incoming.lockedLine -> current
     incoming.postedAt >= current.postedAt -> incoming
     else -> current
   }

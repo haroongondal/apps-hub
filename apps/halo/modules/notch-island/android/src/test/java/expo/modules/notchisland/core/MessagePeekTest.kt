@@ -129,4 +129,14 @@ class MessagePeekTest {
     assertNull(MessagePeek.snapshot("k", "com.whatsapp", "\u202E\u200F\uFEFF", "hi", 1))
     assertEquals("a b", MessagePeek.line("a\u0000\u0007b"))
   }
+
+  // The same message posted again as private kept the earlier public snapshot, and with it the full text for the lock screen.
+  @Test fun aRepostThatChangesOnlyTheLockScreenVersionReplacesTheSnapshot() {
+    val public = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "Results are in", 1_000)!!
+    val private = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "Results are in", 1_000, publicTitle = null, publicText = null)!!
+    assertSame(private, MessagePeek.next(public, private))
+    assertNull(MessagePeek.forLock(MessagePeek.next(public, private), locked = true))
+    val again = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "Results are in", 2_000, publicTitle = null, publicText = null)!!
+    assertSame(private, MessagePeek.next(private, again))
+  }
 }
