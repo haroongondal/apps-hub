@@ -6,6 +6,7 @@
 //                    emitDocumentLoaded, supports: { dragDrop, keyboard, fileInputs } })
 window.pdfEditorShell = function (main) {
   const A = main;
+  const AR = window.pdfEditorArabic;
   const S = 1.5, SVG = 'http://www.w3.org/2000/svg';
   const $ = s => document.querySelector(s);
   const sources = [];   // { bytes, doc, lib }
@@ -373,8 +374,12 @@ window.pdfEditorShell = function (main) {
           const [sx, sy] = P(...a.pts[i - 1]), [ex, ey] = P(...a.pts[i]);
           p.drawLine({ start: { x: sx, y: sy }, end: { x: ex, y: ey }, thickness: a.size, color: toRgb(a.color), lineCap: LineCapStyle.Round });
         }
-        // shortcut: Helvetica (WinAnsi) only, so non-Latin text fails to save, and text on pages with a built-in /Rotate is drawn unrotated; embed a TTF via fontkit if needed
-        if (a.type === 'text') a.text.split('\n').forEach((line, i) => {
+        // shortcut: Helvetica (WinAnsi) only, so text on pages with a built-in /Rotate is drawn unrotated; embed a TTF via fontkit if needed.
+        // Arabic-script boxes are drawn with the browser's shaping and embedded as a PNG (arabic-text.js): not selectable, not searchable.
+        if (a.type === 'text' && AR.hasArabicScript(a.text)) {
+          const { blob, width, height } = await AR.renderTextBox(a);
+          p.drawImage(await out.embedPng(await blob.arrayBuffer()), box({ x: a.x, y: a.y, w: width, h: height }));
+        } else if (a.type === 'text') a.text.split('\n').forEach((line, i) => {
           const [x, y] = P(a.x, a.y + a.size * (0.9 + 1.2 * i));
           p.drawText(line, { x, y, size: a.size, font, color: toRgb(a.color) });
         });
@@ -386,7 +391,7 @@ window.pdfEditorShell = function (main) {
   $('#save').onclick = async () => {
     try {
       A.savePdf(await buildPdf(), `${fileName}-edited.pdf`);
-    } catch (err) { A.alert('Save failed: ' + err.message); }
+    } catch (err) { A.alert(AR.saveFailureMessage(err)); }
   };
 
   // Native-side command entry for bridge pushes (mobile): open/image/toast/goto-page.
