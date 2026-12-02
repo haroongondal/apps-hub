@@ -58,7 +58,7 @@ object ReportSchedule {
   fun days(p: Period, zone: ZoneId): Pair<LocalDate, LocalDate> =
     Instant.ofEpochMilli(p.start).atZone(zone).toLocalDate() to Instant.ofEpochMilli(maxOf(p.start, p.end - 1)).atZone(zone).toLocalDate()
 
-  /** "Week of 10–16 Nov" (Monday to Sunday, also for a week so far) or "November 2026". */
+  /** "Week of 10–16 Nov", "Week of 27 Oct – 2 Nov" (Monday to Sunday, also for a week so far) or "November 2026". */
   fun label(p: Period, zone: ZoneId): String {
     val start = Instant.ofEpochMilli(p.start).atZone(zone)
     if (p.kind == ReportKind.MONTHLY) return "${start.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${start.year}"
@@ -66,7 +66,7 @@ object ReportSchedule {
     val sunday = monday.plusDays(6)
     fun mon(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
     return if (monday.month == sunday.month) "Week of ${monday.dayOfMonth}–${sunday.dayOfMonth} ${mon(sunday)}"
-    else "Week of ${monday.dayOfMonth} ${mon(monday)}–${sunday.dayOfMonth} ${mon(sunday)}"
+    else "Week of ${monday.dayOfMonth} ${mon(monday)} – ${sunday.dayOfMonth} ${mon(sunday)}"   // as the report screen writes it
   }
 }
 
