@@ -9,7 +9,7 @@ class MemoryLedgerStore : LedgerStore {
   override fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long) =
     txns.values.filter { it.direction == direction && it.amountMinor == amountMinor && it.currency == currency && it.at in from..to }
 
-  override fun byTxId(txId: String) = txns.values.firstOrNull { it.txId == txId }
+  override fun byTxId(txId: String, direction: Direction) = txns.values.firstOrNull { it.txId == txId && it.direction == direction }
 
   override fun get(id: Long) = txns[id]
 

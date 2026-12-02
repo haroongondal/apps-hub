@@ -16,7 +16,8 @@ data class Txn(
 
 interface LedgerStore {
   fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long): List<Txn>
-  fun byTxId(txId: String): Txn?
+  /** The first transaction with this Tx ID moving money this way: both legs of a Raast transfer share one ID. */
+  fun byTxId(txId: String, direction: Direction): Txn?
   fun get(id: Long): Txn?
   /** Every transaction carrying this pairId, so unlinking reaches the partner whichever side the owner tapped. */
   fun paired(pairId: Long): List<Txn>
@@ -125,7 +126,7 @@ class Ledger(
     }
     val w = Dedup.MERGE_WINDOW_MS
     val near = store.near(p.direction, p.amountMinor, p.currency, at - w, at + w)
-    val hit = Dedup.match(p, channel, at, near, p.txId?.let(store::byTxId)) ?: completes(p, at, near)
+    val hit = Dedup.match(p, channel, at, near, p.txId?.let { store.byTxId(it, p.direction) }) ?: completes(p, at, near)
     val id = if (hit != null) {
       store.addSource(hit, itemId, channel, p.txId, at)
       if (store.get(hit)?.byAi == true) store.clearByAi(hit)
