@@ -2,6 +2,10 @@
 <html lang="en" data-brand="pdf">
 <head>
 <meta charset="utf-8">
+<!-- Offline CSP, as in mobile.html: scripts, styles and fonts come from the engine's own files ('self') plus the
+     inline adapter below; images and fetches take only data:/blob:, so a script a hostile PDF managed to run could
+     neither read another file: URL nor send anything out. No eval: PDF.js loads with isEvalSupported: false. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src 'self' data:; connect-src data: blob:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF Editor</title>
 <link rel="stylesheet" href="../ui/web/tokens.css">
