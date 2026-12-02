@@ -43,13 +43,18 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
       val apps = JSONObject(body).getJSONArray("apps")
       (0 until apps.length()).map(apps::getJSONObject).mapNotNull { app ->
         val android = app.optJSONObject("android") ?: return@mapNotNull null
-        val installed = Packages.installedVersionCode(applicationContext, android.getString("packageName"))
-        app.getString("name").takeIf { installed != null && installed < android.getLong("versionCode") }
+        val pkg = android.getString("packageName")
+        val installed = Packages.installedVersionCode(applicationContext, pkg)
+        val available = android.getLong("versionCode")
+        if (installed != null && installed < available) UpdateNotices.Outdated(pkg, app.getString("name"), available) else null
       }
     } catch (e: org.json.JSONException) {
       return@withContext Result.failure()
     }
-    if (outdated.isNotEmpty()) notify(outdated)
+    // Tell the owner once per new version: the same pending update is not announced again on every cycle.
+    val decision = UpdateNotices.decide(outdated, UpdateNotices.decode(prefs(applicationContext).getString(KEY_NOTIFIED, null)))
+    prefs(applicationContext).edit().putString(KEY_NOTIFIED, UpdateNotices.encode(decision.remembered)).apply()
+    if (decision.toNotify.isNotEmpty()) notify(decision.toNotify.map { it.name })
     Result.success()
   }
 
@@ -62,6 +67,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
 
   companion object {
     private const val WORK = "store-update-check"
+    private const val KEY_NOTIFIED = "notifiedVersions"
     private const val CHANNEL = "updates"
     private const val NOTIFICATION_ID = 1
     private const val DEFAULT_HOURS = 6
@@ -99,6 +105,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
         .setContentText(text)
         .setContentIntent(tap ?: open)
         .setAutoCancel(true)
+        .setOnlyAlertOnce(true)
         .build()
       nm.notify(id, notification)
     }
