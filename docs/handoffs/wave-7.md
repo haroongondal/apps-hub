@@ -46,3 +46,30 @@ Every buildable idea from round 3 is done (Waves 1-6), so Wave 7 is a test-and-f
 - Ledger: `w7-ledger.md` in the session scratchpad.
 
 **Resume:** for each `w7/<app>` branch with commits that are not merged, review them, then merge. Then start the next batch.
+
+## Baseline (wave-6 tip, fixed harness, 2026-12-02)
+
+| Module | Kotlin main / test files | Compiled main / test | Result |
+|---|---|---|---|
+| `apps/ai-hub/modules/ai-hub-core/android ` | 24 / 15 | 15 / 13 | 163 tests, 0 failed |
+| `apps/clipboard/modules/clipboard-core/android ` | 22 / 12 | 12 / 10 | 71 tests, 0 failed |
+| `apps/deputy/modules/deputy-agent/android ` | 59 / 41 | 20 / 18 | 156 tests, 0 failed |
+| `apps/design-editor-mobile/modules/design-media/android ` | 78 / 50 | 40 / 44 | 304 tests, 0 failed |
+| `apps/halo/modules/halo-engine/android ` | 104 / 38 | 72 / 35 | 230 tests, 0 failed |
+| `apps/halo/modules/notch-island/android ` | 35 / 16 | 16 / 16 | 131 tests, 0 failed |
+| `apps/inflow/modules/inflow-core/android ` | 131 / 104 | 58 / 58 | 616 tests, 0 failed |
+| `apps/netlens/modules/netlens-core/android ` | 20 / 15 | 6 / 5 | 39 tests, 1 failed |
+| `apps/open_tunnel_vpn/modules/open-tunnel-native/android ` | 30 / 23 | 17 / 13 | 81 tests, 0 failed |
+| `apps/pdf-editor-mobile/modules/audio-chunks/android ` | 11 / 5 | 5 / 5 | 32 tests, 0 failed |
+| `apps/pdf-editor-mobile/modules/nexus-links/android ` | 10 / 6 | 3 / 3 | 52 tests, 0 failed |
+| `apps/pdf-editor-mobile/modules/pdf-scan/android ` | 16 / 8 | 9 / 8 | 59 tests, 0 failed |
+| `apps/pdf-editor-mobile/modules/place-reminders/android ` | 8 / 1 | 2 / 1 | 4 tests, 0 failed |
+| `apps/store/modules/store-installer/android ` | 15 / 6 | 3 / 3 | 24 tests, 0 failed |
+| `apps/strongroom/modules/strongroom-vault/android ` | 69 / 61 | 27 / 26 | 295 tests, 0 failed |
+| `packages/ai-hub-client/android ` | 4 / 2 | 2 / 2 | 14 tests, 0 failed |
+| `packages/text-ocr/android ` | 2 / 1 | 0 / 0 | 0 tests, 0 failed |
+
+netlens-core: the one failure is DiagnosticProbesTest, which needs network.
+text-ocr: nothing is pure Kotlin.
+
+**Batch A started:** inflow, deputy, strongroom, halo, netlens, tunnelwall.
