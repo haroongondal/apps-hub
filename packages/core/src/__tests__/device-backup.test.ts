@@ -213,3 +213,26 @@ test('a file from another phone with other salt still merges by recomputing ids'
   assert.ok(r.ok);
   assert.equal(planImport(r.backup, { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff' })] }).changed, 1);
 });
+
+test('a hostname that is an address, or hides one, never goes in the file as the last known name', () => {
+  const backup = buildDeviceBackup(
+    [net('net_aaaaaaaa', null)],
+    {
+      net_aaaaaaaa: [
+        dev({ id: 1, mac: 'aa:bb:cc:dd:ee:01', hostname: '192.168.1.20' }),
+        dev({ id: 2, mac: 'aa:bb:cc:dd:ee:02', hostname: '192-168-1-21.lan' }),
+        dev({ id: 3, mac: 'aa:bb:cc:dd:ee:03', hostname: 'ip-10_0_0_5.home' }),
+        dev({ id: 4, mac: 'aa:bb:cc:dd:ee:04', hostname: '192-168-1-22.lan', model: 'Roku Ultra' }),
+        dev({ id: 5, mac: 'aa:bb:cc:dd:ee:05', hostname: 'Galaxy-A54.lan' }),
+      ],
+    },
+    1,
+    SALT,
+  );
+  assert.deepEqual(
+    backup.devices.map((d) => d.lastKnownName),
+    [null, null, null, 'Roku Ultra', 'Galaxy-A54.lan'],
+  );
+  const text = serializeDeviceBackup(backup);
+  for (const leak of ['192.168', '192-168', '10_0_0']) assert.ok(!text.includes(leak), leak);
+});
