@@ -80,14 +80,15 @@ ${SHAPE}`;
 
 /**
  * Text that never holds two angle brackets in a row, not even with invisible characters (zero-width spaces, joiners,
- * bidi marks) or spaces between them, or as full-width or small forms, so it cannot spell a <<<FENCE>>>. Line breaks stay.
+ * bidi marks), spaces or control characters between them, or as full-width or small forms, so it cannot spell a
+ * <<<FENCE>>>. Line breaks stay.
  */
 export const noFence = (s: string) =>
   s
     .replace(/[\uFF1C\uFE64]/g, '<')
     .replace(/[\uFF1E\uFE65]/g, '>')
-    .replace(/<(?:[\p{Cf}\s]*<)+/gu, '<')
-    .replace(/>(?:[\p{Cf}\s]*>)+/gu, '>');
+    .replace(/<(?:[\p{Cc}\p{Cf}\p{Z}]*<)+/gu, '<')
+    .replace(/>(?:[\p{Cc}\p{Cf}\p{Z}]*>)+/gu, '>');
 
 const oneLine = (s: string) => noFence(s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' '));
 
