@@ -197,3 +197,19 @@ describe('the development allowlist', () => {
     expect(developmentHosts(false, undefined)).toEqual([])
   })
 })
+
+describe('hostAllowed with a shared parent in the list', () => {
+  it('lets only the exact host through, never the other owners under it', () => {
+    expect(hostAllowed('s3.amazonaws.com', ['s3.amazonaws.com'])).toBe(true)
+    expect(hostAllowed('attacker.s3.amazonaws.com', ['s3.amazonaws.com'])).toBe(false)
+    expect(hostAllowed('evil.github.io', ['github.io'])).toBe(false)
+    expect(hostAllowed('shop.example.co.uk', ['co.uk'])).toBe(false)
+  })
+
+  it('does not widen a one-word host to everything under it', () => {
+    expect(hostAllowed('router', ['router'])).toBe(true)
+    expect(hostAllowed('evil.router', ['router'])).toBe(false)
+    expect(hostAllowed('app.localhost', ['localhost'])).toBe(true)
+  })
+})
+

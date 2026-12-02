@@ -55,10 +55,13 @@ export function developmentHosts(packaged: boolean, raw: string | undefined): st
   return [...hosts]
 }
 
+// A goal run lists every host it is shown, so an entry can be a shared parent such as
+// s3.amazonaws.com; that one covers itself only, never the strangers under it.
 export function hostAllowed(host: string, allowed: Iterable<string>): boolean {
   const target = host.toLowerCase()
   for (const entry of allowed) {
-    if (target === entry || target.endsWith(`.${entry}`)) return true
+    if (target === entry) return true
+    if (target.endsWith(`.${entry}`) && isAllowableHost(entry)) return true
   }
   return false
 }
