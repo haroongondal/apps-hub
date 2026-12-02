@@ -76,6 +76,16 @@
       "mime": "audio/mp4",
       "segments": true
     },
+    "transcribeLanguage": {
+      "apiVersion": 3,
+      "requestId": "audio-3",
+      "job": "transcribe",
+      "priority": "foreground",
+      "fileName": "note.m4a",
+      "mime": "audio/mp4",
+      "segments": true,
+      "language": "ur"
+    },
     "chatV3": {
       "apiVersion": 3,
       "requestId": "chat-3",

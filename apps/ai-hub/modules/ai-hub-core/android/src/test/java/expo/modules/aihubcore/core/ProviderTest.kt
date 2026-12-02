@@ -423,6 +423,21 @@ class ProviderTest {
     assertFalse(String(http.calls.single().body).contains("response_format"))
   }
 
+  @Test fun transcribeSendsTheLanguageFieldOnlyWhenTheCallerSetOne() {
+    val http = Fake(HttpReply(200, """{"text":"salaam","segments":[]}"""))
+    provider(http, g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "note.m4a", "audio/mp4", segments = true, language = "ur")
+    val call = http.calls.single()
+    val b = call.contentType.substringAfter("boundary=")
+    val head = "--$b\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-large-v3-turbo\r\n" +
+      "--$b\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n" +
+      "--$b\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nur\r\n" +
+      "--$b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
+    assertTrue(String(call.body), String(call.body).startsWith(head))
+    val plain = Fake(HttpReply(200, """{"text":"hi"}"""))
+    provider(plain, g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "note.m4a", "audio/mp4")
+    assertFalse(String(plain.calls.single().body).contains("name=\"language\""))
+  }
+
   @Test fun segmentsMissingFromTheReplyIsAServerError() {
     val e = failure { provider(Fake(HttpReply(200, """{"text":"hi"}""")), g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "a.m4a", "audio/mp4", segments = true) }
     assertEquals(AiError.Kind.SERVER, e.kind)

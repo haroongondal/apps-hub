@@ -132,6 +132,19 @@ test('transcribe asks for segments and returns them with their times', async () 
   assert.deepEqual(out, [{ text: 'hi', locator: { startSec: 0.5, endSec: 1.5 } }]);
 });
 
+test('transcribe carries the language the owner picked, and none for Auto', async () => {
+  const s = setup();
+  await s.ai.transcribe({ uri: 'file:///x/audio.m4a', name: 'audio.m4a', type: 'audio/mp4', language: 'ur' });
+  assert.deepEqual(s.requests[0].req, { file: 'file:///x/audio.m4a', fileName: 'audio.m4a', mime: 'audio/mp4', segments: true, language: 'ur' });
+  await s.ai.transcribe({ uri: 'file:///x/audio.m4a', name: 'audio.m4a', type: 'audio/mp4' });
+  assert.equal('language' in (s.requests[1].req as object), false);
+});
+
+test('a hub too old for a language says to update it, and nothing waits on a guess', async () => {
+  const s = setup({ transcribe: fail('version') });
+  await assert.rejects(s.ai.transcribe({ uri: 'file:///a.m4a', name: 'audio.m4a', type: 'audio/mp4', language: 'ar' }), auth('Update AI hub'));
+});
+
 test('transcribe on a hub too old for segments says to update it', async () => {
   const s = setup({ transcribe: fail('version') });
   await assert.rejects(s.ai.transcribe({ uri: 'file:///a.m4a', name: 'audio.m4a', type: 'audio/mp4' }), auth('Update AI hub'));

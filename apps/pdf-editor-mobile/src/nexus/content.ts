@@ -9,10 +9,26 @@ import { getScanService } from '../scan/service';
 import { ai } from './ai';
 import { pieceStore } from './piece-store';
 import { scanSegments } from './scan-text';
+import { hubLanguage, pieceKey, readLanguage, type LanguageChoice, type LanguageFile } from './transcribe-language';
 import { AUDIO_EXTS, AUDIO_TYPES, type AudioExt } from './share-intake';
 
 const MAX_UPLOAD = 25 * 1024 * 1024; // the transcription API's file limit
-const upload = (file: File, ext: AudioExt = 'm4a') => ai.transcribe({ uri: file.uri, name: `audio.${ext}`, type: AUDIO_TYPES[ext] });
+const upload = (file: File, ext: AudioExt, choice: LanguageChoice) => {
+  const language = hubLanguage(choice);
+  return ai.transcribe({ uri: file.uri, name: `audio.${ext}`, type: AUDIO_TYPES[ext], ...(language ? { language } : {}) });
+};
+
+/** The language the owner picked on the recording's screen, in `library/<id>/language.txt`; no file is Auto. */
+export function languageFile(itemId: string): LanguageFile {
+  const file = () => itemFile(itemId, 'language.txt');
+  return {
+    read: async () => (file().exists ? file().text() : null),
+    write: async (text) => file().write(text),
+    remove: async () => {
+      if (file().exists) file().delete();
+    },
+  };
+}
 
 /** Recordings made in Nexus are audio.m4a; shared ones keep their format (audio.ogg, audio.mp3, ...). */
 export function audioFile(itemId: string): { file: File; ext: AudioExt } {
@@ -38,12 +54,13 @@ export async function transcribeFiles(
   itemId: string,
   files: { file: File; offsetMs: number }[],
   check?: () => Promise<void>, // throws once the item is kept out of Nexus, so no further piece is cut or sent
+  language: LanguageChoice = 'auto',
 ): Promise<Segment[]> {
   const cutter = AudioChunks;
   if (!cutter) throw new Error('This recording is over 25 MB, too long to transcribe on this phone.');
   const source: TranscribeSource = await Promise.all(
     files.map(async ({ file, offsetMs }) => ({
-      key: `${file.uri}|${file.size}|${file.modificationTime}`, // a replaced or edited file is a new recording
+      key: pieceKey(`${file.uri}|${file.size}|${file.modificationTime}`, language), // a replaced or edited file, or another language, is a new recording
       bytes: file.size,
       durationMs: await cutter.durationMs(file.uri),
       offsetMs,
@@ -63,7 +80,7 @@ export async function transcribeFiles(
       piece.delete();
       throw new Error('That piece came out over 25 MB.');
     },
-    transcribe: (piece) => upload(piece.file),
+    transcribe: (piece) => upload(piece.file, 'm4a', language),
     release: (piece) => {
       if (piece.temp && piece.file.exists) piece.file.delete();
     },
@@ -79,9 +96,10 @@ export const content: ContentPort = {
     if (item.kind === 'audio') {
       const { file, ext } = audioFile(item.id);
       if (!file.exists) throw new Error('The recording is missing from this device.');
-      if (file.size <= MAX_UPLOAD) return upload(file, ext);
+      const language = await readLanguage(languageFile(item.id));
+      if (file.size <= MAX_UPLOAD) return upload(file, ext, language);
       if (ext !== 'm4a') throw new Error('This recording is over 25 MB and only M4A recordings can be cut into pieces.');
-      return transcribeFiles(item.id, [{ file, offsetMs: 0 }], check);
+      return transcribeFiles(item.id, [{ file, offsetMs: 0 }], check, language);
     }
     if (item.kind === 'image') {
       const file = itemFile(item.id, 'image.jpg');

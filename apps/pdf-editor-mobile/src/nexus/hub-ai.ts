@@ -17,6 +17,7 @@ import {
   type EmbedReply,
   type EmbedRequest,
   type ErrorKind,
+  type TranscribeLanguage,
   type TranscribeReply,
   type TranscribeRequest,
   type VisionRequest,
@@ -42,6 +43,8 @@ export interface AudioFile {
   uri: string;
   name: string;
   type: string;
+  /** The spoken language the owner picked for this recording; left out for Auto. */
+  language?: TranscribeLanguage;
 }
 
 export interface NexusAi extends AiPort {
@@ -160,7 +163,7 @@ export function hubAi({ hub, onState, onWorked }: HubAiOptions): NexusAi {
 
     transcribe: (file) =>
       run(async (): Promise<Segment[]> => {
-        const reply = await hub.transcribe({ file: file.uri, fileName: file.name, mime: file.type, segments: true });
+        const reply = await hub.transcribe({ file: file.uri, fileName: file.name, mime: file.type, segments: true, ...(file.language ? { language: file.language } : {}) });
         return (reply.segments ?? []).map((s) => ({ text: s.text.trim(), locator: { startSec: s.start, endSec: s.end } }));
       }),
   };

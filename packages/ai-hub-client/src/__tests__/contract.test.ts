@@ -14,6 +14,7 @@ import {
   parseEmbed,
   parseTranscribe,
   transcribeJson,
+  TRANSCRIBE_LANGUAGES,
   type ChatMessage,
 } from '../contract.ts';
 
@@ -35,6 +36,21 @@ test('builders write exactly the requests the hub is tested against', () => {
   const audio = { file: '/n.m4a', fileName: 'note.m4a', mime: 'audio/mp4' };
   assert.deepEqual(JSON.parse(transcribeJson(audio, 'audio-1')), req.transcribe);
   assert.deepEqual(JSON.parse(transcribeJson({ ...audio, segments: true }, 'audio-2')), req.transcribeSegments);
+  assert.deepEqual(JSON.parse(transcribeJson({ ...audio, segments: true, language: 'ur' }, 'audio-3')), req.transcribeLanguage);
+});
+
+test('a transcription with a language asks for apiVersion 3; without one it stays at 1 or 2 and sends no language', () => {
+  const audio = { file: '/n.m4a', fileName: 'note.m4a', mime: 'audio/mp4' };
+  const out = (extra: object) => JSON.parse(transcribeJson({ ...audio, ...extra }, 'r'));
+  assert.equal(out({}).apiVersion, 1);
+  assert.equal(out({ segments: true }).apiVersion, 2);
+  assert.equal('language' in out({ segments: true }), false);
+  for (const language of TRANSCRIBE_LANGUAGES) {
+    assert.equal(out({ language }).apiVersion, 3);
+    assert.equal(out({ language }).language, language);
+  }
+  assert.equal('language' in out({ language: undefined }), false);
+  assert.throws(() => transcribeJson({ ...audio, language: 'fr' as never }, 'r'), (e: unknown) => e instanceof AiHubError && e.kind === 'invalid');
 });
 
 test('only requests that use dimensions or segments ask for apiVersion 2', () => {

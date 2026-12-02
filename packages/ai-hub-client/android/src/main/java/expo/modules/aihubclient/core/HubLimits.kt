@@ -43,6 +43,12 @@ object HubLimits {
 
   private val ID = Regex("[A-Za-z0-9_-]{1,64}")
   private val JOBS = setOf("chat", "vision", "embed", "transcribe")
+  private val LANGUAGES = setOf("en", "ur", "ar")
+
+  // Asked before anything is sent: a hub older than the request (a transcription with a language needs 3) fails it as `version`, so the owner is told to update AI hub instead of the hub quietly ignoring a field it does not know.
+  fun requireHub(hubVersion: Int, request: Checked) {
+    if (hubVersion < request.apiVersion) throw AiHubException(Kinds.VERSION, "This needs a newer AI hub. Update AI hub from the Store.")
+  }
 
   fun requestIdOf(json: String): String? = rootOf(json)?.text("requestId")?.takeIf { ID.matches(it) }
 
@@ -59,6 +65,10 @@ object HubLimits {
     val job = root.text("job")?.takeIf { it in JOBS } ?: throw AiHubException(Kinds.INVALID, "The job must be chat, vision, embed or transcribe.")
     if (job == "embed" && ((root["texts"] as? JsonArray)?.size ?: 0) > MAX_TEXTS) {
       throw AiHubException(Kinds.TOO_LARGE, "AI hub takes at most $MAX_TEXTS texts at a time. Split them into smaller batches.")
+    }
+    if (job == "transcribe" && root["language"] != null) {
+      if (root.text("language") !in LANGUAGES) throw AiHubException(Kinds.INVALID, "The language must be en, ur or ar, or left out.")
+      if (version < 3) throw AiHubException(Kinds.INVALID, "A transcription with a language needs apiVersion 3.")
     }
     val cap = when (job) {
       "vision" -> MAX_IMAGE_BYTES

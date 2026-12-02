@@ -193,9 +193,14 @@ class Provider(
     }
   }
 
-  fun transcribe(choice: ModelChoice, audio: ByteArray, fileName: String, mime: String, segments: Boolean = false): Transcript {
+  // `language` goes to Whisper as its own form field only when the caller set one; otherwise the service detects it, as before.
+  fun transcribe(choice: ModelChoice, audio: ByteArray, fileName: String, mime: String, segments: Boolean = false, language: String? = null): Transcript {
     val boundary = "aihub-${UUID.randomUUID()}"
-    val fields = if (segments) mapOf("model" to choice.model, "response_format" to "verbose_json") else mapOf("model" to choice.model)
+    val fields = buildMap {
+      put("model", choice.model)
+      if (segments) put("response_format", "verbose_json")
+      if (language != null) put("language", language)
+    }
     val request = ProviderJson.multipart(boundary, fields, fileName, mime, audio)
     val (_, body) = send(listOf(choice), "audio/transcriptions", "multipart/form-data; boundary=$boundary") { request }
     return ProviderJson.readable(choice.service, body) {
