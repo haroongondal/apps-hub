@@ -66,11 +66,12 @@ object TaskExport {
   fun parse(bytes: ByteArray): Bundle {
     if (bytes.size > MAX_BYTES) throw Refused("That file is bigger than 1 MB, so it is not a Deputy tasks file. Pick the file Export my tasks saved.")
     val root = try {
-      Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
+      // A text editor may have saved it with a byte order mark.
+      Json.parseToJsonElement(bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")).jsonObject
     } catch (e: Exception) {
       throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
     }
-    if (root["format"]?.jsonPrimitive?.content != FORMAT) throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
+    if ((root["format"] as? JsonPrimitive)?.content != FORMAT) throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
     val version = runCatching { root["version"]!!.jsonPrimitive.int }.getOrNull()
       ?: throw Refused("That file is not a Deputy tasks file. Pick the file Export my tasks saved.")
     if (version > VERSION) throw Refused("That file was saved by a newer Deputy. Update Deputy, then import it again.")
