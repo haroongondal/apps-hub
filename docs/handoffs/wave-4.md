@@ -69,6 +69,12 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 - **Minor, deputy:** the import preview shows counts only. Show each name and task text before Add. The `Schedules.kt:70` comment claims payment-like tasks are left out, but that only holds once `PAYMENTS_ALLOWED` is false; fix the comment.
 - **Sound:** the provider (not exported, only `clips/`), the policy checks before reads, file deletion, the pinned share (text only), and Deputy's export contents and import guards. Also merged: macext (b7218197 Sieve backup v2 and old-lists notice, sieve-core 423/423, sieve 221/221; f8d0c262 extension Urdu/Arabic code words kept in step with the phone by a test, 168/168; 636782c5 tools/phone-baseline (no package.json, so `node --test tools/phone-baseline/parse.test.ts` 11/11), never run on a device). Sieve build not run (needs network for lists).
 
+**Review batch 2 (browsing, homenet, macext), 2026-12-02. Fixes were sent to the owning agents; if `w4/browsing`, `w4/homenet` and `w4/macext` have no new commit after the review, do these:**
+- **IMPORTANT, browsing:** `scheduler.ts:91` checks the routine at fire time, but `runScheduled` (`ipc.ts:545`) reloads it when the queued run starts and does not check it again. A routine edited (or a system routine reloaded by `system.watch`, `db/system-routines.ts:91`) while queued runs unattended with click/type steps. Fix: call `scheduleBlockers` in `runScheduled` and refuse; add a vitest.
+- **Minor, homenet:** `DeviceNameLookup.kt:14` and `new-devices.ts` refuse only a bare address; refuse any four groups of 1-3 digits (`ip-192-168-1-5`), add to `ptr-cases.json`. `NameProbes.kt:35` falls back to the default route (maybe a VPN) when the Wi-Fi bind fails; skip instead. `device-backup.ts:19` network ID is an unsalted FNV-1a of gateway/prefix (reversible); drop or salt it. Docs: AGENTS.md must describe the PTR lookup to the router (and that the router may forward it upstream).
+- **Minor, macext:** `otp-words.ts:6` `OTP_NOT` needs البريدي, البطاقة, الأمان.
+- **Clean:** 510536f6, fa44a688, 89ec81c0 (apart from the above), 73d32fa2 import rules, b7218197, 636782c5.
+
 **Every area has finished and is merged into `wave-4`.**
 
 **Exact next steps:**
