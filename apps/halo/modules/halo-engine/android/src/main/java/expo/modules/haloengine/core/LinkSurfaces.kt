@@ -19,6 +19,9 @@ data class AodLinks(val waiting: String?, val waitingTitles: List<String>, val b
   val empty: Boolean get() = waiting == null && briefingHead == null
 }
 
+/** head is Halo's own phrase; lines are other apps' text, for the Notch card while the phone is unlocked only. */
+data class NotchCardLines(val head: String, val lines: List<String>)
+
 object LinkSurfaces {
   const val SHIELD_FRESH_MS = 2 * 60 * 60_000L
   const val HOME_FRESH_MS = 2 * 60 * 60_000L
@@ -66,6 +69,26 @@ object LinkSurfaces {
     }.distinct().take(AOD_BRIEFING)
     val titles = items.map { it.title }.distinct().take(AOD_TITLES)
     return AodLinks(waiting, titles, if (lines.isEmpty()) null else BRIEFING_HEAD, lines)
+  }
+
+  const val NOTCH_LINES = 3
+
+  fun waitingShort(n: Int) = "$n waiting"
+
+  /**
+   * The Notch card row (I9): "2 waiting · Briefing" over up to 3 lines, waiting titles first. Null while locked, whatever the
+   * switches say: the row never reaches the lock screen, not even as a count. Private briefing lines (medicine, steps, people
+   * at home) stay in Halo's own preview, so the row reads the switches with briefingPrivate off. Each line is cleaned again
+   * (control and direction characters out, at most 60 characters), as it is another app's text.
+   */
+  fun notchCard(s: LinkSnapshot, links: SettingsLinks, locked: Boolean, now: Long): NotchCardLines? {
+    if (locked) return null
+    val a = aod(s, links.copy(briefingPrivate = false), locked = false, now = now)
+    val count = if (links.waitingAod) waiting(s, now).size else 0
+    val head = listOfNotNull(count.takeIf { it > 0 }?.let(::waitingShort), a.briefingHead).joinToString(" · ")
+    if (head.isEmpty()) return null
+    val lines = (a.waitingTitles + a.briefing).mapNotNull(LinkShares::clean).distinct().take(NOTCH_LINES)
+    return NotchCardLines(head, lines)
   }
 
   fun bubbleTarget(items: List<WaitingItem>): String? =
