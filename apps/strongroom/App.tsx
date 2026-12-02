@@ -22,7 +22,7 @@ import { VaultScreen, type VaultView } from './src/VaultScreen.tsx';
 type Tab = 'vault' | 'settings';
 type Route =
   | { name: 'tabs' }
-  | { name: 'entry'; id: string; fromCheck?: boolean }
+  | { name: 'entry'; id: string; fromCheck?: boolean; notice?: string | null }
   | { name: 'check' }
   | { name: 'backIn' }
   | { name: 'backup' }
@@ -181,12 +181,12 @@ function Home() {
 
   if (route.name === 'entry') {
     const back = route.fromCheck ? () => setRoute(FLOW_ROUTES.check) : home;
-    return <EntryScreen id={route.id} onBack={back} onEdit={() => setRoute({ name: 'edit', id: route.id })} onLocked={refresh} />;
+    return <EntryScreen id={route.id} notice={route.notice ?? null} onBack={back} onEdit={() => setRoute({ name: 'edit', id: route.id })} onLocked={refresh} />;
   }
   if (route.name === 'check') return <PasswordCheckScreen onBack={home} onOpen={(id) => setRoute({ name: 'entry', id, fromCheck: true })} onLocked={refresh} />;
   if (route.name === 'edit') {
     const { id } = route;
-    return <EditScreen id={id} onBack={() => setRoute(id === null ? TABS_ROUTE : { name: 'entry', id })} onSaved={(saved) => setRoute({ name: 'entry', id: saved })} onLocked={refresh} />;
+    return <EditScreen id={id} onBack={() => setRoute(id === null ? TABS_ROUTE : { name: 'entry', id })} onSaved={(saved, notice) => setRoute({ name: 'entry', id: saved, notice })} onLocked={refresh} />;
   }
   if (route.name === 'backup') return <SaveBackupScreen onBack={home} onDone={finishFlow} onLocked={refresh} />;
   if (route.name === 'backIn') return <RecoveryCheckScreen onBack={home} onLocked={refresh} />;

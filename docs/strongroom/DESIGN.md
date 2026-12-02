@@ -871,6 +871,26 @@ Guardrails:
   `FLAG_SECURE`: the QR on the other screen is a secret, and a screenshot of
   ours would carry it. Library: zxing core + zxing-android-embedded
   (Apache-2.0) — the feature's only new dependency.
+- **Scan from a picture** (next to Scan a QR on Add or Edit, and in the
+  Authenticator import; owner's decision 2026-12-02): for setting up two-step
+  sign-in on the same phone, where the camera can't see its own screen. A
+  picture the owner picks counts as a scan, not as typing or pasting, so the
+  no-typing rule below still holds. The picture comes through the system photo
+  picker (`PickVisualMedia`, which is `ACTION_PICK_IMAGES` on Android 13+), so
+  Strongroom asks for no storage or media permission and can read only the one
+  picture picked. The scan screen reads it in memory with the zxing already
+  shipped, within fixed bounds (`core/PictureScan.kt`: at most 20 MB read,
+  downsampled by a power of two to at most 2560 px a side and 4 MP, a header
+  over 200 MP refused), also tries the inverted picture for a dark-mode page,
+  and zeroes the bytes and pixels when done. The picture, its address and what
+  its QR codes say are never stored, cached or logged. No QR, two or more
+  authenticator QRs, a QR of the wrong kind, an unreadable or too large picture
+  each get a plain message; one authenticator QR beside other QRs is used.
+  Then the same parsed preview and the same save path as the camera scan
+  follow, and the screen stays `FLAG_SECURE`. The screenshot stays in the
+  owner's gallery and holds the secret, so after the save the entry shows
+  "Delete the screenshot from your gallery; it holds the code's secret." (the
+  import shows the same for its export screenshots).
 - **Import Google Authenticator** (Settings, next to the password import):
   Authenticator's Export accounts shows batch QRs
   (`otpauth-migration://offline?data=…` — protobuf, up to 10 accounts per
@@ -882,14 +902,16 @@ Guardrails:
   "N counter-based codes skipped." Import is one transaction, like §8.
   Before writing the decoder, check a real export from the owner's phone.
 - No manual typing or pasting of secrets (owner's decision): a site without
-  a QR can't be added, and Authenticator's export covers migration.
+  a QR can't be added, and Authenticator's export covers migration. A picture
+  of the QR is a scan, not a paste (owner, 2026-12-02).
 
 ### 15.5 Screens
 
 - Entry (a login with a code): the current code grouped like Authenticator
   (`123 456`), a 30-second countdown, Copy (sensitive clip, 30 s clear, same
   as passwords), and Remove code.
-- Add/Edit: an "Authenticator code" section with Scan QR.
+- Add/Edit: an "Authenticator code" section with Scan QR and Scan from a
+  picture.
 - Settings: "Import from Google Authenticator"; the SMS toggle with its
   stated reason, off by default.
 - Vault rows and search are unchanged: codes live on logins, and there is no

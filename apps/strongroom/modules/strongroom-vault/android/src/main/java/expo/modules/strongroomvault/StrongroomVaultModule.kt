@@ -29,6 +29,9 @@ import expo.modules.strongroomvault.android.KeepAliveService
 import expo.modules.strongroomvault.android.MODE_MIGRATION
 import expo.modules.strongroomvault.android.MODE_TOTP
 import expo.modules.strongroomvault.android.SCAN_MODE
+import expo.modules.strongroomvault.android.SCAN_SOURCE
+import expo.modules.strongroomvault.android.SOURCE_CAMERA
+import expo.modules.strongroomvault.android.SOURCE_PICTURE
 import expo.modules.strongroomvault.android.SCAN_TOTP_EXTRA
 import expo.modules.strongroomvault.android.ScanActivity
 import expo.modules.strongroomvault.android.PassImage
@@ -348,39 +351,18 @@ class StrongroomVaultModule : Module() {
 
     // §15.4: the scan screen owns the camera and the parsed confirmation; this only ferries the scanned URI,
     // which is stored by Add/Edit's save. Null when the scan is cancelled.
-    AsyncFunction("scanQr") Coroutine { ->
-      val raw = awaitScan(MODE_TOTP) ?: return@Coroutine null
-      val totp = Otp.parse(raw) ?: throw CodedException("SCAN_BAD_URI", "That QR is not an authenticator code.", null)
-      mapOf("raw" to raw, "issuer" to totp.issuer, "account" to totp.account, "algorithm" to totp.algorithm.name, "digits" to totp.digits, "period" to totp.period)
-    }
+    AsyncFunction("scanQr") Coroutine { -> scanTotp(SOURCE_CAMERA) }
+
+    // §15.4, owner's decision 2026-12-02: the same scan from a picture picked in the system photo picker.
+    // The scan screen reads the picture in memory and shows the same preview; nothing keeps the picture.
+    AsyncFunction("scanQrFromPicture") Coroutine { -> scanTotp(SOURCE_PICTURE) }
 
     // §15.5: one Authenticator export batch. Each call scans, decodes and accumulates one batch;
     // the returned progress says where the sequence stands. Null when the scan is cancelled.
-    AsyncFunction("scanAuthenticatorBatch") Coroutine { ->
-      val raw = awaitScan(MODE_MIGRATION) ?: return@Coroutine null
-      val batch = withContext(Dispatchers.IO) {
-        try {
-          MigrationImport.parse(raw)
-        } catch (e: MigrationImport.ImportError) {
-          throw CodedException("MIGRATION_BAD", e.message ?: "That QR is not an Authenticator export code.", e)
-        }
-      }
-      val known = VaultHolder.pendingMigrationSize
-      if (known != null && known != batch.batchSize) {
-        throw CodedException("MIGRATION_STATE", "This export's batch count changed between QRs. Start the export again.", null)
-      }
-      // A re-scanned index replaces its batch — the natural fix for a mis-scanned QR.
-      val batches = VaultHolder.pendingMigration ?: HashMap<Int, String>().also { VaultHolder.pendingMigration = it }
-      batches[batch.batchIndex] = raw
-      if (known == null) VaultHolder.pendingMigrationSize = batch.batchSize
-      val parsed = batches.values.map { MigrationImport.parse(it) }
-      mapOf(
-        "scanned" to batches.size,
-        "total" to batch.batchSize,
-        "entries" to parsed.sumOf { it.entries.size },
-        "hotp" to parsed.sumOf { p -> p.entries.count { q -> q.type == 1L } },
-      )
-    }
+    AsyncFunction("scanAuthenticatorBatch") Coroutine { -> scanBatch(SOURCE_CAMERA) }
+
+    // The same batch read from a screenshot of the export's QR (2026-12-02).
+    AsyncFunction("scanAuthenticatorBatchFromPicture") Coroutine { -> scanBatch(SOURCE_PICTURE) }
 
     // §15.5: the review list, once every batch is scanned — which logins the codes attach to,
     // which become new logins, and the dropped counts. The commit writes exactly this.
@@ -1027,10 +1009,42 @@ class StrongroomVaultModule : Module() {
     }
   }
 
-  private suspend fun awaitScan(mode: String): String? = withContext(Dispatchers.Main) {
+  private suspend fun scanTotp(source: String): Map<String, Any?>? {
+    val raw = awaitScan(MODE_TOTP, source) ?: return null
+    val totp = Otp.parse(raw) ?: throw CodedException("SCAN_BAD_URI", "That QR is not an authenticator code.", null)
+    return mapOf("raw" to raw, "issuer" to totp.issuer, "account" to totp.account, "algorithm" to totp.algorithm.name, "digits" to totp.digits, "period" to totp.period)
+  }
+
+  private suspend fun scanBatch(source: String): Map<String, Any?>? {
+    val raw = awaitScan(MODE_MIGRATION, source) ?: return null
+    val batch = withContext(Dispatchers.IO) {
+      try {
+        MigrationImport.parse(raw)
+      } catch (e: MigrationImport.ImportError) {
+        throw CodedException("MIGRATION_BAD", e.message ?: "That QR is not an Authenticator export code.", e)
+      }
+    }
+    val known = VaultHolder.pendingMigrationSize
+    if (known != null && known != batch.batchSize) {
+      throw CodedException("MIGRATION_STATE", "This export's batch count changed between QRs. Start the export again.", null)
+    }
+    // A re-scanned index replaces its batch — the natural fix for a mis-scanned QR.
+    val batches = VaultHolder.pendingMigration ?: HashMap<Int, String>().also { VaultHolder.pendingMigration = it }
+    batches[batch.batchIndex] = raw
+    if (known == null) VaultHolder.pendingMigrationSize = batch.batchSize
+    val parsed = batches.values.map { MigrationImport.parse(it) }
+    return mapOf(
+      "scanned" to batches.size,
+      "total" to batch.batchSize,
+      "entries" to parsed.sumOf { it.entries.size },
+      "hotp" to parsed.sumOf { p -> p.entries.count { q -> q.type == 1L } },
+    )
+  }
+
+  private suspend fun awaitScan(mode: String, source: String): String? = withContext(Dispatchers.Main) {
     suspendCancellableCoroutine { cont ->
       appContext.throwingActivity.startActivityForResult(
-        Intent(context, ScanActivity::class.java).putExtra(SCAN_MODE, mode),
+        Intent(context, ScanActivity::class.java).putExtra(SCAN_MODE, mode).putExtra(SCAN_SOURCE, source),
         SCAN_QR,
       )
       pendingScan?.let { if (it.isActive) it.resume(null) }

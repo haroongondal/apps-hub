@@ -16,15 +16,17 @@ const LABEL: Record<Copyable | 'code', string> = { username: 'Username', passwor
 
 interface Props {
   id: string;
+  // Shown on arrival, such as the reminder to delete the screenshot a code was read from.
+  notice?: string | null;
   onBack: () => void;
   onEdit: () => void;
   onLocked: () => void;
 }
 
-export function EntryScreen({ id, onBack, onEdit, onLocked }: Props) {
+export function EntryScreen({ id, notice = null, onBack, onEdit, onLocked }: Props) {
   const [entry, setEntry] = useState<EntryView | null>(null);
   const [revealed, setRevealed] = useState<Partial<Record<Secret, string>>>({});
-  const [message, setMessage] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'warn' | 'danger'; text: string } | null>(notice ? { tone: 'warn', text: notice } : null);
   const [deleting, setDeleting] = useState(false);
   const [code, setCode] = useState<TotpCode | null>(null);
   const [removingCode, setRemovingCode] = useState(false);
