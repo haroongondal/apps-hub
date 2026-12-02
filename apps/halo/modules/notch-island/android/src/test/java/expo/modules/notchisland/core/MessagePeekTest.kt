@@ -139,4 +139,15 @@ class MessagePeekTest {
     val again = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "Results are in", 2_000, publicTitle = null, publicText = null)!!
     assertSame(private, MessagePeek.next(private, again))
   }
+
+  // The row's 500 ms lock check ran forever once the peek ended with the card folded; it now stops when the 8 s are over.
+  @Test fun theRowsLockCheckStopsWhenThePeekEnds() {
+    val private = MessagePeek.snapshot("k", "com.whatsapp", "Dr Khan", "Results", 1_000, publicTitle = null, publicText = null)!!
+    assertEquals(PeekWatch.SHOW, MessagePeek.watch(private, locked = false, now = 1_000))
+    assertEquals(PeekWatch.EMPTY, MessagePeek.watch(private, locked = true, now = 1_000))
+    assertEquals(PeekWatch.EMPTY, MessagePeek.watch(private, locked = null, now = 8_999))
+    assertEquals(PeekWatch.STOP, MessagePeek.watch(private, locked = false, now = 1_000 + MessagePeek.SHOW_MS))
+    assertEquals(PeekWatch.STOP, MessagePeek.watch(private, locked = true, now = 100_000))
+    assertEquals(PeekWatch.STOP, MessagePeek.watch(null, locked = false, now = 1_000))
+  }
 }

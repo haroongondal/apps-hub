@@ -11,6 +11,9 @@ data class MessageSnapshot(
   val lockedLine: String = line,
 )
 
+/** What the row's lock check does: keep showing, empty the row (locked, no public version), or stop checking (the peek is over). */
+enum class PeekWatch { SHOW, EMPTY, STOP }
+
 data class MessagePeekSettings(val on: Boolean = false, val apps: List<String> = emptyList())
 
 object MessagePeek {
@@ -55,6 +58,12 @@ object MessagePeek {
     m == null -> null
     locked == false -> m
     else -> m.lockedSender?.let { m.copy(sender = it, line = m.lockedLine) }
+  }
+
+  fun watch(m: MessageSnapshot?, locked: Boolean?, now: Long): PeekWatch = when {
+    m == null || m.postedAt + SHOW_MS <= now -> PeekWatch.STOP
+    forLock(m, locked) == null -> PeekWatch.EMPTY
+    else -> PeekWatch.SHOW
   }
 
   // A re-post that says the same thing keeps the first snapshot, so it does not peek again; one whose lock-screen version changed replaces it.

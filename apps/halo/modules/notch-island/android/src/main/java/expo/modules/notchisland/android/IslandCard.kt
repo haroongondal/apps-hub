@@ -137,6 +137,12 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   }
 
   // A row takes the date line's place, as an iPhone live activity replaces the idle island.
+  /** The card folded: the rows' lock checks stop and their text goes, so nothing keeps checking behind a folded pill. */
+  fun folded() {
+    messageRow.clear()
+    linkRow.clear()
+  }
+
   fun bindRows(s: NotchSettings) {
     accent = Colours.accent(s.accent)
     rows.removeAllViews()

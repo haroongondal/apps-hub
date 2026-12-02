@@ -350,6 +350,7 @@ class NotchAccessibilityService : AccessibilityService() {
     if (!next) {
       transient = null
       NotchMedia.messageSeenUntil = System.currentTimeMillis()
+      card?.folded()
     }
     if (next) {
       refresh()

@@ -18,6 +18,7 @@ import android.widget.TextView
 import expo.modules.notchisland.core.LinkCard
 import expo.modules.notchisland.core.MessagePeek
 import expo.modules.notchisland.core.MessageSnapshot
+import expo.modules.notchisland.core.PeekWatch
 import expo.modules.notchisland.core.PillGeometry
 
 // The app's icon, then the app name, the sender and one line of the message. A tap opens the conversation.
@@ -79,15 +80,26 @@ class MessageRow(context: Context, density: Float) : LinearLayout(context) {
     blank()
   }
 
-  /** Shows the text the lock state allows now; false, with the row emptied and onLocked called, when nothing may show. */
+  /**
+   * Shows the text the lock state allows now. False stops the check: once the peek's 8 s are over (the row is about to go, and a
+   * folded card never rebinds it), or with the row emptied and onLocked called when the phone locked and there is no public version.
+   */
   private fun refresh(): Boolean {
     val m = info ?: return false
-    val s = MessagePeek.forLock(m.snap, LinkRow.lockedNow(context))
-    if (s == null) {
-      blank()
-      onLocked?.invoke()
-      return false
+    val locked = LinkRow.lockedNow(context)
+    when (MessagePeek.watch(m.snap, locked, System.currentTimeMillis())) {
+      PeekWatch.STOP -> {
+        if (shown == null) blank()
+        return false
+      }
+      PeekWatch.EMPTY -> {
+        blank()
+        onLocked?.invoke()
+        return false
+      }
+      PeekWatch.SHOW -> Unit
     }
+    val s = MessagePeek.forLock(m.snap, locked) ?: return false
     if (s != shown) {
       shown = s
       sender.text = s.sender
