@@ -10,6 +10,7 @@ import { EntryScreen } from './src/EntryScreen.tsx';
 import { ImportScreen } from './src/ImportScreen.tsx';
 import { PasswordCheckScreen } from './src/PasswordCheckScreen.tsx';
 import { RecoveryCheckScreen } from './src/RecoveryCheckScreen.tsx';
+import { SaveBackupScreen } from './src/BackupScreens.tsx';
 import { AuthenticatorImportScreen } from './src/AuthenticatorImportScreen.tsx';
 import { SettingsScreen, type SettingsFlow } from './src/SettingsScreen.tsx';
 import { ChangePasswordScreen, FingerprintScreen, NewRecoveryKeyScreen } from './src/SettingsFlows.tsx';
@@ -24,6 +25,7 @@ type Route =
   | { name: 'entry'; id: string; fromCheck?: boolean }
   | { name: 'check' }
   | { name: 'backIn' }
+  | { name: 'backup' }
   | { name: 'edit'; id: string | null }
   | { name: 'import' }
   | { name: 'authenticator' }
@@ -55,6 +57,7 @@ const FLOW_ROUTES: Record<SettingsFlow, Route> = {
   deleteAll: { name: 'deleteAll' },
   check: { name: 'check' },
   backIn: { name: 'backIn' },
+  backup: { name: 'backup' },
 };
 const NO_VIEW: VaultView = { kind: 'login', query: '' };
 const DISCARDED = 'Strongroom locked, so your unsaved changes were discarded.';
@@ -185,6 +188,7 @@ function Home() {
     const { id } = route;
     return <EditScreen id={id} onBack={() => setRoute(id === null ? TABS_ROUTE : { name: 'entry', id })} onSaved={(saved) => setRoute({ name: 'entry', id: saved })} onLocked={refresh} />;
   }
+  if (route.name === 'backup') return <SaveBackupScreen onBack={home} onDone={finishFlow} onLocked={refresh} />;
   if (route.name === 'backIn') return <RecoveryCheckScreen onBack={home} onLocked={refresh} />;
   if (route.name === 'import') return <ImportScreen onBack={home} onDone={home} onLocked={refresh} />;
   if (route.name === 'authenticator') return <AuthenticatorImportScreen onBack={home} onDone={home} onLocked={refresh} />;

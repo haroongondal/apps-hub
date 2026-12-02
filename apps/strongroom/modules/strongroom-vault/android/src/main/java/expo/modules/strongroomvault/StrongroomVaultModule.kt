@@ -39,6 +39,9 @@ import expo.modules.strongroomvault.android.SyncJobService
 import expo.modules.strongroomvault.android.VaultHolder
 import expo.modules.strongroomvault.core.AccountKey
 import expo.modules.strongroomvault.core.AccountKeyRequired
+import expo.modules.strongroomvault.core.BackupError
+import expo.modules.strongroomvault.core.BackupFormat
+import expo.modules.strongroomvault.core.VaultBackup
 import expo.modules.strongroomvault.core.AppId
 import expo.modules.strongroomvault.core.Barcode
 import expo.modules.strongroomvault.core.BarcodeResult
@@ -85,6 +88,8 @@ private const val SYNC_EVENT = "onSync"
 private const val PICK_CSV = 7401
 private const val SAVE_CSV = 7402
 private const val SCAN_QR = 7403
+private const val SAVE_BACKUP = 7404
+private const val PICK_BACKUP = 7405
 private const val MAX_PASS_PX = 2048
 private const val MAX_CSV_BYTES = 5 * 1024 * 1024
 internal const val KDF_REFUSED =
@@ -461,7 +466,7 @@ class StrongroomVaultModule : Module() {
         if (cont.isActive) cont.resume(result.data?.getStringExtra(SCAN_TOTP_EXTRA)?.takeIf { result.resultCode == Activity.RESULT_OK })
         return@OnActivityResult
       }
-      if (result.requestCode != PICK_CSV && result.requestCode != SAVE_CSV) return@OnActivityResult
+      if (result.requestCode !in listOf(PICK_CSV, SAVE_CSV, SAVE_BACKUP, PICK_BACKUP)) return@OnActivityResult
       val cont = pendingPick ?: return@OnActivityResult
       pendingPick = null
       if (cont.isActive) cont.resume(result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK })
@@ -548,6 +553,83 @@ class StrongroomVaultModule : Module() {
         }
       }
     }
+
+    // P8: the sealed backup file, written only where the owner picks. Needs the vault unlocked; nothing from it is logged.
+    AsyncFunction("saveBackup") Coroutine { ->
+      guard { check(vault().isUnlocked) { "locked" } }
+      val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("application/octet-stream")
+        .putExtra(Intent.EXTRA_TITLE, "Strongroom backup ${LocalDate.now()}.strongroom")
+      val uri = awaitDocument(intent, SAVE_BACKUP)
+        ?: throw CodedException("BACKUP_CANCELLED", "No backup was saved because no place to save it was picked. Tap Save a backup file and choose where to save it.", null)
+      withContext(Dispatchers.IO) {
+        try {
+          val v = vault()
+          val bytes = guard { v.backup() }
+          context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw IOException("no stream")
+          EntryCounts.of(guard { v.all().values }).toMap()
+        } catch (e: Exception) {
+          // The picker already made the file: don't leave an empty or half-written one behind.
+          runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+          throw if (e is IOException || e is SecurityException) {
+            CodedException("BACKUP_FAILED", "Strongroom couldn't write the backup file. Try again and pick another place to save it.", e)
+          } else {
+            e
+          }
+        }
+      }
+    }
+
+    // Setup only: reads the picked file's shape and holds it until restoreBackup or cancelRestore. Refuses on a phone that has a vault.
+    AsyncFunction("pickBackup") Coroutine { ->
+      withContext(Dispatchers.IO) { if (VaultHolder.get(context).isSetUp) throw vaultExists() }
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+      val uri = awaitDocument(intent, PICK_BACKUP)
+      if (uri == null) {
+        null
+      } else {
+        withContext(Dispatchers.IO) {
+          val bytes = try {
+            context.contentResolver.openInputStream(uri)?.use { it.readNBytes(BackupFormat.MAX_BYTES + 1) } ?: throw IOException("no stream")
+          } catch (e: Exception) {
+            throw CodedException("BACKUP_UNREADABLE", "Strongroom couldn't read that file. Pick it again.", e)
+          }
+          val b = backupCall { BackupFormat.decode(bytes) }
+          val needsAccountKey = backupCall { VaultBackup.needsAccountKey(b) }
+          VaultHolder.pendingBackup = b
+          mapOf("needsAccountKey" to needsAccountKey)
+        }
+      }
+    }
+
+    // False for a wrong master password or account key. Everything is checked before anything is written; sync stays off afterwards.
+    AsyncFunction("restoreBackup") Coroutine { password: String, accountKey: String? ->
+      val b = VaultHolder.pendingBackup ?: throw CodedException("NO_BACKUP", "Pick the backup file again.", null)
+      val ak = accountKey?.let {
+        AccountKey.parse(it) ?: throw CodedException("BAD_ACCOUNT_KEY", "That account key isn't complete. Check it and try again.", null)
+      }
+      if (ak == null && backupCall { VaultBackup.needsAccountKey(b) }) {
+        throw CodedException("ACCOUNT_KEY_NEEDED", "This backup needs your account key as well as your master password. Type it, then try again.", null)
+      }
+      val pw = password.toCharArray()
+      try {
+        withContext(Dispatchers.IO) {
+          if (VaultHolder.get(context).isSetUp) throw vaultExists()
+          backupCall { derive { VaultHolder.sync(context).restore(b, pw, ak) } }.also {
+            if (it) {
+              VaultHolder.pendingBackup = null
+              VaultHolder.afterUnlock(context, byPassword = true)
+            }
+          }
+        }
+      } finally {
+        pw.fill('\u0000')
+        ak?.fill(0)
+      }
+    }
+
+    Function("cancelRestore") { VaultHolder.pendingBackup = null }
 
     AsyncFunction("setBiometric") Coroutine { enabled: Boolean, password: String? ->
       val v = vault()
@@ -1034,6 +1116,22 @@ internal fun coded(e: IllegalStateException): Exception = when (e.message) {
     e,
   )
   else -> e
+}
+
+private fun vaultExists() = CodedException(
+  "VAULT_EXISTS",
+  "This phone already has a vault, so a backup can't be restored over it. Delete this phone's vault first (clear Strongroom's storage in Android settings), then restore. Strongroom never merges a backup into a vault.",
+  null,
+)
+
+internal inline fun <T> backupCall(block: () -> T): T = try {
+  block()
+} catch (e: BackupError) {
+  throw when (e.message) {
+    BackupError.NEWER -> CodedException("BACKUP_NEWER", "That backup was made by a newer Strongroom. Update Strongroom, then try again.", e)
+    BackupError.DAMAGED -> CodedException("BACKUP_DAMAGED", "That backup file is damaged or was changed, so nothing was restored. Try another copy.", e)
+    else -> CodedException("NOT_A_BACKUP", "That file isn't a Strongroom backup. Pick the file you saved with Save a backup file.", e)
+  }
 }
 
 internal inline fun <T> guard(block: () -> T): T = try {
