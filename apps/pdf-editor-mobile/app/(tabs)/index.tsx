@@ -22,6 +22,8 @@ import { actionError, citationLabel, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
 import type { MeetingState } from '../../src/nexus/meeting-session';
 import { openCitation } from '../../src/nexus/open-citation';
+import { answerText } from '../../src/nexus/share-text';
+import { TextActions } from '../../src/nexus/text-actions';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
 
@@ -130,10 +132,11 @@ function ExchangeView({ x, onRetry }: { x: Exchange; onRetry: () => void }) {
           {x.error}
         </Notice>
       ) : null}
-      {x.answer ? <Text>{x.answer.text}</Text> : x.error ? null : <Text tone="muted">Thinking…</Text>}
+      {x.answer ? <Text selectable>{x.answer.text}</Text> : x.error ? null : <Text tone="muted">Thinking…</Text>}
       {x.answer?.citations.map((c) => (
         <Button key={c.n} label={citationLabel(c)} size="sm" variant="ghost" onPress={() => void open(c)} accessibilityHint="Opens the source" />
       ))}
+      {x.answer ? <TextActions title="Answer" text={() => answerText(x.question, x.answer as Answer)} /> : null}
     </View>
   );
 }
