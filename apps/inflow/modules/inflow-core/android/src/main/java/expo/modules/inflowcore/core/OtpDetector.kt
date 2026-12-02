@@ -37,6 +37,9 @@ object OtpDetector {
     IGNORE,
   )
 
+  /** A code stated outright in a non-chat app's text ("OTP is 4829"), whatever else the text says. */
+  fun statesCode(pkg: String, raw: String): Boolean = pkg !in EXEMPT_PKGS && STATED.containsMatchIn(Digits.ascii(raw))
+
   fun hasKeyword(text: String): Boolean = KEYWORD.containsMatchIn(text)
 
   // The only guard before AI and the Nexus shares: Urdu and Arabic digits are folded first, so "کوڈ ۴۸۲۹۱۳" is a code too.

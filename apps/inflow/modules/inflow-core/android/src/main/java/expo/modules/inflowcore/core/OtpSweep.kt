@@ -24,6 +24,17 @@ object OtpSweep {
   /** Ingest's rule: a code, unless the text is a bank pattern (money news, never an OTP). */
   fun isOtp(pkg: String, text: String): Boolean = OtpDetector.isOtp(pkg, text) && BankParser.parse(text) == null
 
+  /**
+   * The second sweep, once, behind its own marker: messages saved before OtpDetector read a code stated outright next to an amount and a
+   * money verb ("Rs. 500 will be debited. Your OTP is 4829") were kept as ordinary messages. Candidates are the unmarked items whose text
+   * holds one of [STATED_WORDS] (lowercased, one bound instr each); a stated code that is not a bank pattern gets [KEEP_HIDDEN], never a purge.
+   */
+  const val STATED_META = "otpStatedSweep"
+  val STATED_WORDS: List<String> = listOf("otp", "one-time", "one time", "passcode", "verification code", "security code")
+
+  fun statedMarks(rows: List<StoredText>): List<Long> =
+    rows.filter { OtpDetector.statesCode(it.pkg, it.text) && BankParser.parse(it.text) == null }.map { it.id }
+
   /** The ids to mark with [KEEP_HIDDEN]. */
   fun marks(rows: List<StoredText>): List<Long> =
     rows.filter { r -> r.text.any { it.toString() in DIGITS } && isOtp(r.pkg, r.text) }.map { it.id }
