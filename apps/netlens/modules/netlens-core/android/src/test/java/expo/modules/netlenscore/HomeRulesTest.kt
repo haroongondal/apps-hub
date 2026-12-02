@@ -47,7 +47,7 @@ class HomeRulesTest {
 
   @Test fun newDevicesEqualEveryFixtureCase() {
     val cases = fixture("new-device-cases.json").jsonArray.map { it.jsonObject }
-    assertEquals(12, cases.size)
+    assertEquals(15, cases.size)
     for (c in cases) {
       val ctx = c.getValue("ctx").jsonObject
       val gateway = ctx.getValue("gatewayIp").let { if (it is JsonNull) null else it.jsonPrimitive.content }

@@ -100,5 +100,29 @@
     "known": [{ "ip": "192.168.1.20", "lastSeenAt": 2999999999, "tagged": false }],
     "alerts": [],
     "expect": ["192.168.1.71", "192.168.1.70"]
+  },
+  {
+    "name": "false positive: a device seen exactly 30 days ago is still known",
+    "ctx": { "selfIp": "192.168.1.10", "gatewayIp": "192.168.1.1", "now": 3000000000, "windowDays": 30 },
+    "alive": [{ "ip": "192.168.1.20", "port": 445 }],
+    "known": [{ "ip": "192.168.1.20", "lastSeenAt": 408000000, "tagged": false }],
+    "alerts": [],
+    "expect": []
+  },
+  {
+    "name": "false positive: a report made exactly 30 days ago still stands",
+    "ctx": { "selfIp": "192.168.1.10", "gatewayIp": "192.168.1.1", "now": 3000000000, "windowDays": 30 },
+    "alive": [{ "ip": "192.168.1.50", "port": 62078 }],
+    "known": [],
+    "alerts": [{ "ip": "192.168.1.50", "firstSeenAt": 408000000, "label": "iPhone or iPad", "acknowledged": true }],
+    "expect": []
+  },
+  {
+    "name": "with no router address only this phone is skipped",
+    "ctx": { "selfIp": "192.168.1.10", "gatewayIp": null, "now": 3000000000, "windowDays": 30 },
+    "alive": [{ "ip": "192.168.1.10", "port": 80 }, { "ip": "192.168.1.1", "port": 80 }],
+    "known": [],
+    "alerts": [],
+    "expect": ["192.168.1.1"]
   }
 ]
