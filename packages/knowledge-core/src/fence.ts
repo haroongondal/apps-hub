@@ -37,17 +37,30 @@ export function makeFence(name: string, source: NonceSource = cryptoNonce): Fenc
   };
 }
 
+// Characters that read as one or two angle brackets: full-width, small, single and double guillemets, angle brackets of
+// CJK and maths, modifier and syllabics forms, ornaments. They all count as '<' or '>' here.
+const LOOK_LEFT = /[\uFF1C\uFE64\u2039\u3008\u2329\u27E8\u02C2\u1438\u276E\u2770\u29FC]/g;
+const LOOK_RIGHT = /[\uFF1E\uFE65\u203A\u3009\u232A\u27E9\u02C3\u1433\u276F\u2771\u29FD]/g;
+const DOUBLE_LEFT = /[\u226A\u00AB\u300A\u27EA]/g;
+const DOUBLE_RIGHT = /[\u226B\u00BB\u300B\u27EB]/g;
+// What may sit unseen between two brackets: controls, format characters, spaces, combining marks (U+034F, variation selectors)
+// and the Hangul fillers.
+const UNSEEN = '[\\p{Cc}\\p{Cf}\\p{Z}\\p{M}\\u115F\\u1160\\u3164\\uFFA0]*';
+const RUN_LEFT = new RegExp(`<(?:${UNSEEN}<)+`, 'gu');
+const RUN_RIGHT = new RegExp(`>(?:${UNSEEN}>)+`, 'gu');
+
 /**
- * Text that never holds two angle brackets in a row, not even with invisible characters (zero-width spaces, joiners,
- * bidi marks), spaces or control characters between them, or as full-width or small forms, so it cannot spell a
- * <<<FENCE>>>. Line breaks stay.
+ * Text that never holds two angle brackets in a row, not even as look-alikes or with invisible characters, spaces or
+ * marks between them, so it cannot spell a <<<FENCE>>>. Line breaks stay. The second layer: fences also carry a random code.
  */
 export const noFence = (s: string) =>
   s
-    .replace(/[＜﹤]/g, '<')
-    .replace(/[＞﹥]/g, '>')
-    .replace(/<(?:[\p{Cc}\p{Cf}\p{Z}]*<)+/gu, '<')
-    .replace(/>(?:[\p{Cc}\p{Cf}\p{Z}]*>)+/gu, '>');
+    .replace(DOUBLE_LEFT, '<<')
+    .replace(DOUBLE_RIGHT, '>>')
+    .replace(LOOK_LEFT, '<')
+    .replace(LOOK_RIGHT, '>')
+    .replace(RUN_LEFT, '<')
+    .replace(RUN_RIGHT, '>');
 
 export const oneLine = (s: string) => noFence(s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' '));
 
