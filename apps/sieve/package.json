@@ -1,6 +1,6 @@
 {
   "name": "sieve",
-  "version": "0.3.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Sieve for Chrome (Manifest V3): blocks ads, trackers and annoyances with compiled filter lists",
