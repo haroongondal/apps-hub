@@ -309,3 +309,17 @@ describe('a routine file written to slip past the step checks', () => {
     ).toThrow(/unknown key "valueOf"/)
   })
 })
+
+describe('a template or param named like something every object has', () => {
+  it('fills only from values that were really given', () => {
+    const step: ActionStep = { kind: 'type', selector: '#q', text: 'a{{constructor}}b{{toString}}c' }
+    expect(resolveStep(step, {})).toEqual({ kind: 'type', selector: '#q', text: 'abc' })
+    expect(resolveStep(step, { toString: 'x' })).toEqual({ kind: 'type', selector: '#q', text: 'abxc' })
+  })
+
+  it('reports a required param named constructor as blank instead of crashing', () => {
+    const definition = { steps: [{ kind: 'screenshot' } as ActionStep], params: { constructor: { required: true } } }
+    expect(requiredParams(definition, {})).toEqual(['constructor'])
+    expect(requiredParams(definition, { constructor: 'set' } as Record<string, string>)).toEqual([])
+  })
+})

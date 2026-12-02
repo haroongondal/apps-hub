@@ -15,6 +15,7 @@ import type {
 } from '../../shared/types';
 import { MAX_WAIT_MS, describeStep, resolveStep } from '../../shared/routines';
 import { hostAllowed, hostOf, routineHosts } from '../../shared/nav-scope';
+import { fillTemplate } from '../../shared/template';
 import { MAX_REPAIRS_PER_RUN } from '../../shared/resume';
 import {
   CONTROL_KINDS,
@@ -1355,7 +1356,7 @@ function describeAttempt(description: string, output: StepOutput): string {
 }
 
 function resolveTemplate(value: string, vars: Record<string, string>): string {
-  return value.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? '');
+  return fillTemplate(value, vars);
 }
 
 function errorMessage(error: unknown): string {

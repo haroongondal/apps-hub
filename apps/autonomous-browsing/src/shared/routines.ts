@@ -1,4 +1,5 @@
 import { MAX_ALLOWED_HOSTS, normaliseHost } from './nav-scope'
+import { fillTemplate, ownText } from './template'
 import type { ActionStep, RoutineDefinition, RoutineFile, StepRepair } from './types'
 
 type FieldSpec = 'string' | 'string?' | 'number?' | 'boolean?'
@@ -201,12 +202,12 @@ export function describeStep(step: ActionStep): string {
 
 export function requiredParams(definition: RoutineDefinition, params: Record<string, string>): string[] {
   const specs = Object.entries(definition.params ?? {})
-  const blank = specs.filter(([name, spec]) => spec.required && !params[name]?.trim())
+  const blank = specs.filter(([name, spec]) => spec.required && !ownText(params, name)?.trim())
   return blank.map(([name]) => name)
 }
 
 export function resolveStep(step: ActionStep, vars: Record<string, string>): ActionStep {
-  const fill = (value: string): string => value.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? '')
+  const fill = (value: string): string => fillTemplate(value, vars)
 
   switch (step.kind) {
     case 'navigate':

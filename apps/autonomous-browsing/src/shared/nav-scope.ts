@@ -1,10 +1,10 @@
+import { fillTemplate } from './template'
 import type { RoutineDefinition } from './types'
 
 export const MAX_ALLOWED_HOSTS = 20
 
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 const HOST_SHAPE = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*$`)
-const TEMPLATE = /\{\{(\w+)\}\}/g
 
 // Shared parents where unrelated owners each hold a subdomain. One-word hosts are
 // refused by the dot rule; these are the common multi-part ones.
@@ -72,7 +72,7 @@ export function routineHosts(definition: RoutineDefinition, params: Record<strin
   const hosts = new Set<string>()
   for (const step of definition.steps) {
     if (step.kind !== 'navigate') continue
-    const url = step.url.replace(TEMPLATE, (_, key: string) => params[key] ?? '')
+    const url = fillTemplate(step.url, params)
     const host = hostOf(url)
     if (host !== null && isAllowableHost(host)) hosts.add(host)
   }
