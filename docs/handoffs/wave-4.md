@@ -75,7 +75,7 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 - **Minor, macext:** `otp-words.ts:6` `OTP_NOT` needs البريدي, البطاقة, الأمان.
 - **Clean:** 510536f6, fa44a688, 89ec81c0 (apart from the above), 73d32fa2 import rules, b7218197, 636782c5.
 
-**Review batch 1 (tunnelwall, inflow, halo, pdfengine), 2026-12-02. Fixes were sent to the owning agents; if `w4/pdfengine` and `w4/halo` have no new commit after 6f2a6c4a / d66ef84c, do these:**
+**Review batch 1 (tunnelwall, inflow, halo, pdfengine), 2026-12-02: all FIXED and merged (pdfengine 303c51cd, engine 21/21, mobile 276, checked in Chromium; cost: a box snug against a line's descenders may also remove the line below. halo d8823fea, notch-island 131/0/0, halo 144; not compiled: LinkRow.kt, IslandCard.kt, NotchAccessibilityService.kt):**
 - **IMPORTANT, pdfengine:** `redact.js:240` removes a dropped annotation only from `/Annots`; `scrub()` keeps it when a kept Popup (`/Parent`) or reply (`/IRT`) points to it. Drop those chains and the dropped ones' `/Popup` before scrub.
 - **IMPORTANT, pdfengine:** `formContents` (`redact.js:161`) passes a form of outlined text with `/ActualText`, `/Alt` or `/E` marked content. Refuse it.
 - **Suspected, pdfengine:** Type3 fonts and pattern fills under a box are not handled (refuse); the glyph box (-0.25 to 0.9 em) misses a box over only the tops of tall letters (widen).
@@ -84,14 +84,30 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 
 **Every area has finished and is merged into `wave-4`.**
 
-**Exact next steps:**
-1. Done: Clipboard and Deputy review fixes merged (merge commits 5829ac7e, 77cb2255).
-2. Security reviews (batch 1 and batch 2 were started on 2026-12-02 in the old session; if their findings are not recorded below, run them again) (read-only, opus):
-   - **Batch 1:** tunnelwall (sealed export crypto), inflow (ADD_MEDICINE exported action, scam rules), halo (Notch card while unlocked), pdfengine (redaction completeness: re-check in Chromium).
-   - **Batch 2:** browsing (scheduler gating), homenet (PTR lookup, export).
-   - Fix the findings in each owning worktree, then merge.
-3. JVM harness: run `/home/user/jvmcheck/run.sh <module>/android` on every changed module. Expect the known baseline failures: strongroom 53, netlens 1, design-media 89.
-4. In the `wave-4` worktree, not an export, so the schema-registry test can see `.git`: `pnpm -r --no-bail test` and `pnpm typecheck`. Then `node --test tools/release/src/__tests__/*.test.ts`. Update `tools/release/src/schemas.ts` if any database version changed.
-5. A docs-keeper pass covering AGENTS.md, `phone-checks.md` "Wave 4 (NOT RUN)" and the app handoffs. Then fill in this ledger, commit, and bundle `origin/main..wave-4`.
+**Wave 4 is DONE (2026-12-02).** Every area is merged, every review finding is fixed, and the docs pass is a51ae6d6.
 
-**If this container is gone:** the bundle `apps-hub-waves.bundle` sent to the owner on 2026-12-02 holds `wave-1` through `wave-4`, `ideas/round-3` and every `w4/*` branch at their tips at the time of the handoff. Areas still running then are missing from it and must be rebuilt from the Scope table above.
+Gates in this worktree:
+- `pnpm -r --no-bail test`: exit 0.
+- `pnpm typecheck`: exit 0.
+- `node --test tools/release/src/__tests__/*.test.ts`: 74/0 (no schema change needed).
+
+JVM harness:
+
+| Module | Result |
+|---|---|
+| inflow-core | 584/0 |
+| deputy-agent | 137/0 |
+| clipboard-core | 71/0 |
+| netlens-core | 39/1 (known network baseline) |
+| open-tunnel-native | 72/0 |
+| halo-engine | 223/0 |
+| notch-island | 131/0 |
+| nexus-links | 50/0 |
+| store-installer | 24/0 |
+
+**Owner to-dos (none can run in the cloud):**
+- On the Mac, run the Android Gradle gates for each changed app, `pnpm run doctor`, the Electron e2e suites and the Sieve build.
+- Run the "Wave 4 (NOT RUN)" phone checks.
+- Decide: should the HomeNet export drop the salted network ID?
+- Release in the phone-checks order.
+- Standing: rotate the AI Gateway key, and deploy `tools/store-api` for Store resume.
