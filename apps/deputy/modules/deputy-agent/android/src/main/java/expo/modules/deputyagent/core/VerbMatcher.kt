@@ -10,7 +10,7 @@ import java.util.Locale
  */
 object VerbMatcher {
   private val MARKS = Regex("\\p{M}+")
-  // Inside a word, not between words: soft hyphen, tatweel, joiners, direction marks, word joiner, BOM. A zero-width space still splits.
+  // Soft hyphen, tatweel, joiners, direction marks, word joiner, BOM: dropped in one reading, a word break in the other. A zero-width space always splits.
   private val INVISIBLE = Regex("[\\u00AD\\u0640\\u061C\\u200C-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]")
 
   private val VERBS = listOf(
@@ -48,7 +48,14 @@ object VerbMatcher {
   fun match(label: String?): String? {
     if (label.isNullOrBlank()) return null
     // NFKC turns Arabic presentation forms and full-width Latin into the plain letters the lists use.
-    val raw = Normalizer.normalize(label, Normalizer.Form.NFKC).replace(INVISIBLE, "").substringAfter(":id/").replace(CAMEL, "$1 $2")
+    val nfkc = Normalizer.normalize(label, Normalizer.Form.NFKC)
+    // An invisible character may sit inside a word ("Se\u00ADnd") or between two ("Delete\u2060it"): try both readings, and
+    // ask when either holds a verb. Asking once too often costs a tap; missing a verb skips the owner.
+    return listOf(nfkc.replace(INVISIBLE, ""), nfkc.replace(INVISIBLE, " ")).firstNotNullOfOrNull(::matchOne)
+  }
+
+  private fun matchOne(text: String): String? {
+    val raw = text.substringAfter(":id/").replace(CAMEL, "$1 $2")
     val words = fold(raw).split(NON_LETTERS).filter { it.isNotEmpty() }
     // The old split too: an English verb glued to a non-ASCII letter ("Confirmé", "Sendبھیجیں") must still match.
     val latin = raw.lowercase(Locale.ROOT).split(NON_LATIN).filter { it.isNotEmpty() }

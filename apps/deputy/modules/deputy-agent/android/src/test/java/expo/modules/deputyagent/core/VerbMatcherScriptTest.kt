@@ -40,4 +40,12 @@ class VerbMatcherScriptTest {
     assertEquals("تاكيد", VerbMatcher.match("تأكيد"))
     assertEquals("بھیجیے", VerbMatcher.match("بھیجئے"))
   }
+
+  // Security review: an invisible character between a verb and the next word must not glue them into one word the gate misses.
+  @Test fun aJoinerBetweenTwoWordsStillLeavesTheVerb() {
+    assertEquals("delete", VerbMatcher.match("Delete\u2060it"))
+    assertEquals("send", VerbMatcher.match("Send\u200Cnow"))
+    assertEquals("حذف", VerbMatcher.match("حذف\u200Cشده"))
+    assertEquals("pay", VerbMatcher.match("Pay\u00ADnow"))
+  }
 }
