@@ -1,6 +1,7 @@
 package expo.modules.clipboardcore.android
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -60,7 +61,7 @@ object Bubble {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PALETTES, json).apply()
 
   fun update(s: AccessibilityService, keyboardTop: Int?) {
-    if (keyboardTop == null) return hide()
+    if (keyboardTop == null || !BubblePlace.shows(keyboardTop, locked(s))) return hide()
     val m = s.getSystemService(WindowManager::class.java)
     val dp = s.resources.displayMetrics.density
     service = s
@@ -167,8 +168,12 @@ object Bubble {
     }
   }
 
+  /** True while the lock screen is up (a password keyboard on it included); no Keyguard service counts as locked. */
+  private fun locked(s: Context): Boolean = runCatching { s.getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked }.getOrDefault(true)
+
   private fun openPanel() {
     val s = service ?: return
+    if (locked(s)) return hide()
     val m = wm ?: return
     val c = colors(s)
     val dp = s.resources.displayMetrics.density

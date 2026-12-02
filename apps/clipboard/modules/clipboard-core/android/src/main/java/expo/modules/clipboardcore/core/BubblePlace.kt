@@ -18,6 +18,13 @@ object BubblePlace {
     dx.coerceIn(0, (screenW - size).coerceAtLeast(0)) to
       dy.coerceIn(0, (screenH - above - size - top).coerceAtLeast(0))
 
+  /**
+   * Whether the bubble shows: only while a keyboard is open, and never while the phone is locked. The lock screen's password keyboard is a
+   * keyboard too, and an accessibility overlay draws over the lock screen, so without this anyone holding the locked phone could open the
+   * clip list (and delete clips) from it.
+   */
+  fun shows(keyboardTop: Int?, locked: Boolean): Boolean = keyboardTop != null && !locked
+
   /** Any direction past the slop starts a drag; the row swipe is sideways only, the bubble goes anywhere. */
   fun isDrag(dxFinger: Float, dyFinger: Float, slop: Int) = abs(dxFinger) > slop || abs(dyFinger) > slop
 }

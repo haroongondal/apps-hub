@@ -52,4 +52,11 @@ class BubblePlaceTest {
     assertTrue(BubblePlace.isDrag(0f, 30f, 12))
     assertFalse(BubblePlace.isDrag(8f, 4f, 12))
   }
+
+  @Test fun `the bubble shows only with a keyboard on an unlocked phone`() {
+    assertTrue(BubblePlace.shows(keyboardTop = 1500, locked = false))
+    assertFalse(BubblePlace.shows(keyboardTop = null, locked = false))
+    // The lock screen's password keyboard: no bubble, so no clip list over the lock screen.
+    assertFalse(BubblePlace.shows(keyboardTop = 1500, locked = true))
+  }
 }
