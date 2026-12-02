@@ -34,6 +34,7 @@ import expo.modules.aihubcore.core.readCapped
 import expo.modules.aihubcore.core.routeFor
 import expo.modules.aihubcore.core.withImage
 import java.util.TimeZone
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
@@ -181,6 +182,9 @@ class Worker(context: Context) {
       settle(p) { it.onError(id, e.kind.name.lowercase(), e.message.orEmpty()) }
     } catch (e: BadRequest) {
       settle(p) { it.onError(id, "invalid", e.message.orEmpty()) }
+    } catch (e: CancellationException) {
+      // readCapped stops once cancel() or shutdown() has answered the caller: a cancelled request, not an AI hub error to log.
+      settle(p) { it.onError(id, "cancelled", "The request was cancelled.") }
     } catch (e: Exception) {
       recordFailure(p, "internal", null, null, false, null)
       settle(p) { it.onError(id, "internal", "AI hub hit an unexpected error. Try again.") }
