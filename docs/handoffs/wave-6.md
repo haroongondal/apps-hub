@@ -54,3 +54,15 @@ Wave 6 builds the ideas that waited on owner decisions. On 2026-12-02 the owner 
 - Builders started 2026-12-02.
 - If a `w6/<area>` branch has no commit after a27048ce, rebuild that item from the Scope and Rulings above.
 - Ledger: `w6-ledger.md` in the session scratchpad.
+
+## Owner request (2026-12-02): every app at 2.0.0 after Wave 6
+
+This is the last step, after all Wave 6 merges and before the docs pass. Set version 2.0.0 everywhere an app states one:
+- `app.json` `expo.version`: the release tool takes `versionName` from it. `versionCode` stays automatic (published + 1).
+- Each app's `package.json` `version`.
+- The Gradle default `versionName` (the fallback for plain builds).
+- The iOS marketing version where an app has `ios/`.
+- The extensions' `manifest.json` (Sieve, Strongroom extension).
+- The Electron apps' `package.json`.
+
+Then run the full gates, because some tests may pin versions. This changes no release: the owner still releases each app.
