@@ -177,7 +177,8 @@ class Worker(context: Context) {
       val result = execute(p)
       settle(p) { it.onResult(id, result) }
     } catch (e: AiError) {
-      if (e.kind == AiError.Kind.RATE) hold(item.service, e.retryAfterMs)
+      // A chat set to Groq is served by Gemini when there is no Groq key, so the services that answered 429 are held as well as its own lane.
+      if (e.kind == AiError.Kind.RATE) (e.limited.map(Settings::key) + item.service).toSet().forEach { hold(it, e.retryAfterMs) }
       recordFailure(p, e.kind.name.lowercase(), e.service, e.httpCode, e.fellBack, e.detail)
       settle(p) { it.onError(id, e.kind.name.lowercase(), e.message.orEmpty()) }
     } catch (e: BadRequest) {

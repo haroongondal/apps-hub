@@ -242,6 +242,7 @@ class Provider(
     val names = usable.joinToString(" and ") { it.service.label }
     var waits = 0
     var refusedCode = 0
+    val limited = LinkedHashSet<Service>()
     val refused = mutableSetOf<String>()
     while (true) {
       var wait: Long? = null
@@ -261,6 +262,7 @@ class Provider(
               val w = waitFor(reply)
               onKey(labelOf(key), KeyEvent(KeyStatus.LIMITED, reply.code, w))
               wait = minOf(wait ?: Long.MAX_VALUE, w)
+              limited += choice.service
             } else {
               onKey(labelOf(key), KeyEvent(KeyStatus.REFUSED, reply.code))
               refused += key
@@ -277,7 +279,7 @@ class Provider(
         throw AiError(AiError.Kind.AUTH, "$names refused every key (HTTP $refusedCode). Check your $names keys in AI hub.", service = usable.last().service, httpCode = refusedCode, fellBack = usable.size > 1)
       }
       if (waits++ == MAX_RATE_WAITS) {
-        throw AiError(AiError.Kind.RATE, "Every $names key is at its rate limit. Wait a minute and try again, or add another key in AI hub.", wait, usable.last().service, 429, usable.size > 1)
+        throw AiError(AiError.Kind.RATE, "Every $names key is at its rate limit. Wait a minute and try again, or add another key in AI hub.", wait, usable.last().service, 429, usable.size > 1, limited = limited)
       }
       sleep(wait!!)
     }

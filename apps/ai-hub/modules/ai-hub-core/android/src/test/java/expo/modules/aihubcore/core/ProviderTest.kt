@@ -214,6 +214,19 @@ class ProviderTest {
     assertEquals(30_000L, e.retryAfterMs)
   }
 
+  @Test fun aRateLimitNamesTheServicesThatAnswered429NotTheOneTheChatWasSetTo() {
+    // Chat is set to Groq, but the phone has only a Gemini key: Gemini is the service at its limit.
+    val geminiOnly = failure { provider(Fake(*Array(3) { HttpReply(429, "") }), m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.RATE, geminiOnly.kind)
+    assertEquals(setOf(Service.GEMINI), geminiOnly.limited)
+    val both = failure { provider(Fake(*Array(6) { HttpReply(429, "") }), g1, m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(setOf(Service.GROQ, Service.GEMINI), both.limited)
+    val refusedThenLimited = Fake(HttpReply(401, ""), HttpReply(429, ""), HttpReply(429, ""), HttpReply(429, ""))
+    val e = failure { provider(refusedThenLimited, g1, m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals("a refused Groq key is no reason to hold Groq", setOf(Service.GEMINI), e.limited)
+    assertEquals(setOf(Service.GEMINI), failure { provider(Fake(*Array(3) { HttpReply(429, "") }), m1).embed(Job.EMBED.default, listOf("a")) }.limited)
+  }
+
   @Test fun aToolCallGroqCouldNotParseIsRetriedOnce() {
     val bad = HttpReply(400, """{"error":{"code":"tool_use_failed","failed_generation":"tap(9"}}""")
     assertEquals("done", provider(Fake(bad, ok), g1).chat(groqChat, history, maxTokens = 100).text)
