@@ -209,23 +209,22 @@ class SyncSession(
   }
 
   /**
-   * Restore from a sealed backup file (P8) onto a phone with no vault. Everything is checked before anything is written; false for a wrong
-   * password or account key. Sync stays off: the owner turns it on or signs in afterwards, under the usual rules (a server holding another
+   * Restore from a sealed backup file (P8) onto a phone with no vault. Everything is checked before anything is written; null for a wrong
+   * password or account key, else how many records don't open on this version (kept unchanged). Sync stays off: the owner turns it on or signs in afterwards, under the usual rules (a server holding another
    * vault is refused as DIFFERENT_VAULT). The account key of a header that needs one reaches the Keystore before the header does.
    */
-  @Synchronized fun restore(b: Backup, password: CharArray, accountKey: ByteArray?): Boolean {
+  @Synchronized fun restore(b: Backup, password: CharArray, accountKey: ByteArray?): Int? {
     check(store.header() == null) { "already set up" }
     val needsKey = VaultBackup.needsAccountKey(b)
-    val k = VaultBackup.open(b, password, accountKey) ?: return false
+    val k = VaultBackup.open(b, password, accountKey) ?: return null
     try {
       for (s in listOf(SyncSecret.LOGIN_TOKEN, SyncSecret.READ_TOKEN, SyncSecret.NEXT_LOGIN, SyncSecret.NEXT_READ)) secrets.delete(s)
       settings.save(SyncState())
       if (needsKey) storeAll(listOf(SyncSecret.ACCOUNT_KEY to accountKey!!))
-      vault.installRestored(b.headerJson, b.records, k)
+      return vault.installRestored(b.headerJson, b.records, k)
     } finally {
       k.fill(0)
     }
-    return true
   }
 
   /**

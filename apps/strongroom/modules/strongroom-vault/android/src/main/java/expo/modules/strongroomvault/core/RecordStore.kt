@@ -8,6 +8,9 @@ interface RecordStore {
   fun all(): Map<String, ByteArray>
 
   fun putAll(records: Map<String, ByteArray>)
+
+  /** One atomic write for a restore: every record and all sync state go, then these records (dirty, rev 0) and this header come in. */
+  fun replaceAll(headerJson: String, records: Map<String, ByteArray>)
 }
 
 class SyncRecord(val id: String, val sealed: ByteArray, val rev: Long, val dirty: Boolean)

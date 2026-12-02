@@ -86,7 +86,7 @@ class VaultBackupTest {
 
     val fresh = TestPhone(null)
     fresh.settings.state = SyncState(mode = SyncMode.NEEDS_SIGN_IN, lastSyncAt = 5)
-    assertTrue(fresh.session.restore(BackupFormat.decode(bytes), password, null))
+    assertEquals(0, fresh.session.restore(BackupFormat.decode(bytes), password, null))
     assertTrue(fresh.vault.isUnlocked)
     assertEquals(p.vault.all(), fresh.vault.all())
     assertEquals(4, fresh.vault.all().size)
@@ -100,10 +100,40 @@ class VaultBackupTest {
     assertTrue(fresh.vault.recoveryKeyOpens(recoveryKey))
   }
 
+  @Test fun anEntryThisVersionCantOpenIsKeptUnchangedAndCounted() {
+    val p = fullPhone()
+    val k = p.vault.keyCopy()!!
+    val future = "00000000-0000-4000-8000-0000000000f1"
+    val sealed = Crypto.seal(k, Crypto.utf8("""{"type":"hologram","name":"From a newer Strongroom","updatedAt":1}"""), Crypto.utf8("strongroom/v1/record/$future"))
+    p.store.putAll(mapOf(future to sealed))
+    val bytes = p.vault.backup()
+
+    val fresh = TestPhone(null)
+    assertEquals(1, fresh.session.restore(BackupFormat.decode(bytes), password, null))
+    assertEquals(1, fresh.vault.unreadable)
+    assertArrayEquals(sealed, fresh.store.all().getValue(future))
+    assertEquals(p.vault.all(), fresh.vault.all())
+  }
+
+  @Test fun recordsLeftByAnEarlierFailedRestoreNeverMixIn() {
+    val bytes = fullPhone().vault.backup()
+    val fresh = TestPhone(null)
+    val orphan = "00000000-0000-4000-8000-0000000000aa"
+    fresh.store.putAll(mapOf(orphan to byteArrayOf(1, 2, 3)))
+    fresh.store.headerWriteFails = true
+    assertThrows(IllegalStateException::class.java) { fresh.session.restore(BackupFormat.decode(bytes), password, null) }
+    assertNull(fresh.store.header())
+    assertEquals(setOf(orphan), fresh.store.all().keys) // all or nothing: the failed write added no record either
+    fresh.store.headerWriteFails = false
+    assertEquals(0, fresh.session.restore(BackupFormat.decode(bytes), password, null))
+    assertEquals(BackupFormat.decode(bytes).records.keys, fresh.store.all().keys)
+    assertEquals(0, fresh.vault.unreadable)
+  }
+
   @Test fun aWrongPasswordWritesNothing() {
     val bytes = fullPhone().vault.backup()
     val fresh = TestPhone(null)
-    assertFalse(fresh.session.restore(BackupFormat.decode(bytes), "not the password".toCharArray(), null))
+    assertNull(fresh.session.restore(BackupFormat.decode(bytes), "not the password".toCharArray(), null))
     untouched(fresh)
   }
 
@@ -146,9 +176,9 @@ class VaultBackupTest {
 
     val fresh = TestPhone(w.t)
     assertThrows(AccountKeyRequired::class.java) { fresh.session.restore(b, password, null) }
-    assertFalse(fresh.session.restore(b, password, ByteArray(20) { 9 }))
+    assertNull(fresh.session.restore(b, password, ByteArray(20) { 9 }))
     untouched(fresh)
-    assertTrue(fresh.session.restore(b, password, ak))
+    assertEquals(0, fresh.session.restore(b, password, ak))
     assertArrayEquals(ak, fresh.secrets.get(SyncSecret.ACCOUNT_KEY))
     assertEquals(SyncMode.OFF, fresh.settings.state.mode)
     fresh.vault.lock()

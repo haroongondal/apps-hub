@@ -55,6 +55,12 @@ internal class SqliteRecordStore(context: Context) : SQLiteOpenHelper(context, "
     }
   }
 
+  override fun replaceAll(headerJson: String, records: Map<String, ByteArray>) = transaction { db ->
+    for (table in listOf("records", "quarantine", "pending", "meta", "header")) db.execSQL("DELETE FROM $table")
+    for ((id, sealed) in records) db.execSQL("INSERT INTO records(id, sealed, rev, dirty) VALUES (?, ?, 0, 1)", arrayOf<Any>(id, sealed))
+    db.execSQL("INSERT INTO header(k, v) VALUES ('vault', ?)", arrayOf(headerJson))
+  }
+
   override fun syncRecords(): List<SyncRecord> =
     readableDatabase.rawQuery("SELECT id, sealed, rev, dirty FROM records", null).use { c ->
       buildList { while (c.moveToNext()) add(SyncRecord(c.getString(0), c.getBlob(1), c.getLong(2), c.getInt(3) != 0)) }
