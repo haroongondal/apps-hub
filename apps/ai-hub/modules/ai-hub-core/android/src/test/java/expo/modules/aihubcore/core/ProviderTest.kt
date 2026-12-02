@@ -336,6 +336,16 @@ class ProviderTest {
     assertEquals("Gemini sent a reply AI hub couldn't read. Try again later.", e.message)
   }
 
+  // The reply names one `dims` for every vector (the first one's size), so an empty or a shorter vector must not pass as a result.
+  @Test fun anEmptyOrUnevenEmbeddingIsAnUnreadableReply() {
+    for (data in listOf("""[{"index":0,"embedding":[]}]""", """[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3]}]""")) {
+      val texts = if (data.contains("\"index\":1")) listOf("a", "b") else listOf("a")
+      val e = failure { provider(Fake(HttpReply(200, """{"data":$data}""")), m1).embed(Job.EMBED.default, texts) }
+      assertEquals(data, AiError.Kind.SERVER, e.kind)
+      assertEquals(200, e.httpCode)
+    }
+  }
+
   @Test fun transcribeUploadsAMultipartForm() {
     val http = Fake(HttpReply(200, """{"text":"hi there"}"""))
     val audio = byteArrayOf(0, 1, 2, -1)
