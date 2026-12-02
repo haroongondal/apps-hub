@@ -59,4 +59,53 @@ class VerbMatcherTest {
     assertEquals("forward", VerbMatcher.match("Forward"))
     assertEquals("dial", VerbMatcher.match("Dial 0300 1234567"))
   }
+
+  @Test fun readsUrduButtonLabels() {
+    assertEquals("بھیجیں", VerbMatcher.match("بھیجیں"))
+    assertEquals("بھیجو", VerbMatcher.match("پیغام بھیجو"))
+    assertEquals("ادا کریں", VerbMatcher.match("بل ادا کریں"))
+    assertEquals("ادائیگی", VerbMatcher.match("ادائیگی کریں"))
+    assertEquals("حذف", VerbMatcher.match("حذف کریں"))
+    assertEquals("مٹائیں", VerbMatcher.match("یہ چیٹ مٹائیں"))
+    assertEquals("پوسٹ", VerbMatcher.match("پوسٹ"))
+    assertEquals("خریدیں", VerbMatcher.match("ابھی خریدیں"))
+    assertEquals("تصدیق", VerbMatcher.match("تصدیق"))
+    assertEquals("منتقل", VerbMatcher.match("رقم منتقل کریں"))
+  }
+
+  @Test fun readsArabicButtonLabelsWithOrWithoutMarksAndHamza() {
+    assertEquals("ارسال", VerbMatcher.match("إرسال"))
+    assertEquals("ارسل", VerbMatcher.match("أرسل"))
+    assertEquals("ارسال", VerbMatcher.match("ارسال"))
+    assertEquals("ادفع", VerbMatcher.match("ادفع الآن"))
+    assertEquals("دفع", VerbMatcher.match("دفع"))
+    assertEquals("حذف", VerbMatcher.match("حَذْف"))
+    assertEquals("احذف", VerbMatcher.match("احذف الرسالة"))
+    assertEquals("نشر", VerbMatcher.match("نشر"))
+    assertEquals("شراء", VerbMatcher.match("شراء"))
+    assertEquals("تاكيد", VerbMatcher.match("تأكيد"))
+    assertEquals("تحويل", VerbMatcher.match("تحويل"))
+  }
+
+  @Test fun readsRomanUrduAndMixedLabels() {
+    assertEquals("bhejo", VerbMatcher.match("Bhejo"))
+    assertEquals("bhejein", VerbMatcher.match("Message bhejein"))
+    assertEquals("ada karein", VerbMatcher.match("Bill ada karein"))
+    assertEquals("delete", VerbMatcher.match("Delete karein"))
+    assertEquals("send", VerbMatcher.match("Send بھیجیں"))
+    assertEquals("send", VerbMatcher.match("بھیج Send"))
+  }
+
+  @Test fun nonLatinWordsDoNotMatchInsideLongerWordsOrWhenUnrelated() {
+    assertNull(VerbMatcher.match("ڈاک"))
+    assertNull(VerbMatcher.match("الرئيسية"))
+    assertNull(VerbMatcher.match("ادا"))
+    assertNull(VerbMatcher.match("ada"))
+    assertNull(VerbMatcher.match("حذفان"))
+  }
+
+  @Test fun urduAndArabicViewLabelsOnANodeAreChecked() {
+    val n = NodeRef("p", "إرسال", null, null, null, Bounds(0, 0, 10, 10), clickable = true)
+    assertEquals("ارسال", VerbMatcher.match(n))
+  }
 }

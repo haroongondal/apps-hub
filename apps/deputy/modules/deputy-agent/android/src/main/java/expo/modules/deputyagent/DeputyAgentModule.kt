@@ -29,6 +29,7 @@ import expo.modules.deputyagent.core.SpeechLanguage
 import expo.modules.deputyagent.core.SpeechOutcome
 import expo.modules.deputyagent.core.SpeechResult
 import expo.modules.deputyagent.core.SharedInbox
+import expo.modules.deputyagent.core.TaskExport
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
@@ -45,6 +46,8 @@ private const val SHARE_EVENT = "onShare"
 private const val PROPOSAL_EVENT = "onProposal"
 private val WRITE_BACK = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "deputy-writeback").apply { isDaemon = true } }
 private const val SPEECH_REQUEST = 7301
+private const val EXPORT_REQUEST = 7302
+private const val IMPORT_REQUEST = 7303
 
 class DeputyAgentModule : Module() {
   private val context: Context
@@ -52,6 +55,23 @@ class DeputyAgentModule : Module() {
 
   private var pendingSpeech: Promise? = null
   private var speechLanguage: SpeechLanguage = SpeechLanguage.DEFAULT
+  private var pendingFile: Promise? = null
+  private var pendingFileRequest = 0
+
+  // The file read by "Import tasks", held until the owner taps Add; nothing is added before that.
+  @Volatile private var pendingImport: TaskExport.Plan? = null
+
+  private fun startPicker(promise: Promise, request: Int, intent: Intent) {
+    pendingFile?.resolve(null)
+    pendingFile = promise
+    pendingFileRequest = request
+    try {
+      appContext.throwingActivity.startActivityForResult(intent, request)
+    } catch (e: ActivityNotFoundException) {
+      pendingFile = null
+      promise.reject("ERR_NO_FILE_PICKER", "This phone has no app to pick files. Install a file manager, then try again.", e)
+    }
+  }
 
   private fun open(intent: Intent) = context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
@@ -169,6 +189,32 @@ class DeputyAgentModule : Module() {
 
     Function("listSchedules") { Schedules.list(context).map(Schedules::toMap) }
     Function("saveSchedule") { input: Map<String, Any?> -> Schedules.save(context, input) }
+    // Export and import: the owner starts both, picks the file in the system picker, and an import adds nothing until commitTaskImport.
+    // The file holds the saved tasks and repeating tasks only: never the AI key, run history, route memory or anything a run saw.
+    AsyncFunction("exportTasks") { promise: Promise ->
+      val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("application/json")
+        .putExtra(Intent.EXTRA_TITLE, "Deputy tasks ${java.time.LocalDate.now()}.json")
+      startPicker(promise, EXPORT_REQUEST, intent)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("pickTaskImport") { promise: Promise ->
+      pendingImport = null
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+      startPicker(promise, IMPORT_REQUEST, intent)
+    }.runOnQueue(Queues.MAIN)
+
+    // Returns how many repeating tasks were added (all switched off).
+    Function("commitTaskImport") {
+      val plan = pendingImport ?: return@Function mapOf("tasks" to 0, "schedules" to 0)
+      pendingImport = null
+      OwnerStore.addImportedTasks(context, plan.tasks)
+      mapOf("tasks" to plan.tasks.size, "schedules" to Schedules.addImported(context, plan.schedules))
+    }
+
+    Function("cancelTaskImport") { pendingImport = null }
+
     Function("deleteSchedule") { id: String -> Schedules.delete(context, id) }
     Function("listScheduleRuns") { id: String -> Schedules.history(context, id) }
 
@@ -202,6 +248,43 @@ class DeputyAgentModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     OnActivityResult { _, result ->
+      if (result.requestCode == EXPORT_REQUEST || result.requestCode == IMPORT_REQUEST) {
+        val pending = pendingFile
+        if (pending == null || result.requestCode != pendingFileRequest) return@OnActivityResult
+        pendingFile = null
+        val uri = result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK }
+        if (uri == null) {
+          pending.resolve(null)
+        } else if (result.requestCode == EXPORT_REQUEST) {
+          Thread {
+            try {
+              val tasks = OwnerStore.tasks(context)
+              val schedules = Schedules.list(context).map { TaskExport.ScheduleEntry(it.name, it.task, it.hour, it.minute, it.days, it.enabled) }
+              val bytes = TaskExport.export(tasks, schedules).toByteArray(Charsets.UTF_8)
+              context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw java.io.IOException("no stream")
+              pending.resolve(mapOf("tasks" to tasks.size, "schedules" to schedules.size))
+            } catch (e: Exception) {
+              // The picker already made the file: don't leave an empty one behind.
+              runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+              pending.reject("ERR_EXPORT", "Deputy couldn't write the file. Try again and pick another place to save it.", e)
+            }
+          }.start()
+        } else {
+          Thread {
+            try {
+              val bytes = context.contentResolver.openInputStream(uri)?.use { it.readNBytes(TaskExport.MAX_BYTES + 1) } ?: throw java.io.IOException("no stream")
+              val plan = TaskExport.plan(TaskExport.parse(bytes), OwnerStore.tasks(context), Schedules.list(context).map { it.task })
+              pendingImport = plan
+              pending.resolve(mapOf("tasks" to plan.tasks.size, "schedules" to plan.schedules.size, "skipped" to plan.skipped, "summary" to plan.summary()))
+            } catch (e: TaskExport.Refused) {
+              pending.reject("ERR_IMPORT", e.message, e)
+            } catch (e: Exception) {
+              pending.reject("ERR_IMPORT", "Deputy couldn't read that file. Pick it again.", e)
+            }
+          }.start()
+        }
+        return@OnActivityResult
+      }
       if (result.requestCode != SPEECH_REQUEST) return@OnActivityResult
       val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
       val pending = pendingSpeech
