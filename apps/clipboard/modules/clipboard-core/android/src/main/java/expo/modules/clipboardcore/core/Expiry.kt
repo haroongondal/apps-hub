@@ -12,7 +12,8 @@ object Expiry {
   // One-time codes go after 10 minutes whatever the setting, pinned or not (a hidden row has no text to keep); a pinned password or text stays until deleted.
   fun expired(kind: String, at: Long, pinned: Boolean, now: Long, days: Int): Boolean {
     val age = now - at
-    if (kind == ClipKind.CODE.id && age >= CODE_MS) return true
+    // A negative age means the clock went back since the copy, so its real age is unknown; a code holds no text, so it goes rather than linger.
+    if (kind == ClipKind.CODE.id && (age >= CODE_MS || age < 0)) return true
     if (pinned) return false
     return age >= days * DAY_MS
   }

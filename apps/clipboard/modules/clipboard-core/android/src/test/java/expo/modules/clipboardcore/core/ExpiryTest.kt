@@ -66,4 +66,38 @@ class ExpiryTest {
     assertEquals(30, Expiry.days(-5))
     assertEquals(90, Expiry.days(90))
   }
+
+  // The clock went back after a code was copied (a wrong time set, then corrected): its age reads negative and it would stay until the clock
+  // caught up. A code holds no text, so dropping it early loses nothing; it goes at once.
+  @Test fun `a code saved in the future after the clock went back goes at once`() {
+    for (ahead in listOf(1L, 60_000L, Expiry.CODE_MS, 365 * day)) {
+      assertTrue(ahead.toString(), Expiry.expired("code", now + ahead, false, now, 30))
+      assertTrue(ahead.toString(), Expiry.expired("code", now + ahead, true, now, 30))
+    }
+    assertFalse(Expiry.expired("code", now, false, now, 30))
+  }
+
+  // Ruling: a text, password, image or pinned clip dated in the future is kept until the clock passes its time; deleting it would lose the owner's clip.
+  @Test fun `other clips dated in the future are kept`() {
+    for (kind in listOf("text", "secret", "image", "file")) {
+      assertFalse(kind, Expiry.expired(kind, now + 365 * day, false, now, 7))
+      assertFalse(kind, Expiry.expired(kind, now + 365 * day, true, now, 7))
+    }
+  }
+
+  @Test fun `every retention choice keeps a clip one millisecond short of it and drops it at it`() {
+    for (d in Expiry.CHOICES) {
+      assertEquals(d, Expiry.days(d))
+      assertFalse(d.toString(), Expiry.expired("text", now - d * day + 1, false, now, d))
+      assertTrue(d.toString(), Expiry.expired("text", now - d * day, false, now, d))
+      assertFalse(d.toString(), Expiry.expired("text", 0, true, Long.MAX_VALUE / 2, d))
+    }
+    for (bad in listOf(1, 6, 8, 29, 31, 364, 366, Int.MAX_VALUE, Int.MIN_VALUE)) assertEquals(bad.toString(), 30, Expiry.days(bad))
+  }
+
+  @Test fun `a code copied at the epoch or with no pin time still ages from its copy`() {
+    assertTrue(Expiry.expired("code", Expiry.savedAt("code", 0, null), true, now, 365))
+    assertEquals(now - 5, Expiry.savedAt("text", now - 5, null))
+    assertEquals(now - 5, Expiry.savedAt("text", now - 5, now - 10))
+  }
 }
