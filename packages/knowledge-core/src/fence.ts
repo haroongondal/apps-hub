@@ -53,12 +53,18 @@ const UNSEEN = '[\\p{Cc}\\p{Cf}\\p{Z}\\p{M}\\u115F\\u1160\\u3164\\uFFA0]*';
 const RUN_LEFT = new RegExp(`<(?:${UNSEEN}<)+`, 'gu');
 const RUN_RIGHT = new RegExp(`>(?:${UNSEEN}>)+`, 'gu');
 
+// Format characters no screen draws: tag characters (U+E0000-U+E007F) can spell a whole instruction the owner never sees, and
+// direction marks make text read differently. ZWNJ and ZWJ stay, for Urdu, Persian and emoji.
+const UNDRAWN = /(?![\u200C\u200D])\p{Cf}/gu;
+
 /**
  * Text that never holds two angle brackets in a row, not even as look-alikes or with invisible characters, spaces or
- * marks between them, so it cannot spell a <<<FENCE>>>. Line breaks stay. The second layer: fences also carry a random code.
+ * marks between them, so it cannot spell a <<<FENCE>>>. Line breaks stay; format characters but ZWNJ and ZWJ go. The second
+ * layer: fences also carry a random code.
  */
 export const noFence = (s: string) =>
   s
+    .replace(UNDRAWN, '')
     .replace(DOUBLE_LEFT, '<<')
     .replace(DOUBLE_RIGHT, '>>')
     .replace(LOOK_LEFT, '<')
