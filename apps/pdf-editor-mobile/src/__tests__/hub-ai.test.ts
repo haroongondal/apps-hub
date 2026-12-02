@@ -185,3 +185,33 @@ test('jsonPart keeps the object and leaves other text alone', () => {
   assert.equal(jsonPart('Here: {"a":{"b":1}} done'), '{"a":{"b":1}}');
   assert.equal(jsonPart('plain'), 'plain');
 });
+
+test('Ask and the graph fence their data with the code the app gives, fresh for every call', async () => {
+  let n = 0;
+  const fake = fakeHub();
+  const ai = hubAi({ hub: fake.hub, nonce: () => (++n).toString(16).padStart(16, '0') });
+  await ai.answer('why?', ['a'], {});
+  await ai.answer('why?', ['a'], {});
+  await ai.extract(['a']).catch(() => {});
+  const users = fake.requests.map((r) => (r.req as { messages: { role: string; content: string }[] }).messages.find((m) => m.role === 'user')!.content);
+  assert.deepEqual(users.map((u) => u.split('\n')[0]), ['<<<SOURCES 0000000000000001>>>', '<<<SOURCES 0000000000000002>>>', '<<<DOCUMENT 0000000000000003>>>']);
+  assert.equal(ai.nonce?.(), '0000000000000004', 'minutes and receipts get the same source');
+});
+
+test('the fence code comes from crypto when the runtime has it, else the phone, else nothing is sent', async () => {
+  const { platformNonce } = await import('../nexus/nonce.ts');
+  assert.match(platformNonce(null)(), /^[0-9a-f]{32}$/);
+  const saved = globalThis.crypto;
+  Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+  try {
+    assert.equal(platformNonce({ randomHex: (b) => 'ab'.repeat(b) })(), 'ab'.repeat(16));
+    assert.throws(() => platformNonce({ randomHex: () => 'not hex' })());
+    assert.throws(() => platformNonce({})());
+    assert.throws(() => platformNonce(null)());
+    const { ai, requests } = setup();
+    await assert.rejects(ai.answer('why?', ['a'], {}));
+    assert.equal(requests.length, 0, 'no prompt goes out without a code');
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { value: saved, configurable: true });
+  }
+});

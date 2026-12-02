@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { composeMinutes, MINUTES_CLOSE, MINUTES_OPEN, minutesFingerprint, readMinutes } from '../minutes.ts';
+import { composeMinutes, minutesFingerprint, readMinutes } from '../minutes.ts';
 import { AiError, type Segment } from '../types.ts';
 import { setup } from './helpers.ts';
 
@@ -29,7 +29,10 @@ const ok = reply({
   decisions: [{ text: 'Budget is 10k', cite: [1] }],
   actions: [{ text: 'Send the plan', owner: 'Sam', due: 'by Friday', cite: [2] }],
 });
-const fast = { retryDelayMs: 0 };
+const NONCE = '0123456789abcdef';
+const MINUTES_OPEN = `<<<TRANSCRIPT ${NONCE}>>>`;
+const MINUTES_CLOSE = `<<<END TRANSCRIPT ${NONCE}>>>`;
+const fast = { retryDelayMs: 0, nonce: () => NONCE };
 
 test('the prompt fences the transcript, numbers every line and neutralises forged fences', async () => {
   const hostile = [

@@ -1,6 +1,7 @@
 import {
   AiError,
   answerMessages,
+  cryptoNonce,
   EMBED_DIMS,
   EMBED_MODEL,
   extractMessages,
@@ -8,6 +9,7 @@ import {
   unit,
   type AiPort,
   type ChatText,
+  type NonceSource,
   type Segment,
 } from '@apps-hub/knowledge-core';
 import {
@@ -53,6 +55,8 @@ export interface NexusAi extends AiPort {
   readImage(file: ImageFile, prompt?: string): Promise<string>;
   /** One chat turn for other features (the CV maker, minutes). `json` asks for one JSON object. */
   complete(system: string, user: string, json: boolean): Promise<string>;
+  /** The secure random code for the fences of prompts built outside this port (minutes, receipts). */
+  nonce?: NonceSource;
 }
 
 export const HUB_MAX_IMAGE = 7 * 1024 * 1024;
@@ -101,9 +105,11 @@ export interface HubAiOptions {
   onState?: (state: HubState) => void;
   /** A chat or embed returned a real result: AI hub holds a key and works for Nexus. */
   onWorked?: () => void;
+  /** Where each prompt's fence code comes from; crypto.getRandomValues when left out. */
+  nonce?: NonceSource;
 }
 
-export function hubAi({ hub, onState, onWorked }: HubAiOptions): NexusAi {
+export function hubAi({ hub, onState, onWorked, nonce = cryptoNonce }: HubAiOptions): NexusAi {
   async function run<T>(call: () => Promise<T>): Promise<T> {
     try {
       const out = await call();
@@ -121,6 +127,7 @@ export function hubAi({ hub, onState, onWorked }: HubAiOptions): NexusAi {
     });
 
   return {
+    nonce,
     embed: (texts) =>
       run(async () => {
         const reply = await hub.embed({ texts, dimensions: EMBED_DIMS });
@@ -136,7 +143,7 @@ export function hubAi({ hub, onState, onWorked }: HubAiOptions): NexusAi {
 
     extract: (segments) =>
       run(async () => {
-        const text = await chat(extractMessages(segments), 'background');
+        const text = await chat(extractMessages(segments, nonce), 'background');
         try {
           return JSON.parse(jsonPart(text)) as unknown;
         } catch {
@@ -144,7 +151,7 @@ export function hubAi({ hub, onState, onWorked }: HubAiOptions): NexusAi {
         }
       }),
 
-    answer: (question, sources, opts) => run(() => chat(answerMessages(question, sources, opts))),
+    answer: (question, sources, opts) => run(() => chat(answerMessages(question, sources, { ...opts, nonce }))),
 
     complete: (system, user, json) =>
       run(async () => {

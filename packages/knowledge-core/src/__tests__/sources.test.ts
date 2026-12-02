@@ -4,7 +4,12 @@ import assert from 'node:assert/strict';
 import type { SourceApp, SqlPort } from '@apps-hub/library-core';
 
 import { Knowledge } from '../knowledge.ts';
-import { answerMessages, SOURCES_CLOSE, SOURCES_OPEN } from '../prompts.ts';
+import { answerMessages as build, type AnswerOptions } from '../prompts.ts';
+
+const NONCE = 'fedcba9876543210';
+const SOURCES_OPEN = `<<<SOURCES ${NONCE}>>>`;
+const SOURCES_CLOSE = `<<<END SOURCES ${NONCE}>>>`;
+const answerMessages = (q: string, sources: string[], o: AnswerOptions = {}) => build(q, sources, { nonce: () => NONCE, ...o });
 import {
   cleanRow,
   dayLabel,

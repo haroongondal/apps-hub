@@ -11,7 +11,9 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.nexuslinks.android.LinkReader
 import expo.modules.nexuslinks.applink.AppLinkTarget
 import expo.modules.nexuslinks.core.Links
+import expo.modules.nexuslinks.core.Nonce
 import expo.modules.nexuslinks.core.Opens
+import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
@@ -20,9 +22,13 @@ class NexusLinksModule : Module() {
   // The read waits up to its timeout on this pool, never on Expo's shared async queue.
   private val waiters = Executors.newCachedThreadPool()
   private val pending = AtomicReference<Promise?>(null)
+  private val secure = SecureRandom()
 
   override fun definition() = ModuleDefinition {
     Name("NexusLinks")
+
+    // Synchronous and cheap: the code in each AI prompt's fences when the JS runtime has no crypto.getRandomValues.
+    Function("randomHex") { bytes: Int -> Nonce.hex(secure, bytes) }
 
     AsyncFunction("readShare") { id: String, sinceId: Double?, promise: Promise ->
       try {
