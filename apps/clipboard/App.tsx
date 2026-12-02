@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Empty, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme } from '@apps-hub/ui';
 import ClipboardCore, { type Clip } from 'clipboard-core';
 import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel } from './src/rows';
-import { inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
+import { clipTodo, inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
 import { smartActions, type SmartAction } from './src/smart';
 import { SwipeToDelete } from './src/SwipeToDelete';
 
@@ -216,7 +216,9 @@ function Home() {
         keyboardShouldPersistTaps="handled"
         renderItem={({ item, index }) => {
           const smart = smartActions(item);
-          const inflow = smart.flatMap((a) => (a.todo ? [a.todo] : []));
+          // An IBAN keeps its own "Pay account" to-do; any other plain text clip gets its first 200 characters.
+          const generic = smart.some((a) => a.todo) ? null : clipTodo(item);
+          const inflow = smart.flatMap((a) => (a.todo ? [a.todo] : [])).concat(generic ? [generic] : []);
           const pinLabel = item.pinned ? 'Unpin' : 'Pin';
           return (
             <GroupItem first={index === 0} last={index === shown.length - 1}>
