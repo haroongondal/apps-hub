@@ -67,9 +67,10 @@ object LinkPulse {
   const val BUMPED_MS = 10_000L
 
   // One pulse per step, the red one first; a pulse that turns false and true again starts over, so it shows at once.
+  // A last time after now means the wall clock was set back; it starts over too, instead of waiting for the clock to catch up.
   fun step(prev: PulseState, shield: Boolean, waiting: Boolean, quiet: Boolean, now: Long): PulseStep {
-    var ls = if (shield) prev.lastShield else null
-    var lw = if (waiting) prev.lastWaiting else null
+    var ls = if (shield) prev.lastShield?.takeIf { it <= now } else null
+    var lw = if (waiting) prev.lastWaiting?.takeIf { it <= now } else null
     val shieldDue = shield && (ls == null || now - ls >= SHIELD_EVERY_MS)
     val waitingDue = waiting && (lw == null || now - lw >= WAITING_EVERY_MS)
     val show = when {
