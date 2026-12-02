@@ -1,0 +1,2 @@
+# androidx.lifecycle: lifecycle-common, -runtime, -livedata-core, -viewmodel
+stub:annotation

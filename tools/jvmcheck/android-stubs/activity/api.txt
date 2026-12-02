@@ -1,0 +1,3 @@
+# androidx.activity:activity (api: core, lifecycle)
+stub:core
+stub:lifecycle

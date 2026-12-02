@@ -1,0 +1,4 @@
+# androidx.camera 1.6.2: core, camera2, lifecycle, view (api: lifecycle, ListenableFuture)
+stub:lifecycle
+stub:core
+maven:com.google.guava:listenablefuture:1.0
