@@ -71,6 +71,23 @@ class FlowFixturesTest {
     assertEquals(listOf("Bill due 2 Dec", "Meeting 10:00 on 3 Dec", "1 card expires this month", "1 task is waiting for you"), open.briefing)
   }
 
+  @Test fun namesOfPeopleAtHomeNeverShowInHaloEvenFromInflowsBriefing() {
+    val f = flow("briefing.json")
+    val now = f.num("now")
+    val names = f.getValue("peopleNames").jsonArray.map { it.jsonPrimitive.content }
+    val lines = LinkShares.briefing(rows(f["rows"]))
+    val home = LinkShares.home(rows(flow("homenet.json").getValue("whoIsHome").jsonObject["rows"]))
+    // Only the private lines, so the 4-line cap cannot hide what would show.
+    val snapshot = LinkSnapshot(briefing = lines.filter { it.personal }, home = home)
+    for (links in switches()) for (locked in listOf(true, false)) {
+      val shown = all(LinkSurfaces.aod(snapshot, links, locked, now)) + listOfNotNull(LinkSurfaces.notchCard(snapshot, links, locked, now)).flatMap { it.lines + it.head }
+      assertTrue("$links locked=$locked: $shown", shown.none { s -> names.any { s.contains(it) } })
+    }
+    // What Halo shows instead is its own count from HomeNet's rows.
+    val open = LinkSurfaces.aod(snapshot, SettingsLinks(briefing = true, briefingPrivate = true), locked = false, now = now)
+    assertTrue(open.briefing.toString(), flow("homenet.json")["haloPrivateLine"]!!.jsonPrimitive.content in open.briefing)
+  }
+
   // ---- HomeNet -> Halo ----
 
   @Test fun homeNetsRowsGiveHaloACountAndARedPulseAndNeverANameOrAddress() {
