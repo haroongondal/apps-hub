@@ -61,7 +61,12 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   private val mediaRow = MediaRow(context, density)
   private val timerRow = TimerRow(context, density)
   private val transientRow = TransientRow(context, density)
-  private val progressRow = ProgressRow(context, density)
+  private val progressRow = ProgressRow(context, density).apply {
+    onLocked = {
+      onMessageLocked?.invoke()
+      NotchMedia.changed()
+    }
+  }
   private val alarmRow = AlarmRow(context, density)
   private val messageRow = MessageRow(context, density).apply {
     onOpened = { onMessageOpened?.invoke() }
@@ -84,7 +89,7 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   var onMessageOpened: (() -> Unit)? = null
   // The phone locked while Halo's links row showed: the service folds the card.
   var onLinksLocked: (() -> Unit)? = null
-  // The phone locked while a message with no public version showed: the service folds the card.
+  // The phone locked while a message or progress card with no public version showed: the service folds the card.
   var onMessageLocked: (() -> Unit)? = null
   var transient: Transient? = null
 
@@ -140,6 +145,7 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   /** The card folded: the rows' lock checks stop and their text goes, so nothing keeps checking behind a folded pill. */
   fun folded() {
     messageRow.clear()
+    progressRow.clear()
     linkRow.clear()
   }
 
@@ -154,7 +160,7 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
     sub.visibility = if (dateLine && active.isEmpty()) VISIBLE else GONE
     mediaRow.bind(NotchMedia.media, accent, NotchFeed.controller)
     transient?.let { transientRow.bind(it, accent) }
-    progressForLock()?.let { progressRow.bind(it, accent) }
+    if (progressRow in active) NotchMedia.progress?.let { progressRow.bind(it, accent) } ?: progressRow.clear() else progressRow.clear()
     NotchMedia.alarm?.let { alarmRow.bind(it, clockStyle, accent) }
     if (messageRow in active) NotchMedia.message?.let(messageRow::bind) ?: messageRow.clear() else messageRow.clear()
     if (linkRow in active) linkCard()?.let(linkRow::bind) ?: linkRow.clear() else linkRow.clear()
