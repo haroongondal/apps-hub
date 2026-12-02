@@ -7,10 +7,12 @@ package expo.modules.deputyagent.core
  */
 object StartedWriteBack {
   const val STATE = "started"
+  const val INFLOW = "com.haroon.inflow"
 
   /** True when the write was made. */
-  fun afterStart(started: Boolean, ref: Long?, trusted: () -> Boolean, write: (id: Long, state: String) -> Unit): Boolean {
+  fun afterStart(started: Boolean, callerPkg: String?, ref: Long?, trusted: () -> Boolean, write: (id: Long, state: String) -> Unit): Boolean {
     if (!started || ref == null || ref < 0) return false
+    if (callerPkg != INFLOW) return false // another app's ref (HomeNet, Nexus, Design Editor use `ref` for their own ids) must never move an Inflow suggestion
     if (!trusted()) return false
     return runCatching { write(ref, STATE) }.isSuccess
   }
