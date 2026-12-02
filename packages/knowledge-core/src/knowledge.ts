@@ -1,5 +1,6 @@
 import { migrate, type Item, type ItemKind, type Library, type Row, type SourceApp, type SqlPort } from '@apps-hub/library-core';
 
+import { fitSources, type Budgeted } from './budget.ts';
 import { chunkSegments } from './chunk.ts';
 import { cleanExtraction, normLabel } from './extraction.ts';
 import { composeMinutes, minutesFingerprint, minutesSegments, type Minutes, type MinutesChat, type MinutesOptions, type SavedMinutes } from './minutes.ts';
@@ -67,6 +68,8 @@ const loc = (v: unknown): Locator => (typeof v === 'string' ? (JSON.parse(v) as 
 const locJson = (l: Locator) => (l === null ? null : JSON.stringify(l));
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 const srcId = (itemId: string) => `src:${itemId}`;
+// The probe vectors are kept per embedding model and size (the tag names both), so a profile question embeds only itself.
+const probeKey = (embedTag: string) => `probes:${embedTag}`;
 
 export function locatorLabel(l: Locator): string {
   if (l === null) return '';
@@ -548,10 +551,38 @@ export class Knowledge {
     return out;
   }
 
+  /** The life-area probes embedded under the current model, or null when they must be embedded again. */
+  private async storedProbes(): Promise<Float32Array[] | null> {
+    const raw = (await this.db.first('SELECT value FROM kn_meta WHERE key = ?', [probeKey(this.deps.embedTag)]))?.value;
+    if (typeof raw !== 'string') return null;
+    try {
+      const saved = JSON.parse(raw) as { probes?: unknown; vectors?: unknown };
+      const want = LIFE_AREAS.map((a) => a.probe);
+      if (!Array.isArray(saved.probes) || saved.probes.length !== want.length || saved.probes.some((p, i) => p !== want[i])) return null;
+      if (!Array.isArray(saved.vectors) || saved.vectors.length !== want.length) return null;
+      const vectors = saved.vectors.map((v) => (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number') ? Float32Array.from(v as number[]) : null));
+      return vectors.every((v) => v !== null && v.length === vectors[0]?.length) ? (vectors as Float32Array[]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async saveProbes(vectors: Float32Array[]): Promise<void> {
+    if (vectors.length !== LIFE_AREAS.length) return;
+    const value = JSON.stringify({ probes: LIFE_AREAS.map((a) => a.probe), vectors: vectors.map((v) => Array.from(v)) });
+    await this.db.transaction(async (tx) => {
+      await tx.run("DELETE FROM kn_meta WHERE key LIKE 'probes:%'");
+      await tx.run('INSERT INTO kn_meta (key, value) VALUES (?, ?)', [probeKey(this.deps.embedTag), value]);
+    });
+  }
+
   async ask(question: string, ctx: AskContext = {}): Promise<Answer> {
     const q = question.trim();
     const profile = isProfileQuestion(q);
-    const [qv, ...probes] = await this.deps.ai.embed([q, ...(profile ? LIFE_AREAS.map((a) => a.probe) : [])]);
+    const stored = profile ? await this.storedProbes() : null;
+    const [qv, ...fresh] = await this.deps.ai.embed([q, ...(profile && !stored ? LIFE_AREAS.map((a) => a.probe) : [])]);
+    if (profile && !stored) await this.saveProbes(fresh);
+    const probes = stored ?? fresh;
     // shortcut: brute-force cosine over every chunk; fine to ~20k chunks, switch to sqlite-vec beyond that.
     const rows = await this.db.all(
       `SELECT c.item_id, c.text, c.locator, c.embedding, i.title, i.kind, s.app, s.source_at
@@ -577,16 +608,26 @@ export class Knowledge {
       origin: r.app === null || r.app === undefined ? null : sourceLabel({ app: r.app as SourceApp, sourceAt: r.source_at as number }),
     });
     const extras: Source[] = wantsCvs(q) ? (ctx.extras ?? []).map((e) => ({ itemId: e.id, title: e.title, kind: 'note', locator: null, text: e.text, origin: null })) : [];
-    const sources: Source[] = [...extras, ...hits.map(({ item: r }) => source(r, r.text)), ...atoms.map((r) => source(r, r.label))];
+    const lineOf = (s: Source) => `${s.origin ?? s.title}${s.locator ? ` (${locatorLabel(s.locator)})` : ''}: ${s.text}`;
+    const ranked: (Budgeted & { source: Source })[] = [
+      ...extras.map((s) => ({ source: s, tier: 'cv' as const, score: 0 })),
+      ...hits.map(({ item: r, score }) => {
+        const s = source(r, r.text);
+        return { source: s, tier: s.origin === null ? ('own' as const) : ('message' as const), score };
+      }),
+      ...atoms.map((r) => ({ source: source(r, r.label), tier: 'atom' as const, score: 0 })),
+    ].map((b) => ({ ...b, line: lineOf(b.source) }));
+    // One question must not send the whole library: the weakest sources go first, and CVs are cut before the owner's own items.
+    const fitted = fitSources(ranked);
+    const sources: Source[] = fitted.map(({ index, line }) => {
+      const s = ranked[index].source;
+      const lost = ranked[index].line.length - line.length;
+      return lost ? { ...s, text: s.text.slice(0, s.text.length - lost) } : s;
+    });
+    const lines = fitted.map((f) => f.line);
     if (!sources.length) return { text: 'Nothing in your library matches that yet.', citations: [] };
 
-    const text = normaliseCitations(
-      await this.deps.ai.answer(
-        q,
-        sources.map((s) => `${s.origin ?? s.title}${s.locator ? ` (${locatorLabel(s.locator)})` : ''}: ${s.text}`),
-        { profile, about: profile ? ctx.about : undefined },
-      ),
-    );
+    const text = normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about: profile ? ctx.about : undefined }));
     const cited: number[] = [];
     for (const m of text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
       for (const n of m[1].split(',').map(Number)) if (n >= 1 && n <= sources.length && !cited.includes(n)) cited.push(n);

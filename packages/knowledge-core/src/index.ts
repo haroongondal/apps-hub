@@ -1,5 +1,7 @@
 export { CHUNK_OVERLAP_MS, planChunks, planSource, stitchTranscripts, transcribeInChunks } from './audio-chunks.ts';
 export type { ChunkedTranscription, ChunkTranscript, ChunkWindow, PieceStore, SourceFile, TranscribeSource } from './audio-chunks.ts';
+export { ASK_SOURCE_CHARS, CV_FLOOR, fitSources } from './budget.ts';
+export type { Budgeted, Fitted, SourceTier } from './budget.ts';
 export { chunkSegments, MAX_CHUNK } from './chunk.ts';
 export { cleanExtraction, normLabel } from './extraction.ts';
 export { Knowledge, locatorLabel, MAX_ATTEMPTS, MERGE_AT, pruneConcepts, STUCK_MS } from './knowledge.ts';
