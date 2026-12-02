@@ -75,6 +75,13 @@ P14: VerbMatcher splits on \P{L}+, Locale.ROOT lowercase, folds Arabic/Urdu vari
 - **Minor, macext:** `otp-words.ts:6` `OTP_NOT` needs البريدي, البطاقة, الأمان.
 - **Clean:** 510536f6, fa44a688, 89ec81c0 (apart from the above), 73d32fa2 import rules, b7218197, 636782c5.
 
+**Review batch 1 (tunnelwall, inflow, halo, pdfengine), 2026-12-02. Fixes were sent to the owning agents; if `w4/pdfengine` and `w4/halo` have no new commit after 6f2a6c4a / d66ef84c, do these:**
+- **IMPORTANT, pdfengine:** `redact.js:240` removes a dropped annotation only from `/Annots`; `scrub()` keeps it when a kept Popup (`/Parent`) or reply (`/IRT`) points to it. Drop those chains and the dropped ones' `/Popup` before scrub.
+- **IMPORTANT, pdfengine:** `formContents` (`redact.js:161`) passes a form of outlined text with `/ActualText`, `/Alt` or `/E` marked content. Refuse it.
+- **Suspected, pdfengine:** Type3 fonts and pattern fills under a box are not handled (refuse); the glyph box (-0.25 to 0.9 em) misses a box over only the tops of tall letters (widen).
+- **Minor, halo:** `LinkRow.kt:54` checks the lock only on redraw; power-menu Lockdown keeps the screen on with no broadcast, so an open Notch card can show lines over the lock screen up to 60 s. Poll the keyguard every 500 ms while the row is shown.
+- **Clean:** 692d031b, add6e380, c01cbe5f, 878d61aa, 5dd905e4, 271dc938, 83c65cdb, be27e49f, a06e0955, 82b9c1f2.
+
 **Every area has finished and is merged into `wave-4`.**
 
 **Exact next steps:**
