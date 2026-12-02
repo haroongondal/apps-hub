@@ -250,3 +250,40 @@ test('stripSections drops the named sections up to the next one', () => {
     'a\n! fanboy_social_general_block.txt\nc',
   );
 });
+
+test('$badfilter cancels a hide or $document exception wherever it comes, with the options in any order', async () => {
+  const out = await compileFilters(
+    [
+      '@@||c.com^$generichide,badfilter',
+      '@@||c.com^$generichide',
+      '@@||a.com^$document',
+      '@@||a.com^$document,badfilter',
+      '@@||e.com^$third-party,elemhide',
+      '@@||e.com^$badfilter,elemhide,third-party',
+      '@@||kept.com^$elemhide',
+      '@@||kept.com^$generichide,badfilter',
+    ].join('\n'),
+    { firstId: 1 },
+  );
+  assert.deepEqual(out.cosmetic.generichide, []);
+  assert.deepEqual(out.cosmetic.elemhide, ['kept.com']);
+  assert.deepEqual(out.cosmetic.scriptletExcept, {}, 'a cancelled $document exception leaves scriptlets on');
+  assert.deepEqual(out.rules, []);
+  assert.deepEqual(out.errors, []);
+});
+
+test('a $removeparam name that is not ASCII is an error on its line, since Chrome refuses a urlFilter that is not ASCII', async () => {
+  const out = await compileFilters(['||a.com^', '$removeparam=ü,domain=a.com', '||x.com^$removeparam=ref', '||x.com^$removeparam=név'].join('\n'), { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [2, 4]);
+  assert.match(out.errors[0].reason, /plain ASCII/);
+  assert.deepEqual(out.rules.map((r) => r.id), [1, 2], 'ids stay contiguous');
+  for (const r of out.rules) assert.doesNotMatch(String(r.condition.urlFilter), /[^\x00-\x7f]/);
+  assert.equal(out.sources[2], '||x.com^$removeparam=ref');
+});
+
+test('a block filter whose address is only | * and ^ is too general too: ^ matches the end of every address', async () => {
+  const out = await compileFilters(['||*^', '*^$script', '||*^*$third-party', '|*^|$image', '^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image'].join('\n'), { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [1, 2, 3, 4]);
+  for (const e of out.errors) assert.match(e.reason, /too general: add an address/);
+  assert.deepEqual(Object.values(out.sources), ['^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image']);
+});

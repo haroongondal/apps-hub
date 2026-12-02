@@ -63,7 +63,7 @@ export function backupSection(): HTMLElement {
     replace.disabled = cancel.disabled = true;
     try {
       const stored = (await readSettings()).blocking.myFilters;
-      const filters = await saveMyFilters(backup.settings.blocking.myFilters, stored);
+      const filters = await saveMyFilters(backup.settings.blocking.myFilters, stored, backup.settings.blocking.allowlist);
       if (filters.notSaved !== undefined) {
         error.textContent = `Sieve didn't import anything: ${filters.notSaved}`;
         return;

@@ -216,3 +216,10 @@ test('parsePick accepts every selector selectorFor makes, whatever the page call
   assert.ok(made > 300, 'the generator made selectors');
   assert.ok(escaped > made / 4, `the generator reached the escaping paths: ${escaped} of ${made}`);
 });
+
+test('parsePick refuses raw whitespace other than the space after an escape or around >, which the picker always escapes and a trimmed filter line would lose', () => {
+  for (const selector of ['div.ad ', 'div.a　b', 'div.﻿x', 'div.a ', 'div.a b', '#a > div.b', 'div.a\tb']) {
+    assert.equal(parsePick(pick(selector), PAGE), null, JSON.stringify(selector));
+  }
+  assert.deepEqual(parsePick(pick('div.ad\\a0 '), PAGE), { host: 'www.example.com', selector: 'div.ad\\a0 ' });
+});
