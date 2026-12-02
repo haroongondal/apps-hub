@@ -36,7 +36,7 @@ private const val NEXUS_PINNED = "nexus_reads_pinned"
 private const val LAST_SEEN = "last_seen_at"
 private const val PAUSED_UNTIL = "paused_until"
 private const val NEVER_APPS = "never_save_apps"
-private const val LAST_COPY_REFUSED = "last_copy_refused"
+private const val LAST_COPY_REFUSED_AT = "last_copy_refused_at"
 /** Longest stored text prune reads back to look for a code an older build saved as text. */
 private const val RECHECK_CHARS = 256
 
@@ -400,23 +400,28 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   fun mayCapture(source: String?): Boolean =
     CapturePolicy.allows(pausedUntil(), System.currentTimeMillis(), source, neverSaveApps())
 
-  // Kept in prefs, not memory: HyperOS can kill the process between a refused copy and the next app open, and a fresh process must still
-  // know the clipboard holds a copy the policy refused.
-  private fun setLastCopyRefused(refused: Boolean) {
-    if (prefs.getBoolean(LAST_COPY_REFUSED, false) != refused) prefs.edit().putBoolean(LAST_COPY_REFUSED, refused).apply()
+  // Kept in prefs with commit(), not memory or apply(): HyperOS can kill the process between a refused copy and the next app open, and a
+  // fresh process must still know the clipboard may hold a copy the policy refused. Only the refusal time is kept, never the clip.
+  private fun setRefusedAt(at: Long?) {
+    val stored = prefs.getLong(LAST_COPY_REFUSED_AT, 0L).takeIf { it > 0L }
+    if (stored == at) return
+    if (at == null) prefs.edit().remove(LAST_COPY_REFUSED_AT).commit() else prefs.edit().putLong(LAST_COPY_REFUSED_AT, at).commit()
   }
 
   /** The service calls this for every copy it sees, so the app-open read cannot save a copy the policy refused. */
   fun noteCopy(source: String?) {
-    setLastCopyRefused(CapturePolicy.refusedAfterCopy(mayCapture(source)))
+    setRefusedAt(CapturePolicy.refusedAt(mayCapture(source), System.currentTimeMillis()))
   }
 
   fun noteRefused() {
-    setLastCopyRefused(true)
+    setRefusedAt(CapturePolicy.refusedAt(false, System.currentTimeMillis()))
   }
 
-  fun mayCaptureOnOpen(): Boolean =
-    CapturePolicy.appOpenAllows(prefs.getBoolean(LAST_COPY_REFUSED, false), pausedUntil(), System.currentTimeMillis(), neverSaveApps())
+  /** [clipStamp] is the clipboard's ClipDescription.timestamp, read by the focused app; null when there is none. */
+  fun mayCaptureOnOpen(clipStamp: Long?): Boolean =
+    CapturePolicy.appOpenAllows(
+      prefs.getLong(LAST_COPY_REFUSED_AT, 0L).takeIf { it > 0L }, clipStamp, pausedUntil(), System.currentTimeMillis(), neverSaveApps(),
+    )
 
   /** Null when saving is allowed, else the plain reason (used by the menu entry). */
   fun refusal(source: String?): String? =
