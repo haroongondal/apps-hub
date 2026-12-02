@@ -26,6 +26,19 @@ object Expiry {
     if (kind == ClipKind.CODE.id) at else maxOf(at, pinnedAt ?: 0L)
 
   /**
+   * The times to write back for a clip dated in the future (the clock went back since it was saved): min(time, now), so it ages from when the
+   * store saw it and cannot outlive its window by more than the clock jump. Empty when nothing is ahead. Pinned clips keep their rule and are
+   * left alone; a future-dated code is deleted by [expired] instead.
+   */
+  fun clampColumns(kind: String, at: Long, pinnedAt: Long?, pinned: Boolean, now: Long): Map<String, Long> {
+    if (pinned || kind == ClipKind.CODE.id) return emptyMap()
+    return buildMap {
+      if (at > now) put("at", now)
+      if (pinnedAt != null && pinnedAt > now) put("pinned_at", now)
+    }
+  }
+
+  /**
    * The columns a pin change writes: the pin flag and its time, never `at`. `at` is the "newest clip" key that dedupe,
    * delete and the list order use, so moving it would make an old clip the newest.
    */

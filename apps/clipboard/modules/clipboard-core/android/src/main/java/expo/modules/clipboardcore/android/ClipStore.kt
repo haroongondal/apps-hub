@@ -438,13 +438,23 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val now = System.currentTimeMillis()
     val days = retentionDays()
     val all = mutableListOf<Long>()
+    val clamps = mutableMapOf<Long, Map<String, Long>>()
     val expired = db.rawQuery("SELECT id, kind, at, pinned, pinned_at FROM clips", null).use { c ->
       buildList {
         while (c.moveToNext()) {
           all.add(c.getLong(0))
-          if (Expiry.expired(c.getString(1), Expiry.savedAt(c.getString(1), c.getLong(2), if (c.isNull(4)) null else c.getLong(4)), c.getInt(3) != 0, now, days)) add(c.getLong(0))
+          val pinnedAt = if (c.isNull(4)) null else c.getLong(4)
+          if (Expiry.expired(c.getString(1), Expiry.savedAt(c.getString(1), c.getLong(2), pinnedAt), c.getInt(3) != 0, now, days)) {
+            add(c.getLong(0))
+          } else {
+            Expiry.clampColumns(c.getString(1), c.getLong(2), pinnedAt, c.getInt(3) != 0, now).takeIf { it.isNotEmpty() }?.let { clamps[c.getLong(0)] = it }
+          }
         }
       }
+    }
+    // Clips dated in the future after the clock went back: their times come back to now, so they age from here.
+    clamps.forEach { (id, cols) ->
+      db.update("clips", ContentValues().apply { cols.forEach { (k, v) -> put(k, v) } }, "id = ?", arrayOf(id.toString()))
     }
     if (expired.isNotEmpty()) {
       db.beginTransaction()
