@@ -30,9 +30,15 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
     val (apiUrl, token) = Credentials.load(applicationContext) ?: return@withContext Result.success()
     val body = try {
       val conn = URL("${apiUrl.trimEnd('/')}/manifest.json").openConnection() as HttpURLConnection
+      conn.connectTimeout = UpdateCheck.CONNECT_MS
+      conn.readTimeout = UpdateCheck.READ_MS
       conn.setRequestProperty("Authorization", "Bearer $token")
       try {
-        if (conn.responseCode != 200) return@withContext Result.retry()
+        when (UpdateCheck.afterStatus(conn.responseCode)) {
+          UpdateCheck.Next.READ -> Unit
+          UpdateCheck.Next.RETRY -> return@withContext Result.retry()
+          UpdateCheck.Next.WAIT -> return@withContext Result.success()
+        }
         conn.inputStream.bufferedReader().readText()
       } finally {
         conn.disconnect()
