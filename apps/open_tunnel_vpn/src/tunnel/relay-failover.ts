@@ -6,8 +6,8 @@
  * retrying the same relay with the same credentials cannot succeed.
  * No I/O and no state here — the shell owns the failed-id set.
  */
-import type { BestRelayResult } from 'open-tunnel-core';
-import { OPEN_TUNNEL_ERROR_CODES, type OpenTunnelErrorCode } from 'open-tunnel-native';
+import type { BestRelayResult, RelayAttempt } from 'open-tunnel-core';
+import { OPEN_TUNNEL_ERROR_CODES, type OpenTunnelErrorCode, type VpnStatusState } from 'open-tunnel-native';
 
 export { pickRelayCandidates } from 'open-tunnel-core';
 
@@ -32,4 +32,21 @@ export function bestRelayFailure(result: BestRelayResult): string | null {
  * refused this client, so the same relay must not be retried. */
 export function isAuthError(code: OpenTunnelErrorCode | null): boolean {
   return code === OPEN_TUNNEL_ERROR_CODES.AUTH_FAILED;
+}
+
+/** What a settled tunnel says about one auto-select attempt: only a tunnel that ended up stopped is the owner's cancel. */
+export function attemptOutcome(state: VpnStatusState): RelayAttempt {
+  if (state === 'connected') return 'connected';
+  if (state === 'disconnected' || state === 'disconnecting') return 'cancelled';
+  return 'failed';
+}
+
+/**
+ * One auto-select attempt. `start` throws when the relay cannot even be started (the database is still opening, the
+ * relay is gone from the cache, the config is refused); the rejection reaches connectRankedRelay, which counts it as a
+ * failed relay and moves on, so it never reads as a cancel that ends the pass.
+ */
+export async function attemptRelay(start: () => Promise<void>, settle: () => Promise<VpnStatusState>): Promise<RelayAttempt> {
+  await start();
+  return attemptOutcome(await settle());
 }

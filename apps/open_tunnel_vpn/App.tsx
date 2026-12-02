@@ -31,7 +31,7 @@ import { killSwitchView } from './src/tunnel/kill-switch.ts';
 import { autoConnectDecision, forgetNetwork, trustNetwork, untrustedNow, waitsForHome } from './src/tunnel/trusted-wifi.ts';
 import { backupBinding, firewallBinding, openTunnelBinding, nativeTcpProbe, protectionBinding } from './src/tunnel/native-tcp-probe.ts';
 import { applyImport, type ImportPlan } from './src/backup/settings-file.ts';
-import { MAX_ATTEMPTS, bestRelayFailure, isAuthError } from './src/tunnel/relay-failover.ts';
+import { MAX_ATTEMPTS, attemptRelay, bestRelayFailure, isAuthError } from './src/tunnel/relay-failover.ts';
 import {
   createTunnelClient,
   OpenTunnelError,
@@ -264,54 +264,59 @@ function OpenTunnelApp() {
     };
   }, [client, refreshList, rankByHistory, readMetered]);
 
-  const connect = useCallback(
+  // Starts one relay, or throws why it could not (auto-select counts a throw as a failed relay and tries the next).
+  const startRelay = useCallback(
     async (node: VpnNode) => {
-      if (database === null) {
-        setActionError('The local database is still opening. Try again in a moment.');
-        return;
-      }
+      if (database === null) throw new Error('The local database is still opening. Try again in a moment.');
       setActionError(null);
       await requestNotifications();
-      try {
-        // Connect-time payload fetch by node id (list reads are configless).
-        let resolved = await database.nodes.getNode(node.id, { withConfig: true });
+      // Connect-time payload fetch by node id (list reads are configless).
+      let resolved = await database.nodes.getNode(node.id, { withConfig: true });
+      if (resolved === null) {
+        // A picked relay can vanish between listing and connecting (VPN
+        // Gate churns within hours): refresh the list once, then re-read.
+        setActionError('This relay is no longer in the cache. Refreshing the relay list.');
+        await refreshList(database);
+        resolved = await database.nodes.getNode(node.id, { withConfig: true });
         if (resolved === null) {
-          // A picked relay can vanish between listing and connecting (VPN
-          // Gate churns within hours): refresh the list once, then re-read.
-          setActionError('This relay is no longer in the cache. Refreshing the relay list.');
-          await refreshList(database);
-          resolved = await database.nodes.getNode(node.id, { withConfig: true });
-          if (resolved === null) {
-            // Exactly one retry — no loops; a still-missing relay is gone.
-            setActionError('This relay is gone from the refreshed list. Pick another server.');
-            return;
-          }
-          // The recovery succeeded, so the in-progress wording must not linger.
-          setActionError(null);
+          // Exactly one retry — no loops; a still-missing relay is gone.
+          throw new Error('This relay is gone from the refreshed list. Pick another server.');
         }
-        const config = client.configFromNode(resolved, {
-          enableKillSwitch: settings?.killSwitchEnabled ?? true,
-          disallowedApps: Platform.OS === 'android' ? (settings?.disallowedApps ?? []) : [],
-        });
-        await database.settings.setLastNodeId(node.id);
-        setActiveNode(resolved);
-        // Switching relays never double-starts: a live tunnel gets an
-        // explicit stop before the new start (plan §5).
-        const current = client.getSnapshot();
-        const switching = current.state === 'connected' || current.state === 'reasserting' || current.state === 'connecting';
-        // With the kill switch on, Android's service replaces the engine itself and blocks traffic in between; a stop would lift the block.
-        if (switching && !(Platform.OS === 'android' && config.enableKillSwitch)) {
-          await client.stopTunnel();
-        }
-        await client.startTunnel(config);
-        setSheet('none');
+        // The recovery succeeded, so the in-progress wording must not linger.
+        setActionError(null);
+      }
+      const config = client.configFromNode(resolved, {
+        enableKillSwitch: settings?.killSwitchEnabled ?? true,
+        disallowedApps: Platform.OS === 'android' ? (settings?.disallowedApps ?? []) : [],
+      });
+      await database.settings.setLastNodeId(node.id);
+      setActiveNode(resolved);
+      // Switching relays never double-starts: a live tunnel gets an
+      // explicit stop before the new start (plan §5).
+      const current = client.getSnapshot();
+      const switching = current.state === 'connected' || current.state === 'reasserting' || current.state === 'connecting';
+      // With the kill switch on, Android's service replaces the engine itself and blocks traffic in between; a stop would lift the block.
+      if (switching && !(Platform.OS === 'android' && config.enableKillSwitch)) {
+        await client.stopTunnel();
+      }
+      await client.startTunnel(config);
+      setSheet('none');
+    },
+    [client, database, settings, refreshList],
+  );
+
+  // A tap on a relay: the same start, with any failure shown instead of thrown.
+  const connect = useCallback(
+    async (node: VpnNode) => {
+      try {
+        await startRelay(node);
       } catch (error) {
         // Typed pre-start failures (invalid config, payload mismatch) —
         // surfaced verbatim next to the native error surface.
         setActionError(describeLocalError(error));
       }
     },
-    [client, database, settings, refreshList],
+    [startRelay],
   );
 
   const autoSelect = useCallback(async (refetch = false) => {
@@ -335,11 +340,8 @@ function OpenTunnelApp() {
       const options = {
         failedIds: failedIds.current,
         maxAttempts: MAX_ATTEMPTS,
-        async tryConnect(node: VpnNode): Promise<RelayAttempt> {
-          await connect(node);
-          const state = await settled(client);
-          return state === 'connected' ? 'connected' : state === 'error' ? 'failed' : 'cancelled';
-        },
+        // A relay that cannot start throws, and connectRankedRelay moves on; only the owner stopping the tunnel ends the pass.
+        tryConnect: (node: VpnNode): Promise<RelayAttempt> => attemptRelay(() => startRelay(node), () => settled(client)),
       };
       let result = await connectRankedRelay(ranked, options);
       // Every relay already failed: a stale cache is the likely cause (relays churn within hours), so refresh once.
@@ -364,7 +366,7 @@ function OpenTunnelApp() {
     } finally {
       if (mountedRef.current) setScanning(false);
     }
-  }, [busy, scanning, connect, shown, client, database, refreshList, inCountry, rankByHistory]);
+  }, [busy, scanning, startRelay, shown, client, database, refreshList, inCountry, rankByHistory]);
 
   const lastState = useRef(tunnel.state);
   useEffect(() => {
