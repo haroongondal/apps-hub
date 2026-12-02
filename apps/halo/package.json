@@ -7,7 +7,7 @@
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
-    "test": "node --test src/__tests__/brand.test.ts src/__tests__/settings.test.ts src/__tests__/setup.test.ts src/__tests__/step.test.ts src/__tests__/notifyForm.test.ts src/__tests__/aodForm.test.ts src/__tests__/island-settings.test.ts src/__tests__/island-status.test.ts src/__tests__/links.test.ts src/__tests__/backup.test.ts",
+    "test": "node --test src/__tests__/brand.test.ts src/__tests__/settings.test.ts src/__tests__/setup.test.ts src/__tests__/step.test.ts src/__tests__/notifyForm.test.ts src/__tests__/aodForm.test.ts src/__tests__/island-settings.test.ts src/__tests__/island-status.test.ts src/__tests__/links.test.ts src/__tests__/backup.test.ts src/__tests__/a11y.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
