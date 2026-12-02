@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handle, SIGNED_URL_TTL_S, type Bucket, type Env } from '../index.ts';
+import { handle, parseRange, SIGNED_URL_TTL_S, type Bucket, type Env } from '../index.ts';
 
 type Stored = { bytes: ArrayBuffer; type?: string };
 
@@ -26,9 +26,16 @@ function fakeBucket(): Bucket & { data: Map<string, Stored> } {
       return { uploadId, ...multipart(key, uploadId) };
     },
     resumeMultipartUpload: (key: string, uploadId: string) => multipart(key, uploadId),
-    async get(key: string) {
+    async get(key: string, options?: { range?: { offset: number; length: number } }) {
       const o = data.get(key);
-      return o ? { body: new Blob([o.bytes]).stream(), size: o.bytes.byteLength, httpMetadata: { contentType: o.type } } : null;
+      if (!o) return null;
+      const r = options?.range;
+      const bytes = r ? o.bytes.slice(r.offset, r.offset + r.length) : o.bytes;
+      return { body: new Blob([bytes]).stream(), size: o.bytes.byteLength, httpMetadata: { contentType: o.type } };
+    },
+    async head(key: string) {
+      const o = data.get(key);
+      return o ? { size: o.bytes.byteLength } : null;
     },
     async put(key: string, value: ReadableStream, options?: { httpMetadata?: { contentType?: string } }) {
       data.set(key, { bytes: await new Response(value).arrayBuffer(), type: options?.httpMetadata?.contentType });
@@ -201,4 +208,60 @@ test('a big file goes up in parts and reads back whole; only the release token m
   assert.equal((await handle(req('POST', `${key}?uploadId=${uploadId}`, RELEASE, JSON.stringify({ parts: [] })), e)).status, 400);
   assert.equal((await handle(req('POST', `${key}?uploadId=${uploadId}`, RELEASE, JSON.stringify({ parts })), e)).status, 204);
   assert.equal(new TextDecoder().decode(e.BUCKET.data.get('apps/design-editor/android/22.apk')!.bytes), 'AAAABB');
+});
+
+test('parseRange reads one range and ignores the rest', () => {
+  assert.deepEqual(parseRange('bytes=2-5', 10), { kind: 'range', start: 2, end: 5 });
+  assert.deepEqual(parseRange('bytes=4-', 10), { kind: 'range', start: 4, end: 9 });
+  assert.deepEqual(parseRange('bytes=4-99', 10), { kind: 'range', start: 4, end: 9 });
+  assert.deepEqual(parseRange('bytes=-3', 10), { kind: 'range', start: 7, end: 9 });
+  assert.deepEqual(parseRange('bytes=10-', 10), { kind: 'unsatisfiable' });
+  assert.deepEqual(parseRange('bytes=0-1,3-4', 10), { kind: 'ignore' });
+  assert.deepEqual(parseRange('bytes=5-2', 10), { kind: 'ignore' });
+  assert.deepEqual(parseRange('items=1-2', 10), { kind: 'ignore' });
+  assert.deepEqual(parseRange(null, 10), { kind: 'ignore' });
+});
+
+async function signedGet(e: Env, key: string, range?: string) {
+  const signed = (await (await handle(req('POST', '/sign', STORE, JSON.stringify({ path: key })), e, 1_000_000)).json()) as { url: string };
+  const u = new URL(signed.url);
+  return handle(new Request(signed.url, { headers: range ? { range } : {} }), e, 1_000_000 + 1000).then((r) => ({ r, u }));
+}
+
+test('a signed download answers a Range request with 206 and Content-Range', async () => {
+  const e = env();
+  await handle(req('PUT', '/admin/apps/x/a.apk', RELEASE, '0123456789'), e);
+  const full = (await signedGet(e, 'apps/x/a.apk')).r;
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get('accept-ranges'), 'bytes');
+  assert.equal(await full.text(), '0123456789');
+
+  const part = (await signedGet(e, 'apps/x/a.apk', 'bytes=4-')).r;
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 4-9/10');
+  assert.equal(part.headers.get('content-length'), '6');
+  assert.equal(await part.text(), '456789');
+
+  const mid = (await signedGet(e, 'apps/x/a.apk', 'bytes=2-3')).r;
+  assert.equal(mid.status, 206);
+  assert.equal(mid.headers.get('content-range'), 'bytes 2-3/10');
+  assert.equal(await mid.text(), '23');
+});
+
+test('a Range past the end gets 416 with the size; a multi-range gets the whole file', async () => {
+  const e = env();
+  await handle(req('PUT', '/admin/apps/x/a.apk', RELEASE, '0123456789'), e);
+  const past = (await signedGet(e, 'apps/x/a.apk', 'bytes=10-')).r;
+  assert.equal(past.status, 416);
+  assert.equal(past.headers.get('content-range'), 'bytes */10');
+  const multi = (await signedGet(e, 'apps/x/a.apk', 'bytes=0-1,4-5')).r;
+  assert.equal(multi.status, 200);
+  assert.equal(await multi.text(), '0123456789');
+});
+
+test('a Range request still needs a valid signature and a real file', async () => {
+  const e = env();
+  const bad = await handle(new Request('https://store.example/f/apps/x/a.apk?exp=9999999999&sig=nope', { headers: { range: 'bytes=1-' } }), e, 1000);
+  assert.equal(bad.status, 403);
+  assert.equal((await signedGet(e, 'apps/x/missing.apk', 'bytes=1-')).r.status, 404);
 });
