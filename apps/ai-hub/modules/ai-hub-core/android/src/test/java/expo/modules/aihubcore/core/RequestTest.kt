@@ -205,6 +205,22 @@ class RequestTest {
 
   @Test fun rejectsNotJson() = rejects("not json", "JSON object", id = "")
 
+  // kotlinx-serialization reads nested arrays by recursion: a request of many [ used to overflow the stack, an Error that nothing on the
+  // binder thread catches, so one app's bad request (or a refused app's, through idOf) stopped the hub for every app.
+  @Test fun aDeeplyNestedRequestIsABadRequestNotAStackOverflow() {
+    val n = 250_000
+    val deep = "[".repeat(n) + "]".repeat(n)
+    rejects(deep, "nested", id = "")
+    rejects(json(extra = """"messages":[{"role":"user","content":${deep.take(2 * 200)}}]"""), "nested", id = "")
+    rejects(json(extra = """"messages":[{"role":"user","content":${"[".repeat(n / 2)}${"]".repeat(n / 2)}}]"""), "nested", id = "")
+    assertEquals("", Request.idOf(deep))
+    assertEquals("", Request.idOf("""{"requestId":"r1","x":${deep}}"""))
+    // Brackets inside strings are text, and a tool schema nested a few dozen levels still parses.
+    val schema = (1..40).fold("""{"type":"string"}""") { inner, _ -> """{"type":"array","items":$inner}""" }
+    val ok = Request.parse(json(extra = """"messages":[{"role":"user","content":"${"[".repeat(1000)}\\\"{"}],"tools":[{"name":"t","parameters":$schema}]"""))
+    assertEquals(1, ok.tools.size)
+  }
+
   @Test fun rejectsChatWithoutMessages() {
     rejects(json(extra = ""), "needs messages")
     rejects(json(extra = """"messages":[]"""), "needs messages")
