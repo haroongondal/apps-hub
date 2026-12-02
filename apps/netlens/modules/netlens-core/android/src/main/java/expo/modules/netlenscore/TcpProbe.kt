@@ -37,6 +37,14 @@ object TcpProbe {
   /** Default hard-rule probe ports (netlens SPEC §3.2). */
   val DEFAULT_PORTS: List<Int> = listOf(80, 443, 22, 445, 5353, 8080, 62078)
 
+  /** startTcpScan's per-probe timeout: missing means 350 ms, anything else is clamped to 50..2000 ms (same in Swift). */
+  const val DEFAULT_TIMEOUT_MS = 350
+  const val MIN_TIMEOUT_MS = 50
+  const val MAX_TIMEOUT_MS = 2000
+
+  fun sweepTimeoutMs(requested: Int?): Int =
+    requested?.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS) ?: DEFAULT_TIMEOUT_MS
+
   fun connect(ip: String, port: Int, timeoutMs: Int, newSocket: () -> Socket = { Socket() }): TcpProbeResult {
     val startedAt = System.nanoTime()
     var socket: Socket? = null

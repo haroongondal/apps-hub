@@ -18,6 +18,16 @@ struct TcpProbeResult {
 
 let defaultProbePorts: [Int] = [80, 443, 22, 445, 5353, 8080, 62078]
 
+/// startTcpScan's per-probe timeout: missing means 350 ms, anything else is clamped to 50..2000 ms (same in Kotlin).
+let defaultTimeoutMs = 350
+let minTimeoutMs = 50
+let maxTimeoutMs = 2000
+
+func sweepTimeoutMs(_ requested: Int?) -> Int {
+  guard let requested else { return defaultTimeoutMs }
+  return min(max(requested, minTimeoutMs), maxTimeoutMs)
+}
+
 // MARK: - Shared cursor (locked counters: index + found hosts)
 
 final class SweepCursor {
@@ -174,7 +184,7 @@ public class NetlensCoreModule: Module {
       }
     }
 
-    AsyncFunction("startTcpScan") { (hostIps: [String], ports: [Int], timeoutMs: Int, promise: Promise) in
+    AsyncFunction("startTcpScan") { (hostIps: [String], ports: [Int], requestedTimeoutMs: Int?, promise: Promise) in
       // NFR-1 / AGENTS rule 7: the /24 bound is re-checked natively, as TcpSweepEngine.kt does (same code and text).
       guard hostIps.count <= 256 else {
         promise.reject("TCP_SCAN_FAILED", "Sweep list \(hostIps.count) exceeds the 256 target bound")
@@ -195,6 +205,7 @@ public class NetlensCoreModule: Module {
       }
 
       let effectivePorts = ports.isEmpty ? defaultProbePorts : ports
+      let timeoutMs = sweepTimeoutMs(requestedTimeoutMs)
       let startedAt = DispatchTime.now()
 
       DispatchQueue.global(qos: .userInitiated).async { [weak self] in

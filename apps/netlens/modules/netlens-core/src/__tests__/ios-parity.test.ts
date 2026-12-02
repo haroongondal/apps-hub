@@ -125,3 +125,20 @@ test('an address iOS cannot parse is offline, never a connect to 0.0.0.0 (this p
   assert.ok(swiftProbe.indexOf(parse[0]) < swiftProbe.indexOf('Darwin.connect('), 'checked before the connect');
   assert.doesNotMatch(swiftProbe, /\n\s*inet_pton\(/, 'no unchecked inet_pton left');
 });
+
+test('startTcpScan takes its timeout through one rule on both platforms: missing is 350 ms, else clamped to 50..2000', () => {
+  const kotlin = { def: /DEFAULT_TIMEOUT_MS = (\d+)/, min: /MIN_TIMEOUT_MS = (\d+)/, max: /MAX_TIMEOUT_MS = (\d+)/ };
+  const swift = { def: /let defaultTimeoutMs = (\d+)/, min: /let minTimeoutMs = (\d+)/, max: /let maxTimeoutMs = (\d+)/ };
+  const num = (re: RegExp, src: string) => Number(re.exec(src)?.[1]);
+  for (const key of ['def', 'min', 'max'] as const) assert.equal(num(swift[key], swiftModule), num(kotlin[key], kotlinProbe), key);
+  assert.deepEqual([num(swift.def, swiftModule), num(swift.min, swiftModule), num(swift.max, swiftModule)], [DEFAULT_TCP_TIMEOUT_MS, 50, 2000]);
+  // Same shape: null means the default, anything else is clamped.
+  assert.match(kotlinProbe, /requested\?\.coerceIn\(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS\) \?: DEFAULT_TIMEOUT_MS/);
+  assert.match(swiftModule, /guard let requested else \{ return defaultTimeoutMs \}\s*return min\(max\(requested, minTimeoutMs\), maxTimeoutMs\)/);
+  // Both modules accept a missing value and probe only with the checked one.
+  assert.match(kotlinModule, /AsyncFunction\("startTcpScan"\) \{ hostIps: List<String>, ports: List<Int>, timeoutMs: Int\?,/);
+  assert.match(kotlinModule, /timeoutMs = TcpProbe\.sweepTimeoutMs\(timeoutMs\)/);
+  assert.match(swiftScan, /\(hostIps: \[String\], ports: \[Int\], requestedTimeoutMs: Int\?, promise: Promise\)/);
+  assert.match(swiftScan, /let timeoutMs = sweepTimeoutMs\(requestedTimeoutMs\)/);
+  assert.equal((swiftScan.match(/requestedTimeoutMs/g) ?? []).length, 2, 'the raw value is used only by the rule');
+});
