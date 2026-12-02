@@ -97,3 +97,34 @@ Then:
 - A bank message that replaces an AI-only payment carries the receipt link over.
 
 After those: full gates, the docs pass, then the bundle.
+
+## Done (2026-12-02)
+
+**Wave 5 is DONE.** I11 and I12 are merged, both reviews are fixed (I12 fix 183a4329, Inflow manifest a07da173), and the docs pass is 3bdc8d5b.
+
+Gates in this worktree:
+- `pnpm -r --no-bail test`: exit 0.
+- `pnpm typecheck`: exit 0.
+- Release tests: 74/0, with schemas.ts at Inflow v11.
+
+JVM harness:
+
+| Module | Result |
+|---|---|
+| inflow-core | 616/0 |
+| deputy-agent | 148/0 |
+| open-tunnel-native | 75/0 |
+| nexus-links | 52/0 |
+| store-installer | 24/0 |
+
+Not compiled here:
+- Inflow: LinkReceiptActivity.kt, SqlReceiptLinkStore.kt, InflowCoreModule.kt, InflowWifiModule.kt, android/ShieldWifi.kt, the manifest, and the v10 to v11 upgrade test (it needs sqlite).
+- Deputy: DeputyAgentModule.kt, AgentRuntime.kt, android/ShieldWifi.kt, the manifest.
+- TunnelWall: TunnelLinkProvider.kt and the manifest.
+
+**Owner to-dos:**
+- Run the Gradle gates on the Mac.
+- Run the "Wave 5" phone checks.
+- Release Inflow after TunnelWall: the shield readers need TunnelWall's new provider, and fail closed without it.
+
+**Still needs the owner:** F12, the Autonomous Browsing AI provider, tiles and launcher shortcuts, and the HomeNet network ID.
