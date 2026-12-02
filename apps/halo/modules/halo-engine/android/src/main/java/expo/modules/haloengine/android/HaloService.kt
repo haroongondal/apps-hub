@@ -17,7 +17,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -543,7 +542,7 @@ class HaloService : Service() {
       val now = LocalTime.now()
       return AodState(
         keyguardLocked = ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked,
-        charging = ctx.getSystemService(BatteryManager::class.java).isCharging,
+        charging = PowerWatch.pluggedNow(ctx),
         musicPlaying = MediaWatch.isPlaying(ctx),
         minuteOfDay = now.hour * 60 + now.minute,
       )

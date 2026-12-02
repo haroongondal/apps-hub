@@ -65,7 +65,7 @@ class FaceView(ctx: Context) : View(ctx) {
     input.dateText = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), now).toString()
     // Integer.MIN_VALUE (or anything outside 0..100) means the level is unknown; -1 leaves the percent out.
     input.batteryPct = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } ?: -1
-    input.charging = battery?.isCharging == true
+    input.charging = PowerWatch.pluggedNow(context)
     input.alarmText = if (o.alarm) alarms?.nextAlarmClock?.let {
       alarm.timeInMillis = it.triggerTime
       timeText(alarm.get(Calendar.HOUR_OF_DAY), alarm.get(Calendar.MINUTE), o.h24)
