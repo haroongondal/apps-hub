@@ -69,6 +69,7 @@ import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ProposeReply
 import expo.modules.inflowcore.core.ProposeToDeputy
 import expo.modules.inflowcore.core.RawMedia
+import expo.modules.inflowcore.core.Recurring
 import expo.modules.inflowcore.core.Retention
 import expo.modules.inflowcore.core.SuggestionKind
 import expo.modules.inflowcore.core.SuggestionMoves
@@ -269,6 +270,17 @@ class InflowCoreModule : Module() {
 
     Function("listPartyTxns") { name: String?, own: Boolean, before: Long?, limit: Int, beforeId: Long? ->
       SqlLedgerStore(store().db).listPartyTxns(name, own, before, limit, beforeId)
+    }
+
+    // F18: payees the owner paid at a regular interval, worked out on the phone from the ledger; the next date is only a guess.
+    Function("repeats") { ->
+      val now = System.currentTimeMillis()
+      Recurring.detect(SqlLedgerStore(store().db).repeatHistory(now - Recurring.LOOKBACK_DAYS * 86_400_000L), now, ZoneId.systemDefault()).map {
+        mapOf(
+          "name" to it.name, "currency" to it.currency, "cadence" to it.cadence.name.lowercase(), "amount" to it.amountMinor, "day" to it.day,
+          "next" to it.next.toString(), "count" to it.count, "lastAt" to it.lastAt,
+        )
+      }
     }
 
     Function("setOwnTransfer") { txnId: Long, own: Boolean ->

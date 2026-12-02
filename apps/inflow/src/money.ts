@@ -1,5 +1,7 @@
-import type { MoneySummary, Txn } from 'inflow-core';
+import type { MoneySummary, Repeat, Txn } from 'inflow-core';
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // Digit strings, not division: the decimals stay exact for any safe integer.
@@ -63,4 +65,30 @@ export function monthOverview(s: MoneySummary): MonthOverview[] {
       .map((c) => ({ category: c.category, total: c.total, count: c.count, share: o.moneyOut > 0 ? (c.total / o.moneyOut) * 100 : 0 }));
   }
   return [...byCurrency.values()].sort((x, y) => y.moneyIn + y.moneyOut - (x.moneyIn + x.moneyOut));
+}
+
+// "about Rs 8,000": whole units rounded to two significant figures, so a usual amount reads as an estimate, not a bill.
+export function aboutAmount(minor: number, currency: string): string {
+  const whole = Math.round(Math.abs(minor) / 100);
+  const step = whole < 100 ? 1 : 10 ** (String(whole).length - 2);
+  const rounded = Math.round(whole / step) * step;
+  return `${currency === 'PKR' ? 'Rs' : currency} ${String(rounded).replace(/\B(?=(\d{3})+$)/g, ',')}`;
+}
+
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${suffix}`;
+}
+
+// "Usually around the 12th, about Rs 8,000" or "Usually on Mondays, about Rs 1,500".
+export function repeatLine(r: Pick<Repeat, 'cadence' | 'day' | 'amount' | 'currency'>): string {
+  const when = r.cadence === 'monthly' ? `around the ${ordinal(r.day)}` : `on ${WEEKDAYS[r.day - 1] ?? 'the same day'}s`;
+  return `Usually ${when}, about ${aboutAmount(r.amount, r.currency)}`;
+}
+
+// "Next likely 12 Dec" ("12 Jan 2027" once the year differs from thisYear).
+export function repeatNext(next: string, thisYear: number): string {
+  const [y, m, d] = next.split('-').map(Number);
+  return `Next likely ${d} ${SHORT_MONTHS[m - 1]}${y === thisYear ? '' : ` ${y}`}`;
 }

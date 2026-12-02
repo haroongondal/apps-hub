@@ -3,11 +3,11 @@ import { FlatList, View } from 'react-native';
 import { Button, Empty, Group, Header, Notice, Pill, RecordMenu, Row, Screen, Segmented, Text, space, useTheme } from '@apps-hub/ui';
 import { AiErrorNotice, HubIssueNotice } from './AiHubNotice.tsx';
 import { hubIssueOf } from './aiHub.ts';
-import InflowCore, { addCapturedListener, type MoneySummary, type PartyTotal, type ReportRow, type Status, type Txn } from 'inflow-core';
+import InflowCore, { addCapturedListener, type MoneySummary, type PartyTotal, type Repeat, type ReportRow, type Status, type Txn } from 'inflow-core';
 import { Bar } from './Bar.tsx';
 import { whenLabel } from './format.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
-import { formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, shiftMonth, signedAmount, withinMonth } from './money.ts';
+import { formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from './money.ts';
 import { deleteTxnConfirm, txnName } from './records.ts';
 import { reportTitle } from './report.ts';
 import { TxnEditSheet } from './TxnEditSheet.tsx';
@@ -125,6 +125,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
   const today = new Date();
   const [ym, setYm] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [summary, setSummary] = useState<MoneySummary | null>(null);
+  const [repeats, setRepeats] = useState<Repeat[]>([]);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [more, setMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -153,6 +154,14 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
         setMore(!done && page.length >= limit);
         if (reset) setSummary(InflowCore.money(range.from, range.to));
         setError(null);
+        if (reset) {
+          // Repeats cover all history, not the month shown; a failure here only hides the group.
+          try {
+            setRepeats(InflowCore.repeats());
+          } catch {
+            setRepeats([]);
+          }
+        }
       } catch {
         setError(LOAD_ERROR);
         setMore(false);
@@ -226,6 +235,25 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
               ))}
             </Group>
           ),
+      )}
+      {repeats.length > 0 && (
+        <Group title="Repeats" footer="Worked out on your phone from payments that repeat. The next dates are guesses.">
+          {repeats.map((r) => (
+            <Row
+              key={`${r.name}|${r.currency}|${r.cadence}`}
+              title={r.name}
+              subtitle={
+                <View style={{ gap: 2 }}>
+                  <Text variant="caption" tone="muted">{repeatLine(r)}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                    <Text variant="caption" tone="muted">{repeatNext(r.next, today.getFullYear())}</Text>
+                    <Pill label="Likely" />
+                  </View>
+                </View>
+              }
+            />
+          ))}
+        </Group>
       )}
       {summary !== null && summary.parties.length > 0 && (
         <Group title="People and shops">

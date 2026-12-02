@@ -184,6 +184,19 @@ export interface CategoryTotal {
   count: number;
 }
 
+// A payee paid at a regular interval (F18), worked out on the phone from the ledger. amount is the usual payment in minor units;
+// day is the usual day of the month (monthly) or ISO day of the week, 1 = Monday (weekly); next (YYYY-MM-DD) is only a likely date.
+export interface Repeat {
+  name: string;
+  currency: string;
+  cadence: 'monthly' | 'weekly';
+  amount: number;
+  day: number;
+  next: string;
+  count: number;
+  lastAt: number;
+}
+
 export type ReportKind = 'weekly' | 'monthly';
 
 export interface ReportRow {
@@ -413,6 +426,8 @@ export interface InflowCoreApi {
   setPromotion(key: string, promotional: boolean): void;
   // All time, per currency. own true = transfers between the owner's accounts (name ignored).
   partyTotals(name: string | null, own: boolean): { currency: string; moneyIn: number; moneyOut: number; count: number }[];
+  // Payees paid monthly or weekly (at least 3 times, amounts within 15%), soonest next date first; own transfers left out.
+  repeats(): Repeat[];
   // Newest first, paged like listTxns.
   listPartyTxns(name: string | null, own: boolean, before: number | null, limit: number, beforeId: number | null): Txn[];
   // null when the keep-for period removed the item.
