@@ -89,8 +89,14 @@ export const noFence = (s: string) =>
     .replace(/<(?:[\p{Cf}\s]*<)+/gu, '<')
     .replace(/>(?:[\p{Cf}\s]*>)+/gu, '>');
 
-// No fence can be forged: a transcript line never holds a line break or two angle brackets in a row.
-export const neutral = (s: string) => noFence(s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' '));
+const oneLine = (s: string) => noFence(s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' '));
+
+/**
+ * No fence can be forged: a transcript line or Ask source never holds a line break or two angle brackets in a row.
+ * Nor can it claim another line's number: "[2]" or "[1, 3]" inside the text reads "(2)" or "(1, 3)", so only the
+ * prefix Nexus writes looks like a line number.
+ */
+export const neutral = (s: string) => oneLine(s).replace(/\[(\s*\d+(?:\s*,\s*\d+)*\s*)\]/g, '($1)');
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const byNumber = (a: number, b: number) => a - b;
@@ -197,7 +203,7 @@ export async function composeMinutes(segments: readonly Segment[], chat: Minutes
         continue;
       }
       const allowed = new Set(batch.flatMap((d) => [...d.decisions, ...d.actions].flatMap((p) => p.cite)));
-      const user = `${NOTES_OPEN}\n${neutral(JSON.stringify({ parts: batch }))}\n${NOTES_CLOSE}`;
+      const user = `${NOTES_OPEN}\n${oneLine(JSON.stringify({ parts: batch }))}\n${NOTES_CLOSE}`;
       next.push(await ask(chat, REDUCE_PROMPT, user, allowed, o));
     }
     drafts = next;
