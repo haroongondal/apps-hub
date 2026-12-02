@@ -24,6 +24,7 @@ import expo.modules.notchisland.core.MessagePeek
 import expo.modules.notchisland.core.NotchSettings
 import expo.modules.notchisland.core.PillGeometry
 import expo.modules.notchisland.core.Progress
+import expo.modules.notchisland.core.ProgressSnapshot
 import expo.modules.notchisland.core.Transient
 import expo.modules.notchisland.core.alarmLine
 import expo.modules.notchisland.core.batteryText
@@ -100,6 +101,9 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   private fun linkCard(): LinkCardRow? =
     LinkCard.shown(LinkRow.lockedNow(context), LinkRow.screenOnNow(context), runCatching { NotchMedia.links?.invoke() }.getOrNull())
 
+  // A private progress card shows only its public title while locked (or when the lock cannot be read), and no card without one.
+  private fun progressForLock(): ProgressSnapshot? = Progress.forLock(NotchMedia.progress, LinkRow.lockedNow(context))
+
   // A transient event alone; else the call row first, a ringing alarm next, then the media and timer rows in widget order, each only when it has something to show, then a peeked message, then Halo's links row, then a progress card last.
   fun activeRows(s: NotchSettings): List<View> {
     if (transient != null) return listOf(transientRow)
@@ -108,7 +112,7 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
     val message = messageRow.takeIf {
       MessagePeek.remainingMs(NotchMedia.message?.snap, s.messagePeek, System.currentTimeMillis(), NotchMedia.messageSeenUntil, NotchMedia.call != null) > 0
     }
-    return rows + listOfNotNull(message, linkRow.takeIf { linkCard() != null }, progressRow.takeIf { Progress.show(s.progressCards, NotchMedia.progress, rows.map(::kind)) })
+    return rows + listOfNotNull(message, linkRow.takeIf { linkCard() != null }, progressRow.takeIf { Progress.show(s.progressCards, progressForLock(), rows.map(::kind)) })
   }
 
   fun activeKinds(s: NotchSettings): List<String> = activeRows(s).map(::kind)
@@ -136,7 +140,7 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
     sub.visibility = if (dateLine && active.isEmpty()) VISIBLE else GONE
     mediaRow.bind(NotchMedia.media, accent, NotchFeed.controller)
     transient?.let { transientRow.bind(it, accent) }
-    NotchMedia.progress?.let { progressRow.bind(it, accent) }
+    progressForLock()?.let { progressRow.bind(it, accent) }
     NotchMedia.alarm?.let { alarmRow.bind(it, clockStyle, accent) }
     NotchMedia.message?.let { messageRow.bind(it) }
     if (linkRow in active) linkCard()?.let(linkRow::bind) ?: linkRow.clear() else linkRow.clear()

@@ -171,9 +171,13 @@ class NotchFeed(private val service: NotificationListenerService) {
       val ownCard = "Media" in template || template.endsWith("CallStyle") || x.containsKey(Notification.EXTRA_MEDIA_SESSION)
       val max = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
       if (!Progress.qualifies(sbn.isOngoing, n.category, max, ownCard) || !NotchPrefs.load(service).progressCards) return@runCatching null
-      val title = shownExtras(n)?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() } ?: return@runCatching null
+      // Both titles are kept, so the card picks by the lock state when it binds, not by the lock state at post time.
+      if (n.visibility == Notification.VISIBILITY_SECRET) return@runCatching null
+      fun titleOf(b: android.os.Bundle?) = b?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() }
+      val title = titleOf(x) ?: return@runCatching null
+      val lockedTitle = if (n.visibility == Notification.VISIBILITY_PRIVATE) titleOf(n.publicVersion?.extras) else title
       val percent = Progress.percent(x.getInt(Notification.EXTRA_PROGRESS, 0), max, x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
-      ProgressSnapshot(sbn.key, sbn.packageName, title, percent, sbn.postTime)
+      ProgressSnapshot(sbn.key, sbn.packageName, title, percent, sbn.postTime, lockedTitle)
     }.getOrNull()
     val changed = if (snapshot == null) progress.remove(sbn.key) != null else { progress[sbn.key] = snapshot; true }
     if (changed) publishProgress()
