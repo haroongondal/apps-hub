@@ -146,9 +146,10 @@ object FormDetector {
     return if (origins.size > 1) null else origins.firstOrNull() ?: Origin(null, null)
   }
 
+  // Every field a dataset can fill, the repeat boxes included: the generated password goes into them too.
   private fun targets(form: DetectedForm): List<Int> {
     val c = form.card
-    return listOfNotNull(form.username, form.password, form.newPassword, c?.number, c?.holder, c?.expMonth, c?.expYear, c?.expDate, c?.cvc) + form.otp
+    return listOfNotNull(form.username, form.password, form.newPassword, c?.number, c?.holder, c?.expMonth, c?.expYear, c?.expDate, c?.cvc) + form.confirm + form.otp
   }
 
   private fun classify(n: FieldNode): Pair<Role, Int>? {
