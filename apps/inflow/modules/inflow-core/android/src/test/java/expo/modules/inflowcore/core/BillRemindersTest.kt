@@ -33,7 +33,9 @@ class BillRemindersTest {
     var list = emptyList<BillReminder>()
     for (i in 1..(BillReminders.MAX + 10)) list = BillReminders.add(list, BillReminder(i.toLong(), now + i * hour))
     assertEquals(BillReminders.MAX, list.size)
-    assertEquals(11L, list.first().id)   // the earliest went first
+    // The latest-due went: the soonest are kept, since those are the ones a restart must not lose.
+    assertEquals((1L..BillReminders.MAX.toLong()).toList(), list.map { it.id })
+    assertEquals(BillReminders.MAX, BillReminders.add(list, BillReminder(999, now - hour)).let { l -> assertEquals(999L, l.first().id); l.size })
   }
 
   @Test fun aRestartArmsFutureRemindersAtTheirTimeAndOnesMissedWhileOffSoon() {

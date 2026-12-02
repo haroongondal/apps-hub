@@ -4,8 +4,8 @@ package expo.modules.inflowcore.core
  * The keep-alive alarm: about every 3 hours, inexact, so Inflow catches up after HyperOS killed its process.
  * Gmail, the AI batch and the reports run on in-process timers that start only when the listener connects; a kill
  * stops them until the listener is bound again. Each fire asks for a rebind when access is granted but the listener
- * is not connected, and runs a Gmail sync and an AI batch only when their last finished run is older than their own
- * period. It posts nothing and sends nothing new: the runs are the same one-shot entry points the app already uses.
+ * is not connected, and, only while notification access is granted, runs a Gmail sync and an AI batch when their last
+ * finished run is older than their own period. It posts nothing and sends nothing new: the runs are the same one-shot entry points the app already uses.
  */
 object KeepAlive {
   const val INTERVAL_MS = 3 * 60 * 60_000L
@@ -27,6 +27,8 @@ object KeepAlive {
   fun decide(now: Long, lastGmail: Long?, lastAi: Long?, listenerAllowed: Boolean, connected: Boolean, aiOn: Boolean, gmailOn: Boolean): Set<Action> {
     val out = LinkedHashSet<Action>()
     if (listenerAllowed && !connected) out += Action.REBIND
+    // Without notification access these ran only while Inflow was open; the keep-alive keeps it that way.
+    if (!listenerAllowed) return out
     if (gmailOn && due(now, lastGmail, GMAIL_DUE_MS)) out += Action.GMAIL
     if (aiOn && due(now, lastAi, AI_DUE_MS)) out += Action.AI
     return out

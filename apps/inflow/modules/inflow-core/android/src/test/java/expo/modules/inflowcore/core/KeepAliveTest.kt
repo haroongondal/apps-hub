@@ -26,6 +26,13 @@ class KeepAliveTest {
     assertEquals(emptySet<Action>(), decide(allowed = false, connected = true))
   }
 
+  // Lead ruling: with access revoked, Gmail and the AI batch run only while Inflow is open, as before the keep-alive.
+  @Test fun withoutNotificationAccessNeitherGmailNorTheAiBatchRuns() {
+    assertEquals(emptySet<Action>(), decide(lastGmail = null, lastAi = null, allowed = false, connected = false))
+    assertEquals(emptySet<Action>(), decide(lastGmail = now - 5 * 60 * min, lastAi = now - 5 * 60 * min, allowed = false, connected = true))
+    assertEquals(setOf(Action.GMAIL, Action.AI), decide(lastGmail = null, lastAi = null, allowed = true, connected = true))
+  }
+
   @Test fun gmailRunsOnlyWhenItsLastRunIsAtLeastFifteenMinutesOld() {
     assertEquals(emptySet<Action>(), decide(lastGmail = now - 14 * min))
     assertEquals(setOf(Action.GMAIL), decide(lastGmail = now - 15 * min))

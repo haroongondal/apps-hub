@@ -12,7 +12,7 @@ object BillReminders {
   const val META = "billReminders"
   const val LATE_MS = 24 * 60 * 60_000L
   const val SOON_MS = 60_000L
-  /** A bound on the meta value; the oldest go first. Far more than the waiting bills Inflow ever offers. */
+  /** A bound on the meta value; past it the latest-due go first (the soonest are the ones a restart must not lose). Far more than the bills Inflow ever offers. */
   const val MAX = 50
 
   fun parse(raw: String?): List<BillReminder> =
@@ -26,7 +26,7 @@ object BillReminders {
   fun format(list: List<BillReminder>): String? = list.takeIf { it.isNotEmpty() }?.joinToString(",") { "${it.id}:${it.at}" }
 
   /** Adds or replaces the reminder for that suggestion. */
-  fun add(list: List<BillReminder>, r: BillReminder): List<BillReminder> = (list.filter { it.id != r.id } + r).sortedBy { it.at }.takeLast(MAX)
+  fun add(list: List<BillReminder>, r: BillReminder): List<BillReminder> = (list.filter { it.id != r.id } + r).sortedBy { it.at }.take(MAX)
 
   fun remove(list: List<BillReminder>, id: Long): List<BillReminder> = list.filter { it.id != id }
 

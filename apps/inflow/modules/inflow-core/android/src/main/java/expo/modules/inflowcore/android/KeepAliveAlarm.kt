@@ -23,6 +23,8 @@ object KeepAliveAlarm {
   private const val LOG_TAG = "KeepAlive"
   private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
   internal val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "inflow-keepalive").apply { isDaemon = true } }
+  // Its own thread: a fire may wait up to WAIT_MS, which must not hold up the re-arms and the reminder receiver on [executor].
+  internal val fireExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "inflow-keepalive-fire").apply { isDaemon = true } }
 
   fun rearm(ctx: Context) {
     val app = ctx.applicationContext
@@ -78,7 +80,7 @@ class KeepAliveReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val app = context.applicationContext
     val pending = goAsync()
-    KeepAliveAlarm.executor.execute {
+    KeepAliveAlarm.fireExecutor.execute {
       try {
         KeepAliveAlarm.fire(app)
       } finally {
