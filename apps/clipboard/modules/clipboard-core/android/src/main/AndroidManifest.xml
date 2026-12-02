@@ -4,6 +4,11 @@
     <!-- Android 11+ package visibility: lets AppLinkTarget see Inflow before the ADD_TODO hand-off -->
     <queries>
         <package android:name="com.haroon.inflow" />
+        <!-- Launcher apps, for the never-save list picker. Needs no QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <application>
         <service

@@ -8,6 +8,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import expo.modules.clipboardcore.core.CaptureGate
+import expo.modules.clipboardcore.core.CapturePolicy
 import expo.modules.clipboardcore.core.ClipLinks
 import expo.modules.clipboardcore.core.ClipKind
 import expo.modules.clipboardcore.core.ClipSearch
@@ -19,6 +20,8 @@ private const val DISMISSED = "dismissed_fingerprint"
 private const val RETENTION = "retention_days"
 private const val NEXUS_PINNED = "nexus_reads_pinned"
 private const val LAST_SEEN = "last_seen_at"
+private const val PAUSED_UNTIL = "paused_until"
+private const val NEVER_APPS = "never_save_apps"
 
 data class Clip(
   val id: Long,
@@ -57,7 +60,8 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   }
 
   fun capture(resolver: ContentResolver, clip: ClipData?, source: String?, via: String, grabMs: Long?): Boolean {
-    if (clip == null || clip.itemCount == 0 || source == STRONGROOM) return false
+    // Before any read of the clip's text: a pause or a never-save app stores nothing.
+    if (clip == null || clip.itemCount == 0 || source == STRONGROOM || !mayCapture(source)) return false
     val desc = clip.description
     val sensitive = desc.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
     val item = clip.getItemAt(0)
@@ -78,7 +82,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): Boolean {
     // Limit: [source] is the activity's callingPackage, which is null when the host did not use startActivityForResult, so this refusal only works
     // when Android names the caller. Strongroom's own fields are covered because its text menu runs from an Activity.
-    if (source == STRONGROOM) return false
+    if (source == STRONGROOM || !mayCapture(source)) return false
     val added = add(prepared.kind, prepared.text, "text/plain", source, "menu", null, prepared.fingerprint)
     if (!pin) return added
     val db = writableDatabase
@@ -217,6 +221,35 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   fun setNexusReadsPinned(on: Boolean) {
     prefs.edit().putBoolean(NEXUS_PINNED, on).commit()
   }
+
+  /** End time of the owner's pause (0 = not paused, Long.MAX_VALUE = until turned back on). */
+  fun pausedUntil(): Long = prefs.getLong(PAUSED_UNTIL, CapturePolicy.NOT_PAUSED)
+
+  /** Pauses for "10m", "1h" or "until-resumed"; an unknown choice changes nothing. Returns the end time now stored. */
+  fun pause(choice: String): Long {
+    val until = CapturePolicy.pauseUntil(choice, System.currentTimeMillis()) ?: return pausedUntil()
+    prefs.edit().putLong(PAUSED_UNTIL, until).commit()
+    return until
+  }
+
+  fun resume() {
+    prefs.edit().remove(PAUSED_UNTIL).commit()
+  }
+
+  fun neverSaveApps(): Set<String> = CapturePolicy.decode(prefs.getString(NEVER_APPS, null))
+
+  @Synchronized
+  fun setNeverSave(pkg: String, on: Boolean) {
+    prefs.edit().putString(NEVER_APPS, CapturePolicy.encode(CapturePolicy.with(neverSaveApps(), pkg, on))).commit()
+  }
+
+  /** The one decision every save path asks: the pause and the never-save list. */
+  fun mayCapture(source: String?): Boolean =
+    CapturePolicy.allows(pausedUntil(), System.currentTimeMillis(), source, neverSaveApps())
+
+  /** Null when saving is allowed, else the plain reason (used by the menu entry). */
+  fun refusal(source: String?): String? =
+    CapturePolicy.refusal(pausedUntil(), System.currentTimeMillis(), source, neverSaveApps())
 
   fun heartbeat() {
     prefs.edit().putLong(LAST_SEEN, System.currentTimeMillis()).apply()

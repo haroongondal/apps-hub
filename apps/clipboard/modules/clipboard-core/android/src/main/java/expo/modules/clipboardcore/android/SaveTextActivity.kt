@@ -26,6 +26,12 @@ class SaveTextActivity : Activity() {
     val source = callingPackage
     val pinFirst = intent.component?.className?.endsWith("PinTextActivity") == true
     val store = ClipStore.get(this)
+    // Paused or a never-save app: say so and save nothing (the store refuses too, so a tap could not save either).
+    store.refusal(source)?.let {
+      Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+      finish()
+      return
+    }
     fun save(pin: Boolean) {
       val done = runCatching { store.saveShared(prepared, source, pin) }.getOrDefault(false)
       if (done) ClipStore.onAdded?.invoke()
