@@ -21,7 +21,9 @@ export function servicesFor(job: JobKey): ServiceKey[] {
 
 export function formatCount(n: number): string {
   if (n < 1000) return String(n);
-  const [value, unit] = n < 1_000_000 ? [n / 1000, 'k'] : [n / 1_000_000, 'M'];
+  // Rounded to one decimal place before the unit is picked, so 999,950 reads 1M, not 1000k.
+  const k = Math.round(n / 100) / 10;
+  const [value, unit] = k < 1000 ? [k, 'k'] : [Math.round(n / 100_000) / 10, 'M'];
   return `${value.toFixed(1).replace(/\.0$/, '')}${unit}`;
 }
 
