@@ -601,3 +601,28 @@ Reload the unpacked extensions first.
 3. NOT RUN: leave the vault unlocked, focus a password field on a page that asks for codes repeatedly: the auto-lock timer is not extended.
 4. NOT RUN: Sieve options > Allowlist: add `www.co.uk`; it stays `www.co.uk`. Add `www.example.com`; it becomes `example.com`.
 5. NOT RUN: Sieve Downloads: set a category folder to `con` or one with `~`; it is refused.
+
+## Wave 9 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-9`. Every check below is **NOT RUN**. These are red-team fixes; the Android code was not compiled in the cloud run. Check each lock-screen notice with the phone locked and "Show sensitive content" on, which is the default: private notifications show their full text there, so the text itself must be safe. Claim the phone first (`coord claim device:<serial>`).
+
+### Lock screen
+1. NOT RUN: Inflow medicine reminder, phone locked: "Medicine reminder / Time for your <time> dose", no medicine name or dose.
+2. NOT RUN: Inflow reply or money suggestion, a report with amounts, and a bill reminder from a title Inflow did not build: nothing shows while locked, the text shows after unlock.
+3. NOT RUN: Deputy running a task, locked: only "Deputy is working on a task". The OK request, finished and skipped notices show nothing while locked; unlock, then approve.
+4. NOT RUN: HomeNet new-device alert, locked: "New device on your home Wi-Fi / Tap to see your devices.", no guess, name or address. Same text when unlocked.
+5. NOT RUN: Nexus place reminder, locked: "A place reminder / Tap to see it.", no item title. The tap opens the item.
+
+### One-time codes
+1. NOT RUN: a text with a code split by a non-breaking space or a special dash, a code with Arabic words, "4 8 2 9 1 3" beside a code word, and "code482913": each is kept from AI and not shared with Nexus.
+2. NOT RUN: a Gmail message with a code in the body and no code word in the subject is not saved.
+3. NOT RUN: a code in a picked WhatsApp chat is shown in Inflow but is not in the next AI batch.
+
+### Strongroom
+1. NOT RUN: a real SMS code still arrives and Strongroom offers it for fill (the receiver now needs BROADCAST_SMS from the system).
+
+### Halo
+1. NOT RUN: reboot the phone: Halo starts as before (the boot receiver checks the action first).
+
+### TunnelWall
+1. NOT RUN: Settings > refresh the relay list: it still loads (the new 64 KB per line and 16 MB per body caps are far above the real list).

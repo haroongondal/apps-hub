@@ -14,14 +14,13 @@ Current apps:
   phones the owner tagged (default ports, 350 ms; only a refused connection (RST) counts as home, an unreachable network such as ENETUNREACH or any other connect error does not) and marks a person away only
   after 3 missed checks in a row. "Tell me when a new device joins" runs a bounded /24 TCP sweep
   through the existing engine (Semaphore 64, 350 ms, no mDNS or SSDP, so no multicast lock) every
-  3, 6 (default), 12 or 24 hours. Besides the TCP probes, the sweep may name a new device with one
-  reverse (PTR) lookup per address, sent only to the Wi-Fi gateway over UDP 53 and only over Wi-Fi
-  (skipped if binding to Wi-Fi fails, never sent on the default route). Some routers forward that
-  lookup to their upstream DNS. A name that looks like an address (four groups of 1 to 3 digits,
-  such as `ip-192-168-1-5`) is refused. It raises a local notification for an address that is not this
+  3, 6 (default), 12 or 24 hours. It raises a local notification for an address that is not this
   phone, not the router, not a saved device seen in the last 30 days, not tagged or trusted, and
-  not reported or marked "This is mine" in the last 30 days (counted from the tap); the notification shows the device
-  guess, never its address, and is private on the lock screen. A name that looks like an address (a reverse-DNS label with no letter, such as "-" or "12-34") is never shown as a name in the alert, and the device export refuses it as a last known name. Both run only while the phone is on
+  not reported or marked "This is mine" in the last 30 days (counted from the tap); the notification is the same generic text on and off the lock
+  screen ("New device on your home Wi-Fi", "Tap to see your devices."): no address, guess, device name or Wi-Fi name, because
+  Android shows a private notification's full text on a secure lock screen unless the owner turned off "Show sensitive
+  content" (on by default). The alert-only reverse (PTR) lookup was removed (Wave 9, 2026-12-02), so the sweep sends no DNS packet.
+  The details are in the app's device list. Both run only while the phone is on
   a Wi-Fi network (not VPN, not mobile data) matched by its router: the default gateway is the
   saved home gateway AND the router answers with the UPnP device ID (UDN) pinned when home was
   saved. A router that gives no ID cannot be saved as home, so the checks stay off (fail closed).
@@ -106,6 +105,7 @@ Current apps:
   serves its last row until it thaws. No Wi-Fi name, access point or address leaves the phone;
   when the red-pulse state flips it sends Halo the data-free `com.haroon.autopilot.CHANGED` ping.
   Shares: `packages/open-tunnel-core/src/shield-share.ts`. Relay ranking (`relay-memory.ts`, `fitness.ts`): relays that answered the TCP probe stay ahead of silent ones whatever their history or listed ping; a relay that connected within the last fade window still counts as answered, so one missed probe does not sink it; a negative uptime no longer makes fitness NaN. VPN Gate rows with no address or a remote port outside 1 to 65535 are not listed, and a remote line that names its protocol keeps its port. Auto-select counts a relay that cannot start as failed and moves on to the next, instead of stopping as cancelled.
+  VPN Gate download caps (Wave 9, 2026-12-02, `lines.ts`): at most 64 KB per line and 16 MB per body; past either, the download is aborted (`VpnGateBodyTooLargeError`), that source fails and the cached list stays.
   Wave 2 (2026-12-02): "Trust my home Wi-Fi as HomeNet sees it" (Settings, Android 12+, off by
   default) lets HomeNet's `home_now` row decide Trusted Wi-Fi auto-connect and the Shields
   `untrusted_now` row (`homeTrusted` in `packages/open-tunnel-core/src/home-now.ts`). Native reads
@@ -203,6 +203,7 @@ Current apps:
   Logic is in `packages/knowledge-core`, glue in `apps/pdf-editor-mobile/src/nexus`. Design
   `docs/superpowers/specs/2026-11-18-nexus-design.md`, progress `docs/handoffs/nexus.md`.
   Prompt fences: every prompt that carries untrusted text (Ask sources, Minutes, receipts and graph extraction) wraps it in markers with a fresh 128-bit random code per request (`knowledge-core` `fence.ts`), and the system text says only markers with that code count. On Android the code comes from SecureRandom through nexus-links `randomHex`, with no fallback: if it fails, nothing is sent and the owner sees "Nexus could not make a safe request on this phone". Graph extraction is fenced too. Segment and line numbers are read as ASCII only, so a forged `[n]` in Urdu, Arabic or full-width digits does not count. Items read from other apps drop one-time codes written in Urdu or Arabic digits, words and prefixed forms. Long recordings: over 25 MB is planned by `planSource` into pieces under 90% of the upload
+  Wave 9 (2026-12-02): `fence.ts` also strips invisible format characters (tag characters, direction marks, zero-width spaces; ZWNJ and ZWJ kept) from fenced text. Source items (Ask my life) are checked for one-time codes in `sources.ts` after folding any Unicode space, dash or invisible mark, so a code split by a space or dash, one space between every digit, or glued to a code word (OTP482913) is dropped. Place reminders (`modules/place-reminders`): the notification reads "A place reminder / Tap to see it." and never the item title (`PlaceNotice`), because Android shows private notifications on a default lock screen; the tap opens the item.
   limit with 2 s overlap, cut by the Android `audio-chunks` module without re-encoding (iOS has no
   cutter); Whisper on Groq returns segment times per piece, stitched onto the whole recording's
   clock; each piece result is saved on success to `library/<id>/transcribe/piece-<n>.json` so a
@@ -442,6 +443,7 @@ Current apps:
   Schedules live in `deputy-settings`, and their history (last 30, up to 30 days) in
   `filesDir/deputy/schedules/`. `ScheduledRun.PAYMENTS_ALLOWED` is an open owner decision: it is
   `true` on the branch, so a repeating task that reads like a payment still runs up to the gate.
+  Lock screen (Wave 9, 2026-12-02, `LockScreenNotice`): the run notification says only "Deputy is working on a task"; the gate (OK request), finished and skipped notices are `VISIBILITY_SECRET`, so approving needs an unlocked phone. Prompt wrappers: the `<screen>`, `<notification>` and `<memory>` tags carry a per-run SecureRandom code (`TagFence`, 128 bits; no prompt is built without one); invisible format characters (tag characters, direction marks, zero-width spaces) are stripped from screen text, shared text and the other person's text, with ZWNJ and ZWJ kept.
   AI hub first, own key second (hub apiVersion 3, through `ai-hub-client`): each step goes to AI hub
   pinned to Gemini with `toolChoice` required; the screenshot rides as the `vision` picture file (not
   inline), and the reply's `raw` assistant message is kept unchanged in the history (never rebuilt).
@@ -512,6 +514,7 @@ Current apps:
   autofill starts) to same-signed callers whatever the expiry switch says; it holds no personal
   data, only that Strongroom is installed and roughly when it last ran or filled (so a same-key
   sibling can tell when the owner last used it; Settings says this under Your other apps).
+  Wave 9 (2026-12-02): `SmsReceiver` is exported so the system can deliver SMS, so it requires `android.permission.BROADCAST_SMS` and checks the intent action first; before, any app could send it a fake SMS and have its code offered for fill.
   Generate password: the Add and Edit login screens have a "Generate password" button with a fixed
   picker (20 characters with symbols, 32 with symbols, 20 without); it asks Kotlin
   (`PasswordGenerator`, length 8 to 64) only while the vault is unlocked, shows the result in the
@@ -580,6 +583,7 @@ Current apps:
   Quick Settings tiles (Wave 6, 2026-12-02): "Edge lights" and "Always-on screen" each flip one of
   Halo's own switches through the same settings write as the app, and a tile's state follows the stored
   switch. Exported only behind `BIND_QUICK_SETTINGS_TILE`; nothing leaves the phone.
+  Wave 9 (2026-12-02): `BootReceiver` checks the action before it logs anything. One wiring test (`packages/app-link-contract/src/__tests__/wiring.test.ts`) covers every exported receiver in every app: it listens only to protected system broadcasts or holds a permission, takes SMS only behind `BROADCAST_SMS`, and its `onReceive` checks the action first.
 - **strongroom-extension** (`apps/strongroom-extension`) — Strongroom for Chrome
   (Manifest V3, Mac and Windows, loaded unpacked). Its own local vault in the
   Android vault format (`packages/strongroom-core`, checked against the shared
@@ -620,7 +624,7 @@ Current apps:
   store (schema v9 `health_daily`); medicines with reminders and a dose log (schema v10
   `medicines`, `dose_log`) and a symptom and mood journal (`journal`) live in the same store.
   Medicine reminders use the channel 'Medicine reminders', one inexact alarm, Taken, Skip and
-  Snooze actions; the lock screen shows only 'Medicine reminder'. None of it leaves the phone
+  Snooze actions; the notification reads 'Medicine reminder / Time for your <time> dose', never the name or dose (Wave 9). None of it leaves the phone
   except by two opt-in ways. (1) Doctor summary: only when the owner taps it, picks a range (at
   most 90 days) and sections, reads the exact text and taps Send, Inflow sends that text (daily
   steps, sleep, heart rate; medicines with dose, schedule and taken/skipped/missed counts;
@@ -645,6 +649,7 @@ Current apps:
   permission screen is open; on return it judges the time away and locks if it was 2 minutes or
   more.
   One-time codes and other rules (Wave 7): a stated code ("code is", OTP) counts even when split by a space or dash, written with Urdu or Arabic digits or words, or placed next to an amount and a money verb (bank patterns excepted). Such a code is never sent to AI and never shared. A second one-time sweep (marker `otpStatedSweep`) re-checks messages saved before the fix and sets `KEEP_HIDDEN` on a code it finds; nothing is deleted. The "Looks like a scam" prize reason needs a prize pattern (BISP, 8171, Benazir Income Support, Jeeto and similar); a bare Inam, Benazir or "wasool" in a personal text does not count. Dose times stay on the local wall clock, but a time zone change never fires or logs a dose twice, and a long trip east does not hide the next dose. Raast gives both legs of an own transfer one Tx ID: the money out and the money in stay two transactions (the lookup takes the direction too), paired as the owner's own, and a late copy of the money in is not a third. Text cuts (titles, briefing lines) never split an emoji.
+  Wave 9 (2026-12-02), lock screen: VISIBILITY_PRIVATE alone does not hide text, because Android shows it unless the owner turned off "Show sensitive content" (on by default), and an app cannot force a channel's lock-screen visibility. So personal detail is never in a notification that can show on a secure lock screen (`LockScreenNotice`). Reply and money suggestions, reports with amounts and bill reminders whose title is not one built in code (`SuggestionTitle`) are `VISIBILITY_SECRET`; bill and meeting suggestions carry only a kind and a date. Channels are not renamed, so the owner's sound settings stay. One-time codes: any Unicode space, dash or invisible mark inside a code is folded first (`OtpDetector.fold`); Arabic and Urdu code words count (رمز, کود, کوڈ, with و, ال, بال, لل, ل before and ک, کم after); one space or dash between every digit counts next to a code word; a code word glued to its code ("code482913", "کوڈ۴۸۲۹۱۳") counts; a Gmail email with no code word in the subject is dropped when its body states a code and is not a bank pattern; a code in a picked WhatsApp chat is still shown but never queued for AI (owner ruling); the stored-item re-sweep runs again once (marker `otpStatedSweep3`). Prompts: `PromptText.drawn` strips invisible format characters (tag characters U+E0000-U+E007F, direction marks, zero-width spaces) from other people's text before any model call, but keeps ZWNJ and ZWJ; stored items and search keep the text as it came. A Deputy reply run (`SuggestionTask`) cleans the sender and caps the other person's text at 4,000 characters. Intake: email HTML is turned into text in linear time (`HtmlText`), and multipart mail is read at most 8 levels deep.
 
   Links to the other apps (P2; nothing here adds a network flow from Inflow). The link provider
   `com.haroon.inflow.autopilot` runs `requireSibling()` first on every path (signature permission
@@ -1086,6 +1091,8 @@ pnpm --filter design-editor test:e2e
 pnpm --filter strongroom-extension build && pnpm --filter strongroom-extension test:e2e
 # No Android SDK (cloud container): JVM-only check of a module's pure Kotlin, see tools/jvmcheck/README.md
 /home/user/jvmcheck/run.sh <module>/android [TestClass]
+# It compiles against Android stand-ins (tools/jvmcheck/stubs, signatures only, every method throws). The RESULT line ends in stubcalls=N: a test that reached a
+# stand-in needs real Android, so list its file in tools/jvmcheck/exclude.txt (empty on 2026-12-02: every module reported stubcalls=0).
 # Environment sanity:
 pnpm run doctor                 # expo-doctor in every app that ships it (plain `pnpm doctor` is pnpm's own check, not this script)
 ```
