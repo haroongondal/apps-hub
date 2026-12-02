@@ -87,6 +87,12 @@ pnpm release store -m "Store fixes"        # the Store updates itself the same w
 pnpm release --all -m "Rebuild everything"
 ```
 
+The `-m` text becomes the app's `changelog` in the manifest, which the Store shows under an available update. The
+2.0.0 notes are in `docs/release-notes/2.0.0/<id>.md` (Store ids, plus `sieve`, `strongroom-extension`,
+`autonomous-browsing`, `pdf-editor-desktop` and `design-editor-mac`); pass one with
+`pnpm release netlens -m "$(cat docs/release-notes/2.0.0/netlens.md)"`. `tools/release/src/__tests__/release-notes.test.ts`
+fails when a Store app has no note. CI's own release still uses the commit subject.
+
 For each app, the CLI:
 1. Reads the live manifest and sets `versionCode` to the published value + 1. The same number is used for
    every platform, and `versionName` comes from the app's `app.json`. The numbers are passed to Gradle as
