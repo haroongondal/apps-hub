@@ -16,7 +16,7 @@ export const SCHEMAS: Record<string, SchemaSource[]> = {
     { kind: 'unversioned', db: 'opentunnel.sqlite3 (expo-sqlite)', file: 'apps/open_tunnel_vpn/src/data/open-database.ts', why: 'a node cache and settings created with IF NOT EXISTS, no version number' },
   ],
   'pdf-editor': [
-    { kind: 'steps', db: 'library.db track library', file: 'packages/library-core/src/schema.ts', name: 'LIBRARY_STEPS', version: 7 },
+    { kind: 'steps', db: 'library.db track library', file: 'packages/library-core/src/schema.ts', name: 'LIBRARY_STEPS', version: 8 },
     { kind: 'steps', db: 'library.db track scan', file: 'packages/scan-core/src/schema.ts', name: 'SCAN_STEPS', version: 1 },
     { kind: 'steps', db: 'library.db track knowledge', file: 'packages/knowledge-core/src/schema.ts', name: 'KNOWLEDGE_STEPS', version: 6 },
     { kind: 'unversioned', db: 'library.db (expo-sqlite)', file: 'apps/pdf-editor-mobile/src/library/open-library.ts', why: 'opens the file; its versions are the three tracks above' },

@@ -32,10 +32,11 @@ export const LIFE_AREAS: readonly LifeArea[] = [
 ];
 
 const PROFILE = /\b(about (?:me|myself)|know me|who am i|my profile|my life|my background|describe me|summari[sz]e me|everything about me)\b/i;
-const CV_WORDS = /\b(cv|resume|résumé|curriculum vitae|experience|skills?|career|employment|work history|education|qualifications?)\b/i;
+// Letter edges, not \b: \b is ASCII-only, so it never matched after the é of "résumé".
+const CV_WORDS = /(?<![\p{L}\p{N}_])(cv|resume|résumé|curriculum vitae|experience|skills?|career|employment|work history|education|qualifications?)(?![\p{L}\p{N}_])/iu;
 
 export const isProfileQuestion = (q: string): boolean => PROFILE.test(q);
-const CV_NAMES = /\b(cv|resume|résumé|curriculum vitae)\b/i;
+const CV_NAMES = /(?<![\p{L}\p{N}_])(cv|resume|résumé|curriculum vitae)(?![\p{L}\p{N}_])/iu;
 const SELF = /\b(my|me|mine|i)\b/i;
 
 // "skills" in "what skills does the course teach" is not about the owner; only an explicit CV word, or a self-reference beside a career word, sends a CV.

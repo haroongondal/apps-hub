@@ -89,3 +89,16 @@ test('an alias that names another concept does not steal it', async () => {
   );
   assert.equal(target?.label, 'React');
 });
+
+test('a concept saved under the older Arabic and Urdu fold still matches its label after the fold grew', async () => {
+  const { db, ai, add, drain } = await setup();
+  ai.onExtract = () => ({ concepts: [{ label: 'مدرسة', aliases: [] }], atoms: [], relations: [] });
+  await add('A', 'a');
+  await drain();
+  // as the fold before 2026-12-02 stored it: teh marbuta kept
+  await db.run("UPDATE kn_nodes SET norm = 'مدرسة' WHERE type = 'concept'");
+  ai.onExtract = () => ({ concepts: [{ label: 'مدرسہ', aliases: [] }], atoms: [], relations: [] });
+  await add('B', 'b');
+  await drain();
+  assert.deepEqual(await concepts(db), [['مدرسة', []]]);
+});

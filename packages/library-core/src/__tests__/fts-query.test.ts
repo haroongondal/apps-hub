@@ -26,8 +26,9 @@ test('the query is normalised like the indexed text', () => {
   assert.equal(ftsQuery('\u{0643}\u{0650}\u{062A}\u{0627}\u{0628}'), '"\u{06A9}\u{062A}\u{0627}\u{0628}"*');
   assert.equal(
     ftsQuery('\u{0645}\u{06CC}\u{200C}\u{062E}\u{0648}\u{0627}\u{0647}\u{0645}'),
-    '"\u{0645}\u{06CC}\u{062E}\u{0648}\u{0627}\u{0647}\u{0645}"*',
+    '"\u{0645}\u{06CC}\u{062E}\u{0648}\u{0627}\u{06C1}\u{0645}"*',
   );
+  assert.equal(ftsQuery('\u{0645}\u{062F}\u{0631}\u{0633}\u{0629} \u{06F2}\u{06F0}\u{06F2}\u{06F5}'), '"\u{0645}\u{062F}\u{0631}\u{0633}\u{06C1}"* "2025"*');
 });
 
 test('a token that normalises to nothing is dropped, and nothing left means list mode', () => {

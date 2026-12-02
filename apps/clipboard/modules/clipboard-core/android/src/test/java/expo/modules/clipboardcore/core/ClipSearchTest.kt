@@ -105,11 +105,12 @@ class ClipSearchTest {
     assertFalse(ClipSearch.matches("b", ClipSearch.terms(q)))
   }
 
-  // Rulings: the fold mirrors normalize.ts, which does not turn Urdu digits into ASCII ones or Arabic heh into Urdu heh; changing that is
-  // a change to both (and to the Library index), not a Clipboard fix.
-  @Test fun `Urdu digits and the two hehs are not folded, as in normalize ts`() {
-    assertFalse(ClipSearch.matches("۱۲۳", ClipSearch.terms("123")))
-    assertTrue(ClipSearch.matches("۱۲۳", ClipSearch.terms("۱۲۳")))
-    assertFalse(ClipSearch.matches("که", ClipSearch.terms("کہ")))
+  // Owner, 2026-12-02: normalize.ts now folds Urdu and Arabic digits to ASCII and the heh and yeh forms together, and so does this fold.
+  @Test fun `Urdu digits and the two hehs fold together, as in normalize ts`() {
+    assertTrue(ClipSearch.matches("۱۲۳", ClipSearch.terms("123")))
+    assertTrue(ClipSearch.matches("123", ClipSearch.terms("١٢٣")))
+    assertTrue(ClipSearch.matches("که", ClipSearch.terms("کہ")))
+    assertTrue(ClipSearch.matches("علی", ClipSearch.terms("على")))
+    assertFalse(ClipSearch.matches("کے", ClipSearch.terms("کی")))
   }
 }
