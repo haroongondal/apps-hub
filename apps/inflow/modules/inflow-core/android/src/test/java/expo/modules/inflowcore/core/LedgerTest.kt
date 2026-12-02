@@ -436,6 +436,49 @@ class LedgerTest {
     assertFalse(store.get(id)!!.ownSet)
   }
 
+  // I12: a Nexus receipt linked to the AI-only payment moves to the bank's payment that replaces it.
+  @Test fun aReplacedAiTxnPassesItsReceiptLinkToThePatternTxn() {
+    val notification = nextItem++
+    val aiTxn = ledger.onAi(notification, aiMoney(amount = 170_000, account = null, category = "Food"), Channel.EMAIL_NOTIFICATION, t0)!!
+    store.putReceiptLink(ReceiptLink(aiTxn, "0lq3x9k2a7b4c8d1", 5))
+    val id = ledger.onItem(notification, alfalahPos(), Channel.EMAIL, t0 + min)!!
+    assertNull(store.get(aiTxn))
+    assertNull(store.receiptLink(aiTxn))
+    assertEquals(ReceiptLink(id, "0lq3x9k2a7b4c8d1", 5), store.receiptLink(id))
+  }
+
+  @Test fun aCarriedReceiptLinkNeverOverwritesTheLinkOfThePaymentItMergesInto() {
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 2310" a known account
+    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
+    val source = nextItem - 1
+    store.putReceiptLink(ReceiptLink(aiTxn, "bbbbbbbbbbbbbbbb", 2))
+    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 30 * min)!!   // outside the merge window: its own txn
+    store.putReceiptLink(ReceiptLink(pattern, "aaaaaaaaaaaaaaaa", 1))
+    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 31 * min))
+    assertNull(store.receiptLink(aiTxn))
+    assertEquals(ReceiptLink(pattern, "aaaaaaaaaaaaaaaa", 1), store.receiptLink(pattern))
+  }
+
+  @Test fun aCarriedReceiptLinkMovesOntoThePaymentItMergesIntoWhenThatHasNone() {
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)
+    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
+    val source = nextItem - 1
+    store.putReceiptLink(ReceiptLink(aiTxn, "bbbbbbbbbbbbbbbb", 2))
+    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 30 * min)!!
+    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 31 * min))
+    assertEquals(ReceiptLink(pattern, "bbbbbbbbbbbbbbbb", 2), store.receiptLink(pattern))
+  }
+
+  @Test fun aCarriedReceiptLinkNeverLandsOnAnOwnTransfer() {
+    val notification = nextItem++
+    val aiTxn = ledger.onAi(notification, aiMoney(amount = 170_000, account = null, own = true, category = "Food"), Channel.EMAIL_NOTIFICATION, t0)!!
+    store.putReceiptLink(ReceiptLink(aiTxn, "cccccccccccccccc", 3))
+    val id = ledger.onItem(notification, alfalahPos(), Channel.EMAIL, t0 + min)!!
+    assertTrue(store.get(id)!!.own)
+    assertNull(store.receiptLink(id))
+    assertNull(store.receiptLink(aiTxn))
+  }
+
   @Test fun aiOnlyTxnIsNeverPairedByALaterPatternTxn() {
     val inn = ai(aiMoney(amount = 5_000_000, direction = Direction.IN, account = null, counterparty = "Someone", category = "Other"), Channel.NOTIFICATION, t0)!!
     val out = item(debit("50,000.00"), Channel.SMS, t0 + 10 * min)!!

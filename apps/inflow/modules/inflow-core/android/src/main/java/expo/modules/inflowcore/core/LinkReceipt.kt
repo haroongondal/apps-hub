@@ -42,6 +42,11 @@ object LinkReceipt {
     "txnId" to ExtraSpec(ExtraType.LONG, required = true),
   )
 
+  /** Only Nexus sends LINK_RECEIPT: after AppLinkActivityCaller.allowed (same key, startActivityForResult), the verified calling package must be Nexus too. */
+  const val NEXUS_PACKAGE = "com.haroon.pdfeditor"
+
+  fun callerAllowed(callingPackage: String?): Boolean = callingPackage == NEXUS_PACKAGE
+
   /** NEXUS_ITEM_ID in links.ts, library-core's ITEM_ID: 16 lower-case base-36 characters, so it can never carry a path, a query or text. */
   val NEXUS_ITEM = Regex("^[0-9a-z]{16}$")
 

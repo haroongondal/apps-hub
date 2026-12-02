@@ -41,6 +41,12 @@ export const NEXUS_MISSING = "Nexus isn't on this phone, so the receipt can't op
 export const NEXUS_LINK_GONE = 'This link is no longer saved.';
 export const NEXUS_REMOVE = 'Remove link';
 
+export const removeNexusLinkConfirm = () => ({
+  title: 'Remove the link?',
+  message: 'The receipt stays in Nexus. Only the link on this payment in Inflow goes.',
+  confirmLabel: NEXUS_REMOVE,
+});
+
 /** What the sheet says after "Receipt in Nexus" was tapped: null when Nexus opened. 'missing' also shows Remove link. */
 export function nexusOpenLine(result: NexusOpen): string | null {
   return result === 'opened' ? null : result === 'missing' ? NEXUS_MISSING : NEXUS_LINK_GONE;

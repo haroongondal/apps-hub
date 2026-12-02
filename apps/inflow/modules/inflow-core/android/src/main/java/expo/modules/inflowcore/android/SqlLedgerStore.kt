@@ -7,6 +7,7 @@ import expo.modules.inflowcore.core.LedgerStore
 import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.Parsed
 import expo.modules.inflowcore.core.Payment
+import expo.modules.inflowcore.core.ReceiptLink
 import expo.modules.inflowcore.core.Txn
 import expo.modules.inflowcore.core.TxnSearch
 import net.zetetic.database.sqlcipher.SQLiteDatabase
@@ -92,6 +93,11 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
     run(SqlReceiptLinkStore.DELETE, id)   // a txns id can come back, so its receipt link goes with it
     run("DELETE FROM txns WHERE id = ?", id)
   }
+
+  override fun receiptLink(txnId: Long): ReceiptLink? =
+    db.rawQuery(SqlReceiptLinkStore.GET, txnId).use { c -> if (c.moveToFirst()) ReceiptLink(c.getLong(0), c.getString(1), c.getLong(2)) else null }
+
+  override fun putReceiptLink(link: ReceiptLink) = run(SqlReceiptLinkStore.PUT, link.txnId, link.nexusItem, link.linkedAt)
 
   override fun clearByAi(id: Long) {
     run("UPDATE txns SET by_ai = 0 WHERE id = ?", id)

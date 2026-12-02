@@ -43,8 +43,12 @@ interface LedgerStore {
   /** The categoriser sent these and did not categorise them: one more try each. */
   fun categoryTried(ids: List<Long>)
   fun sourceCount(txnId: Long): Int
-  /** Removes the transaction and its source rows. */
+  /** Removes the transaction, its source rows and its receipt link. */
   fun deleteTxn(id: Long)
+  /** The Nexus receipt linked to this transaction (LINK_RECEIPT), or null. */
+  fun receiptLink(txnId: Long): ReceiptLink?
+  /** Replaces the receipt link of link.txnId. */
+  fun putReceiptLink(link: ReceiptLink)
   /** A pattern source confirmed an AI transaction: it stops being "by AI". */
   fun clearByAi(id: Long)
   /** The owner's own clean name, written as given (null clears). */
@@ -110,10 +114,12 @@ class Ledger(
     val p = Accounts.resolve(BankParser.parse(text) ?: return null, store.accounts())
     // An AI-only transaction on this item would block the pattern: the bank's numbers replace it (unless the owner decided on it).
     var replaced: Txn? = null   // its category, label and own mark carry over to the transaction that takes its place
+    var link: ReceiptLink? = null   // and its Nexus receipt link, read before deleteTxn takes it
     store.txnOfItem(itemId)?.let { existing ->
       val t = store.get(existing)
       if (t == null || !t.byAi || t.ownSet || store.sourceCount(existing) != 1) return null
       replaced = t
+      link = store.receiptLink(existing)
       store.deleteTxn(existing)
     }
     val w = Dedup.MERGE_WINDOW_MS
@@ -143,6 +149,8 @@ class Ledger(
         if (r.categorySet) store.setCategory(id, r.category)   // the owner's choice wins over a category the target already has
       }
       if (r.own && !target.own && !target.ownSet) store.setOwn(id, true, false, target.pairId)
+      // The receipt goes with the payment that took its place, unless that one has its own link or can no longer be linked (money in, own transfer).
+      link?.let { l -> if (store.receiptLink(id) == null && LinkReceipt.linkable(store.get(id))) store.putReceiptLink(l.copy(txnId = id)) }
     }
     return id
   }

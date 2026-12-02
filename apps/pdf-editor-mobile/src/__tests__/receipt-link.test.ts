@@ -44,11 +44,26 @@ test('each answer from Inflow reads as a plain line', () => {
 
 test('the receipt screen offers Link in Inflow only after the owner confirmed a match, from that screen', () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '../../app/scan/receipt.tsx'), 'utf8');
-  assert.match(src, /const linkExtras = outcome\?\.kind === 'done' \? linkReceiptExtras\(id, \{ id: outcome\.debitId \}\) : null;/);
+  assert.match(src, /const linkExtras = outcome\?\.kind === 'done' && !keptOut \? linkReceiptExtras\(id, \{ id: outcome\.debitId \}\) : null;/);
   assert.equal(src.match(/'com\.haroon\.inflow\.action\.LINK_RECEIPT'/g)?.length, 1);
   assert.match(src, /startLink\(NexusLinks, 'com\.haroon\.inflow\.action\.LINK_RECEIPT', linkExtras\)/);
   // 'done' is set only by confirm(), which only the owner's "Yes, it matches" or a picked candidate calls.
   assert.equal(src.match(/kind: 'done'/g)?.length, 2);
   const others = ['app/item.tsx', 'src/nexus/send-buttons.tsx'].map((f) => fs.readFileSync(path.join(import.meta.dirname, '../..', f), 'utf8'));
   for (const o of others) assert.doesNotMatch(o, /LINK_RECEIPT/);
+});
+
+test('keep out is checked again just before the link: kept out or a failed check sends nothing', async () => {
+  const { linkGate } = await import('../nexus/receipt-link.ts');
+  assert.equal(await linkGate(async () => false), 'ok');
+  assert.equal(await linkGate(async () => true), 'kept-out');
+  assert.equal(await linkGate(async () => { throw new Error('db'); }), 'failed');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '../../app/scan/receipt.tsx'), 'utf8');
+  const body = src.slice(src.indexOf('const linkInInflow = async () => {'));
+  const gate = body.indexOf('const gate = await linkGate(async () => (await openKnowledge()).isExcluded(id));');
+  const bail = body.indexOf("if (gate !== 'ok') {");
+  const start = body.indexOf("startLink(NexusLinks, 'com.haroon.inflow.action.LINK_RECEIPT', linkExtras)");
+  assert.ok(gate >= 0 && gate < bail && bail < start);
+  assert.match(body.slice(bail, start), /setKeptOut\(true\);/);
+  assert.match(src, /outcome\?\.kind === 'done' && !keptOut \? linkReceiptExtras/);
 });
