@@ -93,15 +93,18 @@ function Home() {
   const settingUp = inSetup || (status !== null && !status.setUp);
 
   // Never while a key derivation is pending: the bridge's sync calls would wait on it.
-  const refresh = useCallback(() => {
+  const reread = useCallback((read: () => Status) => {
     if (deriving()) return;
     try {
-      setStatus(Vault.getStatus());
+      setStatus(read());
       setFault(null);
     } catch (e) {
       setFault(messageOf(e));
     }
   }, []);
+  const refresh = useCallback(() => reread(() => Vault.getStatus()), [reread]);
+  // After a background sync: not the owner's use, so it doesn't push back the auto-lock.
+  const refreshQuietly = useCallback(() => reread(() => Vault.peekStatus()), [reread]);
 
   useEffect(() => {
     Vault.setPalette(JSON.stringify({ light: palette('strongroom', 'light'), dark: palette('strongroom', 'dark') }));
@@ -212,6 +215,7 @@ function Home() {
           <VaultScreen
             status={status}
             refresh={refresh}
+            refreshQuietly={refreshQuietly}
             view={view}
             onView={setView}
             onOpen={(id) => setRoute({ name: 'entry', id })}

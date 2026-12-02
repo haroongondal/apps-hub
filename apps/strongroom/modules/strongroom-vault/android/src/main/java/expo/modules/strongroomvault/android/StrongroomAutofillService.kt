@@ -81,9 +81,11 @@ class StrongroomAutofillService : AutofillService() {
     var any = false
 
     form.newPassword?.let { first ->
-      val targets = (listOf(first) + form.confirm).map(read.ids::get)
-      response.addDataset(Datasets.suggested(targets, PasswordGenerator.generate(), present.of(SUGGEST, null)))
-      any = true
+      val boxes = listOf(first) + form.confirm
+      PasswordGenerator.lengthFor(boxes.map { read.nodes[it].maxLength })?.let { length ->
+        response.addDataset(Datasets.suggested(boxes.map(read.ids::get), PasswordGenerator.generate(length), present.of(SUGGEST, null)))
+        any = true
+      }
     }
 
     if (logins.isNotEmpty()) {

@@ -210,6 +210,8 @@ export interface SyncReport {
 // WRONG_SETUP_TOKEN, BAD_ACCOUNT_KEY, BAD_EMAIL, SYNC_FIRST, NOT_WAITING_FOR_CODE, LOST_STILL_ALIVE, LOST_NOT_READY, LOST_DIFFERENT_ACCOUNT, MAIL_FAILED, VAULT_MOVED, ...) and an owner-ready message.
 export interface StrongroomVaultApi {
   getStatus(): Status;
+  // getStatus and rows for re-reads the owner didn't ask for (after a background sync): same expiry check, but not counted as use.
+  peekStatus(): Status;
   generateRecoveryKey(): string;
   // A random password of length 8 to 64 (other values are clamped); symbols false gives letters and digits only. Needs an unlocked vault.
   generatePassword(length: number, symbols: boolean): string;
@@ -220,6 +222,7 @@ export interface StrongroomVaultApi {
   recover(recoveryKey: string, newPassword: string, accountKey?: string): Promise<boolean>;
   lock(): void;
   rows(): Row[];
+  peekRows(): Row[];
   entry(id: string): EntryView | null;
   reveal(id: string, field: 'password' | 'number' | 'cvc' | 'code'): string;
   copy(id: string, field: 'username' | 'password' | 'number' | 'cvc' | 'totp'): void;

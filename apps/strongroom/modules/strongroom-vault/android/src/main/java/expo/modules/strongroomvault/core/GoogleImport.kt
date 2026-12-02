@@ -1,5 +1,8 @@
 package expo.modules.strongroomvault.core
 
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.util.Base64
 import java.util.Locale
 
@@ -11,12 +14,31 @@ class ImportError(message: String) : Exception(message)
 object GoogleImport {
   private const val NOT_GOOGLE = "This file isn't a Google Passwords export. Export again from Google Password Manager and pick that file."
   private const val DAMAGED = "This file is damaged: a quoted field never ends. Export again from Google Password Manager."
+  private const val NOT_UTF8 =
+    "This file isn't saved as UTF-8, so some letters would import wrong. Export again from Google Password Manager, or in Excel save it as CSV UTF-8."
   private const val FLAG_PREFIX = "Imported twice with different passwords. Delete the wrong one.\n"
   private const val ANDROID = "android://"
   private val PACKAGE = Regex("[A-Za-z0-9_.]+")
 
   // place: what the login is for. A linked login uses its sites and apps; an unlinked one its raw URL (else its name), so unrelated ones never pool.
   private class Row(val place: List<Any>, val importedFrom: String?, val login: Entry.Login)
+
+  /** The file's text. Bytes that aren't UTF-8 (Excel's plain CSV is Windows-1252) refuse the file, so no password imports with a replacement character in it. */
+  fun text(bytes: ByteArray): String {
+    val chars = try {
+      Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(bytes))
+    } catch (e: CharacterCodingException) {
+      throw ImportError(NOT_UTF8)
+    }
+    return try {
+      chars.toString()
+    } finally {
+      if (chars.hasArray()) chars.array().fill('\u0000')
+    }
+  }
 
   fun parse(csv: String, now: Long): ImportResult {
     val records = try {
