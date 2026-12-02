@@ -23,3 +23,16 @@ class CaptureGateTest {
     assertFalse(CaptureGate.skip("app", 8, last = 7, dismissed = 7))
   }
 }
+
+class CaptureGateClaimTest {
+  // An image claims its fingerprint before the slow read so the next app open does not read it again; the row made after the read
+  // must not then be refused as a repeat of that same claim (every image clip was dropped this way).
+  @Test fun `an image row is not refused by its own claim`() {
+    assertFalse(CaptureGate.skip("TYPE_VIEW_CLICKED", 7, last = 7, dismissed = null, claimed = true))
+    assertFalse(CaptureGate.skip("app", 7, last = 7, dismissed = null, claimed = true))
+  }
+
+  @Test fun `a claimed image the owner deleted is still not brought back by opening the app`() {
+    assertTrue(CaptureGate.skip("app", 7, last = 7, dismissed = 7, claimed = true))
+  }
+}

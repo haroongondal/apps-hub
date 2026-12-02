@@ -126,7 +126,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
         if (mime == null || timedOut.get() || !mayCapture(source)) {
           tmp.delete()
         } else {
-          val id = addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint) { id -> promoteImage(id, tmp) }
+          val id = addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint, claimed = true) { id -> promoteImage(id, tmp) }
           if (id > 0L) mainHandler.post { onAdded?.invoke() } else tmp.delete()
         }
       } catch (_: Throwable) {
@@ -235,17 +235,23 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   // Hidden clips dedupe on an in-memory fingerprint only: a hash stored on disk would leak them.
   @Synchronized
   private fun add(kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int): Boolean =
-    addId(kind, text, mime, source, via, grabMs, fingerprint, null) > 0L
+    addId(kind, text, mime, source, via, grabMs, fingerprint, afterInsert = null) > 0L
 
-  private fun gateSkips(via: String, fingerprint: Int): Boolean {
+  private fun gateSkips(via: String, fingerprint: Int, claimed: Boolean = false): Boolean {
     val dismissed = if (prefs.contains(DISMISSED)) prefs.getInt(DISMISSED, 0) else null
-    return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed)
+    return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed, claimed)
   }
 
-  /** Inserts the row and returns its id, or 0 when nothing was added. [afterInsert] stores the image bytes; when it fails the row is removed again. */
+  /**
+   * Inserts the row and returns its id, or 0 when nothing was added. [afterInsert] stores the image bytes; when it fails the row is removed again.
+   * [claimed]: [captureImage] already set [lastFingerprint] to this fingerprint before its read, so that is not a repeat.
+   */
   @Synchronized
-  private fun addId(kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int, afterInsert: ((Long) -> Boolean)?): Long {
-    if (gateSkips(via, fingerprint)) return 0L
+  private fun addId(
+    kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int,
+    claimed: Boolean = false, afterInsert: ((Long) -> Boolean)?,
+  ): Long {
+    if (gateSkips(via, fingerprint, claimed)) return 0L
     lastFingerprint = fingerprint
     val db = writableDatabase
     prune(db)
