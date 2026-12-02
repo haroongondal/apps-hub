@@ -32,6 +32,7 @@ import expo.modules.inflowcore.core.NexusAskItem
 import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.OpenPlan
+import expo.modules.inflowcore.core.OpenTodo
 import expo.modules.inflowcore.core.SearchText
 import expo.modules.inflowcore.core.Sms
 import expo.modules.inflowcore.core.openPlan
@@ -252,6 +253,15 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
         "ORDER BY t.done, t.due_at IS NULL, t.due_at, t.id",
       now,
     ).use { c -> buildList { while (c.moveToNext()) add(c.toTodo()) } }
+
+  /** For the summary and the briefing count: not done, dated before [before] (overdue too), listed like the to-do list (an expired OTP's to-do is not). */
+  fun openTodos(before: Long, now: Long): List<OpenTodo> =
+    query(
+      "SELECT t.id, t.text, t.due_at FROM todos t LEFT JOIN items i ON i.id = t.item_id " +
+        "WHERE t.done = 0 AND t.due_at IS NOT NULL AND t.due_at < ? AND (t.item_id = $MANUAL_TODO OR (i.id IS NOT NULL AND $VISIBLE_I)) " +
+        "ORDER BY t.due_at, t.id LIMIT $OPEN_TODOS_MAX",
+      before, now,
+    ).use { c -> buildList { while (c.moveToNext()) add(OpenTodo(c.getLong(0), c.getString(1), c.getLong(2))) } }
 
   fun addTodo(text: String, dueAt: Long?) {
     run("INSERT INTO todos(item_id, text, due_at) VALUES ($MANUAL_TODO, ?, ?)", text, dueAt)
@@ -625,6 +635,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     private const val DAY_MS = 86_400_000L
     // item_id of a to-do the owner added by hand: no item has id 0 (AUTOINCREMENT starts at 1).
     private const val MANUAL_TODO = 0
+    private const val OPEN_TODOS_MAX = 50
     private const val VISIBLE_I = "(i.otp_expires_at IS NULL OR i.otp_expires_at > ?)"
     private const val VISIBLE_J = "(j.otp_expires_at IS NULL OR j.otp_expires_at > ?)"
     private const val VISIBLE_T = "(t.otp_expires_at IS NULL OR t.otp_expires_at > ?)"

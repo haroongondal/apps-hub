@@ -8,7 +8,7 @@ import java.time.ZonedDateTime
 
 enum class DigestKind(val title: String) { MORNING("Morning summary"), EVENING("Evening summary") }
 
-/** [lines] are private text (shown only once the phone is unlocked); [publicText] is a count, never a line; [personal] is true when any shown line is about the owner (money, medicine, steps, who is home). */
+/** [lines] are private text (shown only once the phone is unlocked); [publicText] is a count, never a line; [personal] is true when any shown line is about the owner (money, medicine, steps, who is home, to-do titles). */
 data class DigestContent(val kind: DigestKind, val title: String, val lines: List<String>, val publicText: String, val personal: Boolean)
 
 /** The 08:00 and 20:00 summary. Reads only through [BriefingInputs], so health reaches it only through the briefing's own gated source. */
@@ -36,7 +36,7 @@ object Digest {
   /** Null when there is nothing to say: no notification is posted for an empty summary. */
   fun build(kind: DigestKind, inputs: BriefingInputs, now: Long, zone: ZoneId): DigestContent? {
     val shown = when (kind) {
-      DigestKind.MORNING -> Briefing.build(inputs, now, zone).map { it.text to (it.personal == 1) }
+      DigestKind.MORNING -> morning(Briefing.build(inputs, now, zone), todoLine(inputs, now, zone))
       DigestKind.EVENING -> evening(inputs, now, zone)
     }.map { (text, personal) -> Briefing.clean(text, MAX_TEXT) to personal }.filter { it.first.isNotEmpty() }.take(MAX_LINES)
     if (shown.isEmpty()) return null
@@ -48,7 +48,41 @@ object Digest {
 
   fun publicText(kind: DigestKind, count: Int): String = "$count ${if (count == 1) "thing" else "things"} ${if (kind == DigestKind.MORNING) "today" else "tonight"}"
 
-  // Money out today (not the owner's own transfers) per currency, then the bills and meetings due tomorrow. No health, no other app's lines.
+  // The briefing lines, with its to-do count swapped for the titles line, which goes right after the bills and meetings.
+  private fun morning(lines: List<BriefingLine>, todo: Pair<String, Boolean>?): List<Pair<String, Boolean>> {
+    val rest = lines.filter { it.kind != BriefingKind.TODOS.key }.map { it.text to (it.personal == 1) }
+    if (todo == null) return rest
+    val at = lines.count { it.kind == BriefingKind.BILL.key || it.kind == BriefingKind.EVENT.key }
+    return rest.take(at) + todo + rest.drop(at)
+  }
+
+  /**
+   * One line of the to-dos still open from before today (overdue) and due today, soonest first: "To do: Call the bank, Pay rent and 2 more".
+   * The titles are personal, so a summary that shows this line is secret on the lock screen.
+   */
+  fun todoLine(inputs: BriefingInputs, now: Long, zone: ZoneId): Pair<String, Boolean>? {
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val titles = inputs.todos(ms(today.plusDays(1), zone)).sortedWith(compareBy({ it.dueAt }, { it.id }))
+      .map { Briefing.clean(it.text, MAX_TEXT) }.filter { it.isNotEmpty() }
+    if (titles.isEmpty()) return null
+    var shown = 0
+    var text = TODO_PREFIX + titles.first()
+    while (shown + 1 < titles.size) {
+      val next = "$text, ${titles[shown + 1]}"
+      val left = titles.size - shown - 2
+      if ((if (left > 0) next + more(left) else next).length > MAX_TEXT) break
+      text = next
+      shown++
+    }
+    val left = titles.size - shown - 1
+    return (if (left > 0) text.take(MAX_TEXT - more(left).length).trimEnd(' ', ',') + more(left) else text) to true
+  }
+
+  private const val TODO_PREFIX = "To do: "
+
+  private fun more(n: Int) = " and $n more"
+
+  // Money out today (not the owner's own transfers) per currency, then the to-dos still open today, then the bills and meetings due tomorrow. No health, no other app's lines.
   private fun evening(inputs: BriefingInputs, now: Long, zone: ZoneId): List<Pair<String, Boolean>> {
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val dayStart = ms(today, zone)
@@ -61,7 +95,7 @@ object Digest {
       .filter { (it.kind == SuggestionKind.BILL || it.kind == SuggestionKind.EVENT) && it.dueAt >= tomorrow && it.dueAt < ms(today.plusDays(2), zone) }
       .sortedWith(compareBy({ it.dueAt }, { it.id })).take(Briefing.MAX_DUE)
       .map { SuggestionTitle.of(it.kind, null, it.dueAt, now, zone) to false }
-    return spent + due
+    return spent + listOfNotNull(todoLine(inputs, now, zone)) + due
   }
 
   private fun slots(day: LocalDate, zone: ZoneId) =
