@@ -31,7 +31,8 @@ object NewDevices {
 
   data class Alive(val ip: String, val port: Int?)
   data class Known(val ip: String, val lastSeenAt: Long, val tagged: Boolean)
-  data class Alert(val ip: String, val firstSeenAt: Long, val label: String, val acknowledged: Boolean)
+  /** [acknowledgedAt] is when the owner tapped "This is mine"; null when never (or before it was kept). */
+  data class Alert(val ip: String, val firstSeenAt: Long, val label: String, val acknowledged: Boolean, val acknowledgedAt: Long? = null)
 
   fun find(
     alive: List<Alive>,
@@ -46,8 +47,8 @@ object NewDevices {
     val skip = mutableSetOf(selfIp)
     if (gatewayIp != null) skip += gatewayIp
     known.filter { it.tagged || it.lastSeenAt >= since }.mapTo(skip) { it.ip }
-    // "This is mine" ages out with the report: an address alone cannot say it is still the same device.
-    alerts.filter { it.firstSeenAt >= since }.mapTo(skip) { it.ip }
+    // A report, or "This is mine", holds for 30 days from the later of the two: an address alone cannot say it is still the same device.
+    alerts.filter { maxOf(it.firstSeenAt, it.acknowledgedAt ?: 0L) >= since }.mapTo(skip) { it.ip }
     return alive.filter { skip.add(it.ip) }
   }
 
@@ -64,8 +65,8 @@ object NewDevices {
     return (fresh + kept).sortedByDescending { it.firstSeenAt }.take(MAX_ALERTS)
   }
 
-  fun acknowledge(alerts: List<Alert>, ip: String): List<Alert> =
-    alerts.map { if (it.ip == ip) it.copy(acknowledged = true) else it }
+  fun acknowledge(alerts: List<Alert>, ip: String, now: Long): List<Alert> =
+    alerts.map { if (it.ip == ip) it.copy(acknowledged = true, acknowledgedAt = now) else it }
 
   fun refreshKnown(known: List<Known>, aliveIps: Set<String>, now: Long): List<Known> =
     known.map { if (it.ip in aliveIps) it.copy(lastSeenAt = maxOf(it.lastSeenAt, now)) else it }

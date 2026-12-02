@@ -133,4 +133,29 @@ class HomeWatchStoreTest {
     assertEquals("a".repeat(63), s.people[0].label)
     assertEquals(urdu.take(64), s.people[1].label)
   }
+
+  // org.json is a not-mocked stub in Android unit tests, so these two run where a real org.json is on the class path.
+  private fun realJson() = runCatching { org.json.JSONObject("{\"a\":1}").getInt("a") == 1 }.getOrDefault(false)
+  private fun fromJson(text: String): HomeWatchState = HomeWatchStore::class.java
+    .getDeclaredMethod("fromJson", org.json.JSONObject::class.java).apply { isAccessible = true }
+    .invoke(HomeWatchStore, org.json.JSONObject(text)) as HomeWatchState
+  private fun toJson(s: HomeWatchState): String = (HomeWatchStore::class.java
+    .getDeclaredMethod("toJson", HomeWatchState::class.java).apply { isAccessible = true }
+    .invoke(HomeWatchStore, s) as org.json.JSONObject).toString()
+
+  @Test fun theTapTimeOfThisIsMineIsKeptAndOlderStateWithoutItStillLoads() {
+    org.junit.Assume.assumeTrue("needs a real org.json", realJson())
+    val day = 86_400_000L
+    val marked = NewDevices.acknowledge(listOf(NewDevices.Alert("192.168.1.50", 0L, "Computer", acknowledged = false)), "192.168.1.50", 29 * day)
+    val back = fromJson(toJson(HomeWatchState(alerts = marked)))
+    assertEquals(marked, back.alerts)
+    assertEquals(29 * day, back.alerts.single().acknowledgedAt)
+    assertEquals(29 * day, HomeWatchStore.status(back)["newDevices"].let { (it as List<*>).single() as Map<*, *> }["acknowledgedAt"])
+    val old = fromJson("""{"alerts":[{"ip":"192.168.1.50","firstSeenAt":5,"label":"Computer","acknowledged":true}]}""")
+    assertEquals(listOf(NewDevices.Alert("192.168.1.50", 5, "Computer", acknowledged = true, acknowledgedAt = null)), old.alerts)
+    val unmarked = fromJson(toJson(HomeWatchState(alerts = listOf(NewDevices.Alert("192.168.1.51", 5, "Computer", acknowledged = false)))))
+    assertNull(unmarked.alerts.single().acknowledgedAt)
+    // The day-29 tap keeps the address quiet on day 31; the report alone would have expired.
+    assertTrue(NewDevices.find(listOf(NewDevices.Alive("192.168.1.50", 80)), emptyList(), back.alerts, "192.168.1.10", "192.168.1.1", 31 * day).isEmpty())
+  }
 }

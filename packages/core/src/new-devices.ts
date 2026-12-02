@@ -20,6 +20,8 @@ export interface NewDeviceAlert {
   firstSeenAt: number;
   label: string;
   acknowledged: boolean;
+  /** When the owner tapped "This is mine"; null or missing for an alert never marked (or marked before this was kept). */
+  acknowledgedAt?: number | null;
 }
 
 export interface NewDeviceContext {
@@ -38,8 +40,8 @@ export function findNewDevices(
   const since = ctx.now - ctx.windowDays * DAY_MS;
   const skip = new Set<string>([ctx.selfIp, ...(ctx.gatewayIp ? [ctx.gatewayIp] : [])]);
   for (const k of known) if (k.tagged || k.lastSeenAt >= since) skip.add(k.ip);
-  // "This is mine" ages out with the report: an address alone cannot say it is still the same device.
-  for (const a of alerts) if (a.firstSeenAt >= since) skip.add(a.ip);
+  // A report, or "This is mine", holds for 30 days from the later of the two: an address alone cannot say it is still the same device.
+  for (const a of alerts) if (Math.max(a.firstSeenAt, a.acknowledgedAt ?? 0) >= since) skip.add(a.ip);
   const fresh: AliveHost[] = [];
   for (const host of alive) {
     if (skip.has(host.ip)) continue;

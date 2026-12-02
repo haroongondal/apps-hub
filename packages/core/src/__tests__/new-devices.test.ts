@@ -32,9 +32,9 @@ for (const c of cases) {
   });
 }
 
-test('the fixture has its fifteen cases, nine of them false-positive guards', () => {
-  assert.equal(cases.length, 15);
-  assert.equal(cases.filter((c) => c.name.startsWith('false positive')).length, 9);
+test('the fixture has its sixteen cases, ten of them false-positive guards', () => {
+  assert.equal(cases.length, 16);
+  assert.equal(cases.filter((c) => c.name.startsWith('false positive')).length, 10);
   assert.equal(NEW_DEVICE_WINDOW_DAYS, 30);
 });
 

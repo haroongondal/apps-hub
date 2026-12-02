@@ -384,7 +384,7 @@ class NetlensCoreModule : Module() {
 
     AsyncFunction("markDeviceMine") { ip: String, promise: Promise ->
       homeWatchCall(promise) { ctx ->
-        HomeWatchStore.update(ctx) { it.copy(alerts = NewDevices.acknowledge(it.alerts, ip.trim())) }
+        HomeWatchStore.update(ctx) { it.copy(alerts = NewDevices.acknowledge(it.alerts, ip.trim(), System.currentTimeMillis())) }
       }
     }
 

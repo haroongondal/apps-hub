@@ -47,7 +47,7 @@ class HomeRulesTest {
 
   @Test fun newDevicesEqualEveryFixtureCase() {
     val cases = fixture("new-device-cases.json").jsonArray.map { it.jsonObject }
-    assertEquals(15, cases.size)
+    assertEquals(16, cases.size)
     for (c in cases) {
       val ctx = c.getValue("ctx").jsonObject
       val gateway = ctx.getValue("gatewayIp").let { if (it is JsonNull) null else it.jsonPrimitive.content }
@@ -62,7 +62,8 @@ class HomeRulesTest {
         },
         alerts = c.getValue("alerts").jsonArray.map { a ->
           val o = a.jsonObject
-          NewDevices.Alert(o.getValue("ip").jsonPrimitive.content, o.getValue("firstSeenAt").jsonPrimitive.long, o.getValue("label").jsonPrimitive.content, o.getValue("acknowledged").jsonPrimitive.boolean)
+          NewDevices.Alert(o.getValue("ip").jsonPrimitive.content, o.getValue("firstSeenAt").jsonPrimitive.long, o.getValue("label").jsonPrimitive.content, o.getValue("acknowledged").jsonPrimitive.boolean,
+            o["acknowledgedAt"]?.let { if (it is JsonNull) null else it.jsonPrimitive.long })
         },
         selfIp = ctx.getValue("selfIp").jsonPrimitive.content,
         gatewayIp = gateway,
@@ -99,7 +100,8 @@ class HomeRulesTest {
     assertEquals(listOf(fresh, recent, mine), NewDevices.record(listOf(old, mine, recent), listOf(fresh), now))
     val many = (1..250).map { NewDevices.Alert("10.0.0.$it", now - it, "Unknown device", false) }
     assertEquals(NewDevices.MAX_ALERTS, NewDevices.record(many, emptyList(), now).size)
-    assertTrue(NewDevices.acknowledge(listOf(recent), "192.168.1.7").single().acknowledged)
+    assertTrue(NewDevices.acknowledge(listOf(recent), "192.168.1.7", now).single().acknowledged)
+    assertEquals(now, NewDevices.acknowledge(listOf(recent), "192.168.1.7", now).single().acknowledgedAt)
     assertEquals(now, NewDevices.refreshKnown(listOf(NewDevices.Known("192.168.1.9", 1, false)), setOf("192.168.1.9"), now).single().lastSeenAt)
   }
 

@@ -64,11 +64,11 @@
     "expect": []
   },
   {
-    "name": "a device marked as mine expires after the window like any report, so whatever holds that address now is new",
+    "name": "a device marked as mine more than 30 days ago expires like any report, so whatever holds that address now is new",
     "ctx": { "selfIp": "192.168.1.10", "gatewayIp": "192.168.1.1", "now": 3000000000, "windowDays": 30 },
     "alive": [{ "ip": "192.168.1.50", "port": 62078 }],
     "known": [],
-    "alerts": [{ "ip": "192.168.1.50", "firstSeenAt": 5, "label": "iPhone or iPad", "acknowledged": true }],
+    "alerts": [{ "ip": "192.168.1.50", "firstSeenAt": 5, "label": "iPhone or iPad", "acknowledged": true, "acknowledgedAt": 10 }],
     "expect": ["192.168.1.50"]
   },
   {
@@ -124,5 +124,13 @@
     "known": [],
     "alerts": [],
     "expect": ["192.168.1.1"]
+  },
+  {
+    "name": "false positive: a device marked as mine on day 29 of a day-0 report stays known on day 31, because the 30 days count from the tap",
+    "ctx": { "selfIp": "192.168.1.10", "gatewayIp": "192.168.1.1", "now": 3678400000, "windowDays": 30 },
+    "alive": [{ "ip": "192.168.1.50", "port": 62078 }],
+    "known": [],
+    "alerts": [{ "ip": "192.168.1.50", "firstSeenAt": 1000000000, "label": "iPhone or iPad", "acknowledged": true, "acknowledgedAt": 3505600000 }],
+    "expect": []
   }
 ]

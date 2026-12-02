@@ -162,7 +162,7 @@ object HomeWatchStore {
     ),
     "people" to state.people.map { mapOf("label" to it.label, "present" to it.state.present, "lastSeenAt" to it.state.lastSeenAt) },
     "newDevices" to state.alerts.map {
-      mapOf("ip" to it.ip, "firstSeenAt" to it.firstSeenAt, "label" to it.label, "acknowledged" to it.acknowledged)
+      mapOf("ip" to it.ip, "firstSeenAt" to it.firstSeenAt, "label" to it.label, "acknowledged" to it.acknowledged, "acknowledgedAt" to it.acknowledgedAt)
     },
   )
 
@@ -198,6 +198,7 @@ object HomeWatchStore {
     .put("known", JSONArray(s.known.map { JSONObject().put("ip", it.ip).put("lastSeenAt", it.lastSeenAt).put("tagged", it.tagged) }))
     .put("alerts", JSONArray(s.alerts.map {
       JSONObject().put("ip", it.ip).put("firstSeenAt", it.firstSeenAt).put("label", it.label).put("acknowledged", it.acknowledged)
+        .put("acknowledgedAt", it.acknowledgedAt ?: JSONObject.NULL)
     }))
 
   private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
@@ -226,7 +227,11 @@ object HomeWatchStore {
       },
       known = objects(o.optJSONArray("known")).map { NewDevices.Known(it.optString("ip"), it.optLong("lastSeenAt"), it.optBoolean("tagged")) },
       alerts = objects(o.optJSONArray("alerts")).map {
-        NewDevices.Alert(it.optString("ip"), it.optLong("firstSeenAt"), it.optString("label"), it.optBoolean("acknowledged"))
+        // Older state has no acknowledgedAt: it loads as null, so such a mark counts from the report as before.
+        NewDevices.Alert(
+          it.optString("ip"), it.optLong("firstSeenAt"), it.optString("label"), it.optBoolean("acknowledged"),
+          if (it.isNull("acknowledgedAt")) null else it.optLong("acknowledgedAt"),
+        )
       },
     )
   }
