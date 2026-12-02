@@ -317,6 +317,10 @@ export class Knowledge {
     }
     const wrote = await this.db.transaction(async (tx) => {
       if (!(await isLive(tx, item.id, gen))) return false;
+      // A recording transcribed again (say with the wrong language) that comes back empty keeps the transcript it had; a note emptied by the owner still clears.
+      if (item.kind === 'audio' && segments.length === 0 && (await tx.first('SELECT 1 FROM kn_segments WHERE item_id = ?', [item.id]))) {
+        throw new AiError('bad_reply', 'The new transcript came back empty. Nexus kept the one you had.');
+      }
       await tx.run('DELETE FROM kn_segments WHERE item_id = ?', [item.id]);
       for (const [seq, s] of segments.entries()) {
         await tx.run('INSERT INTO kn_segments (item_id, seq, text, locator) VALUES (?, ?, ?, ?)', [item.id, seq, s.text, locJson(s.locator)]);
