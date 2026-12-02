@@ -89,10 +89,16 @@ export function parseVpnGateCsvRow(line: string): VpnNode | null {
   }
   const sanitized = sanitizeOpenVpnConfig(decoded);
   const remote = extractRemote(sanitized);
+  const ip = columns[1]!.trim();
+  // A tunnel cannot start without an address or with a remote port outside 1..65535 (validateTunnelConfig refuses both,
+  // and a refused start stops the auto-select pass), so such a row is not a relay. No remote line keeps the 1194 default.
+  if (ip.length === 0 || (REMOTE_LINE.test(sanitized) && !isPort(remote.port))) {
+    return null;
+  }
 
   return createVpnNode({
     hostName: columns[0]!.trim(),
-    ip: columns[1]!.trim(),
+    ip,
     port: remote.port ?? DEFAULT_VPN_GATE_PORT,
     transportProto: remote.transport,
     score: parseIntStrict(columns[2]) ?? 0,
@@ -239,6 +245,10 @@ export function decodeConfigBase64(encoded: string): string | null {
     return null;
   }
   return utf8DecodeTolerant(bytes);
+}
+
+function isPort(port: number | null): boolean {
+  return port !== null && port >= 1 && port <= 65_535;
 }
 
 /** Dart `int.tryParse` equivalent: optional sign, digits only, base 10. */

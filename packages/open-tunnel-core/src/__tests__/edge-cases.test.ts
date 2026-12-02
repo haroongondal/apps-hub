@@ -80,6 +80,20 @@ test('a remote line that names its protocol still gives its port, and its protoc
   assert.equal(node.transportProto, 'tcp');
 });
 
+test('a row whose remote port no tunnel can use is dropped, not listed', () => {
+  for (const port of [0, 65536, 99999]) {
+    assert.equal(parseVpnGateCsvRow(csvRow({ ovpnConfig: ovpnConfig({ port }) })), null, `port ${port} was listed`);
+  }
+  assert.equal(parseVpnGateCsvRow(csvRow({ ovpnConfig: ovpnConfig({ port: 99999999999999999999 as number }) })), null);
+  assert.ok(parseVpnGateCsvRow(csvRow({ ovpnConfig: ovpnConfig({ port: 65535 }) })));
+  assert.ok(parseVpnGateCsvRow(csvRow({ ovpnConfig: ovpnConfig({ port: 1 }) })));
+});
+
+test('a row without an address is dropped: a tunnel cannot start without one', () => {
+  assert.equal(parseVpnGateCsvRow(csvRow({ ip: '', ovpnConfig: ovpnConfig() })), null);
+  assert.equal(parseVpnGateCsvRow(csvRow({ ip: '   ', ovpnConfig: ovpnConfig() })), null);
+});
+
 test('a huge config parses in bounded time and keeps no overlong line', () => {
   const junk = Array.from({ length: 20_000 }, (_, i) => `setenv JUNK${i} ${'x'.repeat(40)}`);
   const longLine = `dev ${'a'.repeat(200_000)}`;
