@@ -107,6 +107,28 @@ test('a huge config parses in bounded time and keeps no overlong line', () => {
   assert.equal(sanitizeOpenVpnConfig(node.ovpnConfigRaw), node.ovpnConfigRaw);
 });
 
+test('fitness stays a finite number for any row the parser accepts', () => {
+  for (const uptimeSec of [-1, -5, -1_000_000]) {
+    const node = parseVpnGateCsvRow(csvRow({ uptimeSec, ovpnConfig: ovpnConfig() }));
+    assert.ok(node);
+    assert.ok(Number.isFinite(computeFitnessScore(node)), `uptime ${uptimeSec} gave ${computeFitnessScore(node)}`);
+  }
+  const extremes = makeNode({ speedBps: Number.MAX_SAFE_INTEGER, numSessions: Number.MAX_SAFE_INTEGER, pingMs: -5, uptimeMs: 0 });
+  assert.ok(Number.isFinite(computeFitnessScore(extremes)));
+});
+
+test('a relay with a negative uptime cannot scramble the ranking of the others', async () => {
+  const odd = makeNode({ ip: '203.0.113.9', uptimeMs: -5_000 });
+  const good = makeNode({ ip: '203.0.113.1', speedBps: 900_000_000 });
+  const mid = makeNode({ ip: '203.0.113.2', speedBps: 400_000_000 });
+  const low = makeNode({ ip: '203.0.113.3', speedBps: 1 });
+  const ranked = await new LatencyProber(async () => 50).probeAndScoreNodes([low, odd, mid, good]);
+  const order = ranked.map((n) => n.ip).filter((ip) => ip !== odd.ip);
+  assert.deepEqual(order, [good.ip, mid.ip, low.ip]);
+  const history = rankWithHistory([low, odd, mid, good].map((n) => withProbe(n, { measuredRttMs: 50, fitnessScore: computeFitnessScore(withProbe(n, { measuredRttMs: 50 })) })), [], 0);
+  assert.deepEqual(history.map((n) => n.ip).filter((ip) => ip !== odd.ip), [good.ip, mid.ip, low.ip]);
+});
+
 test('relay candidates skip failed ids and never exceed the attempt cap', () => {
   const nodes: VpnNode[] = [1, 2, 3, 4].map((n) => makeNode({ ip: `203.0.113.${n}` }));
   assert.deepEqual(pickRelayCandidates(nodes, new Set([nodes[0]!.id]), 2).map((n) => n.ip), ['203.0.113.2', '203.0.113.3']);
