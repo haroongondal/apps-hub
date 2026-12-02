@@ -4,6 +4,8 @@ import { pageUrl, validateSettings, type AllowEntry } from './settings.ts';
 export const ALLOW_FIRST_ID = 1_000_000; // my-filter rules use ids from 1
 
 const IP = /^[\d.]+$/;
+// A leading `www.` goes only while two labels stay: `www.com` without it would be `com`, an entry that covers every .com site.
+const WWW = /^www\.(?=[^.]+\.[^.])/;
 
 export function isAllowed(url: string, entries: AllowEntry[]): boolean {
   const page = pageUrl(url);
@@ -17,7 +19,7 @@ export function isAllowed(url: string, entries: AllowEntry[]): boolean {
 export function tabSite(url: string | undefined): { host: string; page: string } | null {
   const page = url === undefined ? null : pageUrl(url);
   if (page === null) return null;
-  return { host: new URL(page).hostname.replace(/\.$/, '').replace(/^www\./, ''), page };
+  return { host: new URL(page).hostname.replace(/\.$/, '').replace(WWW, ''), page };
 }
 
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
@@ -31,7 +33,7 @@ export function allowEntry(input: string): AllowEntry | null {
   let entry: AllowEntry;
   try {
     const url = new URL(full ? text : `https://${text}`);
-    entry = full || url.pathname !== '/' || url.search ? { kind: 'page', url: url.href } : { kind: 'site', host: url.hostname.replace(/^www\./, '') };
+    entry = full || url.pathname !== '/' || url.search ? { kind: 'page', url: url.href } : { kind: 'site', host: url.hostname.replace(WWW, '') };
   } catch {
     return null;
   }
