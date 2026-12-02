@@ -4,8 +4,8 @@ import { Button, Empty, Header, Notice, Pill, Progress, radius, Screen, Segmente
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 
 import { listCvs } from '../../src/cv/store';
@@ -23,6 +23,7 @@ import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus
 import type { MeetingState } from '../../src/nexus/meeting-session';
 import { openCitation } from '../../src/nexus/open-citation';
 import { answerText } from '../../src/nexus/share-text';
+import { shortcutCapture } from '../../src/nexus/shortcuts';
 import { TextActions } from '../../src/nexus/text-actions';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
@@ -150,6 +151,20 @@ export default function StreamScreen() {
   const [thread, setThread] = useState<Exchange[]>([]);
   const recorder = useAudioRecorder(VOICE);
   const recording = useAudioRecorderState(recorder);
+  const input = useRef<TextInput>(null);
+  const [offerVoice, setOfferVoice] = useState(false);
+  const capture = shortcutCapture(useLocalSearchParams<{ capture?: string }>().capture);
+
+  // A launcher shortcut only opens this screen: New note puts the cursor in the note box, and Voice note offers
+  // Start recording. Nothing records or saves until the owner taps. The link parameter is cleared so a later tap of
+  // the same shortcut acts again.
+  useEffect(() => {
+    if (!capture) return;
+    setMode('capture');
+    setOfferVoice(capture === 'voice');
+    if (capture === 'note') setTimeout(() => input.current?.focus(), 300);
+    router.setParams({ capture: undefined });
+  }, [capture]);
 
   const guard = async (title: string, work: () => Promise<unknown>) => {
     setBusy(true);
@@ -272,6 +287,26 @@ export default function StreamScreen() {
               </Notice>
             ) : null}
             {meeting === 'unsaved' ? <UnsavedMeeting reason={meetingStatus()?.error} onDone={() => void load()} /> : null}
+            {offerVoice && mode === 'capture' && !recording.isRecording ? (
+              <Notice
+                title="Record a voice note"
+                action={
+                  <View style={{ flexDirection: 'row', gap: space.sm }}>
+                    <Button
+                      label="Start recording"
+                      size="sm"
+                      onPress={() => {
+                        setOfferVoice(false);
+                        void toggleRecording().catch((err) => Alert.alert('Could not record', errorMessage(err)));
+                      }}
+                    />
+                    <Button label="Not now" size="sm" variant="ghost" onPress={() => setOfferVoice(false)} />
+                  </View>
+                }
+              >
+                Recording starts when you tap Start recording. Tap the stop button to save it.
+              </Notice>
+            ) : null}
             <Segmented<'capture' | 'ask'>
               accessibilityLabel="Mode"
               options={[
@@ -292,6 +327,7 @@ export default function StreamScreen() {
           </Text>
         ) : (
           <TextInput
+            ref={input}
             value={text}
             onChangeText={setText}
             placeholder={mode === 'capture' ? 'Write a thought' : 'Ask a question'}
