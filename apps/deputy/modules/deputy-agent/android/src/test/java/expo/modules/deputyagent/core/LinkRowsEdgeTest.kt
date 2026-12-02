@@ -51,4 +51,11 @@ class LinkRowsEdgeTest {
     assertFalse(LinkRows.runsReader(listOf("com.haroon.pdfeditor.debug")))
     assertFalse(LinkRows.runsReader(listOf("com.haroon.PDFEDITOR")))
   }
+
+  // Inflow's ask shares and TunnelWall's shield refuse a shared uid; Deputy's run history must too.
+  @Test fun aSharedUidThatAlsoHoldsNexusMayNotReadRuns() {
+    assertFalse(LinkRows.runsReader(listOf("com.haroon.pdfeditor", "com.haroon.other")))
+    assertFalse(LinkRows.runsReader(listOf("com.haroon.other", "com.haroon.pdfeditor")))
+    assertTrue(LinkRows.runsReader(listOf("com.haroon.pdfeditor")))
+  }
 }
