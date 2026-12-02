@@ -43,6 +43,8 @@ interface StoreInstallerApi {
   /** Starts a background download + install; progress arrives as `onInstallProgress`, the outcome as `onInstallStatus`. */
   installApk(url: string, packageName: string, name: string, sha256: string, certSha256: string): void;
   getActiveInstalls(): Promise<InstallProgress[]>;
+  /** True when the active network is metered (mobile data, or Wi-Fi marked metered). False when it is not or cannot be told. */
+  isActiveNetworkMetered(): boolean;
   canRequestPackageInstalls(): boolean;
   openInstallPermissionSettings(): void;
   setCredentials(apiUrl: string, token: string): void;

@@ -34,6 +34,8 @@ class StoreInstallerModule : Module() {
 
     AsyncFunction("getActiveInstalls") Coroutine { -> withContext(Dispatchers.IO) { InstallWorker.active(context) } }
 
+    Function("isActiveNetworkMetered") { Network.isMetered(context) }
+
     Function("canRequestPackageInstalls") {
       Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
     }

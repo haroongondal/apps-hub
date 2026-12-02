@@ -2,8 +2,13 @@ import { MANIFEST_PATH } from '@apps-hub/store-manifest';
 
 interface StoredObject {
   body: ReadableStream;
+  /** Size of the whole object, even when only a range was read. */
   size: number;
   httpMetadata?: { contentType?: string };
+}
+
+export interface GetOptions {
+  range?: { offset: number; length: number };
 }
 
 export interface UploadedPart {
@@ -17,7 +22,8 @@ interface MultipartUpload {
 }
 
 export interface Bucket {
-  get(key: string): Promise<StoredObject | null>;
+  get(key: string, options?: GetOptions): Promise<StoredObject | null>;
+  head(key: string): Promise<{ size: number } | null>;
   put(key: string, value: ReadableStream, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   createMultipartUpload(key: string, options?: { httpMetadata?: { contentType?: string } }): Promise<MultipartUpload & { uploadId: string }>;
   resumeMultipartUpload(key: string, uploadId: string): MultipartUpload;
@@ -55,13 +61,59 @@ async function authorized(req: Request, env: Env, ...tokens: string[]): Promise<
 const isKey = (key: string) => /^[a-z0-9][a-z0-9/._-]*$/i.test(key) && !key.includes('..');
 const status = (code: number, message: string) => new Response(message, { status: code });
 
-async function serve(env: Env, key: string, cacheControl = 'private, no-store'): Promise<Response> {
+export type ByteRange = { kind: 'range'; start: number; end: number } | { kind: 'unsatisfiable' } | { kind: 'ignore' };
+
+/** One `bytes=a-b`, `bytes=a-` or `bytes=-n` range against an object of `size` bytes. Anything else is ignored (full body). */
+export function parseRange(header: string | null, size: number): ByteRange {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((header ?? '').trim());
+  if (!m || (m[1] === '' && m[2] === '')) return { kind: 'ignore' };
+  let start: number;
+  let end: number;
+  if (m[1] === '') {
+    const n = Number(m[2]);
+    if (n === 0) return { kind: 'unsatisfiable' };
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+    if (m[2] !== '' && Number(m[2]) < start) return { kind: 'ignore' };
+  }
+  if (start >= size) return { kind: 'unsatisfiable' };
+  return { kind: 'range', start, end };
+}
+
+async function serve(env: Env, key: string, rangeHeader: string | null = null, cacheControl = 'private, no-store'): Promise<Response> {
+  const type = (o: StoredObject) => o.httpMetadata?.contentType ?? 'application/octet-stream';
+  if (rangeHeader) {
+    const head = await env.BUCKET.head(key);
+    if (!head) return status(404, 'not found');
+    const range = parseRange(rangeHeader, head.size);
+    if (range.kind === 'unsatisfiable') {
+      return new Response(null, { status: 416, headers: { 'content-range': `bytes */${head.size}`, 'cache-control': cacheControl } });
+    }
+    if (range.kind === 'range') {
+      const obj = await env.BUCKET.get(key, { range: { offset: range.start, length: range.end - range.start + 1 } });
+      if (!obj) return status(404, 'not found');
+      return new Response(obj.body, {
+        status: 206,
+        headers: {
+          'content-type': type(obj),
+          'content-length': String(range.end - range.start + 1),
+          'content-range': `bytes ${range.start}-${range.end}/${head.size}`,
+          'accept-ranges': 'bytes',
+          'cache-control': cacheControl,
+        },
+      });
+    }
+  }
   const obj = await env.BUCKET.get(key);
   if (!obj) return status(404, 'not found');
   return new Response(obj.body, {
     headers: {
-      'content-type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
+      'content-type': type(obj),
       'content-length': String(obj.size),
+      'accept-ranges': 'bytes',
       'cache-control': cacheControl,
     },
   });
@@ -113,7 +165,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     const sig = url.searchParams.get('sig') ?? '';
     if (!isKey(key) || !(exp * 1000 > now)) return status(403, 'expired or invalid');
     if (!(await safeEqual(sig, await hmac(env.SIGNING_KEY, `${key}\n${exp}`), env.SIGNING_KEY))) return status(403, 'expired or invalid');
-    return serve(env, key);
+    return serve(env, key, req.headers.get('range'));
   }
 
   if (path.startsWith('/admin/')) {

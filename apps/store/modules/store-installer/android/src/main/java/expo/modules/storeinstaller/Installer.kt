@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -42,31 +43,51 @@ object Installer {
 
   private fun cacheDir(context: Context) = File(context.cacheDir, "apks")
 
+  // The .part file is kept when a download fails, named by the release's SHA-256, so the next try asks the server for the rest
+  // with a Range header. A server that answers 200 instead (today's deployed Worker) just sends the whole file again.
+  // The finished file is always checked against the manifest's SHA-256 before install, resumed or not.
   private fun fetch(url: String, file: File, onProgress: (Long, Long) -> Unit) {
     val part = File(file.path + ".part").apply { parentFile?.mkdirs() }
-    val conn = URL(url).openConnection() as HttpURLConnection
-    conn.connectTimeout = 15_000
-    conn.readTimeout = 60_000
-    try {
-      if (conn.responseCode != 200) throw IOException("Download failed: the server answered HTTP ${conn.responseCode}.")
-      val total = conn.contentLengthLong
-      conn.inputStream.use { input ->
-        part.outputStream().use { out ->
-          val buf = ByteArray(64 * 1024)
-          var done = 0L
-          while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            out.write(buf, 0, n)
-            done += n
-            onProgress(done, total)
+    var offset = DownloadResume.startOffset(part.length(), System.currentTimeMillis() - part.lastModified())
+    while (true) {
+      val conn = URL(url).openConnection() as HttpURLConnection
+      conn.connectTimeout = 15_000
+      conn.readTimeout = 60_000
+      conn.setRequestProperty("Accept-Encoding", "identity")
+      if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
+      try {
+        when (val reply = DownloadResume.reply(conn.responseCode, offset, conn.getHeaderField("Content-Range"), conn.contentLengthLong)) {
+          is DownloadResume.Reply.Fail -> throw IOException(reply.message)
+          DownloadResume.Reply.DropAndRetry -> {
+            part.delete()
+            offset = 0
+            continue
           }
+          is DownloadResume.Reply.Append -> copy(conn, part, append = true, base = offset, total = reply.total, onProgress = onProgress)
+          is DownloadResume.Reply.Restart -> copy(conn, part, append = false, base = 0, total = reply.total, onProgress = onProgress)
+        }
+        if (!part.renameTo(file)) throw IOException("Could not save the download.")
+        return
+      } finally {
+        conn.disconnect()
+      }
+    }
+  }
+
+  private fun copy(conn: HttpURLConnection, part: File, append: Boolean, base: Long, total: Long, onProgress: (Long, Long) -> Unit) {
+    conn.inputStream.use { input ->
+      FileOutputStream(part, append).use { out ->
+        val buf = ByteArray(64 * 1024)
+        var done = base
+        onProgress(done, total)
+        while (true) {
+          val n = input.read(buf)
+          if (n < 0) break
+          out.write(buf, 0, n)
+          done += n
+          onProgress(done, total)
         }
       }
-      if (!part.renameTo(file)) throw IOException("Could not save the download.")
-    } finally {
-      conn.disconnect()
-      part.delete()
     }
   }
 

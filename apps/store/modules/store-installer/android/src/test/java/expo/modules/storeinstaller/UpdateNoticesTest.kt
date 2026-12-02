@@ -1,0 +1,50 @@
+package expo.modules.storeinstaller
+
+import expo.modules.storeinstaller.UpdateNotices.Outdated
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class UpdateNoticesTest {
+  private val a5 = Outdated("pkg.a", "A", 5)
+  private val b2 = Outdated("pkg.b", "B", 2)
+
+  @Test fun announcesAnewVersionOnce() {
+    val first = UpdateNotices.decide(listOf(a5), emptyMap())
+    assertEquals(listOf(a5), first.toNotify)
+    val second = UpdateNotices.decide(listOf(a5), first.remembered)
+    assertEquals(emptyList<Outdated>(), second.toNotify)
+  }
+
+  @Test fun announcesAgainForAHigherVersion() {
+    val remembered = UpdateNotices.decide(listOf(a5), emptyMap()).remembered
+    val next = UpdateNotices.decide(listOf(Outdated("pkg.a", "A", 6)), remembered)
+    assertEquals(1, next.toNotify.size)
+    assertEquals(mapOf("pkg.a" to 6L), next.remembered)
+  }
+
+  @Test fun onlyTheNewAppIsAnnounced() {
+    val remembered = UpdateNotices.decide(listOf(a5), emptyMap()).remembered
+    assertEquals(listOf(b2), UpdateNotices.decide(listOf(a5, b2), remembered).toNotify)
+  }
+
+  @Test fun anUpdatedAppIsForgottenSoAFutureReleaseAnnouncesAgain() {
+    val remembered = UpdateNotices.decide(listOf(a5, b2), emptyMap()).remembered
+    val after = UpdateNotices.decide(listOf(b2), remembered)
+    assertEquals(mapOf("pkg.b" to 2L), after.remembered)
+    assertEquals(1, UpdateNotices.decide(listOf(Outdated("pkg.a", "A", 6), b2), after.remembered).toNotify.size)
+  }
+
+  @Test fun aRolledBackVersionDoesNotRepeat() {
+    val remembered = mapOf("pkg.a" to 6L)
+    val d = UpdateNotices.decide(listOf(a5), remembered)
+    assertEquals(emptyList<Outdated>(), d.toNotify)
+    assertEquals(mapOf("pkg.a" to 6L), d.remembered)
+  }
+
+  @Test fun roundTripsThroughText() {
+    val m = mapOf("pkg.a" to 5L, "pkg.b" to 2L)
+    assertEquals(m, UpdateNotices.decode(UpdateNotices.encode(m)))
+    assertEquals(emptyMap<String, Long>(), UpdateNotices.decode(null))
+    assertEquals(mapOf("pkg.a" to 5L), UpdateNotices.decode("junk,pkg.a=5,=3,x=y"))
+  }
+}
