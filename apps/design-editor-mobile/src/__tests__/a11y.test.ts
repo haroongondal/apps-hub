@@ -22,3 +22,12 @@ test('the editor back chevron is mirrored in Urdu and the unsaved dot is read ou
   // A plain View is not an accessibility element on iOS, so its label was never read.
   assert.match(editor, /host\.dot, \{ backgroundColor: c\.accent \}\]\} accessible accessibilityLabel="Not saved yet"/);
 });
+
+test('the playhead time stays inside its 60 by 20 chip at large text', () => {
+  for (const file of ['../timeline/ClipStrip.tsx', '../timeline/RangeStrip.tsx']) {
+    const src = read(file);
+    assert.match(src, /left: pad - 30, width: 60, height: 20/, file);
+    // caption is 16 dp tall; at 1.2 times it is 19.2 dp, inside 20.
+    assert.match(src, /<Text variant="caption" style=\{\{ color: c\.bg \}\} maxFontSizeMultiplier=\{1\.2\}>\{timeText\(headS\)\}<\/Text>/, file);
+  }
+});

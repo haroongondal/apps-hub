@@ -204,7 +204,7 @@ export function RangeStrip({ uri, durationS, hasVideo, hasSound, mode, range, on
             </ScrollView>
 
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: pad - 30, width: 60, height: 20, borderRadius: radius.pill, backgroundColor: c.text, alignItems: 'center', justifyContent: 'center' }}>
-              <Text variant="caption" style={{ color: c.bg }}>{timeText(headS)}</Text>
+              <Text variant="caption" style={{ color: c.bg }} maxFontSizeMultiplier={1.2}>{timeText(headS)}</Text>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 20, bottom: 0, left: pad - 1, width: 2, backgroundColor: c.text }} />
           </View>
