@@ -215,10 +215,11 @@ export function decodeBase32(text: string): Uint8Array | null {
 }
 
 // Percent-decoding for the label and parameter values: `+` stays a plus, malformed escapes fail.
-// Each kept char contributes its low 8 bits, as Kotlin's Char.code.toByte() does.
+// A char that is not escaped keeps its UTF-8 bytes (a lone surrogate becomes U+FFFD), as on the phone.
 const HEX_ESCAPE = /^([+-]?)([0-9a-fA-F]+)$/;
 // ignoreBOM keeps a leading U+FEFF as content, like Kotlin's String(bytes, UTF_8).
 const UTF8 = new TextDecoder('utf-8', { ignoreBOM: true });
+const UTF8_OUT = new TextEncoder();
 
 function percentDecode(text: string): string {
   if (!text.includes('%')) return text;
@@ -227,8 +228,10 @@ function percentDecode(text: string): string {
   while (i < text.length) {
     const c = text[i];
     if (c !== '%') {
-      bytes.push(c.charCodeAt(0) & 0xff);
-      i++;
+      const next = text.indexOf('%', i);
+      const end = next < 0 ? text.length : next;
+      for (const b of UTF8_OUT.encode(text.slice(i, end))) bytes.push(b);
+      i = end;
       continue;
     }
     if (i + 2 >= text.length) bad('This QR is malformed');

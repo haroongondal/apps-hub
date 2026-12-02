@@ -49,6 +49,15 @@ test('the label is percent-decoded, and a plus stays a plus', () => {
   assert.equal(parseTotp(`otpauth://totp/a+b?secret=${sha1}`)!.account, 'a+b');
 });
 
+test('raw unicode beside a percent escape keeps its letters, as on the phone', () => {
+  const t = parseTotp(`otpauth://totp/Bänk%20Ltd:jürgen@example.com?secret=${sha1}`)!;
+  assert.deepEqual([t.issuer, t.account], ['Bänk Ltd', 'jürgen@example.com']);
+  const u = parseTotp(`otpauth://totp/x?secret=${sha1}&issuer=بینک%20الفلاح \u{1f510}`)!;
+  assert.equal(u.issuer, 'بینک الفلاح \u{1f510}');
+  // A lone surrogate turns into U+FFFD, like the phone's encoder.
+  assert.equal(parseTotp(`otpauth://totp/a\ud800%20b?secret=${sha1}`)!.account, 'a\ufffd b');
+});
+
 test('scheme, type, parameter names and base32 case do not matter', () => {
   const t = parseTotp(`OTPAUTH://TOTP/a:b?SECRET=${sha1.toLowerCase()}&ALGORITHM=sha256&DIGITS=8&PERIOD=60`)!;
   assert.deepEqual({ algorithm: t.algorithm, digits: t.digits, period: t.period }, { algorithm: 'SHA256', digits: 8, period: 60 });

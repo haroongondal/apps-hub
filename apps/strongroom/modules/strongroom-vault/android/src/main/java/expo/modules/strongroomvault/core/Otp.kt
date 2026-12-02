@@ -166,7 +166,11 @@ object Otp {
     return out
   }
 
-  /** Percent-decoding for the label and parameter values; `+` stays a plus and malformed escapes fail. */
+  /**
+   * Percent-decoding for the label and parameter values; `+` stays a plus and malformed escapes fail. A character that is not
+   * escaped keeps its UTF-8 bytes (a lone surrogate becomes U+FFFD, as the extension's TextEncoder does), so a raw "ü" or Urdu
+   * letter beside an escape stays readable.
+   */
   private fun percentDecode(text: String): String {
     if ('%' !in text) return text
     val bytes = ArrayList<Byte>(text.length)
@@ -174,8 +178,10 @@ object Otp {
     while (i < text.length) {
       val c = text[i]
       if (c != '%') {
-        bytes.add(c.code.toByte())
-        i++
+        val cp = text.codePointAt(i)
+        val char = if (cp in 0xD800..0xDFFF) "�" else String(Character.toChars(cp))
+        for (b in char.toByteArray(Charsets.UTF_8)) bytes.add(b)
+        i += Character.charCount(cp)
         continue
       }
       if (i + 2 >= text.length) throw IllegalArgumentException("This QR is malformed")
