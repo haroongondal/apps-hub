@@ -314,6 +314,14 @@ The **Setup and health** row opens a screen with one card per installed app (eve
 except `store` and `notch`, found by package, so HomeNet and TunnelWall count). Pure logic and its tests:
 `apps/store/src/health.ts`; native reader: `Health.kt` in `store-installer`.
 
+The first row on that screen, **What your apps share**, opens a static map of the links between apps
+(`apps/store/src/links-map.ts`, `LinksScreen.tsx`): installed apps, the shares each switch turns on (provider,
+readers, which app holds the switch), actions (`PROPOSE_TASK`, `ADD_TODO`: "Asks you first"; the `CHANGED` ping:
+"No screen, carries no data"), the always-on health rows, why a link may do nothing, and "Not installed: <app>".
+The Store cannot see the switches; they live in each app. `links-map.test.ts` fails when `app-link-contract` or
+`autopilot-contract` declares a share or action the table lacks; shares listed by hand outside those two packages
+are not auto-checked.
+
 - **Accessibility** (Deputy, Clipboard, Halo) and **Notification access** (Halo, Inflow): the Store reads
   `Settings.Secure` itself (`enabled_accessibility_services`, `enabled_notification_listeners`) and matches the
   component names in the `SERVICES` table; a test checks that table against each app's manifest. An unset
