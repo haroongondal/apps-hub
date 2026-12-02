@@ -290,6 +290,36 @@ test('a picture under the box stops Save, inline or as an XObject', async () => 
   await assert.rejects(save(makePdf(onePage('q 100 0 0 30 90 690 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q')), { boxes: { 0: [OVER_SECRET] } }), refuses('picture'));
 });
 
+test('top-to-bottom text, a drawn (Type3) font or a tiling-pattern fill under the box stops Save', async () => {
+  const vert = TYPE0.slice();
+  vert[0] = vert[0].replace('Identity-H', 'Identity-V');
+  const v = onePage(`BT /F2 12 Tf 400 700 Td <${cid('Vert')}> Tj ET ${LINE}`, { extra: vert }).map((o, i) => (i === 2 ? (o as string).replace('/F1 5 0 R', '/F1 5 0 R /F2 6 0 R') : o));
+  await assert.rejects(save(makePdf(v), { boxes: { 0: [OVER_SECRET] } }), refuses('vertical'));
+  const t3 = [
+    '<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 7 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] /Resources << >> >>',
+    stream('', '1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f'),
+  ];
+  const t = onePage('BT /F3 12 Tf 120 700 Td (aaa) Tj ET', { extra: t3 }).map((o, i) => (i === 2 ? (o as string).replace('/F1 5 0 R', '/F3 6 0 R') : o));
+  await assert.rejects(save(makePdf(t), { boxes: { 0: [OVER_SECRET] } }), refuses('type3'));
+  const pat = [stream('/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 20] /XStep 50 /YStep 20 /Resources << /Font << /F1 5 0 R >> >>', 'BT /F1 8 Tf 0 5 Td (PatSecret) Tj ET')];
+  await assert.rejects(save(makePdf(onePage('/Pattern cs /P0 scn 100 690 80 25 re f', { res: '/Pattern << /P0 6 0 R >>', extra: pat })), { boxes: { 0: [OVER_SECRET] } }), refuses('pattern'));
+});
+
+test('text split oddly in the stream (octal escapes, CR LF in a string, hex with spaces, no BT, drawn twice) is removed', async () => {
+  for (const c of [
+    'BT /F1 12 Tf 72 700 Td (Name: \\123ecret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td (Name: Sec\r\nret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td <4e616d653a20 53 65 63 72 65 74> Tj ET',
+    '/F1 12 Tf 1 0 0 1 72 700 Tm (Name: Secret) Tj',
+    'q BT /F1 12 Tf 72 700 Td (Name: ) Tj Q q BT /F1 12 Tf 109.2 700 Td (Secret) Tj ET Q',
+    'BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET BT /F1 12 Tf 72.4 700 Td (Name: Secret) Tj ET',
+  ]) {
+    const out = await save(makePdf(onePage(c)), { boxes: { 0: [OVER_SECRET] } });
+    assert.match(await pageText(out), /^Name:/, c);
+    await assertGone(out, 'ecret');
+  }
+});
+
 test('a note under the box goes with its popup and replies; their text leaves the file', async () => {
   const extra = [
     '<< /Type /Annot /Subtype /Text /Rect [120 690 140 710] /Contents (NoteSecret) /T (Author) /Popup 7 0 R >>',
