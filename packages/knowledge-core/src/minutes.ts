@@ -78,12 +78,15 @@ The JSON between the lines ${NOTES_OPEN} and ${NOTES_CLOSE} holds the minutes of
 Write one summary of the whole meeting. Merge decisions or actions that say the same thing into one, joining their "cite" lists; keep every other one with its cites. Use only line numbers that appear in the data.
 ${SHAPE}`;
 
-// No fence can be forged: a transcript line never holds a line break or two angle brackets in a row.
+// No fence can be forged: a transcript line never holds a line break or two angle brackets in a row, not even with
+// invisible characters (zero-width spaces, joiners, bidi marks) or spaces between them, or as full-width or small forms.
 export const neutral = (s: string) =>
   s
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
-    .replace(/<{2,}/g, '<')
-    .replace(/>{2,}/g, '>');
+    .replace(/[＜﹤]/g, '<')
+    .replace(/[＞﹥]/g, '>')
+    .replace(/<(?:[\p{Cf}\s]*<)+/gu, '<')
+    .replace(/>(?:[\p{Cf}\s]*>)+/gu, '>');
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const byNumber = (a: number, b: number) => a - b;
