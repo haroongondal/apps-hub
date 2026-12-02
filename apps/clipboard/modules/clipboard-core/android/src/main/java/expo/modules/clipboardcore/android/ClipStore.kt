@@ -356,18 +356,17 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   // Read-only: no prune here, so a share query never writes (the app deletes expired rows, a read does not).
   @Synchronized
-  fun pinnedRows(sinceId: Long): List<Array<Any?>> =
+  fun pinnedRows(sinceId: Long): List<Array<Any?>> = ClipLinks.pinnedPage(sinceId) { since, limit ->
     readableDatabase.rawQuery(
       "SELECT id, kind, text, pinned, COALESCE(pinned_at, at), source FROM clips " +
         "WHERE pinned = 1 AND kind = 'text' AND text IS NOT NULL AND id > ? ORDER BY id ASC LIMIT ?",
-      arrayOf(sinceId.toString(), ClipLinks.PINNED_MAX_ROWS.toString()),
+      arrayOf(since.toString(), limit.toString()),
     ).use { c ->
       buildList {
-        while (c.moveToNext()) {
-          ClipLinks.pinnedRow(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) != 0, c.getLong(4), c.getString(5))?.let(::add)
-        }
+        while (c.moveToNext()) add(ClipLinks.StoredPin(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) != 0, c.getLong(4), c.getString(5)))
       }
     }
+  }
 
   fun nexusReadsPinned(): Boolean = prefs.getBoolean(NEXUS_PINNED, false)
 
