@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Keyboard, Pressable, View } from 'react-native';
-import { Button, Field, Group, Notice, Pill, Readout, Row, Segmented, Text, space, useTheme, type Tone } from '@apps-hub/ui';
+import { Keyboard, View } from 'react-native';
+import { Button, Field, Group, Notice, Pill, Readout, Row, Text, space, type Tone } from '@apps-hub/ui';
 import DeputyAgent, { type Gate, type RunEvent, type RunSnapshot, type RunStatus, type ServiceState } from 'deputy-agent';
 import { canRun } from './setup';
-import { SPEECH_LANGUAGES, speechLanguageId, type SpeechLanguageId } from './speechLanguage';
+import { SpeakTask } from './SpeakTask';
 import { UntrustedWifiLine } from './UntrustedWifiLine';
-
-const LANGUAGE_OPTIONS = SPEECH_LANGUAGES.map((l) => ({ key: l.id, label: l.label }));
 
 const VERDICTS: Record<Extract<RunEvent, { type: 'step' }>['verdict'], { label: string; tone: Tone }> = {
   allow: { label: 'Allowed', tone: 'neutral' },
@@ -29,9 +27,6 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
   const [task, setTask] = useState('');
   const [run, setRun] = useState<RunSnapshot>(() => DeputyAgent.getRun());
   const [error, setError] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  const [speechError, setSpeechError] = useState<string | null>(null);
-  const [language, setLanguage] = useState<SpeechLanguageId>(() => speechLanguageId(DeputyAgent.getSpeechLanguage()));
 
   useEffect(() => setRun(DeputyAgent.getRun()), [state]);
   useEffect(() => {
@@ -46,26 +41,6 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
     refresh();
   };
 
-  // Any installed app can answer the speech request, so what it heard waits in the field for the owner's Run tap.
-  const pickLanguage = (id: SpeechLanguageId) => {
-    DeputyAgent.setSpeechLanguage(id);
-    setLanguage(id);
-    setSpeechError(null);
-  };
-
-  const speak = async () => {
-    setListening(true);
-    setSpeechError(null);
-    try {
-      const heard = await DeputyAgent.listen('What should Deputy do?');
-      if (heard?.trim()) setTask(heard);
-    } catch (e) {
-      setSpeechError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setListening(false);
-    }
-  };
-
   const steps = run.events.filter((e) => e.type === 'step');
   const end = run.events.find((e) => e.type === 'finished');
   const cost = run.events.reduce((usd, e) => ('costUsd' in e ? e.costUsd : usd), 0);
@@ -77,8 +52,7 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
         footer={state.runActive ? 'Deputy is doing a task. Stop it to start another.' : canRun(state) ? undefined : 'Finish the setup rows marked To do first.'}
       >
         <View style={{ padding: space.lg, gap: space.md }}>
-          <MicButton onPress={speak} listening={listening} disabled={!canRun(state)} error={speechError} />
-          <Segmented options={LANGUAGE_OPTIONS} value={language} onChange={pickLanguage} accessibilityLabel="Language to listen in" />
+          <SpeakTask onHeard={setTask} disabled={!canRun(state)} />
           <Field label="Or type it" value={task} onChangeText={setTask} placeholder="Open the clock app and tell me my next alarm" multiline />
           <Button label="Run" onPress={() => start(task)} disabled={!canRun(state) || task.trim() === ''} block />
           {error && (
@@ -104,46 +78,6 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
         </Group>
       )}
     </>
-  );
-}
-
-const MIC = 112;
-
-function MicButton({ onPress, listening, disabled, error }: { onPress: () => void; listening: boolean; disabled: boolean; error: string | null }) {
-  const { c } = useTheme();
-  const off = disabled || listening;
-  return (
-    <View style={{ alignItems: 'center', gap: space.sm, paddingVertical: space.md }}>
-      <Pressable
-        onPress={onPress}
-        disabled={off}
-        accessibilityRole="button"
-        accessibilityLabel="Speak a task"
-        accessibilityHint="Deputy puts what you say in the task box for you to check and run"
-        accessibilityState={{ disabled: off, busy: listening }}
-        style={({ pressed }) => ({
-          width: MIC,
-          height: MIC,
-          borderRadius: MIC / 2,
-          backgroundColor: c.accent,
-          alignItems: 'center',
-          justifyContent: 'center',
-          opacity: off ? 0.5 : pressed ? 0.8 : 1,
-          transform: [{ scale: pressed && !off ? 0.96 : 1 }],
-        })}
-      >
-        {/* Drawn from Views: the app has no icon set, and emoji icons are off-limits. */}
-        <View style={{ alignItems: 'center' }}>
-          <View style={{ width: 20, height: 32, borderRadius: 10, backgroundColor: c.onAccent }} />
-          <View style={{ width: 32, height: 16, marginTop: -8, borderWidth: 3, borderTopWidth: 0, borderColor: c.onAccent, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }} />
-          <View style={{ width: 3, height: 6, backgroundColor: c.onAccent }} />
-          <View style={{ width: 16, height: 3, borderRadius: 1.5, backgroundColor: c.onAccent }} />
-        </View>
-      </Pressable>
-      <Text tone={error ? 'danger' : 'muted'} align="center">
-        {error ?? (listening ? 'Listening…' : 'Tap and say the task, then check it and tap Run.')}
-      </Text>
-    </View>
   );
 }
 
