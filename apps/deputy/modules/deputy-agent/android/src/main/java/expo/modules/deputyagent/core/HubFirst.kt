@@ -64,7 +64,8 @@ class HubFirst(
     var attempt = 0
     while (true) {
       try {
-        return HubChat.parse(hub.submit(HubChat.request(ids(), messages, tools, shot?.mime), shot?.base64))
+        val request = HubChat.request(ids(), messages, tools, shot?.mime)
+        return HubChat.parse(hub.submit(request, shot?.base64), request)
       } catch (e: AiHubException) {
         val waits = when (e.kind) {
           Kinds.BUSY -> RATE_DELAYS
@@ -120,7 +121,8 @@ object HubChat {
     mime?.let { put("mime", it) }
   }.toString()
 
-  fun parse(json: String): ModelTurn = try {
+  /** `request` is what was sent: a count the hub leaves out is estimated from it and from the reply (`Usage.estimate`). */
+  fun parse(json: String, request: String = ""): ModelTurn = try {
     val o = Json.parseToJsonElement(json).jsonObject
     val raw = o["raw"] as JsonObject
     require(raw["role"]?.jsonPrimitive?.contentOrNull == "assistant")
@@ -129,11 +131,11 @@ object HubChat {
       ToolCall(co["id"]?.jsonPrimitive?.contentOrNull.orEmpty(), co["name"]!!.jsonPrimitive.content.substringAfterLast('.'), co["args"] as? JsonObject ?: JsonObject(emptyMap()))
     }
     val usage = o["usage"] as? JsonObject
-    fun count(k: String) = ((usage?.get(k) as? JsonPrimitive)?.longOrNull ?: 0).coerceAtLeast(0)
+    fun count(k: String, chars: Int = 0) = (usage?.get(k) as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0) ?: Usage.estimate(chars)
     ModelTurn(
       raw = Msg("assistant", raw),
       toolCalls = calls,
-      usage = Usage(count("inputTokens"), count("cachedTokens"), count("outputTokens")),
+      usage = Usage(count("inputTokens", request.length), count("cachedTokens"), count("outputTokens", raw.toString().length)),
       text = (o["text"] as? JsonPrimitive)?.contentOrNull,
       hubModel = o["model"]!!.jsonPrimitive.content,
     )
