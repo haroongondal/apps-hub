@@ -37,6 +37,8 @@ export interface Item {
   // What the AI made of it; null until it has been read. The original text is never changed.
   ai: AiInfo | null;
   mediaCount: number;
+  // An SMS from an ordinary phone number that local rules read as a likely scam (no AI): it names a bank or wallet, or threatens a block, with a link.
+  scam: 'brand' | 'threat' | null;
 }
 
 export interface MediaInfo {

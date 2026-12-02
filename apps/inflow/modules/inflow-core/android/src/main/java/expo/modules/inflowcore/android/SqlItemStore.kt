@@ -34,6 +34,7 @@ import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.OpenPlan
 import expo.modules.inflowcore.core.OpenTodo
 import expo.modules.inflowcore.core.OtpSweep
+import expo.modules.inflowcore.core.ScamCheck
 import expo.modules.inflowcore.core.SearchText
 import expo.modules.inflowcore.core.Sms
 import expo.modules.inflowcore.core.StoredText
@@ -624,6 +625,8 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     "text" to getString(9), "postedAt" to getLong(10), "deletedBySender" to (getInt(11) != 0), "emailText" to str(12),
     "ai" to str(13)?.let { mapOf("kind" to it, "summary" to getString(14), "importance" to getString(15), "tags" to (str(16)?.split(',')?.filter(String::isNotEmpty) ?: emptyList())) },
     "mediaCount" to getInt(17),
+    // F23: worked out on the phone each time the row is read (local rules, no AI, nothing stored): "brand", "threat" or null.
+    "scam" to ScamCheck.check(getInt(18) != 0 || getString(1) in Sms.KNOWN_APPS, str(3), getString(9))?.code,
   )
 
   private fun Cursor.toTodo(): Map<String, Any?> =
@@ -640,7 +643,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       "Inflow can't open your saved history. The history file is kept, not deleted. Restart the phone and try again."
     private const val ITEM_COLUMNS = "i.id, i.pkg, i.app_label, i.sender, i.sender_key, COALESCE(n.name, i.sender), i.conversation, " +
       "i.conversation_key, i.title, i.text, i.posted_at, i.deleted_by_sender, i.email_text, r.kind, r.summary, r.importance, r.tags, " +
-      "(SELECT COUNT(*) FROM media m WHERE m.item_id = i.id)"
+      "(SELECT COUNT(*) FROM media m WHERE m.item_id = i.id), i.sms_hash IS NOT NULL"
     private const val ITEM_FROM = "FROM items i LEFT JOIN sender_names n ON n.sender_key = i.sender_key LEFT JOIN ai_results r ON r.item_id = i.id"
     // What may be sent to the AI (R29 and the global constraint): the app records, and neither the app nor the sender is blocked.
     internal const val SENDABLE = "COALESCE((SELECT a.record FROM apps a WHERE a.pkg = i.pkg), 1) = 1 " +
