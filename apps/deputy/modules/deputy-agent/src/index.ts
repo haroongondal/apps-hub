@@ -235,6 +235,16 @@ interface DeputyAgentApi {
   /** Copy for the screen when a value isn't valid, or null error once saved; saving also sets the next start. */
   saveSchedule(schedule: Omit<Schedule, 'id' | 'createdAt' | 'nextRunAt'> & { id: string | null }): { id: string | null; error: string | null };
   deleteSchedule(id: string): void;
+  /**
+   * Opens the system "save as" picker, then writes one JSON file of the saved tasks and repeating tasks (text, apps, time, days, on/off).
+   * Never the AI key, run history or anything a run saw. Resolves null when the owner cancels the picker.
+   */
+  exportTasks(): Promise<{ tasks: number; schedules: number } | null>;
+  /** Opens the system file picker and reads the file; adds nothing. Resolves null on cancel, rejects with plain copy for a file Deputy refuses. */
+  pickTaskImport(): Promise<{ tasks: number; schedules: number; skipped: number; summary: string } | null>;
+  /** Adds what `pickTaskImport` read. Imported repeating tasks arrive switched off. Only the owner's Add tap may call this. */
+  commitTaskImport(): { tasks: number; schedules: number };
+  cancelTaskImport(): void;
   /** Newest first, up to 30 from the last 30 days. */
   listScheduleRuns(id: string): ScheduleRun[];
   /** The keys for the current address, in the order a run tries them; when one reaches its limit, the next takes over. */

@@ -79,6 +79,15 @@ object OwnerStore {
     return mapOf("id" to t.id, "error" to null)
   }
 
+  /** Adds the saved tasks of an import the owner confirmed; their ids are new, so nothing here is overwritten. */
+  @Synchronized
+  fun addImportedTasks(c: Context, added: List<SavedTask>) {
+    if (added.isEmpty()) return
+    val have = tasks(c)
+    val fresh = added.filter { a -> have.none { it.task.trim() == a.task.trim() } }
+    writeTasks(c, have + fresh.map { SavedTask(UUID.randomUUID().toString().take(8), it.name, it.task, it.apps) })
+  }
+
   fun deleteTask(c: Context, id: String) = writeTasks(c, tasks(c).filter { it.id != id })
 
   fun toMap(t: SavedTask): Map<String, Any> = mapOf("id" to t.id, "name" to t.name, "task" to t.task, "apps" to t.apps)

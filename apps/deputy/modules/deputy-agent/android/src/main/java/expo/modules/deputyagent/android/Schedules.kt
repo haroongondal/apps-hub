@@ -13,6 +13,7 @@ import expo.modules.deputyagent.core.Begin
 import expo.modules.deputyagent.core.Schedule
 import expo.modules.deputyagent.core.ScheduleLog
 import expo.modules.deputyagent.core.ScheduledRun
+import expo.modules.deputyagent.core.TaskExport
 import java.io.File
 import java.time.DayOfWeek
 import java.time.Duration
@@ -57,6 +58,19 @@ object Schedules {
     write(c, if (list.any { it.id == s.id }) list.map { if (it.id == s.id) s else it } else list + s)
     enqueue(c, s, ExistingWorkPolicy.REPLACE)
     return mapOf("id" to s.id, "error" to null)
+  }
+
+  /**
+   * Adds the repeating tasks of an import the owner confirmed, always switched off, so nothing starts until the owner turns it on.
+   * A task that reads like a payment is left out, as when typed. Returns how many were added.
+   */
+  @Synchronized
+  fun addImported(c: Context, added: List<TaskExport.ScheduleEntry>): Int {
+    val have = list(c)
+    val fresh = added.filter { a -> have.none { it.task.trim() == a.task.trim() } && ScheduledRun.paymentRefusal(a.task) == null }
+    val made = fresh.map { Schedule(UUID.randomUUID().toString().take(8), it.name, it.task, it.hour, it.minute, it.days, false, System.currentTimeMillis()) }
+    if (made.isNotEmpty()) write(c, have + made)
+    return made.size
   }
 
   @Synchronized

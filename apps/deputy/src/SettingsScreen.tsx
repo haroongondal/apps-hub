@@ -70,6 +70,7 @@ export function SettingsScreen({ state, refresh }: { state: ServiceState; refres
       {(keyOpen || !state.keySet) && <KeyPanel state={state} refresh={refresh} />}
       <ModelPanel refresh={refresh} />
       <LinkSharesPanel />
+      <TaskFilePanel refresh={refresh} />
       <DumpPanel enabled={state.accessibilityEnabled} />
       {state.accessibilityEnabled && (
         <Button
@@ -311,6 +312,83 @@ function LinkSharesPanel() {
           }
         />
       ))}
+    </Group>
+  );
+}
+
+const EXPORT_WARNING = 'This file is plain text. Anyone who opens it can read your saved tasks.';
+
+function TaskFilePanel({ refresh }: { refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; title: string; body: string } | null>(null);
+  const [found, setFound] = useState<{ tasks: number; schedules: number; skipped: number; summary: string } | null>(null);
+
+  const doExport = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await DeputyAgent.exportTasks();
+      if (r) setNotice({ tone: 'ok', title: 'Tasks exported', body: `Saved ${r.tasks} saved and ${r.schedules} repeating tasks to the file you picked.` });
+    } catch (e) {
+      setNotice({ tone: 'danger', title: "Tasks weren't exported", body: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pick = async () => {
+    setBusy(true);
+    setNotice(null);
+    setFound(null);
+    try {
+      const r = await DeputyAgent.pickTaskImport();
+      if (r) setFound(r);
+    } catch (e) {
+      setNotice({ tone: 'danger', title: "Tasks weren't imported", body: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = () => {
+    const r = DeputyAgent.commitTaskImport();
+    setFound(null);
+    setNotice({
+      tone: 'ok',
+      title: 'Tasks added',
+      body: r.schedules > 0 ? 'Added. Repeating tasks are switched off: turn on the ones you want in the Repeating tab.' : 'Added to your saved tasks.',
+    });
+    refresh();
+  };
+
+  const nothing = found !== null && found.tasks === 0 && found.schedules === 0;
+  return (
+    <Group title="Back up your tasks" footer="You choose where the file is saved. Deputy never exports by itself.">
+      <Row
+        title="Export my tasks"
+        subtitle="Your saved tasks and repeating tasks, as one file. Not your key, run history or anything Deputy saw."
+        trailing={
+          <Button
+            label="Export"
+            onPress={() => confirmAction({ title: 'Export my tasks?', message: EXPORT_WARNING, confirmLabel: 'Choose where to save', onConfirm: doExport })}
+            disabled={busy}
+          />
+        }
+      />
+      <Row title="Import tasks" subtitle="Shows what a file would add before anything is added." trailing={<Button label="Import" onPress={pick} disabled={busy} />} />
+      {found && (
+        <Row title={nothing ? 'Nothing new in that file' : `Add ${found.summary}?`} subtitle={`${found.skipped > 0 ? `${found.skipped} you already have will be skipped. ` : ''}Repeating tasks arrive switched off.`}>
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            {!nothing && <Button label="Add" onPress={add} />}
+            <Button label="Cancel" variant="secondary" onPress={() => { DeputyAgent.cancelTaskImport(); setFound(null); }} />
+          </View>
+        </Row>
+      )}
+      {notice && (
+        <Notice tone={notice.tone} title={notice.title}>
+          {notice.body}
+        </Notice>
+      )}
     </Group>
   );
 }
