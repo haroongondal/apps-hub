@@ -36,7 +36,7 @@ class MemoryReportStore : ReportStore {
     stored.removeAll { it.row.kind == kind && it.row.partial && it.row.id != keepId }
   }
 
-  override fun deletePartial(kind: ReportKind) {
-    stored.removeAll { it.row.kind == kind && it.row.partial }
+  override fun deletePartialsBefore(kind: ReportKind, before: Long) {
+    stored.removeAll { it.row.kind == kind && it.row.partial && it.row.periodStart < before }
   }
 }

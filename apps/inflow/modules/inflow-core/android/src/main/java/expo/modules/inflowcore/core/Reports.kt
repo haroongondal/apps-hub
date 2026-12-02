@@ -284,7 +284,8 @@ interface ReportStore {
   fun txns(from: Long, to: Long): List<Txn>
   /** Keeps the newest 8 weekly and 4 monthly non-partial reports by period start. */
   fun prune()
-  fun deletePartial(kind: ReportKind)
+  /** Deletes the partial rows of this kind that start before `before` (the weeks a finished report now covers). */
+  fun deletePartialsBefore(kind: ReportKind, before: Long)
   /** Deletes every partial row of this kind except `keepId`. */
   fun deletePartialsExcept(kind: ReportKind, keepId: Long)
 }
@@ -340,7 +341,8 @@ class ReportRun(
   private fun ready(p: Period, json: String, tries: Int, manual: Boolean, t: Long): Pair<Boolean, String?> {
     val headline = ReportJson.headline(p, json, zone)
     val id = store.save(p, READY, null, tries, headline, json, t)
-    if (p.kind == ReportKind.WEEKLY && !p.partial) store.deletePartial(ReportKind.WEEKLY)
+    // Only the "so far" rows of the week this report covers: one the owner made of the week after it stays.
+    if (p.kind == ReportKind.WEEKLY && !p.partial) store.deletePartialsBefore(ReportKind.WEEKLY, p.end)
     store.prune()
     if (!manual && !p.partial) notify(id, headline)
     return true to null

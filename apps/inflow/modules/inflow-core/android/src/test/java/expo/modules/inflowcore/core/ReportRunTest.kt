@@ -70,6 +70,23 @@ class ReportRunTest {
 
   private val week1 = ReportSchedule.lastWeek(at("2025-11-16T21:30:00"), karachi)   // 9 Nov 21:00 .. 16 Nov 21:00
 
+  // Last week's report waited for the AI limit; meanwhile the owner made "this week so far". When last week's report is ready at last,
+  // only partials of the week it covers go: the owner's report of the new week stays.
+  @Test fun aLateWeeklyKeepsTheSoFarReportOfTheWeekAfterIt() {
+    addTxn("2025-11-12T12:00:00")
+    addTxn("2025-11-17T12:00:00")
+    cap = true
+    run().runDue()
+    assertEquals("waiting", store.row(week1)!!.status)
+    clock = at("2025-11-17T18:00:00")
+    cap = false
+    val soFar = ReportSchedule.weekSoFar(clock, karachi)
+    assertTrue(run().make(soFar, manual = true).first)
+    run().runDue()
+    assertEquals("ready", store.row(week1)!!.status)
+    assertEquals(listOf(soFar.start), store.rows.filter { it.partial }.map { it.periodStart })
+  }
+
   // ---- Review Focus 1
 
   @Test fun phoneOffAcrossTwoSundaysMakesOnlyTheLastWeekOnce() {
