@@ -57,6 +57,13 @@ class SyncSession(
 
   val isOn: Boolean get() = transport != null && settings.load().mode == SyncMode.ON
 
+  /**
+   * Whether the 15-minute background download job should stay scheduled. Only while sync is on: off, waiting for setup or for a
+   * sign-in (a refused token), the job's download does nothing, so it cancels itself rather than wake the phone 96 times a day.
+   * Turning sync on and signing in schedule it again.
+   */
+  val keepsBackgroundJob: Boolean get() = isOn
+
   fun status(): SyncStatus {
     val s = settings.load()
     val state = when {

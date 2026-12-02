@@ -13,6 +13,8 @@ class SyncJobService : JobService() {
   override fun onStartJob(params: JobParameters): Boolean {
     thread(name = "strongroom-sync-job") {
       VaultHolder.download(applicationContext)
+      // Sync turned off, reset by a restore, or waiting for a sign-in: nothing to download until the owner acts, and that re-schedules.
+      if (runCatching { !VaultHolder.sync(applicationContext).keepsBackgroundJob }.getOrDefault(false)) cancel(applicationContext)
       jobFinished(params, false)
     }
     return true
@@ -28,6 +30,10 @@ class SyncJobService : JobService() {
       val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
       if (scheduler.getPendingJob(JOB_ID) != null) return
       scheduler.schedule(JobInfo.Builder(JOB_ID, ComponentName(context, SyncJobService::class.java)).setPeriodic(15 * 60_000L).build())
+    }
+
+    fun cancel(context: Context) {
+      context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
     }
   }
 }

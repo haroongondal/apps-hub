@@ -31,13 +31,17 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
     val body = try {
       val conn = URL("${apiUrl.trimEnd('/')}/manifest.json").openConnection() as HttpURLConnection
       // HttpURLConnection waits forever by default, its User-Agent names the phone model, and a redirect could carry the token.
-      conn.connectTimeout = 15_000
-      conn.readTimeout = 30_000
+      conn.connectTimeout = UpdateCheck.CONNECT_MS
+      conn.readTimeout = UpdateCheck.READ_MS
       conn.instanceFollowRedirects = false
       conn.setRequestProperty("User-Agent", "Store")
       conn.setRequestProperty("Authorization", "Bearer $token")
       try {
-        if (conn.responseCode != 200) return@withContext Result.retry()
+        when (UpdateCheck.afterStatus(conn.responseCode)) {
+          UpdateCheck.Next.READ -> Unit
+          UpdateCheck.Next.RETRY -> return@withContext Result.retry()
+          UpdateCheck.Next.WAIT -> return@withContext Result.success()
+        }
         conn.inputStream.bufferedReader().readText()
       } finally {
         conn.disconnect()
