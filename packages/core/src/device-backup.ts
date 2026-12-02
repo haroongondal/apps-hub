@@ -14,8 +14,22 @@ const MAX_TEXT = 200;
 export const BACKUP_WARNING =
   'This file is plain text. It lists your devices, their hardware addresses and the names you gave them.';
 
+/** A network id as written in the file: hashed with this file's random salt, so the file never carries the on-phone id (itself a hash of the gateway address). */
+export function saltedNetworkId(salt: string, networkId: string): string {
+  let hash = 0x811c9dc5;
+  const input = `${salt}|${networkId}`;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `sn_${hash.toString(16).padStart(8, '0')}`;
+}
+
+const SALT = /^[0-9a-f]{16}$/;
+const FILE_ID = /^sn_[0-9a-f]{8}$/;
+
 export interface BackupNetwork {
-  /** hashNetworkId of the gateway and subnet; says nothing readable on its own. */
+  /** saltedNetworkId(salt, on-phone id): only matches a phone that already has that network. */
   id: string;
   /** Only a name the owner gave; null when there is none (the subnet is not exported). */
   label: string | null;
@@ -39,6 +53,8 @@ export interface DeviceBackup {
   format: typeof BACKUP_FORMAT;
   version: typeof BACKUP_VERSION;
   exportedAt: number;
+  /** 16 random hex characters, new for every file. */
+  salt: string;
   networks: BackupNetwork[];
   devices: BackupDevice[];
 }
@@ -64,6 +80,7 @@ export function buildDeviceBackup(
   networks: readonly StoredNetwork[],
   devicesByNetwork: Readonly<Record<string, readonly StoredDevice[]>>,
   now: number,
+  salt: string,
 ): DeviceBackup {
   const ids = new Set(networks.map((n) => n.networkId));
   const out: BackupDevice[] = [];
@@ -75,7 +92,7 @@ export function buildDeviceBackup(
       const person = clean(d.person);
       if (!mac && !ownerName && !person && !d.isTrusted) continue;
       out.push({
-        networkId,
+        networkId: saltedNetworkId(salt, networkId),
         mac,
         lastKnownName: lastKnownName(d),
         ownerName,
@@ -90,9 +107,17 @@ export function buildDeviceBackup(
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: now,
-    networks: networks.map((n) => ({ id: n.networkId, label: clean(n.customName) })),
+    salt,
+    networks: networks.map((n) => ({ id: saltedNetworkId(salt, n.networkId), label: clean(n.customName) })),
     devices: out,
   };
+}
+
+/** 64 random bits as hex; Math.random is enough, the salt is not a secret. */
+export function newBackupSalt(random: () => number = Math.random): string {
+  let out = '';
+  for (let i = 0; i < 16; i += 1) out += Math.floor(random() * 16).toString(16);
+  return out;
 }
 
 export function serializeDeviceBackup(backup: DeviceBackup): string {
@@ -127,13 +152,16 @@ export function parseDeviceBackup(text: string): ParseResult {
   if (raw.version > BACKUP_VERSION) {
     return { ok: false, message: 'That export is from a newer HomeNet. Update HomeNet, then try again.' };
   }
+  if (typeof raw.salt !== 'string' || !SALT.test(raw.salt)) {
+    return { ok: false, message: 'That file is not a HomeNet export. Pick the file HomeNet saved.' };
+  }
   const networks: BackupNetwork[] = [];
   for (const n of Array.isArray(raw.networks) ? raw.networks.slice(0, MAX_NETWORKS) : []) {
-    if (isObj(n) && typeof n.id === 'string' && /^net_[0-9a-f]{8}$/.test(n.id)) networks.push({ id: n.id, label: str(n.label) });
+    if (isObj(n) && typeof n.id === 'string' && FILE_ID.test(n.id)) networks.push({ id: n.id, label: str(n.label) });
   }
   const devices: BackupDevice[] = [];
   for (const d of Array.isArray(raw.devices) ? raw.devices.slice(0, MAX_DEVICES) : []) {
-    if (!isObj(d) || typeof d.networkId !== 'string' || !/^net_[0-9a-f]{8}$/.test(d.networkId)) continue;
+    if (!isObj(d) || typeof d.networkId !== 'string' || !FILE_ID.test(d.networkId)) continue;
     devices.push({
       networkId: d.networkId,
       mac: normalizeMac(d.mac),
@@ -145,7 +173,7 @@ export function parseDeviceBackup(text: string): ParseResult {
       lastSeenAt: time(d.lastSeenAt),
     });
   }
-  return { ok: true, backup: { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: time(raw.exportedAt), networks, devices } };
+  return { ok: true, backup: { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: time(raw.exportedAt), salt: raw.salt, networks, devices } };
 }
 
 export interface ImportPlan {
@@ -167,6 +195,7 @@ export function planImport(
   backup: DeviceBackup,
   devicesByNetwork: Readonly<Record<string, readonly StoredDevice[]>>,
 ): ImportPlan {
+  const idByFileId = new Map(Object.keys(devicesByNetwork).map((id) => [saltedNetworkId(backup.salt, id), id]));
   const updates = new Map<number, StoredDevice>();
   let inFile = 0;
   let matched = 0;
@@ -174,7 +203,8 @@ export function planImport(
     if (!b.ownerName && !b.person && !b.trusted) continue;
     inFile += 1;
     if (!b.mac) continue;
-    const local = (devicesByNetwork[b.networkId] ?? []).find((d) => normalizeMac(d.mac) === b.mac && d.id !== null);
+    const localId = idByFileId.get(b.networkId);
+    const local = (localId === undefined ? [] : devicesByNetwork[localId] ?? []).find((d) => normalizeMac(d.mac) === b.mac && d.id !== null);
     if (!local || local.id === null) continue;
     matched += 1;
     const base = updates.get(local.id) ?? local;

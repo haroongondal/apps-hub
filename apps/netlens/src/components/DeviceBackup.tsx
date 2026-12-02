@@ -6,6 +6,7 @@ import {
   backupFileName,
   buildDeviceBackup,
   importSummary,
+  newBackupSalt,
   parseDeviceBackup,
   planImport,
   serializeDeviceBackup,
@@ -41,7 +42,7 @@ export function DeviceBackup() {
     try {
       const now = Date.now();
       const networks = await store.listNetworks();
-      const text = serializeDeviceBackup(buildDeviceBackup(networks, await devicesOf(), now));
+      const text = serializeDeviceBackup(buildDeviceBackup(networks, await devicesOf(), now, newBackupSalt()));
       const result = await files.saveTextFile(backupFileName(now), text);
       if (result.outcome === 'saved') setSay({ tone: 'ok', text: 'Saved. Keep the file somewhere private.' });
       else if (result.outcome === 'failed') setSay({ tone: 'danger', text: "HomeNet couldn't save the file. Try again, or pick another folder." });

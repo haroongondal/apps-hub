@@ -11,7 +11,7 @@ object DeviceNameLookup {
 
   private val SAFE_LABEL = Regex("^[A-Za-z0-9_-]+$")
   private val DIGITS = Regex("^\\d+$")
-  private val ADDRESS_LIKE = Regex("^\\d{1,3}([-_]\\d{1,3}){3}$")
+  private val ADDRESS_LIKE = Regex("(\\d{1,3}[-_]){3}\\d{1,3}")
 
   /** A fixed id is fine: the reply is accepted only from the gateway's own address on the socket this query left from. */
   fun queryId(): Int = ID
@@ -86,7 +86,7 @@ object DeviceNameLookup {
   fun displayName(ptrName: String?): String? {
     val label = ptrName?.substringBefore('.') ?: return null
     if (!SAFE_LABEL.matches(label)) return null
-    if (DIGITS.matches(label) || ADDRESS_LIKE.matches(label)) return null
+    if (DIGITS.matches(label) || ADDRESS_LIKE.containsMatchIn(label)) return null
     return label.take(NAME_MAX)
   }
 
