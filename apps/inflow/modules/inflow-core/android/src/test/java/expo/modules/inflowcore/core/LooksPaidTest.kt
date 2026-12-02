@@ -91,6 +91,21 @@ class LooksPaidTest {
     assertEquals(emptySet<String>(), LooksPaid.parse(null))
   }
 
+  @Test fun aDebitInAnotherCurrencyIsNoMatch() {
+    assertNull(LooksPaid.match(bill(), listOf(txn(5, currency = "USD")), emptySet()))
+    assertEquals(emptyList<PaidHint>(), LooksPaid.hints(listOf(bill()), ledger(txn(5, currency = "USD"), txn(6, currency = "AED")), null))
+    assertEquals(6L, LooksPaid.hints(listOf(bill()), ledger(txn(5, currency = "USD", at = due), txn(6, at = due + day)), null).single().txnId)
+  }
+
+  @Test fun doneAndNotYetTakeOnlyAWaitingBill() {
+    assertTrue(LooksPaid.canMarkDone(bill()))
+    assertFalse(LooksPaid.canMarkDone(null))
+    for (s in listOf(SuggestionState.STARTED, SuggestionState.DONE, SuggestionState.SKIPPED, SuggestionState.EXPIRED)) assertFalse("$s", LooksPaid.canMarkDone(bill(state = s)))
+    for (k in listOf(SuggestionKind.REPLY, SuggestionKind.EVENT, SuggestionKind.MONEY)) assertFalse("$k", LooksPaid.canMarkDone(bill(kind = k)))
+    assertNull("an id that is not a waiting bill writes nothing", LooksPaid.notYet("1:5", 9, 5, setOf(1L)))
+    assertNull(LooksPaid.notYet(null, 9, 5, emptySet()))
+  }
+
   @Test fun theHintCarriesNoTextFromTheMessage() {
     val h = LooksPaid.toMap(LooksPaid.hints(listOf(bill()), ledger(txn(5)), null).single())
     assertEquals(setOf("suggestionId", "txnId", "amountMinor", "currency", "at"), h.keys)
@@ -102,7 +117,10 @@ class LooksPaidTest {
     val looks = module.substringAfter("Function(\"looksPaid\")").substringBefore("Function(")
     assertFalse(looks, looks.contains("SuggestionMoves") || looks.contains("setState") || looks.contains("setMeta"))
     val done = module.substringAfter("Function(\"doneSuggestion\")").substringBefore("Function(")
-    assertTrue(done, done.contains("SuggestionMoves.move(SqlSuggestionStore(store().db), id, SuggestionState.DONE, System.currentTimeMillis())"))
+    assertTrue(done, done.contains("val moved = LooksPaid.canMarkDone(suggestions.get(id)) && SuggestionMoves.move(suggestions, id, SuggestionState.DONE, now)"))
+    assertTrue("expired bills are swept before the check", done.indexOf("suggestions.expire(now)") in 0 until done.indexOf("canMarkDone"))
+    val notYet = module.substringAfter("Function(\"notYetPaid\")").substringBefore("Function(")
+    assertTrue(notYet, notYet.contains("LooksPaid.notYet(s.meta(LooksPaid.META), suggestionId, txnId, bills)?.let { s.setMeta(LooksPaid.META, it) }"))
     val users = java.io.File("src/main/java/expo/modules/inflowcore").walk().filter { it.isFile && it.extension == "kt" && it.readText().contains("LooksPaid.") }.map { it.name }.toSet()
     assertEquals(setOf("InflowCoreModule.kt"), users)
     assertFalse(java.io.File("src/main/java/expo/modules/inflowcore/core/LooksPaid.kt").readText().let { it.contains("setState") || it.contains("SuggestionMoves") })
