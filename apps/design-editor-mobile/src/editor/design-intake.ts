@@ -37,10 +37,12 @@ export function designPages(text: string): number | null {
   return list.length;
 }
 
-// The file's own name without .json, with no folders or control characters, at most 80 characters.
+// The file's own name without .json, with no folders, control or direction characters, at most 80 characters.
+// A right-to-left override would show "Poster\u202Enosj.exe" as "Posterexe.json" here and in the saved file's name.
+// Joiners stay: Urdu words and emoji need them.
 export function designName(name: string): string {
   const base = (name.split(/[\\/]/).pop() ?? '').replace(/\.json$/i, '');
-  const clean = Array.from(base.replace(/[\u0000-\u001f\u007f]/g, '').trim()).slice(0, 80).join('').trim();
+  const clean = Array.from(base.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()).slice(0, 80).join('').trim();
   return clean || 'Shared design';
 }
 

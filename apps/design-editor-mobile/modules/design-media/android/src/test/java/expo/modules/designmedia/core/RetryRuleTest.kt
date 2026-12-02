@@ -56,6 +56,17 @@ class RetryRuleTest {
   }
 
   @Test
+  fun aSmallOddSourceGetsEvenSidesAsInBudgetTs() {
+    // the same figures walkLadder in packages/media-core/src/budget.ts gives
+    val wide = walkLadder(320, 179, 30, 10_000_000, "hw-h264")
+    assertEquals(Rung(178, 24), wide.rung)
+    assertEquals(318 to 178, wide.width to wide.height)
+    val tall = walkLadder(135, 241, 30, 100_000, "hw-h264")
+    assertEquals(Rung(134, 24), tall.rung)
+    assertEquals(134 to 240, tall.width to tall.height)
+  }
+
+  @Test
   fun everyGifCaseFromTheSharedFixturePasses() {
     val gifCases = Json.parseToJsonElement(fixtureText("gif-cases.json")).jsonObject.getValue("cases").jsonArray
     assertTrue(gifCases.size >= 10)

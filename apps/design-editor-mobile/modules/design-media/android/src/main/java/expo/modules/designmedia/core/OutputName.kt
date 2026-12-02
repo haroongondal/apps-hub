@@ -9,10 +9,14 @@ fun outputName(inputName: String, label: String, ext: String, exists: (String) -
 fun imageOutputName(inputName: String, ext: String, exists: (String) -> Boolean): String =
   namedOutput(inputName, "Image", "lossless", ext, exists)
 
+// Whole characters (code points), so an emoji is never cut in half, as in names.ts.
+private fun String.upTo(max: Int): String =
+  if (codePointCount(0, length) <= max) this else substring(0, offsetByCodePoints(0, max))
+
 private fun namedOutput(inputName: String, fallback: String, label: String, ext: String, exists: (String) -> Boolean): String {
   val dot = inputName.lastIndexOf('.')
-  val stem = (if (dot > 0) inputName.substring(0, dot) else inputName).replace(UNSAFE, "_").trim().take(100).ifEmpty { fallback }
-  val safeLabel = label.replace(UNSAFE, "_").trim().take(50)
+  val stem = (if (dot > 0) inputName.substring(0, dot) else inputName).replace(UNSAFE, "_").trim().upTo(100).ifEmpty { fallback }
+  val safeLabel = label.replace(UNSAFE, "_").trim().upTo(50)
   val base = if (safeLabel.isNotEmpty()) "$stem ($safeLabel)" else stem
   var name = "$base.$ext"
   var n = 2

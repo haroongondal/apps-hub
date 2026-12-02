@@ -69,6 +69,16 @@ test('names lose folders, .json and control characters, and are at most 80 chara
   assert.equal(Array.from(designName('ع'.repeat(200))).length, 80);
 });
 
+test('names lose direction overrides and invisible marks, but keep joiners Urdu and emoji need', () => {
+  assert.equal(designName('Poster\u202Enosj.exe.json'), 'Posternosj.exe');
+  assert.equal(designName('\u2067Menu\u2069\u200F\u200E\uFEFF\u200B.json'), 'Menu');
+  assert.equal(designName('\u202Ejson'), 'json');
+  assert.equal(designName('\u061Cنقشہ\u061C.json'), 'نقشہ');
+  assert.equal(designName('\u202E.json'), 'Shared design');
+  assert.equal(designName('می\u200Cخانہ.json'), 'می\u200Cخانہ');
+  assert.equal(designName('👨\u200D👩\u200D👧 trip.json'), '👨\u200D👩\u200D👧 trip');
+});
+
 test('only the copy the app made can be opened or deleted from the Open screen', () => {
   assert.equal(isDesignCopy(COPY, FILES), true);
   assert.equal(isDesignCopy(`${FILES}autosave.json`, FILES), false);

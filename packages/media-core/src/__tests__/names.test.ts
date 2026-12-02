@@ -30,3 +30,15 @@ test('names: audio labels and a GIF with no label', () => {
   assert.equal(outputName('Film.mkv', 'audio 2 fra', 'm4a', none), 'Film (audio 2 fra).m4a');
   assert.equal(outputName('Clip.mp4', '', 'gif', none), 'Clip.gif');
 });
+
+test('names: a long name is cut by whole characters, never through an emoji', () => {
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const name = outputName(`a${'😀'.repeat(80)}.jpg`, '', 'jpg', none);
+  assert.doesNotMatch(name, lone);
+  assert.equal(Array.from(name.slice(0, -4)).length, 81);
+  const long = outputName(`a${'😀'.repeat(120)}.mp4`, 'compressed', 'mp4', none);
+  assert.doesNotMatch(long, lone);
+  assert.equal(long, `a${'😀'.repeat(99)} (compressed).mp4`);
+  assert.doesNotThrow(() => encodeURIComponent(long));
+  assert.doesNotMatch(outputName('Trip.mp4', `x${'😀'.repeat(60)}`, 'm4a', none), lone);
+});

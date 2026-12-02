@@ -87,8 +87,12 @@ object PhotoTimes {
 
   fun takenAt(dateTakenMs: Long?, modifiedS: Long): Long = dateTakenMs?.takeIf { it > 0 } ?: (modifiedS * 1000)
 
-  fun within(rows: List<Pair<Long, Long>>, fromMs: Long, toMs: Long, only: Set<Long>?): List<Pair<Long, Long>> =
-    rows.filter { (id, at) -> at in fromMs until toMs && (only == null || id in only) }
+  // Oldest first. Over the limit, an even spread across the window: taking the first 500 made a "last year" reel
+  // out of January alone.
+  fun within(rows: List<Pair<Long, Long>>, fromMs: Long, toMs: Long, only: Set<Long>?): List<Pair<Long, Long>> {
+    val sorted = rows.filter { (id, at) -> at in fromMs until toMs && (only == null || id in only) }
       .sortedWith(compareBy({ it.second }, { it.first }))
-      .take(LIMIT)
+    if (sorted.size <= LIMIT) return sorted
+    return List(LIMIT) { sorted[(it.toLong() * sorted.size / LIMIT).toInt()] }
+  }
 }
