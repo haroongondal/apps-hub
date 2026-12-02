@@ -187,7 +187,7 @@ YouTube tools have their own switch, "YouTube tools", on the menu's YouTube tab 
 - **Theme.** Dark theme, an accent colour (twelve colours and YouTube red; it leaves the logo and the Subscribe button alone), and My CSS, added to every YouTube page after the accent.
 - **Experiments.** Three presets that undo YouTube's modern player, its icons and its horizontal volume slider (all off), and a "Flag overrides" box, one `name=value` per line. A change made there applies from the next page load. Changing these can break YouTube; clear them to undo.
 - **Screenshots.** A PNG of the frame on screen, with your filters and flips, saved as `Downloads/Sieve/<title> <time>.png`.
-- **Backup.** Settings has a Backup and import section: one file (version 2) with `settings` (blocking), `youtube` and `downloads`. A version 1 file, which has no Downloads part, still imports and leaves the Downloads settings as they are. Importing rebuilds My filters' compiled data. Counts, build data and the session are not in it.
+- **Backup.** Settings has a Backup and import section: one file (version 2) with `settings` (blocking), `youtube` and `downloads`. A version 1 file, which has no Downloads part, still imports and leaves the Downloads settings as they are. Importing rebuilds My filters' compiled data, and hands Chrome those rules with the backup's allowlist rules (the ones that will run), not the current allowlist's, before anything is stored. Counts, build data and the session are not in it.
 
 ### Where the settings live
 
