@@ -10,10 +10,14 @@ import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 
 // P4: the money CSV is saved only where the owner picks through the system file picker, like DoctorPdf: no share sheet, no FileProvider path, no permission.
 object MoneyCsvFile {
-  /** False when the owner's file could not be written; the half-written file is removed. */
-  fun save(context: Context, uri: Uri, csv: String): Boolean = try {
+  /**
+   * Reads and builds the CSV (`csv`) and writes it to the document the picker already made. False on any failure, reading the
+   * ledger included; the empty or half-written document is then deleted.
+   */
+  fun save(context: Context, uri: Uri, csv: () -> String): Boolean = try {
+    val bytes = csv().toByteArray(Charsets.UTF_8)
     val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("no stream")
-    out.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+    out.use { it.write(bytes) }
     true
   } catch (e: Exception) {
     Log.w("MoneyCsvFile", "save failed: ${e.javaClass.simpleName}")
