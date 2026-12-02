@@ -8,12 +8,13 @@ object UpdateNotices {
 
   /**
    * Tell the owner once per new version. An app is announced only when its available versionCode is higher than the
-   * last one announced for it. The returned memory holds only apps that are still outdated, so one that was updated
+   * last one announced for it. A rollback lowers the memory to the version now offered, so a newer release after it
+   * announces again. The returned memory holds only apps that are still outdated, so one that was updated
    * is forgotten and a later release announces again.
    */
   fun decide(outdated: List<Outdated>, notified: Map<String, Long>): Decision {
     val fresh = outdated.filter { (notified[it.packageName] ?: 0L) < it.versionCode }
-    val remembered = outdated.associate { it.packageName to maxOf(it.versionCode, notified[it.packageName] ?: 0L) }
+    val remembered = outdated.associate { it.packageName to it.versionCode }
     return Decision(fresh, remembered)
   }
 

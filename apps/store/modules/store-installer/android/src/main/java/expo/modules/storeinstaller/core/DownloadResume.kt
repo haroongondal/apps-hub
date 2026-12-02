@@ -19,7 +19,8 @@ object DownloadResume {
     /** 416: the partial file no longer fits the file on the server. Delete it and ask again with no Range. */
     object DropAndRetry : Reply()
 
-    data class Fail(val message: String) : Reply()
+    /** `dropPart`: the partial file cannot be trusted, so delete it before giving up. */
+    data class Fail(val message: String, val dropPart: Boolean = false) : Reply()
   }
 
   /**
@@ -29,13 +30,17 @@ object DownloadResume {
   fun reply(code: Int, offset: Long, contentRange: String?, contentLength: Long): Reply = when {
     code == 206 && offset > 0 -> {
       val range = parseContentRange(contentRange)
-      if (range == null || range.start != offset) Reply.Fail("Download failed: the server sent the wrong part of the file.")
+      if (range == null || range.start != offset) Reply.Fail("Download failed: the server sent the wrong part of the file.", dropPart = true)
       else Reply.Append(range.total ?: if (contentLength >= 0) offset + contentLength else -1L)
     }
     code == 200 -> Reply.Restart(contentLength)
     code == 416 && offset > 0 -> Reply.DropAndRetry
     else -> Reply.Fail("Download failed: the server answered HTTP $code.")
   }
+
+  /** Names of `.part` files to delete: any not belonging to the release being downloaded, and that one when it is stale. */
+  fun partsToDelete(files: List<Pair<String, Long>>, currentPartName: String): List<String> =
+    files.filter { (name, ageMs) -> name.endsWith(".part") && (name != currentPartName || ageMs !in 0..STALE_MS) }.map { it.first }
 
   data class ContentRange(val start: Long, val end: Long, val total: Long?)
 
