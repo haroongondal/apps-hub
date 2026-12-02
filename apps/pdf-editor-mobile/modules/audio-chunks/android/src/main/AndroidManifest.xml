@@ -8,6 +8,15 @@
       android:name="expo.modules.audiochunks.android.MeetingService"
       android:exported="false"
       android:foregroundServiceType="microphone" />
+    <!-- Launcher shortcut trampoline: not exported (a shortcut starts it as Nexus itself), its own empty task, no UI.
+         It forwards only the three fixed links to MainActivity without CLEAR_TASK, so a recording in progress survives. -->
+    <activity
+      android:name="expo.modules.audiochunks.android.ShortcutActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity
       android:name="expo.modules.audiochunks.android.ShareActivity"
       android:exported="true"
