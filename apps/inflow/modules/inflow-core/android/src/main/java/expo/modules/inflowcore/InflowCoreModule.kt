@@ -65,6 +65,7 @@ import expo.modules.inflowcore.core.DoctorRange
 import expo.modules.inflowcore.core.Edits
 import expo.modules.inflowcore.core.HealthForAsk
 import expo.modules.inflowcore.core.GmailPolicy
+import expo.modules.inflowcore.core.GmailRetry
 import expo.modules.inflowcore.core.HealthAggregate
 import expo.modules.inflowcore.core.Journal
 import expo.modules.inflowcore.core.LinkReceipt
@@ -497,6 +498,7 @@ class InflowCoreModule : Module() {
         "lastSyncAt" to store.meta(GmailSync.LAST_SYNC_AT)?.toLongOrNull(),
         "error" to store.meta(GmailSync.ERROR)?.takeIf { it.isNotBlank() },
         "senders" to store.gmailSenders().map { it.query },
+        "unreadable" to (store.meta(GmailRetry.UNREADABLE)?.toLongOrNull() ?: 0L),   // emails given up after GmailRetry.MAX_RETRIES tries
       )
     }
 
@@ -534,7 +536,7 @@ class InflowCoreModule : Module() {
     Function("disconnectGmail") { ->
       val store = store()
       store.inTransaction {
-        listOf(GmailSync.ADDRESS, GmailSync.PASSWORD, GmailSync.ERROR, GmailSync.LAST_SYNC_AT).forEach(store::deleteMeta)
+        listOf(GmailSync.ADDRESS, GmailSync.PASSWORD, GmailSync.ERROR, GmailSync.LAST_SYNC_AT, GmailRetry.META, GmailRetry.UNREADABLE).forEach(store::deleteMeta)
         store.resetGmailCursors()
       }
     }

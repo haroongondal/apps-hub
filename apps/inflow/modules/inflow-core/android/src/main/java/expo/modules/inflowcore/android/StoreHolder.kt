@@ -12,6 +12,8 @@ import expo.modules.inflowcore.core.OtpSweep
 import expo.modules.inflowcore.core.Ingest
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.LedgerBackfill
+import expo.modules.inflowcore.core.RefoldStore
+import expo.modules.inflowcore.core.SearchRefold
 import expo.modules.inflowcore.core.NotifyingSuggestionStore
 import expo.modules.inflowcore.core.Sms
 import expo.modules.inflowcore.core.pickedChatKey
@@ -88,7 +90,37 @@ object StoreHolder {
 
   /** R45: reads the saved messages the ledger has no source for, 100 at a time on the capture executor (never the JS thread). One run at a time; a failed run picks up at its cursor next time. */
   fun backfill(context: Context) {
+    refold(context)
     if (backfilling.compareAndSet(false, true)) InflowListener.executor.execute { backfillStep(context.applicationContext, null) }
+  }
+
+  private val refolding = AtomicBoolean(false)
+
+  /** Schema v12: the saved search text is folded again (SearchRefold), 500 items a turn on the capture executor; a kill resumes at its cursor. */
+  private fun refold(context: Context) {
+    if (refolding.compareAndSet(false, true)) InflowListener.executor.execute { refoldStep(context.applicationContext) }
+  }
+
+  private fun refoldStep(context: Context) {
+    try {
+      val store = get(context).getOrNull()
+      if (store != null && SearchRefold(SqlRefoldStore(store)).runBatch()) {
+        InflowListener.executor.execute { refoldStep(context) }   // a turn between batches for the notifications waiting behind it
+        return
+      }
+    } catch (e: Exception) {
+      Log.w("StoreHolder", "search refold failed: ${e.javaClass.simpleName}")
+    }
+    refolding.set(false)
+  }
+
+  private class SqlRefoldStore(private val s: SqlItemStore) : RefoldStore {
+    override fun meta(key: String) = s.meta(key)
+    override fun setMeta(key: String, value: String) = s.setMeta(key, value)
+    override fun deleteMeta(key: String) = s.deleteMeta(key)
+    override fun <T> inTransaction(block: () -> T): T = s.inTransaction(block)
+    override fun searchRows(afterId: Long, limit: Int) = s.searchRows(afterId, limit)
+    override fun setSearch(id: Long, search: String) = s.setSearch(id, search)
   }
 
   // Once: codes in Urdu or Arabic digits saved before Inflow could read them are kept from every send path, never deleted (OtpSweep). A failure leaves the marker unset, so it runs again next time.

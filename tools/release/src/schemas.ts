@@ -30,7 +30,7 @@ export const SCHEMAS: Record<string, SchemaSource[]> = {
     { kind: 'const', db: 'strongroom.db', file: 'apps/strongroom/modules/strongroom-vault/android/src/main/java/expo/modules/strongroomvault/android/SqliteRecordStore.kt', pattern: /const val VERSION = (\d+)/g, version: 2 },
   ],
   inflow: [
-    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', pattern: /private const val SCHEMA_VERSION = (\d+)/g, version: 11 },
+    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', pattern: /private const val SCHEMA_VERSION = (\d+)/g, version: 12 },
   ],
   clipboard: [
     { kind: 'const', db: 'clips.db', file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt', pattern: /"clips\.db", null, (\d+)\)/g, version: 2 },

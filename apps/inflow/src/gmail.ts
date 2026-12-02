@@ -13,3 +13,7 @@ export function gmailFormError(address: string, password: string): string | null
 
 export const syncLabel = (lastSyncAt: number | null, now: number): string =>
   lastSyncAt === null ? 'Not checked yet' : `Checked ${whenLabel(lastSyncAt, now)}`;
+
+// "2 emails could not be read." once Inflow has given up on emails it could not download; null when there are none.
+export const unreadableLabel = (n: number | null | undefined): string | null =>
+  !n || n <= 0 ? null : `${n} ${n === 1 ? 'email' : 'emails'} could not be read.`;

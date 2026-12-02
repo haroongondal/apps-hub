@@ -13,7 +13,8 @@ class HealthForAsk private constructor(val text: String) {
 
     fun context(settingOn: Boolean, health: HealthStore, meds: MedicineStore, fromMs: Long, toMs: Long, now: Long, zone: ZoneId): HealthForAsk? {
       if (!settingOn) return null
-      val to = Instant.ofEpochMilli(toMs).atZone(zone).toLocalDate()
+      // A plan may end in the future ("this year"): the 31 days end today at the latest, where the saved days are.
+      val to = minOf(Instant.ofEpochMilli(toMs).atZone(zone).toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate())
       val from = maxOf(Instant.ofEpochMilli(fromMs).atZone(zone).toLocalDate(), to.minusDays(MAX_DAYS - 1))
       val days = health.days(from.toString(), to.toString()).map { d ->
         listOfNotNull(

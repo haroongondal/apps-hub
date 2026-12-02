@@ -255,6 +255,8 @@ export interface GmailStatus {
   error: string | null;
   // Download emails from these senders (address or name substring, lowercase).
   senders: string[];
+  // Emails that failed to download on the first try and on the 3 syncs after it, since Gmail was connected.
+  unreadable: number;
 }
 
 // What Autopilot may do, as Kotlin stores it (AutopilotSettings.toJson). Amounts are minor units (x100).

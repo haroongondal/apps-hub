@@ -67,6 +67,13 @@ class HealthForAskTest {
     assertTrue(empty.text.endsWith("\nNo health data saved for these days."))
   }
 
+  // "How did I sleep this year?" plans up to 31 Dec: the 31 days must end today, not in December with nothing saved yet.
+  @Test fun aPlanEndingInTheFutureCoversTheLast31DaysUpToToday() {
+    val h = HealthForAsk.context(true, health, meds, at("2026-01-01T00:00"), at("2026-12-31T23:59"), now, zone)!!
+    assertTrue(h.text, h.text.startsWith("Health from 2026-10-15 to 2026-11-14 "))
+    assertTrue(h.text, h.text.contains("2026-11-10: steps 48213"))
+  }
+
   @Test fun theSettingIsOnOnlyWhenSavedAsOn() {
     assertFalse(HealthForAsk.on(null))
     assertFalse(HealthForAsk.on("0"))

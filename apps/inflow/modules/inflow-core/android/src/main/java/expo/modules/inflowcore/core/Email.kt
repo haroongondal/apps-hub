@@ -2,6 +2,7 @@ package expo.modules.inflowcore.core
 
 import jakarta.mail.FolderClosedException
 import jakarta.mail.Message
+import jakarta.mail.MessageRemovedException
 import jakarta.mail.MessagingException
 import jakarta.mail.Multipart
 import jakarta.mail.Part
@@ -69,23 +70,35 @@ object Email {
     return e.fromName.orEmpty().contains(q, ignoreCase = true) || e.fromAddress.contains(q, ignoreCase = true)
   }
 
+  /** What downloading one message gave: an email, a message that can never be read (too big, expunged, no text), or a failure worth another try. */
+  sealed interface Download {
+    data class Read(val email: RawEmail) : Download
+    data object Dropped : Download
+    data object Failed : Download
+  }
+
   /**
-   * Null for a message that is too big, expunged meanwhile or cannot be downloaded, so the cursor moves past it (G3).
-   * A closed folder or store is a lost connection and still propagates.
+   * G3: a message that is too big, expunged meanwhile or holds no text is Dropped; one that could not be downloaded is Failed, and the
+   * sync tries it again later (GmailRetry). A closed folder or store is a lost connection and still propagates.
    */
-  fun fromMessage(msg: Message, maxBytes: Int): RawEmail? = try {
-    if (msg.size > maxBytes) null
+  fun download(msg: Message, maxBytes: Int): Download = try {
+    if (msg.size > maxBytes) Download.Dropped
     else {
       val at = msg.receivedDate?.time ?: msg.sentDate?.time ?: System.currentTimeMillis()
-      read(ByteArrayOutputStream().also { msg.writeTo(it) }.toByteArray(), at)
+      read(ByteArrayOutputStream().also { msg.writeTo(it) }.toByteArray(), at)?.let { Download.Read(it) } ?: Download.Dropped
     }
   } catch (e: FolderClosedException) {
     throw e
   } catch (e: StoreClosedException) {
     throw e
+  } catch (e: MessageRemovedException) {
+    Download.Dropped
   } catch (e: MessagingException) {
-    null
+    Download.Failed
   }
+
+  /** The email, or null when [download] gave none. */
+  fun fromMessage(msg: Message, maxBytes: Int): RawEmail? = (download(msg, maxBytes) as? Download.Read)?.email
 
   fun hash(e: RawEmail): String = Sms.sha256Hex("email\u0000${e.messageId ?: "${e.fromAddress}\u0000${e.at}\u0000${e.subject}"}")
 

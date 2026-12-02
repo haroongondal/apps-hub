@@ -58,7 +58,7 @@ object ReportSchedule {
   fun days(p: Period, zone: ZoneId): Pair<LocalDate, LocalDate> =
     Instant.ofEpochMilli(p.start).atZone(zone).toLocalDate() to Instant.ofEpochMilli(maxOf(p.start, p.end - 1)).atZone(zone).toLocalDate()
 
-  /** "Week of 10–16 Nov" (Monday to Sunday, also for a week so far) or "November 2026". */
+  /** "Week of 10–16 Nov", "Week of 27 Oct – 2 Nov" (Monday to Sunday, also for a week so far) or "November 2026". */
   fun label(p: Period, zone: ZoneId): String {
     val start = Instant.ofEpochMilli(p.start).atZone(zone)
     if (p.kind == ReportKind.MONTHLY) return "${start.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${start.year}"
@@ -66,7 +66,7 @@ object ReportSchedule {
     val sunday = monday.plusDays(6)
     fun mon(d: LocalDate) = d.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
     return if (monday.month == sunday.month) "Week of ${monday.dayOfMonth}–${sunday.dayOfMonth} ${mon(sunday)}"
-    else "Week of ${monday.dayOfMonth} ${mon(monday)}–${sunday.dayOfMonth} ${mon(sunday)}"
+    else "Week of ${monday.dayOfMonth} ${mon(monday)} – ${sunday.dayOfMonth} ${mon(sunday)}"   // as the report screen writes it
   }
 }
 
@@ -284,7 +284,8 @@ interface ReportStore {
   fun txns(from: Long, to: Long): List<Txn>
   /** Keeps the newest 8 weekly and 4 monthly non-partial reports by period start. */
   fun prune()
-  fun deletePartial(kind: ReportKind)
+  /** Deletes the partial rows of this kind that start before `before` (the weeks a finished report now covers). */
+  fun deletePartialsBefore(kind: ReportKind, before: Long)
   /** Deletes every partial row of this kind except `keepId`. */
   fun deletePartialsExcept(kind: ReportKind, keepId: Long)
 }
@@ -292,7 +293,7 @@ interface ReportStore {
 /**
  * Makes the weekly and monthly reports. The numbers come from the ledger (ReportFigures); with AI on the model adds sentences, with AI
  * off the report is numbers only, on the same schedule. `notify` gets the id and headline of a report that just became ready on
- * schedule (never a manual or partial one).
+ * schedule (never a manual or partial one, nor a month with no transactions).
  */
 class ReportRun(
   private val store: ReportStore, private val provider: () -> TextAi?, private val spend: (AiReply) -> Unit,
@@ -319,7 +320,7 @@ class ReportRun(
     val t = now()
     var tries = if (manual) 0 else store.row(p)?.tries ?: 0
     val txns = store.txns(p.start, p.end)
-    if (txns.isEmpty()) return ready(p, ReportJson.emptyReport(), tries, manual, t)
+    if (txns.isEmpty()) return ready(p, ReportJson.emptyReport(), tries, manual, t, quiet = p.kind == ReportKind.MONTHLY)   // an empty month is listed, not announced
     val figures = ReportFigures.build(txns, if (p.partial) null else store.previousJson(p.kind, p.start), zone)
     // AI off: the numbers alone, no sentences and no call.
     val provider = provider() ?: return ready(p, ReportJson.compose(figures, emptyList()), tries, manual, t)
@@ -337,12 +338,13 @@ class ReportRun(
     return ready(p, ReportJson.compose(figures, sentences), tries, manual, t)
   }
 
-  private fun ready(p: Period, json: String, tries: Int, manual: Boolean, t: Long): Pair<Boolean, String?> {
+  private fun ready(p: Period, json: String, tries: Int, manual: Boolean, t: Long, quiet: Boolean = false): Pair<Boolean, String?> {
     val headline = ReportJson.headline(p, json, zone)
     val id = store.save(p, READY, null, tries, headline, json, t)
-    if (p.kind == ReportKind.WEEKLY && !p.partial) store.deletePartial(ReportKind.WEEKLY)
+    // Only the "so far" rows of the week this report covers: one the owner made of the week after it stays.
+    if (p.kind == ReportKind.WEEKLY && !p.partial) store.deletePartialsBefore(ReportKind.WEEKLY, p.end)
     store.prune()
-    if (!manual && !p.partial) notify(id, headline)
+    if (!manual && !p.partial && !quiet) notify(id, headline)
     return true to null
   }
 

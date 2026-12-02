@@ -29,7 +29,7 @@ class ReportRunTest {
   private val prompts = mutableListOf<String>()
   private var spent = 0
   private val allNotified = mutableListOf<Pair<Long, String>>()
-  private val notified get() = allNotified.filter { it.second.startsWith("Week") }   // an empty month is also "ready", and tells the owner too
+  private val notified get() = allNotified.filter { it.second.startsWith("Week") }
   private var txnId = 1L
 
   /** A reply valid for the period in the request: it names the period's second day. */
@@ -70,6 +70,23 @@ class ReportRunTest {
 
   private val week1 = ReportSchedule.lastWeek(at("2025-11-16T21:30:00"), karachi)   // 9 Nov 21:00 .. 16 Nov 21:00
 
+  // Last week's report waited for the AI limit; meanwhile the owner made "this week so far". When last week's report is ready at last,
+  // only partials of the week it covers go: the owner's report of the new week stays.
+  @Test fun aLateWeeklyKeepsTheSoFarReportOfTheWeekAfterIt() {
+    addTxn("2025-11-12T12:00:00")
+    addTxn("2025-11-17T12:00:00")
+    cap = true
+    run().runDue()
+    assertEquals("waiting", store.row(week1)!!.status)
+    clock = at("2025-11-17T18:00:00")
+    cap = false
+    val soFar = ReportSchedule.weekSoFar(clock, karachi)
+    assertTrue(run().make(soFar, manual = true).first)
+    run().runDue()
+    assertEquals("ready", store.row(week1)!!.status)
+    assertEquals(listOf(soFar.start), store.rows.filter { it.partial }.map { it.periodStart })
+  }
+
   // ---- Review Focus 1
 
   @Test fun phoneOffAcrossTwoSundaysMakesOnlyTheLastWeekOnce() {
@@ -99,6 +116,18 @@ class ReportRunTest {
     val monthly = store.rows.single { it.kind == ReportKind.MONTHLY }
     assertEquals(at("2025-11-01T00:00:00"), monthly.periodStart)   // the October txn belongs to a month nobody asked for
     assertTrue(prompts.isEmpty())   // November had no transactions
+  }
+
+  // An empty month is still made (the Reports list shows it) but never tells the owner: there is nothing to read.
+  @Test fun anEmptyMonthIsReadyButNotNotified() {
+    clock = at("2025-12-01T00:10:00")
+    run().runDue()
+    assertEquals("ready", store.rows.single { it.kind == ReportKind.MONTHLY }.status)
+    assertTrue(allNotified.none { it.second.startsWith("November") })
+    addTxn("2025-12-10T12:00:00")
+    clock = at("2026-01-01T00:10:00")
+    run().runDue()
+    assertEquals(1, allNotified.count { it.second.startsWith("December 2025: out PKR 1,500.50") })
   }
 
   // ---- Review Focus 5
