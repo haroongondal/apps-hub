@@ -35,6 +35,7 @@ import expo.modules.inflowcore.android.MediaStore
 import expo.modules.inflowcore.android.MedicineReminders
 import expo.modules.inflowcore.android.ProposeBill
 import expo.modules.inflowcore.android.ProposeStart
+import expo.modules.inflowcore.android.MoneyCsvFile
 import expo.modules.inflowcore.android.ReportNotifier
 import expo.modules.inflowcore.android.SqlHealthStore
 import expo.modules.inflowcore.android.SqlReportStore
@@ -68,6 +69,7 @@ import expo.modules.inflowcore.core.LooksPaid
 import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ProposeReply
 import expo.modules.inflowcore.core.ProposeToDeputy
+import expo.modules.inflowcore.core.MoneyCsv
 import expo.modules.inflowcore.core.RawMedia
 import expo.modules.inflowcore.core.Recurring
 import expo.modules.inflowcore.core.Retention
@@ -116,6 +118,7 @@ class InflowCoreModule : Module() {
 
   private lateinit var healthPermissions: AppContextActivityResultLauncher<ArrayList<String>, Set<String>>
   private lateinit var createPdf: AppContextActivityResultLauncher<String, Uri?>
+  private lateinit var createCsv: AppContextActivityResultLauncher<String, Uri?>
   private lateinit var proposeTask: AppContextActivityResultLauncher<ProposeStart, ProposeReply>
 
   private fun day(text: String): String =
@@ -161,6 +164,7 @@ class InflowCoreModule : Module() {
     RegisterActivityContracts {
       healthPermissions = registerForActivityResult(HealthConnectReader.PermissionContract())
       createPdf = registerForActivityResult(DoctorPdf.CreateContract())
+      createCsv = registerForActivityResult(MoneyCsvFile.CreateContract())
       proposeTask = registerForActivityResult(ProposeBill.Contract())
     }
 
@@ -764,6 +768,19 @@ class InflowCoreModule : Module() {
     // Only on the owner's tap after the preview; refuses when the data no longer hashes to what they saw.
     AsyncFunction("doctorSummarize") Coroutine { fromDay: String, toDay: String, include: Map<String, Any?>, hash: String ->
       withContext(Dispatchers.IO) { DoctorRunner.of(context, store()).summarize(fromDay, toDay, include, hash) }
+    }
+
+    // P4: only on the owner's tap, after the screen showed MoneyCsv.WARNING; saved where they pick. Null when they closed the picker, else the rows written.
+    AsyncFunction("exportMoneyCsv") Coroutine { range: String ->
+      val r = MoneyCsv.range(range) ?: throw CodedException("BAD_RANGE", "Pick a range to export.", null)
+      val zone = ZoneId.systemDefault()
+      val now = System.currentTimeMillis()
+      val uri = createCsv.launch(MoneyCsv.fileName(r, now, zone)) ?: return@Coroutine null
+      val txns = withContext(Dispatchers.IO) { MoneyCsv.bounds(r, now, zone).let { (from, to) -> SqlLedgerStore(store().db).between(from, to) } }
+      if (!withContext(Dispatchers.IO) { MoneyCsvFile.save(context, uri, MoneyCsv.build(txns, zone)) }) {
+        throw CodedException("CSV_FAILED", "Inflow couldn't save the file. Try again, or pick another folder.", null)
+      }
+      txns.size
     }
 
     // True once saved, false when the owner closed the file picker.

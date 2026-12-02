@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { MoneySummary, Txn } from 'inflow-core';
-import { aboutAmount, formatAmount, monthLabel, monthOverview, monthRange, ordinal, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from '../money.ts';
+import { EXPORT_RANGES, EXPORT_WARNING, aboutAmount, exportMessage, formatAmount, monthLabel, monthOverview, monthRange, ordinal, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from '../money.ts';
 
 test('formatAmount groups thousands and keeps two decimals from integers', () => {
   assert.equal(formatAmount(150000, 'PKR'), 'PKR 1,500.00');
@@ -116,4 +117,14 @@ test('repeatLine and repeatNext word a likely repeat', () => {
   assert.equal(repeatLine({ cadence: 'weekly', day: 1, amount: 150000, currency: 'PKR' }), 'Usually on Mondays, about Rs 1,500');
   assert.equal(repeatNext('2026-12-12', 2026), 'Next likely 12 Dec');
   assert.equal(repeatNext('2027-01-05', 2026), 'Next likely 5 Jan 2027');
+});
+
+test('the export warning matches the native copy and the ranges cover the four choices', () => {
+  const kt = readFileSync(`${import.meta.dirname}/../../modules/inflow-core/android/src/main/java/expo/modules/inflowcore/core/MoneyCsv.kt`, 'utf8');
+  assert.ok(kt.includes(`const val WARNING = "${EXPORT_WARNING}"`));
+  assert.deepEqual(EXPORT_RANGES.map((r) => r.key), ['month', 'three_months', 'year', 'all']);
+  for (const r of EXPORT_RANGES) assert.ok(kt.includes(r.key.toUpperCase()), r.key);
+  assert.equal(exportMessage(null), null);
+  assert.equal(exportMessage(1), 'Saved 1 transaction.');
+  assert.equal(exportMessage(42), 'Saved 42 transactions.');
 });
