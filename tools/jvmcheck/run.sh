@@ -14,7 +14,9 @@ pure() { (cd "$MOD" && grep -L -E '^import (android|androidx|expo\.modules\.kotl
 # Fresh candidates every run (new files count), minus files the cache already knows need Android.
 (cd "$MOD" && pure $(find src/main -name '*.kt') | grep -v -E '/android/[A-Z][A-Za-z]*\.kt$') > $P/l.main || true
 (cd "$MOD" && pure $(find src/test -name '*.kt')) > $P/l.test || true
-touch $C.dropped
+# The drop cache is per run only: a file dropped in one worktree (for example because a file it uses failed
+# to compile there) must not stay dropped everywhere else. Start clean each run.
+: > $C.dropped
 for k in main test; do grep -vxF -f $C.dropped $P/l.$k > $P/tmp; mv $P/tmp $P/l.$k; done
 stage() { for k in main test; do rm -rf $P/l.src$k; mkdir -p $P/l.src$k; while read -r f; do [ -n "$f" ] && ln -s "$MOD/$f" "$P/l.src$k/$(echo "$f" | tr / _)"; done < $P/l.$k; done; }
 for round in $(seq 1 200); do
