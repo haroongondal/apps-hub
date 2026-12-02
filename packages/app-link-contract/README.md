@@ -13,7 +13,7 @@ Domain facts live in `packages/autopilot-contract` (Autopilot's `SuggestionRow`,
 
 ## Before you rely on a link
 
-Only Inflow and Deputy declare the permission today (`<permission>` plus `<uses-permission>`); Halo, Design Editor and the others do not. A new link app must declare both in its module manifest, and `auditManifest` requires them as soon as a component names the permission.
+Every link app (HomeNet, TunnelWall, Nexus, Design Editor, Deputy, Strongroom, Inflow, Clipboard, Halo, AI hub and the Store) declares the permission in a module manifest (`<permission>` plus `<uses-permission>`). A new link app must declare both, and `auditManifest` requires them as soon as a component names the permission.
 
 Signature trust only holds for apps installed from a Store release, because only `tools/release` signs with the shared key and refuses an APK signed by anyone else. A debug build, or a release built without the key, is signed with the public Expo debug key and is refused by every guarded link (it fails closed). See "Signing finding" below.
 
@@ -102,7 +102,7 @@ Signature trust only holds for apps installed from a Store release, because only
    });
    ```
 
-   The app lists `"@apps-hub/app-link-contract": "workspace:*"` as a dependency, and the new test file is added by name to its `test` script (a new file does nothing until it is listed). `manifest.test.ts` in this package already audits the real Inflow and Deputy manifests.
+   The app lists `"@apps-hub/app-link-contract": "workspace:*"` as a dependency, and the new test file is added by name to its `test` script (a new file does nothing until it is listed). `wiring.test.ts` in this package already audits every app's module manifests.
 
 Reference host: Inflow's `AutopilotProvider` (`apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/AutopilotProvider.kt`). Only its `suggestions` list is a declared share (`SUGGESTIONS_SHARE`, bound by `AutopilotProviderShareTest.kt`). It also serves two undeclared legacy paths that predate this recipe: `items/#` answers with a source message (sender, conversation, text; Inflow's `AutopilotAccess` decides which items may cross, and only a caller whose uid holds exactly `com.haroon.deputy` gets a row) and `update` on `suggestions/#` lets a sibling move a suggestion to started, done or skipped. Both sit behind the same `requireSibling()` check and neither has a share, a fixture or a column test. New shares must not copy them: stay read-only and declare every column served.
 
@@ -320,6 +320,10 @@ The phone is used through the coord queue by the main session only.
 ## Metro
 
 Inflow imports only types from `autopilot-contract` today (`import type`), so Metro never resolves it at run time. `autopilot-contract` now imports `@apps-hub/app-link-contract` as a value (`defineShare`, `LINK_PERMISSION`). In this tree pnpm links it through `packages/autopilot-contract/node_modules/@apps-hub/app-link-contract`, and `apps/inflow/node_modules/@apps-hub` lists only `autopilot-contract` and `ui`. An app that imports runtime values should list `@apps-hub/app-link-contract` as its own dependency and run one Metro bundle to confirm. This was not verified with Metro here.
+
+## Cross-app wiring
+
+Each app binds its own side of a link to a fixture. `src/__tests__/wiring.test.ts` reads every app's source and checks that the sides meet: one exported provider per link authority, in the app it belongs to, with the caller check as the first statement of `query` and nothing writable (Inflow's legacy `update` checks the caller first); one activity per action, in its target app, calling `AppLinkActivityCaller.allowed(this)` right after `super.onCreate`; every Kotlin copy of an action's extras spec equal to `links.ts`; one CHANGED receiver (Halo) and senders that ask `trustedReceiver` and send with the permission; `trustedProvider` and `trustedActivity` in every app that reads or starts; a `<queries>` entry (or `QUERY_ALL_PACKAGES`) for every sibling an app reaches, its linked workspace packages' manifests included; each health row's `app_id`; and every reader (Halo's and Nexus's fixtures, Inflow's briefing readers, both `ShieldRead` copies, TunnelWall's `HomeNowRead`) against the columns, nullability and row cap its provider serves. The Store's `links-wiring.test.ts` checks the readers and starters in its links map against the same source.
 
 ## Tests
 

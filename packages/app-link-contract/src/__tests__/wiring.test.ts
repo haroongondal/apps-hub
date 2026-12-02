@@ -394,3 +394,17 @@ test('every share another app reads is served with the columns, nullability and 
     }
   }
 });
+
+test('each health row names its own release id as app_id, which the Store requires', () => {
+  for (const id of Object.keys(HEALTH_AUTHORITIES)) {
+    const text = kotlin(id).map(read).join('\n');
+    const ids = [...text.matchAll(/APP_ID = "([^"]+)"|arrayOf\("([a-z-]+)", (?:if \(|null)/g)].map((m) => m[1] ?? m[2]);
+    assert.ok(ids.length > 0, `${id}: no health row app_id found`);
+    assert.deepEqual([...new Set(ids)], [id], `${id} writes app_id ${ids}`);
+  }
+});
+
+test('no served column names a kind of data that never crosses (NEVER_SHARE_DATA)', () => {
+  const never: string[] = JSON.parse(read(path.join(repo, 'packages/autopilot-contract/fixtures/never-share-data.json')));
+  for (const [key, s] of served()) for (const c of s.columns) for (const word of never) assert.ok(!c.includes(word), `${key} column ${c} names ${word}`);
+});
