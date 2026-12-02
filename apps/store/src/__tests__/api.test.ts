@@ -1,7 +1,7 @@
-import { test, afterEach } from 'node:test';
+import { test, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { SIGNING_CERT_SHA256, emptyManifest, upsertAndroidRelease } from '@apps-hub/store-manifest';
-import { fetchManifest, signUrl } from '../api.ts';
+import { REQUEST_TIMEOUT_MS, fetchManifest, signUrl } from '../api.ts';
 
 const creds = { apiUrl: 'https://store.example/', token: 't' };
 const realFetch = globalThis.fetch;
@@ -57,4 +57,34 @@ test('signUrl returns the link, and refuses an answer without one', async () => 
   }
   serve(403, '');
   await assert.rejects(signUrl(creds, 'apps/x.apk'), /HTTP 403/);
+});
+
+// React Native's fetch never gives up by itself: a server that takes the connection and stays silent must not leave
+// Connecting or the update check waiting forever.
+test('a server that never answers is given up after the deadline, with a plain message', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const seen: (AbortSignal | undefined)[] = [];
+    globalThis.fetch = ((_url: string, init?: RequestInit) => {
+      seen.push(init?.signal ?? undefined);
+      return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+    }) as typeof fetch;
+    for (const ask of [() => fetchManifest(creds), () => signUrl(creds, 'apps/x.apk')]) {
+      const pending = ask();
+      mock.timers.tick(REQUEST_TIMEOUT_MS - 1);
+      assert.equal(seen.at(-1)?.aborted, false);
+      mock.timers.tick(1);
+      await assert.rejects(pending, /^Error: The server did not answer\. Check the connection and try again\.$/);
+    }
+    assert.equal(seen.length, 2);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a request that fails for another reason keeps its own error', async () => {
+  globalThis.fetch = (async () => {
+    throw new TypeError('Network request failed');
+  }) as typeof fetch;
+  await assert.rejects(fetchManifest(creds), /^TypeError: Network request failed$/);
 });
