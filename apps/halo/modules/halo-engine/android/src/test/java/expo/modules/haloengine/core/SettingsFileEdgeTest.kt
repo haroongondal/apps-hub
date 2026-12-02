@@ -52,7 +52,7 @@ class SettingsFileEdgeTest {
   }
 
   @Test fun moreThanTwentyThemesInAFileStopAtTwentyAndTheAlwaysOnThemeFallsBack() {
-    val themes = (1..25).joinToString(",") { """{"id":"t$it","name":"T$it","face":"orbit"}""" }
+    val themes = (1..25).joinToString(",") { """{"id":"t$it","name":"T$it","face":"orbit","dim":${it / 100.0}}""" }
     val f = SettingsFile.decode(wrap("""{"aod":{"themeId":"t25","slots":[{"start":"07:00","themeId":"t25"}]},"themes":[$themes]}"""))!!
     assertEquals(20, f.settings.themes.size)
     val p = SettingsFile.plan(Settings(), f)
@@ -67,5 +67,25 @@ class SettingsFileEdgeTest {
     val f = SettingsFile.decode(wrap("""{"themes":[{"id":"a","name":"A","face":"orbit","photo":false}]}""", """{"a":"$jpeg","../../x":"$jpeg"}"""))!!
     assertTrue(f.photos.isEmpty())
     assertFalse(f.settings.themes.single().photo)
+  }
+
+  // The first import renamed a clashing theme to "Night (2)"; importing the same file again added "Night (3)", and so on.
+  @Test fun importingTheSameFileTwiceAddsNothingTheSecondTime() {
+    val here = Settings(themes = listOf(Theme("night", "Night", "big-digits")))
+    val file = SettingsFile.decode(SettingsFile.encode(Settings(themes = listOf(Theme("night", "Night", "orbit"), Theme("calm", "Calm", "stacked"))), emptyMap(), 1L))!!
+    val once = SettingsFile.plan(here, file).settings
+    assertEquals(listOf("Night", "Night (2)", "Calm"), once.themes.map { it.name })
+    val twice = SettingsFile.plan(once, file)
+    assertEquals(once.themes, twice.settings.themes)
+    assertTrue(twice.changes.toString(), twice.changes.contains("Theme Night is already here as Night (2), so it is not added again."))
+    assertTrue(twice.changes.contains("Theme Calm is already here, so it is not added again."))
+  }
+
+  @Test fun aThemeWithTheSameLookButAnotherNameMapsTheAlwaysOnThemeToTheOneHere() {
+    val here = Settings(themes = listOf(Theme("mine", "My night", "orbit")))
+    val incoming = Settings(aod = SettingsAod(themeId = "night"), themes = listOf(Theme("night", "Night", "orbit")))
+    val p = SettingsFile.plan(here, SettingsFile.decode(SettingsFile.encode(incoming, emptyMap(), 1L))!!)
+    assertEquals(listOf("mine"), p.settings.themes.map { it.id })
+    assertEquals("mine", p.settings.aod.themeId)
   }
 }

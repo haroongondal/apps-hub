@@ -76,7 +76,8 @@ object SettingsFile {
 
   /**
    * The file's settings replace the phone's, except the link switches, which stay as they are on the phone. Themes are added,
-   * never replaced: a theme the phone already has (same name and look, no photo) is not added again; a name already used gets
+   * never replaced: a theme the phone already has (same look whatever its name, no photo) is not added again, so importing a
+   * file twice adds nothing the second time; a name already used gets
    * " (2)", " (3)"…; an id already used gets a new one; past 20 themes the rest are left out. The always-on theme and time
    * slots follow their themes to the ids they get here.
    */
@@ -87,10 +88,11 @@ object SettingsFile {
     val added = ArrayList<String>()
     val skipped = ArrayList<String>()
     for (t in file.settings.themes) {
-      val same = themes.firstOrNull { !t.photo && !it.photo && it.name == t.name && it.copy(id = "") == t.copy(id = "") }
+      val same = themes.firstOrNull { !t.photo && !it.photo && it.copy(id = "", name = "") == t.copy(id = "", name = "") }
       if (same != null) {
         idMap[t.id] = same.id
-        skipped += "Theme ${t.name} is already here, so it is not added again."
+        skipped += if (same.name == t.name) "Theme ${t.name} is already here, so it is not added again."
+        else "Theme ${t.name} is already here as ${same.name}, so it is not added again."
         continue
       }
       if (themes.size >= MAX_THEMES) {
