@@ -11,7 +11,8 @@ class ProposalRefTest {
     assertEquals(42L, p.ref)
     assertNull(ProposeTask.from("p9", mapOf("task" to "t", "ref" to -3L), "Inflow", emptyMap())!!.ref)
     assertNull(ProposeTask.from("p9", mapOf("task" to "t"), "Inflow", emptyMap())!!.ref)
-    ProposalInbox.put(p) { }
+    ProposalInbox.put(ProposeTask.from("p9", mapOf("task" to "Pay the bill", "ref" to 42L), "Inflow", emptyMap(), "com.haroon.inflow")!!) { }
+    assertEquals("com.haroon.inflow", ProposalInbox.callerOf("p9"))
     assertEquals(42L, ProposalInbox.refOf("p9"))
     ProposalInbox.settle("p9", false) // cancel: the reference stays until the screen is gone, and nothing writes
     ProposalInbox.forget("p9")

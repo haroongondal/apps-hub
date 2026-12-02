@@ -40,6 +40,7 @@ private const val NOT_CONNECTED =
 private const val RUN_EVENT = "onRunEvent"
 private const val SHARE_EVENT = "onShare"
 private const val PROPOSAL_EVENT = "onProposal"
+private val WRITE_BACK = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "deputy-writeback").apply { isDaemon = true } }
 private const val SPEECH_REQUEST = 7301
 
 class DeputyAgentModule : Module() {
@@ -143,7 +144,13 @@ class DeputyAgentModule : Module() {
         val draft = OwnerStore.draftFrom(input)
         val trigger = if (draft.source != null) "proposed_task" else "shared_text"
         Draft.begin(draft) { task, apps, untrusted -> AgentRuntime.start(context, task, apps, untrusted, trigger = trigger) }
-          .also { begun -> (input["proposalId"] as? String)?.let(ProposalInbox::refOf)?.let { ref -> RunSuggestionActivity.markStarted(context, ref, begun) } }
+          .also { begun ->
+            val pid = input["proposalId"] as? String
+            val ref = pid?.let(ProposalInbox::refOf)
+            val caller = pid?.let(ProposalInbox::callerOf)
+            // Off the JS thread: the trust check and the provider update can cold-start Inflow. Fire and forget; a failure is ignored.
+            if (ref != null) WRITE_BACK.execute { runCatching { RunSuggestionActivity.markStarted(context, ref, caller, begun) } }
+          }
       } catch (e: IllegalArgumentException) {
         Begin.Failed(e.message ?: Draft.NO_TEXT)
       }
