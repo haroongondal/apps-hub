@@ -65,13 +65,15 @@ export function alpha(hex: string, a: number): string {
 
 const semantic = {
   dark: { ok: '#4ADE80', warn: '#FBBF24', danger: '#F87171' },
-  light: { ok: '#15803D', warn: '#8F5600', danger: '#B91C1C' },
+  // ok is one step darker than green-700 so it stays 4.5:1 as Pill and Notice text on its own tint (tokens.test.ts).
+  light: { ok: '#137337', warn: '#8F5600', danger: '#B91C1C' },
 } as const;
 
 export function palette(brand: BrandKey, scheme: Scheme): Palette {
   const { hue, accent, onAccent } = brands[brand];
   const s = semantic[scheme];
-  const soft = scheme === 'dark' ? 0.16 : 0.1;
+  // Dark tints at 0.14: at 0.16 AI hub's danger text on its tint fell to 4.45:1.
+  const soft = scheme === 'dark' ? 0.14 : 0.1;
   // `muted` must stay >= 4.5:1 on `bg` (tokens.test.ts); `faint` is for disabled/decorative text only.
   const base =
     scheme === 'dark'
