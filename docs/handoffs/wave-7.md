@@ -1,0 +1,48 @@
+# Wave 7: handoff (JVM test-and-fix sweep)
+
+The owner's standing instruction on 2026-12-02, while away all day:
+- Start the next phase once the previous one is tested and fixed.
+- Write the handoff before the context fills.
+- Test the apps in the JVM for the features built, the improvements and the bug fixes.
+- When nothing is left to build, test existing features in the JVM, find bugs and fix them.
+- Take the recommended choice instead of waiting for the owner.
+
+Every buildable idea from round 3 is done (Waves 1-6), so Wave 7 is a test-and-fix sweep. The branch is `wave-7`, cut from `wave-6` at 8747b63d.
+
+## Harness fixes (done)
+- `tools/jvmcheck` (88568d83) now loads module resources and the module's own `systemProperty` fixture settings.
+- The old "known baseline failures" were the harness, not the apps:
+  - strongroom-vault 53 failures, now 295/0;
+  - design-media 89 failures, now 304/0;
+  - netlens-core 1 failure, the network probe test, which this container's blocked network fails.
+- Baseline for every module: `w7-baseline.txt` in the scratchpad, copied below when ready.
+
+## Method (per app, one builder each, worktree `/home/user/apps-hub-wt/w7-<app>`, branch `w7/<app>`)
+1. Read the app's AGENTS.md paragraph, its handoff and the Wave 1-6 notes for it.
+2. List its features and its pure logic: `core/` and anything the harness compiles.
+3. Write JVM tests (and TS tests where the logic is TS) for:
+   - features that have no tests;
+   - edge cases: empty, huge, unicode, Urdu or Arabic, time zones, DST, clock changes, malformed input;
+   - privacy rules that can be tested in pure code.
+4. A failing test that shows a real bug: fix it minimally, in its own commit with the test.
+   - A test that is wrong is corrected.
+   - Behaviour that is intended stays, recorded as a ruling.
+5. Do not refactor, and do not move Android code to make it testable unless the fix needs it.
+6. Report: new tests, bugs found and fixed, and anything that needs the phone or the Mac.
+
+## Batches
+- **A:** inflow, deputy, strongroom, halo (+ notch-island), netlens, open-tunnel.
+- **B:** clipboard, pdf-editor-mobile modules (nexus-links, audio-chunks, pdf-scan), design-media, ai-hub, store.
+
+## After each batch
+1. Review every bug-fix commit with a code reviewer, and with a security reviewer where it touches privacy.
+2. Fix what the reviews find.
+3. Merge.
+4. Run the harness on every touched module.
+5. Run `pnpm -r test`, typecheck and the release tests.
+
+## Current state
+- Branch made, harness committed, baseline running.
+- Ledger: `w7-ledger.md` in the session scratchpad.
+
+**Resume:** for each `w7/<app>` branch with commits that are not merged, review them, then merge. Then start the next batch.
