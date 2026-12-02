@@ -136,6 +136,9 @@ test('a reply that does not match the contract is a provider error, never a sile
   bad(() => parseEmbed(reply('embed'), 3));
   bad(() => parseEmbed('{"vectorsB64":["AAAA"],"dims":2,"model":"m"}', 1));
   bad(() => parseEmbed('{"vectorsB64":["AAA"],"dims":0,"model":"m"}', 1));
+  // An empty vector from an older hub: every length matches dims 0, but it is no embedding.
+  bad(() => parseEmbed('{"vectorsB64":[""],"dims":0,"model":"m"}', 1));
+  bad(() => parseEmbed('{"vectorsB64":["",""],"dims":0,"model":"m"}', 2));
   bad(() => parseTranscribe(reply('transcribe'), true));
   bad(() => parseTranscribe('{"text":"x","segments":[{"start":"0","end":1,"text":"x"}]}', true));
   bad(() => mergeEmbeds([]));

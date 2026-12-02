@@ -270,7 +270,7 @@ export function parseEmbed(json: string, expected: number): EmbedReply {
     return decodeVector(v);
   });
   const dims = num(o.dims);
-  if (vectors.some((v) => v.length !== dims)) throw unreadable();
+  if (dims <= 0 || vectors.some((v) => v.length !== dims)) throw unreadable();
   return { vectors, dims, model: o.model };
 }
 
