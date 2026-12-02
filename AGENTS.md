@@ -471,12 +471,14 @@ Current apps:
   logins, 14 cards; this phone: 214, 14"), uploading, staging and merging nothing and leaving sync state
   alone on failure; "Prove my recovery key" checks the typed key (cleared after) against the key in use
   through `VaultFormat.unlockWithRecovery`, with the vault unlocked. "Save a backup file" (unlocked
-  vault) writes the stored header, the already-sealed records, the format version and an HMAC-SHA-256
-  under a key derived from the vault key to the place the owner picks (`ACTION_CREATE_DOCUMENT`); nothing
-  is plaintext. Setup > "Restore from a backup file" asks for the file, the master password (and the
-  account key if flagged), checks password, MAC and every record before writing, refuses a phone
-  that already has a vault, never merges, and starts with sync off (tokens deleted; a later sign-in
-  takes the same vault, another is refused as `DIFFERENT_VAULT`). The Chrome extension now has
+  vault, master password asked again first, like Export all) writes the stored header, the
+  already-sealed records, the format version and an HMAC-SHA-256 under a key derived from the vault key
+  to the place the owner picks (`ACTION_CREATE_DOCUMENT`); nothing is plaintext. Setup > "Restore from a
+  backup file" asks for the file, the master password (and the account key if flagged), checks the
+  password and the MAC before writing, keeps records this version can't open unchanged and says how
+  many, refuses a phone that already has a vault, replaces the store in one transaction
+  (`RecordStore.replaceAll`, so nothing ever merges), and starts with sync off (tokens deleted; a later
+  sign-in takes the same vault, another is refused as `DIFFERENT_VAULT`). The Chrome extension now has
   Settings > Password check (`packages/strongroom-core/src/password-health.ts`, a rule-for-rule port
   of `PasswordHealth.kt` tested against the phone's cases, the 10k common-passwords list in `dist`,
   the public suffix list); it lists flagged logins by site and username in memory.
