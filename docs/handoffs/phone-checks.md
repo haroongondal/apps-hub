@@ -2,6 +2,8 @@
 
 One list for the owner's phone, for both waves: the ecosystem wave that merged on 2026-11-24 (PRs #75 to #109) and the fixes wave on the `fix/*` branches (`docs/handoffs/ecosystem-fixes.md`). **Unless the results section below says otherwise, a check is NOT RUN.** The first results are in "Results so far" below; everything it does not name was not run. Each app section has two parts: "Fixes wave" (new, exact steps from the stream reports) and "Ecosystem wave" (the checks `docs/handoffs/ecosystem.md` and the app's own handoff list as not run, in plain order; where a handoff holds a long list the steps are shortened here and the handoff section is named, which stays the full wording).
 
+A check marked **MOOT** was made out of date by a later wave: skip it, or run the later check named beside it. The Wave sections at the end keep their order; a check there can be moot too.
+
 Results go back into the app's own handoff under its phone-check heading, with the date, the build (versionName and versionCode from the Store) and pass or fail.
 
 ## Results so far (2026-11-26)
@@ -39,7 +41,7 @@ Left behind on the phone: a test clip holding the example account number `PK36 S
 
 ## 1. Merge order, release order, what each step unlocks
 
-Nothing is pushed or merged. The owner pushes; no agent does.
+**MOOT as history (checked 2026-12-02):** no `fix/*` branch exists any more and the fixes are in the tree (for example the hub's `API_VERSION = 3`), so the order below is only a record. The owner pushes; no agent does.
 
 ### Merge order (branches cut from origin/main `964e19ab`; origin/main has since moved to `8631d144`, #110)
 
@@ -231,7 +233,7 @@ All NOT RUN.
 
 ### Fixes wave (`fix/tunnelwall` b2c3256b): tests plus a comment; one finding is OPEN (see item 1)
 
-1. The pinned edge (the owner's finding, not fixed): with Shields on and the kill switch on, connect a relay, then make the engine fail before it comes up (switch to a dead relay). Record what happens: the pinned behaviour is that a failed establish closes the old block and reports "not blocking"; confirm whether the internet leaks and for how long. `startTunnel` ignores the result of `holdBlock` (about line 194 of `OpenTunnelVpnService.kt`), so the service is not torn down. Options (a) call `failStart` when `holdBlock` returns false while armed, (b) keep the old fd, (c) both: owner decision, see `ecosystem-fixes.md`.
+1. The pinned edge (the owner's finding, not fixed): with Shields on and the kill switch on, connect a relay, then make the engine fail before it comes up (switch to a dead relay). Record what happens: the pinned behaviour is that a failed establish closes the old block and reports "not blocking"; confirm whether the internet leaks and for how long. `startTunnel` ignores the result of `holdBlock` (about line 196 of `OpenTunnelVpnService.kt`, observed 2026-12-02: `if (armed) holdBlock()`), so the service is not torn down. Options (a) call `failStart` when `holdBlock` returns false while armed, (b) keep the old fd, (c) both: owner decision, see `ecosystem-fixes.md`.
 2. Relay switch while armed: no leak gap (traceroute or an IP check during the switch).
 3. Force-stop TunnelWall with Shields on, then read the shield row from Halo: `untrusted_now` is 1 until TunnelWall reopens and publishes.
 4. Open TunnelWall on a trusted Wi-Fi: the row stays 1 until the first publish, then 0; walk to an untrusted network: Halo pulses.
@@ -254,12 +256,12 @@ All NOT RUN.
 3. Controls grey out while a save runs (visual): the switches, the how-often choice and the Allow button.
 4. A router with UPnP off: turning a switch on shows the "doesn't tell HomeNet its ID" message and saves nothing (fail closed).
 5. Turn Share off while Android's permission dialog is open for the first switch: it stays off afterwards.
-6. Existing items (handoff item 25): a Wi-Fi change, the 15-minute who-is-home check and a new-device notification (the notification shows the guess and never the address, and is private on the lock screen).
+6. Existing items (handoff item 25): a Wi-Fi change, the 15-minute who-is-home check and a new-device notification. MOOT for the wording: the notification no longer shows the guess; it is the same generic text on and off the lock screen (see Wave 9, Lock screen item 4).
 
 ### Ecosystem wave (`docs/handoffs/homenet-toolbox.md`; the original per-app list lived in a report outside the repo, so this is rebuilt from the AGENTS.md paragraph and the handoff; nothing here has been run)
 
 7. Tag two phones with person names. With the switch on, a tagged phone shows "present" while on the home Wi-Fi and "away" only after 3 missed checks in a row (about 45 minutes). Another Wi-Fi whose router has the same address but another ID is not probed.
-8. A new device joins: the sweep (a /24, 350 ms, bounded) raises one private notification with the guess ("iPhone or iPad") and no address; "This is mine" stops it; it does not raise for this phone, the router or a saved device seen in the last 30 days.
+8. A new device joins: the sweep (a /24, 350 ms, bounded) raises one notification (MOOT for the wording: it says only "New device on your home Wi-Fi / Tap to see your devices.", no guess; see Wave 9, Lock screen item 4); "This is mine" stops it; it does not raise for this phone, the router or a saved device seen in the last 30 days.
 9. The two shares (`who_is_home`, `new_devices`) from a Store-signed sibling with sharing on: person tag, present flag, last seen, first seen, guess, acknowledged flag; never an IP, MAC, hostname, port or scan detail; sharing off: no rows. The `health` row is served either way.
 10. Halo ping: with sharing on and Store-signed Halo, a new device or someone arriving or leaving makes Halo re-read the shares (at most once a minute), and Halo's edge pulses red for a new device.
 11. Router tab: "Restart the router with Deputy" opens Deputy's draft with only the fixed task text (no address, no credentials); Deputy starts nothing until Start. Router dashboard, device remotes (Roku, Shelly, Tasmota, WLED, Sonos), Wake on LAN and the guest QR against real devices (`homenet-toolbox.md`, line "Nothing has run on a phone"). iOS answers "not supported" and hides the button (not a phone check).
@@ -475,7 +477,7 @@ Written 2026-12-02 for branch `wave-4`. Every check below is **NOT RUN**. They n
 
 ### HomeNet
 1. NOT RUN: Export device names shows the warning; the file has no guest Wi-Fi password, router ID or address; importing it on a second phone shows what changes and applies only on a tap.
-2. NOT RUN: with "Tell me when a new device joins" on, a new device's alert shows a name from the router and never an address; on a VPN nothing is looked up; the lock screen shows no name.
+2. MOOT (the reverse name lookup was removed in Wave 9, so the alert carries no name and the sweep sends no DNS packet; run Wave 9, Lock screen item 4 instead): ~~with "Tell me when a new device joins" on, a new device's alert shows a name from the router and never an address; on a VPN nothing is looked up; the lock screen shows no name.~~
 
 ### TunnelWall
 1. NOT RUN: Move to a new phone exports a sealed file; a wrong passphrase imports nothing; an import shows what changes and never turns on the VPN, Shields or Trusted Wi-Fi; the kill switch changes only after Yes.
@@ -548,6 +550,8 @@ Written 2026-12-02 for branch `wave-6`. Every check below is **NOT RUN**. They n
 3. NOT RUN: same during a meeting recording (the meeting service keeps running).
 
 ### Strongroom scan from a picture
+MOOT until Wave 7 Strongroom item 1 passes: before the Wave 7 fix every picture failed as unreadable, so these steps could not pass on a build without it.
+
 1. NOT RUN: on Add or Edit, "Scan from a picture" with a screenshot of one authenticator QR shows the same preview as the camera scan; after the save, the notice says to delete the screenshot.
 2. NOT RUN: a picture with two authenticator QRs gets a plain message and nothing is added; one authenticator QR beside another kind of QR is used.
 3. NOT RUN: a large picture (a full-size camera photo, and one over 20 MB if you have it) either reads or gets a plain message, without a crash or a long freeze.
@@ -579,7 +583,7 @@ Written 2026-12-02 for branch `wave-7`. Every check below is **NOT RUN**. The fi
 3. NOT RUN: a copy signed with another key gets no "Update available" notice and no "Build from commit" line.
 
 ### Inflow
-1. NOT RUN: after the first start, old messages that state a code (split, in Urdu, or beside an amount) are re-swept once. Open one in Inflow: it is kept from AI and not deleted.
+1. NOT RUN: after the first start, old messages that state a code (split, in Urdu, or beside an amount) are re-swept once. Open one in Inflow: it is kept from AI and not deleted. (The sweep marker was bumped after Wave 9, so a phone that ran it earlier sweeps once more: see Wave 9, One-time codes.)
 2. NOT RUN: change the phone's time zone west then back; a medicine dose does not fire or log twice.
 
 ## Wave 8 (NOT RUN, after a release)

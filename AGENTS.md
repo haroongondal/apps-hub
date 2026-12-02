@@ -19,7 +19,7 @@ Current apps:
   not reported or marked "This is mine" in the last 30 days (counted from the tap); the notification is the same generic text on and off the lock
   screen ("New device on your home Wi-Fi", "Tap to see your devices."): no address, guess, device name or Wi-Fi name, because
   Android shows a private notification's full text on a secure lock screen unless the owner turned off "Show sensitive
-  content" (on by default). The alert-only reverse (PTR) lookup was removed (Wave 9, 2026-12-02), so the sweep sends no DNS packet.
+  content" (on by default). The sweep sends no DNS packet.
   The details are in the app's device list. Both run only while the phone is on
   a Wi-Fi network (not VPN, not mobile data) matched by its router: the default gateway is the
   saved home gateway AND the router answers with the UPnP device ID (UDN) pinned when home was
@@ -53,7 +53,7 @@ Current apps:
   run for three times the shortest active interval, a "Background checks look stuck" notice
   points to Autostart and Open app settings (`packages/core/src/home-watch-stale.ts`); a null
   time shows "No background check has run yet." with no warning.
-  Wave 2 (2026-12-02): a further switch under sharing, "Tell my other apps when I'm on my home
+  A further switch under sharing, "Tell my other apps when I'm on my home
   Wi-Fi" (off by default, served only while "Share with my other Haroon apps" is also on and a
   home is saved), adds the read-only `home_now` share on the same provider (`on_home`, `since`,
   `checked_at`; `packages/core/src/home-shares.ts`). `on_home` is 1 only for the very Wi-Fi
@@ -65,7 +65,7 @@ Current apps:
   worker and the wake-up are armed only while the switch, sharing and a saved home are all on, and
   switching off cancels them and clears the check; `checked_at` is the start of the home check. No
   Wi-Fi name, address, gateway or router ID leaves the phone.
-  Wave 3 (2026-12-02): DNS check: one plain `example.com` lookup is the "DNS works" proof (answers
+  DNS check: one plain `example.com` lookup is the "DNS works" proof (answers
   shown), then 3 timed lookups of fresh `hn-<12 random>.example.com` names through the same
   resolver, so a cache cannot make DNS look fast; a failed plain lookup means DNS is not working and
   nothing is timed. Connection log: `netlens.db` migration v3 `connection_runs` (time, network
@@ -81,7 +81,7 @@ Current apps:
   password, the router ID or any address; its network ID is salted per file. An import shows what
   it will change and applies only on a tap.
 - **TunnelWall** (`apps/open_tunnel_vpn`, formerly OpenTunnel) — zero-registration VPN client
-  aggregating VPN Gate relays + user WireGuard nodes. Migrated from Flutter to
+  aggregating VPN Gate relays (OpenVPN; the app keeps no saved WireGuard nodes of its own). Migrated from Flutter to
   React Native (Expo SDK 54) on 2026-10-26 (Dart snapshot: commit `a8cf6e9`).
   Domain logic in `packages/open-tunnel-core`; phases in
   `apps/open_tunnel_vpn/.opencode/commands/`.
@@ -104,9 +104,9 @@ Current apps:
   or has not yet reported (for example after the process died); a FROZEN process (HyperOS) still
   serves its last row until it thaws. No Wi-Fi name, access point or address leaves the phone;
   when the red-pulse state flips it sends Halo the data-free `com.haroon.autopilot.CHANGED` ping.
-  Shares: `packages/open-tunnel-core/src/shield-share.ts`. Relay ranking (`relay-memory.ts`, `fitness.ts`): relays that answered the TCP probe stay ahead of silent ones whatever their history or listed ping; a relay that connected within the last fade window still counts as answered, so one missed probe does not sink it; a negative uptime no longer makes fitness NaN. VPN Gate rows with no address or a remote port outside 1 to 65535 are not listed, and a remote line that names its protocol keeps its port. Auto-select counts a relay that cannot start as failed and moves on to the next, instead of stopping as cancelled.
-  VPN Gate download caps (Wave 9, 2026-12-02, `lines.ts`): at most 64 KB per line and 16 MB per body; past either, the download is aborted (`VpnGateBodyTooLargeError`), that source fails and the cached list stays.
-  Wave 2 (2026-12-02): "Trust my home Wi-Fi as HomeNet sees it" (Settings, Android 12+, off by
+  Shares: `packages/open-tunnel-core/src/shield-share.ts`. Relay ranking (`relay-memory.ts`, `fitness.ts`): relays that answered the TCP probe stay ahead of silent ones whatever their history or listed ping; a relay that connected within the last fade window still counts as answered, so one missed probe does not sink it; a negative uptime does not make fitness NaN. VPN Gate rows with no address or a remote port outside 1 to 65535 are not listed, and a remote line that names its protocol keeps its port. Auto-select counts a relay that cannot start as failed and moves on to the next.
+  VPN Gate download caps (`lines.ts`): at most 64 KB per line and 16 MB per body; past either, the download is aborted (`VpnGateBodyTooLargeError`), that source fails and the cached list stays.
+  "Trust my home Wi-Fi as HomeNet sees it" (Settings, Android 12+, off by
   default) lets HomeNet's `home_now` row decide Trusted Wi-Fi auto-connect and the Shields
   `untrusted_now` row (`homeTrusted` in `packages/open-tunnel-core/src/home-now.ts`). Native reads
   the row after `AppLinkTarget.trustedProvider` with a 2 s timeout (`<queries>` has
@@ -119,7 +119,7 @@ Current apps:
   existing `ACTION_STOP`, never Connect; on Android 12+ it needs an unlocked phone
   (`setAuthenticationRequired`). Known risk: someone who knows the router UDN and copies its
   gateway address passes HomeNet's check, the same trust model as HomeNet's background checks.
-  Wave 3 (2026-12-02): relay memory (`packages/open-tunnel-core/src/relay-memory.ts`,
+  Relay memory (`packages/open-tunnel-core/src/relay-memory.ts`,
   `relay_history` table): a success bonus that fades over 14 days and a per-failure penalty (capped at
   5) that fades over 3 days re-rank relays; the config of the last 10 relays that connected is
   restored (`restoreNodes`) when a fetch fails or comes back empty, while a successful fetch still
@@ -132,14 +132,13 @@ Current apps:
   permissions with `tools:node="remove"` (`SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`,
   `WRITE_EXTERNAL_STORAGE`, `VIBRATE`; the debug manifest still adds `SYSTEM_ALERT_WINDOW` for HomeNet
   debug). The split-tunnel app picker lists installed apps from `getAppRules` with search (TunnelWall is
-  not offered); the stored value is unchanged and a typed field shows only if the list fails. The kill
-  switch, Shields and home trust are unchanged.
+  not offered); the stored value is unchanged and a typed field shows only if the list fails.
   Move to a new phone (Settings; owner-started, system file picker): the settings file is sealed
   with a passphrase (PBKDF2-HMAC-SHA256, 600,000 rounds, AES-256-GCM; `SealedExport.kt`). It holds
   settings only (there are no saved WireGuard nodes) and never a Wi-Fi name or access point. An
   import shows what will change and applies only on a tap; it never turns on the VPN, Shields,
   Trusted Wi-Fi or the firewall, and the kill switch changes only on an explicit Yes.
-  Wave 6 (2026-12-02): a Quick Settings tile shows Connected, Internet blocked or Off. A tap while a
+  A Quick Settings tile shows Connected, Internet blocked or Off. A tap while a
   tunnel is up disconnects it (the same stop as the Disconnect button), and only after the phone is
   unlocked; while the kill switch is blocking, a tap only opens the app. No Connect and no Stop
   blocking from the tile. Exported only behind `BIND_QUICK_SETTINGS_TILE`. The notification's
@@ -157,7 +156,7 @@ Current apps:
   the last one succeeded, and stops on any failure or cancel, naming the app and how many were not
   started (`apps/store/src/update-queue.ts`). The Autostart card lists Deputy, Clipboard, Halo, Inflow,
   HomeNet and TunnelWall (`AUTOSTART_APPS`), not Strongroom.
-  Wave 2 (2026-12-02): a row at the top opens "What your apps share", a static map
+  A row at the top opens "What your apps share", a static map
   (`src/links-map.ts`, `LinksScreen.tsx`) of installed apps, the shares each switch turns on
   (provider, readers, which app holds the switch), actions (`PROPOSE_TASK`, `ADD_TODO`: "Asks you
   first"; the `CHANGED` ping: "No screen, carries no data", sent by HomeNet, TunnelWall, Inflow and
@@ -165,7 +164,7 @@ Current apps:
   switches. `links-map.test.ts` fails when `app-link-contract` or `autopilot-contract` declares a
   share or action the table lacks; shares listed by hand outside those two packages are not
   auto-checked.
-  Wave 3 (2026-12-02): rows with a button show "Download size 59 MB" (a missing size shows
+  Rows with a button show "Download size 59 MB" (a missing size shows
   nothing). On mobile data (`isActiveNetworkMetered`; unknown counts as not metered) a tap asks
   "Download now or wait for Wi-Fi?" with the size, and "Update all" asks once with the total
   (`src/download-size.ts`); queued installs after that do not ask again. A failed download resumes:
@@ -177,11 +176,11 @@ Current apps:
   needs the Worker answering Range (206, 416 `bytes */size`, `Accept-Ranges`; multi-range or malformed
   gets the full 200), which is in `tools/store-api` and must be deployed; against the old Worker every
   retry restarts. The update check notifies once per version (`UpdateNotices`, `setOnlyAlertOnce`): a
-  version code already announced is not announced again, a higher one is. New normal permission
-  `ACCESS_NETWORK_STATE`.
-  Versions: every app is 2.0.0 since Wave 6 (2026-12-02): `app.json` `expo.version`, `package.json`, the
+  version code already announced is not announced again, a higher one is. The Store asks for
+  `ACCESS_NETWORK_STATE` (a normal permission).
+  Versions: every app is 2.0.0: `app.json` `expo.version`, `package.json`, the
   Gradle default `versionName`, the iOS marketing version, the extensions' `manifest.json`. The release tool
-  takes `versionName` from `app.json`; `versionCode` stays automatic. Nothing is released by this.
+  takes `versionName` from `app.json`; `versionCode` stays automatic.
 - **pdf-editor** — offline PDF editor, moved in from `~/Documents/pdf-editor`
   on 2026-10-26: `apps/pdf-editor-desktop` (Electron), `apps/pdf-editor-mobile`
   (Expo + WebView), both booting the shared engine in
@@ -204,8 +203,9 @@ Current apps:
   after the first successful hub chat or embed (a marker file records it).
   Logic is in `packages/knowledge-core`, glue in `apps/pdf-editor-mobile/src/nexus`. Design
   `docs/superpowers/specs/2026-11-18-nexus-design.md`, progress `docs/handoffs/nexus.md`.
-  Prompt fences: every prompt that carries untrusted text (Ask sources, Minutes, receipts and graph extraction) wraps it in markers with a fresh 128-bit random code per request (`knowledge-core` `fence.ts`), and the system text says only markers with that code count. On Android the code comes from SecureRandom through nexus-links `randomHex`, with no fallback: if it fails, nothing is sent and the owner sees "Nexus could not make a safe request on this phone". Graph extraction is fenced too. Segment and line numbers are read as ASCII only, so a forged `[n]` in Urdu, Arabic or full-width digits does not count. Items read from other apps drop one-time codes written in Urdu or Arabic digits, words and prefixed forms. Long recordings: over 25 MB is planned by `planSource` into pieces under 90% of the upload
-  Wave 9 (2026-12-02): `fence.ts` also strips invisible format characters (tag characters, direction marks, zero-width spaces; ZWNJ and ZWJ kept) from fenced text. Source items (Ask my life) are checked for one-time codes in `sources.ts` after folding any Unicode space, dash or invisible mark, so a code split by a space or dash, one space between every digit, or glued to a code word (OTP482913) is dropped. Place reminders (`modules/place-reminders`): the notification reads "A place reminder / Tap to see it." and never the item title (`PlaceNotice`), because Android shows private notifications on a default lock screen; the tap opens the item.
+  Prompt fences: every prompt that carries untrusted text (Ask sources, Minutes, receipts and graph extraction) wraps it in markers with a fresh 128-bit random code per request (`knowledge-core` `fence.ts`), and the system text says only markers with that code count. On Android the code comes from SecureRandom through nexus-links `randomHex`, with no fallback: if it fails, nothing is sent and the owner sees "Nexus could not make a safe request on this phone". Graph extraction is fenced too. Segment and line numbers are read as ASCII only, so a forged `[n]` in Urdu, Arabic or full-width digits does not count. `fence.ts` also strips invisible format characters (tag characters, direction marks, zero-width spaces; ZWNJ and ZWJ kept) from fenced text. Source items (Ask my life) are checked for one-time codes in `sources.ts` after folding any Unicode space, dash or invisible mark, so a code in Urdu or Arabic digits or words, split by a space or dash, with one space between every digit, or glued to a code word (OTP482913) is dropped.
+  Place reminders (`modules/place-reminders`): the notification reads "A place reminder / Tap to see it." and never the item title (`PlaceNotice`), because Android shows private notifications on a default lock screen; the tap opens the item.
+  Long recordings: over 25 MB is planned by `planSource` into pieces under 90% of the upload
   limit with 2 s overlap, cut by the Android `audio-chunks` module without re-encoding (iOS has no
   cutter); Whisper on Groq returns segment times per piece, stitched onto the whole recording's
   clock; each piece result is saved on success to `library/<id>/transcribe/piece-<n>.json` so a
@@ -242,8 +242,9 @@ Current apps:
   `cache/pdfscan-share/` and must never be widened. `classifyShared` and
   `intakeShared(payload, deps)` are the intake an action can call. Nexus cannot capture call audio
   (Android blocks it); it can import a recording another app saved. Offline OCR
-  (`packages/text-ocr`, Tesseract4Android 4.9.0 Apache-2.0; English, Arabic and Urdu models) feeds nothing into Nexus
-  today.
+  (`packages/text-ocr`, Tesseract4Android 4.9.0 Apache-2.0; English, Arabic and Urdu models) serves the Scan text
+  screen, the photo import in Make a CV and Copy; it does not feed Library search or Ask ("Make searchable" reads
+  pages with Gemini through AI hub instead).
   AI hub only: Nexus sends every AI call (Gemini embeddings at 512 dimensions, Gemini image
   reading, Groq Whisper transcription with timed segments, and chat for the graph, Ask, Minutes,
   receipts and CVs, which AI hub sends to Groq or to Gemini) through AI hub via `ai-hub-client`.
@@ -292,7 +293,7 @@ Current apps:
   Swift); `kotlinx-serialization-json` 1.8.1 (Apache-2.0, the version ai-hub-client already
   ships) is an implementation dependency; no telemetry, no new third-party package;
   `allowBackup` is false.
-  Wave 1 (2026-12-02): Ask keeps what it sends under a 12,000-character source budget
+  Ask keeps what it sends under a 12,000-character source budget
   (`fitSources` in `packages/knowledge-core/src/budget.ts`); it trims graph facts first, then other
   apps' messages (weakest first), then CVs (down to 1,500 characters, last first), then the owner's
   own chunks (weakest first), then whole CVs; it only removes, never adds. The life-area probe
@@ -304,7 +305,7 @@ Current apps:
   the tap; a VIEW intent's text or subject is never read, only its data. The meeting notification
   has a Stop button (`MeetingCommand`) that stops the recording and offers Save. A PDF whose text
   read fails is tried at most 3 times across launches (`pdftext:<id>` in `kn_meta`, one try per launch).
-  Wave 2 (2026-12-02): "Make searchable" on a scan screen reads the pages' text, only on the
+  "Make searchable" on a scan screen reads the pages' text, only on the
   owner's tap and after a once-per-scan consent ("The page pictures go to Gemini, through AI hub,
   to read their text."): each unread page goes through `ai.readImage` (images over the hub's 7 MB
   limit refused), the text is saved per page in `scan_pages.ocr_text` and the pages joined into
@@ -318,7 +319,7 @@ Current apps:
   (`packages/pdf-editor-engine/arabic-text.js`; rendered in the page's browser, not selectable
   text, Latin in the same box included; Latin-only boxes stay real text), and a failed save shows
   a plain message instead of the raw pdf-lib error.
-  Wave 3 (2026-12-02): Ask finds exact words as well as meaning: Library full-text hits (top 8
+  Ask finds exact words as well as meaning: Library full-text hits (top 8
   items, up to 2 word-holding chunks each) are merged with vector hits by rank fusion (k=60) over one
   eligibility query (kept-out items excluded, switched-off sources respected, items with chunks
   only), the 12,000-character budget and the fence unchanged. Filters read from the question
@@ -338,7 +339,7 @@ Current apps:
   Add medicine to Inflow: a Minutes action item that reads as a medicine instruction gets this
   button. On a tap only, it opens Inflow's ADD_MEDICINE screen with `startActivityForResult`;
   Inflow adds nothing until the owner taps Add.
-  Link in Inflow (Wave 5): after a confirmed 'Match to Inflow', the receipt screen (only) offers
+  Link in Inflow: after a confirmed 'Match to Inflow', the receipt screen (only) offers
   it. Keep out is checked again first; then Inflow's `LINK_RECEIPT` screen opens with
   `startActivityForResult` and saves only on its Link tap.
   Black out (the PDF engine, `redact.js`): real redaction, not a white box. On Save it removes
@@ -350,7 +351,7 @@ Current apps:
   Dropped notes and form fields are emptied, and a dropped field leaves its parent's list. Encrypted
   PDFs open but Save and Edit text refuse them. Lines in a right-to-left script are not offered for
   in-place editing.
-  Launcher shortcuts (Wave 6): Voice note, Meeting and New note open through `ShortcutActivity` in the
+  Launcher shortcuts: Voice note, Meeting and New note open through `ShortcutActivity` in the
   audio-chunks module, a trampoline in its own task that forwards one of three fixed links to
   `MainActivity` without `CLEAR_TASK`, so a recording in progress survives. Each opens a screen and
   records nothing until the owner taps.
@@ -394,7 +395,7 @@ Current apps:
   the Video screen's Sound section) use Freesound over the network when the owner opens the
   panel: the search words and the owner's own Freesound key, kept in the app's private folder,
   go to freesound.org, and a chosen preview is downloaded.
-  Wave 2 (2026-12-02): the phone's photo search and the reel words work offline in Urdu, Arabic
+  The phone's photo search and the reel words work offline in Urdu, Arabic
   and Roman Urdu (`packages/media-core/src/query-words.ts`, no AI, nothing sent); unknown Latin
   words pass through, unknown Urdu or Arabic words are dropped with "Try another word, or
   English." when nothing is left. Eid ul Fitr, Eid ul Adha, Ramadan and weekday (jumma) words
@@ -402,7 +403,7 @@ Current apps:
   day). Reels skip blurry, dark and look-alike shots with Clean up's thresholds
   (`core/ReelQuality.kt`, on the phone) and note what was skipped, and back off when fewer than 8
   photos (or fewer than the candidates) would remain.
-  Wave 3 (2026-12-02): Urdu and Arabic text on the canvas: Noto Naskh Arabic regular and bold
+  Urdu and Arabic text on the canvas: Noto Naskh Arabic regular and bold
   (OFL, from the notofonts project, vendored; the phone editor page grew by about 0.42 MB) are bundled; when
   the first letter of a text box is Arabic script the box switches to that font, right-to-left, left
   alignment becomes right and letter spacing 0 (its control is hidden); the PDF export puts
@@ -410,9 +411,8 @@ Current apps:
   inside a word is approximate. After any save a Share bar sends only the last saved file through the
   existing share code. A design `.json` shared from another app (SEND or VIEW, `content://` only, the
   image-intake checks plus 30 MB and a real-design check) shows "Open this design?"; Open goes through the
-  editor's own Open (which asks about unsaved changes), "Don't open" deletes the copy. Fix: the phone's "All
-  pages" image export sent one save with the page bytes as comma-separated text (empty files); it now
-  saves each page as its own file.
+  editor's own Open (which asks about unsaved changes), "Don't open" deletes the copy. The phone's "All
+  pages" image export saves each page as its own file.
 - **deputy** (`apps/deputy`) — personal Android agent that carries out tasks by
   operating other apps through an AccessibilityService. Android only, private
   Store only (`com.haroon.deputy`). Kotlin owns the agent loop and the
@@ -447,7 +447,7 @@ Current apps:
   Schedules live in `deputy-settings`, and their history (last 30, up to 30 days) in
   `filesDir/deputy/schedules/`. `ScheduledRun.PAYMENTS_ALLOWED` is an open owner decision: it is
   `true` on the branch, so a repeating task that reads like a payment still runs up to the gate.
-  Lock screen (Wave 9, 2026-12-02, `LockScreenNotice`): the run notification says only "Deputy is working on a task"; the gate (OK request), finished and skipped notices are `VISIBILITY_SECRET`, so approving needs an unlocked phone. Prompt wrappers: the `<screen>`, `<notification>` and `<memory>` tags carry a per-run SecureRandom code (`TagFence`, 128 bits; no prompt is built without one); invisible format characters (tag characters, direction marks, zero-width spaces) are stripped from screen text, shared text and the other person's text, with ZWNJ and ZWJ kept.
+  Lock screen (`LockScreenNotice`): the run notification says only "Deputy is working on a task"; the gate (OK request), finished and skipped notices are `VISIBILITY_SECRET`, so approving needs an unlocked phone. Prompt wrappers: the `<screen>`, `<notification>` and `<memory>` tags carry a per-run SecureRandom code (`TagFence`, 128 bits; no prompt is built without one); invisible format characters (tag characters, direction marks, zero-width spaces) are stripped from screen text, shared text and the other person's text, with ZWNJ and ZWJ kept.
   AI hub first, own key second (hub apiVersion 3, through `ai-hub-client`): each step goes to AI hub
   pinned to Gemini with `toolChoice` required; the screenshot rides as the `vision` picture file (not
   inline), and the reply's `raw` assistant message is kept unchanged in the history (never rebuilt).
@@ -474,7 +474,7 @@ Current apps:
   verified calling package is `com.haroon.inflow` and that carries a suggestion `ref`, Deputy writes
   `started` back to Inflow's `suggestions/<ref>` after `trustedProvider`, on the owner's Start tap,
   off the JS thread; any other caller's `ref` is ignored.
-  Wave 2 (2026-12-02): a language chip (English, Urdu, Arabic; `speechLanguage` in
+  A language chip (English, Urdu, Arabic; `speechLanguage` in
   `deputy-settings`, English default) sits under the mic; the recognizer is asked for that
   language, and when the phone can't listen in it the message says so ("This phone can't listen in
   Urdu yet. Try English or type the task."). The text only fills the task box; nothing runs.
@@ -483,11 +483,11 @@ Current apps:
   a tap, skips duplicates, and repeating tasks arrive off. The gate also reads Urdu, Arabic and
   Roman Urdu send, pay, delete, post, buy, confirm and transfer words (`VerbMatcher`), and English
   ones written next to a non-ASCII letter.
-  Wave 5 (2026-12-02): "This Wi-Fi isn't trusted" shows on the in-app gate card only, for steps that
+  "This Wi-Fi isn't trusted" shows on the in-app gate card only, for steps that
   look like payments, while TunnelWall's `shield` says Shields is on and the Wi-Fi is not trusted
   (read through `trustedProvider`, 2 s deadline, fails closed). It is never in the prompt or the run
   log, the gate is unchanged, and it is not on the notification or the StopChip.
-  Wave 6 (2026-12-02): a "New Deputy task" Quick Settings tile and "Pin to home screen" for a saved
+  A "New Deputy task" Quick Settings tile and "Pin to home screen" for a saved
   task. Both open a draft only (`QuickDraftActivity`, not exported; a pinned shortcut carries only the
   saved task's id). Nothing starts without the owner's Start tap, and the gate is unchanged.
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
@@ -518,15 +518,14 @@ Current apps:
   autofill starts) to same-signed callers whatever the expiry switch says; it holds no personal
   data, only that Strongroom is installed and roughly when it last ran or filled (so a same-key
   sibling can tell when the owner last used it; Settings says this under Your other apps).
-  Wave 9 (2026-12-02): `SmsReceiver` is exported so the system can deliver SMS, so it requires `android.permission.BROADCAST_SMS` and checks the intent action first; before, any app could send it a fake SMS and have its code offered for fill.
+  `SmsReceiver` is exported so the system can deliver SMS, so it requires `android.permission.BROADCAST_SMS` and checks the intent action first, so no other app can send it a fake SMS and have its code offered for fill.
   Generate password: the Add and Edit login screens have a "Generate password" button with a fixed
   picker (20 characters with symbols, 32 with symbols, 20 without); it asks Kotlin
   (`PasswordGenerator`, length 8 to 64) only while the vault is unlocked, shows the result in the
   field, and nothing is logged. SMS code fill and OTP field detection also read Urdu and Arabic
   code words (رمز, كود, کوڈ, تصدیق, التحقق) and Arabic-Indic and Persian digits (`SmsCodes.foldDigits`);
-  a PIN-reset or device-registered text still counts as a code. The Chrome extension has not had
-  this change yet.
-  Wave 3 (2026-12-02): Settings > "Can I get back in?" (`RecoveryCheckScreen`): last sync (or "only on this
+  a PIN-reset or device-registered text still counts as a code. The Chrome extension reads the same code words (`otp-words.ts`, kept in step by a test).
+  Settings > "Can I get back in?" (`RecoveryCheckScreen`): last sync (or "only on this
   phone"), email recovery, a key-unseen warning; "Check the server copy" pulls the whole server copy with
   the read token and opens it with this phone's key and shows counts only ("Server copy opens: 212
   logins, 14 cards; this phone: 214, 14"), uploading, staging and merging nothing and leaving sync state
@@ -540,7 +539,7 @@ Current apps:
   password and the MAC before writing, keeps records this version can't open unchanged and says how
   many, refuses a phone that already has a vault, replaces the store in one transaction
   (`RecordStore.replaceAll`, so nothing ever merges), and starts with sync off (tokens deleted; a later
-  sign-in takes the same vault, another is refused as `DIFFERENT_VAULT`). The Chrome extension now has
+  sign-in takes the same vault, another is refused as `DIFFERENT_VAULT`). The Chrome extension has
   Settings > Password check (`packages/strongroom-core/src/password-health.ts`, a rule-for-rule port
   of `PasswordHealth.kt` tested against the phone's cases, the 10k common-passwords list in `dist`,
   the public suffix list); it lists flagged logins by site and username in memory.
@@ -571,7 +570,7 @@ Current apps:
   timeout counts as no data. The always-on screen is the lock screen and fails closed: while
   locked it shows only Halo's own phrases built from counts ('N things are waiting', 'Briefing
   ready') and never any text from another app; source lines show only unlocked (Halo's in-app
-  preview), private lines (medicine, steps) and the people-at-home count only with 'Show private
+  preview and the open Notch card), private lines (medicine, steps) and the people-at-home count only with 'Show private
   briefing lines', and names of people at home never. Halo declares
   `com.haroon.permission.AUTOPILOT` (signature) and holds it, exports `ChangedReceiver` for
   `com.haroon.autopilot.CHANGED` behind that permission (no extras read; it only schedules a
@@ -586,10 +585,10 @@ Current apps:
   audio tap rests while the screen is off or the always-on screen shows. The Notch card shows
   waiting and briefing lines only while the phone is unlocked (never private lines); it checks
   the lock every 500 ms, so Lockdown from the power menu folds an open card within half a second.
-  Quick Settings tiles (Wave 6, 2026-12-02): "Edge lights" and "Always-on screen" each flip one of
+  Quick Settings tiles: "Edge lights" and "Always-on screen" each flip one of
   Halo's own switches through the same settings write as the app, and a tile's state follows the stored
   switch. Exported only behind `BIND_QUICK_SETTINGS_TILE`; nothing leaves the phone.
-  Wave 9 (2026-12-02): `BootReceiver` checks the action before it logs anything. One wiring test (`packages/app-link-contract/src/__tests__/wiring.test.ts`) covers every exported receiver in every app: it listens only to protected system broadcasts or holds a permission, takes SMS only behind `BROADCAST_SMS`, and its `onReceive` checks the action first.
+  `BootReceiver` checks the action before it logs anything. One wiring test (`packages/app-link-contract/src/__tests__/wiring.test.ts`) covers every exported receiver in every app: it listens only to protected system broadcasts or holds a permission, takes SMS only behind `BROADCAST_SMS`, and its `onReceive` checks the action first.
 - **strongroom-extension** (`apps/strongroom-extension`) — Strongroom for Chrome
   (Manifest V3, Mac and Windows, loaded unpacked). Its own local vault in the
   Android vault format (`packages/strongroom-core`, checked against the shared
@@ -597,9 +596,9 @@ Current apps:
   through the vault server (`tools/vault-api`, a Cloudflare Worker with D1 in the owner's
   account, deployed by `.github/workflows/deploy-vault.yml`; Strongroom 0.2.0 added the phone's
   side of sync). Handoffs:
-  `docs/handoffs/strongroom-extension.md`, `docs/handoffs/strongroom-sync.md`. Wave 3 (2026-12-02): Settings >
-  Password check, the phone's rules ported to `packages/strongroom-core` (see strongroom).
-  Wave 8 (2026-12-02): code requests from a page (`totpCode` previews) do not extend the auto-lock.
+  `docs/handoffs/strongroom-extension.md`, `docs/handoffs/strongroom-sync.md`.
+  Its Settings > Password check is the phone's rules ported to `packages/strongroom-core` (see strongroom).
+  Code requests from a page (`totpCode` previews) do not extend the auto-lock.
   A password change form saves the new password only when the owner typed it (not script-filled);
   with no username on the page it updates the site's one login only when the current password typed
   there matches the saved one. A saved username matches exactly first, then the single
@@ -617,7 +616,7 @@ Current apps:
   reads bank SMS and emails into a spending ledger, and shows it behind a fingerprint
   lock, with AI summaries, importance, to-dos, money categories and an Ask AI tab
   through AI hub only (no key of its own; never sent: OTPs,
-  blocked apps or senders, apps not recorded, items saved before the owner first turned AI on; Ask AI also sends ledger transactions of any age, with chat titles and a you/not-you flag per item; spending categories send the fields of every transaction, including ones from bank pushes and from apps or senders kept from the AI, but never message text; the weekly and monthly reports send only totals built from the ledger, see Wave 3). POST_NOTIFICATIONS covers the reports (8 weekly, 4 monthly kept), medicine reminders and the daily summary.
+  blocked apps or senders, apps not recorded, items saved before the owner first turned AI on; Ask AI also sends ledger transactions of any age, with chat titles and a you/not-you flag per item; spending categories send the fields of every transaction, including ones from bank pushes and from apps or senders kept from the AI, but never message text; the weekly and monthly reports send only figures built from the ledger). POST_NOTIFICATIONS covers the reports (8 weekly, 4 monthly kept), medicine reminders and the daily summary.
   Android only, private Store only (`com.haroon.inflow`; READ_SMS, RECEIVE_SMS,
   INTERNET for `imap.gmail.com` only; AI goes through AI hub on the phone). Kotlin owns
   capture, storage, parsing, Gmail and AI; RN only renders. WhatsApp chats are grouped by contact, WhatsApp text is kept forever, and the media WhatsApp notifications expose is stored encrypted in the app's private files (never sent to the AI). Home is money card, Inbox (one row per chat-like app), Important (no payments), Coming up, Recent chats, All apps; Money has Overview, Reports and All. In an SMS contact list, senders the AI mostly reads as promotions (and no bank) fold into one "Promotions" row (nothing is deleted; the owner can override per sender; schema v7 `sender_promo`). Spec:
@@ -630,7 +629,7 @@ Current apps:
   store (schema v9 `health_daily`); medicines with reminders and a dose log (schema v10
   `medicines`, `dose_log`) and a symptom and mood journal (`journal`) live in the same store.
   Medicine reminders use the channel 'Medicine reminders', one inexact alarm, Taken, Skip and
-  Snooze actions; the notification reads 'Medicine reminder / Time for your <time> dose', never the name or dose (Wave 9). None of it leaves the phone
+  Snooze actions; the notification reads 'Medicine reminder / Time for your <time> dose', never the name or dose. None of it leaves the phone
   except by two opt-in ways. (1) Doctor summary: only when the owner taps it, picks a range (at
   most 90 days) and sections, reads the exact text and taps Send, Inflow sends that text (daily
   steps, sleep, heart rate; medicines with dose, schedule and taken/skipped/missed counts;
@@ -654,8 +653,9 @@ Current apps:
   grace (2 minutes, `src/lockGrace.ts`) keeps the app unlocked only while a system picker or
   permission screen is open; on return it judges the time away and locks if it was 2 minutes or
   more.
-  One-time codes and other rules (Wave 7): a stated code ("code is", OTP) counts even when split by a space or dash, written with Urdu or Arabic digits or words, or placed next to an amount and a money verb (bank patterns excepted). Such a code is never sent to AI and never shared. A second one-time sweep (marker `otpStatedSweep`) re-checks messages saved before the fix and sets `KEEP_HIDDEN` on a code it finds; nothing is deleted. The "Looks like a scam" prize reason needs a prize pattern (BISP, 8171, Benazir Income Support, Jeeto and similar); a bare Inam, Benazir or "wasool" in a personal text does not count. Dose times stay on the local wall clock, but a time zone change never fires or logs a dose twice, and a long trip east does not hide the next dose. Raast gives both legs of an own transfer one Tx ID: the money out and the money in stay two transactions (the lookup takes the direction too), paired as the owner's own, and a late copy of the money in is not a third. Text cuts (titles, briefing lines) never split an emoji.
-  Wave 9 (2026-12-02), lock screen: VISIBILITY_PRIVATE alone does not hide text, because Android shows it unless the owner turned off "Show sensitive content" (on by default), and an app cannot force a channel's lock-screen visibility. So personal detail is never in a notification that can show on a secure lock screen (`LockScreenNotice`). Reply and money suggestions, reports with amounts and bill reminders whose title is not one built in code (`SuggestionTitle`) are `VISIBILITY_SECRET`; bill and meeting suggestions carry only a kind and a date. Channels are not renamed, so the owner's sound settings stay. One-time codes: any Unicode space, dash or invisible mark inside a code is folded first (`OtpDetector.fold`); Arabic and Urdu code words count (رمز, کود, کوڈ, with و, ال, بال, لل, ل before and ک, کم after); one space or dash between every digit counts next to a code word; a code word glued to its code ("code482913", "کوڈ۴۸۲۹۱۳") counts; a Gmail email with no code word in the subject is dropped when its body states a code and is not a bank pattern; a code in a picked WhatsApp chat is still shown but never queued for AI (owner ruling); the stored-item re-sweep runs again once (marker `otpStatedSweep3`). Prompts: `PromptText.drawn` strips invisible format characters (tag characters U+E0000-U+E007F, direction marks, zero-width spaces) from other people's text before any model call, but keeps ZWNJ and ZWJ; stored items and search keep the text as it came. A Deputy reply run (`SuggestionTask`) cleans the sender and caps the other person's text at 4,000 characters. Intake: email HTML is turned into text in linear time (`HtmlText`), and multipart mail is read at most 8 levels deep.
+  One-time codes: every Unicode digit (Arabic-Indic, Persian, fullwidth, Devanagari) is folded to ASCII, and any Unicode space, dash or invisible mark inside a code is folded away (`OtpDetector.fold`), before the check and amount parsing. A stated code ("code is", OTP) counts when split by a space or dash, written with Urdu or Arabic digits or words, or placed next to an amount and a money verb (bank patterns excepted). Arabic and Urdu code words count (رمز, کود, کوڈ, with و, ال, بال, لل, ل before and ک, کم after); one space or dash between every digit counts next to a code word; a code word glued to its code ("code482913", "کوڈ۴۸۲۹۱۳") counts; PIN-reset and device-registered texts stay codes. Such a code is never sent to AI or Nexus and never shared. A Gmail email with no code word in the subject is dropped when its body states a code and is not a bank pattern. A code in a picked WhatsApp chat is still shown but never queued for AI (owner ruling). `OtpSweep` re-checks messages saved earlier (once per marker, now `otpStatedSweep3`) and sets `KEEP_HIDDEN` on a code it finds: never sent anywhere, never purged, still shown in Inflow.
+  Other rules: the "Looks like a scam" prize reason needs a prize pattern (BISP, 8171, Benazir Income Support, Jeeto and similar); a bare Inam, Benazir or "wasool" in a personal text does not count. Dose times stay on the local wall clock, but a time zone change never fires or logs a dose twice, and a long trip east does not hide the next dose. Raast gives both legs of an own transfer one Tx ID: the money out and the money in stay two transactions (the lookup takes the direction too), paired as the owner's own, and a late copy of the money in is not a third. Text cuts (titles, briefing lines) never split an emoji.
+  Lock screen: VISIBILITY_PRIVATE alone does not hide text, because Android shows it unless the owner turned off "Show sensitive content" (on by default), and an app cannot force a channel's lock-screen visibility. So personal detail is never in a notification that can show on a secure lock screen (`LockScreenNotice`). Reply and money suggestions, reports with amounts and bill reminders whose title is not one built in code (`SuggestionTitle`) are `VISIBILITY_SECRET`; bill and meeting suggestions carry only a kind and a date. Channels are not renamed, so the owner's sound settings stay. Prompts: `PromptText.drawn` strips invisible format characters (tag characters U+E0000-U+E007F, direction marks, zero-width spaces) from other people's text before any model call, but keeps ZWNJ and ZWJ; stored items and search keep the text as it came. A Deputy reply run (`SuggestionTask`) cleans the sender and caps the other person's text at 4,000 characters. Intake: email HTML is turned into text in linear time (`HtmlText`), and multipart mail is read at most 8 levels deep.
 
   Links to the other apps (P2; nothing here adds a network flow from Inflow). The link provider
   `com.haroon.inflow.autopilot` runs `requireSibling()` first on every path (signature permission
@@ -683,7 +683,7 @@ Current apps:
   saved. Summary ('Morning and evening summary', meta `digest`): at 08:00 and 20:00 an inexact
   alarm posts a 'Daily summary' notification (morning: the briefing lines; evening: today's spend
   and tomorrow's bills and meetings; at most 5 lines), re-armed after boot by a not-exported
-  receiver (RECEIVE_BOOT_COMPLETED; the older reminders are not re-armed); if any shown line is
+  receiver (RECEIVE_BOOT_COMPLETED; the same boot step also re-arms the medicine reminders, the bill reminders Run set and the keep-alive alarm, `BootRearm`); if any shown line is
   personal (spent, medicine, steps, who is home) it is `VISIBILITY_SECRET` and shows nothing on a
   secure lock screen, otherwise `VISIBILITY_PRIVATE` with a public version that holds only a
   count. CHANGED ping: the data-free `com.haroon.autopilot.CHANGED` broadcast to `com.haroon.halo`
@@ -699,8 +699,7 @@ Current apps:
   `trustedProvider`, and before each start or broadcast `trustedActivity` or `trustedReceiver`;
   `SiblingTrustWiringTest` fails on a broadcast, bind or service start without it. Shares:
   `packages/autopilot-contract/src/inflow-shares.ts`.
-  AI hub only (owner decision 2026-11-24; this replaces E2's hub-first with an own-key fallback and R44's
-  'Inflow AI needs its own key'): Inflow has no AI provider, API key, model, effort or address of its own and
+  AI hub only (owner decision 2026-11-24): Inflow has no AI provider, API key, model, effort or address of its own and
   no key settings screen. The 30-minute batch (summaries, importance, to-dos, money and Autopilot suggestions),
   spending categories, the weekly and monthly reports, Ask AI and the Doctor summary all go to AI hub
   (`com.haroon.aihub`) as chat jobs through `ai-hub-client`, with exactly the text R44 already allows; the hub
@@ -713,21 +712,16 @@ Current apps:
   before this change are deleted from `ai_keys` only after the first SUCCESSFUL hub chat (a real reply) on the
   phone, never on `available()` alone and never after a hub error; a stored marker (`aiHubWorked`) makes the
   cleanup run again at every start. A hub reply that names a model Inflow does not price counts at the
-  dearest known price toward the daily limit. Health text (privacy-relevant change, owner to confirm): the
-  Doctor summary (on the owner's tap, after the preview) and Ask AI with 'Include health in Ask AI' on now go
+  dearest known price toward the daily limit. Health text (owner to confirm): the
+  Doctor summary (on the owner's tap, after the preview) and Ask AI with 'Include health in Ask AI' on go
   through the hub, so the text reaches Groq or Gemini, whichever AI hub uses for chat; both switches stay off
   by default with consent copy 'Your health text goes to Groq or Gemini, whichever AI hub uses for chat,
   through AI hub. AI hub keeps only counts, never the text.' plus the free-tier Gemini warning (Google may
-  use what Inflow sends to improve its products; billing avoids that), restored from the old key panel and also
-  shown under 'Use AI'. The background batch, categories and reports never carry health text (`HubRoutingTest`,
+  use what Inflow sends to improve its products; billing avoids that), also shown under 'Use AI'. The background batch, categories and reports never carry health text (`HubRoutingTest`,
   `AskRunTest`). The health row's `ai_source` is `hub` while AI is on and `none` while off.
-  Wave 1 (2026-12-02): after a reboot the boot receiver re-arms the medicine reminders as well as
+  After a reboot the boot receiver re-arms the medicine reminders as well as
   the summary, once each (`BootRearm`, waiting up to 8 s for the sweep), even with notification
-  access off. Every Unicode digit (Arabic-Indic, Persian, fullwidth, Devanagari) is folded to ASCII
-  before the one-time-code check and amount parsing, so an Urdu-digit code is never sent to AI or
-  Nexus; PIN-reset and device-registered texts stay codes. A one-time `OtpSweep` re-checks items
-  saved earlier that hold Arabic-Indic or Persian digits and marks codes it finds with
-  `otp_expires_at = KEEP_HIDDEN` (never sent anywhere, never purged, still shown in Inflow). The
+  access off. The
   morning and evening summaries add "To do: A, B and N more" (due today and overdue; a summary that shows
   them is secret on a secure lock screen), and the `briefing` share gains a
   `todos` line, "N to-dos due today": a count only, not personal, never a title. Ask AI narrows
@@ -737,7 +731,7 @@ Current apps:
   amount went out in PKR within 7 days of its due date (not an own transfer, closest payment
   wins): Done is the owner's tap and moves only a bill that is still waiting, "Not yet" hides that
   payment for that bill (kept in meta, at most 200 pairs); nothing closes by itself.
-  Wave 2 (2026-12-02): a keep-alive alarm (`KeepAliveAlarm`, a not-exported receiver, inexact
+  A keep-alive alarm (`KeepAliveAlarm`, a not-exported receiver, inexact
   `setAndAllowWhileIdle`, about every 3 hours, re-armed after each fire, at boot and by the
   heartbeat) posts nothing. It asks Android to rebind the notification listener when access is
   granted but the listener is not connected, and only while notification access is allowed runs a
@@ -747,7 +741,7 @@ Current apps:
   remembered in meta (`billReminders`, at most 50, the latest-due dropped first) and re-armed
   after a reboot or a force-stop (a reminder under 24 hours late fires a minute after boot, older
   ones are dropped).
-  Wave 3 (2026-12-02): Money > Overview "Repeats" (`core/Recurring.kt`, `repeatHistory`): payees paid
+  Money > Overview "Repeats" (`core/Recurring.kt`, `repeatHistory`): payees paid
   about monthly (gaps 25 to 35 days) or weekly (5 to 9), at least 3 times, amounts within 15%, payments
   at most 2 days apart count once; shows "Usually around the 12th, about Rs 8,000" (amount to 2
   significant figures) and "Next likely 12 Dec", hidden 10 days after the expected gap, own transfers
@@ -772,7 +766,7 @@ Current apps:
   exported activity behind the signature permission. `AppLinkActivityCaller` first, then the
   fingerprint, then a screen; a medicine is saved only on the owner's Add tap, and the note is
   shown, not saved. Nothing about the owner's medicines leaves Inflow.
-  Wave 5: "This Wi-Fi isn't trusted" shows on Pay with Deputy and on Home while TunnelWall's
+  "This Wi-Fi isn't trusted" shows on Pay with Deputy and on Home while TunnelWall's
   `shield` says Shields is on and the Wi-Fi is not trusted. It is read only while the screen is
   shown, through `trustedProvider` with a 2 s deadline, and fails closed (no line). It informs and
   never blocks Pay. LINK_RECEIPT (`com.haroon.inflow.action.LINK_RECEIPT`, declared in
@@ -808,7 +802,7 @@ Current apps:
   signature permission AUTOPILOT): `health` (accessibility on/off, no listener, no AI, a
   heartbeat) for same-key apps; `pinned` (`{id, text, pinned_at, from_app}`, pinned text clips
   only; clips an app marks as passwords or sensitive, one-time codes (a clip that is only 4 to 8
-  digits), images and files never go, but a password copied from a web page or a code inside a
+  digits in any script, with at most one space or dash split), images and files never go, but a password copied from a web page or a code inside a
   longer message is stored as plain text and goes if pinned, which is why the setting says not to
   pin a password; text up to 2000 characters, 200 rows, paged by `pinned/<sinceId>`) served only
   to Nexus (`com.haroon.pdfeditor`, checked by calling package) and only while "Let Nexus read my
@@ -823,15 +817,13 @@ Current apps:
   (`ClipLinks.PINNED_MAX_READS`), which Nexus counts as a failed read that deletes nothing. No INTERNET permission in release (debug only, for Metro). Kotlin owns
   capture, storage, expiry and the shares; RN only renders. Design: `docs/clipboard/DESIGN.md`;
   progress: `docs/handoffs/clipboard.md`.
-  Wave 3 (2026-12-02): "Pause saving" (10 minutes, 1 hour, or until turned on; "Saving is paused" with
+  "Pause saving" (10 minutes, 1 hour, or until turned on; "Saving is paused" with
   Resume on the home screen; the bubble still pastes) and "Never save from these apps" (a picker over
   launcher apps through a `MAIN`/`LAUNCHER` `<queries>` entry, no `QUERY_ALL_PACKAGES`; Strongroom and
   Clipboard are not listed). `core/CapturePolicy.kt` is checked before the grab is posted, before the
   clipboard is read, in `captureFocused` and in `ClipStore.capture` and `saveShared`; an unknown source is
   allowed unless paused, until-resumed is stored as `Long.MAX_VALUE`, and "Save to Clipboard" shows a
-  toast when paused or listed. A copy the policy refused sets an in-memory flag
-  (`refusedAfterCopy`) that stops the app-open read from saving that clip; known limit, accepted: if
-  HyperOS kills Clipboard between the refused copy and the next open, that open can still read the clip.
+  toast when paused or listed. A copy the policy refused is remembered (see the refused-copy mark above), so the app-open read does not save it.
 - **ai-hub** (`apps/ai-hub`, shown as "AI hub") — the one place on the phone where AI is
   configured: Gemini and Groq keys (several per service, hand-over to the next key, sealed with
   an Android Keystore key), a model per job, an on/off switch per app, and a
@@ -848,8 +840,8 @@ Current apps:
   `packages/ai-hub-client` (Kotlin `AiHubClient` plus TS `aiHub`; the AIDL copy is checked byte
   for byte against the hub's) and never log prompts or replies. The client reports `hub-missing`,
   `not-allowed`, `version` and `no-key` as the kinds an app may fall back on. Nexus, Inflow and
-  Design Editor (phone) are hub-only (no key of their own, owner decision 2026-11-24, #91 to #93);
-  Deputy uses the hub first and keeps its own key as the fallback. Request contract `apiVersion` 3:
+  Design Editor (phone) are hub-only (no key of their own, owner decision 2026-11-24);
+  Deputy uses the hub first and keeps its own key as the fallback. Callers today: those four. Request contract `apiVersion` 3:
   version 2 had embed `dimensions` and transcribe `segments`; version 3 adds, for chat and vision,
   `toolChoice` (auto, required, none), `reasoningEffort` (Groq only), a `service` pin (groq or
   gemini; a pinned request never falls back to the other service) and pictures inline in chat
@@ -857,18 +849,17 @@ Current apps:
   assistant message untouched, so Gemini's thought signatures survive a replay) and `service`. A
   chat with a picture or a signed history runs on Gemini only. Versions 1 and 2 are answered
   exactly as before (the new fields are ignored, no `raw`). The request cap stays 512 KB (UTF-8
-  bytes; a big picture goes as the `vision` attachment, not inline). Callers: Nexus, Inflow, Design
-  Editor (phone) and Deputy. The hub declares `com.haroon.permission.AUTOPILOT` and exports
+  bytes; a big picture goes as the `vision` attachment, not inline). The hub declares `com.haroon.permission.AUTOPILOT` and exports
   `HubLinkProvider` on `com.haroon.aihub.applink`, serving only the `health` row
   (`appHealthShare('ai-hub')`: accessibility and listener null, `ai_source` none, `last_seen_at`),
   read-only, `AppLinkCaller` first; the `AI_HUB` permission on the service is untouched. The
   heartbeat is written when the hub opens or comes to the front and after a call it served to an
   allowed app, at most once a minute, never by a query; this lets a same-key app see roughly when
   the hub last served a call. Plan: `docs/ai-hub/PLAN.md`; progress: `docs/handoffs/ai-hub.md`.
-  Wave 2 (2026-12-02): transcribe requests take an optional `language` (`en`, `ur`, `ar`) on
+  Transcribe requests take an optional `language` (`en`, `ur`, `ar`) on
   apiVersion 3; the hub sends it to Whisper only when present, any other value is refused, and a
   hub older than 3 fails such a request with `version`.
-  Wave 3 (2026-12-02): key health (`core/KeyHealth.kt`): each key shows Working, Limited until a
+  Key health (`core/KeyHealth.kt`): each key shows Working, Limited until a
   time or Refused (HTTP 401 or 403, Gemini 400 "API key not valid") under a label of service plus the
   last 4 characters (same service and last 4 share a row; 50 keys kept; service holds recorded by the
   Worker), with a Test button that sends one 1-token chat call with that key alone to the same host as
@@ -882,7 +873,7 @@ Current apps:
   settings logic in `packages/sieve-core`; how to install and what is verified in
   `apps/sieve/README.md`. Design: `docs/superpowers/specs/2026-11-06-sieve-design.md`;
   plan: `docs/superpowers/plans/2026-11-06-sieve.md`; progress: `docs/handoffs/sieve.md`.
-  Wave 8: an allowlist entry keeps its leading `www.` when what stays is a public suffix
+  An allowlist entry keeps its leading `www.` when what stays is a public suffix
   (`www.co.uk`). Download file names and category folders drop format characters (joiners,
   direction marks) and refuse `~` and Windows device names (`con`, `nul.txt`). `||*^` counts as too
   general. `build.mjs` warns when the lists on by default together pass Chrome's 1,000 regex rules.
@@ -903,7 +894,7 @@ Current apps:
   `userData/dry-runs/`. It leaves out typed text, chosen values and URL queries, makes no model
   call, and nothing leaves the machine. `navigate` is skipped, so the start page must already be
   open. Tests: `tests/dry-run.test.ts` (vitest, no Electron).
-  Wave 3 (2026-12-02): the AI Gateway key is no longer in the installer (`.env` removed from
+  The AI Gateway key is no longer in the installer (`.env` removed from
   `extraResources`; updates kept). A packaged build uses only the key saved in Settings (TopBar >
   Settings), sealed with `safeStorage` into `userData/ai-key.bin` (0600; Linux `basic_text` refuses to
   save); the window sees only `{source, saved, unreadable, canSave}` and never the key; development
@@ -918,7 +909,7 @@ Current apps:
   Stop ends). Page-initiated navigation (clicks, posts, redirects) is not covered. OWNER ACTION:
   rotate the gateway key; installers built before this change carry it.
 
-  Wave 8: only the owner's lists (`allowedHosts`, `AUTOMATION_NAV_ALLOWLIST`) cover subdomains; a
+  Only the owner's lists (`allowedHosts`, `AUTOMATION_NAV_ALLOWLIST`) cover subdomains; a
   host a step names, a page a goal run was shown or a host the person approved covers exactly
   itself. A dry-run report writes an invalid or non-http(s) address as "Open an address that is not
   valid". A model's `wait` is capped at `MAX_WAIT_MS` (300,000 ms), and a tool field of the wrong
@@ -967,13 +958,13 @@ Current apps:
   on the shared key). How-to, threat model and phone checks:
   `packages/app-link-contract/README.md`.
 
-Backup (2026-12-02): every Store app's manifest sets `allowBackup="false"` and points
+Backup: every Store app's manifest sets `allowBackup="false"` and points
 `android:dataExtractionRules` at `res/xml/data_extraction_rules.xml`, which excludes root, file,
 database, sharedpref and the `device_*` (direct-boot) domains from both cloud backup and device
 transfer. `tools/release/src/__tests__/backup-rules.test.ts` fails for any releasable app that
 lacks them; a re-run `expo prebuild` must keep them.
 Exports are files the owner starts and saves through the system picker, not system backup: Nexus
-"Export my notes" (Markdown), Inflow money CSV and Strongroom's sealed backup file (Wave 3). Each is a plain
+"Export my notes" (Markdown), Inflow money CSV and Strongroom's sealed backup file. Each is a plain
 warning first (the Strongroom file is sealed), nothing is written on a schedule, and `allowBackup` stays false.
 
 Release notes live in `docs/release-notes/2.0.0/<id>.md`; pass one with `pnpm release <id> -m "$(cat <file>)"`
@@ -985,7 +976,7 @@ branches are merged).
 Planned (do not scaffold yet):
 - macOS/Windows targets for NetLens (react-native-macos / Electron) — future scope.
 
-## Network, storage and battery (Wave 10, 2026-12-02)
+## Network, storage and battery
 Network. `tools/release/src/__tests__/network.test.ts` reads every app's and package's source and fails when a host appears that
 it does not list with a reason, or when a listed host is gone, so this list and the code stay equal. Hosts intended beyond the
 AI and sync ones named above: Design Editor's model downloads (huggingface.co, github.com and the owner's Store Worker, each file
@@ -1017,7 +1008,7 @@ the Expo modules it links and its Maven libraries ask for, less what the app dro
 the line, so a permission a new library brings in must be removed or written here. Runtime and special-access
 permissions are asked for only on the screen or switch that needs them, never at start-up; a refusal leaves the
 rest of the app working. A name that does not start with `com.` is `android.permission.<name>`.
-Wave 10: HomeNet no longer asks for CHANGE_WIFI_STATE, NEARBY_WIFI_DEVICES or VIBRATE (nothing used them; the first and last are
+HomeNet does not ask for CHANGE_WIFI_STATE, NEARBY_WIFI_DEVICES or VIBRATE (nothing used them; the first and last are
 blocked in app.json). Nexus asks for approximate location together with precise in one request (Android 12 ignores precise alone),
 then background. Strongroom, when the SMS permission is refused, shows "Codes from SMS need the SMS permission. Allow SMS for
 Strongroom in App info, then turn this on again." and opens App info after a permanent refusal; the switch stays off.
@@ -1042,7 +1033,7 @@ Strongroom in App info, then turn this on again." and opens App info after a per
 - Tokens live in `src/tokens.ts` only. After changing them run
   `pnpm --filter @apps-hub/ui build:css`; the test fails if `web/tokens.css` is
   stale, and it enforces WCAG AA contrast for every brand in light and dark.
-- Brands: netlens, opentunnel, store, pdf, design, deputy, strongroom, inflow, clipboard, halo, sieve, aihub (hue + accent from each
+- Brands: netlens, opentunnel, store, pdf, design, deputy, strongroom, inflow, clipboard, notch, halo, sieve, aihub (hue + accent from each
   launcher icon). Light and dark follow the system.
 - Copy is sentence case, active voice; errors say what happened and how to fix
   it. No emoji icons, no ALL-CAPS labels.
@@ -1051,9 +1042,9 @@ Strongroom in App info, then turn this on again." and opens App info after a per
 - Right-to-left: dividers use `marginStart`, `Text` and `Field` raise line height and align
   automatically for Arabic-script text (Urdu, Arabic). `UndoBar` and `useDeferredDelete` give a
   delete with Undo; a delete that throws restores the item and goes to `onError`; no app uses them yet.
-- Contrast (Wave 8): the `accentOnSoft` token is accent text on `accentSoft` (Pill, Notice), 4.5:1
+- Contrast: the `accentOnSoft` token is accent text on `accentSoft` (Pill, Notice), 4.5:1
   in every brand and scheme; `faint` also reaches 4.5:1 on `bg` and `surface`.
-- Accessibility (Wave 10): a pressable `Row` whose `trailing` holds a control (switch, button, `RecordMenu`) puts it beside the
+- Accessibility: a pressable `Row` whose `trailing` holds a control (switch, button, `RecordMenu`) puts it beside the
   row's button, not inside it, because VoiceOver cannot reach a control inside a pressable. `display`, `title` and `readout`
   text stop growing at 1.5 times the system font scale (body is never capped). `Field` errors and danger `Notice`s are announced
   on iOS (`useAnnounce`; Android uses live regions). `Segmented` segments reach the 48 dp target. At a font scale of 1.3 or more a
@@ -1073,8 +1064,8 @@ Strongroom in App info, then turn this on again." and opens App info after a per
   (`docs/toolchain.md`, "Android ABIs"); an x86_64 emulator needs `-PreactNativeArchitectures=x86_64`.
 - iOS builds: Xcode + CocoaPods (`pod install` in `apps/netlens/ios`,
   `apps/open_tunnel_vpn/ios`).
-- Local DB (when Phase 3 starts): `expo-sqlite` (pure FOSS). OpenTunnel's
-  cache already runs expo-sqlite (schemaVersion 1).
+- Local DB: `expo-sqlite` (pure FOSS): HomeNet's `netlens.db` and TunnelWall's node cache and
+  relay history.
 
 ## Hard Architectural & OS Constraints — NetLens (NEVER VIOLATE)
 1. **NO ARP TABLE SCRAPING:** Never read `/proc/net/arp`, never shell out to
@@ -1126,8 +1117,9 @@ cd apps/netlens/android && JAVA_HOME=$JAVA_HOME ./gradlew \
 cd apps/netlens/ios && xcodebuild -workspace NetLens.xcworkspace -scheme NetLens \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
   -configuration Debug build CODE_SIGNING_ALLOWED=NO
-# Native compile gate (OpenTunnel, after Phase 2+):
-cd apps/open_tunnel_vpn/android && JAVA_HOME=$JAVA_HOME ./gradlew :app:assembleDebug
+# Native compile gate (TunnelWall):
+cd apps/open_tunnel_vpn/android && JAVA_HOME=$JAVA_HOME ./gradlew \
+  :open-tunnel-native:testDebugUnitTest :app:assembleDebug
 # Native compile gate (Deputy):
 cd apps/deputy/android && JAVA_HOME=$JAVA_HOME ./gradlew \
   :deputy-agent:testDebugUnitTest :app:assembleDebug
@@ -1141,6 +1133,12 @@ cd apps/inflow/android && JAVA_HOME=$JAVA_HOME ./gradlew \
 cd apps/pdf-editor-mobile/android && JAVA_HOME=$JAVA_HOME ./gradlew \
   :pdf-scan:testDebugUnitTest :audio-chunks:testDebugUnitTest :nexus-links:testDebugUnitTest \
   :text-ocr:testDebugUnitTest :app:assembleDebug
+# Native compile gate (Clipboard):
+cd apps/clipboard/android && JAVA_HOME=$JAVA_HOME ./gradlew \
+  :clipboard-core:testDebugUnitTest :app:assembleDebug
+# Native compile gate (Store):
+cd apps/store/android && JAVA_HOME=$JAVA_HOME ./gradlew \
+  :store-installer:testDebugUnitTest :app:assembleDebug
 # Native compile gate (Halo):
 cd apps/halo/android && JAVA_HOME=$JAVA_HOME ./gradlew \
   :halo-engine:testDebugUnitTest :notch-island:testDebugUnitTest :app:assembleDebug
