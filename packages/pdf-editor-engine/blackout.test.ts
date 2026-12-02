@@ -248,6 +248,17 @@ test('a Type0 font with two-byte codes loses the covered glyphs and keeps the re
   assert.ok(content.includes(`[<${cid('Name: ')}> -3610] TJ`), content);
 });
 
+test('text at size 0 under the box is removed whole and Save goes through', async () => {
+  // size 0 draws nothing but the text is still in the file; with no size it can't be split, so it goes whole
+  const c = 'BT /F1 0 Tf 72 700 Td (Hidden Secret) Tj ET BT /F1 12 Tf 72 650 Td (Keep this line) Tj ET';
+  const out = await save(makePdf(onePage(c)), { boxes: { 0: [[60, 690, 300, 715]] } });
+  assert.equal(await pageText(out), 'Keep this line');
+  await assertGone(out, 'Secret');
+  // the read-back does not count a show with no bytes left as text under the box
+  assert.equal(RD.runHits({ locked: true, box: [0, 0, 0, 0], items: [-1000], nBytes: 0 }, [[-1, -1, 1, 1]], (x: number, y: number) => [x, y]).some(Boolean), false);
+  assert.deepEqual(RD.runHits({ locked: true, box: [0, 0, 0, 0], items: [], nBytes: 3 }, [[-1, -1, 1, 1]], (x: number, y: number) => [x, y]), [true]);
+});
+
 test('a rotated page (/Rotate 90) is redacted where the owner drew the box', async () => {
   const objs = onePage(LINE, { page: '/Rotate 90' });
   const out = await save(makePdf(objs), { boxes: { 0: [OVER_SECRET] } });

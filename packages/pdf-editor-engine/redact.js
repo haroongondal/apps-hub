@@ -50,10 +50,10 @@
   }
 
   // Which glyphs of a run sit under a box. A run with no font or size can't be laid out
-  // glyph by glyph, so its own box decides for all of it.
+  // glyph by glyph, so its own box decides for all of it; one with no bytes left shows nothing.
   function runHits(run, boxes, toVp) {
     if (run.locked) {
-      const hit = hitsAny(run.box, boxes), n = run.items.filter(it => typeof it !== 'number').length;
+      const hit = run.nBytes !== 0 && hitsAny(run.box, boxes), n = run.items.filter(it => typeof it !== 'number').length;
       return Array(Math.max(1, n)).fill(hit);
     }
     return glyphBoxes(run, toVp).map(b => hitsAny(b, boxes));
