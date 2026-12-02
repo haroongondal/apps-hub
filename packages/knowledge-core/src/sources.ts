@@ -48,12 +48,13 @@ const NAMES: Record<SourceApp, { app: string; thing: string }> = {
 const LINE_BREAKS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 const CONTROL_BUT_LINES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const OTP_WORDS = 'otp|one[- ]?time|verification|verify|passcode|pass code|security code|log[- ]?in code|sign[- ]?in code|auth(?:entication)? code|2fa|code';
-const DIGITS = '\\b\\d{4,8}\\b';
+// A code alone or split once by a space or dash ("482 913", "482-913"), as Inflow and Clipboard read it; spaces and dashes are folded first.
+const DIGITS = '(?<!\\d)(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4})(?!\\d)';
 const OTP_NEAR = new RegExp(`\\b(?:${OTP_WORDS})\\b[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}\\b(?:${OTP_WORDS})\\b`, 'i');
 const BARE_CODE = /^\s*(?:[a-z]{1,3}-)?\d{4,8}\s*\.?\s*$/i;
 // "code" in Urdu (کوڈ, کود) and Arabic (كود, رمز), as whole words, with و, ال, بال, ل or لل before and ك or كم after. The text is folded
 // first like the Library's search (NFKC, so full-width digits too; tatweel and marks off; Arabic kaf and yeh to Urdu's).
-const LOCAL_WORDS = '(?<![\\p{L}\\p{M}])\u0648?(?:\u0627\u0644|\u0628\u0627\u0644|\u0644\u0644|\u0644)?(?:\u06A9\u0648\u0688|\u06A9\u0648\u062F|\u0631\u0645\u0632)(?:\u06A9\u0645|\u06A9)?(?![\\p{L}\\p{M}])';
+const LOCAL_WORDS = '(?<![\\p{L}\\p{M}])\u0648?(?:\u0627\u0644|\u0628\u0627\u0644|\u0644\u0644|\u0644)?(?:\u06A9\u0648\u0688|\u06A9\u0648\u062F|\u0631\u0645\u0632|\u0627\u0648\\s*\u0679\u06CC\\s*\u067E\u06CC)(?:\u06A9\u0645|\u06A9)?(?![\\p{L}\\p{M}])';
 const LOCAL_NEAR = new RegExp(`${LOCAL_WORDS}[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}${LOCAL_WORDS}`, 'u');
 const NATIVE_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
 const asciiDigits = (text: string) => text.replace(NATIVE_DIGITS, (d) => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
@@ -80,7 +81,7 @@ export const sourceBody = (app: SourceApp, row: SourceRow) =>
   `${sourceLabel({ app, sourceAt: row.at })}${row.from ? `, from ${row.from}` : ''}\n\n${row.text}`;
 
 export const looksLikeOneTimeCode = (raw: string) => {
-  const text = asciiDigits(normalizeForSearch(raw));
+  const text = asciiDigits(normalizeForSearch(raw)).replace(/\p{Cf}+/gu, '').replace(/[\p{Zs}\t]+/gu, ' ').replace(/[\u2010-\u2015\u2212]/g, '-');
   return BARE_CODE.test(text) || OTP_NEAR.test(text) || LOCAL_NEAR.test(text);
 };
 
