@@ -69,4 +69,11 @@ class SuggestionTest {
     assertTrue(SuggestionState.WAITING.canRun())
     SuggestionState.entries.filter { it != SuggestionState.WAITING }.forEach { assertFalse(it.name, it.canRun()) }
   }
+
+  @Test fun aLongChatNameIsCutWithoutSplittingAnEmoji() {
+    val face = "\uD83D\uDE00"
+    val zone = ZoneId.of("Asia/Karachi")
+    assertEquals("Reply to " + "a".repeat(39), SuggestionTitle.of(SuggestionKind.REPLY, "a".repeat(39) + face, null, 0, zone))
+    assertEquals("Reply to " + "a".repeat(38) + face, SuggestionTitle.of(SuggestionKind.REPLY, "a".repeat(38) + face + "b", null, 0, zone))
+  }
 }

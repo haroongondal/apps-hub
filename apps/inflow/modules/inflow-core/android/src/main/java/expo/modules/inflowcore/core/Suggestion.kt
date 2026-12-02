@@ -47,9 +47,11 @@ object SuggestionTitle {
     }
   }
 
-  /** Whitespace (newlines too) collapsed to single spaces, cut to 40 characters; blank is null. */
+  /** Whitespace (newlines too) collapsed to single spaces, cut to 40 characters without splitting an emoji; blank is null. */
   private fun clean(name: String?): String? =
-    name?.trim()?.replace(Regex("\\s+"), " ")?.take(NAME_MAX)?.trim()?.takeIf { it.isNotEmpty() }
+    name?.trim()?.replace(Regex("\\s+"), " ")
+      ?.let { if (it.length > NAME_MAX && it[NAME_MAX - 1].isHighSurrogate()) it.take(NAME_MAX - 1) else it.take(NAME_MAX) }
+      ?.trim()?.takeIf { it.isNotEmpty() }
 
   private fun local(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone)
 }
