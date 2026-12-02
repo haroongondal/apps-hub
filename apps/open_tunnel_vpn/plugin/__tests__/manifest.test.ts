@@ -61,6 +61,34 @@ test('the firewall service runs in its own process, bound to the VPN permission 
   assert.deepEqual(service['intent-filter'], [{ action: [{ $: { 'android:name': 'android.net.VpnService' } }] }]);
 });
 
+const tileServices = (m: Manifest) =>
+  (m.manifest.application[0].service ?? []).filter((s) => s.$['android:name'] === '.TunnelTileService');
+
+test('the Quick Settings tile is exported only to the system, behind BIND_QUICK_SETTINGS_TILE', () => {
+  const [tile, ...extra] = tileServices(configure(bareManifest()));
+  assert.equal(extra.length, 0);
+  assert.deepEqual(tile.$, {
+    'android:name': '.TunnelTileService',
+    'android:label': '@string/app_name',
+    'android:icon': '@drawable/ic_tile_tunnelwall',
+    'android:permission': 'android.permission.BIND_QUICK_SETTINGS_TILE',
+    'android:exported': 'true',
+  });
+  assert.deepEqual(tile['intent-filter'], [
+    { action: [{ $: { 'android:name': 'android.service.quicksettings.action.QS_TILE' } }] },
+  ]);
+});
+
+test('every exported service in the committed manifest is guarded by a system-only bind permission', async () => {
+  const m = configure((await AndroidConfig.Manifest.readAndroidManifestAsync(COMMITTED_MANIFEST)) as Manifest);
+  assert.equal(tileServices(m).length, 1);
+  const exported = (m.manifest.application[0].service ?? []).filter((s) => s.$['android:exported'] === 'true');
+  assert.deepEqual(exported.map((s) => s.$['android:name']), ['.TunnelTileService']);
+  assert.equal(exported[0].$['android:permission'], 'android.permission.BIND_QUICK_SETTINGS_TILE');
+  const icon = readFileSync(join(import.meta.dirname, '../../android/app/src/main/res/drawable/ic_tile_tunnelwall.xml'), 'utf8');
+  assert.match(icon, /<vector /);
+});
+
 test('package visibility and usage access are declared, and nothing else is added', () => {
   const m = configure(bareManifest());
   assert.deepEqual(permissionNames(m).sort(), [
