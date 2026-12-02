@@ -111,8 +111,8 @@ shift.
 
 - Each text operator is split glyph by glyph. A glyph whose box touches a Black out box becomes an empty move of the same width, so the text around it stays where it was. A run that can't be matched to its glyphs one for one (a font with mixed-length codes, text with no font or size) is removed whole. Marked-content text that repeats it (`/ActualText`, `/Alt`, `/E`) is dropped on that page.
 - Each glyph is tested from 0.3 em below its baseline to 1.1 em above it, so a box over only the tops of tall letters still removes them.
-- Save stops with a plain message, and nothing is written, when a picture, text inside a grouped drawing (a form XObject, including text kept in its marked content), text in a drawn (Type3) font or a tiling-pattern fill is under a box, when the page has top-to-bottom text, or when its text can't be read.
-- Annotations that overlap a box are dropped, with their popups and replies. The saved file has no title, author, subject, keywords, producer, XMP, page thumbnails or PieceInfo, and every object nothing points to is deleted, so the old content stream does not stay in the file.
+- Save stops with a plain message, and nothing is written, when a picture, text inside a grouped drawing (a form XObject, including text kept in its marked content), text in a soft mask's drawing anywhere on the page, text in a drawn (Type3) font, a tiling-pattern fill or text drawn with a tiling pattern is under a box, when the page has top-to-bottom text, or when its text can't be read.
+- Annotations that overlap a box are dropped, with their popups and replies. A dropped form field also leaves its parent field's list and any reset or submit action on the page, and each dropped note or field is emptied, so a kept field next to it, a reply on another page or a button can't keep its text in the file. The saved file has no title, author, subject, keywords, producer, XMP, page thumbnails or PieceInfo, and every object nothing points to is deleted, so the old content stream does not stay in the file.
 - The saved file is read back with PDF.js before it is handed over; if a glyph is still under a box, Save stops.
 
 ## Limitations
@@ -120,8 +120,8 @@ shift.
 - Edits work one line at a time; paragraphs don't reflow.
 - Black out can't yet remove pictures, text inside grouped drawings, Type3 text or pattern fills under a box (Save stops instead), and a text edit on a line under a Black out box is dropped. Font programs embedded in the file keep the shapes of the characters the page used, though not the removed text itself.
 - Fonts are usually embedded as subsets, so characters the document never used fall back to a standard font.
-- Added and fallback text are Latin-only.
-- No form filling, and encrypted PDFs may not save correctly (decrypt them first, for example with `qpdf --decrypt`).
+- Added and fallback text are Latin-only. Lines in Arabic, Urdu, Hebrew or another right-to-left script are not offered for in-place editing (the file holds them in drawing order and already shaped, so they would read back to front), and right-to-left text typed into a line can't be saved; add it as a new text box instead.
+- No form filling. Protected (encrypted) PDFs open and show, but Save and Edit text refuse them with a plain message, because pdf-lib can't decrypt them (remove the protection first, for example with `qpdf --decrypt`).
 - On mobile, saving goes through the system share sheet, so where the file lands is up to the destination app.
 - The Expo bridge moves PDFs through the WebView as base64; very large documents (roughly 40 MB and up) may stall. There is no such cap on desktop.
 - PDF.js is pinned to 3.x so the page keeps working from `file://`. Its known font flaw (CVE-2024-4367) is mitigated by loading documents with `isEvalSupported: false`.

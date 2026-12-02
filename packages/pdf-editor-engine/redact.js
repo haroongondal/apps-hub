@@ -15,7 +15,7 @@
 //   3. refuses to save when a picture, text inside a grouped drawing (a form
 //      XObject, including marked-content text there), text in a drawn (Type3) font or
 //      a tiling-pattern fill sits under a box, because none can be removed yet;
-//   4. drops annotations that overlap a box (with their popups and replies), strips the document's metadata (Info,
+//   4. drops annotations that overlap a box (with their popups and replies, and out of their form field's /Kids), strips the document's metadata (Info,
 //      XMP, page thumbnails, PieceInfo) and deletes every object nothing points to,
 //      so the old content stream does not stay in the file;
 //   5. reads the saved file back and refuses it if any glyph is still under a box.
@@ -30,7 +30,8 @@
   // a zero-width glyph inside a box does.
   const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   const hitsAny = (box, boxes) => boxes.some(b => overlaps(box, b));
-  const boundsOf = pts => [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+  // a loop, not Math.min(...): a path can have more points than a call can take arguments
+  const boundsOf = pts => pts.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
   // The viewport box of the unit square, or of a rectangle, under a matrix.
   const mappedBox = (m, toVp, [x0, y0, x1, y1] = [0, 0, 1, 1]) => boundsOf([[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => toVp(...apply(m, x, y))));
 
@@ -50,10 +51,10 @@
   }
 
   // Which glyphs of a run sit under a box. A run with no font or size can't be laid out
-  // glyph by glyph, so its own box decides for all of it.
+  // glyph by glyph, so its own box decides for all of it; one with no bytes left shows nothing.
   function runHits(run, boxes, toVp) {
     if (run.locked) {
-      const hit = hitsAny(run.box, boxes), n = run.items.filter(it => typeof it !== 'number').length;
+      const hit = run.nBytes !== 0 && hitsAny(run.box, boxes), n = run.items.filter(it => typeof it !== 'number').length;
       return Array(Math.max(1, n)).fill(hit);
     }
     return glyphBoxes(run, toVp).map(b => hitsAny(b, boxes));
@@ -131,6 +132,23 @@
         }
         path = [];
       }
+    }
+    return out;
+  }
+
+  // The pattern (if any) each text-showing operator fills and strokes with, as { start, fill, stroke }.
+  // A tiling pattern's cell is a content stream of its own and can hold text, which removing the glyphs
+  // that showed it would leave in the file.
+  function textPatterns(ops) {
+    let gs = { fill: null, stroke: null };
+    const saved = [], out = [];
+    for (const { op, args: a, start } of ops) {
+      if (op === 'q') saved.push({ ...gs });
+      else if (op === 'Q') gs = saved.pop() || gs;
+      else if (op === 'scn' || op === 'SCN') gs[op === 'scn' ? 'fill' : 'stroke'] = a[a.length - 1]?.name || null;
+      else if (['cs', 'sc', 'g', 'rg', 'k'].includes(op)) gs.fill = null;
+      else if (['CS', 'SC', 'G', 'RG', 'K'].includes(op)) gs.stroke = null;
+      else if (TEXT_OPS_ALL.has(op)) out.push({ start, fill: gs.fill, stroke: gs.stroke });
     }
     return out;
   }
@@ -225,6 +243,38 @@
     return !!pats && pats.lookup(N(name)) instanceof PDFLib.PDFRawStream;
   };
 
+  // The /G drawing of the soft mask an ExtGState named in res sets, or null.
+  const smaskForm = (res, name) => {
+    const gs = res && res.lookupMaybe(N('ExtGState'), PDFLib.PDFDict);
+    const d = gs && name && gs.lookupMaybe(N(name), PDFLib.PDFDict);
+    const sm = d && d.lookup(N('SMask'));
+    const g = sm instanceof PDFLib.PDFDict && sm.lookup(N('G'));
+    return g instanceof PDFLib.PDFRawStream ? g : null;
+  };
+
+  // Whether a form (a soft mask's drawing, say) holds text anywhere: its own operators, marked content
+  // that repeats text, forms it draws and soft masks it sets. Too deep or unreadable counts as text.
+  function formHasText(stream, resources, depth, seen) {
+    if (depth > 8) return true;
+    if (seen.has(stream)) return false;
+    seen.add(stream);
+    let ops;
+    try { ops = lexContent(PDFLib.decodePDFRawStream(stream).decode()); } catch { return true; }
+    const res = stream.dict.lookupMaybe(N('Resources'), PDFLib.PDFDict) || resources;
+    if (formOpsVerdict(ops, namedKeysIn(res)) === 'grouped') return true;
+    const xobjs = res && res.lookupMaybe(N('XObject'), PDFLib.PDFDict);
+    for (const o of ops) {
+      const name = o.args[0]?.name;
+      if (o.op === 'gs') { const g = smaskForm(res, name); if (g && formHasText(g, res, depth + 1, seen)) return true; }
+      if (o.op !== 'Do' || !xobjs || !name) continue;
+      const x = xobjs.lookup(N(name));
+      if (x instanceof PDFLib.PDFRawStream && x.dict.lookup(N('Subtype')) === N('Form') && formHasText(x, res, depth + 1, seen)) return true;
+    }
+    return false;
+  }
+  // Whether any soft mask the operators set (through gs) draws text.
+  const masksHaveText = (ops, res) => ops.some(o => o.op === 'gs' && (g => g && formHasText(g, res, 0, new Set()))(smaskForm(res, o.args[0]?.name)));
+
   // What a form XObject would leave behind if kept: 'grouped' (text or marked-content text),
   // 'picture' (an image), 'pattern' (a tiling-pattern fill), or null.
   function formContents(lib, stream, resources, depth, seen) {
@@ -235,6 +285,7 @@
     const res = stream.dict.lookupMaybe(N('Resources'), PDFLib.PDFDict) || resources;
     const verdict = formOpsVerdict(ops, namedKeysIn(res));
     if (verdict) return verdict;
+    if (masksHaveText(ops, res)) return 'grouped';
     if (patternPaints(ops, (x, y) => [x, y]).some(p => isTiling(res, p.name))) return 'pattern';
     const xobjs = res && res.lookupMaybe(N('XObject'), PDFLib.PDFDict);
     for (const o of ops) {
@@ -257,6 +308,8 @@
     const ops = lexContent(info.content);
     const resources = lib.getPage(index).node.Resources();
     const xobjs = resources && resources.lookupMaybe(N('XObject'), PDFLib.PDFDict);
+    // a soft mask is drawn like a grouped drawing, anywhere on the page: text in it would stay
+    if (masksHaveText(ops, resources)) throw new BlackOutError('grouped', pageNumber);
     for (const pl of placements(ops)) {
       if (pl.kind === 'BI') { if (hitsAny(mappedBox(pl.ctm, toVp), boxes)) throw new BlackOutError('picture', pageNumber); continue; }
       const x = pl.name && xobjs && xobjs.lookup(N(pl.name));
@@ -275,6 +328,11 @@
       }
     }
     if (patternPaints(ops, toVp).some(p => isTiling(resources, p.name) && hitsAny(p.box, boxes))) throw new BlackOutError('pattern', pageNumber);
+    const paints = new Map(textPatterns(ops).map(t => [t.start, t]));
+    for (const r of info.runs) {
+      const t = paints.get(r.start);
+      if (t && [t.fill, t.stroke].some(n => n && isTiling(resources, n)) && runHits(r, boxes, toVp).some(Boolean)) throw new BlackOutError('pattern', pageNumber);
+    }
     // a Type3 glyph is drawn by its own procedure and can reach past its advance, so allow an em all round
     for (const r of info.runs) {
       if (!info.fonts.get(r.fontKey)?.face.isType3Font) continue;
@@ -319,6 +377,23 @@
       return { hit: !box || hitsAny(box, boxes), parent: idx(a, 'Parent'), irt: idx(a, 'IRT'), popup: idx(a, 'Popup') };
     });
     const drop = annotationDrops(items);
+    // A dropped form field (widget) also leaves its parent field's /Kids, or a kept field that shares the
+    // parent would keep its value and appearance in the file; a parent left with no kids leaves its own.
+    const seen = new Set(), gone = new Set();
+    const unlink = d => {
+      if (seen.has(d)) return;
+      seen.add(d);
+      const parent = d instanceof PDFLib.PDFDict ? d.lookup(N('Parent')) : null;
+      if (!(parent instanceof PDFLib.PDFDict) || at.has(parent)) return; // a popup's note is handled above
+      const kids = parent.lookup(N('Kids'));
+      if (!(kids instanceof PDFLib.PDFArray)) return;
+      for (let k = kids.size() - 1; k >= 0; k--) if (kids.lookup(k) === d) kids.remove(k);
+      if (kids.size() === 0) { gone.add(parent); unlink(parent); }
+    };
+    for (const i of drop) {
+      if (dicts[i] instanceof PDFLib.PDFDict) gone.add(dicts[i]);
+      unlink(dicts[i]);
+    }
     for (let i = dicts.length - 1; i >= 0; i--) {
       const a = dicts[i];
       if (drop.has(i)) { annots.remove(i); continue; }
@@ -326,7 +401,30 @@
       a.set(N('P'), page.ref);
       // a kept note must not keep a dropped popup reachable
       if (drop.has(items[i].popup)) a.delete(N('Popup'));
+      // nor a kept button whose reset or submit action names a dropped field
+      for (const act of actionsOf(a)) {
+        const fields = act.lookup(N('Fields'));
+        if (fields instanceof PDFLib.PDFArray) for (let k = fields.size() - 1; k >= 0; k--) if (gone.has(fields.lookup(k))) fields.remove(k);
+      }
     }
+    // Something outside this page can still point at what went (a reply's /IRT on another page, a button
+    // there): empty it, so nothing it held stays in the file.
+    for (const d of gone) for (const k of d.keys()) d.delete(k);
+  }
+
+  // The actions of an annotation: /A, each /AA entry, and every /Next after them.
+  function actionsOf(a) {
+    const out = [], queue = [a.lookup(N('A'))];
+    const aa = a.lookup(N('AA'));
+    if (aa instanceof PDFLib.PDFDict) for (const k of aa.keys()) queue.push(aa.lookup(k));
+    while (queue.length && out.length < 1000) {
+      const x = queue.pop();
+      if (x instanceof PDFLib.PDFArray) { for (let k = 0; k < x.size(); k++) queue.push(x.lookup(k)); continue; }
+      if (!(x instanceof PDFLib.PDFDict) || out.includes(x)) continue;
+      out.push(x);
+      queue.push(x.lookup(N('Next')));
+    }
+    return out;
   }
 
   // Document-wide clean-up once any page has a Black out box: no Info, no XMP, no page
@@ -389,7 +487,7 @@
     } finally { doc.destroy(); }
   }
 
-  const api = { overlaps, hitsAny, mappedBox, glyphBoxes, runHits, planRun, placements, patternPaints, annotationDrops, stripMarkedText, formOpsVerdict, reachable, MESSAGES, BlackOutError, planPage, cleanPage, scrub, verify };
+  const api = { overlaps, hitsAny, mappedBox, glyphBoxes, runHits, planRun, placements, patternPaints, textPatterns, annotationDrops, stripMarkedText, formOpsVerdict, reachable, MESSAGES, BlackOutError, planPage, cleanPage, scrub, verify };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.pdfEditorRedact = api;
 })();

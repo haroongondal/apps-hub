@@ -75,6 +75,7 @@ window.pdfEditorShell = function (main) {
       const s = sources[pg.src];
       try {
         s.lib ??= await PDFLib.PDFDocument.load(s.bytes, { ignoreEncryption: true });
+        if (s.lib.isEncrypted) throw new Error('this PDF is protected');
         pg.text = await analyzePageText(pg.pdfPage, s.lib, pg.index, pg.vp);
       } catch (err) { pg.text = { groups: [], error: err.message }; }
       renderAnnots(pg);
@@ -357,9 +358,10 @@ window.pdfEditorShell = function (main) {
     const out = await PDFDocument.create({ updateMetadata: !blackout });
     const checks = [];
     const font = await out.embedFont(StandardFonts.Helvetica), fontCache = new Map();
-    // shortcut: encrypted PDFs load with ignoreEncryption and may save broken; decrypt them first (e.g. qpdf --decrypt)
     const copied = await Promise.all(sources.map(async (s, src) => {
       const lib = await PDFDocument.load(s.bytes, { ignoreEncryption: true });
+      // pdf-lib can't decrypt: pages copied from a protected file would save blank or broken
+      if (lib.isEncrypted) throw Object.assign(new Error('encrypted'), { encrypted: true });
       const idx = pages.filter(p => p.src === src).map(p => p.index);
       const cp = await out.copyPages(lib, idx);
       return new Map(idx.map((i, k) => [i, cp[k]]));

@@ -2,6 +2,11 @@ const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2
 const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const fmt = x => String(+x.toFixed(3));
 const TEXT_OPS = new Set(['Tj', 'TJ', "'", '"']);
+// Hebrew, Arabic (Urdu, Persian), Syriac, Thaana, N'Ko and their presentation forms. A content stream holds
+// right-to-left text in drawing order and already shaped, so a line in these scripts would show back to front
+// in the edit box and save back to front and unjoined: such lines are not offered, and such text is never
+// written with the page's own font.
+const RTL_SCRIPT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
 function lexContent(b) {
   // starts[k] is where the array or dictionary on stack[k] opened, so an operator whose first operand
@@ -112,10 +117,23 @@ async function analyzePageText(pdfPage, lib, index, vp) {
   const shows = pdfjsShows(await pdfPage.getOperatorList({ annotationMode: pdfjsLib.AnnotationMode.DISABLE }));
   const textOps = ops.filter(o => TEXT_OPS.has(o.op));
   if (textOps.length !== shows.length) throw new Error(`found ${textOps.length} text operators but PDF.js decoded ${shows.length}`);
+  // a graphics state can set the font and size too (ExtGState /Font); this reader only follows Tf, so it
+  // would measure the text wrong: such a page can't be read
+  const gstates = lib.getPage(index).node.Resources()?.lookupMaybe(PDFLib.PDFName.of('ExtGState'), PDFLib.PDFDict);
+  for (const o of ops) {
+    const d = o.op === 'gs' && gstates && o.args[0]?.name && gstates.lookup(PDFLib.PDFName.of(o.args[0].name));
+    if (d instanceof PDFLib.PDFDict && d.has(PDFLib.PDFName.of('Font'))) throw new Error('a font is set through a graphics state');
+  }
 
   const fonts = new Map();
   for (const key of new Set(shows.map(s => s.font))) {
-    const face = await new Promise(r => pdfPage.commonObjs.get(key, r));
+    // PDF.js names no font for text shown before any font is set; asking for it would wait forever
+    if (!key) throw new Error('text is shown with no font');
+    let timer;
+    const face = await Promise.race([
+      new Promise(r => pdfPage.commonObjs.get(key, r)),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('a font did not load')), 10000); }),
+    ]).finally(() => clearTimeout(timer));
     fonts.set(key, { face, map: new Map(), bpc: face.composite ? undefined : 1 });
   }
 
@@ -206,7 +224,7 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     }
   }
   groups.forEach(g => { g.text = g.text.trim(); });
-  return { content, fonts, groups, runs };
+  return { content, fonts, groups: groups.filter(g => !RTL_SCRIPT.test(g.text)), runs };
 }
 
 function standardFontFor(face) {
@@ -228,7 +246,7 @@ async function rewritePageText(info, out, outPage, fontCache, plan) {
   const reps = [], pageFonts = new Map();
 
   async function encodeLine(text, r, fi) {
-    if (fi.bpc && [...text].every(c => c === ' ' || fi.map.has(c))) {
+    if (fi.bpc && !RTL_SCRIPT.test(text) && [...text].every(c => c === ' ' || fi.map.has(c))) {
       const parts = [];
       let hex = '', th = 0, nG = 0, nSp = 0;
       for (const c of text) {
@@ -276,4 +294,4 @@ async function rewritePageText(info, out, outPage, fontCache, plan) {
 }
 
 // node:test reaches the pure parts through CommonJS; in the page this file stays a classic script.
-if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, mul, apply, fmt, showPrefix, TEXT_OPS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, mul, apply, fmt, showPrefix, TEXT_OPS, RTL_SCRIPT };

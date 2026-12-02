@@ -204,3 +204,9 @@ test('patternPaints finds paths painted with a pattern, with the matrix in force
   const p = rd.patternPaints(te.lexContent(enc('q 2 0 0 2 10 10 cm /Pattern cs /P0 scn 0 0 5 5 re f Q 0 0 1 1 re f /P1 SCN 4 w 0 0 m 10 0 l S 0 g /P2 SCN 1 0 0 rg 0 0 1 1 re f')), id);
   assert.deepEqual(p, [{ name: 'P0', box: [10, 10, 20, 20] }, { name: 'P1', box: [-3, -3, 13, 3] }]);
 });
+
+test('patternPaints measures a pattern-filled path of 300,000 points (a big map or drawing) without running out of stack', () => {
+  let s = '/Pattern cs /P0 scn 0 0 m ';
+  for (let i = 0; i < 300000; i++) s += `${i % 500} ${i % 300} l `;
+  assert.deepEqual(rd.patternPaints(te.lexContent(enc(s + 'f')), id), [{ name: 'P0', box: [0, 0, 499, 299] }]);
+});
