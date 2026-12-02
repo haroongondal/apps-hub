@@ -170,6 +170,12 @@ public class NetlensCoreModule: Module {
     }
 
     AsyncFunction("startTcpScan") { (hostIps: [String], ports: [Int], timeoutMs: Int, promise: Promise) in
+      // NFR-1 / AGENTS rule 7: the /24 bound is re-checked natively, as TcpSweepEngine.kt does (same code and text).
+      guard hostIps.count <= 256 else {
+        promise.reject("TCP_SCAN_FAILED", "Sweep list \(hostIps.count) exceeds the 256 target bound")
+        return
+      }
+
       self.moduleLock.lock()
       let alreadyRunning = self.tcpScanRunning
       if !alreadyRunning {

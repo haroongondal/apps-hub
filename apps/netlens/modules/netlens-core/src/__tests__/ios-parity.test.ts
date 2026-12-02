@@ -111,3 +111,10 @@ test('NATIVE_HOST_LIMIT is the /24 bound Kotlin re-checks', () => {
   assert.equal(NATIVE_HOST_LIMIT, 256);
   assert.match(readFileSync(join(KOTLIN, 'TcpSweepEngine.kt'), 'utf8'), /check\(hostIps\.size <= 256\)/);
 });
+
+test('iOS refuses a sweep list over the /24 bound before any probe, like Android', () => {
+  const guard = /guard hostIps\.count <= (\d+) else \{\s*promise\.reject\("TCP_SCAN_FAILED"/.exec(swiftScan);
+  assert.ok(guard, 'startTcpScan has no host bound on iOS');
+  assert.equal(Number(guard[1]), NATIVE_HOST_LIMIT);
+  assert.ok(swiftScan.indexOf(guard[0]) < swiftScan.indexOf('self.tcpScanRunning = true'), 'checked before the scan is marked running');
+});
