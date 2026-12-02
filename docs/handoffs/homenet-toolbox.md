@@ -151,3 +151,4 @@ Phone checks (not run): see the P4 report.
 - 2026-12-02 Wave 1: `lastCheckAt` is written only by the background workers; the screen shows "Last check ran ..." and a stale notice after three times the shortest interval. Gates: core 380/380. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.
 
 - 2026-12-02 Wave 2: `home_now` share and its switch (off by default, needs sharing on and a saved home), 15-minute check and Wi-Fi wake-up armed only while all three are on, 30-minute staleness, no network identity leaves. Not phone-checked; Android code not compiled in the cloud run; Mac gates required.
+- 2026-12-02 Wave 3: DNS check times fresh random names, connection_runs log (netlens.db v3) with usual-vs-now and Copy summary for my provider (grouped by router address), Deputy restart card under Checks verdicts. core 395/395. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).

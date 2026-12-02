@@ -850,3 +850,4 @@ screen once it reads rows): query `content://com.haroon.strongroom.applink/healt
 with `strongroom`, null, null, `none` and a `last_seen_at` near the last time Strongroom was opened;
 repeat the query and confirm `last_seen_at` does not change; with the expiry switch off the same
 sibling still gets the health row and no `/expiry` rows. From `adb shell` both paths are refused.
+- 2026-12-02 Wave 3: Can I get back in? (RecoveryCheckScreen, read-only server copy check, prove recovery key) and sealed backup file with restore at setup (sync off after restore). strongroom 131/131; harness failures 53 = baseline; StrongroomVaultModule.kt not compiled. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).

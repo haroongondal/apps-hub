@@ -306,3 +306,4 @@ Next:
    service label, which collides with Clipboard Manager's "Clipboard".
 
 - 2026-12-02 Wave 1: Add to Inflow on any plain text clip; clip search with Arabic and Urdu folding; Save and Pin in the text-selection menu (`SaveTextActivity`, saves only on a tap, 2,000 cap, codes keep no text). Gates: TS 41/41, harness 48/0/0. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.
+- 2026-12-02 Wave 3: Pause saving and never-save apps (CapturePolicy.kt), plus the in-memory refused-copy flag so an app-open read cannot save a refused clip (limit: lost if HyperOS kills the app in between). Harness 61/0/0. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).

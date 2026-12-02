@@ -62,6 +62,17 @@ Current apps:
   worker and the wake-up are armed only while the switch, sharing and a saved home are all on, and
   switching off cancels them and clears the check; `checked_at` is the start of the home check. No
   Wi-Fi name, address, gateway or router ID leaves the phone.
+  Wave 3 (2026-12-02): DNS check: one plain `example.com` lookup is the "DNS works" proof (answers
+  shown), then 3 timed lookups of fresh `hn-<12 random>.example.com` names through the same
+  resolver, so a cache cannot make DNS look fast; a failed plain lookup means DNS is not working and
+  nothing is timed. Connection log: `netlens.db` migration v3 `connection_runs` (time, network
+  hash, router, internet and DNS numbers, verdict; newest 100 kept, last 20 shown, "usual" is the
+  median of up to 10 earlier runs on the same network and needs 3); runs are grouped by the router's
+  address hash, so another Wi-Fi with the same router address can mix in (matching the UDN would need a
+  network call); forgetting a network deletes its runs. "Copy summary for my provider" is a share sheet
+  on a tap, newest network only, UTC times, only times, ms, loss and verdict (no network id, address,
+  MAC, device or Wi-Fi name). The Deputy restart card (`src/components/DeputyRestartCard.tsx`, Android
+  only, same `PROPOSE_TASK` path) shows under ISP and local-Wi-Fi verdicts on Checks as well as on Router.
 - **TunnelWall** (`apps/open_tunnel_vpn`, formerly OpenTunnel) — zero-registration VPN client
   aggregating VPN Gate relays + user WireGuard nodes. Migrated from Flutter to
   React Native (Expo SDK 54) on 2026-10-26 (Dart snapshot: commit `a8cf6e9`).
@@ -99,6 +110,21 @@ Current apps:
   existing `ACTION_STOP`, never Connect; on Android 12+ it needs an unlocked phone
   (`setAuthenticationRequired`). Known risk: someone who knows the router UDN and copies its
   gateway address passes HomeNet's check, the same trust model as HomeNet's background checks.
+  Wave 3 (2026-12-02): relay memory (`packages/open-tunnel-core/src/relay-memory.ts`,
+  `relay_history` table): a success bonus that fades over 14 days and a per-failure penalty (capped at
+  5) that fades over 3 days re-rank relays; the config of the last 10 relays that connected is
+  restored (`restoreNodes`) when a fetch fails or comes back empty, while a successful fetch still
+  replaces the list. Automatic list refreshes (open, failover, stale cache) wait on a metered network
+  (`isNetworkMetered`, Kotlin; Swift returns nil; unknown counts as not metered, so it refreshes);
+  a manual refresh always fetches. Data budget (Firewall tab, `src/firewall/data-cycle.ts`): Settings
+  holds a billing day (1 to 31, short months use their last day) and an optional cap in MB or GB (binary
+  units); the tab shows used, left, reset date and days left, with notices at 80% and 100% only while the
+  app is open; no background work, no notification, no blocking. The manifest removes unused
+  permissions with `tools:node="remove"` (`SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`,
+  `WRITE_EXTERNAL_STORAGE`, `VIBRATE`; the debug manifest still adds `SYSTEM_ALERT_WINDOW` for HomeNet
+  debug). The split-tunnel app picker lists installed apps from `getAppRules` with search (TunnelWall is
+  not offered); the stored value is unchanged and a typed field shows only if the list fails. The kill
+  switch, Shields and home trust are unchanged.
 - **store** (`apps/store`) — private Android sideload store (`docs/app-store.md`). Its "Setup and
   health" screen shows, per installed Store app, accessibility and notification access (read by
   the Store from Settings.Secure), the app's own `health` row (app-link-contract, validated by
@@ -119,6 +145,20 @@ Current apps:
   switches. `links-map.test.ts` fails when `app-link-contract` or `autopilot-contract` declares a
   share or action the table lacks; shares listed by hand outside those two packages are not
   auto-checked.
+  Wave 3 (2026-12-02): rows with a button show "Download size 59 MB" (a missing size shows
+  nothing). On mobile data (`isActiveNetworkMetered`; unknown counts as not metered) a tap asks
+  "Download now or wait for Wi-Fi?" with the size, and "Update all" asks once with the total
+  (`src/download-size.ts`); queued installs after that do not ask again. A failed download resumes:
+  `Installer.fetch` keeps the `.part` file named by the release sha256 and asks `Range: bytes=N-`; a
+  206 whose start matches appends, a 200 restarts, a 416 drops the part and retries once, a 206 at the
+  wrong offset drops the part and fails; a part older than 7 days is not reused, and every `.part`
+  that is not the current release's (or is stale) is deleted before each fetch
+  (`DownloadResume`). The sha256, package and certificate check before install is unchanged. Resume
+  needs the Worker answering Range (206, 416 `bytes */size`, `Accept-Ranges`; multi-range or malformed
+  gets the full 200), which is in `tools/store-api` and must be deployed; against the old Worker every
+  retry restarts. The update check notifies once per version (`UpdateNotices`, `setOnlyAlertOnce`): a
+  version code already announced is not announced again, a higher one is. New normal permission
+  `ACCESS_NETWORK_STATE`.
 - **pdf-editor** — offline PDF editor, moved in from `~/Documents/pdf-editor`
   on 2026-10-26: `apps/pdf-editor-desktop` (Electron), `apps/pdf-editor-mobile`
   (Expo + WebView), both booting the shared engine in
@@ -252,6 +292,23 @@ Current apps:
   (`packages/pdf-editor-engine/arabic-text.js`; rendered in the page's browser, not selectable
   text, Latin in the same box included; Latin-only boxes stay real text), and a failed save shows
   a plain message instead of the raw pdf-lib error.
+  Wave 3 (2026-12-02): Ask finds exact words as well as meaning: Library full-text hits (top 8
+  items, up to 2 word-holding chunks each) are merged with vector hits by rank fusion (k=60) over one
+  eligibility query (kept-out items excluded, switched-off sources respected, items with chunks
+  only), the 12,000-character budget and the fence unchanged. Filters read from the question
+  (`ask-filters.ts`, English and Roman Urdu: from my messages, notes, clips or runs; last week, last
+  month, a year) are applied before ranking, and the graph walk obeys the same filters; the answer is
+  written in the question's language and script. Vectors are read 512 at a time with the same picks as
+  before. Scan screen "Remind me before it expires": `app/scan/expiry.tsx` offers dates found in
+  the scan's own text (read on the phone, never AI) or a typed DD/MM/YYYY; "Save and remind me"
+  opens Inflow's `ADD_TODO` with `startLink` (`trustedActivity`, `startActivityForResult`): "Renew
+  <title>", due 14 days before at local midday, note "From Nexus"; Inflow adds it only on its Add
+  tap and shows the title in its to-dos and daily summary. The date is the library step `item_expiry`
+  (YYYY-MM-DD, deleted with the item), allowed for kept-out scans (no AI, title and date to Inflow on a
+  tap). Settings > "Export my notes" writes one `Nexus notes YYYY-MM-DD.md` through the system folder
+  picker after a plain-text warning: notes, minutes and timed transcripts, document text only when
+  "Include text read from documents" is ticked (off, not remembered); items from other apps and
+  kept-out items are left out (`src/nexus/export-notes.ts`). No new permission or dependency.
 - **design-editor** (`apps/design-editor`) — offline Canva-style editor for the
   Mac (Electron), moved in from `~/Documents/design-editor` on 2026-10-26.
   Its Android sibling `apps/design-editor-mobile` (`com.haroon.designeditor`, Store
@@ -300,6 +357,17 @@ Current apps:
   day). Reels skip blurry, dark and look-alike shots with Clean up's thresholds
   (`core/ReelQuality.kt`, on the phone) and note what was skipped, and back off when fewer than 8
   photos (or fewer than the candidates) would remain.
+  Wave 3 (2026-12-02): Urdu and Arabic text on the canvas: Noto Naskh Arabic regular and bold
+  (OFL, from the notofonts project, vendored; the phone editor page grew by about 0.42 MB) are bundled; when
+  the first letter of a text box is Arabic script the box switches to that font, right-to-left, left
+  alignment becomes right and letter spacing 0 (its control is hidden); the PDF export puts
+  Arabic-script text in the image layer; saved designs keep font and direction; cursor placement
+  inside a word is approximate. After any save a Share bar sends only the last saved file through the
+  existing share code. A design `.json` shared from another app (SEND or VIEW, `content://` only, the
+  image-intake checks plus 30 MB and a real-design check) shows "Open this design?"; Open goes through the
+  editor's own Open (which asks about unsaved changes), "Don't open" deletes the copy. Fix: the phone's "All
+  pages" image export sent one save with the page bytes as comma-separated text (empty files); it now
+  saves each page as its own file.
 - **deputy** (`apps/deputy`) — personal Android agent that carries out tasks by
   operating other apps through an AccessibilityService. Android only, private
   Store only (`com.haroon.deputy`). Kotlin owns the agent loop and the
@@ -397,6 +465,21 @@ Current apps:
   code words (رمز, كود, کوڈ, تصدیق, التحقق) and Arabic-Indic and Persian digits (`SmsCodes.foldDigits`);
   a PIN-reset or device-registered text still counts as a code. The Chrome extension has not had
   this change yet.
+  Wave 3 (2026-12-02): Settings > "Can I get back in?" (`RecoveryCheckScreen`): last sync (or "only on this
+  phone"), email recovery, a key-unseen warning; "Check the server copy" pulls the whole server copy with
+  the read token and opens it with this phone's key and shows counts only ("Server copy opens: 212
+  logins, 14 cards; this phone: 214, 14"), uploading, staging and merging nothing and leaving sync state
+  alone on failure; "Prove my recovery key" checks the typed key (cleared after) against the key in use
+  through `VaultFormat.unlockWithRecovery`, with the vault unlocked. "Save a backup file" (unlocked
+  vault) writes the stored header, the already-sealed records, the format version and an HMAC-SHA-256
+  under a key derived from the vault key to the place the owner picks (`ACTION_CREATE_DOCUMENT`); nothing
+  is plaintext. Setup > "Restore from a backup file" asks for the file, the master password (and the
+  account key if flagged), checks password, MAC and every record before writing, refuses a phone
+  that already has a vault, never merges, and starts with sync off (tokens deleted; a later sign-in
+  takes the same vault, another is refused as `DIFFERENT_VAULT`). The Chrome extension now has
+  Settings > Password check (`packages/strongroom-core/src/password-health.ts`, a rule-for-rule port
+  of `PasswordHealth.kt` tested against the phone's cases, the 10k common-passwords list in `dist`,
+  the public suffix list); it lists flagged logins by site and username in memory.
 - **halo** (`apps/halo`) — edge visualizer: audio-reactive lights around the screen edge and
   an always-on display. It also carries Notch, the pill around the camera (`modules/notch-island`,
   fed by halo-engine's one notification listener; the separate `notch` app is gone). Android only,
@@ -434,14 +517,15 @@ Current apps:
   through the vault server (`tools/vault-api`, a Cloudflare Worker with D1 in the owner's
   account, deployed by `.github/workflows/deploy-vault.yml`; Strongroom 0.2.0 added the phone's
   side of sync). Handoffs:
-  `docs/handoffs/strongroom-extension.md`, `docs/handoffs/strongroom-sync.md`.
+  `docs/handoffs/strongroom-extension.md`, `docs/handoffs/strongroom-sync.md`. Wave 3 (2026-12-02): Settings >
+  Password check, the phone's rules ported to `packages/strongroom-core` (see strongroom).
 - **inflow** (`apps/inflow`, formerly Notebox) — personal notification, SMS and
   money archive: saves every notification, the SMS inbox and marked Gmail senders'
   emails (IMAP with an app password) into an encrypted on-phone store (SQLCipher),
   reads bank SMS and emails into a spending ledger, and shows it behind a fingerprint
   lock, with AI summaries, importance, to-dos, money categories and an Ask AI tab
   through AI hub only (no key of its own; never sent: OTPs,
-  blocked apps or senders, apps not recorded, items saved before the owner first turned AI on; Ask AI also sends ledger transactions of any age, with chat titles and a you/not-you flag per item; spending categories and the weekly/monthly reports send the fields of every transaction, including ones from bank pushes and from apps or senders kept from the AI, but never message text). POST_NOTIFICATIONS covers the reports (8 weekly, 4 monthly kept), medicine reminders and the daily summary.
+  blocked apps or senders, apps not recorded, items saved before the owner first turned AI on; Ask AI also sends ledger transactions of any age, with chat titles and a you/not-you flag per item; spending categories send the fields of every transaction, including ones from bank pushes and from apps or senders kept from the AI, but never message text; the weekly and monthly reports send only totals built from the ledger, see Wave 3). POST_NOTIFICATIONS covers the reports (8 weekly, 4 monthly kept), medicine reminders and the daily summary.
   Android only, private Store only (`com.haroon.inflow`; READ_SMS, RECEIVE_SMS,
   INTERNET for `imap.gmail.com` only; AI goes through AI hub on the phone). Kotlin owns
   capture, storage, parsing, Gmail and AI; RN only renders. WhatsApp chats are grouped by contact, WhatsApp text is kept forever, and the media WhatsApp notifications expose is stored encrypted in the app's private files (never sent to the AI). Home is money card, Inbox (one row per chat-like app), Important (no payments), Coming up, Recent chats, All apps; Money has Overview, Reports and All. In an SMS contact list, senders the AI mostly reads as promotions (and no bank) fold into one "Promotions" row (nothing is deleted; the owner can override per sender; schema v7 `sender_promo`). Spec:
@@ -568,6 +652,24 @@ Current apps:
   remembered in meta (`billReminders`, at most 50, the latest-due dropped first) and re-armed
   after a reboot or a force-stop (a reminder under 24 hours late fires a minute after boot, older
   ones are dropped).
+  Wave 3 (2026-12-02): Money > Overview "Repeats" (`core/Recurring.kt`, `repeatHistory`): payees paid
+  about monthly (gaps 25 to 35 days) or weekly (5 to 9), at least 3 times, amounts within 15%, payments
+  at most 2 days apart count once; shows "Usually around the 12th, about Rs 8,000" (amount to 2
+  significant figures) and "Next likely 12 Dec", hidden 10 days after the expected gap, own transfers
+  left out, all history, computed on the phone. Search joins renamed contacts (`sender_names`), the chat
+  name and the AI summary live (no schema change); Money > All search covers every month (`TxnSearch`:
+  name, account, category, currency, amount as "8,000" or "Rs 8,050.50", Urdu digits). Reports: every
+  number comes from the ledger (`ReportFigures`, from `between()` rows); the model gets only those
+  figures and writes only insights (anything else it returns is ignored), with no transaction list,
+  owner name or account in the prompt, and the old 1,000-transaction limit is gone. With AI off the
+  scheduled report is made from the numbers alone ("Numbers only" notice; a manual report succeeds too); with
+  AI on, a cap, hub error or bad reply behaves as before (no numbers-only fallback). Money > All
+  "Export money as CSV" (This month, 3 months, This year, Everything): a plain-text warning, then the
+  system file picker (`ACTION_CREATE_DOCUMENT`, a failed write deletes the half file); columns date,
+  direction, amount, currency, counterparty (saved name), account (at most the last 4 digits),
+  category, source, own transfer; RFC 4180 with a UTF-8 BOM, names starting with `=`, `+`, `-` or `@` get a
+  leading apostrophe; no message text, ids, codes or health (`core/MoneyCsv.kt`; account masking moved to
+  `core/AccountLabel.kt`).
 
 - **clipboard** (`apps/clipboard`) — the owner's own clipboard history, replacing Gboard's
   1-hour delete. Android only, private Store only (`com.haroon.clipboard`). An
@@ -604,6 +706,15 @@ Current apps:
   turns on Ask my life. No INTERNET permission in release (debug only, for Metro). Kotlin owns
   capture, storage, expiry and the shares; RN only renders. Design: `docs/clipboard/DESIGN.md`;
   progress: `docs/handoffs/clipboard.md`.
+  Wave 3 (2026-12-02): "Pause saving" (10 minutes, 1 hour, or until turned on; "Saving is paused" with
+  Resume on the home screen; the bubble still pastes) and "Never save from these apps" (a picker over
+  launcher apps through a `MAIN`/`LAUNCHER` `<queries>` entry, no `QUERY_ALL_PACKAGES`; Strongroom and
+  Clipboard are not listed). `core/CapturePolicy.kt` is checked before the grab is posted, before the
+  clipboard is read, in `captureFocused` and in `ClipStore.capture` and `saveShared`; an unknown source is
+  allowed unless paused, until-resumed is stored as `Long.MAX_VALUE`, and "Save to Clipboard" shows a
+  toast when paused or listed. A copy the policy refused sets an in-memory flag
+  (`refusedAfterCopy`) that stops the app-open read from saving that clip; known limit, accepted: if
+  HyperOS kills Clipboard between the refused copy and the next open, that open can still read the clip.
 - **ai-hub** (`apps/ai-hub`, shown as "AI hub") — the one place on the phone where AI is
   configured: Gemini and Groq keys (several per service, hand-over to the next key, sealed with
   an Android Keystore key), a model per job, an on/off switch per app, and a
@@ -640,6 +751,15 @@ Current apps:
   Wave 2 (2026-12-02): transcribe requests take an optional `language` (`en`, `ur`, `ar`) on
   apiVersion 3; the hub sends it to Whisper only when present, any other value is refused, and a
   hub older than 3 fails such a request with `version`.
+  Wave 3 (2026-12-02): key health (`core/KeyHealth.kt`): each key shows Working, Limited until a
+  time or Refused (HTTP 401 or 403, Gemini 400 "API key not valid") under a label of service plus the
+  last 4 characters (same service and last 4 share a row; 50 keys kept; service holds recorded by the
+  Worker), with a Test button that sends one 1-token chat call with that key alone to the same host as
+  before; 400, 404 and 422 count as working, an unreachable host or 5xx records nothing; removing all
+  keys clears the health. Still no API returns a key. Usage by day: per app, local day and job
+  (calls, tokens, images, texts, audio seconds) for 30 days, shown as "Today" and "Last 30 days" on
+  the Apps screen; lifetime totals and old files are unchanged; still counts only, never prompts
+  or replies.
 - **sieve** (`apps/sieve`) — the owner's ad blocker for Chrome (Manifest V3), sold through
   the Chrome Web Store (release state in `docs/handoffs/sieve.md`). Filter compiler and
   settings logic in `packages/sieve-core`; how to install and what is verified in
@@ -660,6 +780,20 @@ Current apps:
   `userData/dry-runs/`. It leaves out typed text, chosen values and URL queries, makes no model
   call, and nothing leaves the machine. `navigate` is skipped, so the start page must already be
   open. Tests: `tests/dry-run.test.ts` (vitest, no Electron).
+  Wave 3 (2026-12-02): the AI Gateway key is no longer in the installer (`.env` removed from
+  `extraResources`; updates kept). A packaged build uses only the key saved in Settings (TopBar >
+  Settings), sealed with `safeStorage` into `userData/ai-key.bin` (0600; Linux `basic_text` refuses to
+  save); the window sees only `{source, saved, unreadable, canSave}` and never the key; development
+  still reads the environment and the dev `.env`. With no key a goal run is refused at enqueue ("No AI
+  key is set. ..."); clean routine runs and dry runs are unchanged. Navigation is default-deny
+  (`nav-scope.ts`): a run may go only to hosts of its routine's own `navigate` steps (owner
+  parameters only, never extracted values), `definition.allowedHosts` (at most 20, validated, listed
+  in the import review and the "Sites" panel) and `AUTOMATION_NAV_ALLOWLIST` (development
+  only; empty in packaged builds); a host needs a dot (or is `localhost`) and must not be a public suffix; a
+  URL with no host (`javascript:`, `data:`, `file:`) is blocked; a block ends the run with
+  `NavigationBlockedError`, and a goal run holds for a person before a new site (Resume allows,
+  Stop ends). Page-initiated navigation (clicks, posts, redirects) is not covered. OWNER ACTION:
+  rotate the gateway key; installers built before this change carry it.
 
 - **text-ocr** (`packages/text-ocr`) — Expo local module shared by Design Editor mobile and
   PDF Editor: Tesseract (English, Arabic and Urdu, bundled `tessdata_fast`; English unless the caller passes a language) plus a clipboard copy, Android only.
@@ -698,6 +832,9 @@ Backup (2026-12-02): every Store app's manifest sets `allowBackup="false"` and p
 database, sharedpref and the `device_*` (direct-boot) domains from both cloud backup and device
 transfer. `tools/release/src/__tests__/backup-rules.test.ts` fails for any releasable app that
 lacks them; a re-run `expo prebuild` must keep them.
+Exports are files the owner starts and saves through the system picker, not system backup: Nexus
+"Export my notes" (Markdown), Inflow money CSV and Strongroom's sealed backup file (Wave 3). Each is a plain
+warning first (the Strongroom file is sealed), nothing is written on a schedule, and `allowBackup` stays false.
 
 Not here on purpose: `~/Documents/agent-harness` (deferred until its phase
 branches are merged).

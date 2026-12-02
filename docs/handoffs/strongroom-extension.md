@@ -268,3 +268,4 @@ Gate-4 review (secret containment):
 - Accepted edge: when the chosen login field is outside a form, the code can
   target detected OTP fields anywhere on the page (`document`), still only after
   a matching-site click. Not treated as a leak.
+- 2026-12-02 Wave 3: Settings > Password check with the phone's rules ported to packages/strongroom-core (password-health.ts, 10k list in dist). Extension 162/162, strongroom-core 198/198, builds. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).

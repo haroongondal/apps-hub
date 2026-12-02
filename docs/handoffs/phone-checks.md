@@ -415,3 +415,56 @@ Written 2026-12-02 for branch `wave-2`. Every check below is **NOT RUN**. They n
 
 ### Every Store app
 1. NOT RUN: a phone-to-phone transfer to a second phone carries no app data (needs two phones).
+
+## Wave 3 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-3`. Every check below is **NOT RUN**. They need Store-signed release builds. Two steps come first: deploy the Store Worker (`pnpm run deploy` from `tools/store-api`) before the Store resume checks, and rotate the AI Gateway key before shipping any new Autonomous Browsing installer (installers built earlier carry the old key).
+
+### Clipboard
+1. NOT RUN: "Pause saving" for 10 minutes saves nothing and then resumes; "until I turn it on" survives a restart; the bubble still pastes while paused.
+2. NOT RUN: a copy in a listed never-save app saves nothing and others still save; the picker asks for no permission; "Save to Clipboard" shows a toast while paused or listed.
+3. NOT RUN: copy in a listed app, then open Clipboard; the clip is not saved.
+
+### HomeNet
+1. NOT RUN: Recent checks appears after 2 runs and "usual" from the 4th; the provider summary has no names, addresses or MACs.
+2. NOT RUN: a slow or no-internet verdict shows the Deputy restart card; the DNS time is not about 0 ms on a second run; forgetting a network deletes its runs.
+
+### TunnelWall
+1. NOT RUN: no list fetch on mobile data with a stale cache; pull to refresh fetches.
+2. NOT RUN: offline after a connect keeps the last relays; a failing relay drops down, a success clears it.
+3. NOT RUN: billing day 31 with a 1 GB cap shows the notices at 80% and 100%.
+4. NOT RUN: no overlay, storage or vibrate permission in App info; the split-tunnel picker lists apps and searches.
+
+### AI hub
+1. NOT RUN: Test on a good key says Working; a mistyped `gsk_` key says Refused (HTTP 401); offline gives the offline message; a rate-limited key says Limited until a time; removing all keys clears the lines.
+2. NOT RUN: Apps shows "Today" and "Last 30 days"; today resets at midnight.
+
+### Store
+1. NOT RUN: after the Worker deploy, `curl -H "Range: bytes=0-9"` on a signed download answers 206.
+2. NOT RUN: a row shows "Download size"; on mobile data the question appears; Update all asks once.
+3. NOT RUN: airplane mode mid-download, then back on, resumes; one notification per version.
+
+### Nexus
+1. NOT RUN: Ask finds an invoice number and cites it; an Urdu name with Arabic yeh and kaf is found; "from my messages last week" filters; a Roman Urdu question gets a Roman Urdu answer.
+2. NOT RUN: a CNIC scan's "Remind me before it expires" opens Inflow's Add screen; the "Expires" line and Remove work.
+3. NOT RUN: Export my notes to Downloads shows the warning, keeps Urdu intact, includes no Inflow, Clipboard or Deputy items; cancel says "You didn't save it."
+
+### Inflow
+1. NOT RUN: a utility bill (K-Electric) appears under Repeats; a renamed contact is found by search; a word from an AI summary is found.
+2. NOT RUN: Money > All finds "8000" and "Alfalah"; with AI off the Sunday report is numbers only; with AI on the totals match Money.
+3. NOT RUN: Export money as CSV for 3 months opens in Excel and Sheets with Urdu names and `****1234`, after the warning.
+
+### Design Editor
+1. NOT RUN: an Urdu heading switches to Naskh and right-to-left; the PNG and PDF look right.
+2. NOT RUN: Share after Save sends the saved file; a shared design `.json` asks "Open this design?" and opens with the unsaved-changes question, also while the editor is open.
+3. NOT RUN: "All pages" saves one image per page with content.
+
+### Strongroom and the Chrome extension
+1. NOT RUN: "Can I get back in?" counts match, then differ after adding a login; airplane mode shows the offline message and leaves Sync unchanged; a right and a wrong recovery key; sync off hides the check button.
+2. NOT RUN: Save a backup file to Downloads, clear storage, restore (passes return, sync off); a wrong password or an edited file writes nothing.
+3. NOT RUN: the extension's Password check lists flagged logins.
+
+### Autonomous Browsing
+1. NOT RUN: `dist:local` has no `.env`; a goal run says no key is set; save a key, quit and reopen keeps it (macOS Keychain entry exists).
+2. NOT RUN: a search-and-capture routine still navigates; a goal run reaching a new site holds with a banner (Resume allows, Stop ends).
+3. NOT RUN: rotate the AI Gateway key; the old one stops working.

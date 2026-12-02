@@ -309,6 +309,22 @@ so locking the screen or switching apps does not stop it, and a reopened Store s
 download finishes while the Store is in the background, it does not start the install (Play Protect's prompt would
 go unseen and time out); it posts "ready to install" and waits for the user to tap Update.
 
+- **Size and mobile data** (Wave 3, 2026-12-02): a row with a button shows "Download size 59 MB" (nothing when the
+  release has no size). On a metered network (`isActiveNetworkMetered`; an unknown network counts as not metered)
+  a tap asks "Download now or wait for Wi-Fi?"; **Update all** asks once with the total, then installs the queue
+  without asking again (`apps/store/src/download-size.ts`). This needs the normal permission
+  `ACCESS_NETWORK_STATE`.
+- **Resume**: a failed download keeps `<release sha256>.part` and the next try sends `Range: bytes=N-`. A matching
+  206 appends, a 200 restarts, a 416 drops the part and retries once, a 206 at the wrong offset drops the part and
+  fails. A part older than 7 days is not reused, and every `.part` that is not the current release's is deleted
+  before each fetch. The sha256, package and certificate checks before install are unchanged. **Resume needs the
+  Worker deployed**: the signed `/f/` route answers Range (206 with `Content-Range`, 416 `bytes */size`,
+  `Accept-Ranges`; multi-range or malformed gets the whole file) only after `pnpm run deploy` from
+  `tools/store-api`. Against the old Worker every retry starts again from 0.
+- **Update notices**: the background check notifies once per version (the last announced `versionCode` per package
+  is remembered and the notification alerts only once). A rollback that lowers the available version does not
+  re-announce; a higher one does.
+
 ### Setup and health
 The **Setup and health** row opens a screen with one card per installed app (every id in `ANDROID_PACKAGES`
 except `store` and `notch`, found by package, so HomeNet and TunnelWall count). Pure logic and its tests:

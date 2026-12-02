@@ -159,3 +159,4 @@ app refused, real Gemini/Groq replies, cancel during a read) need a Store build 
 - 2026-12-02 Wave 1: the hub declares AUTOPILOT and serves a `health` row on `com.haroon.aihub.applink` for the Store; heartbeat on open or foreground and on allowed calls at most once a minute. Gates: harness 146/0/0. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.
 
 - 2026-12-02 Wave 2: transcribe `language` (`en`, `ur`, `ar`) on apiVersion 3, sent to Whisper only when present; hub tests 148, ai-hub-client 14. Not phone-checked; Android code not compiled in the cloud run; Mac gates required. Worker.kt and AiHubClient.kt not compiled.
+- 2026-12-02 Wave 3: Key health with a Test button (KeyHealth.kt) and usage by day and job (30 days). Harness 163/0/0; AiHubCoreModule.kt and Worker.kt not compiled. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
