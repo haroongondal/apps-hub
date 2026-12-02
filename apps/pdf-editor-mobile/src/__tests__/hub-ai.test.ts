@@ -215,3 +215,13 @@ test('the fence code comes from crypto when the runtime has it, else the phone, 
     Object.defineProperty(globalThis, 'crypto', { value: saved, configurable: true });
   }
 });
+
+test('no safe fence code is a bad request the owner reads at once, never a wait for AI hub', async () => {
+  const fake = fakeHub();
+  const ai = hubAi({ hub: fake.hub, nonce: () => 'not a code' });
+  const unsafe = (e: unknown) => e instanceof AiError && e.kind === 'bad_request' && e.message === 'Nexus could not make a safe request on this phone.';
+  await assert.rejects(ai.answer('why?', ['a'], {}), unsafe);
+  await assert.rejects(ai.extract(['a']), unsafe);
+  assert.equal(fake.requests.length, 0);
+  assert.ok(!PAUSING.includes('bad_request'), 'the queue does not pause on it');
+});

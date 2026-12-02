@@ -4,17 +4,21 @@
  * `neutral` and `noFence` stay as a second layer: the data never holds two angle brackets in a row either.
  */
 
+import { AiError } from './types.ts';
+
 /** 64 to 256 random bits as lower-case hex, from a secure generator. Injected so the app can use the platform's own. */
 export type NonceSource = () => string;
 
 const NONCE = /^[0-9a-f]{16,64}$/;
+// A bad request, not a hub fault: the owner reads it at once and the item does not wait for AI hub.
+const UNSAFE = 'Nexus could not make a safe request on this phone.';
 
 type Crypto = { getRandomValues?: (a: Uint8Array) => Uint8Array };
 
 /** 128 bits from crypto.getRandomValues. Throws when there is none, so no prompt is ever built with a guessable marker. */
 export const cryptoNonce: NonceSource = () => {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (typeof c?.getRandomValues !== 'function') throw new Error('Nexus could not make a safe request on this phone.');
+  if (typeof c?.getRandomValues !== 'function') throw new AiError('bad_request', UNSAFE);
   return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
@@ -28,7 +32,7 @@ export interface Fence {
 
 export function makeFence(name: string, source: NonceSource = cryptoNonce): Fence {
   const nonce = source();
-  if (!NONCE.test(nonce)) throw new Error('Nexus could not make a safe request on this phone.');
+  if (!NONCE.test(nonce)) throw new AiError('bad_request', UNSAFE);
   return {
     nonce,
     open: `<<<${name} ${nonce}>>>`,
