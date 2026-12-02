@@ -1,6 +1,7 @@
 package expo.modules.inflowcore.android
 
 import android.app.AlarmManager
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -21,9 +22,7 @@ import java.util.Date
 import java.util.concurrent.TimeUnit
 
 object MedicineReminders {
-  // A new id: the old one was made before the channel was locked (LockedChannel).
-  const val CHANNEL = "medicines_locked"
-  const val OLD_CHANNEL = "medicines"
+  const val CHANNEL = "medicines"
   const val EXTRA_MEDICINE = "medicineId"
   const val EXTRA_DUE = "dueAt"
   const val ACTION_TAKEN = "expo.modules.inflowcore.medicine.TAKEN"
@@ -35,7 +34,7 @@ object MedicineReminders {
   private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
   fun allowed(ctx: Context): Boolean =
-    ReportNotifier.allowed(ctx) && NotificationManagerCompat.from(ctx).let { m -> listOf(CHANNEL, OLD_CHANNEL).none { m.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE } }
+    ReportNotifier.allowed(ctx) && NotificationManagerCompat.from(ctx).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 
   fun rearm(ctx: Context) {
     val app = ctx.applicationContext
@@ -90,7 +89,7 @@ object MedicineReminders {
   private fun post(ctx: Context, m: Medicine, d: Dose, state: ReminderState?, now: Long) {
     if (!ReportNotifier.allowed(ctx)) return
     val manager = NotificationManagerCompat.from(ctx)
-    LockedChannel.ensure(ctx, CHANNEL, "Medicine reminders", NotificationManager.IMPORTANCE_HIGH, OLD_CHANNEL)
+    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Medicine reminders", NotificationManager.IMPORTANCE_HIGH))
     val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle("Medicine reminder").build()
     val b = NotificationCompat.Builder(ctx, CHANNEL)
       .setSmallIcon(R.drawable.inflow_report).setContentTitle("Take ${m.name}")
