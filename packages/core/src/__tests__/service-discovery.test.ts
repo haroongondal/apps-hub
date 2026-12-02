@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ScanEventName, ServiceEvent } from '../model.ts';
-import { collectServiceEvents, isDiscoveryRunningError } from '../service-discovery.ts';
+import { addServiceType, collectServiceEvents, isDiscoveryRunningError } from '../service-discovery.ts';
 import { TcpScanEngine } from '../tcp-scan-engine.ts';
 import type { NetLensNativeBinding } from '../native-binding.ts';
 
@@ -135,4 +135,18 @@ test('discoverServices still fails on any other rejection', async () => {
   const f = fake(() => Promise.reject(new Error('React context unavailable')));
   await assert.rejects(new TcpScanEngine(f.binding).discoverServices(30), /React context/);
   assert.equal(f.count(), 0);
+});
+
+// Any LAN device can announce service types; the scan screen lists them all.
+test('addServiceType cleans each type, cuts it to 40 characters and keeps at most 20', () => {
+  const types = new Set<string>();
+  addServiceType(types, '_http');
+  addServiceType(types, '_ev\u202Eil\nx');
+  addServiceType(types, '\u202E\u200B');
+  addServiceType(types, 42);
+  addServiceType(types, '_' + 'a'.repeat(100));
+  addServiceType(types, '_http');
+  assert.deepEqual([...types], ['_http', '_evil x', '_' + 'a'.repeat(39)]);
+  for (let i = 0; i < 50; i++) addServiceType(types, `_t${i}`);
+  assert.equal(types.size, 20);
 });
