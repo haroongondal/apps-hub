@@ -305,3 +305,92 @@ test('the share authorities each app treats as its own are the contract ones (no
     assert.deepEqual(declared, [authority], id);
   }
 });
+
+// What each share serves: the fixture its provider's JVM test binds to, and the TS declaration it was made from (for the types).
+const SERVED_FILES: [fixture: string, declaration: string][] = [
+  ['packages/autopilot-contract/fixtures/suggestions.share.json', 'packages/autopilot-contract/src/index.ts'],
+  ['packages/autopilot-contract/fixtures/briefing.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
+  ['packages/autopilot-contract/fixtures/ask-items.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
+  ['packages/autopilot-contract/fixtures/ask-ids.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
+  ['packages/autopilot-contract/fixtures/debits.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
+  ['apps/deputy/modules/deputy-agent/android/src/test/resources/applink/waiting.share.json', 'apps/deputy/src/links.ts'],
+  ['apps/deputy/modules/deputy-agent/android/src/test/resources/applink/runs.share.json', 'apps/deputy/src/links.ts'],
+  ['apps/clipboard/modules/clipboard-core/android/src/test/resources/applink/pinned.share.json', 'apps/clipboard/src/links.ts'],
+  ['packages/core/fixtures/who-is-home.share.json', 'packages/core/src/home-shares.ts'],
+  ['packages/core/fixtures/new-devices.share.json', 'packages/core/src/home-shares.ts'],
+  ['packages/core/fixtures/home-now.share.json', 'packages/core/src/home-shares.ts'],
+  ['packages/open-tunnel-core/fixtures/shield.share.json', 'packages/open-tunnel-core/src/shield-share.ts'],
+  ['apps/strongroom/modules/strongroom-vault/android/src/test/resources/expiry.share.json', 'apps/strongroom/src/expiry-share.ts'],
+  ['apps/pdf-editor-mobile/modules/nexus-links/fixtures/today.share.json', 'apps/pdf-editor-mobile/modules/nexus-links/src/provided.ts'],
+];
+
+interface Served { columns: string[]; types: Record<string, string>; maxRows: number }
+function served(): Map<string, Served> {
+  const out = new Map<string, Served>();
+  for (const [fixture, declaration] of SERVED_FILES) {
+    const f = JSON.parse(read(path.join(repo, fixture)));
+    const src = read(path.join(repo, declaration));
+    const at = src.indexOf(`path: '${f.path}'`);
+    assert.ok(at >= 0, `${declaration} declares no path ${f.path}`);
+    const cols = /columns: \{([^}]*)\}/.exec(src.slice(at))?.[1] ?? '';
+    const types = Object.fromEntries([...cols.matchAll(/(\w+): '([\w?]+)'/g)].map((m) => [m[1], m[2]]));
+    assert.deepEqual(Object.keys(types), f.columns, `${fixture} and ${declaration} disagree`);
+    out.set(`${f.authority}/${f.path}`, { columns: f.columns, types, maxRows: f.maxRows });
+  }
+  const health = JSON.parse(read(path.join(repo, 'packages/app-link-contract/fixtures/app-health.share.json')));
+  const healthTypes = { app_id: 'string', accessibility: 'int?', listener: 'int?', ai_source: 'string', last_seen_at: 'long?' };
+  for (const a of Object.values(HEALTH_AUTHORITIES)) out.set(`${a}/health`, { columns: health.columns, types: healthTypes, maxRows: health.maxRows });
+  return out;
+}
+
+interface Read { who: string; key: string; columns: string[]; types?: Record<string, string>; maxRows?: number }
+function reads(): Read[] {
+  const out: Read[] = [];
+  const halo = JSON.parse(read(path.join(repo, 'apps/halo/modules/halo-engine/fixtures/link-shares.json')));
+  for (const [name, s] of Object.entries<{ authority: string; path: string; columns: string[]; maxRows: number }>(halo)) {
+    out.push({ who: `Halo ${name}`, key: `${s.authority}/${s.path}`, columns: s.columns, maxRows: s.maxRows });
+  }
+  const nexus = JSON.parse(read(path.join(repo, 'apps/pdf-editor-mobile/modules/nexus-links/fixtures/reader-shares.json')));
+  for (const [name, s] of Object.entries<{ authority: string; path: string; columns: [string, string][]; maxRows: number }>(nexus)) {
+    out.push({ who: `Nexus ${name}`, key: `${s.authority}/${s.path}`, columns: s.columns.map((c) => c[0]), types: Object.fromEntries(s.columns), maxRows: s.maxRows });
+  }
+  // Inflow's briefing readers: Col.LONG reads a non-null whole number, LONG_OPT a nullable one, TEXT a string.
+  const briefing = read(path.join(repo, 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/core/BriefingReaders.kt'));
+  const uris = Object.fromEntries([...briefing.matchAll(/const val (\w+_URI) = "content:\/\/([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  const COL: Record<string, string> = { LONG: 'long', LONG_OPT: 'long?', TEXT: 'string' };
+  for (const m of briefing.matchAll(/Reader\((\w+_URI), SiblingPackages\.\w+, mapOf\(([^)]*)\), (\d+)\)/g)) {
+    const cols = [...m[2].matchAll(/"(\w+)" to Col\.(\w+)/g)];
+    out.push({ who: `Inflow briefing ${m[1]}`, key: uris[m[1]], columns: cols.map((c) => c[1]), types: Object.fromEntries(cols.map((c) => [c[1], COL[c[2]]])), maxRows: Number(m[3]) });
+  }
+  for (const file of ['apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/core/ShieldRead.kt', 'apps/deputy/modules/deputy-agent/android/src/main/java/expo/modules/deputyagent/core/ShieldRead.kt']) {
+    const t = read(path.join(repo, file));
+    const authority = /const val AUTHORITY = "([^"]+)"/.exec(t)?.[1];
+    const p = /const val URI = "content:\/\/\$AUTHORITY\/(\w+)"/.exec(t)?.[1];
+    out.push({ who: file, key: `${authority}/${p}`, columns: [...(/val COLUMNS = listOf\(([^)]*)\)/.exec(t)?.[1] ?? '').matchAll(/"(\w+)"/g)].map((c) => c[1]), maxRows: Number(/const val MAX_ROWS = (\d+)/.exec(t)?.[1]) });
+  }
+  const home = read(path.join(repo, 'apps/open_tunnel_vpn/modules/open-tunnel-native/android/src/main/java/expo/modules/opentunnelnative/HomeNowRead.kt'));
+  out.push({
+    who: 'TunnelWall HomeNowRead', key: `${/const val AUTHORITY = "([^"]+)"/.exec(home)?.[1]}/${/const val PATH = "([^"]+)"/.exec(home)?.[1]}`,
+    columns: [...(/val COLUMNS = listOf\(([^)]*)\)/.exec(home)?.[1] ?? '').matchAll(/"(\w+)"/g)].map((c) => c[1]),
+  });
+  return out;
+}
+
+test('every share another app reads is served with the columns, nullability and row cap the reader expects', () => {
+  const s = served();
+  const all = reads();
+  assert.ok(all.length >= 17, `only ${all.length} readers found`);
+  for (const r of all) {
+    const want = s.get(r.key);
+    assert.ok(want, `${r.who} reads ${r.key}, which no provider serves`);
+    assert.deepEqual([...r.columns].sort(), [...want.columns].sort(), `${r.who}: columns`);
+    if (r.maxRows !== undefined) assert.ok(r.maxRows >= want.maxRows, `${r.who} keeps ${r.maxRows} rows of ${want.maxRows}: rows would be dropped`);
+    for (const [c, t] of Object.entries(r.types ?? {})) {
+      const sent: string = want.types[c];
+      const base = (x: string) => x.replace('?', '').replace(/^int$/, 'long');
+      assert.equal(base(t), base(sent), `${r.who}: ${c} is read as ${t}, served as ${sent}`);
+      // A reader that wants a value where the provider may send null drops those rows.
+      assert.ok(t.endsWith('?') || !sent.endsWith('?'), `${r.who}: ${c} is read as ${t} but may be null (${sent})`);
+    }
+  }
+});
