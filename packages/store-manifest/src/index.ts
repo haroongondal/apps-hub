@@ -66,7 +66,8 @@ export const StoreAppSchema = z.object({
 export const StoreManifestSchema = z.object({
   schemaVersion: z.literal(1),
   generatedAt: z.iso.datetime(),
-  apps: z.array(StoreAppSchema),
+  // One entry per id, as upsertAndroidRelease writes it: a second one would be a row the release tool never updates.
+  apps: z.array(StoreAppSchema).refine((apps) => new Set(apps.map((a) => a.id)).size === apps.length, 'an app id is listed twice'),
 });
 
 export type AndroidRelease = z.infer<typeof AndroidReleaseSchema>;

@@ -139,3 +139,12 @@ test('upsert never goes back: an equal or lower versionCode is refused for a rol
   assert.equal(nextVersionCode(m, 'netlens'), 43);
   assert.equal(nextVersionCode(m, 'store'), 2);
 });
+// The release tool writes one entry per id. Two would show two rows for one app, and the release tool would update
+// only the first, leaving the other one's older build installable from the Store for ever.
+test('a manifest with the same app id twice is refused', () => {
+  const m = upsertAndroidRelease(emptyManifest(), app, release(3));
+  const twice = { ...m, apps: [m.apps[0], { ...m.apps[0], android: release(2) }] };
+  assert.equal(StoreManifestSchema.safeParse(twice).success, false);
+  assert.equal(StoreManifestSchema.safeParse({ ...m, apps: [m.apps[0], { ...m.apps[0], id: 'store' }] }).success, true);
+});
+
