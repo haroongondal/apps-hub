@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import HaloEngine, { type Aod, type Settings } from 'halo-engine';
 
 export type SettingsPatch = Partial<Pick<Settings, 'enabled' | 'pattern'>> & {
@@ -82,6 +83,15 @@ export function useSettings(): [Settings, UpdateSettings, SettingsSync] {
     }),
     [write],
   );
+
+  // A Quick Settings tile may have flipped a switch while Halo was in the back; read the stored settings again
+  // so a later write from this screen does not put the old switch back. A write still waiting wins.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && !timer.current) sync.reload();
+    });
+    return () => sub.remove();
+  }, [sync]);
 
   return [settings, update, sync];
 }
