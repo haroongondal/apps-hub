@@ -187,7 +187,9 @@ Current apps:
   (Expo + WebView), both booting the shared engine in
   `packages/pdf-editor-engine` (`build.mjs` inlines it for mobile). The mobile
   app's home screen is a searchable **Library** (folders, tags, full-text search,
-  Arabic and Urdu normalised) over one `library.db`: logic in
+  Arabic and Urdu normalised) over one `library.db` (its migrations run with foreign keys off in one
+  queued job, only when a step is pending, and `foreign_key_check` runs before commit; the 1.3.2 to
+  1.4.0 cascade lost scan pages on phones that already took that update): logic in
   `packages/library-core`, app glue in `apps/pdf-editor-mobile/src/library`. Scan
   and Reader build on it; specs `docs/pdf-editor/`, progress `docs/handoffs/pdf-editor-scan.md`.
   The mobile app is named **Nexus** since N2 (package id and Store id unchanged): an opt-in
@@ -440,6 +442,8 @@ Current apps:
   The gate reads each label twice, with joiners dropped and with each joiner as a space, and asks if either reading holds a verb. Shared and imported text loses every invisible format (Cf) character, tag characters included, before it reaches the model; line breaks, tabs, Urdu and emoji stay. The confirmation gate is unchanged: every send, pay, delete or post waits for the owner's tap,
   and five minutes without one counts as no
   (`AgentLoopTest.aScheduledRunMeetsTheSameGateAsAManualRunAndNeverActsWithoutTheOwner`).
+  Stored settings: only a part that no longer validates resets to its default and the rest is kept; a cost
+  limit that falls back never rises above what the owner stored.
   Schedules live in `deputy-settings`, and their history (last 30, up to 30 days) in
   `filesDir/deputy/schedules/`. `ScheduledRun.PAYMENTS_ALLOWED` is an open owner decision: it is
   `true` on the branch, so a repeating task that reads like a payment still runs up to the gate.
@@ -529,7 +533,8 @@ Current apps:
   alone on failure; "Prove my recovery key" checks the typed key (cleared after) against the key in use
   through `VaultFormat.unlockWithRecovery`, with the vault unlocked. "Save a backup file" (unlocked
   vault, master password asked again first, like Export all) writes the stored header, the
-  already-sealed records, the format version and an HMAC-SHA-256 under a key derived from the vault key
+  already-sealed records, the format version and an HMAC-SHA-256 (over the file's own version, so a later
+  format never breaks an older file) under a key derived from the vault key
   to the place the owner picks (`ACTION_CREATE_DOCUMENT`); nothing is plaintext. Setup > "Restore from a
   backup file" asks for the file, the master password (and the account key if flagged), checks the
   password and the MAC before writing, keeps records this version can't open unchanged and says how
@@ -559,7 +564,8 @@ Current apps:
   is on; all six are off by default and nothing leaves the phone. Red pulse: TunnelWall `shield` +
   `health` and HomeNet `new_devices`. Waiting pulse, always-on Waiting row and bubble: Inflow
   `suggestions` and Deputy `waiting`. Briefing: Inflow `briefing` (column `personal`, not
-  `private`); HomeNet `who_is_home` only as a count, only with 'Show private briefing lines' (off
+  `private`); Halo drops Inflow briefing lines of kind `home` and shows only its own count of people at
+  home, so names never show; HomeNet `who_is_home` only as a count, only with 'Show private briefing lines' (off
   by default), and shown only in Halo's in-app preview. Before each read Halo checks the
   provider's package and signer against a fixed owner table; any refusal, missing provider or
   timeout counts as no data. The always-on screen is the lock screen and fails closed: while
@@ -812,7 +818,9 @@ Current apps:
   are kept with a 160 px thumbnail and pasted back through a private, non-exported FileProvider
   that serves only the clips folder. Only `content://` sources are read, never Clipboard's own
   authorities. The read runs off the main thread with a 5 s limit, so a hostile app's stalled
-  stream cannot freeze capture. Images never go in the `pinned` share. No INTERNET permission in release (debug only, for Metro). Kotlin owns
+  stream cannot freeze capture. Images never go in the `pinned` share. A full SQL page that filtering leaves empty (only codes) is never
+  served as the end of the list: the share reads on to the next page and fails after 50 reads
+  (`ClipLinks.PINNED_MAX_READS`), which Nexus counts as a failed read that deletes nothing. No INTERNET permission in release (debug only, for Metro). Kotlin owns
   capture, storage, expiry and the shares; RN only renders. Design: `docs/clipboard/DESIGN.md`;
   progress: `docs/handoffs/clipboard.md`.
   Wave 3 (2026-12-02): "Pause saving" (10 minutes, 1 hour, or until turned on; "Saving is paused" with
@@ -967,6 +975,9 @@ lacks them; a re-run `expo prebuild` must keep them.
 Exports are files the owner starts and saves through the system picker, not system backup: Nexus
 "Export my notes" (Markdown), Inflow money CSV and Strongroom's sealed backup file (Wave 3). Each is a plain
 warning first (the Strongroom file is sealed), nothing is written on a schedule, and `allowBackup` stays false.
+
+Release notes live in `docs/release-notes/2.0.0/<id>.md`; pass one with `pnpm release <id> -m "$(cat <file>)"`
+(`docs/app-store.md`). Shared flow fixtures, run by each app's tests, are in `packages/app-link-contract/fixtures/flows`.
 
 Not here on purpose: `~/Documents/agent-harness` (deferred until its phase
 branches are merged).

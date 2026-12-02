@@ -637,3 +637,13 @@ Written 2026-12-02 for branch `wave-10`. Every check below is **NOT RUN**. The A
 4. NOT RUN: Nexus, first start after the update: the Library tab shows "Tidying your library" once and the list works after it; the second start shows no notice. With the phone nearly full, the notice does not appear and the library still opens.
 5. NOT RUN: Strongroom, Settings, "Codes from SMS": refuse the SMS permission. The switch stays off and the message reads "Codes from SMS need the SMS permission. Allow SMS for Strongroom in App info, then turn this on again." Refuse for good: App info opens.
 6. NOT RUN: TunnelWall, connected: the traffic meter on the home screen counts. Put the app in the background for a minute, come back: it resumes with the next second's bytes, not a spike.
+
+## Wave 11 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-11`. Every check below is **NOT RUN**. The Android code was not compiled in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: Nexus, install 1.3.2 (or 1.4.0), scan a document of several pages, then update to this build. Open the item: every scan page is still there and the Library lists it. Repeat from the other starting version.
+2. NOT RUN: Strongroom, restore a v1 backup file (made before this build) on a phone with no vault: it opens with the master password, the MAC check passes and the logins are all there.
+3. NOT RUN: Deputy, set a model, a step limit and a cost limit, then update the app: the settings are all still set, and a limit is never higher than before.
+4. NOT RUN: Halo, with Inflow's briefing share on: the preview shows no line naming who is home, only Halo's own count (with "Show private briefing lines" on).
+5. NOT RUN: Clipboard, pin more than 200 one-time codes with one text clip after them, turn on "Let Nexus read my pinned clips": the text clip reaches Nexus and nothing already read is deleted.
