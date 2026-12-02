@@ -145,6 +145,49 @@ class ShareRulesTest {
   }
 
   @Test
+  fun takesSendSendMultipleAndViewOnly() {
+    assertTrue(ShareRules.acceptsAction("android.intent.action.SEND"))
+    assertTrue(ShareRules.acceptsAction("android.intent.action.SEND_MULTIPLE"))
+    assertTrue(ShareRules.acceptsAction("android.intent.action.VIEW"))
+    assertFalse(ShareRules.acceptsAction("android.intent.action.EDIT"))
+    assertFalse(ShareRules.acceptsAction("android.intent.action.MAIN"))
+    assertFalse(ShareRules.acceptsAction(null))
+  }
+
+  @Test
+  fun aViewIntentCarriesItsOneFileInItsDataOnly() {
+    val view = ShareRules.streams("android.intent.action.VIEW", single = { "extra-stream" }, multiple = { listOf("a", "b") }, data = { "content://media/external/file/12" })
+    assertEquals(listOf("content://media/external/file/12"), view)
+    assertEquals(emptyList<String>(), ShareRules.streams<String>("android.intent.action.VIEW", { "extra-stream" }, { null }, { null }))
+    assertEquals(listOf("extra-stream"), ShareRules.streams("android.intent.action.SEND", { "extra-stream" }, { listOf("a") }, { "data" }))
+    assertEquals(listOf("a", "b"), ShareRules.streams("android.intent.action.SEND_MULTIPLE", { "x" }, { listOf("a", null, "b") }, { "data" }))
+    assertEquals(emptyList<String>(), ShareRules.streams("android.intent.action.EDIT", { "x" }, { listOf("a") }, { "data" }))
+  }
+
+  @Test
+  fun aViewIntentNeverAddsTextOrASubject() {
+    assertFalse(ShareRules.readsText("android.intent.action.VIEW"))
+    assertTrue(ShareRules.readsText("android.intent.action.SEND"))
+    assertTrue(ShareRules.readsText("android.intent.action.SEND_MULTIPLE"))
+    assertFalse(ShareRules.readsText(null))
+  }
+
+  @Test
+  fun aViewedPdfPassesTheSameSourceRules() {
+    // Open with Nexus from a file manager or a download: another app's content:// address is allowed.
+    assertTrue(allowed("com.android.providers.downloads.documents", resolved = "com.android.providers.downloads"))
+    assertTrue(allowed("com.google.android.apps.nbu.files.provider", resolved = "com.google.android.apps.nbu.files", path = "/storage/emulated/0/Download/bill.pdf"))
+    // file:// could point at Nexus's own files, so it is refused even with a path outside them.
+    assertFalse(allowed("", scheme = "file", path = "/storage/emulated/0/Download/bill.pdf"))
+    assertFalse(allowed(null, host = null, scheme = "file", path = "/data/data/com.haroon.pdfeditor/files/library/abc/document.pdf"))
+    // Nexus's own providers, by name or by what they resolve to, and a descriptor in its own storage.
+    assertFalse(allowed(own))
+    assertFalse(allowed("com.haroon.pdfeditor.FileSystemFileProvider"))
+    assertFalse(allowed("another.alias", resolved = "com.haroon.pdfeditor"))
+    assertFalse(allowed("media", path = "/data/user/0/com.haroon.pdfeditor/files/library/abc/document.pdf"))
+  }
+
+  @Test
   fun stopsCopyingPastTheCap() {
     val data = ByteArray(200_000) { it.toByte() }
     val out = ByteArrayOutputStream()

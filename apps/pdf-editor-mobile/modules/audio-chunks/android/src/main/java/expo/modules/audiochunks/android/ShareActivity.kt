@@ -20,13 +20,13 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.SecureRandom
 
-// No UI: copies what was shared into the inbox while it still holds the read grant, then opens Nexus's Intake screen
-// with only the inbox id. Nothing is added until the user taps Add there.
+// No UI: copies what was shared, or the PDF opened with Nexus, into the inbox while it still holds the read grant, then
+// opens Nexus's Intake screen with only the inbox id. Nothing is added until the user taps Add there.
 class ShareActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val received = intent
-    if (savedInstanceState != null || (received.action != Intent.ACTION_SEND && received.action != Intent.ACTION_SEND_MULTIPLE)) {
+    if (savedInstanceState != null || !ShareRules.acceptsAction(received.action)) {
       finish()
       return
     }
@@ -64,8 +64,8 @@ object ShareInbox {
       val manifest = JSONObject()
         .put("v", 1)
         .put("createdAt", System.currentTimeMillis())
-        .put("text", ShareRules.truncate(intent.getCharSequenceExtra(Intent.EXTRA_TEXT), ShareRules.MAX_TEXT + 1) ?: JSONObject.NULL)
-        .put("subject", ShareRules.truncate(intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT), ShareRules.MAX_SUBJECT) ?: JSONObject.NULL)
+        .put("text", textExtra(intent, Intent.EXTRA_TEXT, ShareRules.MAX_TEXT + 1) ?: JSONObject.NULL)
+        .put("subject", textExtra(intent, Intent.EXTRA_SUBJECT, ShareRules.MAX_SUBJECT) ?: JSONObject.NULL)
         .put("count", streams.size)
         .put("files", files)
       val tmp = File(dir, "inbox.json.tmp")
@@ -78,12 +78,16 @@ object ShareInbox {
     }
   }
 
+  private fun textExtra(intent: Intent, key: String, max: Int): String? =
+    if (ShareRules.readsText(intent.action)) ShareRules.truncate(intent.getCharSequenceExtra(key), max) else null
+
   private fun streamsOf(intent: Intent): List<Uri> =
-    if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
-      IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
-    } else {
-      listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-    }
+    ShareRules.streams(
+      intent.action,
+      single = { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) },
+      multiple = { IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) },
+      data = { intent.data },
+    )
 
   private fun copyOne(context: Context, own: OwnStorage, uri: Uri, dir: File, name: String, cap: Long): JSONObject {
     val entry = JSONObject().put("file", JSONObject.NULL).put("name", "Shared file").put("mime", "").put("sniffed", "unknown").put("size", 0).put("refused", JSONObject.NULL)

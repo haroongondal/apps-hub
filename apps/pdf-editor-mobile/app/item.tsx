@@ -22,6 +22,8 @@ import { audioFile } from '../src/nexus/content';
 import { jobLabel, minutesDetail, actionError, seekTo, sourceText } from '../src/nexus/labels';
 import { isMakingMinutes, makeMinutes } from '../src/nexus/minutes';
 import { SendButtons } from '../src/nexus/send-buttons';
+import { minutesText, transcriptText } from '../src/nexus/share-text';
+import { TextActions } from '../src/nexus/text-actions';
 import { dueFor, dueText, type QuickPick } from '../src/nexus/today';
 import { refreshTodayShare } from '../src/nexus/today-share';
 import { enqueue, keepOut, kick, onQueueChange, openKnowledge, takeBack } from '../src/nexus/worker';
@@ -166,7 +168,7 @@ function MinutesSection({ item, saved, making, ai, playFrom }: { item: Item; sav
             : MINUTES_FOOTER
         }
       >
-        {saved ? <Row title={<Text>{saved.minutes.summary}</Text>} /> : null}
+        {saved ? <Row title={<Text selectable>{saved.minutes.summary}</Text>} /> : null}
         {making ? (
           <Row title="Making minutes…">
             <Progress value={null} />
@@ -187,6 +189,7 @@ function MinutesSection({ item, saved, making, ai, playFrom }: { item: Item; sav
         </Group>
       ) : null}
       {saved?.minutes.actions.length ? <Group title="Action items">{saved.minutes.actions.map(action)}</Group> : null}
+      {saved ? <TextActions title="Minutes" text={() => minutesText(item.title, saved.minutes)} /> : null}
       {making ? null : saved ? (
         <Button label="Make minutes again" variant="secondary" onPress={again} />
       ) : (
@@ -247,6 +250,7 @@ function Recording({
           ))}
         </Group>
       ) : null}
+      {segments.length ? <TextActions title="Transcript" text={() => transcriptText(item.title, segments)} /> : null}
     </>
   );
 }
