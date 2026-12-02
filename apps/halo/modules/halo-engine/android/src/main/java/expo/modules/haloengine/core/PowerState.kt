@@ -4,12 +4,13 @@ object PowerState {
   const val LOW_PERCENT = 15
   const val ALARM_SOON_MS = 60 * 60_000L
 
-  // BatteryManager's BATTERY_STATUS_CHARGING and _FULL, copied so this stays plain JVM.
-  private const val STATUS_CHARGING = 2
-  private const val STATUS_FULL = 5
-
-  /** Plugged in counts even when the battery says not charging (a hot or full battery pauses charging). */
-  fun charging(status: Int, plugged: Int): Boolean = plugged > 0 || status == STATUS_CHARGING || status == STATUS_FULL
+  /**
+   * Plugged in (EXTRA_PLUGGED, a positive AC, USB, wireless or dock flag) and nothing else: a hot, full or limited battery
+   * pauses charging while plugged, and some batteries still say charging or full after the cable comes out. status is
+   * kept for the callers but does not decide.
+   */
+  @Suppress("UNUSED_PARAMETER")
+  fun charging(status: Int, plugged: Int): Boolean = plugged > 0
 
   fun percent(level: Int, scale: Int): Int? = if (level < 0 || scale <= 0) null else level * 100 / scale
 
