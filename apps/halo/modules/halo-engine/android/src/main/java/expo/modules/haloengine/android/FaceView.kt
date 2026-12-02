@@ -15,6 +15,7 @@ import expo.modules.haloengine.core.Faces
 import expo.modules.haloengine.core.timeText
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 // The face is rebuilt once per minute (per second with seconds on), never per frame; onDraw only shifts and paints it.
 class FaceView(ctx: Context) : View(ctx) {
@@ -53,6 +54,9 @@ class FaceView(ctx: Context) : View(ctx) {
     removeCallbacks(tick)
     if (!isAttachedToWindow || width == 0 || height == 0) return
     val ms = System.currentTimeMillis()
+    // A Calendar keeps the zone it was made in; an always-on screen that stays up through a time zone change follows the new one.
+    now.timeZone = TimeZone.getDefault()
+    alarm.timeZone = now.timeZone
     now.timeInMillis = ms
     val o = input.options
     input.hour = now.get(Calendar.HOUR_OF_DAY)
