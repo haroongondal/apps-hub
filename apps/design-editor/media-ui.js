@@ -371,7 +371,8 @@ $('addFiles').onclick = async () => {
     fail(err);
   }
 };
-$('pickSong').onclick = async () => {
+// The Music tool's controls were lost in the 8b805458 merge, so the song picker is wired only when the page has one.
+if ($('pickSong')) $('pickSong').onclick = async () => {
   try {
     const song = await api.pickSong();
     if (!song) return;
