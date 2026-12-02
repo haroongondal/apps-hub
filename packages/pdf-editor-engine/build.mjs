@@ -1,4 +1,4 @@
-// Inlines the five classic scripts and the two design-system stylesheets (fonts
+// Inlines the six classic scripts and the two design-system stylesheets (fonts
 // as data: URLs) of the mobile shell into one self-contained file for the Expo
 // WebView asset. Pure Node, no dependencies. The vendor files keep their
 // upstream license blurbs — inlining preserves their comment headers.
@@ -10,7 +10,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 const page = path.join(dir, 'mobile.html');
 const out = path.resolve(dir, '../../apps/pdf-editor-mobile/assets/editor/editor.html');
 
-const scripts = ['vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/pdf-lib.min.js', 'textedit.js', 'core.js'];
+const scripts = ['vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/pdf-lib.min.js', 'textedit.js', 'arabic-text.js', 'core.js'];
 let html = fs.readFileSync(page, 'utf8');
 for (const src of scripts) {
   const tag = `<script src="${src}"></script>`;
