@@ -1,5 +1,7 @@
 import type { Kind, SuggestionRow } from '@apps-hub/autopilot-contract';
-import type { AutopilotSettings } from 'inflow-core';
+import type { AutopilotSettings, PaidHint } from 'inflow-core';
+import { whenLabel } from './format.ts';
+import { formatAmount } from './money.ts';
 
 const KIND_LABELS: Record<Kind, string> = { reply: 'Reply', bill: 'Bill', event: 'Event', money: 'Check a payment' };
 export const kindLabel = (kind: Kind): string => KIND_LABELS[kind] ?? 'Suggestion';
@@ -50,6 +52,19 @@ export function runDoneMessage(kind: Kind, bankAppSet: boolean): string {
   if (kind === 'bill') return 'Reminder set for the morning it is due.';
   if (kind === 'money') return bankAppSet ? 'Bank app opened.' : 'Inflow opened.';
   return 'Deputy is starting.';
+}
+
+// "Looks paid?" on a waiting bill: what went out and when. The owner decides with Done or Not yet; nothing closes by itself.
+export const paidPrompt = (h: PaidHint, now: number): string => `Looks paid? ${formatAmount(h.amountMinor, h.currency)} went out ${dateWords(whenLabel(h.at, now))}.`;
+
+const dateWords = (label: string): string => (label === 'Yesterday' ? 'yesterday' : /^\d\d:\d\d$/.test(label) ? `today at ${label}` : `on ${label}`);
+
+// One hint per waiting bill, by suggestion id; hints for rows that are not waiting bills are dropped.
+export function paidHintsFor(rows: SuggestionRow[], hints: PaidHint[]): Map<number, PaidHint> {
+  const bills = new Set(rows.filter((r) => r.state === 'waiting' && r.kind === 'bill').map((r) => r.id));
+  const out = new Map<number, PaidHint>();
+  for (const h of hints) if (bills.has(h.suggestionId) && !out.has(h.suggestionId)) out.set(h.suggestionId, h);
+  return out;
 }
 
 // What the owner sees after Pay with Deputy: null for a cancel (they know), a line for the rest.

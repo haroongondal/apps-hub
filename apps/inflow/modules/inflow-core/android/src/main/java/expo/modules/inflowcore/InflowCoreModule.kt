@@ -64,11 +64,13 @@ import expo.modules.inflowcore.core.HealthForAsk
 import expo.modules.inflowcore.core.GmailPolicy
 import expo.modules.inflowcore.core.HealthAggregate
 import expo.modules.inflowcore.core.Journal
+import expo.modules.inflowcore.core.LooksPaid
 import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ProposeReply
 import expo.modules.inflowcore.core.ProposeToDeputy
 import expo.modules.inflowcore.core.RawMedia
 import expo.modules.inflowcore.core.Retention
+import expo.modules.inflowcore.core.SuggestionKind
 import expo.modules.inflowcore.core.SuggestionMoves
 import expo.modules.inflowcore.core.SuggestionState
 import expo.modules.inflowcore.core.toMap
@@ -606,6 +608,29 @@ class InflowCoreModule : Module() {
       SuggestionMoves.move(SqlSuggestionStore(store().db), id, SuggestionState.SKIPPED, System.currentTimeMillis())
       SuggestionNotifier.cancel(context, id)
       sendSuggestions()
+    }
+
+    // I1: waiting bills with a money-out of the same amount within 7 days of the due date (never an own transfer), one hint each. A prompt only: nothing is closed here.
+    Function("looksPaid") { ->
+      val s = store()
+      val suggestions = SqlSuggestionStore(s.db)
+      suggestions.expire(System.currentTimeMillis())
+      val ledger = SqlLedgerStore(s.db)
+      LooksPaid.hints(suggestions.waiting(), ledger::between, s.meta(LooksPaid.META)).map(LooksPaid::toMap)
+    }
+
+    // "Looks paid?" Done: the existing done move, on the owner's tap only.
+    Function("doneSuggestion") { id: Long ->
+      SuggestionMoves.move(SqlSuggestionStore(store().db), id, SuggestionState.DONE, System.currentTimeMillis())
+      SuggestionNotifier.cancel(context, id)
+      sendSuggestions()
+    }
+
+    // "Looks paid?" Not yet: that one transaction is not offered for that bill again; another match still may be.
+    Function("notYetPaid") { suggestionId: Long, txnId: Long ->
+      val s = store()
+      val bills = SqlSuggestionStore(s.db).waiting().filter { it.kind == SuggestionKind.BILL }.map { it.id }.toSet()
+      s.setMeta(LooksPaid.META, LooksPaid.notYet(s.meta(LooksPaid.META), suggestionId, txnId, bills))
     }
 
     Function("autopilotSettings") { ->

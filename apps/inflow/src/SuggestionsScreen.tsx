@@ -2,15 +2,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Empty, Group, Header, Notice, Pill, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { State, SuggestionRow } from '@apps-hub/autopilot-contract';
-import InflowCore, { addSuggestionsListener } from 'inflow-core';
+import InflowCore, { addSuggestionsListener, type PaidHint } from 'inflow-core';
 import { dueLabel } from './ai.ts';
-import { groupByState, kindLabel, payWithDeputyMessage, runDoneMessage } from './autopilot.ts';
+import { groupByState, kindLabel, paidHintsFor, paidPrompt, payWithDeputyMessage, runDoneMessage } from './autopilot.ts';
 import { LOAD_ERROR } from './messages.ts';
 import { useHardwareBack } from './useHardwareBack.ts';
 
 const RUN_ERROR = "Inflow couldn't start that. Close and reopen the app, then try again.";
 const SKIP_ERROR = "Inflow couldn't skip that. Close and reopen the app, then try again.";
 const PAY_ERROR = "Inflow couldn't hand that to Deputy. Close and reopen the app, then try again.";
+const DONE_ERROR = "Inflow couldn't mark that done. Close and reopen the app, then try again.";
 const REPLY_NOTE = 'Deputy will ask you before it sends anything.';
 const STATE_LABEL: Record<State, string> = { waiting: 'Waiting', started: 'Started', done: 'Done', skipped: 'Skipped', expired: 'Expired' };
 
@@ -27,8 +28,26 @@ const bankAppIsSet = (): boolean => {
   }
 };
 
-// Run and Skip for any list of suggestions; onChanged reloads the list after either one.
-export function useSuggestionActions(onChanged: () => void): { run: (row: SuggestionRow) => void; skip: (id: number) => void; pay: (id: number) => void; message: ActionMessage | null } {
+// "Looks paid?" hints for the waiting bills; a failed read only means no prompt.
+export function loadPaidHints(rows: SuggestionRow[]): Map<number, PaidHint> {
+  try {
+    return paidHintsFor(rows, InflowCore.looksPaid());
+  } catch {
+    return new Map();
+  }
+}
+
+export interface SuggestionActions {
+  run: (row: SuggestionRow) => void;
+  skip: (id: number) => void;
+  pay: (id: number) => void;
+  done: (id: number) => void;
+  notYet: (hint: PaidHint) => void;
+  message: ActionMessage | null;
+}
+
+// Run, Skip, Done and Not yet for any list of suggestions; onChanged reloads the list after each one.
+export function useSuggestionActions(onChanged: () => void): SuggestionActions {
   const [message, setMessage] = useState<ActionMessage | null>(null);
   const paying = useRef(false);
   const run = (row: SuggestionRow) => {
@@ -62,10 +81,29 @@ export function useSuggestionActions(onChanged: () => void): { run: (row: Sugges
         onChanged();
       });
   };
-  return { run, skip, pay, message };
+  // Done and Not yet answer "Looks paid?"; only Done moves the bill.
+  const done = (id: number) => {
+    try {
+      InflowCore.doneSuggestion(id);
+      setMessage(null);
+    } catch {
+      setMessage({ tone: 'danger', text: DONE_ERROR });
+    }
+    onChanged();
+  };
+  const notYet = (hint: PaidHint) => {
+    try {
+      InflowCore.notYetPaid(hint.suggestionId, hint.txnId);
+    } catch {
+      // The prompt simply shows again next time.
+    }
+    onChanged();
+  };
+  return { run, skip, pay, done, notYet, message };
 }
 
-export function SuggestionRowItem({ row, now, onRun, onSkip, onPay }: { row: SuggestionRow; now: number; onRun: (row: SuggestionRow) => void; onSkip: (id: number) => void; onPay: (id: number) => void }) {
+export function SuggestionRowItem({ row, now, actions, paid }: { row: SuggestionRow; now: number; actions: SuggestionActions; paid?: PaidHint }) {
+  const { run: onRun, skip: onSkip, pay: onPay } = actions;
   const waiting = row.state === 'waiting';
   const when = row.due_at === null ? '' : ` · ${dueLabel(row.due_at, now)}`;
   return (
@@ -83,6 +121,15 @@ export function SuggestionRowItem({ row, now, onRun, onSkip, onPay }: { row: Sug
         )
       }
     >
+      {waiting && row.kind === 'bill' && paid !== undefined && (
+        <View style={{ gap: space.xs }}>
+          <Text variant="caption">{paidPrompt(paid, now)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <Button label="Done" variant="secondary" size="sm" onPress={() => actions.done(row.id)} accessibilityHint={`Mark as paid: ${row.title}`} />
+            <Button label="Not yet" variant="ghost" size="sm" onPress={() => actions.notYet(paid)} accessibilityHint={`Not paid yet: ${row.title}`} />
+          </View>
+        </View>
+      )}
       {waiting && row.kind === 'bill' && <Button label="Pay with Deputy" variant="ghost" size="sm" onPress={() => onPay(row.id)} accessibilityHint={`Ask Deputy to help pay: ${row.title}`} />}
       {waiting && row.kind === 'reply' && (
         <Text variant="caption" tone="muted">
@@ -97,12 +144,15 @@ export function SuggestionRowItem({ row, now, onRun, onSkip, onPay }: { row: Sug
 export function SuggestionsScreen({ onBack }: { onBack: () => void }) {
   useHardwareBack(onBack);
   const [rows, setRows] = useState<SuggestionRow[]>([]);
+  const [paid, setPaid] = useState<Map<number, PaidHint>>(new Map());
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     try {
-      setRows(InflowCore.suggestions(['waiting', 'started', 'done', 'skipped', 'expired'], 200));
+      const next = InflowCore.suggestions(['waiting', 'started', 'done', 'skipped', 'expired'], 200);
+      setRows(next);
+      setPaid(loadPaidHints(next));
       setError(null);
     } catch {
       setError(LOAD_ERROR);
@@ -115,7 +165,8 @@ export function SuggestionsScreen({ onBack }: { onBack: () => void }) {
     const sub = addSuggestionsListener(load);
     return () => sub.remove();
   }, [load]);
-  const { run, skip, pay, message } = useSuggestionActions(load);
+  const actions = useSuggestionActions(load);
+  const { message } = actions;
 
   const { waiting, history } = groupByState(rows);
   const now = Date.now();
@@ -129,14 +180,14 @@ export function SuggestionsScreen({ onBack }: { onBack: () => void }) {
       {waiting.length > 0 && (
         <Group title="Waiting">
           {waiting.map((r) => (
-            <SuggestionRowItem key={r.id} row={r} now={now} onRun={run} onSkip={skip} onPay={pay} />
+            <SuggestionRowItem key={r.id} row={r} now={now} actions={actions} paid={paid.get(r.id)} />
           ))}
         </Group>
       )}
       {history.length > 0 && (
         <Group title="History">
           {history.map((r) => (
-            <SuggestionRowItem key={r.id} row={r} now={now} onRun={run} onSkip={skip} onPay={pay} />
+            <SuggestionRowItem key={r.id} row={r} now={now} actions={actions} />
           ))}
         </Group>
       )}
