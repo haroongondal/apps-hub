@@ -54,7 +54,8 @@ const RULES: Rule[] = [
   },
   // The Eid and Ramadan dates come from a table made ahead (islamic-dates.ts), widened by a day for moon sighting.
   { re: /\beid ul (fitr|adha)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow(m[1] as 'fitr' | 'adha', n, m[2] ? +m[2] : null) },
-  { re: /\beid(?! ul)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow('any', n, m[1] ? +m[1] : null) },
+  // "Eid milad" is a birthday or the Prophet's birthday, neither of the two Eids in the table.
+  { re: /\beid(?! ul| milad)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow('any', n, m[1] ? +m[1] : null) },
   { re: /\bramadan(?:\s+(\d{4}))?\b/, window: (m, n) => ramadanWindow(n, m[1] ? +m[1] : null) },
   {
     // A weekday alone is the latest one, today included; "last friday" is the one before today.

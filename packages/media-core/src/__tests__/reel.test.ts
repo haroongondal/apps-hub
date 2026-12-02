@@ -196,3 +196,9 @@ test('"sal girah" is a birthday, not the word year', () => {
   assert.deepEqual(parseReelQuery('سال گرہ', WED), { words: 'birthday party', window: null });
   assert.deepEqual(parseReelQuery('pichle sal', WED), { words: '', window: win([2025, 1, 1], [2026, 1, 1]) });
 });
+
+test('Eid milad is not Eid ul Fitr or Eid ul Adha', () => {
+  assert.equal(parseReelQuery('eid milad', WED).window, null);
+  assert.equal(parseReelQuery('عید میلاد', WED).window, null);
+  assert.notEqual(parseReelQuery('eid', WED).window, null);
+});
