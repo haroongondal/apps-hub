@@ -2,7 +2,7 @@ import {
   AccountKeyRequired, FLAG_PREFIX, checkPasswords, ImportError, KdfOutOfRange, SyncAuthError, SyncHttpError, SyncOfflineError, SyncRollbackError, adoptHeader,
   equalBytes, exportForChrome, formatEmailCode, fromBase64, formatRecoveryKey, generateEmailCode, headerFromJson, headerToJson, kdfWeaker, matches,
   newId, open, openEntry, openEscrow, openSignin, openWithPassword, parseAccountKey, parseEmailCode, parseGoogleExport, parseRecoveryKey, parseTotp, randomBytes, readEntries,
-  recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, sameUsername, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
+  recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, pickUsername, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
   signInWithRecovery, siteFromUrl, syncOnce, toBase64, tokenHash, totpState, unlockWithRecovery, utf8, withNewPassword, writeEntries,
 } from 'strongroom-core';
 import type { Entry, Header, HealthFlag, KdfParams, Login, RecordStore, Site, SignedIn, SyncReport, SyncStore, TotpState, Transport } from 'strongroom-core';
@@ -272,8 +272,11 @@ export function createService(deps: Deps) {
   };
   const dropPending = (tabId: number) => editPending(({ [String(tabId)]: _gone, ...rest }) => rest);
 
-  const existingFor = (all: Found[], site: Site, username: string): Found | undefined =>
-    all.find((f) => matches(f.login.sites, site) && sameUsername(f.login.username, username));
+  // As the phone's Saves.decide: "Bob" and "bob" can be two accounts, so the exact one first, a near match only when it is the only one.
+  const existingFor = (all: Found[], site: Site, username: string): Found | undefined => {
+    const forSite = all.filter((f) => matches(f.login.sites, site));
+    return forSite[pickUsername(forSite.map((f) => f.login.username), username)];
+  };
   // A change form often shows no username: its new password then goes to the site's one login, and with several it is offered as new.
   const existingForCapture = (all: Found[], site: Site, c: Captured): Found | undefined => {
     const found = existingFor(all, site, c.username);

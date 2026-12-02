@@ -1598,3 +1598,17 @@ test('a changed password from a form with no username updates the site\'s one lo
   await lone.call({ type: 'capture', username: '', password: PW2, change: 'yes' }, at);
   assert.equal((await lone.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
 });
+
+// Same rule as the phone (username-cases.json "pick"): a case twin is never overwritten by a guess.
+test('with "Bob" and "bob" saved, a sign-in updates the exact one, and a third spelling is offered as new', async () => {
+  const s = await unlocked();
+  const { id: lower } = await add(s, { username: 'bob' });
+  const { id: upper } = await add(s, { username: 'Bob' });
+  const at = page('https://login.bank.com/', 51);
+  await s.call({ type: 'capture', username: 'Bob', password: PW2 }, at);
+  await s.call({ type: 'resolvePending', tabId: 51, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id: upper })).password, PW2);
+  assert.equal((await s.call<Detail>({ type: 'get', id: lower })).password, PW1);
+  await s.call({ type: 'capture', username: 'BOB', password: 'pw-3' }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 51 })).intent, 'new');
+});

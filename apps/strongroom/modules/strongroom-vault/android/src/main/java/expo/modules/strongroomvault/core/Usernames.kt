@@ -13,4 +13,12 @@ object Usernames {
   fun key(username: String): String = username.trim { it in EDGE }.lowercase(Locale.ROOT)
 
   fun same(a: String, b: String): Boolean = key(a) == key(b)
+
+  /** Which saved username a sign-in updates: the first exact match, else the only one [same] accepts; -1 for none or several. */
+  fun pick(saved: List<String>, username: String): Int {
+    val exact = saved.indexOf(username)
+    if (exact >= 0) return exact
+    val loose = saved.indices.filter { same(saved[it], username) }
+    return if (loose.size == 1) loose[0] else -1
+  }
 }

@@ -1,5 +1,5 @@
 {
-  "note": "When a saved sign-in updates an existing login: the usernames are the same after removing leading and trailing space, tab, CR, LF, form feed, vertical tab and no-break space, and lowercasing with Unicode's locale-free full mapping. Kotlin (Usernames.same) and TypeScript (sameUsername) read this file. Strings use \\u escapes so an editor cannot change them.",
+  "note": "When a saved sign-in updates an existing login: the usernames are the same after removing leading and trailing space, tab, CR, LF, form feed, vertical tab and no-break space, and lowercasing with Unicode's locale-free full mapping. Kotlin (Usernames.same) and TypeScript (sameUsername) read this file. pick: which saved login a sign-in updates (Usernames.pick, pickUsername): the first exact match, else the only login that matches as above, else none (a new login). Strings use \\u escapes so an editor cannot change them.",
   "same": [
     ["me", "me"],
     ["Me@Example.com", "me@example.com"],
@@ -20,5 +20,14 @@
     ["ك", "ک"],
     ["me​", "me"],
     ["", "me"]
+  ],
+  "pick": [
+    { "why": "an exact match wins over one that differs in case", "saved": ["bob", "Bob"], "typed": "Bob", "want": 1 },
+    { "why": "an exact match wins even when it comes first", "saved": ["Bob", "bob"], "typed": "Bob", "want": 0 },
+    { "why": "one login differing only in case is updated", "saved": ["Me@Example.com", "other"], "typed": " me@example.com ", "want": 0 },
+    { "why": "two logins differing only in case: neither is guessed", "saved": ["Bob", "BOB"], "typed": "bob", "want": null },
+    { "why": "no match at all", "saved": ["alice"], "typed": "bob", "want": null },
+    { "why": "two exact matches: the first, as before", "saved": ["me", "me"], "typed": "me", "want": 0 },
+    { "why": "nothing saved", "saved": [], "typed": "me", "want": null }
   ]
 }

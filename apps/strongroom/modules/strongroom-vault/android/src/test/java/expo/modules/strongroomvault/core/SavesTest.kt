@@ -67,6 +67,15 @@ class SavesTest {
     assertEquals(SaveAction.Create("L"), Saves.decide(index, site, "me2@example.com", "L"))
   }
 
+  // "Bob" and "bob" as two accounts: the exact one is updated, and with no exact one neither is guessed.
+  @Test fun aCaseTwinIsNeverOverwrittenSilently() {
+    val s = listOf(Site(true, "example.com"))
+    val index = listOf(item("lower", "bob", sites = s), item("upper", "Bob", sites = s))
+    assertEquals(SaveAction.Update("upper"), Saves.decide(index, site, "Bob", "L"))
+    assertEquals(SaveAction.Update("lower"), Saves.decide(index, site, "bob", "L"))
+    assertEquals(SaveAction.Create("L"), Saves.decide(index, site, "BOB", "L"))
+  }
+
   @Test fun firstMatchingItemWins() {
     val s = listOf(Site(true, "example.com"))
     val index = listOf(item("first", "me", sites = s), item("second", "me", sites = s))

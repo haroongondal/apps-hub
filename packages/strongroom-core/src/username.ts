@@ -6,3 +6,11 @@ const EDGE = /^[ \t\r\n\f\v ]+|[ \t\r\n\f\v ]+$/g;
 export const usernameKey = (username: string): string => username.replace(EDGE, '').toLowerCase();
 
 export const sameUsername = (a: string, b: string): boolean => usernameKey(a) === usernameKey(b);
+
+/** Which saved username a sign-in updates: the first exact match, else the only one that matches by sameUsername; -1 for none or several. */
+export function pickUsername(saved: readonly string[], username: string): number {
+  const exact = saved.indexOf(username);
+  if (exact >= 0) return exact;
+  const loose = saved.flatMap((u, i) => (sameUsername(u, username) ? [i] : []));
+  return loose.length === 1 ? loose[0] : -1;
+}
