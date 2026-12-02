@@ -10,6 +10,13 @@ class LinkSharesEdgeTest {
   private fun suggestion(vararg over: Pair<String, Any?>): RawRow =
     mapOf<String, Any?>("id" to 1L, "kind" to "reply", "title" to "Reply", "item_id" to 3L, "due_at" to null, "state" to "waiting", "created_at" to 1L, "expires_at" to 2L) + over
 
+  // U+061C is a direction mark like U+200E and U+200F; U+2060 to U+2064 and U+FEFF draw nothing, so a title of only them looked blank.
+  @Test fun theArabicLetterMarkAndOtherInvisibleFormatCharactersAreTakenOut() {
+    assertEquals("علی کو جواب دیں", LinkShares.clean("علی\u061C کو جواب دیں"))
+    assertEquals("a b", LinkShares.clean("a\u2060\uFEFFb"))
+    assertNull(LinkShares.clean("\u2060\uFEFF\u061C"))
+  }
+
   @Test fun urduAndArabicTextIsKeptAsItIs() {
     val urdu = "امی کو دوائی کا یاد دلائیں"
     assertEquals(urdu, LinkShares.clean(urdu))

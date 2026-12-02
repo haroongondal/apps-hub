@@ -91,6 +91,6 @@ object LinkShares {
     return cut.ifEmpty { null }
   }
 
-  private val CONTROL = Regex("[\\p{Cc}\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u2028\\u2029]")
+  private val CONTROL = Regex("[\\p{Cc}\\u061C\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\u2028\\u2029\\uFEFF]")
   private val SPACES = Regex("\\s+")
 }
