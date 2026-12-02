@@ -194,3 +194,22 @@ describe('apps that never touch the network', () => {
     });
   }
 });
+
+// Android's HttpURLConnection waits forever unless told otherwise, sends "Dalvik/2.1.0 (Linux; U; Android 14; <model> ...)"
+// as its User-Agent, and follows redirects. Every request site in shipped Kotlin sets a deadline, its own User-Agent and
+// no redirects (a redirect could carry a token, a key or the body to another host).
+describe('HTTP clients in shipped Kotlin', () => {
+  const kotlin = shipped.filter((f) => /\.(kt|java)$/.test(f));
+
+  it('every HttpURLConnection has timeouts, its own User-Agent and no redirects', () => {
+    const sites = kotlin.filter((f) => /\.openConnection\(\)/.test(read(f)));
+    assert.ok(sites.length >= 3, sites.join());
+    for (const f of sites) {
+      const src = read(f);
+      const opens = src.match(/\.openConnection\(\)/g)!.length;
+      for (const rule of [/\.connectTimeout = /g, /\.readTimeout = /g, /\.instanceFollowRedirects = false/g, /\.setRequestProperty\("User-Agent", "[A-Za-z]+"\)/g]) {
+        assert.equal(src.match(rule)?.length ?? 0, opens, `${f}: ${rule.source}`);
+      }
+    }
+  });
+});
