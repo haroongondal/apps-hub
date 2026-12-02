@@ -187,7 +187,7 @@ YouTube tools have their own switch, "YouTube tools", on the menu's YouTube tab 
 - **Theme.** Dark theme, an accent colour (twelve colours and YouTube red; it leaves the logo and the Subscribe button alone), and My CSS, added to every YouTube page after the accent.
 - **Experiments.** Three presets that undo YouTube's modern player, its icons and its horizontal volume slider (all off), and a "Flag overrides" box, one `name=value` per line. A change made there applies from the next page load. Changing these can break YouTube; clear them to undo.
 - **Screenshots.** A PNG of the frame on screen, with your filters and flips, saved as `Downloads/Sieve/<title> <time>.png`.
-- **Backup.** Settings has a Backup and import section: one file with `settings` (blocking) and `youtube`. Importing rebuilds My filters' compiled data. Counts, build data and the session are not in it.
+- **Backup.** Settings has a Backup and import section: one file (version 2) with `settings` (blocking), `youtube` and `downloads`. A version 1 file, which has no Downloads part, still imports and leaves the Downloads settings as they are. Importing rebuilds My filters' compiled data. Counts, build data and the session are not in it.
 
 ### Where the settings live
 
@@ -337,7 +337,6 @@ The list says "Retry in Chrome" for a download that failed: it asks Chrome to do
 - After a browser restart a download that was being saved can be saved a second time as `name (1).ext`.
 - Alarms are checked in an unpacked extension only (a packaged extension is limited to one firing per 30 seconds).
 - Chrome's download bubble may flash during a take-over (not verified: headless Chrome shows none).
-- Backup and import does not include Downloads settings until a post-merge follow-up.
 - "Delete" on a finished row removes it from the list only; the saved file stays. On an unfinished row it removes the partly downloaded data too.
 - The list and every screen show only measured speed and time left. More parts often change nothing, and the settings text says so.
 
