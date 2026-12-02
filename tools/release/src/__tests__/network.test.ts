@@ -182,15 +182,16 @@ describe('apps that never touch the network', () => {
     [...xml.matchAll(/<uses-permission\b[^>]*>/g)].map((m) => m[0]).filter((t) => !/tools:node="remove"/.test(t)).map((t) => /android:name="([^"]+)"/.exec(t)![1]);
   const removes = (xml: string) => /<uses-permission android:name="android\.permission\.INTERNET" tools:node="remove"\/>/.test(xml);
 
-  // Halo reads only from sibling apps on the phone, and Clipboard keeps what the owner copies: a release with no INTERNET
-  // means a bad dependency has nowhere to send it.
-  for (const app of ['halo', 'clipboard']) {
-    it(`${app} drops INTERNET in release`, () => {
+  // Halo reads only from sibling apps on the phone, Clipboard keeps what the owner copies, and Nexus holds the whole library
+  // and sends AI work only through AI hub's bound service: a release with no INTERNET means a bad dependency, or a page in
+  // Nexus's WebView, has nowhere to send it. (Debug keeps INTERNET for Metro.)
+  for (const app of ['halo', 'clipboard', 'pdf-editor-mobile']) {
+    it(`${app} drops INTERNET in release and reaches no host`, () => {
       const dir = `apps/${app}/android/app/src`;
       const release = existsSync(join(ROOT, dir, 'release/AndroidManifest.xml')) ? read(`${dir}/release/AndroidManifest.xml`) : '';
       assert.ok(removes(read(`${dir}/main/AndroidManifest.xml`)) || removes(release));
-      assert.ok(!granted(read(`${dir}/main/AndroidManifest.xml`)).includes('android.permission.INTERNET'));
-      assert.deepEqual(HOSTS[`apps/${app}`] === undefined ? [] : Object.values(HOSTS[`apps/${app}`]!).filter((r) => r !== LINK), []);
+      assert.deepEqual(granted(release), []);
+      assert.deepEqual(Object.values(HOSTS[`apps/${app}`]!).filter((r) => r !== LINK), []);
     });
   }
 });
