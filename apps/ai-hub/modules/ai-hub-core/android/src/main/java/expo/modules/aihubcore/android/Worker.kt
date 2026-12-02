@@ -14,6 +14,9 @@ import expo.modules.aihubcore.core.AiError
 import expo.modules.aihubcore.core.BadRequest
 import expo.modules.aihubcore.core.CallLog
 import expo.modules.aihubcore.core.Job
+import expo.modules.aihubcore.core.JobCount
+import expo.modules.aihubcore.core.KeyEvent
+import expo.modules.aihubcore.core.KeyHealth
 import expo.modules.aihubcore.core.KeyRing
 import expo.modules.aihubcore.core.LoggedCall
 import expo.modules.aihubcore.core.ModelChoice
@@ -26,9 +29,11 @@ import expo.modules.aihubcore.core.Results
 import expo.modules.aihubcore.core.Service
 import expo.modules.aihubcore.core.Settings
 import expo.modules.aihubcore.core.Usage
+import expo.modules.aihubcore.core.UsageDays
 import expo.modules.aihubcore.core.readCapped
 import expo.modules.aihubcore.core.routeFor
 import expo.modules.aihubcore.core.withImage
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
@@ -195,17 +200,22 @@ class Worker(context: Context) {
     val r = p.request
     val chosen = models()
     val choice = chosen.getValue(r.job)
-    val provider = Provider(ring(), transport)
+    val provider = Provider(ring(), transport, onKey = ::noteKey)
     return when (r.job) {
       Job.CHAT, Job.VISION -> {
         val messages = if (r.job == Job.VISION) withImage(r.messages, r.mime!!, Base64.encodeToString(read(p), Base64.NO_WRAP)) else r.messages
         val route = routeFor(r, chosen)
         val turn = provider.chat(route.choice, messages, r.tools, r.maxTokens, r.reasoningEffort, r.toolChoice, route.fallback)
-        record(p.pkg, r.job, turn.served.service, turn.usage.inputTokens, turn.usage.outputTokens)
+        record(p.pkg, r.job, turn.served.service, turn.usage.inputTokens, turn.usage.outputTokens, images = if (r.job == Job.VISION) 1 else 0)
         Results.chat(turn, r.apiVersion)
       }
-      Job.EMBED -> Results.embed(provider.embed(choice, r.texts, r.dimensions), choice.model) { Base64.encodeToString(it, Base64.NO_WRAP) }.also { record(p.pkg, r.job, choice.service, 0, 0) }
-      Job.TRANSCRIBE -> Results.transcribe(provider.transcribe(choice, read(p), r.fileName!!, r.mime!!, r.segments, r.language)).also { record(p.pkg, r.job, choice.service, 0, 0) }
+      Job.EMBED -> Results.embed(provider.embed(choice, r.texts, r.dimensions), choice.model) { Base64.encodeToString(it, Base64.NO_WRAP) }.also { record(p.pkg, r.job, choice.service, 0, 0, texts = r.texts.size.toLong()) }
+      Job.TRANSCRIBE -> {
+        val transcript = provider.transcribe(choice, read(p), r.fileName!!, r.mime!!, r.segments, r.language)
+        // Seconds are known only when the caller asked for timed segments; otherwise the call is counted with no seconds.
+        record(p.pkg, r.job, choice.service, 0, 0, audioSeconds = Math.ceil(transcript.segments?.maxOfOrNull { it.end } ?: 0.0).toLong())
+        Results.transcribe(transcript)
+      }
     }
   }
 
@@ -226,10 +236,12 @@ class Worker(context: Context) {
 
   // A lost usage count or log row must never fail the caller's request, so a write error is dropped.
   @Synchronized
-  private fun record(pkg: String, job: Job, service: Service, inputTokens: Long, outputTokens: Long) {
+  private fun record(pkg: String, job: Job, service: Service, inputTokens: Long, outputTokens: Long, images: Long = 0, texts: Long = 0, audioSeconds: Long = 0) {
     val now = System.currentTimeMillis()
+    val day = UsageDays.dayOf(now, TimeZone.getDefault().getOffset(now).toLong())
     runCatching {
-      store.put("usage", Usage.fromJson(store.get("usage")).record(pkg, Settings.key(service), inputTokens, outputTokens, now).toJson())
+      val delta = JobCount(1, inputTokens, outputTokens, images, texts, audioSeconds)
+      store.put("usage", Usage.fromJson(store.get("usage")).record(pkg, Settings.key(service), inputTokens, outputTokens, now).recordJob(pkg, job.name.lowercase(), day, delta).toJson())
     }
     runCatching {
       store.update("call_log") { CallLog.toJson(CallLog.add(CallLog.parse(it), LoggedCall(pkg, job.name.lowercase(), Settings.key(service), now))) }
@@ -253,12 +265,19 @@ class Worker(context: Context) {
     }
   }
 
+  // A lost health row must never fail the caller's request, so a write error is dropped.
+  private fun noteKey(label: String, event: KeyEvent) {
+    runCatching { store.update("key_health") { KeyHealth.fromJson(it).record(label, event, System.currentTimeMillis()).toJson() } }
+  }
+
   private fun hold(service: String, retryAfterMs: Long?) {
-    val wait = synchronized(lock) {
+    val (wait, until) = synchronized(lock) {
       val now = System.currentTimeMillis()
       queue.onLimited(service, retryAfterMs, now)
-      (queue.heldUntil(service) ?: now) - now
+      val until = queue.heldUntil(service) ?: now
+      (until - now) to until
     }
+    runCatching { store.update("key_health") { KeyHealth.fromJson(it).hold(service, until).toJson() } }
     runCatching { executor.schedule({ pump() }, wait, TimeUnit.MILLISECONDS) }
   }
 

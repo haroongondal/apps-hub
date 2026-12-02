@@ -443,3 +443,93 @@ class ProviderTest {
     assertEquals(AiError.Kind.SERVER, e.kind)
   }
 }
+
+class ProviderKeyHealthTest {
+  private val g1 = "gsk_aaaa1111"
+  private val g2 = "gsk_bbbb2222"
+  private val ok = HttpReply(200, """{"choices":[{"message":{"role":"assistant","content":"done"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}""")
+
+  private class Run(vararg replies: HttpReply) {
+    val queue = ArrayDeque(replies.toList())
+    val bodies = mutableListOf<String>()
+    val seen = mutableListOf<Pair<String, KeyEvent>>()
+    val transport = Transport { _, _, body, _ -> bodies += String(body); queue.removeFirst() }
+  }
+
+  private fun provider(run: Run, vararg keys: String) =
+    Provider(KeyRing(keys.toList()), run.transport, {}, onKey = { l, e -> run.seen += l to e })
+
+  @Test fun sendReportsEachKeyItTriedByLabel() {
+    val run = Run(HttpReply(401, "no"), HttpReply(429, "slow", retryAfterMs = 7_000), ok)
+    provider(run, g1, g2, "gsk_cccc3333").chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10)
+    assertEquals(
+      listOf(
+        labelOf(g1) to KeyEvent(KeyStatus.REFUSED, 401),
+        labelOf(g2) to KeyEvent(KeyStatus.LIMITED, 429, 7_000),
+        labelOf("gsk_cccc3333") to KeyEvent(KeyStatus.OK),
+      ),
+      run.seen,
+    )
+  }
+
+  @Test fun aRejectedRequestSaysNothingAboutTheKey() {
+    val run = Run(HttpReply(500, "boom"))
+    try {
+      provider(run, g1).chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10, allowFallback = false)
+    } catch (e: AiError) {
+    }
+    assertEquals(emptyList<Pair<String, KeyEvent>>(), run.seen)
+  }
+
+  @Test fun reportsNeverCarryTheKeyText() {
+    val run = Run(HttpReply(401, "no"))
+    try {
+      provider(run, g1).chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10, allowFallback = false)
+    } catch (e: AiError) {
+    }
+    assertFalse(run.seen.toString().contains(g1))
+  }
+
+  @Test fun probeSendsOneTokenOfChatWithOnlyThatKey() {
+    val run = Run(ok)
+    val event = provider(run, g1, g2).probe(Service.GROQ, g2)
+    assertEquals(KeyEvent(KeyStatus.OK), event)
+    assertEquals(1, run.bodies.size)
+    val body = Json.parseToJsonElement(run.bodies[0]).jsonObject
+    assertEquals(Job.CHAT.default.model, body["model"]!!.jsonPrimitive.content)
+    assertTrue(run.bodies[0].contains("\"max_tokens\":1") || run.bodies[0].contains("\"max_completion_tokens\":1"))
+    assertEquals(listOf(labelOf(g2) to KeyEvent(KeyStatus.OK)), run.seen)
+  }
+
+  @Test fun probeUsesTheGeminiChatModelForAGeminiKey() {
+    val run = Run(ok)
+    provider(run, "AIzacccc3333").probe(Service.GEMINI, "AIzacccc3333")
+    assertEquals(Job.CHAT.fallback!!.model, Json.parseToJsonElement(run.bodies[0]).jsonObject["model"]!!.jsonPrimitive.content)
+  }
+
+  @Test fun probeNamesARefusedAndALimitedKey() {
+    val refused = Run(HttpReply(403, "no"))
+    assertEquals(KeyEvent(KeyStatus.REFUSED, 403), provider(refused, g1).probe(Service.GROQ, g1))
+    val gemini = Run(HttpReply(400, """{"error":{"message":"API key not valid. Please pass a valid API key."}}"""))
+    assertEquals(KeyEvent(KeyStatus.REFUSED, 400), provider(gemini, "AIzacccc3333").probe(Service.GEMINI, "AIzacccc3333"))
+    val limited = Run(HttpReply(429, "slow", retryAfterMs = 12_000))
+    assertEquals(KeyEvent(KeyStatus.LIMITED, 429, 12_000), provider(limited, g1).probe(Service.GROQ, g1))
+  }
+
+  @Test fun probeTreatsAnOddRequestErrorAsAWorkingKeyAndAServerErrorAsNoAnswer() {
+    assertEquals(KeyEvent(KeyStatus.OK), provider(Run(HttpReply(422, "x")), g1).probe(Service.GROQ, g1))
+    val run = Run(HttpReply(503, "busy"))
+    assertEquals(null, provider(run, g1).probe(Service.GROQ, g1))
+    assertEquals(emptyList<Pair<String, KeyEvent>>(), run.seen)
+  }
+
+  @Test fun probeThrowsWhenTheServiceCannotBeReached() {
+    val p = Provider(KeyRing(listOf(g1)), { _, _, _, _ -> throw java.io.IOException("down") }, {})
+    try {
+      p.probe(Service.GROQ, g1)
+      fail("expected an AiError")
+    } catch (e: AiError) {
+      assertEquals(AiError.Kind.OFFLINE, e.kind)
+    }
+  }
+}
