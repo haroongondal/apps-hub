@@ -11,9 +11,18 @@ enum class ClipKind(val id: String) {
     // zero-width space, BOM): an RTL message or a code shown in Urdu digits is still only a code.
     private val CODE_TEXT = Regex("""^[\s\p{Z}\p{Cf}]*\p{Nd}{4,8}[\s\p{Z}\p{Cf}]*$""")
 
+    // Owner ruling 2026-12-02, as Inflow: a code alone split once by a space or dash ("482 913", "482-913"), or in three groups of two or
+    // three digits split by spaces ("48 21 93"), 4 to 8 digits in all. Three groups split by dashes are left as text: they read as dates.
+    private val GROUPED_CODE = Regex(
+      """^[\s\p{Z}\p{Cf}]*(?:\p{Nd}{2,4}[ \u00A0-]\p{Nd}{2,4}|\p{Nd}{2,3}[ \u00A0]\p{Nd}{2,3}[ \u00A0]\p{Nd}{2,3})[\s\p{Z}\p{Cf}]*$""",
+    )
+
+    private fun isCode(text: String): Boolean =
+      CODE_TEXT.matches(text) || (GROUPED_CODE.matches(text) && text.count(Character::isDigit) in 4..8)
+
     fun of(sensitive: Boolean, text: String?, uriMime: String?): ClipKind? = when {
       sensitive -> SECRET
-      text != null && CODE_TEXT.matches(text) -> CODE
+      text != null && isCode(text) -> CODE
       text != null -> TEXT
       uriMime == null -> null
       uriMime.startsWith("image/") -> IMAGE

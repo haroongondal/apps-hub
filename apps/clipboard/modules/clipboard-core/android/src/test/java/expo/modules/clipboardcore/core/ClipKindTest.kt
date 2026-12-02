@@ -35,8 +35,8 @@ class ClipKindTest {
     }
   }
 
-  @Test fun `digits in other text, or grouped, stay text as the design says`() {
-    for (t in listOf("Your code is 482913", "G-482913", "482 913", "482-913", "۴۸۲۹۱۳ ہے", "۱۲۳", "۱۲۳۴۵۶۷۸۹", "4829١٣a")) {
+  @Test fun `digits in other text stay text as the design says`() {
+    for (t in listOf("Your code is 482913", "G-482913", "۴۸۲۹۱۳ ہے", "۱۲۳", "۱۲۳۴۵۶۷۸۹", "4829١٣a")) {
       assertEquals(t, ClipKind.TEXT, kind(t))
     }
   }
@@ -45,5 +45,21 @@ class ClipKindTest {
     assertEquals(ClipKind.IMAGE, ClipKind.of(false, null, "image/webp"))
     assertEquals(ClipKind.FILE, ClipKind.of(false, null, "video/mp4"))
     assertNull(ClipKind.of(false, null, null))
+  }
+
+  // Owner ruling 2026-12-02 (same as Inflow): a clip that is only a code split by a space or dash is a code.
+  @Test fun `a code alone split by a space or dash is a code, in any script's digits`() {
+    for (t in listOf("482 913", "482-913", "48 21 93", "1234 5678", "12-34", " 482 913\n", "۴۸۲ ۹۱۳", "٤٨٢-٩١٣", "482\u00A0913", "\u200F482 913\u200F")) {
+      assertEquals(t, ClipKind.CODE, kind(t))
+    }
+  }
+
+  @Test fun `grouped digits that are too long, too short, oddly split or a date stay text`() {
+    for (t in listOf(
+      "1234 56789", "12 34 56 78 90", "1 2 3 4", "1-234", "48  21", "48 - 21", "48--21", "482 913 x", "Code 482 913",
+      "0300-1234567", "2024-11-30", "30-11-2024", "12-11-24", "482-913 491-882", "482_913", "482.913", "482/913",
+    )) {
+      assertEquals(t, ClipKind.TEXT, kind(t))
+    }
   }
 }
