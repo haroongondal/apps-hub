@@ -118,3 +118,5 @@ verified facts below and do not redo that work. Follow the same handoff contract
   (auto-mode blocked it as a production deploy). Then update OpenTunnel through the Store
   on the phone and check: Country dropdown, big button connects in the chosen country.
 - Not done: commit (user didn't ask), country choice not persisted across launches.
+
+- 2026-12-02 Wave 2 (TunnelWall): "Trust my home Wi-Fi as HomeNet sees it" (off, fails closed, Wi-Fi only, waits up to about 10 s, Trusted Wi-Fi without precise location when on, `<queries>` app.netlens); the VPN notification's Disconnect or Stop blocking button needs an unlocked phone on Android 12+. The HomeNet to TunnelWall link needs Store-signed builds. Not phone-checked; Android code not compiled in the cloud run; Mac gates required.

@@ -243,3 +243,5 @@ is built. The owner chose the scanner first, so the Reader waits:
    `reader-phase-1-2`. Phase 1 has no release, so A6 (Phase 2) continues on the
    same branch and asks the owner for the app name before it releases. A7 is
    Phase 2b (highlights and notes).
+
+- 2026-12-02 Wave 2 (shared PDF engine, `arabic-text.js`): Arabic-script text boxes save as shaped images (not selectable), plain save-failure message; checked in headless Chromium only. Not phone-checked; Android code not compiled in the cloud run; Mac gates required.

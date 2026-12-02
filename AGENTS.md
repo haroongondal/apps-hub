@@ -50,6 +50,18 @@ Current apps:
   run for three times the shortest active interval, a "Background checks look stuck" notice
   points to Autostart and Open app settings (`packages/core/src/home-watch-stale.ts`); a null
   time shows "No background check has run yet." with no warning.
+  Wave 2 (2026-12-02): a further switch under sharing, "Tell my other apps when I'm on my home
+  Wi-Fi" (off by default, served only while "Share with my other Haroon apps" is also on and a
+  home is saved), adds the read-only `home_now` share on the same provider (`on_home`, `since`,
+  `checked_at`; `packages/core/src/home-shares.ts`). `on_home` is 1 only for the very Wi-Fi
+  connection HomeNet matched to the saved router (gateway address and UDN, no location), still
+  up, with a check at most 30 minutes old and not in the future. The provider reads only a stored
+  check and Android's connected networks, never the network. The check is written on app open,
+  by the two background workers, by a 15-minute worker and by a Wi-Fi wake-up
+  (`registerNetworkCallback` with an immutable `PendingIntent` to a not-exported receiver); the
+  worker and the wake-up are armed only while the switch, sharing and a saved home are all on, and
+  switching off cancels them and clears the check; `checked_at` is the start of the home check. No
+  Wi-Fi name, address, gateway or router ID leaves the phone.
 - **TunnelWall** (`apps/open_tunnel_vpn`, formerly OpenTunnel) — zero-registration VPN client
   aggregating VPN Gate relays + user WireGuard nodes. Migrated from Flutter to
   React Native (Expo SDK 54) on 2026-10-26 (Dart snapshot: commit `a8cf6e9`).
@@ -74,6 +86,19 @@ Current apps:
   serves its last row until it thaws. No Wi-Fi name, access point or address leaves the phone;
   when the red-pulse state flips it sends Halo the data-free `com.haroon.autopilot.CHANGED` ping.
   Shares: `packages/open-tunnel-core/src/shield-share.ts`.
+  Wave 2 (2026-12-02): "Trust my home Wi-Fi as HomeNet sees it" (Settings, Android 12+, off by
+  default) lets HomeNet's `home_now` row decide Trusted Wi-Fi auto-connect and the Shields
+  `untrusted_now` row (`homeTrusted` in `packages/open-tunnel-core/src/home-now.ts`). Native reads
+  the row after `AppLinkTarget.trustedProvider` with a 2 s timeout (`<queries>` has
+  `app.netlens`). It fails closed: HomeNet missing, off, refused, slow, stale (over 30 minutes),
+  older than this Wi-Fi's connection, or any error counts as untrusted; mobile data and VPN are
+  never trusted. After a Wi-Fi change auto-connect waits up to about 10 s for HomeNet (reads at 0,
+  3, 6 and 10 s), and Shields stays untrusted until HomeNet answers. With the switch on, Trusted
+  Wi-Fi can be on without precise location (only HomeNet's home is trusted then). The VPN
+  notification has one button, "Disconnect" (or "Stop blocking" while the kill switch holds), the
+  existing `ACTION_STOP`, never Connect; on Android 12+ it needs an unlocked phone
+  (`setAuthenticationRequired`). Known risk: someone who knows the router UDN and copies its
+  gateway address passes HomeNet's check, the same trust model as HomeNet's background checks.
 - **store** (`apps/store`) — private Android sideload store (`docs/app-store.md`). Its "Setup and
   health" screen shows, per installed Store app, accessibility and notification access (read by
   the Store from Settings.Secure), the app's own `health` row (app-link-contract, validated by
@@ -86,6 +111,14 @@ Current apps:
   the last one succeeded, and stops on any failure or cancel, naming the app and how many were not
   started (`apps/store/src/update-queue.ts`). The Autostart card lists Deputy, Clipboard, Halo, Inflow,
   HomeNet and TunnelWall (`AUTOSTART_APPS`), not Strongroom.
+  Wave 2 (2026-12-02): a row at the top opens "What your apps share", a static map
+  (`src/links-map.ts`, `LinksScreen.tsx`) of installed apps, the shares each switch turns on
+  (provider, readers, which app holds the switch), actions (`PROPOSE_TASK`, `ADD_TODO`: "Asks you
+  first"; the `CHANGED` ping: "No screen, carries no data", sent by HomeNet, TunnelWall, Inflow and
+  Deputy), the always-on health rows, and why a link may do nothing. The Store cannot see the
+  switches. `links-map.test.ts` fails when `app-link-contract` or `autopilot-contract` declares a
+  share or action the table lacks; shares listed by hand outside those two packages are not
+  auto-checked.
 - **pdf-editor** — offline PDF editor, moved in from `~/Documents/pdf-editor`
   on 2026-10-26: `apps/pdf-editor-desktop` (Electron), `apps/pdf-editor-mobile`
   (Expo + WebView), both booting the shared engine in
@@ -205,6 +238,20 @@ Current apps:
   the tap; a VIEW intent's text or subject is never read, only its data. The meeting notification
   has a Stop button (`MeetingCommand`) that stops the recording and offers Save. A PDF whose text
   read fails is tried at most 3 times across launches (`pdftext:<id>` in `kn_meta`, one try per launch).
+  Wave 2 (2026-12-02): "Make searchable" on a scan screen reads the pages' text, only on the
+  owner's tap and after a once-per-scan consent ("The page pictures go to Gemini, through AI hub,
+  to read their text."): each unread page goes through `ai.readImage` (images over the hub's 7 MB
+  limit refused), the text is saved per page in `scan_pages.ocr_text` and the pages joined into
+  the Library body, then the item is queued like a PDF (`src/nexus/scan-text.ts`). A scan with a
+  card or sheet page is refused whole and a kept-out scan shows no button, so neither is sent.
+  Language per recording (Auto by default, English, Urdu, Arabic; `library/<id>/language.txt`) is
+  sent to Whisper through AI hub only when set; "Transcribe again" keeps the old transcript until
+  a new one is saved, and a failed or empty result ("The new transcript came back empty. Nexus
+  kept the one you had.") keeps it; saved pieces are reused only for the same language. In the
+  shared PDF engine, a text box added with Arabic-script characters is saved as a shaped image
+  (`packages/pdf-editor-engine/arabic-text.js`; rendered in the page's browser, not selectable
+  text, Latin in the same box included; Latin-only boxes stay real text), and a failed save shows
+  a plain message instead of the raw pdf-lib error.
 - **design-editor** (`apps/design-editor`) — offline Canva-style editor for the
   Mac (Electron), moved in from `~/Documents/design-editor` on 2026-10-26.
   Its Android sibling `apps/design-editor-mobile` (`com.haroon.designeditor`, Store
@@ -245,6 +292,14 @@ Current apps:
   the Video screen's Sound section) use Freesound over the network when the owner opens the
   panel: the search words and the owner's own Freesound key, kept in the app's private folder,
   go to freesound.org, and a chosen preview is downloaded.
+  Wave 2 (2026-12-02): the phone's photo search and the reel words work offline in Urdu, Arabic
+  and Roman Urdu (`packages/media-core/src/query-words.ts`, no AI, nothing sent); unknown Latin
+  words pass through, unknown Urdu or Arabic words are dropped with "Try another word, or
+  English." when nothing is left. Eid ul Fitr, Eid ul Adha, Ramadan and weekday (jumma) words
+  become date windows from a constant table for 2018 to 2032 (`islamic-dates.ts`, plus or minus a
+  day). Reels skip blurry, dark and look-alike shots with Clean up's thresholds
+  (`core/ReelQuality.kt`, on the phone) and note what was skipped, and back off when fewer than 8
+  photos (or fewer than the candidates) would remain.
 - **deputy** (`apps/deputy`) — personal Android agent that carries out tasks by
   operating other apps through an AccessibilityService. Android only, private
   Store only (`com.haroon.deputy`). Kotlin owns the agent loop and the
@@ -303,6 +358,10 @@ Current apps:
   verified calling package is `com.haroon.inflow` and that carries a suggestion `ref`, Deputy writes
   `started` back to Inflow's `suggestions/<ref>` after `trustedProvider`, on the owner's Start tap,
   off the JS thread; any other caller's `ref` is ignored.
+  Wave 2 (2026-12-02): a language chip (English, Urdu, Arabic; `speechLanguage` in
+  `deputy-settings`, English default) sits under the mic; the recognizer is asked for that
+  language, and when the phone can't listen in it the message says so ("This phone can't listen in
+  Urdu yet. Try English or type the task."). The text only fills the task box; nothing runs.
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
@@ -499,6 +558,16 @@ Current apps:
   amount went out in PKR within 7 days of its due date (not an own transfer, closest payment
   wins): Done is the owner's tap and moves only a bill that is still waiting, "Not yet" hides that
   payment for that bill (kept in meta, at most 200 pairs); nothing closes by itself.
+  Wave 2 (2026-12-02): a keep-alive alarm (`KeepAliveAlarm`, a not-exported receiver, inexact
+  `setAndAllowWhileIdle`, about every 3 hours, re-armed after each fire, at boot and by the
+  heartbeat) posts nothing. It asks Android to rebind the notification listener when access is
+  granted but the listener is not connected, and only while notification access is allowed runs a
+  missed Gmail sync (last sync 15 minutes or older) and a missed AI batch (last run 30 minutes or
+  older), through the usual one-shots (`GmailSync.schedule`, `AiRunner.runIfDue`), so nothing runs
+  twice and the Use AI and never-send rules are the same. Bill reminders from "Run" are
+  remembered in meta (`billReminders`, at most 50, the latest-due dropped first) and re-armed
+  after a reboot or a force-stop (a reminder under 24 hours late fires a minute after boot, older
+  ones are dropped).
 
 - **clipboard** (`apps/clipboard`) — the owner's own clipboard history, replacing Gboard's
   1-hour delete. Android only, private Store only (`com.haroon.clipboard`). An
@@ -568,6 +637,9 @@ Current apps:
   heartbeat is written when the hub opens or comes to the front and after a call it served to an
   allowed app, at most once a minute, never by a query; this lets a same-key app see roughly when
   the hub last served a call. Plan: `docs/ai-hub/PLAN.md`; progress: `docs/handoffs/ai-hub.md`.
+  Wave 2 (2026-12-02): transcribe requests take an optional `language` (`en`, `ur`, `ar`) on
+  apiVersion 3; the hub sends it to Whisper only when present, any other value is refused, and a
+  hub older than 3 fails such a request with `version`.
 - **sieve** (`apps/sieve`) — the owner's ad blocker for Chrome (Manifest V3), sold through
   the Chrome Web Store (release state in `docs/handoffs/sieve.md`). Filter compiler and
   settings logic in `packages/sieve-core`; how to install and what is verified in
@@ -617,9 +689,15 @@ Current apps:
   first. A false result means not installed: never query, never send, never fall back to an
   implicit intent. Each such app copies `packages/app-link-contract/android/AppLinkTarget.kt` and
   `AppLinkTargetTest.kt` in, changing only the `package` line, and declares `<queries><package>`
-  for each sibling it reaches. Links hold only between Store-signed releases (debug builds are not
+  for each sibling it reaches (TunnelWall: `app.netlens`). Links hold only between Store-signed releases (debug builds are not
   on the shared key). How-to, threat model and phone checks:
   `packages/app-link-contract/README.md`.
+
+Backup (2026-12-02): every Store app's manifest sets `allowBackup="false"` and points
+`android:dataExtractionRules` at `res/xml/data_extraction_rules.xml`, which excludes root, file,
+database, sharedpref and the `device_*` (direct-boot) domains from both cloud backup and device
+transfer. `tools/release/src/__tests__/backup-rules.test.ts` fails for any releasable app that
+lacks them; a re-run `expo prebuild` must keep them.
 
 Not here on purpose: `~/Documents/agent-harness` (deferred until its phase
 branches are merged).

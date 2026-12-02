@@ -618,3 +618,5 @@ Not run (phone), after B6:
 - The receipt screen checks Keep out itself (`readScanReceipt` in `receipt-read.ts`), so a `pdfeditor://scan/receipt?id=` link to a
   kept-out scan sends nothing; its Read receipt button is disabled with the same line as the scan screen.
 - `today.json`: switch-off's remove, the switch write and the refresh run in one queue (`todayQueue` in `share-files.ts`).
+
+- 2026-12-02 Wave 2: Make searchable on a scan (consent once per scan, pages read through AI hub by Gemini, text in `scan_pages.ocr_text` and the Library body, card and kept-out scans never sent); Language per recording and Transcribe again (old transcript kept on failure or an empty result, aa944a41). Not phone-checked; Android code not compiled in the cloud run; Mac gates required.

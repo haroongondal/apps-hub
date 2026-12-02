@@ -367,3 +367,51 @@ Written 2026-12-02 for branch `wave-1`. Every check below is **NOT RUN**. They n
 4. NOT RUN: Halo shows "N to-dos due today".
 5. NOT RUN: Ask "landlord rent" finds an old message.
 6. NOT RUN: a paid bill shows "Looks paid?"; "Not yet" hides it.
+
+## Wave 2 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-2`. Every check below is **NOT RUN**. They need Store-signed release builds; the HomeNet to TunnelWall link needs both apps Store-signed (debug builds are not on the shared key).
+
+### Inflow
+1. NOT RUN: force-stop with Autostart on and wait 3+ hours; Gmail and the AI batch ran and the listener is back.
+2. NOT RUN: Autostart off; nothing runs until the app is opened.
+3. NOT RUN: reboot; a bill reminder fires at 08:00 on the due day.
+4. NOT RUN: force-stop, then open the app; a due reminder fires.
+5. NOT RUN: no keep-alive notification ever shows.
+
+### Nexus
+1. NOT RUN: an Urdu bill scan, Make searchable, then search and Ask find it.
+2. NOT RUN: a scan in card mode and a kept-out scan show no button.
+3. NOT RUN: hub not installed, not allowed, no key: each shows its plain notice.
+4. NOT RUN: an Urdu meeting, Transcribe again keeps the old transcript until the new one is saved.
+5. NOT RUN: an old AI hub shows "Update AI hub" for a language request.
+
+### AI hub
+1. NOT RUN: a request with a language reaches Whisper only when a language is set; Auto sends none.
+
+### HomeNet and TunnelWall
+1. NOT RUN: two Wi-Fi networks with location off: arriving home, TunnelWall does not auto-connect within about 10 s; a cafe Wi-Fi connects.
+2. NOT RUN: either HomeNet switch off: TunnelWall shows "HomeNet isn't answering" and treats the Wi-Fi as untrusted.
+3. NOT RUN: kill HomeNet and rejoin the Wi-Fi; the check still happens (Autostart may block it).
+4. NOT RUN: after a reboot the check is re-armed by the worker or by opening HomeNet.
+5. NOT RUN: the VPN notification shows Disconnect, or Stop blocking while the kill switch holds; on a locked phone it asks to unlock.
+
+### Deputy
+1. NOT RUN: Urdu and Arabic speech lands in the task box and nothing runs.
+2. NOT RUN: a recognizer without Urdu shows the plain message (record the actual code on HyperOS).
+3. NOT RUN: the choice survives a restart; English is unchanged; the labels render.
+
+### Design Editor
+1. NOT RUN: ten Urdu, Arabic and Roman Urdu photo searches against their English twins.
+2. NOT RUN: reels for Eid ul Adha 2025 and ramzan.
+3. NOT RUN: a reel skips blurry, dark and burst shots and notes it.
+4. NOT RUN: an unknown Urdu word shows "Try another word, or English."
+
+### PDF editor (Nexus)
+1. NOT RUN: an Urdu or Arabic text box saves and shows shaped; a Latin box stays selectable; a mixed box saves; with no Arabic font the box is not blank.
+
+### Store
+1. NOT RUN: "What your apps share" opens from Setup and health and Back returns; installed state matches; "Not installed" warnings show; large font and dark mode.
+
+### Every Store app
+1. NOT RUN: a phone-to-phone transfer to a second phone carries no app data (needs two phones).
