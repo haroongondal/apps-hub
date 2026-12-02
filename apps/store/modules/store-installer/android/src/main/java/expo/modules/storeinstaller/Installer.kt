@@ -67,6 +67,9 @@ object Installer {
       val conn = URL(url).openConnection() as HttpURLConnection
       conn.connectTimeout = 15_000
       conn.readTimeout = 60_000
+      // The signed link is on the Store Worker itself: no redirects, and not the default User-Agent, which names the phone model.
+      conn.instanceFollowRedirects = false
+      conn.setRequestProperty("User-Agent", "Store")
       conn.setRequestProperty("Accept-Encoding", "identity")
       if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
       try {

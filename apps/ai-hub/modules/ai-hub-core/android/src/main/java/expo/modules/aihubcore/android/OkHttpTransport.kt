@@ -21,6 +21,10 @@ class OkHttpTransport(
     .readTimeout(60, TimeUnit.SECONDS)
     .callTimeout(120, TimeUnit.SECONDS)
     .retryOnConnectionFailure(false)
+    // Groq and Gemini never redirect an API call. OkHttp would re-send a 307 or 308 POST, the prompt with it, to whatever host
+    // the reply names (only the Authorization header is dropped), so a redirect is an error reply instead.
+    .followRedirects(false)
+    .followSslRedirects(false)
     // No idle reuse: a pooled connection the server closed would fail as a timeout, since it can't be re-sent.
     .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
     .build(),

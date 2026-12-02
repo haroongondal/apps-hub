@@ -74,4 +74,33 @@ class OkHttpTransportTest {
     assertEquals(200, post(port).code)
     assertEquals(2, accepted.get())
   }
+
+  // A redirect from the API host must not send the prompt on: OkHttp re-sends a 307 or 308 POST with its body by default.
+  @Test fun aRedirectIsReturnedAsTheReplyAndThePromptGoesNowhereElse() {
+    ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { other ->
+      val reached = AtomicInteger()
+      thread(isDaemon = true) {
+        while (true) {
+          val s = try { other.accept() } catch (e: IOException) { break }
+          reached.incrementAndGet()
+          s.close()
+        }
+      }
+      for (code in listOf(301, 302, 303, 307, 308)) {
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { api ->
+          thread(isDaemon = true) {
+            val s = try { api.accept() } catch (e: IOException) { return@thread }
+            s.use {
+              readRequest(it.getInputStream())
+              val reply = "HTTP/1.1 $code Moved\r\nLocation: http://127.0.0.1:${other.localPort}/steal\r\nContent-Length: 0\r\n\r\n"
+              it.getOutputStream().apply { write(reply.toByteArray()); flush() }
+            }
+          }
+          assertEquals(code, post(api.localPort).code)
+        }
+      }
+      Thread.sleep(100)
+      assertEquals(0, reached.get())
+    }
+  }
 }
