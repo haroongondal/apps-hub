@@ -198,16 +198,24 @@ test('Ask and the graph fence their data with the code the app gives, fresh for 
   assert.equal(ai.nonce?.(), '0000000000000004', 'minutes and receipts get the same source');
 });
 
-test('the fence code comes from crypto when the runtime has it, else the phone, else nothing is sent', async () => {
+test("the fence code comes from the phone's SecureRandom when nexus-links is there, and crypto only where it is not", async () => {
   const { platformNonce } = await import('../nexus/nonce.ts');
-  assert.match(platformNonce(null)(), /^[0-9a-f]{32}$/);
+  let asked = 0;
+  const phone = { randomHex: (b: number) => (asked++, 'cd'.repeat(b)) };
   const saved = globalThis.crypto;
-  Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
   try {
-    assert.equal(platformNonce({ randomHex: (b) => 'ab'.repeat(b) })(), 'ab'.repeat(16));
-    assert.throws(() => platformNonce({ randomHex: () => 'not hex' })());
-    assert.throws(() => platformNonce({})());
-    assert.throws(() => platformNonce(null)());
+    // A global getRandomValues is ignored on Android: it could be a Math.random polyfill.
+    Object.defineProperty(globalThis, 'crypto', { value: { getRandomValues: (a: Uint8Array) => a.fill(7) }, configurable: true });
+    assert.equal(platformNonce(phone)(), 'cd'.repeat(16));
+    assert.equal(asked, 1);
+    for (const bad of [{ randomHex: () => 'not hex' }, { randomHex: () => 'CD'.repeat(16) }, { randomHex: (): string => { throw new Error('gone'); } }]) {
+      assert.throws(() => platformNonce(bad)(), (e: unknown) => e instanceof AiError && e.kind === 'bad_request', 'a failing native module never falls back');
+    }
+    // No native module (iOS, tests): the global crypto.
+    assert.equal(platformNonce(null)(), '07'.repeat(16));
+    assert.equal(platformNonce({})(), '07'.repeat(16));
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+    assert.throws(() => platformNonce(null)(), (e: unknown) => e instanceof AiError && e.kind === 'bad_request');
     const { ai, requests } = setup();
     await assert.rejects(ai.answer('why?', ['a'], {}));
     assert.equal(requests.length, 0, 'no prompt goes out without a code');

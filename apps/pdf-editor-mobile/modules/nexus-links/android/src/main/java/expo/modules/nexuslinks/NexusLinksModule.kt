@@ -27,7 +27,7 @@ class NexusLinksModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NexusLinks")
 
-    // Synchronous and cheap: the code in each AI prompt's fences when the JS runtime has no crypto.getRandomValues.
+    // Synchronous and cheap: the code in each AI prompt's fences. Nexus uses it on Android before any global crypto.getRandomValues, which could be a polyfill.
     Function("randomHex") { bytes: Int -> Nonce.hex(secure, bytes) }
 
     AsyncFunction("readShare") { id: String, sinceId: Double?, promise: Promise ->

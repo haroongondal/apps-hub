@@ -2,7 +2,7 @@ package expo.modules.nexuslinks.core
 
 import java.util.Random
 
-// The code in each AI prompt's fences, when the JS runtime has no crypto.getRandomValues: SecureRandom bytes as hex.
+// The code in each AI prompt's fences on Android (preferred over any global crypto.getRandomValues): SecureRandom bytes as hex.
 object Nonce {
   const val MIN_BYTES = 8
   const val MAX_BYTES = 32
