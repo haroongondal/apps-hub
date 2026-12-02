@@ -213,3 +213,15 @@ describe('HTTP clients in shipped Kotlin', () => {
     }
   });
 });
+
+describe('OkHttp clients in shipped Kotlin', () => {
+  it('every OkHttp client has a call deadline and follows no redirects', () => {
+    const sites = shipped.filter((f) => /\.(kt|java)$/.test(f) && /OkHttpClient\.Builder\(\)/.test(read(f)));
+    assert.ok(sites.length >= 2, sites.join());
+    for (const f of sites) {
+      const src = read(f);
+      for (const rule of [/\.callTimeout\(/, /\.readTimeout\(/, /\.followRedirects\(false\)/, /\.followSslRedirects\(false\)/]) assert.match(src, rule, f);
+      assert.doesNotMatch(src, /OkHttpClient\(\)/, `${f}: a bare OkHttpClient() follows redirects`);
+    }
+  });
+});

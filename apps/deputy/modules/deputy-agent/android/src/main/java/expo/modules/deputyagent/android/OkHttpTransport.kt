@@ -18,7 +18,10 @@ import okhttp3.Response
 
 /** The `post` for `OpenAiCompatProvider`. Safety rule 6: cancelling the coroutine (Stop) cancels the HTTP call. */
 object OkHttpTransport {
-  private val client = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).callTimeout(90, TimeUnit.SECONDS).build()
+  // No redirects: OkHttp would re-send a 307 or 308 POST, the screen text and screenshot with it, to whatever host the reply
+  // names, and a key in a header other than Authorization too. A redirect is an error reply instead.
+  private val client = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).callTimeout(90, TimeUnit.SECONDS)
+    .followRedirects(false).followSslRedirects(false).build()
   private val json = "application/json".toMediaType()
   // Only a 429's wait and quota names are logged, never its whole body, the request or the key.
   private val HINTS = Regex(""""(?:retryDelay|quotaId)"\s*:\s*"[^"]{1,80}"|retry in [\d.]+s""")
