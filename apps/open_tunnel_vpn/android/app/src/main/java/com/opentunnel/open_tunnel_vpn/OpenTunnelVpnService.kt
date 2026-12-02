@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -23,6 +24,7 @@ import expo.modules.opentunnelnative.KillSwitch
 import expo.modules.opentunnelnative.KillSwitchEvent
 import expo.modules.opentunnelnative.ServiceContracts
 import expo.modules.opentunnelnative.TunnelEventBus
+import expo.modules.opentunnelnative.TunnelNotice
 import expo.modules.opentunnelnative.TunnelStateRegistry
 import expo.modules.opentunnelnative.TunnelStatus
 import expo.modules.opentunnelnative.TrafficTicker
@@ -560,6 +562,16 @@ class OpenTunnelVpnService : VpnService() {
       Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
       PendingIntent.FLAG_IMMUTABLE,
     )
+    val blocking = blockFd != null
+    // Disconnect, or Stop blocking while blocked: both send this service its own ACTION_STOP (stopTunnel), the app buttons' path.
+    val button = TunnelNotice.action(blocking)
+    val stopIntent = Intent(this, OpenTunnelVpnService::class.java).setAction(button.serviceAction)
+    val stop =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        PendingIntent.getForegroundService(this, TunnelNotice.REQUEST_CODE, stopIntent, PendingIntent.FLAG_IMMUTABLE)
+      } else {
+        PendingIntent.getService(this, TunnelNotice.REQUEST_CODE, stopIntent, PendingIntent.FLAG_IMMUTABLE)
+      }
     val builder =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Notification.Builder(this, CHANNEL_ID)
@@ -568,12 +580,10 @@ class OpenTunnelVpnService : VpnService() {
       }
     return builder
       .setContentTitle("TunnelWall")
-      .setContentText(
-        if (blockFd != null) "Internet is blocked until the VPN reconnects. Open TunnelWall to connect or stop blocking."
-        else "VPN tunnel service running",
-      )
+      .setContentText(TunnelNotice.text(blocking))
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentIntent(openApp)
+      .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.mipmap.ic_launcher), button.label, stop).build())
       .setOngoing(true)
       .build()
   }
