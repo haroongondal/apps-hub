@@ -19,7 +19,7 @@ type Seconds = `${(typeof REEL_SECONDS)[number]}`;
 const SECONDS = REEL_SECONDS.map(s => ({ key: `${s}` as Seconds, label: `${s} s` }));
 const NAME = 'Reel';
 
-interface Found { photos: TakenPhoto[]; more: number; about: string }
+interface Found { photos: TakenPhoto[]; more: number; skipped: number; about: string }
 
 const say = (e: unknown) => plainError(e, 'Something went wrong. Try again.');
 
@@ -67,14 +67,16 @@ export default function MakeAReel() {
     setError(null);
     setNexusNote(null);
     const q = parseReelQuery(query, new Date());
-    if (!q.words && !q.window) return setError('Type what to look for, like the beach trip or last weekend.');
+    if (!q.words && !q.window) return setError(q.hint ?? 'Type what to look for, like the beach trip or last weekend.');
     setFinding(true);
     try {
       const ranked = q.words ? await DesignMedia.searchPhotos(q.words) : null;
       const taken = await DesignMedia.photosTaken(q.window?.fromMs ?? 0, q.window?.toMs ?? Number.MAX_SAFE_INTEGER, ranked);
-      const { photos, more } = pickReelPhotos(taken, ranked);
+      // Clean up's verdict (blurry, dark, copies); without a finished photo index the reel uses every photo.
+      const quality = taken.length ? await DesignMedia.reelQuality(taken.map(p => p.uri)).catch(() => null) : null;
+      const { photos, more, skipped } = pickReelPhotos(taken, ranked, quality);
       const about = [q.words && `Photos of ${q.words}`, q.window && `${q.words ? 'from' : 'Photos from'} ${windowText(q.window)}`].filter(Boolean).join(' ');
-      setFound({ photos, more, about });
+      setFound({ photos, more, skipped, about });
       setLeft([]);
       setJobId(null);
       setDeputy(null);
@@ -150,7 +152,7 @@ export default function MakeAReel() {
       ) : null}
 
       {found && found.photos.length ? (
-        <Group title={found.about} footer={found.more ? `Tap a photo to leave it out. ${found.more} more matched; a reel holds up to ${MAX_REEL_PHOTOS} photos.` : 'Tap a photo to leave it out.'}>
+        <Group title={found.about} footer={['Tap a photo to leave it out.', found.skipped ? `${found.skipped} blurry, dark or repeat ${found.skipped === 1 ? 'photo was' : 'photos were'} skipped.` : '', found.more ? `${found.more} more matched; a reel holds up to ${MAX_REEL_PHOTOS} photos.` : ''].filter(Boolean).join(' ')}>
           <Text tone="muted">{`${chosen.length} of ${found.photos.length} photos chosen`}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
             {found.photos.map((p, i) => (

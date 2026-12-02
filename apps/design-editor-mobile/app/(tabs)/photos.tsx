@@ -1,4 +1,5 @@
 import DesignMedia from 'design-media';
+import { englishQuery } from '@apps-hub/media-core';
 import { Button, Empty, Field, Header, Notice, Progress, Screen, Segmented, Sheet, Text, space } from '@apps-hub/ui';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -114,7 +115,10 @@ export default function PhotosTab() {
     const n = ++request.current;
     setSearchError(null);
     if (!q.trim()) return setResults(null);
-    show(n, DesignMedia.searchPhotos(q.trim()));
+    // Urdu, Arabic and Roman Urdu words are put into English first: the photo model reads English only.
+    const english = englishQuery(q);
+    if (!english.text) { setResults([]); return setSearchError(english.hint); }
+    show(n, DesignMedia.searchPhotos(english.text));
   }
 
   function show(n: number, p: Promise<string[]>) {

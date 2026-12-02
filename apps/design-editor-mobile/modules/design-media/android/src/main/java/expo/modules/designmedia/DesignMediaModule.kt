@@ -173,6 +173,8 @@ class DesignMediaModule : Module() {
 
     AsyncFunction("cleanupGroups") { options: Map<String, Any?>? -> CleanupTool.groups(context, options) }.runOnQueue(readScope)
 
+    AsyncFunction("reelQuality") { uris: List<String> -> CleanupTool.reelQuality(context, uris) }.runOnQueue(readScope)
+
     AsyncFunction("trashPhotos") { uris: List<String>, promise: Promise ->
       CleanupTrash.start(context, appContext.currentActivity, TrashAction.TRASH, uris, promise)
     }.runOnQueue(readScope)

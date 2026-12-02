@@ -67,6 +67,7 @@ export interface DesignMediaModule {
   openApp(target: string): Promise<'opened' | 'not_installed' | 'refused'>;
   // Clean up: groups from the photo index. A photo leaves the gallery only through Android's own trash dialog.
   cleanupGroups(options?: { blurThreshold?: number; lookalikeCosine?: number }): Promise<CleanupResult>; // photos still in the gallery only
+  reelQuality(uris: string[]): Promise<{ uri: string; blurry: boolean; dark: boolean; group: string | null; best: boolean }[]>; // for a reel: Clean up's blur, dark and copy or look-alike verdict per indexed photo; unindexed photos are left out
   trashPhotos(uris: string[]): Promise<{ moved: number; uris: string[]; noted: boolean }>; // opens Android's dialog; 0 and [] when the owner says no; uris: the ones sent, for Undo; noted false: in Android's trash but not in Recently removed
   recentlyRemoved(): Promise<RemovedPhoto[]>; // trashed here in the last 30 days and still in Android's trash
   restorePhotos(uris: string[]): Promise<{ restored: number; uris: string[] }>; // opens Android's dialog; 0 and [] when the owner says no
