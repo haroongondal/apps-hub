@@ -119,4 +119,14 @@ class MessagePeekTest {
     assertEquals(open, MessagePeek.forLock(open, locked = true))
     assertNull(MessagePeek.forLock(null, locked = false))
   }
+
+  // Another person's text could reorder itself (U+202E) or hide marks in the pill; the same characters as Halo's link cleaner go.
+  @Test fun directionAndInvisibleCharactersAreTakenOutOfSenderAndText() {
+    val m = MessagePeek.snapshot("k", "com.whatsapp", "BANK\u202Eknab\u2066", "Pay\u200E now\u061C\u2060\uFEFF please\u2069", 1)!!
+    assertEquals("BANK knab", m.sender)
+    assertEquals("Pay now please", m.line)
+    assertEquals("علی", MessagePeek.line("\u202Bعلی\u202C"))
+    assertNull(MessagePeek.snapshot("k", "com.whatsapp", "\u202E\u200F\uFEFF", "hi", 1))
+    assertEquals("a b", MessagePeek.line("a\u0000\u0007b"))
+  }
 }

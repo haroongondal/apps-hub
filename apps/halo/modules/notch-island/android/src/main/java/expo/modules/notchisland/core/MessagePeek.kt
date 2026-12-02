@@ -18,6 +18,8 @@ object MessagePeek {
   const val MAX_CHARS = 60
   const val MAX_APPS = 20
   val PACKAGE = Regex("^[a-zA-Z0-9_.]{1,150}$")
+  // Other people's text: control, direction and invisible characters go, the same set as Halo's LinkShares.clean.
+  private val CONTROL = Regex("[\\p{Cc}\\u061C\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\u2028\\u2029\\uFEFF]")
 
   // Messaging apps that may post a message without CATEGORY_MESSAGE ("msg").
   val MESSAGING_PACKAGES = setOf(
@@ -31,7 +33,7 @@ object MessagePeek {
       (category == "msg" || (category == null && pkg in MESSAGING_PACKAGES))
 
   fun line(text: CharSequence?): String {
-    val flat = text?.toString().orEmpty().replace(Regex("\\s+"), " ").trim()
+    val flat = text?.toString().orEmpty().replace(CONTROL, " ").replace(Regex("\\s+"), " ").trim()
     if (flat.length <= MAX_CHARS) return flat
     var end = MAX_CHARS - 1
     if (Character.isHighSurrogate(flat[end - 1])) end--
