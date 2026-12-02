@@ -18,6 +18,31 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/clipboard_accessibility_service" />
         </service>
+        <!-- Text-selection menu entries. Exported on purpose (any app's text menu starts it); it saves nothing until the owner taps Save or Pin. -->
+        <activity
+            android:name="expo.modules.clipboardcore.android.SaveTextActivity"
+            android:label="@string/clipboard_save_label"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="expo.modules.clipboardcore.android.PinTextActivity"
+            android:targetActivity="expo.modules.clipboardcore.android.SaveTextActivity"
+            android:label="@string/clipboard_pin_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <!-- health for the Store; pinned for Nexus only, while the owner's switch is on -->
         <provider
             android:name="expo.modules.clipboardcore.android.ClipLinkProvider"

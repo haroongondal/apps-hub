@@ -12,6 +12,7 @@ import expo.modules.clipboardcore.core.ClipLinks
 import expo.modules.clipboardcore.core.ClipKind
 import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
+import expo.modules.clipboardcore.core.SharedText
 
 private const val STRONGROOM = "com.haroon.strongroom"
 private const val DISMISSED = "dismissed_fingerprint"
@@ -67,6 +68,25 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val kind = ClipKind.of(sensitive, text, if (text == null && uri != null) mime else null) ?: return false
     val fingerprint = (text ?: uri.toString()).hashCode()
     return add(kind, if (kind.hidden) null else text ?: uri?.toString(), mime, source, via, grabMs, fingerprint)
+  }
+
+  /**
+   * Saves text the owner chose to hand over from the selection menu, after they tapped Save or Pin. Same kind rules as [capture]:
+   * a one-time code is stored without its text. Strongroom is never saved. True when a clip was added or pinned.
+   */
+  @Synchronized
+  fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): Boolean {
+    if (source == STRONGROOM) return false
+    val added = add(prepared.kind, prepared.text, "text/plain", source, "menu", null, prepared.fingerprint)
+    if (!pin) return added
+    val db = writableDatabase
+    val id = (if (prepared.text == null)
+      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text IS NULL ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id))
+    else
+      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text = ? ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id, prepared.text))
+      ).use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: return added
+    setPinned(id, true)
+    return true
   }
 
   // Hidden clips dedupe on an in-memory fingerprint only: a hash stored on disk would leak them.
