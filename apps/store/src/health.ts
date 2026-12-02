@@ -124,8 +124,11 @@ export function appHealth(app: HealthApp, name: string, settings: { accessibilit
   return { lines, needsLook: lines.some((l) => l.tone === 'warn') };
 }
 
+/** Apps whose background work HyperOS may stop without Autostart. Strongroom has no background job and stays out. */
+export const AUTOSTART_APPS: readonly string[] = [...Object.keys(SERVICES), 'netlens', 'open-tunnel'];
+
 export function needsAutostart(app: HealthApp): boolean {
-  return Object.hasOwn(SERVICES, app.id);
+  return AUTOSTART_APPS.includes(app.id);
 }
 
 export const AUTOSTART_STEPS = 'Tap Open app settings, turn on Autostart, then open Battery saver and choose No restrictions.';
