@@ -21,6 +21,7 @@ import {
 
 import type { KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
 import type { TunnelSettings } from '../data/settings-store.ts';
+import { capToBytes, capToField, parseCapAmount, parseCycleDay, type CapUnit } from '../firewall/data-cycle.ts';
 import { lockdownHint } from '../tunnel/kill-switch.ts';
 import { describeNetwork, isTrusted, trustNetwork } from '../tunnel/trusted-wifi.ts';
 
@@ -44,12 +45,19 @@ export interface SettingsSheetProps {
   onChangeKillSwitch(enabled: boolean): void;
   onAddDisallowedApp(packageName: string): void;
   onRemoveDisallowedApp(packageName: string): void;
+  /** Saves the billing day and the cap in bytes (null for no cap). */
+  onChangeDataBudget(cycleDay: number, capBytes: number | null): void;
   onOpenSystemSettings(): void;
 }
 
 const KILL_SWITCH_OPTIONS = [
   { key: 'on', label: 'On' },
   { key: 'off', label: 'Off' },
+] as const;
+
+const CAP_UNIT_OPTIONS = [
+  { key: 'MB', label: 'MB' },
+  { key: 'GB', label: 'GB' },
 ] as const;
 
 function killSwitchDetail(platform: string): string {
@@ -77,6 +85,7 @@ export function SettingsSheet({
   onChangeKillSwitch,
   onAddDisallowedApp,
   onRemoveDisallowedApp,
+  onChangeDataBudget,
   onOpenSystemSettings,
 }: SettingsSheetProps) {
   const [draftApp, setDraftApp] = useState('');
@@ -99,6 +108,34 @@ export function SettingsSheet({
     setDraftError(null);
     setDraftApp('');
     onAddDisallowedApp(packageName);
+  };
+
+  const initialCap = capToField(settings.dataCapBytes);
+  const [dayText, setDayText] = useState(String(settings.dataCycleDay));
+  const [capText, setCapText] = useState(initialCap.amount);
+  const [capUnit, setCapUnit] = useState<CapUnit>(initialCap.unit);
+  const [budgetError, setBudgetError] = useState<string | null>(null);
+  const [budgetSaved, setBudgetSaved] = useState(false);
+
+  const saveBudget = () => {
+    const day = parseCycleDay(dayText);
+    if (day === null) {
+      setBudgetError('Enter a billing day from 1 to 31.');
+      return;
+    }
+    const amount = capText.trim() === '' ? null : parseCapAmount(capText);
+    if (capText.trim() !== '' && amount === null) {
+      setBudgetError('Enter the cap as a number above 0, or leave it empty for no cap.');
+      return;
+    }
+    const bytes = amount === null ? null : capToBytes(amount, capUnit);
+    if (amount !== null && bytes === null) {
+      setBudgetError('That cap is too large.');
+      return;
+    }
+    setBudgetError(null);
+    setBudgetSaved(true);
+    onChangeDataBudget(day, bytes);
   };
 
   return (
@@ -264,6 +301,50 @@ export function SettingsSheet({
               }
             />
           ))}
+        </Group>
+      )}
+
+      {Platform.OS === 'android' && (
+        <Group
+          title="Mobile data budget"
+          footer="Used and left show on the Firewall tab, with a notice at 80% and at 100% while TunnelWall is open. Apps are never blocked for this. A billing day a month does not have counts as that month's last day. The amounts stay on this phone."
+        >
+          <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+            <Field
+              label="Billing day of the month"
+              placeholder="1"
+              value={dayText}
+              onChangeText={(value) => {
+                setDayText(value);
+                setBudgetError(null);
+                setBudgetSaved(false);
+              }}
+              keyboardType="number-pad"
+              maxLength={2}
+            />
+            <Field
+              label="Cap per cycle (optional)"
+              placeholder="No cap"
+              value={capText}
+              onChangeText={(value) => {
+                setCapText(value);
+                setBudgetError(null);
+                setBudgetSaved(false);
+              }}
+              keyboardType="decimal-pad"
+              error={budgetError}
+            />
+            <Segmented
+              options={CAP_UNIT_OPTIONS}
+              value={capUnit}
+              onChange={(unit) => {
+                setCapUnit(unit);
+                setBudgetSaved(false);
+              }}
+              accessibilityLabel="Cap unit"
+            />
+            <Button label={budgetSaved ? 'Saved' : 'Save'} variant="secondary" size="sm" disabled={budgetSaved} onPress={saveBudget} />
+          </View>
         </Group>
       )}
 

@@ -613,6 +613,15 @@ function OpenTunnelApp() {
     [database, settings],
   );
 
+  const changeDataBudget = useCallback(
+    async (cycleDay: number, capBytes: number | null) => {
+      if (database === null) return;
+      await database.settings.setDataBudget(cycleDay, capBytes);
+      setSettings((current) => (current === null ? current : { ...current, dataCycleDay: cycleDay, dataCapBytes: capBytes }));
+    },
+    [database],
+  );
+
   const openSystemSettings = useCallback(() => {
     void client.openSystemVpnSettings();
   }, [client]);
@@ -664,6 +673,8 @@ function OpenTunnelApp() {
             serverConnected={serverHoldsSlot(tunnel.state)}
             consented={settings?.firewallConsented ?? false}
             onConsent={() => void confirmFirewallConsent()}
+            cycleDay={settings?.dataCycleDay ?? 1}
+            capBytes={settings?.dataCapBytes ?? null}
           />
         </View>
       )}
@@ -702,6 +713,7 @@ function OpenTunnelApp() {
           onChangeKillSwitch={(enabled) => void changeKillSwitch(enabled)}
           onAddDisallowedApp={(packageName) => void addDisallowedApp(packageName)}
           onRemoveDisallowedApp={(packageName) => void removeDisallowedApp(packageName)}
+          onChangeDataBudget={(cycleDay, capBytes) => void changeDataBudget(cycleDay, capBytes)}
           onOpenSystemSettings={() => {
             setSheet('none');
             openSystemSettings();

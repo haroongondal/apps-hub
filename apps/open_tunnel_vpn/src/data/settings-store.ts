@@ -10,6 +10,7 @@
  * tunnel configs, keys, or credentials; the whole database dies with the
  * app and OS backups are disabled (privacy rule #5).
  */
+import { normalizeCycleDay } from '../firewall/data-cycle.ts';
 import { parseTrustedNetworks, type TrustedNetwork } from '../tunnel/trusted-wifi.ts';
 import type { SqliteDriver } from './sqlite-driver.ts';
 
@@ -37,6 +38,10 @@ export interface TunnelSettings {
   readonly shieldsEnabled: boolean;
   /** "Trust my home Wi-Fi as HomeNet sees it": HomeNet's home_now answer also counts as trusted. Off by default. */
   readonly homeTrustEnabled: boolean;
+  /** Billing day (1 to 31) the mobile data cycle starts on; a month without that day uses its last day. */
+  readonly dataCycleDay: number;
+  /** Optional mobile data cap per cycle in bytes, or null for none. Stays on this phone. */
+  readonly dataCapBytes: number | null;
 }
 
 export const DEFAULT_SETTINGS: TunnelSettings = {
@@ -48,6 +53,8 @@ export const DEFAULT_SETTINGS: TunnelSettings = {
   trustedNetworks: [],
   shieldsEnabled: false,
   homeTrustEnabled: false,
+  dataCycleDay: 1,
+  dataCapBytes: null,
 };
 
 const KEY_KILL_SWITCH = 'killSwitchEnabled';
@@ -58,6 +65,8 @@ const KEY_TRUSTED_WIFI = 'trustedWifiEnabled';
 const KEY_TRUSTED_NETWORKS = 'trustedNetworks';
 const KEY_SHIELDS = 'shieldsEnabled';
 const KEY_HOME_TRUST = 'homeTrustEnabled';
+const KEY_DATA_CYCLE_DAY = 'dataCycleDay';
+const KEY_DATA_CAP = 'dataCapBytes';
 
 export class AppSettingsStore {
   private readonly driver: SqliteDriver;
@@ -86,6 +95,9 @@ export class AppSettingsStore {
     const trustedNetworks = parseTrustedNetworks(await this.readJson(KEY_TRUSTED_NETWORKS));
     const shieldsEnabled = await this.readBool(KEY_SHIELDS, DEFAULT_SETTINGS.shieldsEnabled);
     const homeTrustEnabled = await this.readBool(KEY_HOME_TRUST, DEFAULT_SETTINGS.homeTrustEnabled);
+    const dataCycleDay = normalizeCycleDay(Number(await this.readString(KEY_DATA_CYCLE_DAY)));
+    const capBytes = Number(await this.readString(KEY_DATA_CAP));
+    const dataCapBytes = Number.isSafeInteger(capBytes) && capBytes > 0 ? capBytes : null;
     return {
       killSwitchEnabled,
       disallowedApps,
@@ -95,7 +107,16 @@ export class AppSettingsStore {
       trustedNetworks,
       shieldsEnabled,
       homeTrustEnabled,
+      dataCycleDay,
+      dataCapBytes,
     };
+  }
+
+  /** Saves the billing day and the cap; a day outside 1 to 31 is stored as 1 and a cap that is not a positive whole number as none. */
+  async setDataBudget(cycleDay: number, capBytes: number | null): Promise<void> {
+    await this.open();
+    await this.writeValue(KEY_DATA_CYCLE_DAY, String(normalizeCycleDay(cycleDay)));
+    await this.writeValue(KEY_DATA_CAP, capBytes !== null && Number.isSafeInteger(capBytes) && capBytes > 0 ? String(capBytes) : '');
   }
 
   async setHomeTrustEnabled(enabled: boolean): Promise<void> {
