@@ -210,7 +210,13 @@ class OpenTunnelNativeModule : Module() {
       }
     }
 
+    // The traffic meter is only on the home screen: it rests while the app is behind others.
+    OnActivityEntersForeground { TrafficTicker.setVisible(true) }
+
+    OnActivityEntersBackground { TrafficTicker.setVisible(false) }
+
     OnDestroy {
+      TrafficTicker.setVisible(false)
       stopNetworkWatch()
       busListener?.let { TunnelEventBus.remove(it) }
       busListener = null

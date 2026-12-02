@@ -4,6 +4,7 @@ import android.net.TrafficStats
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import expo.modules.opentunnelnative.core.TrafficCadence
 
 /**
  * 1 Hz traffic cadence (plan §4.2): one emit per second, scheduled on the
@@ -11,7 +12,9 @@ import android.os.SystemClock
  * engine when it exposes totals (GoBackend statistics); the process-wide
  * TrafficStats fallback keeps the readout real without inventing data.
  * Emission stops on disconnect/revoke; ticks only post while the registry
- * reports `connected`, so the duration freezes off-UP as well.
+ * reports `connected`, so the duration freezes off-UP as well. The ticks
+ * also rest while the app is off screen ([setVisible]): only the home
+ * screen shows them.
  */
 object TrafficTicker {
 
@@ -20,6 +23,10 @@ object TrafficTicker {
   private val handler = Handler(Looper.getMainLooper())
   private val running = java.util.concurrent.atomic.AtomicBoolean(false)
   private val scheduled = java.util.concurrent.atomic.AtomicReference<Runnable?>(null)
+
+  // True until the activity says otherwise, so a meter started before the first lifecycle event still shows.
+  @Volatile
+  private var visible = true
 
   @Volatile
   private var counterProvider: (() -> Pair<Long, Long>)? = null
@@ -38,13 +45,25 @@ object TrafficTicker {
     if (!running.compareAndSet(false, true)) return
     val runnable = object : Runnable {
       override fun run() {
-        if (!running.get()) return
+        if (!TrafficCadence.keepTicking(running.get(), visible)) return
         runCatching { emit() }
         handler.postDelayed(this, TICK_MS)
       }
     }
     scheduled.set(runnable)
     handler.post(runnable)
+  }
+
+  /** The app's activity came to the front or left it. Off screen the ticks stop; back on screen a running meter restarts. */
+  fun setVisible(on: Boolean) {
+    handler.post {
+      val was = visible
+      visible = on
+      if (TrafficCadence.resume(was, on, running.get())) {
+        seedBaselines()
+        scheduled.get()?.let { handler.removeCallbacks(it); handler.post(it) }
+      }
+    }
   }
 
   fun stop() {
