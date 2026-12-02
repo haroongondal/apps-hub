@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { ADD_TODO, validateExtras } from '@apps-hub/app-link-contract';
 import type { Clip } from 'clipboard-core';
-import { ibanTodo, inflowOutcomeMessage, parseInflowOutcome } from '../inflow.ts';
+import { clipTodo, ibanTodo, inflowOutcomeMessage, parseInflowOutcome } from '../inflow.ts';
 import { smartActions } from '../smart.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..', '..', '..');
@@ -46,4 +46,24 @@ test('Inflow answers become plain words; anything unknown counts as refused', ()
   assert.match(inflowOutcomeMessage('not_installed')?.text ?? '', /isn’t installed/);
   assert.match(inflowOutcomeMessage('refused')?.text ?? '', /didn’t take/);
   assert.equal(inflowOutcomeMessage('busy'), null);
+});
+
+test('any plain text clip can be added to Inflow, with the first 200 characters as the title', () => {
+  assert.deepEqual(clipTodo(clip('Call the plumber')), { title: 'Call the plumber', note: 'From Clipboard', source: 'Clipboard' });
+  const long = clipTodo(clip('a'.repeat(500)))!;
+  assert.equal(long.title.length, 200);
+  assert.deepEqual(validateExtras(ADD_TODO, { ...long }), { ok: true, extras: long });
+  assert.equal('dueAt' in long, false);
+  // Half an emoji is dropped rather than sent.
+  const emoji = clipTodo(clip('a'.repeat(199) + '😀'))!;
+  assert.equal(emoji.title, 'a'.repeat(199));
+  assert.ok(validateExtras(ADD_TODO, { ...emoji }).ok);
+  assert.equal(clipTodo(clip('a\0b'))?.title, 'ab');
+});
+
+test('passwords, codes, sensitive clips, images, files and blank text never get Add to Inflow', () => {
+  for (const kind of ['secret', 'code', 'image', 'file'] as const) assert.equal(clipTodo(clip('hello', kind)), null, kind);
+  assert.equal(clipTodo({ kind: 'text', text: null }), null);
+  assert.equal(clipTodo(clip('   \n ')), null);
+  assert.equal(clipTodo({ kind: 'secret', text: null }), null);
 });

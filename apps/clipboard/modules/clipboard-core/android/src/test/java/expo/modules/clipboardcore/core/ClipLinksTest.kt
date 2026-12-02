@@ -133,6 +133,14 @@ class ClipLinksTest {
     assertNull(InflowTodo.extras("t", "From Clipboard", "x".repeat(41)))
   }
 
+  @Test fun `a text clip's to-do carries 200 characters, the Clipboard note and no due date`() {
+    val title = "a".repeat(200)
+    val extras = InflowTodo.extras(title, "From Clipboard", "Clipboard")
+    assertEquals(mapOf("title" to title, "note" to "From Clipboard", "source" to "Clipboard"), extras)
+    assertFalse(extras!!.containsKey("dueAt"))
+    assertNull(InflowTodo.extras("a".repeat(201), "From Clipboard", "Clipboard"))
+  }
+
   @Test fun `Inflow result codes`() {
     var started = 0
     assertEquals("not_installed", InflowTodo.launch(false) { started++ })

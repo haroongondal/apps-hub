@@ -10,7 +10,9 @@ import android.database.sqlite.SQLiteOpenHelper
 import expo.modules.clipboardcore.core.CaptureGate
 import expo.modules.clipboardcore.core.ClipLinks
 import expo.modules.clipboardcore.core.ClipKind
+import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
+import expo.modules.clipboardcore.core.SharedText
 
 private const val STRONGROOM = "com.haroon.strongroom"
 private const val DISMISSED = "dismissed_fingerprint"
@@ -66,6 +68,25 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val kind = ClipKind.of(sensitive, text, if (text == null && uri != null) mime else null) ?: return false
     val fingerprint = (text ?: uri.toString()).hashCode()
     return add(kind, if (kind.hidden) null else text ?: uri?.toString(), mime, source, via, grabMs, fingerprint)
+  }
+
+  /**
+   * Saves text the owner chose to hand over from the selection menu, after they tapped Save or Pin. Same kind rules as [capture]:
+   * a one-time code is stored without its text. Strongroom is never saved. True when a clip was added or pinned.
+   */
+  @Synchronized
+  fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): Boolean {
+    if (source == STRONGROOM) return false
+    val added = add(prepared.kind, prepared.text, "text/plain", source, "menu", null, prepared.fingerprint)
+    if (!pin) return added
+    val db = writableDatabase
+    val id = (if (prepared.text == null)
+      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text IS NULL ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id))
+    else
+      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text = ? ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id, prepared.text))
+      ).use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: return added
+    setPinned(id, true)
+    return true
   }
 
   // Hidden clips dedupe on an in-memory fingerprint only: a hash stored on disk would leak them.
@@ -134,6 +155,33 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     ).use { c ->
       buildList {
         while (c.moveToNext()) {
+          add(Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
+            c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0))
+        }
+      }
+    }
+  }
+
+  /**
+   * Text clips whose folded text holds every word of [query], pinned first then newest, one page. Matching is in Kotlin ([ClipSearch]),
+   * so Arabic and Urdu spellings meet; the table and its columns are unchanged. Expired clips are deleted before reading.
+   */
+  @Synchronized
+  fun search(query: String, limit: Int, offset: Int): List<Clip> {
+    val words = ClipSearch.terms(query)
+    if (words.isEmpty()) return emptyList()
+    val db = writableDatabase
+    prune(db)
+    var skip = offset.coerceAtLeast(0)
+    val max = ClipSearch.clampLimit(limit)
+    return db.rawQuery(
+      "SELECT id, at, kind, text, mime, source, via, grab_ms, pinned FROM clips WHERE kind = 'text' AND text IS NOT NULL ORDER BY pinned DESC, at DESC, id DESC",
+      null,
+    ).use { c ->
+      buildList {
+        while (size < max && c.moveToNext()) {
+          if (!ClipSearch.matches(c.getString(3), words)) continue
+          if (skip > 0) { skip--; continue }
           add(Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
             c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0))
         }
