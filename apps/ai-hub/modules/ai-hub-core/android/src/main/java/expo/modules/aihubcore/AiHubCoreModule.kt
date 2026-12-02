@@ -1,6 +1,7 @@
 package expo.modules.aihubcore
 
 import android.content.pm.PackageManager
+import expo.modules.aihubcore.android.Heartbeat
 import expo.modules.aihubcore.android.HubStore
 import expo.modules.aihubcore.android.KeyVault
 import expo.modules.aihubcore.core.ApiVersion
@@ -31,6 +32,9 @@ class AiHubCoreModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("AiHubCore")
+
+    OnCreate { appContext.reactContext?.let { Heartbeat.beat(it, force = true) } }
+    OnActivityEntersForeground { appContext.reactContext?.let { Heartbeat.beat(it, force = true) } }
 
     Function("apiVersion") { ApiVersion.CURRENT }
 
