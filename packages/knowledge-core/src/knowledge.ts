@@ -619,9 +619,10 @@ export class Knowledge {
       ? await this.db.all(
           `${WALK(hitItems.length)} SELECT n.item_id, n.label, n.locator, i.title, i.kind, s.app, s.source_at, MIN(walk.depth) AS d, COUNT(*) AS c
            FROM walk JOIN kn_nodes n ON n.id = walk.id JOIN items i ON i.id = n.item_id LEFT JOIN item_sources s ON s.item_id = n.item_id
-           WHERE n.type = 'atom' AND n.item_id NOT IN (${marks(hitItems.length)})
+           WHERE n.type = 'atom' AND n.item_id NOT IN (${marks(hitItems.length)}) AND ${scope.where}
            GROUP BY n.id ORDER BY d, c DESC, n.id LIMIT ?`,
-          [...hitItems.map(srcId), 2, ...hitItems, ASK_ATOMS],
+          // Linked ideas obey the same rules as chunks: never a kept-out item, and only the sources and dates the question named.
+          [...hitItems.map(srcId), 2, ...hitItems, ...scope.params, ASK_ATOMS],
         )
       : [];
     const source = (r: Row, text: unknown): Source => ({
