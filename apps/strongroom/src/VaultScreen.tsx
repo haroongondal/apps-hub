@@ -35,6 +35,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 interface Props {
   status: Status;
   refresh: () => void;
+  refreshQuietly: () => void;
   view: VaultView;
   onView: (v: VaultView) => void;
   onOpen: (id: string) => void;
@@ -43,7 +44,7 @@ interface Props {
   onOpenSync: () => void;
 }
 
-export function VaultScreen({ status, refresh, view, onView, onOpen, onEdit, onAdd, onOpenSync }: Props) {
+export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onOpen, onEdit, onAdd, onOpenSync }: Props) {
   const { c } = useTheme();
   const [rows, setRows] = useState<VaultRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,20 +53,21 @@ export function VaultScreen({ status, refresh, view, onView, onOpen, onEdit, onA
   const banner = pendingBanner(recovery.status, recovery.now);
 
   useEffect(() => {
-    const load = () => {
+    const load = (read: () => VaultRow[]) => {
       try {
-        setRows(Vault.rows());
+        setRows(read());
       } catch (e) {
         if (isLocked(e)) refresh();
         else setError(messageOf(e));
       }
     };
-    load();
-    // What a sync pulled shows as soon as the run ends; refresh re-reads the unreadable count too.
+    load(() => Vault.rows());
+    // What a sync pulled shows as soon as the run ends; the status re-read picks up the unreadable count too.
+    // A sync isn't the owner using the vault, so these re-reads don't push back the auto-lock.
     const sub = addSyncListener((s) => {
       if (!syncSettled(s)) return;
-      load();
-      refresh();
+      load(() => Vault.peekRows());
+      refreshQuietly();
     });
     return () => sub.remove();
   }, []);

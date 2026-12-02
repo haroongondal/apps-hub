@@ -127,6 +127,23 @@ class StrongroomVaultModule : Module() {
   // Vault.touch() runs the expiry check before it refreshes, so a session that has run out is locked, not revived.
   private fun vault(): Vault = VaultHolder.get(context).also { VaultHolder.touch() }
 
+  private fun statusOf(v: Vault) =
+    mapOf(
+      "setUp" to v.isSetUp,
+      "unlocked" to v.isUnlocked,
+      "biometricEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.BIOMETRIC, false),
+      "autofillSelected" to (context.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true),
+      "autoLockMinutes" to v.autoLockMinutes,
+      "unreadable" to v.unreadable,
+      "lostSaves" to VaultHolder.lostSaves,
+      "keepAliveEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.KEEP_ALIVE, true),
+      "smsFillEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.SMS_FILL, false),
+      "expiryShare" to ExpiryShare.enabled(context),
+      "expiryNames" to ExpiryShare.names(context),
+    )
+
+  private fun rowsOf(v: Vault) = v.rows().map { mapOf("id" to it.id, "type" to it.type, "name" to it.name, "subtitle" to it.subtitle) }
+
   private fun activity(): FragmentActivity =
     appContext.currentActivity as? FragmentActivity ?: throw CodedException("NO_ACTIVITY", "Open Strongroom and try again.", null)
 
@@ -182,22 +199,10 @@ class StrongroomVaultModule : Module() {
       OnViewDidUpdateProps { view: SecretFieldView -> view.update() }
     }
 
-    Function("getStatus") {
-      val v = vault()
-      mapOf(
-        "setUp" to v.isSetUp,
-        "unlocked" to v.isUnlocked,
-        "biometricEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.BIOMETRIC, false),
-        "autofillSelected" to (context.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true),
-        "autoLockMinutes" to v.autoLockMinutes,
-        "unreadable" to v.unreadable,
-        "lostSaves" to VaultHolder.lostSaves,
-        "keepAliveEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.KEEP_ALIVE, true),
-        "smsFillEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.SMS_FILL, false),
-        "expiryShare" to ExpiryShare.enabled(context),
-        "expiryNames" to ExpiryShare.names(context),
-      )
-    }
+    Function("getStatus") { statusOf(vault()) }
+
+    // Re-reads after a background sync: the vault's expiry check still runs, but they are not the owner's use, so no touch.
+    Function("peekStatus") { statusOf(VaultHolder.get(context)) }
 
     Function("generateRecoveryKey") {
       vault()
@@ -275,9 +280,9 @@ class StrongroomVaultModule : Module() {
       VaultHolder.pendingImport = null
     }
 
-    Function("rows") {
-      guard { vault().rows().map { mapOf("id" to it.id, "type" to it.type, "name" to it.name, "subtitle" to it.subtitle) } }
-    }
+    Function("rows") { guard { rowsOf(vault()) } }
+
+    Function("peekRows") { guard { rowsOf(VaultHolder.get(context)) } }
 
     Function("entry") { id: String -> guard { vault().get(id)?.let { view(id, it) } } }
 
