@@ -224,7 +224,7 @@ class HaloService : Service() {
     val h = !preview && Rules.hidden(settings.rules, st)
     if (h == hidden) return
     hidden = h
-    ProbeLog.log(this, "rules", "lights ${if (h) "hidden" else "shown"} app=${st.foregroundPkg} fullscreen=${st.fullscreen} landscape=${st.landscape} call=${st.inCall} saver=${st.batterySaver} pocket=${st.pocket}")
+    ProbeLog.log(this, "rules", "lights ${if (h) "hidden" else "shown"} fullscreen=${st.fullscreen} landscape=${st.landscape} call=${st.inCall} saver=${st.batterySaver} pocket=${st.pocket}")
     overlay?.setHidden(h)
     // A kick after showing either resumes the music or fades out the frame left over from before the hide.
     if (!h) overlay?.kick()
@@ -575,7 +575,7 @@ class HaloService : Service() {
         return
       }
       wakeFlash = Triple(d, colour, SystemClock.uptimeMillis())
-      ProbeLog.log(app, "aod", "$why wake pkg=${d.pkg}")
+      ProbeLog.log(app, "aod", "$why wake")
       launchAod(app, wake = true)
     }
 
@@ -601,7 +601,7 @@ class HaloService : Service() {
         if (onFlash?.invoke(d, colour) == true) return@post
         val st = RuleInputs.snapshot(app)
         if (Rules.hidden(s.rules, st)) {
-          ProbeLog.log(app, "rules", "flash skipped pkg=${d.pkg} call=${st.inCall} saver=${st.batterySaver} landscape=${st.landscape}")
+          ProbeLog.log(app, "rules", "flash skipped call=${st.inCall} saver=${st.batterySaver} landscape=${st.landscape}")
           return@post
         }
         val o = flashOnly ?: EdgeOverlay(app, flashSource).takeIf { it.add() }?.also {
