@@ -110,7 +110,11 @@ test('plain words per app: on, off with what to do, not reported, AI source', ()
 
   const homenet = appHealth(app('netlens'), 'HomeNet', { accessibility: DEPUTY, listeners: HALO_LISTENER }, null);
   assert.deepEqual(homenet.lines.map((l) => l.label), ['Not reported']);
-  assert.equal(needsAutostart(app('netlens')), false);
+  assert.equal(needsAutostart(app('netlens')), true);
+  assert.equal(needsAutostart(app('open-tunnel')), true);
+  assert.equal(needsAutostart(app('strongroom')), false);
+  assert.equal(needsAutostart(app('ai-hub')), false);
+  assert.equal(needsAutostart(app('pdf-editor')), false);
   assert.equal(needsAutostart(app('halo')), true);
   assert.match(AUTOSTART_STEPS, /Autostart/);
 });

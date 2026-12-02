@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, View } from 'react-native';
 import {
   Button,
@@ -25,6 +25,7 @@ import StoreInstaller, { type InstallProgress, type InstallStatusEvent } from 's
 import { fetchManifest, signUrl, type Credentials } from './src/api';
 import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
 import { appStatus, type Installed } from './src/status';
+import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
 import { HealthScreen } from './src/HealthScreen';
 
 const CHECK_INTERVALS = [
@@ -191,27 +192,58 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
       }
       setBusy(pkg, null);
       readInstalled(manifest);
+      const q = queueRef.current;
+      const step = q ? onStatus(q, { packageName: e.packageName, status: e.status, message: e.message }) : null;
+      if (step && q && q.current?.packageName === pkg) {
+        // The queue owns this result: it reports one plain message when it stops.
+        void runStep(step);
+        return;
+      }
       const body = installFailure(e.status, e.message);
       if (body) report(pkg, { title: 'Install failed', body });
     });
     return () => sub.remove();
   }, [manifest, readInstalled]);
 
-  const install = async (app: StoreApp) => {
+  const queueRef = useRef<QueueState | null>(null);
+
+  const runStep = async (step: Step) => {
+    queueRef.current = step.finished ? null : step.state;
+    if (step.message) report('', { title: 'Update all stopped', body: step.message });
+    if (!step.start) return;
+    const next = manifest?.apps.find((a) => a.id === step.start!.id);
+    const started = next ? await install(next) : false;
+    if (!started && queueRef.current) {
+      const stop = abortQueue(queueRef.current, step.start.name, 'Try again from its own button.');
+      queueRef.current = null;
+      report('', { title: 'Update all stopped', body: stop.message! });
+    }
+  };
+
+  const updateAll = () => {
+    if (queueRef.current) return;
+    const pending: QueueItem[] = apps
+      .filter((a, i) => statuses[i].kind === 'update' && a.android)
+      .map((a) => ({ id: a.id, name: a.name, packageName: androidPackageFor(a.id) ?? a.android!.packageName }));
+    report('', null);
+    void runStep(startQueue(pending));
+  };
+
+  const install = async (app: StoreApp): Promise<boolean> => {
     const release = app.android!;
     if (!StoreInstaller.canRequestPackageInstalls()) {
       Alert.alert('Allow installs', 'Turn on "Install unknown apps" for Store, then come back and tap again.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Open settings', onPress: () => StoreInstaller.openInstallPermissionSettings() },
       ]);
-      return;
+      return false;
     }
     if (release.signingCertSha256 !== SIGNING_CERT_SHA256) {
       report(release.packageName, {
         title: 'Install blocked',
         body: 'The server lists a signing key this Store does not trust, so Store will not install it. Republish it with the apps-hub release key.',
       });
-      return;
+      return false;
     }
     const pkg = androidPackageFor(app.id);
     if (!pkg) {
@@ -219,16 +251,18 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
         title: 'Install blocked',
         body: 'This version of Store does not know this app. Update Store, then try again.',
       });
-      return;
+      return false;
     }
     report(pkg, null);
     setBusy(pkg, { label: 'Downloading', value: null });
     try {
       const url = await signUrl(creds, release.apkPath);
       StoreInstaller.installApk(url, pkg, app.name, release.sha256, SIGNING_CERT_SHA256);
+      return true;
     } catch (e) {
       setBusy(pkg, null);
       report(pkg, { title: 'Install failed', body: String((e as Error).message) });
+      return false;
     }
   };
 
@@ -278,6 +312,16 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
           body="Publish an app with the release tool and it appears here. Pull down to check again."
           action={<Button label="Check again" variant="secondary" onPress={refresh} busy={refreshing} />}
         />
+      )}
+
+      {canUpdateAll(statuses.filter((st) => st.kind === 'update')) && (
+        <Notice
+          tone="accent"
+          title={`${statuses.filter((st) => st.kind === 'update').length} updates ready`}
+          action={<Button label="Update all" size="sm" onPress={updateAll} busy={Object.keys(progress).length > 0} />}
+        >
+          {UPDATE_ALL_NOTE}
+        </Notice>
       )}
 
       {apps.length > 0 && (
