@@ -15,7 +15,7 @@ Wave 5 builds the last two ideas from `docs/ideas/round-3.md` that need no owner
   - Read `shield` only through `AppLinkTarget.trustedProvider`, with a 2 s deadline, and validate the row.
   - Any refusal, missing provider, timeout or bad row means no line. It must never block or delay Pay or the gate.
   - Read only while the screen is shown, never in the background.
-  - Add `<queries><package>com.haroon.opentunnel</package>` to both apps.
+  - Add `<queries><package android:name="com.opentunnel.open_tunnel_vpn"/>` (TunnelWall's package; `com.haroon.opentunnel.applink` is only its provider authority) to both apps.
   - TunnelWall's provider must allow Inflow and Deputy as readers. Today it may serve only Halo, so check `packages/open-tunnel-core/src/shield-share.ts` and the TunnelWall provider.
   - Store `links-map.ts` gains the readers.
 - **I11 in Deputy:** the line is outside the model's prompt. It is UI on the gate only, and the gate's decision logic is unchanged.
@@ -79,10 +79,14 @@ Then:
 - Worktrees made from `wave-5` at 8a1ed2f1: `/home/user/apps-hub-wt/w5-i11` (branch `w5/i11`) and `/home/user/apps-hub-wt/w5-i12` (branch `w5/i12`).
 - File split so both run at once:
   - i12 owns Inflow's `AndroidManifest.xml`, its schema and store, and a new activity.
-  - i11 owns only the Pay row UI in Inflow, plus Deputy and TunnelWall's provider. i11 sends the lead any Inflow manifest line it needs (the `<queries>` entry for `com.haroon.opentunnel`), and the lead adds it at merge.
+  - i11 owns only the Pay row UI in Inflow, plus Deputy and TunnelWall's provider. i11 sends the lead any Inflow manifest line it needs (the `<queries>` entry for `com.opentunnel.open_tunnel_vpn`), and the lead adds it at merge.
 - Ledger: `w5-ledger.md` in the same scratchpad.
 
 **Resume steps:**
 1. For each of `w5/i11` and `w5/i12`, check `git log wave-5..w5/<n>`. If it has no commit, rebuild that item from Scope and Rulings.
 2. Merge each into `wave-5`.
 3. Then follow Plan steps 1-6 above.
+
+**I11 review (2026-12-02):** no exploitable findings.
+- **Important (still open):** Inflow's manifest needs the `com.opentunnel.open_tunnel_vpn` queries entry, or the line never shows. The lead adds it once w5/i12 is merged.
+- **Minor, accepted and documented:** Deputy shows the line only on the in-app gate card. It is not on the notification's Approve or on the StopChip overlay.
