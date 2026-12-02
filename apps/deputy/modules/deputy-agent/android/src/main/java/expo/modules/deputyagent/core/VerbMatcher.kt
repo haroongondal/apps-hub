@@ -10,8 +10,9 @@ import java.util.Locale
  */
 object VerbMatcher {
   private val MARKS = Regex("\\p{M}+")
-  // Soft hyphen, tatweel, joiners, direction marks, word joiner, BOM: dropped in one reading, a word break in the other. A zero-width space always splits.
-  private val INVISIBLE = Regex("[\\u00AD\\u0640\\u061C\\u200C-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]")
+  // Tatweel and every format character (soft hyphen, zero-width space, joiners, direction marks, word joiner, BOM, tag characters):
+  // dropped in one reading, a word break in the other, so "Se<U+200B>nd" asks as "Send<U+200B>now" does.
+  private val INVISIBLE = Regex("[\\p{Cf}\\u0640]")
 
   private val VERBS = listOf(
     "place order", "sign out", "log out",
