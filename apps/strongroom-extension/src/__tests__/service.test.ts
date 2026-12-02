@@ -1535,3 +1535,13 @@ test('candidates say the fingerprint is on, so the page does not preview codes, 
   await add(plain);
   assert.equal('gated' in (await plain.call<object>({ type: 'candidates' }, BANK)), false);
 });
+
+// The page script asks for codes on focus to preview them, and a page can focus a field from script: that is no sign the
+// owner is at the browser, so it must not keep the popup's session unlocked.
+test('a page asking for codes never holds off the auto-lock', async () => {
+  const s = await unlocked(deviceVault());
+  const id = await addWithCode(s);
+  const base = s.timer.resets;
+  for (let i = 0; i < 3; i++) assert.ok(await s.call<TotpState | null>({ type: 'totpCode', id }, page('https://login.bank.com/')));
+  assert.equal(s.timer.resets, base);
+});

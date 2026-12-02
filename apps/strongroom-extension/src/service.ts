@@ -899,7 +899,7 @@ export function createService(deps: Deps) {
           if (!site) throw new UserError(NOT_ALLOWED);
           const target = (await logins(await fillKeyChecked())).found.find((f) => f.id === req.id);
           if (!target || !matches(target.login.sites, site)) throw new UserError("That login isn't saved for this website.");
-          deps.resetAutoLock();
+          // No auto-lock reset: the page script previews codes on focus, and a page can focus a field from script.
           return codeStateOf(target.login);
         }
         case 'capture': {
