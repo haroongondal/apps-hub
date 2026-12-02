@@ -206,6 +206,8 @@ export class Library {
     if (fk?.foreign_keys !== 1) {
       throw new Error('Library needs PRAGMA foreign_keys = ON on its connection, or deletes would not cascade');
     }
+    // expo-sqlite is not built with SQLITE_SECURE_DELETE: without this a deleted row's text stays in the file's free space.
+    await db.exec('PRAGMA secure_delete = ON');
     await migrate(db, 'library', LIBRARY_STEPS);
     return new Library(db, deps);
   }
@@ -317,6 +319,15 @@ export class Library {
       await tx.run('DELETE FROM items WHERE id = ?', [id]);
       await pruneTags(tx);
     });
+    await this.dropOldPages();
+  }
+
+  /**
+   * After a delete: copies the WAL into the file (where secure_delete has zeroed the freed space) and cuts the -wal file to
+   * nothing, so the old page images that still hold the deleted text do not stay in it. Busy readers only delay this.
+   */
+  private async dropOldPages(): Promise<void> {
+    await this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   async list(q: {
@@ -618,6 +629,9 @@ export class Library {
       await tx.run('DELETE FROM items WHERE id = ?', [row.item_id]);
       await pruneTags(tx);
       return true;
+    }).then(async (deleted) => {
+      if (deleted) await this.dropOldPages();
+      return deleted;
     });
   }
 
@@ -633,6 +647,9 @@ export class Library {
            AND NOT EXISTS (SELECT 1 FROM folders c WHERE c.parent_id = folders.id)`,
         [SOURCE_FOLDERS[app]],
       );
+      return n;
+    }).then(async (n) => {
+      await this.dropOldPages();
       return n;
     });
   }
