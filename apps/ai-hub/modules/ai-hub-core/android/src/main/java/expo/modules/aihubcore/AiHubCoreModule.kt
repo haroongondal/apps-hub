@@ -150,7 +150,7 @@ class AiHubCoreModule : Module() {
       mapOf(
         "packageName" to pkg,
         "label" to labelFor(pkg),
-        "enabled" to (pkg != CallerPolicy.STRONGROOM && switches[pkg] == true),
+        "enabled" to (!CallerPolicy.isStrongroom(pkg) && switches[pkg] == true),
         "pending" to (pkg in pending && pkg !in switches),
         "calls" to counts.sumOf { it.calls },
         "inputTokens" to counts.sumOf { it.inputTokens },
@@ -175,7 +175,7 @@ class AiHubCoreModule : Module() {
 
   private fun setAppEnabled(packageName: String, enabled: Boolean) {
     if (packageName.isBlank()) throw IllegalArgumentException("Pick an app first.")
-    if (enabled && packageName == CallerPolicy.STRONGROOM) {
+    if (enabled && CallerPolicy.isStrongroom(packageName)) {
       throw IllegalArgumentException("Strongroom is never allowed. Vault data stays in Strongroom.")
     }
     synchronized(settingsLock) {

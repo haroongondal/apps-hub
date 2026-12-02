@@ -99,6 +99,7 @@ data class Request(
       if (json.toByteArray().size > MAX_JSON_BYTES) {
         throw BadRequest("", "The request is over 512 KB. Send images and audio as the attachment.")
       }
+      if (tooDeep(json)) throw BadRequest("", "The request is nested more than $MAX_DEPTH levels deep.")
       val root = rootOf(json) ?: throw BadRequest("", "The request isn't a JSON object.")
       val id = root.str("requestId")?.takeIf { ID.matches(it) }
         ?: throw BadRequest("", "The requestId must be 1 to 64 letters, digits, - or _.")
@@ -159,9 +160,31 @@ data class Request(
     }
 
     private fun rootOf(json: String?): JsonObject? = try {
-      Json.parseToJsonElement(json ?: "") as? JsonObject
+      if (json == null || tooDeep(json)) null else Json.parseToJsonElement(json) as? JsonObject
     } catch (e: Exception) {
       null
+    }
+
+    // kotlinx-serialization reads nested arrays by recursion, and a stack overflow is an Error nothing on the binder thread catches,
+    // so the hub counts the nesting first (brackets inside strings are text) and refuses a request deeper than any real one.
+    const val MAX_DEPTH = 64
+
+    private fun tooDeep(json: String): Boolean {
+      var depth = 0
+      var inString = false
+      var escaped = false
+      for (c in json) {
+        if (inString) {
+          if (escaped) escaped = false else if (c == '\\') escaped = true else if (c == '"') inString = false
+          continue
+        }
+        when (c) {
+          '"' -> inString = true
+          '[', '{' -> if (++depth > MAX_DEPTH) return true
+          ']', '}' -> depth--
+        }
+      }
+      return false
     }
 
     private fun messagesOf(e: JsonElement?): List<Msg>? {

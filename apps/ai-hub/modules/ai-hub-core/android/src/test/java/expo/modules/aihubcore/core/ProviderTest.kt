@@ -118,6 +118,15 @@ class ProviderTest {
     assertEquals(1, http.calls.size)
   }
 
+  // The keys are hidden before the text is cut to 2,000 characters, so a key that sits across the cut never shows in part.
+  @Test fun aLongRejectionIsCutAfterTheKeysAreHidden() {
+    val body = "x".repeat(1_996) + g1 + m1 + "y".repeat(500)
+    val e = failure { provider(Fake(HttpReply(400, body)), g1, m1).chat(groqChat, history, maxTokens = 100) }
+    val tail = e.message!!.substringAfter("(HTTP 400): ")
+    assertEquals(2_000, tail.length)
+    for (k in listOf(g1, m1)) for (i in 0..k.length - 3) assertFalse(k.substring(i, i + 3), tail.contains(k.substring(i, i + 3)))
+  }
+
   @Test fun aServerErrorStopsWithoutTryingAnotherKeyOrService() {
     val http = Fake(HttpReply(500, ""), ok)
     val e = failure { provider(http, g1, g2, m1).chat(groqChat, history, maxTokens = 100) }
@@ -336,6 +345,16 @@ class ProviderTest {
     assertEquals("Gemini sent a reply AI hub couldn't read. Try again later.", e.message)
   }
 
+  // The reply names one `dims` for every vector (the first one's size), so an empty or a shorter vector must not pass as a result.
+  @Test fun anEmptyOrUnevenEmbeddingIsAnUnreadableReply() {
+    for (data in listOf("""[{"index":0,"embedding":[]}]""", """[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3]}]""")) {
+      val texts = if (data.contains("\"index\":1")) listOf("a", "b") else listOf("a")
+      val e = failure { provider(Fake(HttpReply(200, """{"data":$data}""")), m1).embed(Job.EMBED.default, texts) }
+      assertEquals(data, AiError.Kind.SERVER, e.kind)
+      assertEquals(200, e.httpCode)
+    }
+  }
+
   @Test fun transcribeUploadsAMultipartForm() {
     val http = Fake(HttpReply(200, """{"text":"hi there"}"""))
     val audio = byteArrayOf(0, 1, 2, -1)
@@ -470,6 +489,22 @@ class ProviderKeyHealthTest {
       ),
       run.seen,
     )
+  }
+
+  // OkHttp's header check throws IllegalArgumentException (not an IOException) for a value outside visible ASCII, so such a key
+  // used to fail every request as an internal error before the owner's other keys were tried.
+  @Test fun aPastedKeyWithAZeroWidthSpaceIsNeverSentAndTheNextKeyAnswers() {
+    val bad = "gsk_aaaa1111\u200b"
+    val calls = mutableListOf<String>()
+    val strict = Transport { _, headers, _, _ ->
+      val v = headers.getValue("Authorization")
+      require(v.all { it == '\t' || it in ' '..'~' }) { "Unexpected char in Authorization value" }
+      calls += v.removePrefix("Bearer ")
+      ok
+    }
+    val turn = Provider(KeyRing(listOf(bad, g2)), strict, {}).chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10, allowFallback = false)
+    assertEquals("done", turn.text)
+    assertEquals(listOf(g2), calls)
   }
 
   @Test fun aRejectedRequestSaysNothingAboutTheKey() {

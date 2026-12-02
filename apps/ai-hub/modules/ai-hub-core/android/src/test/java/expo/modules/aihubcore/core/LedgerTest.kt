@@ -70,4 +70,34 @@ class LedgerTest {
     assertEquals(emptyList<LoggedCall>(), CallLog.parse(null))
     assertEquals(emptyList<LoggedCall>(), CallLog.parse("""{"calls":[{"pkg":"a","job":"chat"}]}"""))
   }
+
+  // A clock set back makes the gap negative; that is not "moments ago", so the row is written with the new time.
+  @Test fun pendingWritesAgainWhenTheClockWentBack() {
+    val a = PendingApps.record(emptyList(), "a", 10_000_000)!!
+    assertEquals(listOf(PendingApp("a", 5_000)), PendingApps.record(a, "a", 5_000))
+  }
+
+  @Test fun theOwnerDecidingRemovesOnlyThatAppAndALongDamagedListIsCappedOnTheNextAsk() {
+    val many = (1..30).map { PendingApp("app$it", it.toLong()) }
+    val stored = PendingApps.toJson(many)
+    assertEquals(30, PendingApps.parse(stored).size)
+    val next = PendingApps.record(PendingApps.parse(stored), "new", 1_000_000)!!
+    assertEquals(PendingApps.CAP, next.size)
+    assertEquals("new", next.first().pkg)
+    assertEquals(many.filter { it.pkg != "app3" }, PendingApps.remove(many, "app3"))
+  }
+
+  @Test fun damagedLogRowsAreDroppedAndTheRestKept() {
+    val text = """{"calls":[{"pkg":"a","job":"chat","service":"groq","timeMs":1},7,{"pkg":"","job":"chat","service":"groq"},{"pkg":"b","job":"embed","service":"gemini","timeMs":"2","code":"x"},{"pkg":5,"job":"chat","service":"groq"}]}"""
+    assertEquals(listOf(LoggedCall("a", "chat", "groq", 1), LoggedCall("b", "embed", "gemini", 0)), CallLog.parse(text))
+    for (bad in listOf("", "[]", "{\"calls\":{}}", "{\"calls\":null}", "not json")) assertEquals(bad, emptyList<LoggedCall>(), CallLog.parse(bad))
+  }
+
+  @Test fun theLogStaysAt200NewestFirstEvenWhenTheStoredOneIsLonger() {
+    val stored = (1..250).map { LoggedCall("a", "chat", "groq", it.toLong()) }
+    val next = CallLog.add(CallLog.parse(CallLog.toJson(stored)), LoggedCall("b", "chat", "gemini", 999))
+    assertEquals(CallLog.CAP, next.size)
+    assertEquals(999L, next.first().timeMs)
+    assertEquals(199L, next.last().timeMs)
+  }
 }

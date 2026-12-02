@@ -12,6 +12,16 @@ class ServicesTest {
     assertNull(serviceOf("sk-ant-nope"))
   }
 
+  // A key rides in the Authorization header, which takes visible ASCII only: OkHttp throws on anything else before any key is tried.
+  @Test fun aKeyWithAnInvisibleOrNonAsciiCharacterNamesNoService() {
+    for (bad in listOf("gsk_aaaa\u200b1111", "AIzabbbb2222\uFEFF", "gsk_aaaa\n1111", "AQ.Ab8\tRN6", "gsk_aaaa 1111", "AIza\u06F1\u06F2\u06F3", "gsk_\uD83D\uDD11")) {
+      assertNull(bad, serviceOf(bad))
+    }
+    val ring = KeyRing(listOf("gsk_bad\u200bkey", "gsk_good1111", "AIza\u00ADsoft"))
+    assertEquals(listOf("gsk_good1111"), ring.keys(Service.GROQ))
+    assertEquals(emptyList<String>(), ring.keys(Service.GEMINI))
+  }
+
   @Test fun aLabelShowsTheServiceAndOnlyTheLastFourCharacters() {
     assertEquals("Groq key ending 1a2b", labelOf("gsk_secretsecret1a2b"))
     assertEquals("Gemini key ending 9z8y", labelOf("AIzaSyD-secret9z8y"))

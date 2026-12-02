@@ -10,6 +10,15 @@ test('formatCount shortens thousands and millions', () => {
   assert.equal(formatCount(2_500_000), '2.5M');
 });
 
+test('formatCount rounds up into the next unit instead of showing 1000k', () => {
+  assert.equal(formatCount(999_949), '999.9k');
+  assert.equal(formatCount(999_950), '1M');
+  assert.equal(formatCount(999_999), '1M');
+  assert.equal(formatCount(1_000_000), '1M');
+  assert.equal(formatCount(1_049_999), '1M');
+  assert.equal(formatCount(1_050_000), '1.1M');
+});
+
 test('lastUsedText speaks in the largest whole unit', () => {
   const now = 10 * 86_400_000;
   assert.equal(lastUsedText(0, now), 'Never used');
