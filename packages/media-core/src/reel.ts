@@ -1,3 +1,6 @@
+import { englishDateWords } from './date-words.ts';
+import { eidWindow, ramadanWindow } from './islamic-dates.ts';
+import { englishQuery } from './query-words.ts';
 import { addClip, addMusic, emptyProject, MAX_STILLS, type AudioSource, type Project, type Source } from './project.ts';
 
 export const REEL_SECONDS = [2, 3, 5] as const;
@@ -6,9 +9,11 @@ export const REEL_WIDTH = 720;
 export const REEL_HEIGHT = 1280;
 
 export interface DateWindow { fromMs: number; toMs: number }
-export interface ReelQuery { words: string; window: DateWindow | null }
+// hint is only there when a word in Urdu or Arabic script was not understood and nothing else was left to search for.
+export interface ReelQuery { words: string; window: DateWindow | null; hint?: string }
 export interface TakenPhoto { uri: string; takenAt: number }
 
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_WORD = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 const FILLER = new Set(['from', 'in', 'on', 'during', 'of', 'at', 'taken', 'photos', 'photo', 'pictures', 'picture', 'pics', 'my', 'the', 'for', 'between']);
@@ -47,6 +52,18 @@ const RULES: Rule[] = [
       return days(n.getFullYear(), n.getMonth(), m[1] === 'last' ? sat - 7 : sat, 2);
     },
   },
+  // The Eid and Ramadan dates come from a table made ahead (islamic-dates.ts), widened by a day for moon sighting.
+  { re: /\beid ul (fitr|adha)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow(m[1] as 'fitr' | 'adha', n, m[2] ? +m[2] : null) },
+  { re: /\beid(?! ul)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow('any', n, m[1] ? +m[1] : null) },
+  { re: /\bramadan(?:\s+(\d{4}))?\b/, window: (m, n) => ramadanWindow(n, m[1] ? +m[1] : null) },
+  {
+    // A weekday alone is the latest one, today included; "last friday" is the one before today.
+    re: new RegExp(`\\b(last )?(${WEEKDAYS.join('|')})\\b`),
+    window: (m, n) => {
+      const back = (n.getDay() - WEEKDAYS.indexOf(m[2]) + 7) % 7 || (m[1] ? 7 : 0);
+      return days(n.getFullYear(), n.getMonth(), n.getDate() - back, 1);
+    },
+  },
   {
     re: /\b(this|last) (week|month|year)\b/,
     window: (m, n) => {
@@ -83,15 +100,22 @@ function trimFiller(text: string): string {
   return words.join(' ');
 }
 
+// The rest of the query, worded in English for the photo model (see query-words.ts).
+function searchWords(rest: string, hasWindow: boolean): { words: string; hint?: string } {
+  const mapped = englishQuery(rest);
+  const words = trimFiller(mapped.text);
+  return !words && !hasWindow && mapped.hint ? { words, hint: mapped.hint } : { words };
+}
+
 export function parseReelQuery(text: string, now: Date): ReelQuery {
-  const clean = text.toLowerCase().replace(/\s+/g, ' ').trim();
+  const clean = englishDateWords(text.toLowerCase().replace(/\s+/g, ' ').trim());
   for (const rule of RULES) {
     const m = rule.re.exec(clean);
     const window = m && rule.window(m, now);
     if (!m || !window) continue;
-    return { words: trimFiller(`${clean.slice(0, m.index)} ${clean.slice(m.index + m[0].length)}`), window };
+    return { ...searchWords(`${clean.slice(0, m.index)} ${clean.slice(m.index + m[0].length)}`, true), window };
   }
-  return { words: trimFiller(clean), window: null };
+  return { ...searchWords(clean, false), window: null };
 }
 
 const dayText = (ms: number) => {
@@ -106,19 +130,48 @@ export function windowText(w: DateWindow): string {
   return first === last ? first : `${first} to ${last}`;
 }
 
-export function pickReelPhotos(found: TakenPhoto[], ranked: string[] | null): { photos: TakenPhoto[]; more: number } {
+// What Clean up knows about one photo (apps/design-editor-mobile core/ReelQuality.kt, from photo-index.bin and the
+// Clean up thresholds): blurry or dark or blown out, and the copy or look-alike group it is in (best: the one Clean up keeps).
+export interface ReelQuality { uri: string; blurry: boolean; dark: boolean; group: string | null; best: boolean }
+// A reel with fewer photos than this is not worth making, so the filter backs off when it would leave fewer.
+export const MIN_REEL_PHOTOS = 8;
+
+/**
+ * Drops blurry and dark photos and keeps one photo from each group of copies or look-alikes. Photos Clean up has
+ * not scored stay. When fewer than MIN_REEL_PHOTOS (or fewer than all, if there are fewer) would be left, nothing is dropped.
+ * `order` is the order that decides which of a group is kept when its best one is not among the candidates.
+ */
+export function dropWeakShots(photos: TakenPhoto[], quality: ReelQuality[] | null, order: TakenPhoto[] = photos): TakenPhoto[] {
+  if (!quality?.length) return photos;
+  const by = new Map(quality.map(q => [q.uri, q]));
+  const sharp = new Set(photos.filter(p => { const q = by.get(p.uri); return !q || !(q.blurry || q.dark); }).map(p => p.uri));
+  const keeper = new Map<string, string>();
+  for (const p of order) {
+    const q = by.get(p.uri);
+    if (!q?.group || !sharp.has(p.uri)) continue;
+    const held = keeper.get(q.group);
+    if (held === undefined || (q.best && !by.get(held)?.best)) keeper.set(q.group, p.uri);
+  }
+  const kept = photos.filter(p => {
+    const q = by.get(p.uri);
+    return sharp.has(p.uri) && (!q?.group || keeper.get(q.group) === p.uri);
+  });
+  return kept.length >= Math.min(photos.length, MIN_REEL_PHOTOS) ? kept : photos;
+}
+
+export function pickReelPhotos(found: TakenPhoto[], ranked: string[] | null, quality: ReelQuality[] | null = null): { photos: TakenPhoto[]; more: number; skipped: number } {
   const seen = new Set<string>();
   const unique = found.filter(p => !seen.has(p.uri) && !!seen.add(p.uri));
   const byTime = (a: TakenPhoto, b: TakenPhoto) => a.takenAt - b.takenAt;
-  let kept: TakenPhoto[];
-  if (ranked) {
-    const place = new Map(ranked.map((u, i) => [u, i]));
-    kept = unique.filter(p => place.has(p.uri)).sort((a, b) => place.get(a.uri)! - place.get(b.uri)!).slice(0, MAX_REEL_PHOTOS);
-  } else {
-    const all = [...unique].sort(byTime);
-    kept = all.length <= MAX_REEL_PHOTOS ? all : Array.from({ length: MAX_REEL_PHOTOS }, (_, i) => all[Math.floor((i * all.length) / MAX_REEL_PHOTOS)]);
-  }
-  return { photos: [...kept].sort(byTime), more: unique.length - kept.length };
+  const place = ranked ? new Map(ranked.map((u, i) => [u, i])) : null;
+  const inOrder = place
+    ? unique.filter(p => place.has(p.uri)).sort((a, b) => place.get(a.uri)! - place.get(b.uri)!)
+    : [...unique].sort(byTime);
+  const pool = dropWeakShots(inOrder, quality);
+  const kept = place || pool.length <= MAX_REEL_PHOTOS ? pool.slice(0, MAX_REEL_PHOTOS)
+    : Array.from({ length: MAX_REEL_PHOTOS }, (_, i) => pool[Math.floor((i * pool.length) / MAX_REEL_PHOTOS)]);
+  const skipped = inOrder.length - pool.length;
+  return { photos: [...kept].sort(byTime), more: unique.length - skipped - kept.length, skipped };
 }
 
 export function stillSource(uri: string, name: string, secondsEach: number): Source {
