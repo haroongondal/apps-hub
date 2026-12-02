@@ -30,8 +30,10 @@ object OtpDetector {
 
   fun hasKeyword(text: String): Boolean = KEYWORD.containsMatchIn(text)
 
-  fun isOtp(pkg: String, text: String): Boolean {
+  // The only guard before AI and the Nexus shares: Urdu and Arabic digits are folded first, so "کوڈ ۴۸۲۹۱۳" is a code too.
+  fun isOtp(pkg: String, raw: String): Boolean {
     if (pkg in EXEMPT_PKGS) return false
+    val text = Digits.ascii(raw)
     if (!KEYWORD.containsMatchIn(text) || !DIGIT_TOKEN.containsMatchIn(text)) return false
     val looksLikeTransaction = AMOUNT.containsMatchIn(text) && TRANSACTION_VERB.containsMatchIn(text)
     return !looksLikeTransaction

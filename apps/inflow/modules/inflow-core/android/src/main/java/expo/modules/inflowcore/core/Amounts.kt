@@ -4,8 +4,8 @@ object Amounts {
   // Commas are dropped wherever they sit, so lakh grouping ("1,50,000") reads as one number.
   private val NUMBER = Regex("\\d+(?:,\\d+)*(?:\\.\\d+)?")
 
-  /** Every number in the text as minor units. A number that is not a whole count of minor units, or does not fit a Long, is left out. */
-  fun inText(text: String): Set<Long> = NUMBER.findAll(text).mapNotNull { minor(it.value) }.toSet()
+  /** Every number in the text (Urdu and Arabic digits too) as minor units. A number that is not a whole count of minor units, or does not fit a Long, is left out. */
+  fun inText(text: String): Set<Long> = NUMBER.findAll(Digits.ascii(text)).mapNotNull { minor(it.value) }.toSet()
 
   private fun minor(n: String): Long? {
     val whole = n.substringBefore('.').replace(",", "").toLongOrNull() ?: return null
