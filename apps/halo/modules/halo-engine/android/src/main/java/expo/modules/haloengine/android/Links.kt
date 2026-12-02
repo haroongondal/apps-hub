@@ -1,5 +1,6 @@
 package expo.modules.haloengine.android
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.database.Cursor
 import android.graphics.Color
@@ -25,6 +26,8 @@ import expo.modules.haloengine.core.RereadGate
 import expo.modules.haloengine.core.RereadSlot
 import expo.modules.haloengine.core.any
 import expo.modules.haloengine.core.readsWaiting
+import expo.modules.notchisland.android.NotchMedia
+import expo.modules.notchisland.core.LinkCardRow
 import java.time.LocalTime
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -52,6 +55,18 @@ object Links {
     private set
 
   var onChange: (() -> Unit)? = null
+
+  // I9: the Notch card asks at each bind; the row is built from what Halo already read, with no new read and no new switch.
+  init {
+    NotchMedia.links = ::notchRow
+  }
+
+  /** Null while locked (or when the lock cannot be read); Notch checks the lock again before it binds and at every draw. */
+  private fun notchRow(): LinkCardRow? {
+    val c = app ?: return null
+    val locked = runCatching { c.getSystemService(KeyguardManager::class.java).isKeyguardLocked }.getOrDefault(true)
+    return LinkSurfaces.notchCard(snapshot, HaloService.current(c).links, locked, System.currentTimeMillis())?.let { LinkCardRow(it.head, it.lines) }
+  }
 
   private fun clock() = SystemClock.elapsedRealtime()
 
@@ -83,6 +98,7 @@ object Links {
     snapshot = LinkSnapshot()
     pulse = PulseState()
     onChange?.invoke()
+    NotchMedia.changed()
   }
 
   private fun readNow() {
@@ -104,6 +120,7 @@ object Links {
         snapshot = s
         ProbeLog.log(c, "links", "read shield=${s.shield != null} devices=${s.newDevices.size} waiting=${s.suggestions.size + s.deputy.size} briefing=${s.briefing.size}")
         onChange?.invoke()
+        NotchMedia.changed()
         evaluate()
       }
     }

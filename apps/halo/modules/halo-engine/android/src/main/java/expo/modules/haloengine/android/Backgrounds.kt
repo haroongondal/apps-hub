@@ -10,6 +10,7 @@ import expo.modules.haloengine.core.SettingsCodec
 import expo.modules.haloengine.core.Themes
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import java.io.File
+import java.nio.ByteBuffer
 
 /** The system photo picker (no storage permission); the input is the theme id, the output the picked photo or null. */
 class PickBackgroundContract : AppContextActivityResultContract<String, Uri?> {
@@ -30,12 +31,17 @@ object Backgrounds {
   fun exists(ctx: Context, id: String): Boolean = Themes.validId(id) && file(ctx, id).isFile
 
   /** Decodes straight to the target size (never a full-size bitmap), applies EXIF rotation, writes through a temp file. */
-  fun save(ctx: Context, id: String, src: Uri) {
+  fun save(ctx: Context, id: String, src: Uri) = store(ctx, id, ImageDecoder.createSource(ctx.contentResolver, src))
+
+  /** A photo from a settings file: decoded and re-encoded the same way, so only a real image ever lands in bg/. */
+  fun saveBytes(ctx: Context, id: String, bytes: ByteArray) = store(ctx, id, ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+
+  private fun store(ctx: Context, id: String, source: ImageDecoder.Source) {
     val dest = file(ctx, id)
     dest.parentFile!!.mkdirs()
     val tmp = File(dest.parentFile, "$id.jpg.tmp")
     try {
-      val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, src)) { decoder, info, _ ->
+      val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         val (w, h) = Themes.fit(info.size.width, info.size.height, MAX_PX)
         decoder.setTargetSize(w, h)
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

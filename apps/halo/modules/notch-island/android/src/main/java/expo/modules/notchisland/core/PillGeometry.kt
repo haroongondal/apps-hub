@@ -28,6 +28,7 @@ object PillGeometry {
     "timer" -> 88
     "event" -> 48
     "progress", "message", "alarm" -> 64
+    "links" -> 88
     else -> 44
   }
 

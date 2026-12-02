@@ -12,7 +12,8 @@ import expo.modules.notchisland.core.Transient
 import expo.modules.notchisland.core.Transients
 
 // Events fire only on a change from the last known state, so sticky replays at registration stay quiet. Plug and unplug come from BATTERY_CHANGED, not POWER_CONNECTED, which can arrive before the plug type and level are updated.
-class NotchEvents(private val context: Context, private val onRefresh: () -> Unit, private val onEvent: (Transient) -> Unit) {
+// onScreen: the screen went off or on, or the phone was unlocked; the card then rebinds, so Halo's links row goes with the lock.
+class NotchEvents(private val context: Context, private val onRefresh: () -> Unit, private val onEvent: (Transient) -> Unit, private val onScreen: () -> Unit = {}) {
   private var receiver: BroadcastReceiver? = null
   private var plugged: Boolean? = null
   private var level: Int? = null
@@ -28,6 +29,7 @@ class NotchEvents(private val context: Context, private val onRefresh: () -> Uni
       override fun onReceive(c: Context, intent: Intent) {
         when (intent.action) {
           Intent.ACTION_TIME_TICK -> onRefresh()
+          Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> onScreen()
           Intent.ACTION_BATTERY_CHANGED -> {
             onRefresh()
             battery(intent)
@@ -54,9 +56,12 @@ class NotchEvents(private val context: Context, private val onRefresh: () -> Uni
       addAction(Intent.ACTION_BATTERY_CHANGED)
       addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
       addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+      addAction(Intent.ACTION_SCREEN_OFF)
+      addAction(Intent.ACTION_SCREEN_ON)
+      addAction(Intent.ACTION_USER_PRESENT)
     }
     receiver = r
-    // System broadcasts only, so an exported receiver is safe.
+    // System broadcasts only (USER_PRESENT comes from SystemUI, which a not-exported receiver never gets; all are protected), so an exported receiver is safe.
     context.registerReceiver(r, filter, Context.RECEIVER_EXPORTED)
     headsets.register()
   }

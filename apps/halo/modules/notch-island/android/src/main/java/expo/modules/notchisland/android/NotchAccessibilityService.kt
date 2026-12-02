@@ -396,7 +396,7 @@ class NotchAccessibilityService : AccessibilityService() {
   }
 
   private fun registerEvents() {
-    events = NotchEvents(this, { if (open) refresh() }, this::onTransient).also { it.register() }
+    events = NotchEvents(this, { if (open) refresh() }, this::onTransient, this::setActive).also { it.register() }
   }
 
   private fun unregisterEvents() {
