@@ -992,7 +992,7 @@ class StrongroomVaultModule : Module() {
     try {
       if (bytes.size > MAX_CSV_BYTES) throw CodedException("IMPORT_TOO_BIG", "That file is too big to be a Google Passwords export.", null)
       return try {
-        GoogleImport.parse(String(bytes, Charsets.UTF_8), System.currentTimeMillis())
+        GoogleImport.parse(GoogleImport.text(bytes), System.currentTimeMillis())
       } catch (e: ImportError) {
         throw CodedException("IMPORT_ERROR", e.message, e)
       }
