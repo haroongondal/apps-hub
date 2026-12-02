@@ -44,6 +44,12 @@ data class Schedule(
       .first { it > now }
   }
 
+  /** Whether `at` is one of this task's run times in `zone`; a run queued before the time zone changed is not. */
+  fun isRunTime(at: Instant, zone: ZoneId): Boolean = nextRun(at.minusMillis(1), zone) == at
+
+  /** The run after the one due at `dueAt`: never that one again, even when the clock was set back while it waited. */
+  fun nextAfter(dueAt: Instant, now: Instant, zone: ZoneId): Instant? = nextRun(maxOf(now, dueAt), zone)
+
   companion object {
     fun toJson(list: List<Schedule>): String = JsonArray(
       list.map { s ->

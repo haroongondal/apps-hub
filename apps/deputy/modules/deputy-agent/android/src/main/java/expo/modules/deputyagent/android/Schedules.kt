@@ -98,10 +98,12 @@ object Schedules {
 
   fun fire(c: Context, id: String, dueAt: Long) {
     val s = list(c).firstOrNull { it.id == id && it.enabled } ?: return
+    val due = Instant.ofEpochMilli(dueAt)
     try {
-      start(c, s, dueAt)
+      // Queued before the time zone changed, it wakes at the old zone's time: not one of the owner's times here, so it only re-queues.
+      if (s.isRunTime(due, ZoneId.systemDefault())) start(c, s, dueAt)
     } finally {
-      enqueue(c, s, ExistingWorkPolicy.APPEND_OR_REPLACE)
+      enqueue(c, s, ExistingWorkPolicy.APPEND_OR_REPLACE, after = due)
     }
   }
 
@@ -134,10 +136,11 @@ object Schedules {
     }
   }
 
-  private fun enqueue(c: Context, s: Schedule, policy: ExistingWorkPolicy) {
+  /** `after`: the run that just fired, so a clock set back while it waited can't queue it a second time. */
+  private fun enqueue(c: Context, s: Schedule, policy: ExistingWorkPolicy, after: Instant? = null) {
     val wm = WorkManager.getInstance(c)
     val now = Instant.now()
-    val next = s.nextRun(now, ZoneId.systemDefault())
+    val next = if (after == null) s.nextRun(now, ZoneId.systemDefault()) else s.nextAfter(after, now, ZoneId.systemDefault())
     if (next == null) {
       wm.cancelUniqueWork(work(s.id))
       return
