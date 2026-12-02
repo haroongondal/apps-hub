@@ -5,9 +5,12 @@ import {
   developmentHosts,
   hostAllowed,
   hostOf,
+  inScope,
+  navScope,
   normaliseHost,
   removeAllowedHost,
-  routineHosts
+  routineHosts,
+  routineScope
 } from '../src/shared/nav-scope'
 import { assertRoutineDefinition } from '../src/shared/routines'
 import type { ActionStep, RoutineDefinition } from '../src/shared/types'
@@ -197,3 +200,50 @@ describe('the development allowlist', () => {
     expect(developmentHosts(false, undefined)).toEqual([])
   })
 })
+
+describe('hostAllowed with a shared parent in the list', () => {
+  it('lets only the exact host through, never the other owners under it', () => {
+    expect(hostAllowed('s3.amazonaws.com', ['s3.amazonaws.com'])).toBe(true)
+    expect(hostAllowed('attacker.s3.amazonaws.com', ['s3.amazonaws.com'])).toBe(false)
+    expect(hostAllowed('evil.github.io', ['github.io'])).toBe(false)
+    expect(hostAllowed('shop.example.co.uk', ['co.uk'])).toBe(false)
+  })
+
+  it('does not widen a one-word host to everything under it', () => {
+    expect(hostAllowed('router', ['router'])).toBe(true)
+    expect(hostAllowed('evil.router', ['router'])).toBe(false)
+    expect(hostAllowed('app.localhost', ['localhost'])).toBe(true)
+  })
+})
+
+const SHARED_PARENTS = ['storage.googleapis.com', 's3.us-east-1.amazonaws.com', 'r2.dev', 'translate.goog', 'github.dev']
+
+describe('a host a run was only shown or given in a step', () => {
+  it('covers exactly itself, never anyone else under it', () => {
+    for (const parent of SHARED_PARENTS) {
+      const seen = navScope()
+      seen.exact.add(parent)
+      expect(inScope(parent, seen)).toBe(true)
+      expect(inScope(`attacker.${parent}`, seen)).toBe(false)
+    }
+  })
+
+  it('in a routine, the host of a navigate step is exact, while the owner\'s allowed sites cover subdomains', () => {
+    for (const parent of SHARED_PARENTS) {
+      const scope = routineScope(definition([{ kind: 'navigate', url: `https://${parent}/bucket/page.html` }], ['example.com']), {}, [])
+      expect(inScope(parent, scope)).toBe(true)
+      expect(inScope(`attacker.${parent}`, scope)).toBe(false)
+      expect(inScope('shop.example.com', scope)).toBe(true)
+    }
+  })
+
+  it('lets the development allowlist cover subdomains, as an owner setting', () => {
+    const scope = routineScope(definition([{ kind: 'screenshot' }]), {}, ['docs.example.net'])
+    expect(inScope('www.docs.example.net', scope)).toBe(true)
+  })
+
+  it('still keeps a shared parent from covering subdomains even when the owner lists it', () => {
+    expect(inScope('evil.github.io', navScope(['github.io']))).toBe(false)
+  })
+})
+

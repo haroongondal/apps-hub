@@ -1,4 +1,5 @@
 import { classifyStep } from './dry-run'
+import { assertParamValues } from './routines'
 import type { ActionStep } from './types'
 
 export type ScheduleRule =
@@ -310,11 +311,7 @@ export function assertScheduleInput(value: unknown): ScheduleInput {
   if (typeof routineId !== 'string' || !routineId) throw new Error('routineId is required')
   const rule = assertScheduleRule(value['rule'])
   if (params === undefined) return { routineKind, routineId, rule, params: {} }
-  if (!isRecord(params)) throw new Error('params must be an object')
-  for (const [name, param] of Object.entries(params)) {
-    if (typeof param !== 'string') throw new Error(`param "${name}" must be text`)
-  }
-  return { routineKind, routineId, rule, params: params as Record<string, string> }
+  return { routineKind, routineId, rule, params: assertParamValues(params) }
 }
 
 export function isTimeZone(value: string): boolean {

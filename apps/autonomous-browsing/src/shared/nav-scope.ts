@@ -1,10 +1,10 @@
+import { fillTemplate } from './template'
 import type { RoutineDefinition } from './types'
 
 export const MAX_ALLOWED_HOSTS = 20
 
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 const HOST_SHAPE = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*$`)
-const TEMPLATE = /\{\{(\w+)\}\}/g
 
 // Shared parents where unrelated owners each hold a subdomain. One-word hosts are
 // refused by the dot rule; these are the common multi-part ones.
@@ -55,10 +55,13 @@ export function developmentHosts(packaged: boolean, raw: string | undefined): st
   return [...hosts]
 }
 
+// For entries the owner chose (allowedHosts, the development allowlist): each covers its
+// subdomains too, unless it is a shared parent, which covers itself only.
 export function hostAllowed(host: string, allowed: Iterable<string>): boolean {
   const target = host.toLowerCase()
   for (const entry of allowed) {
-    if (target === entry || target.endsWith(`.${entry}`)) return true
+    if (target === entry) return true
+    if (target.endsWith(`.${entry}`) && isAllowableHost(entry)) return true
   }
   return false
 }
@@ -69,12 +72,39 @@ export function routineHosts(definition: RoutineDefinition, params: Record<strin
   const hosts = new Set<string>()
   for (const step of definition.steps) {
     if (step.kind !== 'navigate') continue
-    const url = step.url.replace(TEMPLATE, (_, key: string) => params[key] ?? '')
+    const url = fillTemplate(step.url, params)
     const host = hostOf(url)
     if (host !== null && isAllowableHost(host)) hosts.add(host)
   }
   for (const entry of definition.allowedHosts ?? []) hosts.add(entry)
   return [...hosts]
+}
+
+// Where a run may go. A host it was only shown, or that a step names, is `exact`: no list
+// of shared parents is ever complete (storage.googleapis.com, r2.dev, github.dev), so only
+// the owner's own entries in `wide` cover subdomains.
+export interface NavScope {
+  exact: Set<string>
+  wide: Set<string>
+}
+
+export function navScope(wide: Iterable<string> = []): NavScope {
+  return { exact: new Set(), wide: new Set(wide) }
+}
+
+export function inScope(host: string, scope: NavScope): boolean {
+  const target = host.toLowerCase()
+  return scope.exact.has(target) || hostAllowed(target, scope.wide)
+}
+
+export function routineScope(
+  definition: RoutineDefinition,
+  params: Record<string, string>,
+  extraHosts: readonly string[]
+): NavScope {
+  const scope = navScope([...(definition.allowedHosts ?? []), ...extraHosts])
+  for (const host of routineHosts({ steps: definition.steps }, params)) scope.exact.add(host)
+  return scope
 }
 
 export type HostEdit = { ok: true; definition: RoutineDefinition } | { ok: false; problem: string }

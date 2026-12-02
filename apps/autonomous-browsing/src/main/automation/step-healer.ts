@@ -48,7 +48,7 @@ export class StepHealer {
     }
 
     if (plan.verdict === 'proceed') return { outcome: 'proceed', reason: plan.reason }
-    if (plan.verdict === 'repair' && plan.actions && plan.actions.length > 0) {
+    if (plan.verdict === 'repair' && Array.isArray(plan.actions) && plan.actions.length > 0) {
       return { outcome: 'retry', actions: plan.actions, reason: plan.reason, screenshotBase64 }
     }
     return { outcome: 'giveUp', reason: plan.reason }

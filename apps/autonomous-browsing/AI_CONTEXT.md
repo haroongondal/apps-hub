@@ -333,7 +333,10 @@ convenience.
 **not** by `toActionStep`, which has working cases for `select`, `wait` and
 `scroll` so a repair may use them. So a chat-saved routine is a subset of what a
 hand-written one may express, but change the tool schema to widen it, not the
-narrowing function.
+narrowing function. `toActionStep` does treat the tool input as untrusted: a
+field of the wrong type counts as missing, and a `wait`'s `ms` is held to
+`0..MAX_WAIT_MS`, so a step it makes is always one `assertRoutineDefinition`
+accepts.
 
 The enum also holds two answers that are **not** steps: `done`, and
 `needs_human` for a page only a person can get past. `runChatGoal` branches on
@@ -373,7 +376,9 @@ panel for user routines. It is not part of `definitionHash`, which covers steps.
 `select.value` and `assert.containsText` — never into selectors, so a literal
 `{{…}}` in CSS survives.
 `extract.selector` is resolved by the orchestrator instead, because extraction
-feeds the bag later steps read from. Unknown params resolve to `''`.
+feeds the bag later steps read from. Unknown params resolve to `''`, and so
+do names every object inherits (`{{constructor}}`): all three fillers go
+through `fillTemplate` in `shared/template.ts`, which reads own text values only.
 
 **A run returns `RunResult`** — `{ runId, extracted, artifacts, repairs }`.
 `extracted` holds only what `extract` steps produced, never the caller's params.
@@ -563,8 +568,12 @@ when nothing is coming back at all.
 - **Navigation is default-deny, and decided in the orchestrator for both
   backends.** A routine run may `navigate` only to `routineHosts` — the hosts of
   its own `navigate` steps, filled from the caller's **params only**, plus its
-  `allowedHosts` — and the `extraHosts` from `AUTOMATION_NAV_ALLOWLIST`; a bare
-  entry also covers its subdomains. `assertRoutineSite` checks every navigate the
+  `allowedHosts` — and the `extraHosts` from `AUTOMATION_NAV_ALLOWLIST`. Only
+  those two owner lists cover subdomains (`NavScope.wide`, and even there not a
+  `PUBLIC_SUFFIXES` entry or a one-word host); a host a step names, a page a goal
+  run was shown or a host the person approved covers exactly itself
+  (`NavScope.exact`), because no list of shared parents (`storage.googleapis.com`,
+  `r2.dev`, `github.dev`) is ever complete. `assertRoutineSite` checks every navigate the
   orchestrator sends, repairs and resume replays included, and throws
   `NavigationBlockedError`, which `isHealable` rejects, so the run ends `error`
   and nothing reaches the browser. A navigate with no web host (no scheme,
@@ -1217,7 +1226,8 @@ otherwise waste tokens rediscovering.
   (§8) sees every navigate the orchestrator sends, on both backends, but not a
   navigation the page makes itself: a clicked link, a submitted form, a script
   or a redirect can still land on another host, and a goal run then adds that
-  host to its set because it is shown the page. Closing that needs request
+  host to its set because it is shown the page (that exact host only, never its
+  subdomains). Closing that needs request
   interception in the browser (playwright `route`, the extension's
   `declarativeNetRequest`), which is unbuilt. Both backends reject
   `user:pass@host`.

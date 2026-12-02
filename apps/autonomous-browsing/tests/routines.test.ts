@@ -287,3 +287,39 @@ describe('describeStep and resolveStep over assert', () => {
     expect(resolveStep(step, { id: '77' })).toEqual(step)
   })
 })
+
+describe('a routine file written to slip past the step checks', () => {
+  it('refuses a step kind that is only a name every object inherits', () => {
+    for (const kind of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      expect(() => assertRoutineDefinition(JSON.parse(`{"steps":[{"kind":"${kind}"}]}`))).toThrow(/unknown kind/)
+    }
+  })
+
+  it('refuses extra step keys that share a name with an inherited property', () => {
+    const hostile = JSON.parse('{"steps":[{"kind":"click","selector":"#go","constructor":"x","__proto__":{"kind":"type"}}]}')
+    expect(() => assertRoutineDefinition(hostile)).toThrow(/unknown key/)
+    expect(() =>
+      assertRoutineDefinition({ steps: [{ kind: 'click', selector: '#go', toString: 'x' }] })
+    ).toThrow(/unknown key "toString"/)
+  })
+
+  it('refuses extra param keys that share a name with an inherited property', () => {
+    expect(() =>
+      assertRoutineDefinition({ steps: [{ kind: 'screenshot' }], params: { site: { valueOf: 'x' } } })
+    ).toThrow(/unknown key "valueOf"/)
+  })
+})
+
+describe('a template or param named like something every object has', () => {
+  it('fills only from values that were really given', () => {
+    const step: ActionStep = { kind: 'type', selector: '#q', text: 'a{{constructor}}b{{toString}}c' }
+    expect(resolveStep(step, {})).toEqual({ kind: 'type', selector: '#q', text: 'abc' })
+    expect(resolveStep(step, { toString: 'x' })).toEqual({ kind: 'type', selector: '#q', text: 'abxc' })
+  })
+
+  it('reports a required param named constructor as blank instead of crashing', () => {
+    const definition = { steps: [{ kind: 'screenshot' } as ActionStep], params: { constructor: { required: true } } }
+    expect(requiredParams(definition, {})).toEqual(['constructor'])
+    expect(requiredParams(definition, { constructor: 'set' } as Record<string, string>)).toEqual([])
+  })
+})

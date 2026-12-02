@@ -13,8 +13,9 @@ import type {
   RunStepRecord,
   StepRepair,
 } from '../../shared/types';
-import { describeStep, resolveStep } from '../../shared/routines';
-import { hostAllowed, hostOf, routineHosts } from '../../shared/nav-scope';
+import { MAX_WAIT_MS, describeStep, resolveStep } from '../../shared/routines';
+import { hostOf, inScope, navScope, routineScope, type NavScope } from '../../shared/nav-scope';
+import { fillTemplate } from '../../shared/template';
 import { MAX_REPAIRS_PER_RUN } from '../../shared/resume';
 import {
   CONTROL_KINDS,
@@ -100,7 +101,7 @@ class NeedsHumanError extends Error {
 
 export class AutomationOrchestrator {
   private busy = false;
-  private routineSites: ReadonlySet<string> | null = null;
+  private routineSites: NavScope | null = null;
 
   constructor(
     private readonly browser: AutomationSession,
@@ -130,10 +131,11 @@ export class AutomationOrchestrator {
   ): Promise<RunResult> {
     if (this.busy) throw new OrchestratorBusyError();
     this.busy = true;
-    this.routineSites = new Set([
-      ...routineHosts(routine.definition, params),
-      ...this.extraHosts,
-    ]);
+    this.routineSites = routineScope(
+      routine.definition,
+      params,
+      this.extraHosts
+    );
     const notify = swallowingFailures(observer);
     const runId = randomUUID();
     const steps = routine.definition.steps;
@@ -370,7 +372,7 @@ export class AutomationOrchestrator {
   ): void {
     if (step.kind !== 'navigate' || this.routineSites === null) return;
     const host = hostOf(resolveTemplate(step.url, vars));
-    if (host === null || !hostAllowed(host, this.routineSites))
+    if (host === null || !inScope(host, this.routineSites))
       throw new NavigationBlockedError(host);
   }
 
@@ -531,9 +533,9 @@ export class AutomationOrchestrator {
         if (plan.outcome !== 'retry')
           throw new NeedsHumanError(problem, plan.reason);
 
-        const replacement = plan.actions.find(
-          action => action.selector
-        )?.selector;
+        const replacement = textField(
+          plan.actions.find(action => textField(action.selector))?.selector
+        );
         if (!replacement)
           throw new NeedsHumanError(
             problem,
@@ -635,7 +637,7 @@ export class AutomationOrchestrator {
     let humanSteps = 0;
     let humanHolds = 0;
     const digestedOrigins = new Set<string>();
-    const sitesSeen = new Set<string>(this.extraHosts);
+    const sitesSeen = navScope(this.extraHosts);
 
     const meter = new RunMeter(MODEL);
     let measure = blankMeasure();
@@ -736,7 +738,7 @@ export class AutomationOrchestrator {
         } wants to open ${host}, a site this run has not been on. Resume lets it go there; Stop run ends the run`
       );
       measure.heldMs += Date.now() - heldFrom;
-      sitesSeen.add(host);
+      sitesSeen.exact.add(host);
       traceStep({ approvedHost: host });
     };
     this.browser.setHoldReporter(reason => {
@@ -787,7 +789,7 @@ export class AutomationOrchestrator {
         };
         const snapshot = await this.browser.snapshot();
         const onHost = hostOf(snapshot.url);
-        if (onHost !== null) sitesSeen.add(onHost);
+        if (onHost !== null) sitesSeen.exact.add(onHost);
         const signature = pageSignature(snapshot);
         measure.pageFingerprint = fingerprint(signature);
         if (debugging()) {
@@ -955,7 +957,7 @@ export class AutomationOrchestrator {
 
         if (step.kind === 'navigate') {
           const host = hostOf(step.url);
-          if (host !== null && !hostAllowed(host, sitesSeen))
+          if (host !== null && !inScope(host, sitesSeen))
             await askToVisit(host);
         }
 
@@ -1050,50 +1052,63 @@ export class AutomationOrchestrator {
   }
 }
 
+// The model's tool input is only shaped by a schema it may ignore, and a page can talk
+// it into odd values: a field of the wrong type counts as missing, and a wait stays
+// inside the limit a saved automation has, so a step never parks a run for good.
+function textField(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function waitMs(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1000;
+  return Math.min(MAX_WAIT_MS, Math.max(0, value));
+}
+
 export function toActionStep(decision: AgentAction): ActionStep {
-  const intent = decision.step_description;
+  const description = textField(decision.step_description);
+  const intent = description === undefined ? {} : { intent: description };
+  const selector = textField(decision.selector);
+  const text = textField(decision.text);
   switch (decision.action) {
     case 'click':
-      if (!decision.selector)
+      if (!selector)
         throw new Error('Claude returned a click action without a selector');
-      return { kind: 'click', selector: decision.selector, intent };
+      return { kind: 'click', selector, ...intent };
     case 'type':
-      if (!decision.selector || decision.text === undefined)
+      if (!selector || text === undefined)
         throw new Error(
           'Claude returned a type action without a selector or text'
         );
       return {
         kind: 'type',
-        selector: decision.selector,
-        text: decision.text,
+        selector,
+        text,
         ...(decision.submit ? { submit: true } : {}),
-        intent,
+        ...intent,
       };
     case 'navigate':
-      if (!decision.text)
+      if (!text)
         throw new Error('Claude returned a navigate action without a url');
-      return { kind: 'navigate', url: decision.text, intent };
+      return { kind: 'navigate', url: text, ...intent };
     case 'select':
-      if (!decision.selector || decision.text === undefined)
+      if (!selector || text === undefined)
         throw new Error(
           'Claude returned a select action without a selector or value'
         );
       return {
         kind: 'select',
-        selector: decision.selector,
-        value: decision.text,
-        intent,
+        selector,
+        value: text,
+        ...intent,
       };
     case 'wait':
-      if (decision.selector)
-        return { kind: 'wait', forSelector: decision.selector, intent };
-      return { kind: 'wait', ms: decision.ms ?? 1000, intent };
+      if (selector) return { kind: 'wait', forSelector: selector, ...intent };
+      return { kind: 'wait', ms: waitMs(decision.ms), ...intent };
     case 'scroll':
-      if (decision.selector)
-        return { kind: 'scroll', selector: decision.selector, intent };
-      return { kind: 'scroll', to: 'bottom', intent };
+      if (selector) return { kind: 'scroll', selector, ...intent };
+      return { kind: 'scroll', to: 'bottom', ...intent };
     default:
-      throw new Error(`unsupported action "${decision.action}"`);
+      throw new Error(`unsupported action "${String(decision.action)}"`);
   }
 }
 
@@ -1342,7 +1357,7 @@ function describeAttempt(description: string, output: StepOutput): string {
 }
 
 function resolveTemplate(value: string, vars: Record<string, string>): string {
-  return value.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? '');
+  return fillTemplate(value, vars);
 }
 
 function errorMessage(error: unknown): string {

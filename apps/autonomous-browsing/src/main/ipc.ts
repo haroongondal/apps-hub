@@ -5,6 +5,7 @@ import path from 'node:path'
 import {
   ROUTINE_FILE_FORMAT_VERSION,
   applyRepairs,
+  assertParamValues,
   assertRoutineFile,
   isLikeForLike,
   isStaleRepair,
@@ -101,8 +102,7 @@ function assertRunRoutineInput(value: unknown): RunRoutineInput {
   const { kind, id, params } = value
   if (kind !== 'system' && kind !== 'user') throw new Error('kind must be "system" or "user"')
   if (typeof id !== 'string' || !id) throw new Error('id is required')
-  if (params !== undefined && !isRecord(params)) throw new Error('params must be an object')
-  return { kind, id, params: params as Record<string, string> | undefined }
+  return { kind, id, params: params === undefined ? undefined : assertParamValues(params) }
 }
 
 interface ResumeInput {
@@ -130,8 +130,7 @@ function assertRerunInput(value: unknown): RerunInput {
   if (!isRecord(value)) throw new Error('re-run payload must be an object')
   const { runId, params } = value
   if (typeof runId !== 'string' || !runId) throw new Error('runId is required')
-  if (params !== undefined && !isRecord(params)) throw new Error('params must be an object')
-  return { runId, params: params as Record<string, string> | undefined }
+  return { runId, params: params === undefined ? undefined : assertParamValues(params) }
 }
 
 function assertChatSendInput(value: unknown): ChatSendInput {
