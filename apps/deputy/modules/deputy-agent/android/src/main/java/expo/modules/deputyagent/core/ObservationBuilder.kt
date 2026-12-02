@@ -111,7 +111,8 @@ class ObservationBuilder(
         when {
           c.depth > nested -> Unit
           c.clickable || c.editable || c.scrollable -> nested = c.depth
-          c.visible && !c.password -> c.label?.let { parts += it; used += j }
+          // Rule 2: an embedded view (a widget, another app's window inside this one) keeps its own app; a blocked one is never read.
+          c.visible && !c.password && policy.preObserve(c.pkg) -> c.label?.let { parts += it; used += j }
         }
         j++
       }
