@@ -369,7 +369,8 @@ class AgentLoop(
     is Action.SetAlarm -> "Set an alarm for %02d:%02d".format(Locale.ROOT, a.hour, a.minute)
     is Action.SetTimer -> "Start a timer for " + if (a.seconds % 60 == 0) "${a.seconds / 60} min" else "${a.seconds} s"
     is Action.MakeVideo -> "Make a video from ${a.photos.size} photo" + if (a.photos.size == 1) "" else "s"
-    else -> a::class.simpleName.orEmpty() + t?.label?.let { " \"$it\"" }.orEmpty()
+    // The run log names the element, never its whole text: a tapped message or article stays on the screen it came from.
+    else -> a::class.simpleName.orEmpty() + t?.label?.let { " \"${if (it.length > LABEL_MAX) it.take(LABEL_MAX).trimEnd(Char::isHighSurrogate) + "…" else it}\"" }.orEmpty()
   }
 
   private fun step(obs: Observation, action: String, verdict: String, result: String) {
@@ -388,6 +389,7 @@ class AgentLoop(
 
   companion object {
     const val MAX_BATCH = 5
+    private const val LABEL_MAX = 60
     const val SHOT_WIDTH = 720 // screenshots reach the model at this width, so tap_at uses these pixels
     private const val WAITING = "waiting for the owner"
     private const val STALE = "stale_screen"
