@@ -14,6 +14,7 @@ import {
   VpnGateFetchException,
   VpnGateService,
 } from '../vpngate-service.ts';
+import { linesFromBytes, MAX_BODY_BYTES, MAX_LINE_BYTES, VpnGateBodyTooLargeError } from '../lines.ts';
 import { VPN_GATE_SOURCES } from '../vpngate.ts';
 import { csvRow, HEADER_LINE, ovpnConfig } from './fixtures.ts';
 
@@ -235,4 +236,75 @@ test('default fetcher parses a real loopback HTTP body end to end', async () => 
   await new Promise<void>((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
+});
+
+async function collect(lines: AsyncIterable<string>): Promise<string[]> {
+  const out: string[] = [];
+  for await (const line of lines) out.push(line);
+  return out;
+}
+
+function chunksOf(...parts: string[]): AsyncIterable<Uint8Array> {
+  return (async function* () {
+    for (const part of parts) yield new Uint8Array(Buffer.from(part, 'utf8'));
+  })();
+}
+
+test('lines: a line at the cap passes, one byte over is refused, finished or not', async () => {
+  const limits = { maxLineBytes: 8 };
+  assert.deepEqual(await collect(linesFromBytes(chunksOf('1234', '5678\nab'), limits)), ['12345678', 'ab']);
+  await assert.rejects(collect(linesFromBytes(chunksOf('12345', '6789\n'), limits)), VpnGateBodyTooLargeError);
+  await assert.rejects(collect(linesFromBytes(chunksOf('12345', '6789'), limits)), VpnGateBodyTooLargeError);
+  // The caps are bytes: four 2-byte Urdu letters fill an 8-byte line.
+  assert.deepEqual(await collect(linesFromBytes(chunksOf('اردو\n'), limits)), ['اردو']);
+  await assert.rejects(collect(linesFromBytes(chunksOf('اردوو\n'), limits)), VpnGateBodyTooLargeError);
+});
+
+test('lines: the body cap counts every byte, line breaks included', async () => {
+  const limits = { maxBodyBytes: 6 };
+  assert.deepEqual(await collect(linesFromBytes(chunksOf('ab\n', 'cd\n'), limits)), ['ab', 'cd']);
+  await assert.rejects(collect(linesFromBytes(chunksOf('ab\n', 'cd\ne'), limits)), VpnGateBodyTooLargeError);
+});
+
+test('a source that never ends a line is refused near the line cap, aborted, and the next source is used', async () => {
+  let pulled = 0;
+  let aborted = false;
+  const endless = (signal: AbortSignal) => (async function* () {
+    signal.addEventListener('abort', () => { aborted = true; });
+    const junk = new Uint8Array(4096).fill(0x41);
+    while (true) {
+      pulled++;
+      yield junk;
+    }
+  })();
+  const service = new VpnGateService({
+    fetcher: async (url, request) => (url === sourceA ? endless(request.signal) : bodyFromText(TWO_NODE_BODY)),
+    sources: [sourceA, sourceB],
+  });
+  const nodes = await service.fetchNodes();
+  assert.equal(nodes.length, 2);
+  assert.equal(pulled, MAX_LINE_BYTES / 4096 + 1);
+  assert.ok(aborted, 'the refused download was not aborted');
+});
+
+test('a body over 16 MB fails every source, so the caller keeps its cached list', async () => {
+  let pulled = 0;
+  const huge = () => (async function* () {
+    yield new Uint8Array(Buffer.from(fixtureBody([]).replace(/\n\*\n$/, '\n'), 'utf8'));
+    const line = new Uint8Array(Buffer.from('x'.repeat(1023) + '\n', 'utf8'));
+    const chunk = new Uint8Array(64 * 1024);
+    for (let i = 0; i < chunk.length; i += line.length) chunk.set(line, i);
+    while (true) {
+      pulled++;
+      yield chunk;
+    }
+  })();
+  const service = new VpnGateService({ fetcher: async () => huge(), sources: [sourceA, sourceB] });
+  await assert.rejects(service.fetchNodes(), (error: unknown) => {
+    assert.ok(error instanceof VpnGateFetchException);
+    assert.ok(error.cause instanceof VpnGateBodyTooLargeError);
+    assert.match(error.message, /over 16777216 bytes/);
+    return true;
+  });
+  assert.equal(pulled, 2 * (MAX_BODY_BYTES / (64 * 1024)));
 });

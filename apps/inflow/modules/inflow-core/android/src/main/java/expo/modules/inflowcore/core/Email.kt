@@ -32,7 +32,7 @@ object Email {
     val msg = MimeMessage(session, ByteArrayInputStream(raw))
     val from = msg.getFrom()?.firstOrNull() as? InternetAddress
     val address = from?.address?.trim()
-    val found = Found().also { collect(msg, it) }
+    val found = Found().also { collect(msg, it, 0) }
     val text = (found.html?.let(HtmlText::toPlain) ?: found.plain?.replace(NBSP, ' '))?.trim()
     if (address.isNullOrEmpty() || text.isNullOrEmpty()) null
     else RawEmail(msg.messageID?.trim(), from.personal?.trim()?.ifEmpty { null }, address, msg.subject.orEmpty(), text, at)
@@ -41,12 +41,16 @@ object Email {
   }
 
   // Attachments are skipped; an unknown charset throws and only drops that part.
-  private fun collect(p: Part, out: Found) {
+  // Real mail nests a few levels; each level makes the parser scan the rest of the message again, so deeper parts are skipped.
+  private const val MAX_DEPTH = 8
+
+  private fun collect(p: Part, out: Found, depth: Int) {
     if (Part.ATTACHMENT.equals(p.disposition, ignoreCase = true)) return
     when {
       p.isMimeType("multipart/*") -> {
+        if (depth >= MAX_DEPTH) return
         val mp = p.content as Multipart
-        for (i in 0 until mp.count) collect(mp.getBodyPart(i), out)
+        for (i in 0 until mp.count) collect(mp.getBodyPart(i), out, depth + 1)
       }
       p.isMimeType("text/html") -> if (out.html == null) out.html = runCatching { p.content as? String }.getOrNull()
       p.isMimeType("text/plain") -> if (out.plain == null) out.plain = runCatching { p.content as? String }.getOrNull()

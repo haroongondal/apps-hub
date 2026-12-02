@@ -156,4 +156,28 @@ JVBERi0xLjQK
     val raw = "From: a@b.example\nSubject: s\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n$body"
     assertEquals(170000L, BankParser.parse(Email.read(raw.toByteArray(Charsets.UTF_8), at)!!.text)?.amountMinor)
   }
+
+  private fun nested(levels: Int): ByteArray {
+    val sb = StringBuilder("From: UBL <admin.ebanking@ubl.com.pk>\r\nSubject: alert\r\nMIME-Version: 1.0\r\n")
+    for (i in 0 until levels) sb.append("Content-Type: multipart/mixed; boundary=b$i\r\n\r\n--b$i\r\n")
+    sb.append("Content-Type: text/plain\r\n\r\nhi\r\n")
+    for (i in levels - 1 downTo 0) sb.append("--b$i--\r\n")
+    return sb.toString().toByteArray()
+  }
+
+  // Each multipart level makes the parser scan the rest of the message again, so deep nesting was quadratic.
+  @Test fun deeplyNestedMultipartIsRefusedQuickly() {
+    val raw = nested(20_000)
+    assertTrue(raw.size < 2 * 1024 * 1024)
+    val t0 = System.nanoTime()
+    val r = try { Email.read(raw, at) } catch (t: Throwable) { throw AssertionError("read threw ${t.javaClass.name}", t) }
+    val ms = (System.nanoTime() - t0) / 1_000_000
+    assertNull(r)
+    assertTrue("took $ms ms", ms < 5_000)
+  }
+
+  @Test fun eightLevelsOfMultipartStillRead() {
+    assertEquals("hi", Email.read(nested(8), at)?.text)
+    assertNull(Email.read(nested(9), at))
+  }
 }
