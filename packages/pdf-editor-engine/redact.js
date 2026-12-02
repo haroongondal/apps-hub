@@ -30,7 +30,8 @@
   // a zero-width glyph inside a box does.
   const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   const hitsAny = (box, boxes) => boxes.some(b => overlaps(box, b));
-  const boundsOf = pts => [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+  // a loop, not Math.min(...): a path can have more points than a call can take arguments
+  const boundsOf = pts => pts.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
   // The viewport box of the unit square, or of a rectangle, under a matrix.
   const mappedBox = (m, toVp, [x0, y0, x1, y1] = [0, 0, 1, 1]) => boundsOf([[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => toVp(...apply(m, x, y))));
 
