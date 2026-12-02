@@ -14,6 +14,7 @@ type Vectors = {
   rfc6238: { t: number; sha1: string; sha256: string; sha512: string }[];
   sixDigit: { t: number; digest: string; code: string }[];
   periodEdges: { period: number; t: number; code: string }[];
+  refusals: { why: string; uri: string; refusal: string | null }[];
 };
 const vectors = JSON.parse(readFileSync(path, 'utf8')) as Vectors;
 const secrets = vectors.secrets;
@@ -154,4 +155,8 @@ test('state counts down and never reads zero', () => {
   assert.equal(totpState(t, 60).period, 30);
   const eight = parseTotp(uri(sha1, { digits: 8 }))!;
   assert.equal(totpState(eight, 45).code.length, 8);
+});
+
+test('the shared refusal rows: digits and period are ASCII numbers only, as on the phone', () => {
+  for (const row of vectors.refusals) assert.equal(totpRefusal(row.uri), row.refusal, row.why);
 });

@@ -41,6 +41,11 @@ object Otp {
 
   private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 
+  // toIntOrNull alone also reads Arabic-Indic and fullwidth digits, which the extension's parser refuses: ASCII only, so both agree.
+  private val ASCII_INT = Regex("[+-]?[0-9]+")
+
+  private fun asciiInt(text: String): Int? = if (ASCII_INT.matches(text)) text.toIntOrNull() else null
+
   /** Null when [uri] is not a valid TOTP URI; [refusal] says why. */
   fun parse(uri: String): TotpUri? = try {
     checked(uri)
@@ -87,8 +92,8 @@ object Otp {
       when (key.lowercase()) {
         "secret" -> if (secretText == null) secretText = value.replace(" ", "")
         "algorithm" -> if (algorithm == null) algorithm = value.takeIf { it.isNotEmpty() }?.let { Digest.of(it) ?: bad("The QR names an algorithm Strongroom doesn't know") }
-        "digits" -> if (digitsText == null) digitsText = value.toIntOrNull() ?: bad("The QR's digit count is not a number")
-        "period" -> if (periodText == null) periodText = value.toIntOrNull() ?: bad("The QR's period is not a number")
+        "digits" -> if (digitsText == null) digitsText = asciiInt(value) ?: bad("The QR's digit count is not a number")
+        "period" -> if (periodText == null) periodText = asciiInt(value) ?: bad("The QR's period is not a number")
         "issuer" -> if (issuerParam == null) issuerParam = value.trim().ifEmpty { null }
         else -> {} // unknown parameters are ignored (§15.1)
       }
