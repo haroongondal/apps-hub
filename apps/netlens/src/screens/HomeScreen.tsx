@@ -10,6 +10,7 @@ import { Button, Group, Header, Notice, Pill, Row, Screen, Text, space } from '@
 import { peopleStatus, probeHome, type PersonStatus, type ReconciledDevice } from '@apps-hub/core';
 
 import { BackgroundChecks } from '../components/BackgroundChecks';
+import { DeviceBackup } from '../components/DeviceBackup';
 import { useNetworkScan } from '../scan/ScanProvider';
 
 /** Sockets stay bounded: at most this many people are probed at once. */
@@ -176,6 +177,7 @@ export default function HomeScreen() {
       )}
 
       <BackgroundChecks />
+      <DeviceBackup />
     </Screen>
   );
 }

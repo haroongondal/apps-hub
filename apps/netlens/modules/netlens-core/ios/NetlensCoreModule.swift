@@ -494,6 +494,15 @@ public class NetlensCoreModule: Module {
       ["supported": false]
     }
 
+    // Saving and opening the device file uses Android's system file picker; iOS has none here, so the buttons stay hidden.
+    AsyncFunction("saveTextFile") { (_: String, _: String) -> [String: Any] in
+      ["supported": false]
+    }
+
+    AsyncFunction("pickTextFile") { () -> [String: Any] in
+      ["supported": false]
+    }
+
     OnDestroy { }
   }
 }

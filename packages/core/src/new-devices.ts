@@ -54,3 +54,23 @@ export function deviceGuess(port: number | null): string {
   if (port === 445) return 'Computer';
   return 'Unknown device';
 }
+
+export const ALERT_NAME_MAX = 32;
+
+/**
+ * The name a router gave a new address (reverse DNS answer), made safe for the private notification text: the first label only,
+ * plain letters, digits, hyphen and underscore, at most 32 characters. Anything else (markup, spaces, quotes, an address in disguise)
+ * is no name. Kotlin twin: DeviceNameLookup.displayName; both run fixtures/ptr-cases.json.
+ */
+export function alertDeviceName(ptrName: string | null): string | null {
+  if (ptrName === null) return null;
+  const label = ptrName.split('.')[0];
+  if (!/^[A-Za-z0-9_-]+$/.test(label)) return null;
+  if (/^\d+$/.test(label) || /^\d{1,3}([-_]\d{1,3}){3}$/.test(label)) return null;
+  return label.slice(0, ALERT_NAME_MAX);
+}
+
+/** "New device: Galaxy-A54", or null without a name (the plain guess is used then). Never stored, never in the share. */
+export function newDeviceNameText(name: string | null): string | null {
+  return name === null ? null : `New device: ${name}`;
+}

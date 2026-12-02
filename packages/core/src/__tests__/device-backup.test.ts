@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  BACKUP_MAX_BYTES,
+  backupFileName,
+  buildDeviceBackup,
+  importSummary,
+  normalizeMac,
+  parseDeviceBackup,
+  planImport,
+  serializeDeviceBackup,
+} from '../device-backup.ts';
+import type { StoredDevice, StoredNetwork } from '../device-repository.ts';
+
+const net = (networkId: string, customName: string | null): StoredNetwork => ({
+  networkId,
+  gatewayIp: '192.168.1.1',
+  subnetCidr: '192.168.1.0/24',
+  customName,
+  lastScannedAt: 5,
+});
+
+function dev(over: Partial<StoredDevice>): StoredDevice {
+  return {
+    id: 1,
+    networkId: 'net_aaaaaaaa',
+    identityKey: 'ip:192.168.1.20',
+    lastIp: '192.168.1.20',
+    hostname: null,
+    customName: null,
+    vendorOrModel: 'secret-server-header',
+    openPortsCsv: '445',
+    mdnsServicesCsv: '_airplay._tcp',
+    isTrusted: false,
+    firstSeenAt: 10,
+    lastSeenAt: 20,
+    mdnsName: null,
+    friendlyName: null,
+    model: null,
+    netbiosName: null,
+    person: null,
+    mac: null,
+    ...over,
+  };
+}
+
+test('normalizeMac accepts common spellings and refuses the rest', () => {
+  assert.equal(normalizeMac('AA-BB-CC-DD-EE-FF'), 'aa:bb:cc:dd:ee:ff');
+  assert.equal(normalizeMac('aabb.ccdd.eeff'), 'aa:bb:cc:dd:ee:ff');
+  assert.equal(normalizeMac('aa:bb:cc'), null);
+  assert.equal(normalizeMac(null), null);
+  assert.equal(normalizeMac(5), null);
+});
+
+test('export carries only names, tags, trusted flags, MACs and times, never addresses or scan detail', () => {
+  const text = serializeDeviceBackup(
+    buildDeviceBackup(
+      [net('net_aaaaaaaa', 'Home'), net('net_bbbbbbbb', null)],
+      {
+        net_aaaaaaaa: [
+          dev({ mac: 'AA:BB:CC:DD:EE:FF', customName: 'Dad TV', person: 'Dad', isTrusted: true, friendlyName: 'Living room', hostname: 'tv.lan' }),
+          dev({ id: 2, identityKey: 'ip:192.168.1.21', lastIp: '192.168.1.21' }),
+        ],
+        net_zzzzzzzz: [dev({ id: 3, mac: 'aa:aa:aa:aa:aa:aa' })],
+      },
+      1000,
+    ),
+  );
+  const parsed = JSON.parse(text);
+  assert.equal(parsed.format, 'homenet-devices');
+  assert.equal(parsed.version, 1);
+  assert.deepEqual(parsed.networks, [{ id: 'net_aaaaaaaa', label: 'Home' }, { id: 'net_bbbbbbbb', label: null }]);
+  assert.equal(parsed.devices.length, 1);
+  assert.deepEqual(parsed.devices[0], {
+    networkId: 'net_aaaaaaaa',
+    mac: 'aa:bb:cc:dd:ee:ff',
+    lastKnownName: 'Living room',
+    ownerName: 'Dad TV',
+    person: 'Dad',
+    trusted: true,
+    firstSeenAt: 10,
+    lastSeenAt: 20,
+  });
+  for (const leak of ['192.168', 'gateway', 'secret-server-header', '445', 'airplay', 'password', 'routerId', 'udn']) {
+    assert.ok(!text.toLowerCase().includes(leak.toLowerCase()), leak);
+  }
+});
+
+test('a file round-trips through parse', () => {
+  const backup = buildDeviceBackup([net('net_aaaaaaaa', 'Home')], { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff', customName: 'TV' })] }, 7);
+  const back = parseDeviceBackup(serializeDeviceBackup(backup));
+  assert.deepEqual(back, { ok: true, backup });
+});
+
+test('parse refuses other files, newer versions and oversize input, and never throws', () => {
+  assert.equal(parseDeviceBackup('not json').ok, false);
+  assert.equal(parseDeviceBackup('[]').ok, false);
+  assert.equal(parseDeviceBackup('{"format":"other","version":1}').ok, false);
+  assert.equal(parseDeviceBackup('{"format":"homenet-devices"}').ok, false);
+  const newer = parseDeviceBackup('{"format":"homenet-devices","version":2}');
+  assert.equal(newer.ok, false);
+  assert.match(newer.ok ? '' : newer.message, /newer HomeNet/);
+  assert.equal(parseDeviceBackup(' '.repeat(BACKUP_MAX_BYTES + 1)).ok, false);
+});
+
+test('parse drops bad rows and keeps good ones', () => {
+  const r = parseDeviceBackup(
+    JSON.stringify({
+      format: 'homenet-devices',
+      version: 1,
+      networks: [{ id: 'net_aaaaaaaa', label: ' Home ' }, { id: 'bad' }, 5],
+      devices: [
+        { networkId: 'net_aaaaaaaa', mac: 'AA:BB:CC:DD:EE:FF', ownerName: ' TV ', trusted: 'yes', person: 7 },
+        { networkId: 'nope', mac: 'aa:bb:cc:dd:ee:ff' },
+        null,
+      ],
+    }),
+  );
+  assert.ok(r.ok);
+  assert.deepEqual(r.backup.networks, [{ id: 'net_aaaaaaaa', label: 'Home' }]);
+  assert.equal(r.backup.devices.length, 1);
+  assert.equal(r.backup.devices[0].ownerName, 'TV');
+  assert.equal(r.backup.devices[0].trusted, false);
+  assert.equal(r.backup.devices[0].person, null);
+});
+
+const file = (devices: object[]) => {
+  const r = parseDeviceBackup(JSON.stringify({ format: 'homenet-devices', version: 1, networks: [], devices }));
+  assert.ok(r.ok);
+  return r.backup;
+};
+
+test('import applies to the same MAC on the same network id and nothing else', () => {
+  const local = {
+    net_aaaaaaaa: [
+      dev({ id: 1, mac: 'aa:bb:cc:dd:ee:ff' }),
+      dev({ id: 2, mac: '11:22:33:44:55:66' }),
+      dev({ id: 3, mac: null }),
+    ],
+    net_bbbbbbbb: [dev({ id: 4, networkId: 'net_bbbbbbbb', mac: 'aa:bb:cc:dd:ee:ff' })],
+  };
+  const plan = planImport(
+    file([
+      { networkId: 'net_aaaaaaaa', mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'Dad TV', person: 'Dad', trusted: true },
+      { networkId: 'net_aaaaaaaa', mac: '99:99:99:99:99:99', ownerName: 'Gone' },
+      { networkId: 'net_aaaaaaaa', mac: null, ownerName: 'No MAC' },
+      { networkId: 'net_aaaaaaaa', mac: '11:22:33:44:55:66' },
+    ]),
+    local,
+  );
+  assert.equal(plan.inFile, 3);
+  assert.equal(plan.matched, 1);
+  assert.equal(plan.changed, 1);
+  assert.equal(plan.updates.length, 1);
+  assert.deepEqual(plan.updates[0], { ...local.net_aaaaaaaa[0], customName: 'Dad TV', person: 'Dad', isTrusted: true });
+});
+
+test('import never overwrites a name or tag set on this phone and never un-trusts', () => {
+  const local = { net_aaaaaaaa: [dev({ id: 1, mac: 'aa:bb:cc:dd:ee:ff', customName: 'Mine', person: 'Sam', isTrusted: true })] };
+  const plan = planImport(file([{ networkId: 'net_aaaaaaaa', mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'Theirs', person: 'Dad', trusted: false }]), local);
+  assert.equal(plan.matched, 1);
+  assert.equal(plan.changed, 0);
+  assert.deepEqual(plan.updates, []);
+});
+
+test('import summary uses plain counts', () => {
+  assert.match(importSummary({ updates: [], inFile: 0, matched: 0, changed: 0 }), /no names/);
+  assert.match(importSummary({ updates: [], inFile: 4, matched: 0, changed: 0 }), /Scan your Wi-Fi first/);
+  assert.match(importSummary({ updates: [], inFile: 4, matched: 3, changed: 0 }), /nothing new/);
+  assert.match(importSummary({ updates: [], inFile: 4, matched: 3, changed: 2 }), /2 of 4 devices will get/);
+});
+
+test('the file name carries the date', () => {
+  assert.equal(backupFileName(Date.UTC(2026, 11, 2)), 'homenet-devices-2026-12-02.json');
+});
+
+test('file results fail closed', async () => {
+  const { parseFileResult } = await import('../device-backup.ts');
+  assert.deepEqual(parseFileResult({ supported: false }), { outcome: 'not_supported', text: null });
+  assert.deepEqual(parseFileResult(null), { outcome: 'not_supported', text: null });
+  assert.deepEqual(parseFileResult({ supported: true, outcome: 'picked', text: 'x' }), { outcome: 'picked', text: 'x' });
+  assert.deepEqual(parseFileResult({ supported: true, outcome: 'picked' }), { outcome: 'failed', text: null });
+  assert.deepEqual(parseFileResult({ supported: true, outcome: 'saved' }), { outcome: 'saved', text: null });
+  assert.deepEqual(parseFileResult({ supported: true, outcome: 'boom' }), { outcome: 'failed', text: null });
+});

@@ -171,4 +171,12 @@ class HomeRulesTest {
     assertEquals("A new device joined your Wi-Fi", NewDeviceNotice.title(" "))
     assertFalse("the lock-screen version names no network", NewDeviceNotice.PUBLIC_TITLE.contains("Home"))
   }
+
+  @Test fun aFoundNameGoesOnlyInTheNoticeTextAndTheStoredLabelStaysThePlainGuess() {
+    val alert = NewDevices.Alert("192.168.1.50", 1, NewDevices.guess(62078), acknowledged = false)
+    assertEquals("New device: Galaxy-A54. Tap to see your devices.", NewDeviceNotice.text(alert, "Galaxy-A54"))
+    assertEquals("iPhone or iPad", alert.label)
+    assertFalse(NewDeviceNotice.text(alert, "Galaxy-A54").contains("192.168."))
+    assertEquals(NewDeviceNotice.text(alert), NewDeviceNotice.text(alert, null))
+  }
 }
