@@ -51,7 +51,12 @@ class DigestWiringTest {
     }
     assertTrue("readers never run on the main thread", t.contains("DigestAlarm.executor.execute"))
     assertTrue(t.contains("if (intent.action != Intent.ACTION_BOOT_COMPLETED) return"))
-    assertTrue("the boot receiver arms the summary only", text("android/DigestAlarm.kt").substringAfter("class DigestBootReceiver").let { it.contains("DigestAlarm.arm(app)") && !it.contains("MedicineReminders") })
+    // Decision P1 (wave 1): boot re-arms the medicine reminders too, through their own idempotent rearm, and nothing else.
+    val boot = text("android/DigestAlarm.kt").substringAfter("class DigestBootReceiver")
+    assertTrue("the boot receiver arms the summary and the medicines, once each", boot.contains("BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearm(app) })"))
+    assertEquals(1, Regex("DigestAlarm\\.arm\\(").findAll(boot).count())
+    assertEquals(1, Regex("MedicineReminders\\.").findAll(boot).count())
+    assertTrue("no other reminders are re-armed at boot", !boot.contains("SuggestionNotifier") && !boot.contains("ReportNotifier") && !boot.contains("MedicineReminders.run"))
   }
 
   @Test fun theSwitchTheHeartbeatAndTheModuleArmTheAlarm() {

@@ -85,4 +85,35 @@ class OtpDetectorTest {
     assertTrue(OtpDetector.hasKeyword("Your one-time password"))
     assertFalse(OtpDetector.hasKeyword("Transaction Successful"))
   }
+
+  // P6: the JVM reads \d as ASCII only, so Urdu (U+06F0..06F9) and Arabic (U+0660..0669) digits are folded before the check.
+  @Test fun urduAndArabicDigitCodesAreCodes() {
+    assertTrue(OtpDetector.isOtp(sms, "آپ کا کوڈ ۴۸۲۹۱۳ ہے"))
+    assertTrue(OtpDetector.isOtp(sms, "Your OTP is ٤٨٢٩١٣. Do not share it."))
+    assertTrue(OtpDetector.isOtp(sms, "Your verification code is 48۲۹13"))
+    assertFalse("three Urdu digits are not a code", OtpDetector.isOtp(sms, "آپ کا کوڈ ۱۲۳ ہے"))
+    assertFalse("nine Urdu digits are not a code", OtpDetector.isOtp(sms, "آپ کا کوڈ ۱۲۳۴۵۶۷۸۹ ہے"))
+    for (pkg in OtpDetector.EXEMPT_PKGS) assertFalse(pkg, OtpDetector.isOtp(pkg, "OTP ۴۸۲۹۱۳"))
+  }
+
+  @Test fun anUrduDigitTransactionIsNotACodeButAnUrduDigitCodeNamingAnAmountIs() {
+    assertFalse(OtpDetector.isOtp(sms, "PKR ۱,۵۰۰.۰۰ charged to your card. Never share your PIN ۰۰۰۰ with anyone"))
+    assertTrue(OtpDetector.isOtp(sms, "OTP ۱۲۳۴۵۶ for PKR ۲۵,۰۰۰ at Daraz"))
+  }
+
+  @Test fun foldingKeepsEveryOtherCharacterAndTheLength() {
+    val text = "کوڈ ۰۱۲۳۴۵۶۷۸۹ ٠١٢٣٤٥٦٧٨٩ 0123 ٫٬"
+    val folded = Digits.ascii(text)
+    assertEquals("کوڈ 0123456789 0123456789 0123 ٫٬", folded)
+    assertEquals(text.length, folded.length)
+    assertEquals("plain 123", Digits.ascii("plain 123"))
+  }
+
+  // Owner decision P6: these texts stay treated as codes (it fails safe: they are kept from the AI and the Nexus shares).
+  // This records today's behaviour so that a later change is deliberate.
+  @Test fun pinResetAndDeviceRegisteredTextsStayCodes() {
+    assertTrue(OtpDetector.isOtp(sms, "Your PIN has been reset successfully. If you did not request this, call 1326."))
+    assertTrue(OtpDetector.isOtp(sms, "آپ کا PIN ری سیٹ ہو گیا ہے۔ اگر یہ آپ نے نہیں کیا تو ۱۳۲۶ پر کال کریں"))
+    assertTrue(OtpDetector.isOtp(sms, "Your device has been registered for mobile banking. Verification done. If this was not you, call 1326."))
+  }
 }

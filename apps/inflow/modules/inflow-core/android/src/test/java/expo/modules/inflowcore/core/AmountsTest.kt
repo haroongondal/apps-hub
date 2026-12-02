@@ -31,6 +31,13 @@ class AmountsTest {
     assertTrue(100L in Amounts.inText("tax 1.000"))
   }
 
+  @Test fun urduAndArabicDigitAmountsReadAsAscii() {
+    assertEquals(Amounts.inText("PKR 1,500.00 at SHOP"), Amounts.inText("PKR ۱,۵۰۰.۰۰ at SHOP"))
+    assertTrue(150_000L in Amounts.inText("روپے ١,٥٠٠ ادا کیے"))
+    assertTrue(15_000_000L in Amounts.inText("PKR ۱,۵۰,۰۰۰"))
+    assertTrue(Amounts.inText("کوئی رقم نہیں").isEmpty())
+  }
+
   @Test fun hugeNumbersAreSkippedNotWrapped() {
     assertTrue(Amounts.inText("ref 99999999999999999999999").isEmpty())
   }

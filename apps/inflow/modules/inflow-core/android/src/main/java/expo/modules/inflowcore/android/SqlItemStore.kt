@@ -32,6 +32,7 @@ import expo.modules.inflowcore.core.NexusAskItem
 import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.OpenPlan
+import expo.modules.inflowcore.core.OpenTodo
 import expo.modules.inflowcore.core.SearchText
 import expo.modules.inflowcore.core.Sms
 import expo.modules.inflowcore.core.openPlan
@@ -211,13 +212,24 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       }
     }
 
-  /** Ask AI: the newest `limit` items in the range that pass the never-send filter and were posted after the first key. `pkgs` empty = every app. */
-  fun askItems(from: Long, to: Long, pkgs: List<String>, since: Long, limit: Int): List<AskItem> {
+  /**
+   * Ask AI: the newest `limit` items in the range that pass the never-send filter and were posted after the first key. `pkgs` empty = every app.
+   * [words] and [sender] are LIKE patterns (Ask.wordTerms, Ask.senderTerms), each ANDed on, so they only narrow; they apply before the limit.
+   */
+  fun askItems(from: Long, to: Long, pkgs: List<String>, since: Long, limit: Int, words: List<String> = emptyList(), sender: List<String> = emptyList()): List<AskItem> {
     val where = StringBuilder("i.posted_at BETWEEN ? AND ? AND i.posted_at >= ? AND $NEVER_SEND_FILTER")
     val args = mutableListOf<Any?>(from, to, since)
     if (pkgs.isNotEmpty()) {
       where.append(" AND i.pkg IN (${pkgs.joinToString(",") { "?" }})")
       args.addAll(pkgs)
+    }
+    for (term in words) {
+      where.append(" AND $ASK_WORD")
+      args += term
+    }
+    for (term in sender) {
+      where.append(" AND $ASK_SENDER")
+      args += term
     }
     args += limit.toLong()
     return query(
@@ -252,6 +264,15 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
         "ORDER BY t.done, t.due_at IS NULL, t.due_at, t.id",
       now,
     ).use { c -> buildList { while (c.moveToNext()) add(c.toTodo()) } }
+
+  /** For the summary and the briefing count: not done, dated before [before] (overdue too), listed like the to-do list (an expired OTP's to-do is not). */
+  fun openTodos(before: Long, now: Long): List<OpenTodo> =
+    query(
+      "SELECT t.id, t.text, t.due_at FROM todos t LEFT JOIN items i ON i.id = t.item_id " +
+        "WHERE t.done = 0 AND t.due_at IS NOT NULL AND t.due_at < ? AND (t.item_id = $MANUAL_TODO OR (i.id IS NOT NULL AND $VISIBLE_I)) " +
+        "ORDER BY t.due_at, t.id LIMIT $OPEN_TODOS_MAX",
+      before, now,
+    ).use { c -> buildList { while (c.moveToNext()) add(OpenTodo(c.getLong(0), c.getString(1), c.getLong(2))) } }
 
   fun addTodo(text: String, dueAt: Long?) {
     run("INSERT INTO todos(item_id, text, due_at) VALUES ($MANUAL_TODO, ?, ?)", text, dueAt)
@@ -609,6 +630,9 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     private val SMS_OR_EMAIL = "($SMS_OR_EMAIL_TERMS)"
     internal const val NEVER_SENT_PREFIX = "nosend:"
     internal val NEVER_SEND_FILTER = "i.otp_expires_at IS NULL AND $SMS_OR_EMAIL AND $SENDABLE"
+    // Ask AI's words (in the normalised search text) and sender (the saved name or the sender as it arrived), one ? each.
+    internal const val ASK_WORD = "i.search LIKE ? ESCAPE '\\'"
+    internal const val ASK_SENDER = "(COALESCE(n.name, '') || ' ' || COALESCE(i.sender, '')) LIKE ? ESCAPE '\\'"
     // Nexus's ask_items and ask_ids: Ask AI's filter (never the picked-chat exception), posted after the first AI key, never Strongroom or Inflow, paged by id (two ?: since-id, first-key time).
     internal val NEXUS_ASK_WHERE = "i.id > ? AND i.posted_at >= ? AND i.pkg NOT IN (${AutopilotAccess.SQL_LIST}) AND $NEVER_SEND_FILTER"
     internal val NEXUS_ASK_ITEMS_SQL = "SELECT i.id, i.app_label, COALESCE(n.name, i.sender), substr(COALESCE(i.email_text, i.text), 1, ${NexusShares.MAX_TEXT}), i.posted_at " +
@@ -625,6 +649,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     private const val DAY_MS = 86_400_000L
     // item_id of a to-do the owner added by hand: no item has id 0 (AUTOINCREMENT starts at 1).
     private const val MANUAL_TODO = 0
+    private const val OPEN_TODOS_MAX = 50
     private const val VISIBLE_I = "(i.otp_expires_at IS NULL OR i.otp_expires_at > ?)"
     private const val VISIBLE_J = "(j.otp_expires_at IS NULL OR j.otp_expires_at > ?)"
     private const val VISIBLE_T = "(t.otp_expires_at IS NULL OR t.otp_expires_at > ?)"

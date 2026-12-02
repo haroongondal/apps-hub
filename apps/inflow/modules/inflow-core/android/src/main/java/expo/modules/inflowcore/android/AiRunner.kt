@@ -202,7 +202,7 @@ object AiRunner {
         AskRun(
           ai, cfg::spend, cfg::capReached,
           { val blocks = cfg.blocks(); store.allAppSettings().filter { it.record && it.pkg in eligible && "app:${it.pkg}" !in blocks }.map { it.pkg to it.label } },
-          { plan, pkgs -> store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS) },
+          { plan, pkgs -> store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS, Ask.wordTerms(plan), Ask.senderTerms(plan)) },
           { plan -> SqlLedgerStore(store.db).askTxns(plan.from, plan.to, Ask.MAX_TXNS) },
           { from, to -> HealthForAsk.context(healthOn, SqlHealthStore(store.db), SqlMedicineStore(store), from, to, System.currentTimeMillis(), zone) },
           System::currentTimeMillis, zone,

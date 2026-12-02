@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Empty, Field, Group, Header, Notice, Readout, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { SuggestionRow } from '@apps-hub/autopilot-contract';
-import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type Status } from 'inflow-core';
+import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type PaidHint, type Status } from 'inflow-core';
 import { dueLabel } from './ai.ts';
 import { waitingSummary } from './autopilot.ts';
 import { Bar } from './Bar.tsx';
@@ -14,7 +14,7 @@ import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthOverview, monthRange } from './money.ts';
 import { ConversationMenu, ItemMenu, itemRenameTarget } from './RecordMenus.tsx';
 import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
-import { SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
+import { loadPaidHints, SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
 
 const WAITING_SHOWN = 3;
 const EMPTY_TEXT = "New notifications will appear here as they arrive. Inflow can't read ones that came before it was set up.";
@@ -46,16 +46,20 @@ export function HomeScreen({
   const [selected, setSelected] = useState<Item | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [waiting, setWaiting] = useState<SuggestionRow[]>([]);
+  const [paid, setPaid] = useState<Map<number, PaidHint>>(new Map());
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const loadWaiting = useCallback(() => {
     try {
-      setWaiting(InflowCore.suggestions(['waiting'], 50));
+      const rows = InflowCore.suggestions(['waiting'], 50);
+      setWaiting(rows);
+      setPaid(loadPaidHints(rows));
     } catch {
       setError(LOAD_ERROR);
     }
   }, []);
-  const { run, skip, pay, message } = useSuggestionActions(loadWaiting);
+  const actions = useSuggestionActions(loadWaiting);
+  const { message } = actions;
 
   const load = useCallback(() => {
     try {
@@ -176,7 +180,7 @@ export function HomeScreen({
       {count > 0 && (
         <Group title="Waiting" footer={headline}>
           {waiting.slice(0, WAITING_SHOWN).map((r) => (
-            <SuggestionRowItem key={r.id} row={r} now={now} onRun={run} onSkip={skip} onPay={pay} />
+            <SuggestionRowItem key={r.id} row={r} now={now} actions={actions} paid={paid.get(r.id)} />
           ))}
           <Row title="See all" onPress={() => setShowSuggestions(true)} />
         </Group>

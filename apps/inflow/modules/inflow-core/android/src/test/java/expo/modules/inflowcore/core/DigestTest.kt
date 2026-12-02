@@ -6,6 +6,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -79,10 +80,12 @@ class DigestTest {
     val txnList: List<Txn> = emptyList(),
     val source: BriefingHealth? = null,
     val appLines: List<AppLine> = emptyList(),
+    val todoList: List<OpenTodo> = emptyList(),
   ) : BriefingInputs {
     var healthCalls = 0
     override fun due() = dueList
     override fun txns(from: Long, to: Long) = txnList.filter { it.at >= from && it.at < to }
+    override fun todos(before: Long) = todoList.filter { it.dueAt < before }.sortedWith(compareBy({ it.dueAt }, { it.id }))
     override fun health(): BriefingHealth {
       healthCalls++
       return source ?: throw AssertionError("the health source was read")
@@ -231,5 +234,62 @@ class DigestTest {
     val c = Digest.build(DigestKind.MORNING, Inputs(healthOn = true, source = StoreBriefingHealth(health, meds)), now, zone)!!
     assertTrue(c.publicText, !c.publicText.contains("steps") && !c.publicText.contains("Medicine") && !c.publicText.contains("6214"))
     assertNotNull(c.lines.firstOrNull { it.contains("steps") })
+  }
+
+  // ---- I2: dated to-dos
+
+  private val hostileTitle = "CANARY-TODO\nPay \u202Erent"
+
+  @Test fun theEveningSummaryListsTheToDosOpenTodayAndOverdueAndIsSecret() {
+    val ev = at("2026-11-24T20:00:30")
+    val inputs = Inputs(
+      dueList = listOf(DueThing(2, SuggestionKind.BILL, at("2026-11-25T00:00"))),
+      todoList = listOf(
+        OpenTodo(1, "Call the bank", at("2026-11-24T10:00")), OpenTodo(2, "Return the book", at("2026-11-20T09:00")),
+        OpenTodo(3, "Not yet", at("2026-11-25T09:00")),
+      ),
+    )
+    val c = Digest.build(DigestKind.EVENING, inputs, ev, zone)!!
+    assertEquals(listOf("To do: Return the book, Call the bank", "Bill due 25 Nov"), c.lines)
+    assertTrue(c.personal)
+    assertNull("a to-do title is personal: nothing on a secure lock screen", Digest.lockScreenText(c))
+  }
+
+  @Test fun theMorningSummarySwapsTheCountForTheTitlesAfterTheBills() {
+    val inputs = Inputs(
+      dueList = listOf(DueThing(7, SuggestionKind.BILL, at("2026-11-25T00:00"))),
+      appLines = listOf(AppLine(BriefingKind.TASKS, "1 task is waiting for you")),
+      todoList = listOf(OpenTodo(1, "Call the bank", at("2026-11-24T17:00")), OpenTodo(2, "Return the book", at("2026-11-23T09:00"))),
+    )
+    assertEquals(listOf("Bill due 25 Nov", "1 to-do due today", "1 task is waiting for you"), Briefing.build(inputs, now, zone).map { it.text })
+    val c = Digest.build(DigestKind.MORNING, inputs, now, zone)!!
+    assertEquals(listOf("Bill due 25 Nov", "To do: Return the book, Call the bank", "1 task is waiting for you"), c.lines)
+    assertTrue(c.personal)
+    assertNull(Digest.lockScreenText(c))
+    // Only overdue ones: the briefing has no count line, the summary still has the titles.
+    val overdue = Digest.build(DigestKind.MORNING, Inputs(todoList = listOf(OpenTodo(2, "Return the book", at("2026-11-23T09:00")))), now, zone)!!
+    assertEquals(listOf("To do: Return the book"), overdue.lines)
+  }
+
+  @Test fun manyToDosFitOneLineWithTheRestCounted() {
+    val many = (1L..6L).map { OpenTodo(it, "Errand number $it", at("2026-11-24T10:00") + it) }
+    val line = Digest.todoLine(Inputs(todoList = many), now, zone)!!.first
+    assertTrue(line, line.length <= Digest.MAX_TEXT)
+    assertTrue(line, line.startsWith("To do: Errand number 1, Errand number 2") && Regex(" and [0-9] more$").containsMatchIn(line))
+    val shownCount = Regex("Errand number").findAll(line).count()
+    assertTrue(line, line.endsWith(" and ${6 - shownCount} more"))
+    val oneLong = Digest.todoLine(Inputs(todoList = listOf(OpenTodo(1, "x".repeat(200), at("2026-11-24T10:00")), OpenTodo(2, "y", at("2026-11-24T11:00")))), now, zone)!!.first
+    assertTrue(oneLong, oneLong.length <= Digest.MAX_TEXT && oneLong.endsWith("x and 1 more"))
+  }
+
+  @Test fun aHostileTitleIsOneCleanLineAndNoToDosIsNoLine() {
+    val c = Digest.build(DigestKind.EVENING, Inputs(todoList = listOf(OpenTodo(1, hostileTitle, at("2026-11-24T10:00")))), at("2026-11-24T20:00:30"), zone)!!
+    assertEquals(1, c.lines.size)
+    assertFalse(c.lines.single().any { it.isISOControl() || it == '\u202E' })
+    assertTrue(c.personal)
+    assertFalse("the lock screen never carries a title", c.publicText.contains("CANARY") || c.publicText.contains("rent"))
+    assertNull(Digest.todoLine(Inputs(), now, zone))
+    assertNull(Digest.todoLine(Inputs(todoList = listOf(OpenTodo(1, " \n ", at("2026-11-24T10:00")))), now, zone))
+    assertNull("tomorrow's to-dos wait for tomorrow", Digest.todoLine(Inputs(todoList = listOf(OpenTodo(1, "Later", at("2026-11-25T00:00")))), now, zone))
   }
 }

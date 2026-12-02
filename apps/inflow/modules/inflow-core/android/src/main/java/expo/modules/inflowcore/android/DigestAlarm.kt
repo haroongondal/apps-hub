@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import expo.modules.inflowcore.core.BootRearm
 import expo.modules.inflowcore.core.Briefing
 import expo.modules.inflowcore.core.Digest
 import java.time.ZoneId
@@ -66,15 +67,16 @@ class DigestAlarmReceiver : BroadcastReceiver() {
   }
 }
 
-/** After a restart the alarm is gone: arm it again. Re-arms the summary only (the older reminders are not touched). */
+/** After a restart the alarms are gone: arm the summary and the medicine reminders again, each once (both are idempotent; the older suggestion reminders are not touched). */
 class DigestBootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
     val app = context.applicationContext
+    val action = intent.action
     val pending = goAsync()
     DigestAlarm.executor.execute {
       try {
-        DigestAlarm.arm(app)
+        BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearm(app) })
       } finally {
         pending.finish()
       }
