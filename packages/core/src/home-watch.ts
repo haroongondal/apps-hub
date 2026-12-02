@@ -57,6 +57,7 @@ export interface HomeWatchNewDevice {
   firstSeenAt: number;
   label: string;
   acknowledged: boolean;
+  acknowledgedAt: number | null;
 }
 
 export type HomeWatchStatus =
@@ -224,7 +225,7 @@ export function parseHomeWatchStatus(raw: unknown): HomeWatchStatus {
     ),
     newDevices: list(r.newDevices).flatMap((d) =>
       str(d.ip)
-        ? [{ ip: str(d.ip)!, firstSeenAt: num(d.firstSeenAt), label: str(d.label) ?? 'Unknown device', acknowledged: d.acknowledged === true }]
+        ? [{ ip: str(d.ip)!, firstSeenAt: num(d.firstSeenAt), label: str(d.label) ?? 'Unknown device', acknowledged: d.acknowledged === true, acknowledgedAt: num(d.acknowledgedAt) > 0 ? num(d.acknowledgedAt) : null }]
         : [],
     ),
   };

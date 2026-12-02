@@ -68,11 +68,17 @@ export function normalizeMac(raw: unknown): string | null {
 
 const clean = (v: string | null | undefined): string | null => {
   const t = v?.trim();
-  return t ? t.slice(0, MAX_TEXT) : null;
+  // By code point, so a cut never leaves half an emoji.
+  return t ? Array.from(t).slice(0, MAX_TEXT).join('') : null;
 };
 
+// A router's reverse-DNS name is often the address itself ("192.168.1.20", "192-168-1-20.lan"): that is no name, and the file carries no addresses.
+const ADDRESS_LIKE = /(\d{1,3}[-_.]){3}\d{1,3}/;
+
 export function lastKnownName(d: StoredDevice): string | null {
-  return clean(d.friendlyName) ?? clean(d.mdnsName) ?? clean(d.netbiosName) ?? clean(d.hostname) ?? clean(d.model);
+  const hostname = clean(d.hostname);
+  const host = hostname !== null && !ADDRESS_LIKE.test(hostname) ? hostname : null;
+  return clean(d.friendlyName) ?? clean(d.mdnsName) ?? clean(d.netbiosName) ?? host ?? clean(d.model);
 }
 
 /** Devices with a hardware address or something the owner typed or ticked; plain scan rows with neither are left out. */

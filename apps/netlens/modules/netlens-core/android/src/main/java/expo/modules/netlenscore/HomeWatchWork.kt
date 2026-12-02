@@ -76,7 +76,7 @@ class HomeNowNetworkReceiver : BroadcastReceiver() {
 class ThisIsMineReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val ip = intent.getStringExtra(HomeWatch.EXTRA_IP) ?: return
-    HomeWatchStore.update(context) { it.copy(alerts = NewDevices.acknowledge(it.alerts, ip)) }
+    HomeWatchStore.update(context) { it.copy(alerts = NewDevices.acknowledge(it.alerts, ip, System.currentTimeMillis())) }
     (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(HomeWatch.notificationId(ip))
   }
 }

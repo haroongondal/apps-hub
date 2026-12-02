@@ -32,9 +32,9 @@ for (const c of cases) {
   });
 }
 
-test('the fixture has its twelve cases, seven of them false-positive guards', () => {
-  assert.equal(cases.length, 12);
-  assert.equal(cases.filter((c) => c.name.startsWith('false positive')).length, 7);
+test('the fixture has its sixteen cases, ten of them false-positive guards', () => {
+  assert.equal(cases.length, 16);
+  assert.equal(cases.filter((c) => c.name.startsWith('false positive')).length, 10);
   assert.equal(NEW_DEVICE_WINDOW_DAYS, 30);
 });
 
@@ -67,8 +67,8 @@ for (const c of ptrCases) {
   });
 }
 
-test('the ptr fixture has its fifteen cases', () => {
-  assert.equal(ptrCases.length, 15);
+test('the ptr fixture has its nineteen cases', () => {
+  assert.equal(ptrCases.length, 19);
 });
 
 test('the notice text carries a name only when one was found', () => {

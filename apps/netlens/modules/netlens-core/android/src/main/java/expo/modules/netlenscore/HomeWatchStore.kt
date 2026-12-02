@@ -97,7 +97,7 @@ object HomeWatchStore {
       val routerUrl = (h["routerUrl"] as? String)?.trim()
       // No router ID, or a description URL off the gateway: no home, so nothing runs (fail closed).
       if (id.isNullOrBlank() || gw == null || !HomeRouter.validId(routerId) || routerUrl == null || HomeRouter.target(routerUrl, gw) == null) null
-      else HomeNetwork(id, gw, (h["label"] as? String).orEmpty().take(64), routerId!!, routerUrl)
+      else HomeNetwork(id, gw, cap((h["label"] as? String).orEmpty()), routerId!!, routerUrl)
     }
     val hours = (settings["newDeviceHours"] as? Number)?.toInt()
     val nextSettings = HomeSettings(
@@ -113,7 +113,7 @@ object HomeWatchStore {
     if (snapshot == null || nextSettings.home == null) return base
     val byLabel = base.people.associateBy { it.label.lowercase() }
     val people = maps(snapshot["people"]).mapNotNull { p ->
-      val label = (p["label"] as? String)?.trim()?.take(64)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+      val label = (p["label"] as? String)?.trim()?.let(::cap)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
       val ips = (p["ips"] as? List<*>).orEmpty().filterIsInstance<String>().filter(::isPrivateIpv4).distinct().take(MAX_IPS_PER_PERSON)
       val lastSeenAt = (p["lastSeenAt"] as? Number)?.toLong() ?: 0L
       PersonWatch(label, ips, Presence.merge(byLabel[label.lowercase()]?.state, p["seenNow"] == true, lastSeenAt))
@@ -162,7 +162,7 @@ object HomeWatchStore {
     ),
     "people" to state.people.map { mapOf("label" to it.label, "present" to it.state.present, "lastSeenAt" to it.state.lastSeenAt) },
     "newDevices" to state.alerts.map {
-      mapOf("ip" to it.ip, "firstSeenAt" to it.firstSeenAt, "label" to it.label, "acknowledged" to it.acknowledged)
+      mapOf("ip" to it.ip, "firstSeenAt" to it.firstSeenAt, "label" to it.label, "acknowledged" to it.acknowledged, "acknowledgedAt" to it.acknowledgedAt)
     },
   )
 
@@ -170,6 +170,12 @@ object HomeWatchStore {
     if (!Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(ip)) return false
     val addr = runCatching { InetAddress.getByName(ip) }.getOrNull() as? Inet4Address ?: return false
     return addr.isSiteLocalAddress || addr.isLinkLocalAddress
+  }
+
+  /** At most 64 UTF-16 units, never ending on half an emoji (the label goes to the share). */
+  private fun cap(s: String): String {
+    if (s.length <= 64) return s
+    return s.take(if (s[63].isHighSurrogate()) 63 else 64)
   }
 
   private fun maps(v: Any?): List<Map<*, *>> = (v as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
@@ -192,6 +198,7 @@ object HomeWatchStore {
     .put("known", JSONArray(s.known.map { JSONObject().put("ip", it.ip).put("lastSeenAt", it.lastSeenAt).put("tagged", it.tagged) }))
     .put("alerts", JSONArray(s.alerts.map {
       JSONObject().put("ip", it.ip).put("firstSeenAt", it.firstSeenAt).put("label", it.label).put("acknowledged", it.acknowledged)
+        .put("acknowledgedAt", it.acknowledgedAt ?: JSONObject.NULL)
     }))
 
   private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
@@ -220,7 +227,11 @@ object HomeWatchStore {
       },
       known = objects(o.optJSONArray("known")).map { NewDevices.Known(it.optString("ip"), it.optLong("lastSeenAt"), it.optBoolean("tagged")) },
       alerts = objects(o.optJSONArray("alerts")).map {
-        NewDevices.Alert(it.optString("ip"), it.optLong("firstSeenAt"), it.optString("label"), it.optBoolean("acknowledged"))
+        // Older state has no acknowledgedAt: it loads as null, so such a mark counts from the report as before.
+        NewDevices.Alert(
+          it.optString("ip"), it.optLong("firstSeenAt"), it.optString("label"), it.optBoolean("acknowledged"),
+          if (it.isNull("acknowledgedAt")) null else it.optLong("acknowledgedAt"),
+        )
       },
     )
   }

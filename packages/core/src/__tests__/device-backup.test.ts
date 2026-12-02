@@ -213,3 +213,44 @@ test('a file from another phone with other salt still merges by recomputing ids'
   assert.ok(r.ok);
   assert.equal(planImport(r.backup, { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff' })] }).changed, 1);
 });
+
+test('a hostname that is an address, or hides one, never goes in the file as the last known name', () => {
+  const backup = buildDeviceBackup(
+    [net('net_aaaaaaaa', null)],
+    {
+      net_aaaaaaaa: [
+        dev({ id: 1, mac: 'aa:bb:cc:dd:ee:01', hostname: '192.168.1.20' }),
+        dev({ id: 2, mac: 'aa:bb:cc:dd:ee:02', hostname: '192-168-1-21.lan' }),
+        dev({ id: 3, mac: 'aa:bb:cc:dd:ee:03', hostname: 'ip-10_0_0_5.home' }),
+        dev({ id: 4, mac: 'aa:bb:cc:dd:ee:04', hostname: '192-168-1-22.lan', model: 'Roku Ultra' }),
+        dev({ id: 5, mac: 'aa:bb:cc:dd:ee:05', hostname: 'Galaxy-A54.lan' }),
+      ],
+    },
+    1,
+    SALT,
+  );
+  assert.deepEqual(
+    backup.devices.map((d) => d.lastKnownName),
+    [null, null, null, 'Roku Ultra', 'Galaxy-A54.lan'],
+  );
+  const text = serializeDeviceBackup(backup);
+  for (const leak of ['192.168', '192-168', '10_0_0']) assert.ok(!text.includes(leak), leak);
+});
+
+test('a long name is cut on a whole character, never half an emoji', () => {
+  const name = `${'a'.repeat(199)}\u{1F600}tail`;
+  const backup = buildDeviceBackup(
+    [net('net_aaaaaaaa', name)],
+    { net_aaaaaaaa: [dev({ mac: 'aa:bb:cc:dd:ee:ff', customName: name, person: name, friendlyName: name })] },
+    1,
+    SALT,
+  );
+  const whole = (v: string | null): boolean => v !== null && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(v);
+  const d = backup.devices[0];
+  for (const v of [d.ownerName, d.person, d.lastKnownName, backup.networks[0].label]) {
+    assert.ok(whole(v), JSON.stringify(v?.slice(-3)));
+    assert.equal(Array.from(v!).length, 200);
+  }
+  const back = parseDeviceBackup(JSON.stringify({ ...backup, devices: [{ ...d, ownerName: name }] }));
+  assert.ok(back.ok && whole(back.backup.devices[0].ownerName));
+});

@@ -68,7 +68,10 @@ test('parse: a well-formed Android status passes through', () => {
       },
     },
     people: [{ label: 'Sara', present: true, lastSeenAt: 9 }],
-    newDevices: [{ ip: '192.168.1.50', firstSeenAt: 4, label: 'Computer', acknowledged: false }],
+    newDevices: [
+      { ip: '192.168.1.50', firstSeenAt: 4, label: 'Computer', acknowledged: false, acknowledgedAt: null },
+      { ip: '192.168.1.51', firstSeenAt: 4, label: 'Computer', acknowledged: true, acknowledgedAt: 7 },
+    ],
     lastCheckAt: 1_764_000_000_000,
   };
   assert.deepEqual(parseHomeWatchStatus(raw), raw);
@@ -79,14 +82,14 @@ test('parse: bad fields fall back to safe values, never to "on"', () => {
     supported: true,
     settings: { whoIsHome: 'true', newDevices: 1, newDeviceHours: 5, share: null, homeNow: 'yes', home: { networkId: 'n' } },
     people: [{ present: true }, 'x', { label: 'Ali', present: 'yes', lastSeenAt: Number.NaN }],
-    newDevices: [{ label: 'x' }, { ip: '192.168.1.9', acknowledged: 1 }],
+    newDevices: [{ label: 'x' }, { ip: '192.168.1.9', acknowledged: 1, acknowledgedAt: '5' }],
   });
   assert.deepEqual(parsed, {
     supported: true,
     lastCheckAt: null,
     settings: { whoIsHome: false, newDevices: false, newDeviceHours: 6, share: false, homeNow: false, home: null },
     people: [{ label: 'Ali', present: false, lastSeenAt: 0 }],
-    newDevices: [{ ip: '192.168.1.9', firstSeenAt: 0, label: 'Unknown device', acknowledged: false }],
+    newDevices: [{ ip: '192.168.1.9', firstSeenAt: 0, label: 'Unknown device', acknowledged: false, acknowledgedAt: null }],
   });
 });
 
