@@ -171,8 +171,9 @@ class ClipboardCoreModule : Module() {
   }
 
   private fun captureFocused() {
-    // Paused, or the last copy was refused by policy: do not even read the clipboard.
-    if (!ClipStore.get(context).mayCaptureOnOpen()) return
+    // Paused, or the clipboard still holds a copy policy refused: do not read its content (only its copy time, to tell a newer copy apart).
+    val stamp = runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull()
+    if (!ClipStore.get(context).mayCaptureOnOpen(stamp)) return
     if (ClipStore.get(context).capture(context.contentResolver, clipboard.primaryClip, null, "app", null)) {
       ClipStore.onAdded?.invoke()
     }

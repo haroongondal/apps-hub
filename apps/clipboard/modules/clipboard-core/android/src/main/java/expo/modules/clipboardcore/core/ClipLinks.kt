@@ -26,9 +26,10 @@ object ClipLinks {
 
   fun pinnedReader(switchOn: Boolean, callingPackage: String?): Boolean = switchOn && callingPackage == NEXUS_PACKAGE
 
-  // Re-checked per row whatever the SQL returned: hidden kinds (secret, code), images and files never cross.
+  // Re-checked per row whatever the SQL returned: hidden kinds (secret, code), images and files never cross, and neither does a text row that
+  // is only a code (an older build saved some codes as text).
   fun pinnedRow(id: Long, kind: String, text: String?, pinned: Boolean, pinnedAt: Long, source: String?): Array<Any?>? {
-    if (!pinned || kind != ClipKind.TEXT.id || text == null) return null
+    if (!pinned || kind != ClipKind.TEXT.id || text == null || ClipKind.of(false, text, null) == ClipKind.CODE) return null
     return arrayOf(id, cap(text), pinnedAt, source ?: "")
   }
 

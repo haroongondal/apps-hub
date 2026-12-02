@@ -133,3 +133,43 @@ test('one action of each kind at most, and every uri uses an allowed scheme', ()
 test('long clips are scanned only at the start', () => {
   assert.deepEqual(kinds(`${'x '.repeat(1500)}0300-1234567`), []);
 });
+
+// A link at the end of an Urdu or Arabic sentence ends with the Urdu full stop or Arabic comma, and one in an email or Markdown sits in <>.
+test('a link followed by Urdu or Arabic punctuation, or inside angle brackets, still opens', () => {
+  for (const [text, uri] of [
+    ['یہ لنک دیکھیں https://example.com/a۔', 'https://example.com/a'],
+    ['لنک https://example.com، اور', 'https://example.com'],
+    ['کیا یہ https://example.com/x؟', 'https://example.com/x'],
+    ['انظر https://example.com؛', 'https://example.com'],
+    ['See <https://example.com/doc>', 'https://example.com/doc'],
+    ['«https://example.com»', 'https://example.com'],
+    ['“https://example.com”', 'https://example.com'],
+  ]) {
+    assert.equal(one(text).uri, uri, text);
+  }
+});
+
+test('no part of a link with a character outside a web address is opened', () => {
+  for (const text of ['https://example.com\u202E/gpj.exe', 'https://bank.exämple.com', 'https://bank.exämple.com۔', 'https://exa mple.com.evil', 'https://example.com/۔x']) {
+    assert.deepEqual(kinds(text), [], text);
+  }
+});
+
+// Rulings: IBANs are recognised as printed (upper case, ASCII digits); Urdu digits and 00 dialling are not offered as calls yet.
+test('lower case IBANs, Urdu digit phone numbers and 00 prefixes are not recognised', () => {
+  for (const text of ['pk36scbl0000001123456702', 'pk36 scbl 0000 0011 2345 6702', 'PK۳۶SCBL0000001123456702', '۰۳۰۰۱۲۳۴۵۶۷', '٠٣٠٠١٢٣٤٥٦٧', '00923001234567']) {
+    assert.deepEqual(kinds(text), [], text);
+  }
+});
+
+test('ID card and card numbers are never offered as calls', () => {
+  for (const text of ['CNIC 35202-1234567-1', '3520212345671', '4111 1111 1111 1111', '4111-1111-1111-1111']) {
+    assert.ok(!kinds(text).includes('phone'), text);
+  }
+});
+
+test('file clips holding a link, and pinned secrets, get no action', () => {
+  assert.deepEqual(smartActions({ ...clip('https://example.com', 'file') }), []);
+  assert.deepEqual(smartActions({ ...clip(null, 'secret'), pinned: true }), []);
+  assert.deepEqual(smartActions({ ...clip('', 'text') }), []);
+});

@@ -156,4 +156,12 @@ class ClipLinksTest {
     assertEquals("com.haroon.inflow.action.ADD_TODO", InflowTodo.ACTION)
     assertTrue(InflowTodo.REQUEST_CODE in 0..0xffff)
   }
+
+  // Older builds saved some codes as text (Urdu digits, "482 913", direction marks). A pinned one must not reach Nexus.
+  @Test fun `a code an older build stored as text never crosses`() {
+    for (t in listOf("۴۸۲۹۱۳", "482 913", "482-913", "\u200F482913\u200F", "482913\u00A0", "48 21 93")) {
+      assertNull(t, ClipLinks.pinnedRow(1, "text", t, true, 1, null))
+    }
+    assertEquals("Your code is 482913", ClipLinks.pinnedRow(1, "text", "Your code is 482913", true, 1, null)!![1])
+  }
 }

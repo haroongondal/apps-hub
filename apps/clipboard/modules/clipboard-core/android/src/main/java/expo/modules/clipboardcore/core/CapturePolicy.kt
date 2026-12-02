@@ -54,13 +54,23 @@ object CapturePolicy {
   fun with(never: Set<String>, pkg: String, on: Boolean): Set<String> =
     if (!PACKAGE.matches(pkg)) never else if (on) never + pkg else never - pkg
 
-  /** The "last copy was refused" flag after the service saw a copy: set when policy refused it, cleared by an allowed copy. */
-  fun refusedAfterCopy(allowed: Boolean): Boolean = !allowed
+  /**
+   * A copy is often put on the clipboard a moment after the event the service sees (an app copying off its click handler), so a clip copied
+   * this soon after the refusal still counts as the refused one.
+   */
+  const val REFUSED_GRACE_MS = 2_000L
+
+  /** The refused-copy mark after the service saw a copy: the time now when policy refused it, null (cleared) for an allowed copy. */
+  fun refusedAt(allowed: Boolean, now: Long): Long? = if (allowed) null else now
 
   /**
-   * Whether the read when the app opens may look at the clipboard. The clipboard then still holds a copy the service refused
-   * (from a never-save app, or during a pause), so it must not be saved just because the source is unknown here.
+   * Whether the read when the app opens may save what is on the clipboard. After a refused copy (from a never-save app, or during a pause)
+   * the clipboard may still hold it, and the source is unknown here, so it is saved only when the clipboard's own copy time ([clipStamp],
+   * ClipDescription.timestamp) is clearly newer than the refusal: a copy the service missed, or made while it was off. No copy time means no.
    */
-  fun appOpenAllows(lastCopyRefused: Boolean, pausedUntil: Long, now: Long, never: Set<String>): Boolean =
-    !lastCopyRefused && allows(pausedUntil, now, null, never)
+  fun appOpenAllows(refusedAt: Long?, clipStamp: Long?, pausedUntil: Long, now: Long, never: Set<String>): Boolean {
+    if (!allows(pausedUntil, now, null, never)) return false
+    if (refusedAt == null) return true
+    return clipStamp != null && clipStamp > 0 && clipStamp > refusedAt + REFUSED_GRACE_MS
+  }
 }

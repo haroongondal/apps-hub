@@ -66,4 +66,59 @@ class ExpiryTest {
     assertEquals(30, Expiry.days(-5))
     assertEquals(90, Expiry.days(90))
   }
+
+  // The clock went back after a code was copied (a wrong time set, then corrected): its age reads negative and it would stay until the clock
+  // caught up. A code holds no text, so dropping it early loses nothing; it goes at once.
+  @Test fun `a code saved in the future after the clock went back goes at once`() {
+    for (ahead in listOf(1L, 60_000L, Expiry.CODE_MS, 365 * day)) {
+      assertTrue(ahead.toString(), Expiry.expired("code", now + ahead, false, now, 30))
+      assertTrue(ahead.toString(), Expiry.expired("code", now + ahead, true, now, 30))
+    }
+    assertFalse(Expiry.expired("code", now, false, now, 30))
+  }
+
+  // A clip dated in the future (the clock went back) is not deleted on sight, but its times are brought back to now, so it ages from the
+  // moment the store saw it and cannot outlive its window by more than the clock jump. Pinned clips keep their rule (never expire).
+  @Test fun `a future-dated unpinned clip is clamped to now and then ages normally`() {
+    for (kind in listOf("text", "secret", "image", "file")) {
+      assertFalse(kind, Expiry.expired(kind, now + 365 * day, false, now, 7))
+      val cols = Expiry.clampColumns(kind, now + 365 * day, null, false, now)
+      assertEquals(kind, mapOf("at" to now), cols)
+      val at = cols.getValue("at")
+      assertFalse(kind, Expiry.expired(kind, Expiry.savedAt(kind, at, null), false, now + 7 * day - 1, 7))
+      assertTrue(kind, Expiry.expired(kind, Expiry.savedAt(kind, at, null), false, now + 7 * day, 7))
+    }
+  }
+
+  @Test fun `a future unpin time is clamped too, and past times are left alone`() {
+    assertEquals(mapOf("pinned_at" to now), Expiry.clampColumns("text", now - day, now + day, false, now))
+    assertEquals(mapOf("at" to now, "pinned_at" to now), Expiry.clampColumns("text", now + 1, now + day, false, now))
+    assertEquals(emptyMap<String, Long>(), Expiry.clampColumns("text", now, now, false, now))
+    assertEquals(emptyMap<String, Long>(), Expiry.clampColumns("text", now - day, null, false, now))
+  }
+
+  @Test fun `pinned clips and codes are never clamped`() {
+    for (kind in listOf("text", "secret", "image")) {
+      assertEquals(kind, emptyMap<String, Long>(), Expiry.clampColumns(kind, now + day, now + day, true, now))
+      assertFalse(kind, Expiry.expired(kind, now + day, true, now, 7))
+    }
+    // A future-dated code is deleted instead (see above), so it is never rewritten.
+    assertEquals(emptyMap<String, Long>(), Expiry.clampColumns("code", now + day, null, false, now))
+  }
+
+  @Test fun `every retention choice keeps a clip one millisecond short of it and drops it at it`() {
+    for (d in Expiry.CHOICES) {
+      assertEquals(d, Expiry.days(d))
+      assertFalse(d.toString(), Expiry.expired("text", now - d * day + 1, false, now, d))
+      assertTrue(d.toString(), Expiry.expired("text", now - d * day, false, now, d))
+      assertFalse(d.toString(), Expiry.expired("text", 0, true, Long.MAX_VALUE / 2, d))
+    }
+    for (bad in listOf(1, 6, 8, 29, 31, 364, 366, Int.MAX_VALUE, Int.MIN_VALUE)) assertEquals(bad.toString(), 30, Expiry.days(bad))
+  }
+
+  @Test fun `a code copied at the epoch or with no pin time still ages from its copy`() {
+    assertTrue(Expiry.expired("code", Expiry.savedAt("code", 0, null), true, now, 365))
+    assertEquals(now - 5, Expiry.savedAt("text", now - 5, null))
+    assertEquals(now - 5, Expiry.savedAt("text", now - 5, now - 10))
+  }
 }

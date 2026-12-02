@@ -24,7 +24,8 @@ const SCAN_LIMIT = 2000;
 const QUERY_LIMIT = 200;
 
 const LINK = /\bhttps?:\/\/\S+/gi;
-const LINK_TAIL = /[.,;:!?)\]}'"]+$/;
+// Closing punctuation after a link, Latin, Urdu and Arabic (۔ ، ؛ ؟), quotes and brackets; only ever cut from the end, never inside the host.
+const LINK_TAIL = /[.,;:!?)\]}'"<>«»“”‘’۔،؛؟]+$/;
 const WEB = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]*)?$/;
 const PHONE = /(?<![\w+])\+?\d[\d -]{6,17}\d(?![\w])/g;
 const E164 = /^\+[1-9]\d{7,14}$/;

@@ -12,7 +12,8 @@ object Expiry {
   // One-time codes go after 10 minutes whatever the setting, pinned or not (a hidden row has no text to keep); a pinned password or text stays until deleted.
   fun expired(kind: String, at: Long, pinned: Boolean, now: Long, days: Int): Boolean {
     val age = now - at
-    if (kind == ClipKind.CODE.id && age >= CODE_MS) return true
+    // A negative age means the clock went back since the copy, so its real age is unknown; a code holds no text, so it goes rather than linger.
+    if (kind == ClipKind.CODE.id && (age >= CODE_MS || age < 0)) return true
     if (pinned) return false
     return age >= days * DAY_MS
   }
@@ -23,6 +24,19 @@ object Expiry {
    */
   fun savedAt(kind: String, at: Long, pinnedAt: Long?): Long =
     if (kind == ClipKind.CODE.id) at else maxOf(at, pinnedAt ?: 0L)
+
+  /**
+   * The times to write back for a clip dated in the future (the clock went back since it was saved): min(time, now), so it ages from when the
+   * store saw it and cannot outlive its window by more than the clock jump. Empty when nothing is ahead. Pinned clips keep their rule and are
+   * left alone; a future-dated code is deleted by [expired] instead.
+   */
+  fun clampColumns(kind: String, at: Long, pinnedAt: Long?, pinned: Boolean, now: Long): Map<String, Long> {
+    if (pinned || kind == ClipKind.CODE.id) return emptyMap()
+    return buildMap {
+      if (at > now) put("at", now)
+      if (pinnedAt != null && pinnedAt > now) put("pinned_at", now)
+    }
+  }
 
   /**
    * The columns a pin change writes: the pin flag and its time, never `at`. `at` is the "newest clip" key that dedupe,

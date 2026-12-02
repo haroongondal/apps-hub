@@ -82,4 +82,42 @@ class ImageClipTest {
     assertFalse(ImageClip.staleTemp(0, 59_999))
     assertTrue(ImageClip.staleTemp(0, 60_000))
   }
+
+  // Android's resolver strips a "<user>@" prefix and opens the provider behind it, so "0@<ours>" is our own provider. The merged manifest also
+  // brings in providers of our own that Clipboard does not name (expo-file-system serves all of files/, androidx startup).
+  @Test fun `our own providers are refused with a user prefix and under any name of ours`() {
+    for (auth in listOf(
+      "0@com.haroon.clipboard.clipimages", "10@com.haroon.clipboard.clipimages", "0@com.haroon.clipboard.applink", "x@0@com.haroon.clipboard.clipimages",
+      "com.haroon.clipboard.FileSystemFileProvider", "0@com.haroon.clipboard.FileSystemFileProvider", "com.haroon.clipboard.androidx-startup",
+      "com.haroon.clipboard",
+    )) {
+      assertTrue(auth, ImageClip.isOwnUri(auth))
+      assertFalse(auth, ImageClip.uriAllowed("content", auth))
+    }
+  }
+
+  @Test fun `other apps' images are allowed, including from another profile`() {
+    for (auth in listOf("media", "10@media", "com.google.android.apps.photos.contentprovider", "com.haroon.clipboardx", "com.haroon.pdfeditor.share",
+      "com.android.providers.media.documents")) {
+      assertFalse(auth, ImageClip.isOwnUri(auth))
+      assertTrue(auth, ImageClip.uriAllowed("content", auth))
+    }
+    assertFalse(ImageClip.uriAllowed("content", "0@"))
+    assertFalse(ImageClip.uriAllowed("CONTENT", "media"))
+  }
+
+  @Test fun `magic bytes need the whole signature, and size is checked on the bytes read`() {
+    assertNull(ImageClip.sniff(bytes(0xFF, 0xD8)))
+    assertNull(ImageClip.sniff(bytes(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42)))
+    assertNull(ImageClip.sniff(bytes(0x00, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
+    assertEquals("image/png", ImageClip.accept(ImageClip.MAX_BYTES, png))
+    assertNull(ImageClip.accept(0, png))
+    assertNull(ImageClip.accept(-1, png))
+  }
+
+  @Test fun `names that are not ours are swept, never parsed into another id`() {
+    for (n in listOf("1.png.png", "1.jpg", "-1", "1e3", "99999999999999999999", ".png", "1 ")) {
+      assertEquals(n, listOf(n), ImageClip.orphans(listOf(n), setOf(1L, 12L, 1000L)))
+    }
+  }
 }

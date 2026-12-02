@@ -36,6 +36,9 @@ private const val NEXUS_PINNED = "nexus_reads_pinned"
 private const val LAST_SEEN = "last_seen_at"
 private const val PAUSED_UNTIL = "paused_until"
 private const val NEVER_APPS = "never_save_apps"
+private const val LAST_COPY_REFUSED_AT = "last_copy_refused_at"
+/** Longest stored text prune reads back to look for a code an older build saved as text. */
+private const val RECHECK_CHARS = 256
 
 data class Clip(
   val id: Long,
@@ -397,19 +400,28 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   fun mayCapture(source: String?): Boolean =
     CapturePolicy.allows(pausedUntil(), System.currentTimeMillis(), source, neverSaveApps())
 
-  @Volatile private var lastCopyRefused = false
+  // Kept in prefs with commit(), not memory or apply(): HyperOS can kill the process between a refused copy and the next app open, and a
+  // fresh process must still know the clipboard may hold a copy the policy refused. Only the refusal time is kept, never the clip.
+  private fun setRefusedAt(at: Long?) {
+    val stored = prefs.getLong(LAST_COPY_REFUSED_AT, 0L).takeIf { it > 0L }
+    if (stored == at) return
+    if (at == null) prefs.edit().remove(LAST_COPY_REFUSED_AT).commit() else prefs.edit().putLong(LAST_COPY_REFUSED_AT, at).commit()
+  }
 
   /** The service calls this for every copy it sees, so the app-open read cannot save a copy the policy refused. */
   fun noteCopy(source: String?) {
-    lastCopyRefused = CapturePolicy.refusedAfterCopy(mayCapture(source))
+    setRefusedAt(CapturePolicy.refusedAt(mayCapture(source), System.currentTimeMillis()))
   }
 
   fun noteRefused() {
-    lastCopyRefused = true
+    setRefusedAt(CapturePolicy.refusedAt(false, System.currentTimeMillis()))
   }
 
-  fun mayCaptureOnOpen(): Boolean =
-    CapturePolicy.appOpenAllows(lastCopyRefused, pausedUntil(), System.currentTimeMillis(), neverSaveApps())
+  /** [clipStamp] is the clipboard's ClipDescription.timestamp, read by the focused app; null when there is none. */
+  fun mayCaptureOnOpen(clipStamp: Long?): Boolean =
+    CapturePolicy.appOpenAllows(
+      prefs.getLong(LAST_COPY_REFUSED_AT, 0L).takeIf { it > 0L }, clipStamp, pausedUntil(), System.currentTimeMillis(), neverSaveApps(),
+    )
 
   /** Null when saving is allowed, else the plain reason (used by the menu entry). */
   fun refusal(source: String?): String? =
@@ -433,13 +445,32 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val now = System.currentTimeMillis()
     val days = retentionDays()
     val all = mutableListOf<Long>()
-    val expired = db.rawQuery("SELECT id, kind, at, pinned, pinned_at FROM clips", null).use { c ->
+    val clamps = mutableMapOf<Long, Map<String, Long>>()
+    val toHide = mutableListOf<Long>()
+    // Short text rows are read back too: an older build saved some codes as text, and they follow the code rule (10 minutes, no text).
+    val expired = db.rawQuery(
+      "SELECT id, kind, at, pinned, pinned_at, CASE WHEN kind = 'text' AND length(text) <= $RECHECK_CHARS THEN text END FROM clips", null,
+    ).use { c ->
       buildList {
         while (c.moveToNext()) {
           all.add(c.getLong(0))
-          if (Expiry.expired(c.getString(1), Expiry.savedAt(c.getString(1), c.getLong(2), if (c.isNull(4)) null else c.getLong(4)), c.getInt(3) != 0, now, days)) add(c.getLong(0))
+          val kind = ClipKind.effective(c.getString(1), c.getString(5))
+          val pinnedAt = if (c.isNull(4)) null else c.getLong(4)
+          if (Expiry.expired(kind, Expiry.savedAt(kind, c.getLong(2), pinnedAt), c.getInt(3) != 0, now, days)) {
+            add(c.getLong(0))
+          } else {
+            if (kind != c.getString(1)) toHide.add(c.getLong(0))
+            Expiry.clampColumns(kind, c.getLong(2), pinnedAt, c.getInt(3) != 0, now).takeIf { it.isNotEmpty() }?.let { clamps[c.getLong(0)] = it }
+          }
         }
       }
+    }
+    // Clips dated in the future after the clock went back: their times come back to now, so they age from here.
+    clamps.forEach { (id, cols) ->
+      db.update("clips", ContentValues().apply { cols.forEach { (k, v) -> put(k, v) } }, "id = ?", arrayOf(id.toString()))
+    }
+    toHide.forEach { id ->
+      db.update("clips", ContentValues().apply { put("kind", ClipKind.CODE.id); putNull("text") }, "id = ?", arrayOf(id.toString()))
     }
     if (expired.isNotEmpty()) {
       db.beginTransaction()
