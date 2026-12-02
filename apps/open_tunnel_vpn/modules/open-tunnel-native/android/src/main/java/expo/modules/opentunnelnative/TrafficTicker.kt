@@ -13,8 +13,9 @@ import expo.modules.opentunnelnative.core.TrafficCadence
  * TrafficStats fallback keeps the readout real without inventing data.
  * Emission stops on disconnect/revoke; ticks only post while the registry
  * reports `connected`, so the duration freezes off-UP as well. The ticks
- * also rest while the app is off screen ([setVisible]): only the home
- * screen shows them.
+ * also rest while the app is off screen ([setVisible]) or no JS listens
+ * ([setListening]): only the home screen shows them, so an Always-on start
+ * with the app never opened does not tick.
  */
 object TrafficTicker {
 
@@ -27,6 +28,10 @@ object TrafficTicker {
   // True until the activity says otherwise, so a meter started before the first lifecycle event still shows.
   @Volatile
   private var visible = true
+
+  // False until JS subscribes to the traffic event; false again when its last listener goes.
+  @Volatile
+  private var listening = false
 
   @Volatile
   private var counterProvider: (() -> Pair<Long, Long>)? = null
@@ -45,7 +50,7 @@ object TrafficTicker {
     if (!running.compareAndSet(false, true)) return
     val runnable = object : Runnable {
       override fun run() {
-        if (!TrafficCadence.keepTicking(running.get(), visible)) return
+        if (!TrafficCadence.keepTicking(running.get(), visible, listening)) return
         runCatching { emit() }
         handler.postDelayed(this, TICK_MS)
       }
@@ -55,11 +60,16 @@ object TrafficTicker {
   }
 
   /** The app's activity came to the front or left it. Off screen the ticks stop; back on screen a running meter restarts. */
-  fun setVisible(on: Boolean) {
+  fun setVisible(on: Boolean) = change { visible = on }
+
+  /** JS added the first traffic listener or removed the last one. Without one the ticks stop. */
+  fun setListening(on: Boolean) = change { listening = on }
+
+  private fun change(apply: () -> Unit) {
     handler.post {
-      val was = visible
-      visible = on
-      if (TrafficCadence.resume(was, on, running.get())) {
+      val was = TrafficCadence.shown(visible, listening)
+      apply()
+      if (TrafficCadence.resume(was, TrafficCadence.shown(visible, listening), running.get())) {
         seedBaselines()
         scheduled.get()?.let { handler.removeCallbacks(it); handler.post(it) }
       }
