@@ -100,4 +100,38 @@ class AskTest {
     assertTrue(prompt.contains("Messages (0, 7 older left out)") && prompt.contains("Transactions (0, 3 older left out)"))
     assertFalse(Ask.answerUser("Anything?", emptyList(), emptyList(), now, karachi).contains("left out"))
   }
+
+  // ---- P5: words and sender
+
+  @Test fun planReadsWordsAndSenderTrimmedCappedAndNullWhenEmpty() {
+    val plan = Ask.parsePlan("""{"from":"2026-11-01","to":"2026-11-14","apps":[],"money":false,"words":"  rent Friday ","sender":" Ali Khan "}""", now, karachi)
+    assertEquals("rent Friday", plan.words)
+    assertEquals("Ali Khan", plan.sender)
+    assertEquals(listOf("%rent%", "%friday%"), Ask.wordTerms(plan))
+    assertEquals(listOf("%ali%", "%khan%"), Ask.senderTerms(plan))
+    for (empty in listOf(""""words":null,"sender":null""", """"words":"  ","sender":""""", """"words":5,"sender":["Ali"]""", """"other":1""")) {
+      val p = Ask.parsePlan("""{"from":"2026-11-01","to":"2026-11-14",$empty}""", now, karachi)
+      assertEquals(empty, null, p.words)
+      assertEquals(empty, null, p.sender)
+      assertEquals(emptyList<String>(), Ask.wordTerms(p) + Ask.senderTerms(p))
+    }
+    val long = Ask.parsePlan("""{"from":"2026-11-01","to":"2026-11-14","words":"${"w".repeat(500)}"}""", now, karachi)
+    assertEquals(Ask.MAX_MATCH, long.words!!.length)
+    assertEquals(fallback, Ask.parsePlan("""{"words":"rent","sender":"Ali"}""", now, karachi))
+  }
+
+  @Test fun urduWordsAreNormalisedAndLikeCharactersEscaped() {
+    // Arabic kaf (U+0643) and yeh (U+064A), and a zabar, as a model may write them: the terms match how Inflow saved the text.
+    val plan = AskPlan(0, 1, emptyList(), false, words = "\u0643\u0631\u0627\u064A\u06C1 \u0639\u0644\u064E\u06CC", sender = "100%_off")
+    assertEquals(listOf("%" + SearchText.normalize("\u06A9\u0631\u0627\u06CC\u06C1") + "%", "%\u0639\u0644\u06CC%"), Ask.wordTerms(plan))
+    assertEquals(listOf("%100\\%\\_off%"), Ask.senderTerms(plan))
+    assertTrue(Ask.planSystem().contains("\"words\":null,\"sender\":null"))
+    assertTrue(Ask.planSystem().contains("Urdu words in Urdu script"))
+  }
+
+  @Test fun answerPromptSaysWhenNothingMatchedTheWords() {
+    val items = listOf(AskItem("Messages", "Bank", now - day, null, "hello"))
+    assertTrue(Ask.answerUser("q", items, emptyList(), now, karachi, unmatched = true).contains("Messages (1, none had the words or sender searched for, so these are the newest)"))
+    assertTrue(Ask.answerUser("q", items, emptyList(), now, karachi).contains("Messages (1)"))
+  }
 }
