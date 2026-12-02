@@ -87,6 +87,7 @@ class AgentLoop(
     var recentsPkg: String? = null
     var last: Pair<String, Call>? = null
     var repeats = 0
+    val cycle = ArrayDeque<Pair<String, Call>>() // the latest steps with their screens, to catch going back and forth
     var shown = -1 // where the full screen sits in history, and its shortened form
     var stub = ""
     val started = now()
@@ -157,6 +158,12 @@ class AgentLoop(
         repeats = if (last == obs.text to call) repeats + 1 else 1
         last = obs.text to call
         if (repeats >= 5) return end(RunStatus.FAILED, "Deputy got stuck: the same step changed nothing five times.")
+        cycle.addLast(obs.text to call)
+        if (cycle.size > 2 * CYCLES) cycle.removeFirst()
+        // Two screens, one step on each, three times over (A, B, A, B, A, B): the steps undo each other.
+        if (cycle.size == 2 * CYCLES && cycle[0] != cycle[1] && cycle.withIndex().all { (i, s) -> s == cycle[i % 2] }) {
+          return end(RunStatus.FAILED, "Deputy was going back and forth and stopped.")
+        }
 
         val result = when (call) {
           is Call.Finish -> return end(if (call.done) RunStatus.DONE else RunStatus.FAILED, call.summary)
@@ -389,6 +396,7 @@ class AgentLoop(
 
   companion object {
     const val MAX_BATCH = 5
+    private const val CYCLES = 3
     private const val LABEL_MAX = 60
     const val SHOT_WIDTH = 720 // screenshots reach the model at this width, so tap_at uses these pixels
     private const val WAITING = "waiting for the owner"
