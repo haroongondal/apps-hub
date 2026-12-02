@@ -375,6 +375,7 @@ final class VpnManagerBridge {
       completion(.failure(code: ErrorCode.invalidConfig, message: failure.message))
       return
     }
+    BackupExclusion.apply() // the preferences plist may have just been created
 
     // 2. Configuring = connecting (the extension republishes its own
     //    status from inside the extension process).
@@ -736,6 +737,11 @@ public class OpenTunnelNativeModule: Module {
 
     Events("onStatusChanged", "onTrafficUpdate", "onKillSwitchChanged", "onNetworkChanged")
 
+    // Every start: the database and the WireGuard hand-off stay out of iCloud and computer backups.
+    OnCreate {
+      BackupExclusion.apply()
+    }
+
     OnStartObserving {
       let forwarder = ModuleEventForwarder(module: self)
       self.forwarder = forwarder
@@ -953,6 +959,39 @@ public class OpenTunnelNativeModule: Module {
 
     AsyncFunction("cancelSealedImport") { (promise: Promise) in
       promise.resolve(nil)
+    }
+  }
+}
+
+// MARK: - Backup exclusion
+//
+// Documents/ and the App Group container are copied to iCloud and computer backups unless marked. Documents/SQLite holds
+// opentunnel.sqlite3 (expo-sqlite's default folder) with the WireGuard configs the owner added, PrivateKey included, and the
+// App Group's Library/Preferences holds the active hand-off (configText). The folders are marked too, so a -wal, -shm or
+// plist made later is inside an excluded folder. Best effort: a failure is retried on the next start.
+enum BackupExclusion {
+  static func apply() {
+    let fm = FileManager.default
+    var targets: [URL] = []
+    if let docs = try? fm.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true) {
+      let sqlite = docs.appendingPathComponent("SQLite", isDirectory: true)
+      try? fm.createDirectory(at: sqlite, withIntermediateDirectories: true, attributes: nil)
+      targets.append(sqlite)
+      for name in ["opentunnel.sqlite3", "opentunnel.sqlite3-wal", "opentunnel.sqlite3-shm"] {
+        targets.append(sqlite.appendingPathComponent(name, isDirectory: false))
+      }
+    }
+    if let group = fm.containerURL(forSecurityApplicationGroupIdentifier: TunnelContracts.appGroupSuite) {
+      let prefs = group.appendingPathComponent("Library/Preferences", isDirectory: true)
+      try? fm.createDirectory(at: prefs, withIntermediateDirectories: true, attributes: nil)
+      targets.append(prefs)
+      targets.append(prefs.appendingPathComponent("\(TunnelContracts.appGroupSuite).plist", isDirectory: false))
+    }
+    for target in targets where fm.fileExists(atPath: target.path) {
+      var url = target
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try? url.setResourceValues(values)
     }
   }
 }
