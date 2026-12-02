@@ -42,8 +42,20 @@ A compile-only Android check for this container: it compiles **all** of a module
 
 ```bash
 /home/user/jvmcheck/gate.sh <module>/android            # one or more modules
-/home/user/jvmcheck/gate.sh --all <repo root>            # every apps/*/modules/*/android and packages/*/android
+/home/user/jvmcheck/gate.sh apps/<app>/android/app       # an app's own code (MainActivity, MainApplication, …)
+/home/user/jvmcheck/gate.sh --all <repo root>            # every module and every app's own code
 ```
+
+An app's own `android/app/src/main` is compiled as the project `app-<app folder>`. It sees:
+- react-android, expo-modules-core, and node_modules' `expo` package;
+- `expo-splash-screen`, when the app's `package.json` lists it;
+- every repo module its `package.json` lists, which is what autolinking gives it;
+- what its `build.gradle` declares, including `files("libs/x.aar")` (the aar's classes, plus its R from the aar's `R.txt`).
+
+The gate also generates what the Android and React Native Gradle plugins would:
+- the app's `R`;
+- its `BuildConfig`, with the plugin's `IS_NEW_ARCHITECTURE_ENABLED`, `IS_HERMES_ENABLED` and `IS_EDGE_TO_EDGE_ENABLED`;
+- `PackageList` and `ReactNativeApplicationEntryPoint` (`gate/packagelist.py`), as signatures only.
 
 **Output:**
 - One line per compile error, as `<kind> <file>:<line>:<col> <message>`.
@@ -101,7 +113,7 @@ A compile-only Android check for this container: it compiles **all** of a module
 
 **Setup:** copy `gate.sh`, `gate/`, `android-stubs/` and `stubify.py` next to `run.sh` in `/home/user/jvmcheck/`.
 
-**Robolectric:**
+**Robolectric:** github.com and codeload.github.com answer 403 here, so androidx.test:monitor cannot be built from a fixed tag. raw.githubusercontent.com serves branches but cannot list tags.
 - `org.robolectric:robolectric:4.18.1` resolves from Maven Central, and its SDK 36 sandbox starts.
 - Every test then fails with `NoClassDefFoundError: androidx/test/platform/app/InstrumentationRegistry`: Robolectric needs `androidx.test:monitor` at run time, and that comes only from Google Maven.
 - So tests that need Android behaviour still need the Mac gates.
