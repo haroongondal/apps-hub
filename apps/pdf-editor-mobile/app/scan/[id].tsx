@@ -116,7 +116,8 @@ export default function ScanScreen() {
           setBody: (text) => lib.setBody(id, text),
           enqueue: () => enqueue(id),
         });
-        setPages(await service.pages(id));
+        const now = await service.pages(id);
+        setPages(now);
         if (result.kind === 'kept-out') {
           setKeptOut(true);
           return SCAN_KEPT_OUT_LINE;
@@ -125,8 +126,8 @@ export default function ScanScreen() {
         if (result.kind === 'no-pages') return 'This scan has no pages to read.';
         if (result.kind === 'hub') return void setHub(result.state);
         if (result.kind === 'waiting') return void setWaiting(true);
-        if (result.kind === 'failed') throw new Error(scanTextLine(result, pages.length));
-        return scanTextLine(result, pages.length);
+        if (result.kind === 'failed') throw new Error(scanTextLine(result, now.length));
+        return scanTextLine(result, now.length);
       },
       "The scan isn't searchable yet.",
     );
