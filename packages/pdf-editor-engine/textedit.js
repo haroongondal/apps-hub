@@ -2,6 +2,11 @@ const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2
 const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const fmt = x => String(+x.toFixed(3));
 const TEXT_OPS = new Set(['Tj', 'TJ', "'", '"']);
+// Hebrew, Arabic (Urdu, Persian), Syriac, Thaana, N'Ko and their presentation forms. A content stream holds
+// right-to-left text in drawing order and already shaped, so a line in these scripts would show back to front
+// in the edit box and save back to front and unjoined: such lines are not offered, and such text is never
+// written with the page's own font.
+const RTL_SCRIPT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
 function lexContent(b) {
   // starts[k] is where the array or dictionary on stack[k] opened, so an operator whose first operand
@@ -206,7 +211,7 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     }
   }
   groups.forEach(g => { g.text = g.text.trim(); });
-  return { content, fonts, groups, runs };
+  return { content, fonts, groups: groups.filter(g => !RTL_SCRIPT.test(g.text)), runs };
 }
 
 function standardFontFor(face) {
@@ -228,7 +233,7 @@ async function rewritePageText(info, out, outPage, fontCache, plan) {
   const reps = [], pageFonts = new Map();
 
   async function encodeLine(text, r, fi) {
-    if (fi.bpc && [...text].every(c => c === ' ' || fi.map.has(c))) {
+    if (fi.bpc && !RTL_SCRIPT.test(text) && [...text].every(c => c === ' ' || fi.map.has(c))) {
       const parts = [];
       let hex = '', th = 0, nG = 0, nSp = 0;
       for (const c of text) {
@@ -276,4 +281,4 @@ async function rewritePageText(info, out, outPage, fontCache, plan) {
 }
 
 // node:test reaches the pure parts through CommonJS; in the page this file stays a classic script.
-if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, mul, apply, fmt, showPrefix, TEXT_OPS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, mul, apply, fmt, showPrefix, TEXT_OPS, RTL_SCRIPT };

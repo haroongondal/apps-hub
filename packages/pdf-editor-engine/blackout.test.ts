@@ -421,6 +421,39 @@ test('with a box on the page, an edit away from it is kept and an edit on the co
   await assertGone(out, 'Secret');
 });
 
+// The same composite font, with ToUnicode also covering the Arabic block. The content stream holds
+// right-to-left text in drawing order (left to right on the page), as PDF writers do.
+const AR_FONT = TYPE0.slice();
+AR_FONT[2] = stream('', `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /U def
+1 begincodespacerange <0000> <FFFF> endcodespacerange
+2 beginbfrange <0020> <007E> <0020> <0600> <06FF> <0600> endbfrange
+endcmap CMapName currentdict /CMap defineresource pop end end`);
+const drawn = (logical: string) => [...logical].reverse().join('');
+
+test('an Arabic or Urdu line is not offered for in-place editing, and Arabic typed into a line is refused', async () => {
+  const c = `BT /F2 12 Tf 300 700 Td <${cid(drawn('سلام دنیا'))}> Tj ET BT /F2 12 Tf 72 650 Td <${cid('Hello')}> Tj ET`;
+  const objs = onePage(c, { extra: AR_FONT }).map((o, i) => (i === 2 ? (o as string).replace('/F1 5 0 R', '/F2 6 0 R') : o));
+  const src = makePdf(objs);
+  assert.match(await pageText(src), /سلام دنیا/);
+  const doc = await pdfjsLib.getDocument({ data: src.slice(), isEvalSupported: false }).promise;
+  const page = await doc.getPage(1);
+  const info = await analyzePageText(page, await PDFLib.PDFDocument.load(src), 0, page.getViewport({ scale: 1 }));
+  doc.destroy();
+  // the line would read back to front in the edit box ("ایند مالس") and save back to front, unjoined
+  assert.deepEqual(info.groups.map((g: any) => g.text), ['Hello']);
+  // Black out still sees its glyphs
+  assert.equal(info.runs.length, 2);
+  // the font has these letters, but reusing it would draw them in typing order: back to front
+  await assert.rejects(save(src, { edits: [[0, 'Hello', 'Hello سلام']] }), (err: any) => {
+    assert.match(require('./arabic-text.js').saveFailureMessage(err), /some text uses characters this editor cannot save/);
+    return true;
+  });
+  const out = await save(src, { edits: [[0, 'Hello', 'Hello there']] });
+  const text = await pageText(out);
+  assert.match(text, /سلام دنیا/);
+  assert.match(text.replace(/\|/g, ''), /Hello\s*there/);
+});
+
 // ---- encrypted files (RC4, 40-bit, revision 2, empty user password) ----
 const PAD = Buffer.from('28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a', 'hex');
 const rc4 = (key: Buffer, data: Buffer) => {

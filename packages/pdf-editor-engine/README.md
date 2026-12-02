@@ -120,7 +120,7 @@ shift.
 - Edits work one line at a time; paragraphs don't reflow.
 - Black out can't yet remove pictures, text inside grouped drawings, Type3 text or pattern fills under a box (Save stops instead), and a text edit on a line under a Black out box is dropped. Font programs embedded in the file keep the shapes of the characters the page used, though not the removed text itself.
 - Fonts are usually embedded as subsets, so characters the document never used fall back to a standard font.
-- Added and fallback text are Latin-only.
+- Added and fallback text are Latin-only. Lines in Arabic, Urdu, Hebrew or another right-to-left script are not offered for in-place editing (the file holds them in drawing order and already shaped, so they would read back to front), and right-to-left text typed into a line can't be saved; add it as a new text box instead.
 - No form filling. Protected (encrypted) PDFs open and show, but Save and Edit text refuse them with a plain message, because pdf-lib can't decrypt them (remove the protection first, for example with `qpdf --decrypt`).
 - On mobile, saving goes through the system share sheet, so where the file lands is up to the destination app.
 - The Expo bridge moves PDFs through the WebView as base64; very large documents (roughly 40 MB and up) may stall. There is no such cap on desktop.
