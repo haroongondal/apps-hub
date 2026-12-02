@@ -479,3 +479,5 @@ Regression audit of the E2 hub work said the briefing refresher wiring, the hub 
 
 - 2026-12-02 Wave 2: keep-alive alarm about every 3 h (posts nothing, asks for the listener again, runs a missed Gmail or AI batch only while notification access is allowed, through the usual one-shots); bill reminders kept in meta `billReminders` and re-armed after reboot or force-stop (`BootRearm`). Review fix c4770157. Not phone-checked; Android code not compiled in the cloud run; Mac gates required.
 - 2026-12-02 Wave 3: Repeats group (core/Recurring.kt), search joins (renames, chat name, AI summary), Money > All search, reports from ReportFigures with the model writing only insights and numbers-only reports with AI off, money CSV export (MoneyCsv.kt). Harness 560/0/0; reports tests run separately. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
+
+- 2026-12-02 Wave 4: "Looks like a scam" chip (local rules); ADD_MEDICINE action (screen first, fingerprint, saves only on Add). Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).

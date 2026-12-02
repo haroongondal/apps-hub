@@ -152,3 +152,5 @@ Phone checks (not run): see the P4 report.
 
 - 2026-12-02 Wave 2: `home_now` share and its switch (off by default, needs sharing on and a saved home), 15-minute check and Wi-Fi wake-up armed only while all three are on, 30-minute staleness, no network identity leaves. Not phone-checked; Android code not compiled in the cloud run; Mac gates required.
 - 2026-12-02 Wave 3: DNS check times fresh random names, connection_runs log (netlens.db v3) with usual-vs-now and Copy summary for my provider (grouped by router address), Deputy restart card under Checks verdicts. core 395/395. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
+
+- 2026-12-02 Wave 4: Export and import of device names, tags and trusted flags (no guest Wi-Fi password, router ID or address; network ID salted per file). The background new-device alert can show a name from one PTR lookup sent only to the gateway over Wi-Fi (skipped if the bind fails; address-like names refused; some routers forward it upstream). Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).

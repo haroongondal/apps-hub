@@ -269,3 +269,5 @@ Gate-4 review (secret containment):
   target detected OTP fields anywhere on the page (`document`), still only after
   a matching-site click. Not treated as a leak.
 - 2026-12-02 Wave 3: Settings > Password check with the phone's rules ported to packages/strongroom-core (password-health.ts, 10k list in dist). Extension 162/162, strongroom-core 198/198, builds. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
+
+- 2026-12-02 Wave 4: Urdu and Arabic one-time-code words, including not-a-code words, kept in step with the phone by a test. Not checked on a device or in Chrome; see phone-checks.md, Wave 4.

@@ -2049,3 +2049,5 @@ Deputy asks AI hub first (apiVersion 3: `service` gemini, `toolChoice` required,
 - 2026-12-02 Wave 1: stopped-service notice (`canRun` needs a bound service); CHANGED ping to Halo while "Share what is waiting" is on; `started` written back to Inflow only for a PROPOSE_TASK from `com.haroon.inflow`. Gates: TS 26/26, harness 114/0/0. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.
 
 - 2026-12-02 Wave 2: mic language chip (English, Urdu, Arabic) stored as `speechLanguage`; unsupported recognizers show a plain message. Not phone-checked; Android code not compiled in the cloud run; Mac gates required. DeputyAgentModule.kt and OwnerStore.kt not compiled.
+
+- 2026-12-02 Wave 4: Export and import of saved and repeating tasks (preview lists every task; repeating arrive off); the gate reads Urdu, Arabic and Roman Urdu verbs. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).

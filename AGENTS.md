@@ -14,7 +14,11 @@ Current apps:
   phones the owner tagged (default ports, 350 ms, RST counts as home) and marks a person away only
   after 3 missed checks in a row. "Tell me when a new device joins" runs a bounded /24 TCP sweep
   through the existing engine (Semaphore 64, 350 ms, no mDNS or SSDP, so no multicast lock) every
-  3, 6 (default), 12 or 24 hours. It raises a local notification for an address that is not this
+  3, 6 (default), 12 or 24 hours. Besides the TCP probes, the sweep may name a new device with one
+  reverse (PTR) lookup per address, sent only to the Wi-Fi gateway over UDP 53 and only over Wi-Fi
+  (skipped if binding to Wi-Fi fails, never sent on the default route). Some routers forward that
+  lookup to their upstream DNS. A name that looks like an address (four groups of 1 to 3 digits,
+  such as `ip-192-168-1-5`) is refused. It raises a local notification for an address that is not this
   phone, not the router, not a saved device seen in the last 30 days, not tagged or trusted, and
   not reported or marked "This is mine" in the last 30 days; the notification shows the device
   guess, never its address, and is private on the lock screen. Both run only while the phone is on
@@ -73,6 +77,10 @@ Current apps:
   on a tap, newest network only, UTC times, only times, ms, loss and verdict (no network id, address,
   MAC, device or Wi-Fi name). The Deputy restart card (`src/components/DeputyRestartCard.tsx`, Android
   only, same `PROPOSE_TASK` path) shows under ISP and local-Wi-Fi verdicts on Checks as well as on Router.
+  Device names backup (owner-started, through the system file picker, with a plain warning): it
+  exports and imports device names, tags and trusted flags. The file never holds the guest Wi-Fi
+  password, the router ID or any address; its network ID is salted per file. An import shows what
+  it will change and applies only on a tap.
 - **TunnelWall** (`apps/open_tunnel_vpn`, formerly OpenTunnel) — zero-registration VPN client
   aggregating VPN Gate relays + user WireGuard nodes. Migrated from Flutter to
   React Native (Expo SDK 54) on 2026-10-26 (Dart snapshot: commit `a8cf6e9`).
@@ -125,6 +133,11 @@ Current apps:
   debug). The split-tunnel app picker lists installed apps from `getAppRules` with search (TunnelWall is
   not offered); the stored value is unchanged and a typed field shows only if the list fails. The kill
   switch, Shields and home trust are unchanged.
+  Move to a new phone (Settings; owner-started, system file picker): the settings file is sealed
+  with a passphrase (PBKDF2-HMAC-SHA256, 600,000 rounds, AES-256-GCM; `SealedExport.kt`). It holds
+  settings only (there are no saved WireGuard nodes) and never a Wi-Fi name or access point. An
+  import shows what will change and applies only on a tap; it never turns on the VPN, Shields,
+  Trusted Wi-Fi or the firewall, and the kill switch changes only on an explicit Yes.
 - **store** (`apps/store`) — private Android sideload store (`docs/app-store.md`). Its "Setup and
   health" screen shows, per installed Store app, accessibility and notification access (read by
   the Store from Settings.Secure), the app's own `health` row (app-link-contract, validated by
@@ -309,6 +322,14 @@ Current apps:
   picker after a plain-text warning: notes, minutes and timed transcripts, document text only when
   "Include text read from documents" is ticked (off, not remembered); items from other apps and
   kept-out items are left out (`src/nexus/export-notes.ts`). No new permission or dependency.
+  Add medicine to Inflow: a Minutes action item that reads as a medicine instruction gets this
+  button. On a tap only, it opens Inflow's ADD_MEDICINE screen with `startActivityForResult`;
+  Inflow adds nothing until the owner taps Add.
+  Black out (the PDF engine, `redact.js`): real redaction, not a white box. On Save it removes
+  the glyphs under the box from the page, drops `/ActualText`, `/Alt` and `/E`, annotations that
+  overlap a box (with popups and replies), Info, XMP, thumbnails and unreachable objects, and
+  reads the saved file back. It refuses the save when a picture, text in a form XObject, a Type3
+  font or a tiling-pattern fill is under a box, or when any glyph is still under a box.
 - **design-editor** (`apps/design-editor`) — offline Canva-style editor for the
   Mac (Electron), moved in from `~/Documents/design-editor` on 2026-10-26.
   Its Android sibling `apps/design-editor-mobile` (`com.haroon.designeditor`, Store
@@ -430,6 +451,11 @@ Current apps:
   `deputy-settings`, English default) sits under the mic; the recognizer is asked for that
   language, and when the phone can't listen in it the message says so ("This phone can't listen in
   Urdu yet. Try English or type the task."). The text only fills the task box; nothing runs.
+  Back up your tasks (Settings; owner-started, system file picker): export holds saved and
+  repeating tasks only (no key, no run data). The import preview lists every task; it adds only on
+  a tap, skips duplicates, and repeating tasks arrive off. The gate also reads Urdu, Arabic and
+  Roman Urdu send, pay, delete, post, buy, confirm and transfer words (`VerbMatcher`), and English
+  ones written next to a non-ASCII letter.
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
@@ -512,6 +538,11 @@ Current apps:
   `enabled_accessibility_services` as well as whether the service is running: switched on but not
   running shows "On, but stopped" and "Notch isn't running" with the Autostart steps (HyperOS
   may stop it), switched off shows "Notch is off".
+  Settings file (owner-started, system file picker; `core/SettingsFile.kt`): saves and loads
+  settings and themes, shows what will change first, and never imports a link switch on. The
+  audio tap rests while the screen is off or the always-on screen shows. The Notch card shows
+  waiting and briefing lines only while the phone is unlocked (never private lines); it checks
+  the lock every 500 ms, so Lockdown from the power menu folds an open card within half a second.
 - **strongroom-extension** (`apps/strongroom-extension`) — Strongroom for Chrome
   (Manifest V3, Mac and Windows, loaded unpacked). Its own local vault in the
   Android vault format (`packages/strongroom-core`, checked against the shared
@@ -521,6 +552,8 @@ Current apps:
   side of sync). Handoffs:
   `docs/handoffs/strongroom-extension.md`, `docs/handoffs/strongroom-sync.md`. Wave 3 (2026-12-02): Settings >
   Password check, the phone's rules ported to `packages/strongroom-core` (see strongroom).
+  Its one-time-code words (English, Urdu, Arabic, including the not-a-code words for postal, card
+  and security fields) are kept in step with the phone by a test.
 - **inflow** (`apps/inflow`, formerly Notebox) — personal notification, SMS and
   money archive: saves every notification, the SMS inbox and marked Gmail senders'
   emails (IMAP with an app password) into an encrypted on-phone store (SQLCipher),
@@ -673,6 +706,12 @@ Current apps:
   leading apostrophe; no message text, ids, codes or health (`core/MoneyCsv.kt`; account masking moved to
   `core/AccountLabel.kt`).
 
+  Likely scam chip: `core/ScamCheck.kt` marks an SMS "Looks like a scam" with local rules only
+  (nothing is sent; ordinary phone numbers only, never short codes or named senders).
+  ADD_MEDICINE (`com.haroon.inflow.action.ADD_MEDICINE`, declared in `app-link-contract`): an
+  exported activity behind the signature permission. `AppLinkActivityCaller` first, then the
+  fingerprint, then a screen; a medicine is saved only on the owner's Add tap, and the note is
+  shown, not saved. Nothing about the owner's medicines leaves Inflow.
 - **clipboard** (`apps/clipboard`) — the owner's own clipboard history, replacing Gboard's
   1-hour delete. Android only, private Store only (`com.haroon.clipboard`). An
   AccessibilityService (`CaptureService` in `modules/clipboard-core`) saves copies in the
@@ -705,7 +744,11 @@ Current apps:
   to Nexus (`com.haroon.pdfeditor`, checked by calling package) and only while "Let Nexus read my
   pinned clips" is on (off by default). This is the one route from Clipboard to an app with
   internet: Nexus may send those clips to AI (Gemini embeddings, Groq answers) when the owner
-  turns on Ask my life. No INTERNET permission in release (debug only, for Metro). Kotlin owns
+  turns on Ask my life. Image clips: PNG, JPEG or WebP up to 25 MB (checked by their first bytes)
+  are kept with a 160 px thumbnail and pasted back through a private, non-exported FileProvider
+  that serves only the clips folder. Only `content://` sources are read, never Clipboard's own
+  authorities. The read runs off the main thread with a 5 s limit, so a hostile app's stalled
+  stream cannot freeze capture. Images never go in the `pinned` share. No INTERNET permission in release (debug only, for Metro). Kotlin owns
   capture, storage, expiry and the shares; RN only renders. Design: `docs/clipboard/DESIGN.md`;
   progress: `docs/handoffs/clipboard.md`.
   Wave 3 (2026-12-02): "Pause saving" (10 minutes, 1 hour, or until turned on; "Saving is paused" with
@@ -767,6 +810,8 @@ Current apps:
   settings logic in `packages/sieve-core`; how to install and what is verified in
   `apps/sieve/README.md`. Design: `docs/superpowers/specs/2026-11-06-sieve-design.md`;
   plan: `docs/superpowers/plans/2026-11-06-sieve.md`; progress: `docs/handoffs/sieve.md`.
+  Backup is version 2 (it adds the Downloads settings). A notice says when the filter lists are
+  old.
 - **autonomous-browsing** (`apps/autonomous-browsing`) — Electron desktop app for
   chat-authored browser automation routines, copied in from
   `~/Documents/browser-automation` on 2026-11-17 (tracked files only, no git
@@ -797,11 +842,20 @@ Current apps:
   Stop ends). Page-initiated navigation (clicks, posts, redirects) is not covered. OWNER ACTION:
   rotate the gateway key; installers built before this change carry it.
 
+  Scheduled routines: one schedule per routine, only while the app is open, and only for
+  read-only routines (`scheduleBlockers`). The gate is checked at fire time and again when a queued
+  run starts. The run makes zero model calls, never repairs a step or holds for a person (it stops
+  as "needs you"), and notifies on a failure. A time missed by more than 2 minutes is skipped.
 - **text-ocr** (`packages/text-ocr`) — Expo local module shared by Design Editor mobile and
   PDF Editor: Tesseract (English, Arabic and Urdu, bundled `tessdata_fast`; English unless the caller passes a language) plus a clipboard copy, Android only.
   Design Editor: long-press an image, "Copy text" (bridge event `recognizeText`). PDF Editor:
   "+" → "Scan text" (`app/scan-text.tsx`, system camera through expo-image-picker). The Scan
   branch's Phase 4 OCR in `pdf-scan` is separate and unchanged.
+- **tools/phone-baseline** — a script you run by hand with a phone plugged in: cold start,
+  battery and jank for each installed `com.haroon` app, saved as a dated JSON file. It installs and
+  changes nothing, is not part of `pnpm test` (no `package.json`; test it with
+  `node --test tools/phone-baseline/parse.test.ts`), and needs the device claim first. Never run
+  on a phone yet. Usage: `tools/phone-baseline/README.md`.
 - **app-link-contract** (`packages/app-link-contract`) — how apps read from or start things in
   each other: typed read-only shares (`defineShare`) and actions that always show a screen
   (`defineAction`), both guarded by the one signature permission `com.haroon.permission.AUTOPILOT`.
@@ -813,7 +867,7 @@ Current apps:
   `AppLinkGuard`, `AppLinkCaller` and `AppLinkActivityCaller` are copied into each app's module
   with only the `package` line changed and `copies.test.ts` fails on drift. Declared links:
   `PROPOSE_TASK` (Deputy draft screen; `context` is untrusted and goes only in the untrusted
-  block), `ADD_TODO` (Inflow), each app's one-row `health` share (`appHealthShare`: accessibility,
+  block), `ADD_TODO` and `ADD_MEDICINE` (Inflow; both show a screen and save only on Add), each app's one-row `health` share (`appHealthShare`: accessibility,
   listener, `ai_source` hub/own/none, a heartbeat the app writes; no personal data; the Store
   trusts Settings.Secure first) and the data-free `com.haroon.autopilot.CHANGED` ping to Halo only
   (no extras; Halo re-reads the shares). No secrets cross; other people's text is untrusted data
@@ -859,6 +913,9 @@ Planned (do not scaffold yet):
   it. No emoji icons, no ALL-CAPS labels.
 - Fonts: Atkinson Hyperlegible Next + Mono (OFL, vendored in `packages/ui/fonts`).
 
+- Right-to-left: dividers use `marginStart`, `Text` and `Field` raise line height and align
+  automatically for Arabic-script text (Urdu, Arabic). `UndoBar` and `useDeferredDelete` give a
+  delete with Undo; no app uses them yet.
 ## Tech Stack & Toolchain
 - React Native 0.81.x + Expo SDK 54 + TypeScript 5.9.x (version-pinned to the
   stack proven in the pdf-editor mobile app).

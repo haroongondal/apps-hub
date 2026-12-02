@@ -49,3 +49,5 @@ User request: majorly improve the frontends of Store, PDF editor and NetLens wit
 - Verified on the phone 2026-10-27: Store lists all apps correctly; NetLens scan (135 devices on /24), device sheet and diagnostics work; PDF Editor opens and edits a PDF; OpenTunnel refreshes 97 relays (phase-1 screen only).
 - Known: Play Protect holds Store installs with a ~17 s approval window (verifier_timeout=17000). "Install without scanning" + fingerprint usually times out and aborts; "Scan app" is the reliable path, or adb `install -r -i com.haroon.store`.
 - Next options: background download for Store installs (MIUI may freeze it); OpenTunnel UI on packages/ui; merge to main.
+
+- 2026-12-02 Wave 4: `packages/ui`: right-to-left fixes (Group divider, Arabic line height, Field alignment) and an `UndoBar`, not yet used by any app. Not checked on a device or in Chrome; see phone-checks.md, Wave 4.

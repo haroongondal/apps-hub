@@ -245,3 +245,5 @@ is built. The owner chose the scanner first, so the Reader waits:
    Phase 2b (highlights and notes).
 
 - 2026-12-02 Wave 2 (shared PDF engine, `arabic-text.js`): Arabic-script text boxes save as shaped images (not selectable), plain save-failure message; checked in headless Chromium only. Not phone-checked; Android code not compiled in the cloud run; Mac gates required.
+
+- 2026-12-02 Wave 4: Black out: real redaction that removes the text under the box on Save and refuses a save it cannot make clean (pictures, form XObject text, Type3 fonts, pattern fills). Also fixes editing a TJ line losing the rest of the page. Not checked on a device or in Chrome; see phone-checks.md, Wave 4.

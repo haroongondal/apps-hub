@@ -468,3 +468,45 @@ Written 2026-12-02 for branch `wave-3`. Every check below is **NOT RUN**. They n
 1. NOT RUN: `dist:local` has no `.env`; a goal run says no key is set; save a key, quit and reopen keeps it (macOS Keychain entry exists).
 2. NOT RUN: a search-and-capture routine still navigates; a goal run reaching a new site holds with a banner (Resume allows, Stop ends).
 3. NOT RUN: rotate the AI Gateway key; the old one stops working.
+
+## Wave 4 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-4`. Every check below is **NOT RUN**. They need Store-signed release builds. Claim the phone first (`coord claim device:<serial>`).
+
+### HomeNet
+1. NOT RUN: Export device names shows the warning; the file has no guest Wi-Fi password, router ID or address; importing it on a second phone shows what changes and applies only on a tap.
+2. NOT RUN: with "Tell me when a new device joins" on, a new device's alert shows a name from the router and never an address; on a VPN nothing is looked up; the lock screen shows no name.
+
+### TunnelWall
+1. NOT RUN: Move to a new phone exports a sealed file; a wrong passphrase imports nothing; an import shows what changes and never turns on the VPN, Shields or Trusted Wi-Fi; the kill switch changes only after Yes.
+
+### Clipboard
+1. NOT RUN: copy an image in another app (a screenshot, then one from Chrome); a thumbnail row appears; paste it into a chat; a file over 25 MB makes no row.
+2. NOT RUN: delete an image clip and its Undo; Nexus receives no images.
+
+### Deputy
+1. NOT RUN: Settings > Back up your tasks exports a file with no key or history; import on a clean phone lists every task and adds only on Add; repeating tasks arrive off; a second import says "Nothing new".
+2. NOT RUN: the confirmation gate stops on a button labelled in Urdu, Arabic or Roman Urdu (إرسال, ادا کریں, bhejo).
+
+### Inflow and Nexus
+1. NOT RUN: an SMS with a link and urgent wording shows "Looks like a scam"; a bank short code and a named sender do not.
+2. NOT RUN: in Nexus, a Minutes action item about a medicine shows "Add medicine to Inflow"; it opens Inflow's screen, asks for the fingerprint, and saves only on Add; Cancel saves nothing.
+
+### Halo
+1. NOT RUN: export and import settings and themes; link switches arrive off.
+2. NOT RUN: the audio-reactive lights rest with the screen off (battery use drops) and resume on wake.
+3. NOT RUN: open the Notch card, then use Lockdown from the power menu; the card folds within half a second and no lines show on the lock screen.
+
+### PDF editor
+1. NOT RUN: Black out a line of text and Save; the text under the box cannot be selected or found in the saved file; a box over a picture refuses the save with a plain message.
+
+### Sieve and the Chrome extension
+1. NOT RUN: Sieve backup v2 restores the Downloads settings; the old-lists notice shows when the lists are stale.
+2. NOT RUN: the extension's Urdu and Arabic code words fill a code field and skip a postal or card field.
+
+### Autonomous Browsing (Mac)
+1. NOT RUN: a read-only routine with a schedule runs at its time while the app is open and makes no model call; an edited routine with a click step is refused at run start; a failed run posts a notice.
+
+### Every Store app
+1. NOT RUN: with the phone in Urdu, screens do not mis-mirror or clip, and Urdu typed in a field aligns right.
+2. NOT RUN: `node tools/phone-baseline/run.ts --serial <serial> --i-claimed-device` prints a table and writes a dated JSON file, and changes nothing on the phone.
