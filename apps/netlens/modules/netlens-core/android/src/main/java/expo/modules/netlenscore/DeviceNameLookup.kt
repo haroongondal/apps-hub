@@ -10,7 +10,7 @@ object DeviceNameLookup {
   private const val ID = 0x4e44
 
   private val SAFE_LABEL = Regex("^[A-Za-z0-9_-]+$")
-  private val DIGITS = Regex("^\\d+$")
+  private val LETTER = Regex("[A-Za-z]")
   private val ADDRESS_LIKE = Regex("(\\d{1,3}[-_]){3}\\d{1,3}")
 
   /** A fixed id is fine: the reply is accepted only from the gateway's own address on the socket this query left from. */
@@ -82,11 +82,11 @@ object DeviceNameLookup {
     return null
   }
 
-  /** First label only, plain letters, digits, hyphen and underscore, at most [NAME_MAX]; anything else (markup, spaces, an address in disguise) is no name. */
+  /** First label only, plain letters, digits, hyphen and underscore with at least one letter, at most [NAME_MAX]; anything else (markup, spaces, an address in disguise) is no name. */
   fun displayName(ptrName: String?): String? {
     val label = ptrName?.substringBefore('.') ?: return null
     if (!SAFE_LABEL.matches(label)) return null
-    if (DIGITS.matches(label) || ADDRESS_LIKE.containsMatchIn(label)) return null
+    if (!LETTER.containsMatchIn(label) || ADDRESS_LIKE.containsMatchIn(label)) return null
     return label.take(NAME_MAX)
   }
 
