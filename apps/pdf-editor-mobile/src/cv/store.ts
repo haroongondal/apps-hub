@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { newId } from '../library/ids';
+import { exportDir } from '../library/paths';
 
 import { renderCvPdf } from './pdf.ts';
 import type { Cv, CvBody, TemplateId } from './model.ts';
@@ -50,7 +51,10 @@ export function deleteCv(id: string): void {
 
 export async function exportCv(cv: Cv): Promise<void> {
   const name = cv.name.replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 60) || 'CV';
-  const file = new File(Paths.cache, `${name}-CV.pdf`);
+  // In cache/export, which the start-up sweep clears: the share target needs the file, but not for ever.
+  const dir = exportDir();
+  dir.create({ intermediates: true, idempotent: true });
+  const file = new File(dir, `${name}-CV.pdf`);
   if (file.exists) file.delete();
   const pdf = renderCvPdf(cv, TEMPLATES[cv.template]);
   file.write(Uint8Array.from(pdf, (ch) => ch.charCodeAt(0)));
