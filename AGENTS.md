@@ -139,6 +139,11 @@ Current apps:
   settings only (there are no saved WireGuard nodes) and never a Wi-Fi name or access point. An
   import shows what will change and applies only on a tap; it never turns on the VPN, Shields,
   Trusted Wi-Fi or the firewall, and the kill switch changes only on an explicit Yes.
+  Wave 6 (2026-12-02): a Quick Settings tile shows Connected, Internet blocked or Off. A tap while a
+  tunnel is up disconnects it (the same stop as the Disconnect button), and only after the phone is
+  unlocked; while the kill switch is blocking, a tap only opens the app. No Connect and no Stop
+  blocking from the tile. Exported only behind `BIND_QUICK_SETTINGS_TILE`. The notification's
+  Disconnect and Stop blocking actions already existed.
 - **store** (`apps/store`) — private Android sideload store (`docs/app-store.md`). Its "Setup and
   health" screen shows, per installed Store app, accessibility and notification access (read by
   the Store from Settings.Secure), the app's own `health` row (app-link-contract, validated by
@@ -173,6 +178,9 @@ Current apps:
   retry restarts. The update check notifies once per version (`UpdateNotices`, `setOnlyAlertOnce`): a
   version code already announced is not announced again, a higher one is. New normal permission
   `ACCESS_NETWORK_STATE`.
+  Versions: every app is 2.0.0 since Wave 6 (2026-12-02): `app.json` `expo.version`, `package.json`, the
+  Gradle default `versionName`, the iOS marketing version, the extensions' `manifest.json`. The release tool
+  takes `versionName` from `app.json`; `versionCode` stays automatic. Nothing is released by this.
 - **pdf-editor** — offline PDF editor, moved in from `~/Documents/pdf-editor`
   on 2026-10-26: `apps/pdf-editor-desktop` (Electron), `apps/pdf-editor-mobile`
   (Expo + WebView), both booting the shared engine in
@@ -334,6 +342,10 @@ Current apps:
   overlap a box (with popups and replies), Info, XMP, thumbnails and unreachable objects, and
   reads the saved file back. It refuses the save when a picture, text in a form XObject, a Type3
   font or a tiling-pattern fill is under a box, or when any glyph is still under a box.
+  Launcher shortcuts (Wave 6): Voice note, Meeting and New note open through `ShortcutActivity` in the
+  audio-chunks module, a trampoline in its own task that forwards one of three fixed links to
+  `MainActivity` without `CLEAR_TASK`, so a recording in progress survives. Each opens a screen and
+  records nothing until the owner taps.
 - **design-editor** (`apps/design-editor`) — offline Canva-style editor for the
   Mac (Electron), moved in from `~/Documents/design-editor` on 2026-10-26.
   Its Android sibling `apps/design-editor-mobile` (`com.haroon.designeditor`, Store
@@ -464,6 +476,9 @@ Current apps:
   look like payments, while TunnelWall's `shield` says Shields is on and the Wi-Fi is not trusted
   (read through `trustedProvider`, 2 s deadline, fails closed). It is never in the prompt or the run
   log, the gate is unchanged, and it is not on the notification or the StopChip.
+  Wave 6 (2026-12-02): a "New Deputy task" Quick Settings tile and "Pin to home screen" for a saved
+  task. Both open a draft only (`QuickDraftActivity`, not exported; a pinned shortcut carries only the
+  saved task's id). Nothing starts without the owner's Start tap, and the gate is unchanged.
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
@@ -516,6 +531,12 @@ Current apps:
   Settings > Password check (`packages/strongroom-core/src/password-health.ts`, a rule-for-rule port
   of `PasswordHealth.kt` tested against the phone's cases, the 10k common-passwords list in `dist`,
   the public suffix list); it lists flagged logins by site and username in memory.
+  Scan from a picture (owner's decision 2026-12-02): next to Scan a QR on Add and Edit and in the
+  Authenticator import, the owner picks a screenshot of a 2FA QR in the system photo picker (no
+  permission). It is decoded in memory with the zxing already shipped, never stored, cached or logged,
+  and the screen stays `FLAG_SECURE`. After a save a notice says to delete the screenshot from the
+  gallery. It counts as a scan, not typing, so "no typing or pasting of secrets" still holds
+  (`docs/strongroom/DESIGN.md` 15.4).
 - **halo** (`apps/halo`) — edge visualizer: audio-reactive lights around the screen edge and
   an always-on display. It also carries Notch, the pill around the camera (`modules/notch-island`,
   fed by halo-engine's one notification listener; the separate `notch` app is gone). Android only,
@@ -551,6 +572,9 @@ Current apps:
   audio tap rests while the screen is off or the always-on screen shows. The Notch card shows
   waiting and briefing lines only while the phone is unlocked (never private lines); it checks
   the lock every 500 ms, so Lockdown from the power menu folds an open card within half a second.
+  Quick Settings tiles (Wave 6, 2026-12-02): "Edge lights" and "Always-on screen" each flip one of
+  Halo's own switches through the same settings write as the app, and a tile's state follows the stored
+  switch. Exported only behind `BIND_QUICK_SETTINGS_TILE`; nothing leaves the phone.
 - **strongroom-extension** (`apps/strongroom-extension`) — Strongroom for Chrome
   (Manifest V3, Mac and Windows, loaded unpacked). Its own local vault in the
   Android vault format (`packages/strongroom-core`, checked against the shared

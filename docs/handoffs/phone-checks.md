@@ -525,3 +525,31 @@ Written 2026-12-02 for branch `wave-5`. Every check below is **NOT RUN**. They n
 
 ### Link refused
 1. NOT RUN: with a same-key app other than Nexus (for example Clipboard or Deputy), start `LINK_RECEIPT` against Inflow; Inflow refuses and shows no screen.
+
+## Wave 6 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-6`. Every check below is **NOT RUN**. They need Store-signed release builds of Halo, TunnelWall, Deputy, Nexus and Strongroom (all 2.0.0). Claim the phone first (`coord claim device:<serial>`).
+
+### Quick Settings tiles
+1. NOT RUN: in HyperOS Control Center, edit the tiles and find "Edge lights", "Always-on screen" (Halo), the TunnelWall tile and "New Deputy task". If one is missing, note it; nothing else should break.
+2. NOT RUN: Halo's two tiles flip the matching switch in Halo, and the tile state follows the switch when you change it in the app.
+3. NOT RUN: with Halo closed (swiped away), turn on Edge lights from the tile; the lights start, or the tile shows off. Note which, and whether the service started.
+4. NOT RUN: the TunnelWall tile reads Connected, Internet blocked or Off. Tap it while connected on an unlocked phone: the tunnel disconnects. On the lock screen, the tap asks for unlock first.
+5. NOT RUN: while the kill switch is blocking, a tap on the tile only opens TunnelWall; it does not stop blocking.
+6. NOT RUN: "New Deputy task" opens an empty draft; nothing runs until you tap Start.
+
+### Deputy shortcuts
+1. NOT RUN: on a saved task, "Pin to home screen" adds a shortcut (the launcher may show its own Add dialog); tapping it opens that task's draft, and nothing runs until Start.
+2. NOT RUN: delete the saved task; its pinned shortcut is disabled and says so when tapped.
+
+### Nexus shortcuts
+1. NOT RUN: long-press the Nexus icon; Voice note, Meeting and New note appear and each opens its screen without recording or saving until you tap.
+2. NOT RUN: during a voice note, open one of the shortcuts; the recording keeps going and is not torn down.
+3. NOT RUN: same during a meeting recording (the meeting service keeps running).
+
+### Strongroom scan from a picture
+1. NOT RUN: on Add or Edit, "Scan from a picture" with a screenshot of one authenticator QR shows the same preview as the camera scan; after the save, the notice says to delete the screenshot.
+2. NOT RUN: a picture with two authenticator QRs gets a plain message and nothing is added; one authenticator QR beside another kind of QR is used.
+3. NOT RUN: a large picture (a full-size camera photo, and one over 20 MB if you have it) either reads or gets a plain message, without a crash or a long freeze.
+4. NOT RUN: the screen stays unrecordable (no screenshot of it), and the picker asks for no permission.
+5. NOT RUN: the same from Settings > Import from Google Authenticator with an export screenshot.

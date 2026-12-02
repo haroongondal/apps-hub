@@ -624,3 +624,4 @@ Not run (phone), after B6:
 
 - 2026-12-02 Wave 4: "Add medicine to Inflow" on a Minutes action item that reads as a medicine instruction. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
 - 2026-12-02 Wave 5: "Link in Inflow" after a confirmed Match to Inflow, from the receipt screen only, Keep out re-checked first. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 5).
+- 2026-12-02 Wave 6: launcher shortcuts (Voice note, Meeting, New note) through the ShortcutActivity trampoline, so a recording in progress survives. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 6).

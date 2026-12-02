@@ -197,3 +197,4 @@ Open naming: app name, package (com.haroon.<name>), Store release id, @apps-hub/
 - 2026-12-02 Wave 1: Notch shows "On, but stopped" when switched on in Accessibility but not running. Gates: halo 142/142. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.
 
 - 2026-12-02 Wave 4: Settings and themes file (link switches never imported on); the audio tap rests while the screen is off; the Notch card's waiting and briefing lines show only while unlocked, with a 500 ms lock check. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
+- 2026-12-02 Wave 6: two Quick Settings tiles (Edge lights, Always-on screen) that flip the stored switches. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 6).
