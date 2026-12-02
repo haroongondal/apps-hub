@@ -671,3 +671,12 @@ test('owner rulings: a code spelled out digit by digit next to a code word is a 
     assert.equal(looksLikeOneTimeCode(fine), false, fine);
   }
 });
+
+test('a code word right against the code, with nothing between, is a one-time code too', () => {
+  for (const code of ['OTP482913', 'code:482913', 'code482913', 'otp_482913', '482913OTP', '\u{0631}\u{0645}\u{0632}482913', '\u{06A9}\u{0648}\u{0688}\u{06F4}\u{06F8}\u{06F2}\u{06F9}\u{06F1}\u{06F3}']) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of ['Decoded5521 items', 'Barcode 5521 is on the box', 'Meet at 1530 near the station']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+});

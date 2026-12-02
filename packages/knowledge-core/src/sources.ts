@@ -51,7 +51,9 @@ const OTP_WORDS = 'otp|one[- ]?time|verification|verify|passcode|pass code|secur
 // A code alone or split once by a space or dash ("482 913", "482-913"), as Inflow and Clipboard read it; spaces and dashes are folded first.
 // Owner ruling (Wave 9): one space or dash between every digit ("4 8 2 9 1 3") counts too, next to a code word.
 const DIGITS = '(?<!\\d)(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4}|(?<!\\d[- ])\\d(?:[- ]\\d){3,7}(?![- ]\\d))(?!\\d)';
-const OTP_NEAR = new RegExp(`\\b(?:${OTP_WORDS})\\b[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}\\b(?:${OTP_WORDS})\\b`, 'i');
+// A code word may touch the code ("OTP482913", "otp_482913", "482913OTP"): only a letter on either side makes it part of a longer word.
+const OTP_WORD = `(?<![a-z])(?:${OTP_WORDS})(?![a-z])`;
+const OTP_NEAR = new RegExp(`${OTP_WORD}[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}${OTP_WORD}`, 'i');
 const BARE_CODE = /^\s*(?:[a-z]{1,3}-)?\d{4,8}\s*\.?\s*$/i;
 // "code" in Urdu (کوڈ, کود) and Arabic (كود, رمز), as whole words, with و, ال, بال, ل or لل before and ك or كم after. The text is folded
 // first like the Library's search (NFKC, so full-width digits too; tatweel and marks off; Arabic kaf and yeh to Urdu's).

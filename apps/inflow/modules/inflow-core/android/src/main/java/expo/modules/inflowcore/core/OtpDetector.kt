@@ -13,12 +13,14 @@ object OtpDetector {
   private val IGNORE = setOf(RegexOption.IGNORE_CASE)
   private const val EDGE_BEFORE = "(?<![\\p{L}\\p{N}\\p{M}])"
   private const val EDGE_AFTER = "(?![\\p{L}\\p{N}\\p{M}])"
+  // A code word may touch the code ("code482913", "کوڈ۴۸۲۹۱۳"): only a letter or mark after it makes it part of a longer word.
+  private const val WORD_END = "(?![\\p{L}\\p{M}])"
 
   // Arabic "code" (رمز, کود) and Urdu کوڈ with و, ال, بال, لل or ل before and ک or کم after, as Nexus reads them (Arabic kaf folded first).
   private const val LOCAL_CODE = "(?<![\\p{L}\\p{M}])\u0648?(?:\u0627\u0644|\u0628\u0627\u0644|\u0644\u0644|\u0644)?(?:\u06A9\u0648\u0688|\u06A9\u0648\u062F|\u0631\u0645\u0632)(?:\u06A9\u0645|\u06A9)?(?![\\p{L}\\p{M}])"
 
   private val KEYWORD = Regex(
-    EDGE_BEFORE + "(?:otp|one-time|one time|verification|verify|code|pin|passcode|password|کوڈ|او\\s*ٹی\\s*پی)" + EDGE_AFTER + "|" + LOCAL_CODE,
+    EDGE_BEFORE + "(?:otp|one-time|one time|verification|verify|code|pin|passcode|password|کوڈ|او\\s*ٹی\\s*پی)" + WORD_END + "|" + LOCAL_CODE,
     IGNORE,
   )
 

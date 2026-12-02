@@ -214,4 +214,13 @@ class OtpDetectorTest {
     assertTrue(OtpDetector.isCode("Your OTP is 482913"))
     assertFalse(OtpDetector.isCode("dinner at 8?"))
   }
+
+  // Wave 9 red team: a code word written against the code with nothing between ("کوڈ۴۸۲۹۱۳", "code482913") was not read as a code word.
+  @Test fun aCodeWordRightAgainstTheCodeIsACode() {
+    for (t in listOf("OTP482913", "code:482913", "رمز482913", "کوڈ۴۸۲۹۱۳", "code482913", "otp_482913", "Your PIN4829")) {
+      assertTrue(t, OtpDetector.isOtp(sms, t))
+    }
+    assertFalse(OtpDetector.isOtp(sms, "Decoded5521 items"))
+    assertFalse(OtpDetector.isOtp(sms, "Spinning5521 times"))
+  }
 }
