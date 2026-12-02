@@ -371,7 +371,7 @@ export class Library {
        WHERE items_fts MATCH ?
          AND (? IS NULL OR i.kind = ?)
          AND (? IS NULL OR EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = i.id AND t.tag_id = ?))
-       ORDER BY bm25(items_fts, 10.0, 1.0), i.updated_at DESC
+       ORDER BY bm25(items_fts, 10.0, 1.0), i.updated_at DESC, i.rid DESC
        LIMIT ?`,
       [match, kind, kind, tagId, tagId, q.limit ?? DEFAULT_SEARCH_LIMIT],
     );

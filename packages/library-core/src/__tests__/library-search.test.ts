@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { Library } from '../library.ts';
+import { serialPort } from '../sql.ts';
 import { openLibrary, titles } from './helpers.ts';
+import { nodeRawSql } from './node-sql.ts';
 
 const ids = (hits: readonly { id: string }[]) => hits.map((h) => h.id);
 
@@ -160,4 +163,14 @@ test('searching a word answers in under 300 ms on 500 items of 20 pages each', a
   const ms = performance.now() - started;
   assert.ok(hits.length > 0);
   assert.ok(ms < 300, `search took ${ms.toFixed(0)} ms`);
+});
+
+test('a full tie (same words, same time) lists the newest first, as list does', async () => {
+  let n = 0;
+  const lib = await Library.open(serialPort(nodeRawSql()), { now: () => 5_000, newId: () => (++n).toString(36).padStart(16, '0') });
+  const made = [];
+  for (let i = 0; i < 3; i++) made.push((await lib.createItem({ kind: 'scan', title: 'Same', body: 'same words' })).id);
+  const listed = ids(await lib.list({ everywhere: true }));
+  assert.deepEqual(listed, [...made].reverse());
+  assert.deepEqual(ids(await lib.search('same')), listed);
 });
