@@ -21,10 +21,11 @@ import {
   type TextProps as RNTextProps,
   type TextStyle,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fieldAccessibilityHint, hasControl, maxFontScaleFor, slopFor } from './a11y.ts';
+import { fieldAccessibilityHint, hasControl, maxFontScaleFor, slopFor, stacksTrailing } from './a11y.ts';
 import { hasArabicScript, lineHeightFor, textOfChildren } from './script.ts';
 import { useTheme } from './theme.tsx';
 import { fonts, radius, space, touch, type, type Palette, type Tone, type TypeVariant } from './tokens.ts';
@@ -327,6 +328,10 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
   // A pressable is one element to VoiceOver, so a switch, button or menu inside it can never be reached. A trailing
   // slot that holds a control therefore sits beside the row's button instead of inside it.
   const apart = !!onPress && hasControl(trailing, [RecordMenu]);
+  // At large text a segmented control or a group of buttons beside the title squeezes the title to nothing, so it
+  // moves below the title instead.
+  const { fontScale } = useWindowDimensions();
+  const stack = stacksTrailing(trailing, fontScale, [Segmented], [RecordMenu]);
   const body = (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -341,8 +346,9 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
             subtitle
           )}
         </View>
-        {apart ? null : trailing}
+        {apart || stack ? null : trailing}
       </View>
+      {stack && !apart ? trailing : null}
       {children}
     </>
   );
@@ -356,12 +362,20 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
       accessibilityHint={accessibilityHint}
       accessibilityState={accessibilityState}
       android_ripple={{ color: c.raised }}
-      style={({ pressed }) => [pad, apart && { flex: 1, paddingEnd: space.md }, pressed && { backgroundColor: c.raised }]}
+      style={({ pressed }) => [pad, apart && !stack && { flex: 1, paddingEnd: space.md }, pressed && { backgroundColor: c.raised }]}
     >
       {body}
     </Pressable>
   );
   if (!apart) return button;
+  if (stack) {
+    return (
+      <View>
+        {button}
+        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md + 2 }}>{trailing}</View>
+      </View>
+    );
+  }
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {button}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-import { fieldAccessibilityHint, hasControl, maxFontScaleFor, mirrorsInRtl, rtlIconTransform, slopFor } from '../a11y.ts';
+import { countControls, fieldAccessibilityHint, hasControl, LARGE_FONT_SCALE, maxFontScaleFor, mirrorsInRtl, rtlIconTransform, slopFor, stacksTrailing } from '../a11y.ts';
 import { touch, type, type TypeVariant } from '../tokens.ts';
 
 const src = fs.readFileSync(new URL('../components.tsx', import.meta.url), 'utf8');
@@ -41,7 +41,7 @@ test('hasControl stops on a deep or cyclic tree instead of overflowing the stack
 test('a pressable Row puts a trailing control beside its button, so VoiceOver can reach it', () => {
   const row = body('Row');
   assert.match(row, /const apart = !!onPress && hasControl\(trailing, \[RecordMenu\]\);/);
-  assert.match(row, /\{apart \? null : trailing\}/);
+  assert.match(row, /\{apart \|\| stack \? null : trailing\}/);
   assert.match(row, /if \(!apart\) return button;[\s\S]*\{button\}\s*<View style=\{\{ paddingEnd: space\.lg \}\}>\{trailing\}<\/View>/);
 });
 
@@ -103,4 +103,42 @@ test('a pressable Row passes its selected or checked state to the screen reader'
   const row = body('Row');
   assert.match(src, /accessibilityState\?: AccessibilityState;/);
   assert.match(row, /accessibilityHint=\{accessibilityHint\}\s+accessibilityState=\{accessibilityState\}/);
+});
+
+test('at large text a segmented control or a group of controls moves below the title; otherwise the row is unchanged', () => {
+  const Segmented = () => null;
+  const RecordMenu = () => null;
+  const seg = el(Segmented, { options: [], value: 'a', onChange: noop, accessibilityLabel: 'Size' });
+  const stepper = el('View', { children: [el('Button', { label: '−', onPress: noop }), el('Text', { children: '3' }), el('Button', { label: '+', onPress: noop })] });
+  const runAndMenu = el('View', { children: [el('Button', { label: 'Run', onPress: noop }), el(RecordMenu, { title: 't', actions: [] })] });
+  const sw = el('RCTSwitch', { value: true, onValueChange: noop });
+  const menu = el(RecordMenu, { title: 't', actions: [] });
+  const pill = el('Pill', { label: 'In use' });
+  const wide = [Segmented];
+  const ctl = [RecordMenu];
+  assert.equal(LARGE_FONT_SCALE, 1.3);
+  for (const scale of [1.3, 1.5, 2, 3.1]) {
+    assert.equal(stacksTrailing(seg, scale, wide, ctl), true, `segmented ${scale}`);
+    assert.equal(stacksTrailing(el('View', { children: seg }), scale, wide, ctl), true, `wrapped segmented ${scale}`);
+    assert.equal(stacksTrailing(stepper, scale, wide, ctl), true, `stepper ${scale}`);
+    assert.equal(stacksTrailing(runAndMenu, scale, wide, ctl), true, `button and menu ${scale}`);
+    // One narrow control or no control stays beside the title.
+    for (const n of [sw, menu, pill, undefined, null, 'x']) assert.equal(stacksTrailing(n, scale, wide, ctl), false, `${String(n)} ${scale}`);
+  }
+  // Normal and slightly larger text, and a bad scale, keep the normal layout.
+  for (const scale of [0.85, 1, 1.15, 1.29, Number.NaN]) {
+    for (const n of [seg, stepper, runAndMenu, sw]) assert.equal(stacksTrailing(n, scale, wide, ctl), false, `${scale}`);
+  }
+  assert.equal(countControls(stepper), 2);
+  assert.equal(countControls(runAndMenu, ctl), 2);
+  // A control's insides are not counted twice.
+  assert.equal(countControls(el('Button', { onPress: noop, children: el('Text', { onPress: noop }) })), 1);
+});
+
+test('Row stacks a wide trailing control below the title at large text, for a plain and a pressable row', () => {
+  const row = body('Row');
+  assert.match(row, /const \{ fontScale \} = useWindowDimensions\(\);\s+const stack = stacksTrailing\(trailing, fontScale, \[Segmented\], \[RecordMenu\]\);/);
+  assert.match(row, /\{apart \|\| stack \? null : trailing\}\s+<\/View>\s+\{stack && !apart \? trailing : null\}\s+\{children\}/);
+  assert.match(row, /apart && !stack && \{ flex: 1, paddingEnd: space\.md \}/);
+  assert.match(row, /if \(stack\) \{\s+return \(\s+<View>\s+\{button\}\s+<View style=\{\{ paddingHorizontal: space\.lg, paddingBottom: space\.md \+ 2 \}\}>\{trailing\}<\/View>/);
 });

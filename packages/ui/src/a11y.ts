@@ -22,14 +22,48 @@ const CONTROL_PROPS = ['onPress', 'onLongPress', 'onValueChange', 'onChange', 'o
  * inside). A pressable Row puts such a slot beside its button, because VoiceOver treats a pressable as one element
  * and never reaches a control inside it.
  */
-export function hasControl(node: unknown, controlTypes: readonly unknown[] = [], depth = 0): boolean {
-  if (depth > 12 || node === null || typeof node !== 'object') return false;
-  if (Array.isArray(node)) return node.some((n) => hasControl(n, controlTypes, depth + 1));
-  const el = node as { type?: unknown; props?: Record<string, unknown> | null };
-  if (!el.props || typeof el.props !== 'object') return false;
-  if (el.type !== undefined && controlTypes.includes(el.type)) return true;
-  if (CONTROL_PROPS.some((k) => typeof el.props?.[k] === 'function')) return true;
-  return hasControl(el.props.children, controlTypes, depth + 1);
+export function hasControl(node: unknown, controlTypes: readonly unknown[] = []): boolean {
+  return countControls(node, controlTypes) > 0;
+}
+
+type Element = { type?: unknown; props?: Record<string, unknown> | null };
+
+function asElement(node: unknown): Element | null {
+  if (node === null || typeof node !== 'object' || Array.isArray(node)) return null;
+  const el = node as Element;
+  return el.props && typeof el.props === 'object' ? el : null;
+}
+
+/** How many separate controls the tree holds. A control's own insides are not counted again. */
+export function countControls(node: unknown, controlTypes: readonly unknown[] = [], depth = 0): number {
+  if (depth > 12) return 0;
+  if (Array.isArray(node)) return node.reduce<number>((n, child) => n + countControls(child, controlTypes, depth + 1), 0);
+  const el = asElement(node);
+  if (!el) return 0;
+  if (el.type !== undefined && controlTypes.includes(el.type)) return 1;
+  if (CONTROL_PROPS.some((k) => typeof el.props?.[k] === 'function')) return 1;
+  return countControls(el.props?.children, controlTypes, depth + 1);
+}
+
+function containsType(node: unknown, types: readonly unknown[], depth = 0): boolean {
+  if (depth > 12 || types.length === 0) return false;
+  if (Array.isArray(node)) return node.some((child) => containsType(child, types, depth + 1));
+  const el = asElement(node);
+  if (!el) return false;
+  return (el.type !== undefined && types.includes(el.type)) || containsType(el.props?.children, types, depth + 1);
+}
+
+/** From this font scale up, a wide control no longer fits beside a row's title. */
+export const LARGE_FONT_SCALE = 1.3;
+
+/**
+ * True when a row's trailing slot should move below the title: the person uses large text (`fontScale` at least
+ * 1.3) and the slot holds a wide control, either one of `wideTypes` (a segmented control) or two or more controls
+ * side by side (a stepper, a pair of buttons). At normal sizes, and for a single switch or menu, the row is unchanged.
+ */
+export function stacksTrailing(trailing: unknown, fontScale: number, wideTypes: readonly unknown[] = [], controlTypes: readonly unknown[] = []): boolean {
+  if (!(fontScale >= LARGE_FONT_SCALE)) return false;
+  return containsType(trailing, wideTypes) || countControls(trailing, controlTypes) >= 2;
 }
 
 // Ionicons and MaterialIcons names that point along the reading direction. They flip in a right-to-left layout.
