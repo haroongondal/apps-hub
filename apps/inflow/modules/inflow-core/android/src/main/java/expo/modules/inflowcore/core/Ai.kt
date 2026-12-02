@@ -116,12 +116,12 @@ Rules:
         buildJsonObject {
           put("id", it.itemId)
           put("app", it.app)
-          it.sender?.let { s -> put("sender", s) }
-          it.title?.let { t -> put("title", t) }
-          it.conversation?.let { c -> put("conversation", c) }
+          it.sender?.let { s -> put("sender", PromptText.drawn(s)) }
+          it.title?.let { t -> put("title", PromptText.drawn(t)) }
+          it.conversation?.let { c -> put("conversation", PromptText.drawn(c)) }
           put("own", it.own)
           put("time", DUE.format(Instant.ofEpochMilli(it.at).atZone(zone)))
-          put("text", TextCut.take(it.text, MAX_ITEM_CHARS))
+          put("text", PromptText.drawn(TextCut.take(it.text, MAX_ITEM_CHARS)))
         }
       },
     )
