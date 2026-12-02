@@ -472,6 +472,22 @@ class ProviderKeyHealthTest {
     )
   }
 
+  // OkHttp's header check throws IllegalArgumentException (not an IOException) for a value outside visible ASCII, so such a key
+  // used to fail every request as an internal error before the owner's other keys were tried.
+  @Test fun aPastedKeyWithAZeroWidthSpaceIsNeverSentAndTheNextKeyAnswers() {
+    val bad = "gsk_aaaa1111\u200b"
+    val calls = mutableListOf<String>()
+    val strict = Transport { _, headers, _, _ ->
+      val v = headers.getValue("Authorization")
+      require(v.all { it == '\t' || it in ' '..'~' }) { "Unexpected char in Authorization value" }
+      calls += v.removePrefix("Bearer ")
+      ok
+    }
+    val turn = Provider(KeyRing(listOf(bad, g2)), strict, {}).chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10, allowFallback = false)
+    assertEquals("done", turn.text)
+    assertEquals(listOf(g2), calls)
+  }
+
   @Test fun aRejectedRequestSaysNothingAboutTheKey() {
     val run = Run(HttpReply(500, "boom"))
     try {
