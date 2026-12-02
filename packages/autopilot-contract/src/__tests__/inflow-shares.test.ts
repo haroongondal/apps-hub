@@ -91,16 +91,17 @@ test('the three Nexus shares equal the fixtures the Kotlin provider is tested ag
   }
 });
 
-// Copied from what Nexus reads (eco/nexus: apps/pdf-editor-mobile/modules/nexus-links/fixtures/reader-shares.json and Readers.SPECS): Nexus drops rows whose columns differ.
-const NEXUS_READS = {
-  ask_items: { columns: [['id', 'long'], ['app', 'string'], ['sender', 'string?'], ['text', 'string'], ['at', 'long']], maxRows: 200 },
-  ask_ids: { columns: [['id', 'long']], maxRows: 200 },
-  debits: { columns: [['id', 'long'], ['amount_minor', 'long'], ['at', 'long'], ['merchant', 'string'], ['account', 'string']], maxRows: 200 },
-};
+// What Nexus reads (its Readers.SPECS is bound to this fixture by ReadersTest): Nexus drops rows whose columns differ.
+const NEXUS_READS: Record<string, { columns: [string, string][]; maxRows: number }> = Object.fromEntries(
+  Object.entries<{ path: string; columns: [string, string][]; maxRows: number }>(json('apps/pdf-editor-mobile/modules/nexus-links/fixtures/reader-shares.json'))
+    .filter(([id]) => id.startsWith('inflow.'))
+    .map(([, r]) => [r.path, { columns: r.columns, maxRows: r.maxRows }]),
+);
 
 test("the Nexus shares serve exactly the columns, types, paths and row cap Nexus's reader expects", () => {
   for (const [, share] of nexusShares) {
-    const want = NEXUS_READS[share.path as keyof typeof NEXUS_READS];
+    const want = NEXUS_READS[share.path];
+    assert.ok(want, `Nexus does not read ${share.path}`);
     assert.equal(share.authority, 'com.haroon.inflow.autopilot');
     assert.deepEqual(share.columns.map((c) => [c, share.types[c]]), want.columns, share.path);
     assert.equal(share.maxRows, want.maxRows);
