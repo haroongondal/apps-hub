@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest'
+import {
+  MAX_ALLOWED_HOSTS,
+  addAllowedHost,
+  hostAllowed,
+  hostOf,
+  normaliseHost,
+  removeAllowedHost,
+  routineHosts
+} from '../src/shared/nav-scope'
+import { assertRoutineDefinition } from '../src/shared/routines'
+import type { ActionStep, RoutineDefinition } from '../src/shared/types'
+
+function definition(steps: ActionStep[], allowedHosts?: string[]): RoutineDefinition {
+  return allowedHosts === undefined ? { steps } : { steps, allowedHosts }
+}
+
+describe('hostOf', () => {
+  it('reads the lower-case host of a web address', () => {
+    expect(hostOf('https://Shop.Example.com:8443/cart?x=1')).toBe('shop.example.com')
+    expect(hostOf('http://localhost:3000/')).toBe('localhost')
+  })
+
+  it('has no host for anything that is not http or https', () => {
+    expect(hostOf('javascript:alert(1)')).toBeNull()
+    expect(hostOf('file:///etc/passwd')).toBeNull()
+    expect(hostOf('not a url')).toBeNull()
+    expect(hostOf('')).toBeNull()
+  })
+})
+
+describe('normaliseHost', () => {
+  it('keeps a bare host', () => {
+    expect(normaliseHost('example.com')).toBe('example.com')
+  })
+
+  it('takes the host out of a pasted address or pattern', () => {
+    expect(normaliseHost('  https://Shop.Example.com/orders?id=2 ')).toBe('shop.example.com')
+    expect(normaliseHost('*.example.org')).toBe('example.org')
+    expect(normaliseHost('Example.com/path')).toBe('example.com')
+  })
+
+  it('refuses what is not a host', () => {
+    expect(normaliseHost('')).toBeNull()
+    expect(normaliseHost('two words')).toBeNull()
+    expect(normaliseHost('ftp://example.com')).toBeNull()
+    expect(normaliseHost('-bad-.example')).toBeNull()
+    expect(normaliseHost('{{site}}')).toBeNull()
+  })
+})
+
+describe('hostAllowed', () => {
+  const allowed = ['example.com', 'mail.example.org']
+
+  it('allows a listed host and its subdomains', () => {
+    expect(hostAllowed('example.com', allowed)).toBe(true)
+    expect(hostAllowed('shop.example.com', allowed)).toBe(true)
+    expect(hostAllowed('MAIL.example.org', allowed)).toBe(true)
+  })
+
+  it('refuses a look-alike and a parent of a listed host', () => {
+    expect(hostAllowed('notexample.com', allowed)).toBe(false)
+    expect(hostAllowed('example.com.evil.example', allowed)).toBe(false)
+    expect(hostAllowed('example.org', allowed)).toBe(false)
+  })
+
+  it('refuses everything when nothing is allowed', () => {
+    expect(hostAllowed('example.com', [])).toBe(false)
+  })
+})
+
+describe('routineHosts', () => {
+  it("takes the host of every navigate step, once each", () => {
+    const hosts = routineHosts(
+      definition([
+        { kind: 'navigate', url: 'https://shop.example.com/cart' },
+        { kind: 'click', selector: 'a[href="https://elsewhere.example"]' },
+        { kind: 'navigate', url: 'https://shop.example.com/orders' },
+        { kind: 'navigate', url: 'https://mail.example.org' }
+      ]),
+      {}
+    )
+    expect(hosts).toEqual(['shop.example.com', 'mail.example.org'])
+  })
+
+  it("fills a templated host from the owner's params", () => {
+    expect(routineHosts(definition([{ kind: 'navigate', url: '{{site}}/search?q={{q}}' }]), {
+      site: 'https://docs.example.net',
+      q: 'x'
+    })).toEqual(['docs.example.net'])
+  })
+
+  it('derives nothing from a host only a later extract would fill', () => {
+    expect(
+      routineHosts(
+        definition([
+          { kind: 'extract', selector: 'a.next', into: 'next' },
+          { kind: 'navigate', url: '{{next}}' }
+        ]),
+        {}
+      )
+    ).toEqual([])
+  })
+
+  it('adds the hosts the owner listed on the routine', () => {
+    expect(
+      routineHosts(definition([{ kind: 'navigate', url: 'https://a.example' }], ['b.example', 'a.example']), {})
+    ).toEqual(['a.example', 'b.example'])
+  })
+
+  it('skips a navigate that is not a web address', () => {
+    expect(routineHosts(definition([{ kind: 'navigate', url: 'javascript:void(0)' }]), {})).toEqual([])
+  })
+})
+
+describe('allowedHosts in a stored routine', () => {
+  const steps: ActionStep[] = [{ kind: 'navigate', url: 'https://a.example' }]
+
+  it('accepts bare lower-case hosts', () => {
+    expect(assertRoutineDefinition({ steps, allowedHosts: ['b.example', 'c.example.org'] }).allowedHosts).toEqual([
+      'b.example',
+      'c.example.org'
+    ])
+  })
+
+  it('refuses anything but a list of bare hosts', () => {
+    expect(() => assertRoutineDefinition({ steps, allowedHosts: 'b.example' })).toThrow(/array of hosts/)
+    expect(() => assertRoutineDefinition({ steps, allowedHosts: ['https://b.example/x'] })).toThrow(/bare host/)
+    expect(() => assertRoutineDefinition({ steps, allowedHosts: ['B.example'] })).toThrow(/bare host/)
+    expect(() => assertRoutineDefinition({ steps, allowedHosts: [42] })).toThrow(/bare host/)
+  })
+
+  it(`refuses more than ${MAX_ALLOWED_HOSTS} hosts`, () => {
+    const many = Array.from({ length: MAX_ALLOWED_HOSTS + 1 }, (_, i) => `h${i}.example`)
+    expect(() => assertRoutineDefinition({ steps, allowedHosts: many })).toThrow(/at most/)
+  })
+})
+
+describe('editing the sites an automation may open', () => {
+  const base = definition([{ kind: 'navigate', url: 'https://a.example' }])
+
+  it('adds a site the owner types, as a bare host', () => {
+    const edit = addAllowedHost(base, 'https://Shop.Example.com/cart')
+    expect(edit).toEqual({ ok: true, definition: { ...base, allowedHosts: ['shop.example.com'] } })
+  })
+
+  it('says why a site was not added', () => {
+    expect(addAllowedHost(base, 'not a site')).toEqual({ ok: false, problem: 'Type a site such as example.com.' })
+    const listed = definition(base.steps, ['b.example'])
+    expect(addAllowedHost(listed, 'b.example')).toMatchObject({ ok: false, problem: /already on the list/ })
+    const full = definition(
+      base.steps,
+      Array.from({ length: MAX_ALLOWED_HOSTS }, (_, i) => `h${i}.example`)
+    )
+    expect(addAllowedHost(full, 'c.example')).toMatchObject({ ok: false, problem: /at most/ })
+  })
+
+  it('removes a site, and drops the empty list so the stored routine stays as it was', () => {
+    const two = definition(base.steps, ['b.example', 'c.example'])
+    expect(removeAllowedHost(two, 'b.example').allowedHosts).toEqual(['c.example'])
+    expect(removeAllowedHost(definition(base.steps, ['b.example']), 'b.example')).toEqual(base)
+  })
+})

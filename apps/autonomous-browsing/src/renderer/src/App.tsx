@@ -9,6 +9,7 @@ import { ImportReview } from './components/ImportReview'
 import { QueueView } from './components/QueueView'
 import { RepairsView } from './components/RepairsView'
 import { RunRail } from './components/RunRail'
+import { SettingsView } from './components/SettingsView'
 import { SitesView } from './components/SitesView'
 import { ThreadBlank, ThreadView } from './components/ThreadView'
 import { HoldBanner, TopBar } from './components/TopBar'
@@ -16,6 +17,7 @@ import { Button, EmptyState } from './components/ui'
 import type { RoutineDefinition, RoutineHealth, RunDetail } from '../../shared/types'
 import type { View } from './lib/view'
 import { controlState, queueRunning, queuedBehindHint } from './lib/queue-view'
+import { useAiKey, type AiKeyState } from './state/useAiKey'
 import { useAutomations } from './state/useAutomations'
 import { useBrowser } from './state/useBrowser'
 import { useExtension } from './state/useExtension'
@@ -34,7 +36,8 @@ export function App(): ReactNode {
   const browser = useBrowser()
   const automations = useAutomations()
   const queue = useQueue()
-  const { view, showRun, showQueue, showRepairs, showFiles, showHealth, showSites } = useView()
+  const { view, showRun, showQueue, showRepairs, showFiles, showHealth, showSites, showSettings } = useView()
+  const aiKey = useAiKey()
   const repairs = useRepairs()
   const sites = useSites()
   const files = useFiles(showRun)
@@ -56,6 +59,7 @@ export function App(): ReactNode {
         running={controls.showStop}
         onPause={() => void window.api.automation.pause()}
         onStop={() => void runs.requestCancel()}
+        onSettings={showSettings}
       />
 
       <div>
@@ -117,6 +121,7 @@ export function App(): ReactNode {
           <DetailPane
             view={view}
             health={health}
+            aiKey={aiKey}
             queue={queue}
             repairs={repairs}
             sites={sites}
@@ -157,6 +162,7 @@ function paneLabel(view: View): string {
   if (view.kind === 'files') return 'Import and export'
   if (view.kind === 'health') return 'Health'
   if (view.kind === 'sites') return 'Site memory'
+  if (view.kind === 'settings') return 'Settings'
   return 'Run detail'
 }
 
@@ -181,6 +187,7 @@ function FilesBlank({ problem, savedTo }: { problem: string | null; savedTo: str
 interface DetailPaneProps {
   view: View
   health: RoutineHealth[]
+  aiKey: AiKeyState
   queue: QueueState
   repairs: RepairsState
   sites: SitesState
@@ -203,6 +210,7 @@ interface DetailPaneProps {
 function DetailPane({
   view,
   health,
+  aiKey,
   queue,
   repairs,
   sites,
@@ -226,6 +234,9 @@ function DetailPane({
   }
   if (view.kind === 'sites') {
     return <SitesView state={sites} />
+  }
+  if (view.kind === 'settings') {
+    return <SettingsView state={aiKey} />
   }
   if (view.kind === 'queue') {
     return (

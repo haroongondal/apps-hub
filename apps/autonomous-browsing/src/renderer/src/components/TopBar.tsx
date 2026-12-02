@@ -10,9 +10,10 @@ interface TopBarProps {
   running: boolean
   onPause: () => void
   onStop: () => void
+  onSettings: () => void
 }
 
-export function TopBar({ extension, browser, running, onPause, onStop }: TopBarProps): ReactNode {
+export function TopBar({ extension, browser, running, onPause, onStop, onSettings }: TopBarProps): ReactNode {
   return (
     <header className={styles.bar}>
       <span className={styles.brand}>
@@ -44,6 +45,9 @@ export function TopBar({ extension, browser, running, onPause, onStop }: TopBarP
           {browser.error ? 'Browser error' : browser.running ? 'Close browser' : 'Open browser'}
         </Button>
       ) : null}
+      <Button variant="quiet" size="sm" onClick={onSettings}>
+        Settings
+      </Button>
       {running && !extension.paused ? (
         <span className={styles.controls}>
           <Button variant="secondary" size="sm" onClick={onPause} disabled={!extension.connected}>

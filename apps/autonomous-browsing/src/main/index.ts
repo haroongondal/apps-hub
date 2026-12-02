@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, safeStorage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -9,19 +9,20 @@ import { enableRunDebug } from './automation/debug-log'
 import { ExtensionBridge } from './automation/extension-bridge'
 import { ExtensionSession } from './automation/extension-session'
 import { AutomationOrchestrator } from './automation/orchestrator'
-import { PlaywrightSession } from './automation/playwright-session'
+import { navAllowlist, PlaywrightSession } from './automation/playwright-session'
 import { RunQueue } from './automation/run-queue'
 import type { AutomationSession, RunContext } from './automation/session'
 import type { QueueDisposition, QueueWork } from '../shared/types'
 import type { SessionControl } from './automation/session-control'
 import { openDatabase } from './db/database'
+import { AiKeyStore, keyStatus, resolveApiKey, type KeyCipher, type ResolvedKey } from './lib/ai-key'
 import { loadEnvFile } from './lib/env-file'
 import { RunStore, type RunOpenMeta } from './db/runs'
 import { SystemRoutineStore } from './db/system-routines'
 import { RepairProposalStore } from './db/repair-proposals'
 import { SiteMemoryStore } from './db/site-landmarks'
 import { UserRoutineStore } from './db/user-routines'
-import { registerIpcHandlers, trustSender, type BrowserHost } from './ipc'
+import { registerIpcHandlers, trustSender, type AiKeyHost, type BrowserHost } from './ipc'
 
 function resolveUpdatesDir(): string {
   if (!app.isPackaged) {
@@ -88,6 +89,32 @@ function dropMeta(deps: DropRecorder, work: Exclude<QueueWork, { kind: 'lease' }
   return { routineId: id, routineKind: kind, routineName: routine?.name ?? id, params: params ?? {} }
 }
 
+// Linux without a keyring falls back to a fixed password, which locks nothing away.
+function safeStorageCipher(): KeyCipher {
+  return {
+    canEncrypt: () =>
+      safeStorage.isEncryptionAvailable() &&
+      !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'),
+    encrypt: (plain) => safeStorage.encryptString(plain),
+    decrypt: (sealed) => safeStorage.decryptString(sealed)
+  }
+}
+
+function aiKeyHost(store: AiKeyStore, current: () => ResolvedKey): AiKeyHost {
+  return {
+    status: () => keyStatus(store, current()),
+    save: (key) => {
+      store.save(key)
+      return keyStatus(store, current())
+    },
+    remove: () => {
+      store.remove()
+      return keyStatus(store, current())
+    },
+    available: () => current().key !== null
+  }
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -132,10 +159,14 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   void app.whenReady().then(() => {
-    const envFile = app.isPackaged
-      ? path.join(process.resourcesPath, '.env')
-      : path.join(app.getAppPath(), '.env')
-    loadEnvFile(envFile)
+    if (!app.isPackaged) loadEnvFile(path.join(app.getAppPath(), '.env'))
+    const aiKeys = new AiKeyStore(path.join(app.getPath('userData'), 'ai-key.bin'), safeStorageCipher())
+    const currentKey = (): ResolvedKey =>
+      resolveApiKey({
+        packaged: app.isPackaged,
+        environment: process.env['AI_GATEWAY_API_KEY'],
+        stored: aiKeys.read()
+      })
 
     const db = openDatabase(path.join(app.getPath('userData'), 'routines.db'))
     const system = new SystemRoutineStore(db)
@@ -177,7 +208,12 @@ if (!app.requestSingleInstanceLock()) {
       closeBackend = (): void => playwright.shutdownSync()
     }
 
-    const automation = new AutomationOrchestrator(session, new ClaudeAutomationClient(process.env['AI_GATEWAY_API_KEY']), sites)
+    const automation = new AutomationOrchestrator(
+      session,
+      new ClaudeAutomationClient(() => currentKey().key),
+      sites,
+      navAllowlist()
+    )
 
     const broadcast = (channel: IpcChannel, payload?: unknown): void => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
@@ -227,6 +263,7 @@ if (!app.requestSingleInstanceLock()) {
       queue,
       control,
       browserHost,
+      aiKey: aiKeyHost(aiKeys, currentKey),
       broadcast
     })
     const stopWatching = system.watch(updatesDir, (result) => broadcast(IpcChannels.changed, result))

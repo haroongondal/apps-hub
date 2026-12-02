@@ -4,6 +4,7 @@ import { requiredParams } from '../../../shared/routines'
 import type { DryRunResult, RoutineDefinition, SystemRoutine, UserRoutine } from '../../../shared/types'
 import type { AutomationsState } from '../state/useAutomations'
 import type { StartRoutineInput } from '../state/useRuns'
+import { AllowedSites } from './AllowedSites'
 import { Button, EmptyState, Eyebrow, Field } from './ui'
 import shell from './app.module.css'
 import styles from './automations.module.css'
@@ -160,6 +161,7 @@ function AutomationRow({
   const [dryRunning, setDryRunning] = useState(false)
   const [dryRun, setDryRun] = useState<DryRunResult | null>(null)
   const [dryRunError, setDryRunError] = useState<string | null>(null)
+  const [showingSites, setShowingSites] = useState(false)
   const specs = Object.entries(routine.definition.params ?? {})
 
   const run = (): void => {
@@ -228,6 +230,16 @@ function AutomationRow({
         </Button>
         <span className={styles.grow} />
         {confirmingDelete ? null : (
+          <Button
+            variant="quiet"
+            size="sm"
+            aria-expanded={showingSites}
+            onClick={() => setShowingSites((shown) => !shown)}
+          >
+            Sites
+          </Button>
+        )}
+        {confirmingDelete ? null : (
           <Button variant="quiet" size="sm" onClick={() => onExport(kind, routine.id)}>
             Export
           </Button>
@@ -250,6 +262,7 @@ function AutomationRow({
         ) : null}
       </div>
 
+      {showingSites ? <AllowedSites routine={routine} editable={kind === 'user'} params={params} /> : null}
       {problem ? <p className={styles.rowError}>{problem}</p> : null}
       {dryRunError ? <p className={styles.rowError}>{dryRunError}</p> : null}
       {dryRun ? (

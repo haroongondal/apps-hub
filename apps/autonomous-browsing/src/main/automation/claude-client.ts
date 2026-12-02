@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import Anthropic from '@anthropic-ai/sdk'
+import { NO_KEY_MESSAGE } from '../lib/ai-key'
 import type { PageSnapshot } from './session'
 
 // The gateway rejects bare Anthropic model ids; the provider prefix is required.
@@ -143,12 +144,17 @@ const REPAIR_STEP_TOOL: Anthropic.Tool = {
 
 export class ClaudeAutomationClient {
   private client: Anthropic | null = null
+  private clientKey: string | null = null
 
-  constructor(private readonly apiKey: string | undefined) {}
+  constructor(private readonly readKey: () => string | null | undefined) {}
 
   private getClient(): Anthropic {
-    if (!this.apiKey) throw new Error('AI_GATEWAY_API_KEY is not set — chat-driven automation needs it')
-    this.client ??= new Anthropic({ apiKey: this.apiKey, baseURL: GATEWAY_BASE_URL })
+    const key = this.readKey()
+    if (!key) throw new Error(NO_KEY_MESSAGE)
+    if (this.client === null || this.clientKey !== key) {
+      this.client = new Anthropic({ apiKey: key, baseURL: GATEWAY_BASE_URL })
+      this.clientKey = key
+    }
     return this.client
   }
 

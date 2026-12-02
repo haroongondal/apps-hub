@@ -14,8 +14,6 @@ asarUnpack:
 extraResources:
   - from: updates
     to: updates
-  - from: .env
-    to: .env
 mac:
   category: public.app-category.developer-tools
   # Without this @electron/universal refuses the prebuilds that are byte-identical across arches.

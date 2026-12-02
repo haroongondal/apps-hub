@@ -105,3 +105,30 @@
   align-items: center;
   gap: var(--s-3);
 }
+
+.sites {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px dashed var(--line);
+}
+
+.siteList {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.site {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.siteForm {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}

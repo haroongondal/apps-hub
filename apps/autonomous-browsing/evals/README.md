@@ -14,7 +14,7 @@ npm run eval -- --min-pass 0.8     # exit 1 below 80% pass rate (for a CI gate)
 npm run eval -- --concurrency 8    # default 4
 ```
 
-Needs `AI_GATEWAY_API_KEY` (read from `.env` like the app in dev). Every run
+Needs `AI_GATEWAY_API_KEY` (read from `.env` like the app in dev; evals never use the key saved in the app's Settings). Every run
 writes full transcripts — each decision, grade and reason — to
 `evals/results/<timestamp>.json` (gitignored) for failure analysis.
 

@@ -1,3 +1,4 @@
+import { MAX_ALLOWED_HOSTS, normaliseHost } from './nav-scope'
 import type { ActionStep, RoutineDefinition, RoutineFile, StepRepair } from './types'
 
 type FieldSpec = 'string' | 'string?' | 'number?' | 'boolean?'
@@ -85,7 +86,7 @@ function assertStep(step: unknown, index: number): void {
 
 export function assertRoutineDefinition(value: unknown): RoutineDefinition {
   if (!isRecord(value)) throw new Error('definition must be an object')
-  const extras = Object.keys(value).filter((k) => k !== 'steps' && k !== 'params')
+  const extras = Object.keys(value).filter((k) => k !== 'steps' && k !== 'params' && k !== 'allowedHosts')
   if (extras.length > 0) throw new Error(`definition has unknown keys: ${extras.join(', ')}`)
   const steps = value['steps']
   if (!Array.isArray(steps) || steps.length === 0) throw new Error('definition.steps must be a non-empty array')
@@ -98,7 +99,20 @@ export function assertRoutineDefinition(value: unknown): RoutineDefinition {
       checkFields(param, PARAM_FIELDS, `params.${name}`)
     }
   }
+  if (value['allowedHosts'] !== undefined) assertAllowedHosts(value['allowedHosts'])
   return value as unknown as RoutineDefinition
+}
+
+function assertAllowedHosts(hosts: unknown): void {
+  if (!Array.isArray(hosts)) throw new Error('definition.allowedHosts must be an array of hosts')
+  if (hosts.length > MAX_ALLOWED_HOSTS) {
+    throw new Error(`definition.allowedHosts can name at most ${MAX_ALLOWED_HOSTS} hosts`)
+  }
+  hosts.forEach((host, i) => {
+    if (typeof host !== 'string' || normaliseHost(host) !== host) {
+      throw new Error(`definition.allowedHosts[${i}] must be a bare host in lower case, such as example.com`)
+    }
+  })
 }
 
 export const ROUTINE_FILE_FORMAT_VERSION = 1

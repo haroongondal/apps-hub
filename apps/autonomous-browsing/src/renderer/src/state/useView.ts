@@ -9,6 +9,7 @@ export interface ViewState {
   showFiles: () => void
   showHealth: () => void
   showSites: () => void
+  showSettings: () => void
 }
 
 export function useView(): ViewState {
@@ -21,6 +22,7 @@ export function useView(): ViewState {
     showRepairs: useCallback((routineId: string | null) => setView({ kind: 'repairs', routineId }), []),
     showFiles: useCallback(() => setView({ kind: 'files' }), []),
     showHealth: useCallback(() => setView({ kind: 'health' }), []),
-    showSites: useCallback(() => setView({ kind: 'sites' }), [])
+    showSites: useCallback(() => setView({ kind: 'sites' }), []),
+    showSettings: useCallback(() => setView({ kind: 'settings' }), [])
   }
 }
