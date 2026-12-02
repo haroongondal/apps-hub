@@ -23,3 +23,9 @@ test('the tidy keeps its marker in the files folder and reads the real free spac
 test('the Library tab says it is tidying while the VACUUM runs', () => {
   assert.match(readFileSync(join(import.meta.dirname, '..', '..', 'app', '(tabs)', 'library.tsx'), 'utf8'), /tidying \? <Notice tone="accent" title="Tidying your library">/);
 });
+
+test('openLibrary starts the search refold (library step 8) without waiting for it', () => {
+  const open = src('library', 'open-library.ts');
+  assert.match(open, /\n\s*void refoldSearch\(lib\.db\)\.catch\(/);
+  assert.doesNotMatch(open, /await refoldSearch/);
+});

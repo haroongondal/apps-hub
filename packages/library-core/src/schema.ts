@@ -115,4 +115,13 @@ CREATE TABLE item_expiry (
 INSERT INTO items_fts (items_fts, rank) VALUES ('secure-delete', 1);
 INSERT INTO items_fts (items_fts) VALUES ('optimize');
 `,
+  `
+-- The search fold grew (owner, 2026-12-02: heh and yeh forms, native digits, the soft hyphen; §4.3). Every row indexed
+-- before is listed here and folded again by refoldSearch in the background, a batch per transaction; a row leaves the
+-- list only in the transaction that rewrites it, so a kill loses nothing and the next start carries on.
+CREATE TABLE fts_refold (
+  rid INTEGER PRIMARY KEY REFERENCES items(rid) ON DELETE CASCADE
+);
+INSERT INTO fts_refold (rid) SELECT rid FROM items;
+`,  // Later rebuilds of items must keep this table too (DROP cascades it).
 ];

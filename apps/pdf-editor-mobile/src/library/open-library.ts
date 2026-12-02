@@ -1,4 +1,4 @@
-import { Library, serialPort } from '@apps-hub/library-core';
+import { Library, refoldSearch, serialPort } from '@apps-hub/library-core';
 import * as SQLite from 'expo-sqlite';
 
 import { newId } from './ids';
@@ -18,6 +18,8 @@ export function openLibrary(): Promise<Library> {
         const lib = await Library.open(serialPort(expoRawSql(db)), { now: Date.now, newId });
         await sweepLibrary(lib).catch((err) => console.warn('Library sweep failed', err));
         void tidyLibrary(lib).catch((err) => console.warn('Library tidy failed', err)); // not awaited: off the opening path
+        // Library step 8: rows indexed under the older search fold are folded again, a batch at a time; a kill resumes next start.
+        void refoldSearch(lib.db).catch((err) => console.warn('Search refold failed', err));
         return lib;
       } catch (err) {
         await db.closeAsync();

@@ -7,6 +7,7 @@ export { migrate } from './migrate.ts';
 export { normalizeForSearch } from './normalize.ts';
 export { ITEM_ID, orphanDirs } from './orphan-dirs.ts';
 export { snippetParts } from './snippet.ts';
+export { REFOLD_BATCH, refoldSearch } from './refold.ts';
 export { tidyOnce } from './tidy.ts';
 export type { TidyPorts, TidyResult } from './tidy.ts';
 export type { SnippetPart } from './snippet.ts';
