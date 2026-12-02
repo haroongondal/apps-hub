@@ -18,7 +18,7 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   override fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long): List<Txn> =
     txns("t.direction = ? AND t.amount_minor = ? AND t.currency = ? AND t.at BETWEEN ? AND ?", direction.name, amountMinor, currency, from, to)
 
-  override fun byTxId(txId: String): Txn? = txns("t.tx_id = ? ORDER BY t.id LIMIT 1", txId).firstOrNull()
+  override fun byTxId(txId: String, direction: Direction): Txn? = txns("t.tx_id = ? AND t.direction = ? ORDER BY t.id LIMIT 1", txId, direction.name).firstOrNull()
 
   override fun get(id: Long): Txn? = txns("t.id = ?", id).firstOrNull()
 

@@ -284,6 +284,13 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       *OtpSweep.DIGITS.toTypedArray(),
     ).use { c -> buildList { while (c.moveToNext()) add(StoredText(c.getLong(0), c.getString(1), c.getString(2))) } }
 
+  /** OtpSweep's second sweep: not yet marked, the text (an email's full text when it has one) holding a code word (one bound instr each). */
+  fun otpStatedCandidates(): List<StoredText> =
+    query(
+      "SELECT id, pkg, COALESCE(email_text, text) FROM items WHERE otp_expires_at IS NULL AND (${OtpSweep.STATED_WORDS.joinToString(" OR ") { "instr(lower(COALESCE(email_text, text)), ?) > 0" }})",
+      *OtpSweep.STATED_WORDS.toTypedArray(),
+    ).use { c -> buildList { while (c.moveToNext()) add(StoredText(c.getLong(0), c.getString(1), c.getString(2))) } }
+
   fun markOtp(id: Long, expiresAt: Long) {
     run("UPDATE items SET otp_expires_at = ? WHERE id = ? AND otp_expires_at IS NULL", expiresAt, id)
   }

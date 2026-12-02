@@ -342,4 +342,101 @@ class MedicinesTest {
     assertNull(Medicines.parseState("7;1:2:3"))
     assertNotNull(Medicines.parseState(Medicines.stateText(ReminderState(0, emptyList()))))
   }
+
+  // Owner decision (Wave 7): times stay on the local wall clock after a time zone change, but one dose slot never fires or is logged twice.
+  private val dubai = ZoneId.of("Asia/Dubai")
+  private val bangkok = ZoneId.of("Asia/Bangkok")
+
+  @Test fun flyingWestTheDoseAlreadyTakenIsNotDueAgainOrMissed() {
+    val s = store(med())
+    s.state = ReminderState(at("2026-03-10T07:50"), emptyList())
+    val due = at("2026-03-10T08:00")   // 03:00Z
+    assertEquals(listOf(due), Medicines.tick(s, due, karachi).notify.map { it.dueAt })
+    assertTrue(Medicines.markFromReminder(s, 1, due, Medicines.TAKEN, due + 5 * min, karachi))
+    // Landed in Dubai (an hour behind): 08:00 there is 04:00Z, an hour after the dose was taken.
+    val dubai8 = at("2026-03-10T08:00", dubai)
+    assertTrue(Medicines.tick(s, dubai8 - 30 * min, dubai).notify.isEmpty())
+    assertTrue(Medicines.tick(s, dubai8, dubai).notify.isEmpty())
+    val later = Medicines.tick(s, dubai8 + 5 * hour, dubai)
+    assertTrue(later.missed.isEmpty())
+    assertTrue(s.marks.values.none { it.status == Medicines.MISSED })
+    assertEquals(listOf(due to Medicines.TAKEN), Medicines.dosesBetween(s, d("2026-03-10"), d("2026-03-10"), dubai8 + 5 * hour, dubai).map { it.dueAt to it.status })
+    // The next morning fires at 08:00 Dubai as usual.
+    assertEquals(at("2026-03-11T08:00", dubai), later.nextAlarm)
+    assertEquals(listOf(at("2026-03-11T08:00", dubai)), Medicines.tick(s, at("2026-03-11T08:00", dubai), dubai).notify.map { it.dueAt })
+  }
+
+  @Test fun flyingWestAnUnmarkedDoseThatAlreadyFiredDoesNotFireAgainAndIsMissedOnce() {
+    val s = store(med())
+    s.state = ReminderState(at("2026-03-10T07:50"), emptyList())
+    val due = at("2026-03-10T08:00")
+    assertEquals(1, Medicines.tick(s, due, karachi).notify.size)
+    val dubai8 = at("2026-03-10T08:00", dubai)
+    assertTrue(Medicines.tick(s, dubai8, dubai).notify.isEmpty())
+    Medicines.tick(s, dubai8 + 6 * hour, dubai)
+    assertEquals(listOf(due), s.marks.values.filter { it.status == Medicines.MISSED }.map { it.dueAt })
+  }
+
+  @Test fun flyingEastTheSlotThatFiredEarlierIsNotLoggedAsMissed() {
+    val s = store(med())
+    s.state = ReminderState(at("2026-03-10T07:50"), emptyList())
+    val due = at("2026-03-10T08:00")   // 03:00Z
+    assertEquals(1, Medicines.tick(s, due, karachi).notify.size)
+    assertTrue(Medicines.markFromReminder(s, 1, due, Medicines.TAKEN, due + min, karachi))
+    // Bangkok is two hours ahead: 08:00 there was 01:00Z, before the dose fired; the tick at 10:30 there must not log it missed.
+    Medicines.tick(s, at("2026-03-10T10:30", bangkok), bangkok)
+    Medicines.tick(s, at("2026-03-10T13:00", bangkok), bangkok)
+    assertTrue(s.marks.values.none { it.status == Medicines.MISSED })
+    assertEquals(listOf(at("2026-03-11T08:00", bangkok)), Medicines.tick(s, at("2026-03-11T08:00", bangkok), bangkok).notify.map { it.dueAt })
+  }
+
+  @Test fun aDayLaterTheSameSlotIsANewDoseAndTwoTimesADayStayApart() {
+    val slots = listOf(DoseSlot(1, d("2026-03-10").toEpochDay(), 8 * 60, at("2026-03-10T08:00")))
+    assertFalse(Medicines.repeatsSlot(1, at("2026-03-11T08:00"), karachi, slots))
+    assertFalse(Medicines.repeatsSlot(2, at("2026-03-10T08:00", dubai), dubai, slots))
+    assertFalse(Medicines.repeatsSlot(1, at("2026-03-10T08:00"), karachi, slots))   // the same dose itself
+    assertTrue(Medicines.repeatsSlot(1, at("2026-03-10T08:00", dubai), dubai, slots))
+    // A 20:00 slot after a one-hour change is not the 08:00 one.
+    assertFalse(Medicines.repeatsSlot(1, at("2026-03-10T20:00", dubai), dubai, slots))
+  }
+
+  @Test fun theStateKeepsItsSlotsAndReadsTheOldFormat() {
+    val st = ReminderState(42, listOf(Snooze(1, 2, 3, 4)), listOf(DoseSlot(1, 20_522, 480, 100), DoseSlot(2, 20_523, 1439, 200)))
+    assertEquals(st, Medicines.parseState(Medicines.stateText(st)))
+    assertEquals(ReminderState(7, emptyList()), Medicines.parseState("7;"))
+    assertEquals("7;", Medicines.stateText(ReminderState(7, emptyList())))
+    assertNull(Medicines.parseState("7;;1:20522:1440:5"))
+    assertNull(Medicines.parseState("7;;1:480:5"))
+    val now = 10 * 86_400_000L
+    val kept = Medicines.withSlots(listOf(DoseSlot(1, 7, 0, now - 3 * 86_400_000L)), listOf(1L to now, 1L to now), now, karachi)
+    assertEquals(listOf(1L to now), kept.map { it.medicineId to it.at })
+  }
+
+  // Wave 7 review: only the same local date and time is the same dose; a long trip east must not hide the next day's dose.
+  private val sydney = ZoneId.of("Australia/Sydney")
+
+  @Test fun karachiToSydneyTheNextMorningsDoseIsNotHidden() {
+    val s = store(med())
+    s.state = ReminderState(at("2026-03-10T07:50"), emptyList())
+    val due = at("2026-03-10T08:00")   // 03:00Z
+    assertEquals(1, Medicines.tick(s, due, karachi).notify.size)
+    assertTrue(Medicines.markFromReminder(s, 1, due, Medicines.TAKEN, due + min, karachi))
+    // Sydney (UTC+11 in March): 08:00 on 11 March is 21:00Z on 10 March, 18 hours after the Karachi dose. It is a new dose.
+    val next = at("2026-03-11T08:00", sydney)
+    assertEquals(18 * hour, next - due)
+    assertFalse(Medicines.repeatsSlot(1, next, sydney, s.state!!.slots))
+    assertEquals(listOf(next), Medicines.tick(s, next, sydney).notify.map { it.dueAt })
+    // 08:00 on 10 March in Sydney is the dose already taken: never listed or missed.
+    assertTrue(Medicines.repeatsSlot(1, at("2026-03-10T08:00", sydney), sydney, s.state!!.slots))
+    Medicines.tick(s, next + 5 * hour, sydney)
+    assertEquals(listOf(due to Medicines.TAKEN, next to Medicines.MISSED), s.marks.values.sortedBy { it.dueAt }.map { it.dueAt to it.status })
+  }
+
+  @Test fun westAcrossTheDateLineTheSameDateAndTimeStillMatchesAndTheNextDayDoesNot() {
+    val honolulu = ZoneId.of("Pacific/Honolulu")   // UTC-10: 08:00 on 10 March there is 18:00Z, 15 hours after Karachi's
+    val slots = listOf(DoseSlot(1, d("2026-03-10").toEpochDay(), 8 * 60, at("2026-03-10T08:00")))
+    assertTrue(Medicines.repeatsSlot(1, at("2026-03-10T08:00", honolulu), honolulu, slots))
+    assertFalse(Medicines.repeatsSlot(1, at("2026-03-11T08:00", honolulu), honolulu, slots))
+    assertFalse(Medicines.repeatsSlot(1, at("2026-03-09T08:00", honolulu), honolulu, slots))
+  }
 }

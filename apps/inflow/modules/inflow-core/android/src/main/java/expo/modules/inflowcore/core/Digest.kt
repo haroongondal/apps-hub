@@ -75,7 +75,7 @@ object Digest {
       shown++
     }
     val left = titles.size - shown - 1
-    return (if (left > 0) text.take(MAX_TEXT - more(left).length).trimEnd(' ', ',') + more(left) else text) to true
+    return (if (left > 0) TextCut.take(text, MAX_TEXT - more(left).length).trimEnd(' ', ',') + more(left) else text) to true
   }
 
   private const val TODO_PREFIX = "To do: "

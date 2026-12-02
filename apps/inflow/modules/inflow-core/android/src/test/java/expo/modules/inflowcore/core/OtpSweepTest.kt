@@ -64,6 +64,46 @@ class OtpSweepTest {
     assertTrue("the marker is written after the marks", sweep.indexOf(mark) < sweep.indexOf("store.setMeta(OtpSweep.META, OtpSweep.DONE)"))
     assertFalse("no purge expiry", sweep.contains("OTP_TTL_MS") || sweep.contains("currentTimeMillis"))
     assertEquals(Long.MAX_VALUE, OtpSweep.KEEP_HIDDEN)
-    assertTrue(holder.substringAfter("private fun backfillStep(").contains("if (started == null) sweepOtpDigits(store)"))
+    assertTrue(holder.substringAfter("private fun backfillStep(").contains("if (started == null) {\n        sweepOtpDigits(store)\n        sweepStatedOtps(store)\n      }"))
+  }
+
+  // Wave 7: a code stated next to an amount and a money verb is a code now; the ones saved before are swept once, hidden, never deleted.
+  @Test fun theSecondSweepHidesCodesStatedNextToAMoneyVerb() {
+    val rows = listOf(
+      StoredText(1, sms, "Rs. 500 will be debited from your JazzCash account. Your OTP is 4829."),
+      StoredText(2, "com.google.android.gm", "PKR 2,000 to be paid to K-Electric. Your one-time password: ۴۸۲۹۱۳"),
+      StoredText(3, sms, "PKR 2,000 debited from your A/C. Never share your OTP. Ref code 482913"),
+      StoredText(4, "com.whatsapp", "OTP is 4829 bhai, PKR 500 sent"),
+      StoredText(5, sms, "PKR 50,000 received from ALI in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 7224343340. OTP is 1234."),
+    )
+    assertEquals(listOf(1L, 2L), OtpSweep.statedMarks(rows))
+    val wider = listOf(
+      StoredText(11, sms, "Your OTP for Rs. 5,000 sent to Ali is 482913"),
+      StoredText(12, sms, "OTP: 482-913. PKR 2,000 to be paid"),
+      StoredText(13, sms, "4829 aapka OTP hai. Rs 500 debited"),
+      StoredText(14, sms, "آپ کا کوڈ ۴۸۲۹ ہے۔ PKR 500 sent"),
+      StoredText(15, sms, "Aap ka code 4829 hai, PKR 500 paid"),
+    )
+    assertEquals(listOf(11L, 12L, 13L, 14L, 15L), OtpSweep.statedMarks(wider))
+    for (r in wider) assertTrue(r.text, OtpSweep.STATED_WORDS.any { it in r.text.lowercase() })
+    assertTrue(OtpSweep.needed(null))
+    assertEquals("otpStatedSweep2", OtpSweep.STATED_META)   // the wider rule runs again where the first version already ran
+    assertFalse(OtpSweep.STATED_META == OtpSweep.META)
+    // Every candidate word is lowercase (the query lowercases the text) and reaches the rule's words.
+    assertTrue(OtpSweep.STATED_WORDS.all { it == it.lowercase() })
+    for (r in rows.take(2)) assertTrue(OtpSweep.STATED_WORDS.any { it in r.text.lowercase() })
+  }
+
+  @Test fun theSecondSweepIsBoundOnceMarksOnlyUnmarkedRowsAndWritesItsMarkerLast() {
+    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText()
+    assertTrue(store.contains("FROM items WHERE otp_expires_at IS NULL AND (\${OtpSweep.STATED_WORDS.joinToString(\" OR \") { \"instr(lower(COALESCE(email_text, text)), ?) > 0\" }})\""))
+    assertTrue(store.contains("*OtpSweep.STATED_WORDS.toTypedArray(),"))
+    val holder = File("src/main/java/expo/modules/inflowcore/android/StoreHolder.kt").readText()
+    val sweep = holder.substringAfter("private fun sweepStatedOtps(").substringBefore("\n  }\n")
+    val mark = "store.markOtp(id, OtpSweep.KEEP_HIDDEN)"
+    assertTrue(sweep.indexOf("OtpSweep.needed(store.meta(OtpSweep.STATED_META))") in 0 until sweep.indexOf(mark))
+    assertTrue(sweep.contains("OtpSweep.statedMarks(store.otpStatedCandidates())"))
+    assertTrue(sweep.indexOf(mark) < sweep.indexOf("store.setMeta(OtpSweep.STATED_META, OtpSweep.DONE)"))
+    assertFalse("no purge expiry", sweep.contains("OTP_TTL_MS") || sweep.contains("currentTimeMillis"))
   }
 }

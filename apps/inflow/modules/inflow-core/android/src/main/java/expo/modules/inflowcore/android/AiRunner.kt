@@ -16,6 +16,7 @@ import expo.modules.inflowcore.core.HealthForAsk
 import expo.modules.inflowcore.core.Period
 import expo.modules.inflowcore.core.ReportRun
 import expo.modules.inflowcore.core.ReportSchedule
+import expo.modules.inflowcore.core.TextCut
 import expo.modules.inflowcore.core.TxnCategorize
 import expo.modules.inflowcore.core.suggestionHook
 import java.time.ZoneId
@@ -195,7 +196,7 @@ object AiRunner {
   /** R29: a planning call, then an answering call over what the plan picked, both through AI hub. Only what the queue may send goes out; nothing is stored. */
   fun ask(ctx: Context, question: String): Map<String, Any?> {
     fun reply(r: AskReply) = mapOf("answer" to r.answer, "error" to r.error, "from" to r.from, "to" to r.to, "items" to r.items, "txns" to r.txns)
-    val q = question.trim().take(1_000)
+    val q = TextCut.take(question.trim(), 1_000)
     if (q.isEmpty()) return reply(AskReply(null, "Type a question first."))
     val store = StoreHolder.get(ctx).getOrNull() ?: return reply(AskReply(null, FAILED))
     val cfg = AiConfig(store)

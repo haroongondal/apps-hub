@@ -149,4 +149,10 @@ class BriefingReadersTest {
     val many = LinkTable(listOf("person", "present", "last_seen_at"), (1..40).map { listOf("P$it", if (it > 16) 1L else 0L, 1L) })
     assertEquals(emptyList<AppLine>(), read(resolver(BriefingReaders.HOME_URI to { many }).first))
   }
+
+  @Test fun aNameCutAtTwelveKeepsAnEmojiWholeOrDropsIt() {
+    val face = "\uD83D\uDE00"
+    assertEquals("Abcdefghijk is home", BriefingReaders.home(listOf(mapOf("person" to "Abcdefghijk$face", "present" to 1L, "last_seen_at" to 1L)))!!.text)
+    assertEquals("Abcdefghij$face is home", BriefingReaders.home(listOf(mapOf("person" to "Abcdefghij${face}x", "present" to 1L, "last_seen_at" to 1L)))!!.text)
+  }
 }

@@ -16,7 +16,8 @@ data class Txn(
 
 interface LedgerStore {
   fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long): List<Txn>
-  fun byTxId(txId: String): Txn?
+  /** The first transaction with this Tx ID moving money this way: both legs of a Raast transfer share one ID. */
+  fun byTxId(txId: String, direction: Direction): Txn?
   fun get(id: Long): Txn?
   /** Every transaction carrying this pairId, so unlinking reaches the partner whichever side the owner tapped. */
   fun paired(pairId: Long): List<Txn>
@@ -69,7 +70,8 @@ object Dedup {
   const val COMPLETE_WINDOW_MS = 2 * 60_000L
 
   fun match(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>, byTxId: Txn?): Long? {
-    if (p.txId != null && byTxId != null) return byTxId.id
+    // Raast gives both legs of one transfer the same ID, so an ID match must also be the same money moving the same way.
+    if (p.txId != null && byTxId != null && byTxId.direction == p.direction && byTxId.amountMinor == p.amountMinor && byTxId.currency == p.currency) return byTxId.id
     return candidates
       .filter {
         it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency && it.account == p.account &&
@@ -124,7 +126,7 @@ class Ledger(
     }
     val w = Dedup.MERGE_WINDOW_MS
     val near = store.near(p.direction, p.amountMinor, p.currency, at - w, at + w)
-    val hit = Dedup.match(p, channel, at, near, p.txId?.let(store::byTxId)) ?: completes(p, at, near)
+    val hit = Dedup.match(p, channel, at, near, p.txId?.let { store.byTxId(it, p.direction) }) ?: completes(p, at, near)
     val id = if (hit != null) {
       store.addSource(hit, itemId, channel, p.txId, at)
       if (store.get(hit)?.byAi == true) store.clearByAi(hit)

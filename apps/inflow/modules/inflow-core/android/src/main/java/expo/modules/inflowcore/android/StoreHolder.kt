@@ -103,6 +103,18 @@ object StoreHolder {
     }
   }
 
+  // Once, behind its own marker: codes stated outright next to an amount and a money verb, saved before Ingest read them as codes (OtpSweep.statedMarks).
+  private fun sweepStatedOtps(store: SqlItemStore) {
+    try {
+      if (!OtpSweep.needed(store.meta(OtpSweep.STATED_META))) return
+      val marks = OtpSweep.statedMarks(store.otpStatedCandidates())
+      store.inTransaction { marks.forEach { id -> store.markOtp(id, OtpSweep.KEEP_HIDDEN) } }
+      store.setMeta(OtpSweep.STATED_META, OtpSweep.DONE)
+    } catch (e: Exception) {
+      Log.w("StoreHolder", "stated code sweep failed: ${e.javaClass.simpleName}")
+    }
+  }
+
   private fun backfillStep(context: Context, started: LedgerBackfill?) {
     try {
       val store = get(context).getOrNull()
@@ -110,7 +122,10 @@ object StoreHolder {
         backfilling.set(false)
         return
       }
-      if (started == null) sweepOtpDigits(store)
+      if (started == null) {
+        sweepOtpDigits(store)
+        sweepStatedOtps(store)
+      }
       val job = started ?: LedgerBackfill(SqlBackfillStore(store, smsPackages(context)), ledger(store, context), System::currentTimeMillis)
       if (job.runBatch()) {
         InflowListener.executor.execute { backfillStep(context, job) }   // a turn between batches for the notifications waiting behind it

@@ -86,4 +86,45 @@ class ScamCheckTest {
     for (t in listOf("Rs.500 paid", "A/C.no 1234", "Mr.Ali sent PKR 1,500.00", "e.g. this", "Rs 5,000.00 at 10.30 a.m")) assertEquals(t, false, ScamCheck.hasLink(t))
     for (t in listOf("bit.ly/x1", "https://a.b", "www.x.pk", "ubl-verify.com.pk/login", "go to secure.site")) assertEquals(t, true, ScamCheck.hasLink(t))
   }
+
+  // Wave 7: the commonest Pakistan scams pretend to pay BISP or Benazir aid or a Jeeto Pakistan prize, from an ordinary number.
+  @Test fun aidAndPrizeScamsFromAPhoneNumberAreFlagged() {
+    assertEquals(Reason.PRIZE, sms("+923451234567", "Mubarak ho! BISP ki taraf se aap ka 25000 ka inaam nikla hai. Rabta karein 03001234567"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "Benazir Income Support Programme: aap ki 10500 ki qist mojood hai. Wasooli ke liye click karein bisp-gov.online"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "Aap ka 8171 ka paisa aa gaya hai, registration fee 500 bhej kar hasil karein"))
+    assertEquals(Reason.PRIZE, sms("03111234567", "Jeeto Pakistan lucky draw mein aap ki car nikli hai! Registration fee 5000 bhejein."))
+    assertEquals(Reason.PRIZE, sms("+923001234567", "You have won Rs 50,000 in the lucky draw. Claim now at www.prize-pk.xyz"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "Ehsaas Kafalat: aap ki raqam tayyar hai, rabta 0300 7654321"))
+    // Urdu script, with Urdu digits in the number to call.
+    assertEquals(Reason.PRIZE, sms("03001234567", "بینظیر انکم سپورٹ پروگرام کی طرف سے آپ کے 25000 روپے منظور ہو گئے ہیں۔ رابطہ کریں 03001234567"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "مبارک ہو! جیتو پاکستان میں آپ کا انعام نکلا ہے۔ فوری رابطہ کریں ۰۳۰۰۱۲۳۴۵۶۷"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "بی آئی ایس پی کی رقم وصول کرنے کے لیے رجسٹریشن فیس جمع کرائیں"))
+  }
+
+  @Test fun theRealBispShortCodeANamedSenderAndAFriendGetNoChip() {
+    val real = "BISP: Aap ki qist 10500 jari kar di gayi hai. Qareebi BISP retailer se wasool karein. Kisi ko fees na dein. Helpline 0800-26477"
+    assertNull(sms("8171", real))
+    assertNull(sms("BISP", real))
+    assertNull(sms("8171", "بی آئی ایس پی: آپ کی قسط جاری کر دی گئی ہے۔ قریبی ریٹیلر سے وصول کریں۔ کسی کو فیس نہ دیں"))
+    assertNull(sms("JeetoPakistan", "Jeeto Pakistan lucky draw: register now at arydigital.tv"))
+    assertNull(sms("+923001234567", "Ammi ka BISP ka paisa aa gaya?"))
+    assertNull(sms("03001234567", "Kal Jeeto Pakistan dekha? Fahad Mustafa kamal tha"))
+    assertNull(sms("03001234567", "Mujhe ehsaas hai yaar, call me on 0300 1234567"))
+    assertNull(sms("03001234567", "مجھے احساس ہے، رابطہ کرو 03001234567"))
+    assertNull(ScamCheck.check(false, "03001234567", "BISP ka inaam, rabta 03001234567"))
+  }
+
+  // Wave 7 review: names and everyday words are not the aid or a prize ("Inam" and "Benazir" are names, "wasool" is "collect").
+  @Test fun personalTextsNamingInamOrBenazirGetNoChip() {
+    assertNull(sms("03001234567", "Inam bhai, school ki fee de di hai. Call me on 0300 1234567"))
+    assertNull(sms("03001234567", "Inaam ne registration kar li, rabta 0300 1234567"))
+    assertNull(sms("03001234567", "Benazir aunty ne kiraya wasool kar liya, rabta karo 0300 1234567"))
+    assertNull(sms("03001234567", "بینظیر باجی نے فیس دے دی، رابطہ کریں 03001234567"))
+    assertNull(sms("03001234567", "انعام بھائی کی فیس جمع ہو گئی، کال کرو 03001234567"))
+    assertNull(sms("03001234567", "Paise wasool ho gaye, call me 0300 1234567"))
+    // The programme's name, BISP and 8171 still count.
+    assertEquals(Reason.PRIZE, sms("03001234567", "Benazir Income Support: aap ki qist tayyar hai, rabta 0300 7654321"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "Aap ka inaam nikla hai! Rabta karein 03001234567"))
+    assertEquals(Reason.PRIZE, sms("03001234567", "آپ کا انعام نکلا ہے، رابطہ کریں 03001234567"))
+  }
 }

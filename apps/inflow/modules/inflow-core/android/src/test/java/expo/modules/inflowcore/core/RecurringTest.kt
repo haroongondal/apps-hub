@@ -118,4 +118,36 @@ class RecurringTest {
     val r = Recurring.detect(a + b + blank + pay("B payee", 500, "2027-01-01T09:00:00"), now, karachi)
     assertEquals(listOf("A payee", "B payee"), r.map { it.name })
   }
+
+  @Test fun aRentPaidADayEarlyIsNotDueAgainTheNextDay() {
+    val r = Recurring.detect(
+      listOf(pay("Rent", 60_000, "2026-08-01T09:00:00"), pay("Rent", 60_000, "2026-09-02T09:00:00"), pay("Rent", 60_000, "2026-10-01T09:00:00"), pay("Rent", 60_000, "2026-10-31T09:00:00")),
+      at("2026-10-31T20:00:00"), karachi,
+    ).single()
+    assertEquals(1, r.day)
+    assertEquals(LocalDate.of(2026, 12, 1), r.next)
+  }
+
+  @Test fun aWeeklyPaymentMadeADayEarlyIsNextDueAboutAWeekOn() {
+    val r = Recurring.detect(
+      listOf(pay("Maid", 3_000, "2026-11-03T09:00:00"), pay("Maid", 3_000, "2026-11-10T09:00:00"), pay("Maid", 3_000, "2026-11-17T09:00:00"), pay("Maid", 3_000, "2026-11-23T09:00:00")),
+      at("2026-11-23T20:00:00"), karachi,
+    ).single()
+    assertEquals(2, r.day)   // Tuesday
+    assertEquals(LocalDate.of(2026, 12, 1), r.next)
+  }
+
+  @Test fun aLatePayeeIsStillListedButItsNextDateIsNeverInThePast() {
+    // Paid on the 5th; the December payment has not come by the 17th (still inside the grace).
+    val r = Recurring.detect(
+      listOf(pay("Netflix", 1_500, "2026-09-05T09:00:00"), pay("Netflix", 1_500, "2026-10-05T09:00:00"), pay("Netflix", 1_500, "2026-11-05T09:00:00")),
+      at("2026-12-17T10:00:00"), karachi,
+    ).single()
+    assertEquals(LocalDate.of(2027, 1, 5), r.next)
+    val today = Recurring.detect(
+      listOf(pay("Netflix", 1_500, "2026-09-05T09:00:00"), pay("Netflix", 1_500, "2026-10-05T09:00:00"), pay("Netflix", 1_500, "2026-11-05T09:00:00")),
+      at("2026-12-05T10:00:00"), karachi,
+    ).single()
+    assertEquals(LocalDate.of(2026, 12, 5), today.next)
+  }
 }

@@ -122,4 +122,49 @@ class OtpDetectorTest {
     assertTrue(OtpDetector.isOtp(sms, "آپ کا PIN ری سیٹ ہو گیا ہے۔ اگر یہ آپ نے نہیں کیا تو ۱۳۲۶ پر کال کریں"))
     assertTrue(OtpDetector.isOtp(sms, "Your device has been registered for mobile banking. Verification done. If this was not you, call 1326."))
   }
+
+  // A wallet or bank that names the amount and a money verb next to the code ("will be debited", "to be paid") must not send the code to the AI.
+  @Test fun aCodeStatedOutrightIsACodeEvenNextToAnAmountAndAMoneyVerb() {
+    assertTrue(OtpDetector.isOtp(sms, "Rs. 500 will be debited from your JazzCash account. Your OTP is 4829."))
+    assertTrue(OtpDetector.isOtp(sms, "OTP: 482913 to confirm PKR 2,000 to be paid to K-Electric. Do not share."))
+    assertTrue(OtpDetector.isOtp(sms, "482913 is your verification code for PKR 10,000 sent to Ali"))
+    assertTrue(OtpDetector.isOtp(sms, "PKR 1,000 will be transferred. One-time password: ۴۸۲۹۱۳"))
+    assertTrue(OtpDetector.isOtp(sms, "PKR 1,000 will be charged. Your OTP code is 4829"))
+  }
+
+  @Test fun aTransactionThatOnlyWarnsAboutCodesStaysATransaction() {
+    assertFalse(OtpDetector.isOtp(sms, "PKR 2,000 debited from your A/C. Never share your OTP. Ref code 482913"))
+    assertFalse(OtpDetector.isOtp(sms, "PKR 2,000 sent to Ali. Never share OTP or PIN with anyone. Tx ID 48291377"))
+    assertFalse(OtpDetector.isOtp(sms, "PKR 5,000 received. Your OTP is never asked by the bank. Call 042111225111"))
+  }
+
+  // Wave 7 review: the code a few words after the code word, split once, before the word, or in Urdu still counts, next to money too.
+  @Test fun aCodeStatedFurtherOffSplitOrInUrduIsACode() {
+    for (t in listOf(
+      "Your OTP for Rs. 5,000 sent to Ali is 482913",
+      "OTP: 482-913",
+      "OTP 482 913",
+      "4829 aapka OTP hai",
+      "آپ کا کوڈ ۴۸۲۹ ہے",
+      "آپ کا او ٹی پی ۴۸۲۹۱۳ ہے۔ PKR 500 debited",
+      "Aap ka code 4829 hai. Rs 2,000 paid to Daraz",
+      "Your verification code for the PKR 1,000 payment sent to Ali is 48 29",
+      "482913 is your one-time password for PKR 2,000 sent",
+    )) {
+      assertTrue(t, OtpDetector.isOtp(sms, t))
+      assertTrue(t, OtpDetector.statesCode(sms, t))
+    }
+    assertFalse(OtpDetector.statesCode("com.whatsapp", "4829 aapka OTP hai"))
+  }
+
+  @Test fun realTransactionsWithAmountsStayTransactions() {
+    for (t in listOf(
+      "PKR 2,000 sent to Ali. Never share your OTP. Tx ID: 48291377",
+      "PKR 2,000 debited from your A/C. Never share your OTP. Ref code 482913",
+      "PKR 5,000 received. Your OTP is never asked by the bank. Call 042111225111",
+      "PKR 1,500.00 charged to your card. Never share your PIN 0000 with anyone",
+      "PKR 3,000 paid to K-Electric. Consumer code 123456. Never share OTP!",
+      "Rs. 1,250 sent to Ali on 12-11-2026. OTP was not needed. Ref 4829 1234",
+    )) assertFalse(t, OtpDetector.isOtp(sms, t))
+  }
 }

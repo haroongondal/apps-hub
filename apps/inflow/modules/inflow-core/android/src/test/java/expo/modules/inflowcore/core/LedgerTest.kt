@@ -630,4 +630,32 @@ class LedgerTest {
     assertNull(left.pairId)
     assertNull(store.get(out))
   }
+
+  // Raast gives both legs of one transfer the same transaction ID: the money in must not fold into the money out it answers.
+  @Test fun aTxIdMatchNeedsTheSameDirectionAndAmount() {
+    owner = "Haroon Mukhtar"
+    val out = Samples.UBL_EMAIL.replace("7,000.00", "50,000.00").replace("1430551744", "7224343340").replace("28*****33", "28*****45")
+    val paid = item(out, Channel.EMAIL, t0)!!
+    val received = item(ubl(), Channel.SMS, t0 + min)!!
+    assertNotEquals(paid, received)
+    assertEquals(2, store.txns.size)
+    assertEquals(Direction.OUT, store.get(paid)!!.direction)
+    assertEquals(Direction.IN, store.get(received)!!.direction)
+    assertTrue(store.get(paid)!!.own && store.get(received)!!.own)
+    // The money in's own notification still merges with it.
+    assertEquals(received, item(ubl(), Channel.SMS_NOTIFICATION, t0 + 2 * min))
+    assertEquals(2, store.txns.size)
+  }
+
+  // Wave 7 review: the ID lookup took only the first leg (the money out), so a copy of the money in that came days later made a third transaction.
+  @Test fun aLateCopyOfTheIncomingLegJoinsItByTxId() {
+    owner = "Haroon Mukhtar"
+    val out = Samples.UBL_EMAIL.replace("7,000.00", "50,000.00").replace("1430551744", "7224343340").replace("28*****33", "28*****45")
+    val paid = item(out, Channel.EMAIL, t0)!!
+    val received = item(ubl(), Channel.SMS, t0 + min)!!
+    assertEquals(received, item(ubl(), Channel.SMS_NOTIFICATION, t0 + 3 * 86_400_000L))
+    assertEquals(2, store.txns.size)
+    assertEquals(paid, store.byTxId("7224343340", Direction.OUT)!!.id)
+    assertEquals(received, store.byTxId("7224343340", Direction.IN)!!.id)
+  }
 }

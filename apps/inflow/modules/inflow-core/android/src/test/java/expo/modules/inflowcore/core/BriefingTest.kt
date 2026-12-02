@@ -204,4 +204,12 @@ class BriefingTest {
     )
     assertEquals(listOf("bill", "todos", "spent"), Briefing.build(inputs, now, zone).map { it.kind })
   }
+
+  @Test fun cleanNeverCutsAnEmojiInHalf() {
+    val face = "\uD83D\uDE00"
+    assertEquals("a".repeat(59), Briefing.clean("a".repeat(59) + face, 60))
+    assertEquals("a".repeat(58) + face, Briefing.clean("a".repeat(58) + face + "b", 60))
+    assertEquals("", Briefing.clean(face, 1))
+    assertEquals("", Briefing.clean("abc", 0))
+  }
 }
