@@ -10,6 +10,7 @@ import {
   parseTrustedNetworks,
   trustNetwork,
   untrustedNow,
+  waitsForHome,
   type AutoConnectInput,
 } from '../trusted-wifi.ts';
 
@@ -101,4 +102,42 @@ test('Shields counts every network but a trusted Wi-Fi as untrusted, and no netw
   assert.equal(untrustedNow(MOBILE, trusted), true);
   assert.equal(untrustedNow(OFFLINE, trusted), false);
   assert.equal(untrustedNow(HOME, []), true);
+});
+
+// "Trust my home Wi-Fi as HomeNet sees it": `home` is homeTrusted() from open-tunnel-core (tested there).
+
+test("HomeNet's yes trusts a Wi-Fi without its name, for Shields and auto-connect alike", () => {
+  assert.equal(untrustedNow(HIDDEN, [], true), false);
+  assert.equal(autoConnectDecision(null, input(HIDDEN, { home: true })).connect, false);
+  assert.equal(untrustedNow(EVIL_TWIN, trustNetwork(HOME, [])!, true), false, 'HomeNet matched the router, so the access point does not matter');
+});
+
+test('without the switch (home false or omitted) nothing changes', () => {
+  const trusted = trustNetwork(HOME, [])!;
+  for (const network of [HOME, HOME_OTHER_AP, EVIL_TWIN, HIDDEN, MOBILE, OFFLINE]) {
+    assert.equal(untrustedNow(network, trusted, false), untrustedNow(network, trusted), JSON.stringify(network));
+    assert.deepEqual(autoConnectDecision(null, input(network, { home: false })), autoConnectDecision(null, input(network)));
+    assert.equal(describeNetwork(network, trusted, false), describeNetwork(network, trusted));
+  }
+});
+
+test('a yes never trusts mobile data or no network', () => {
+  assert.equal(untrustedNow(MOBILE, [], true), true);
+  assert.equal(autoConnectDecision(null, input(MOBILE, { home: true })).connect, true);
+  assert.equal(untrustedNow(OFFLINE, [], true), false);
+});
+
+test('the decision waits for HomeNet only on a Wi-Fi with the switch on', () => {
+  assert.equal(waitsForHome(HIDDEN, true), true);
+  assert.equal(waitsForHome(HOME, true), true);
+  assert.equal(waitsForHome(HIDDEN, false), false);
+  assert.equal(waitsForHome(MOBILE, true), false);
+  assert.equal(waitsForHome(OFFLINE, true), false);
+});
+
+test('a Wi-Fi HomeNet vouches for is described without asking for location', () => {
+  assert.equal(describeNetwork(HIDDEN, [], true), 'Your home Wi-Fi, trusted by HomeNet');
+  assert.equal(describeNetwork(EVIL_TWIN, [], true), 'Home, trusted by HomeNet');
+  assert.equal(describeNetwork(HOME, trustNetwork(HOME, [])!, true), 'Home, trusted');
+  assert.equal(describeNetwork(MOBILE, [], true), 'Mobile data, not trusted');
 });

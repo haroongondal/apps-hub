@@ -191,3 +191,26 @@ test('turning the first switch on needs the home Wi-Fi and a router ID, and then
   assert.deepEqual(fake.native(), { ...DEFAULT_HOME_WATCH_SETTINGS, whoIsHome: true, home });
   assert.deepEqual(fake.sent[0].snap?.known.map((k) => k.ip), ['192.168.1.7'], 'the pinning save sends the device list');
 });
+
+test('the home Wi-Fi switch alone pins the home, and turning it off with the others off forgets it', async () => {
+  const { fake, controller } = setup({ ...DEFAULT_HOME_WATCH_SETTINGS });
+  controller.apply({ supported: true, settings: { ...DEFAULT_HOME_WATCH_SETTINGS }, people: [], newDevices: [], lastCheckAt: null });
+  const turnOn = controller.update({ homeNow: true, share: true }, ctx());
+  await fake.tick();
+  await fake.release();
+  assert.equal(await turnOn, null);
+  assert.deepEqual(fake.native().home, home);
+  assert.equal(fake.native().homeNow, true);
+  const turnOff = controller.update({ homeNow: false }, ctx());
+  await fake.tick();
+  await fake.release();
+  assert.equal(await turnOff, null);
+  assert.equal(fake.native().home, null);
+});
+
+test("the home Wi-Fi switch needs the router's own ID, like the other checks", async () => {
+  const { fake, controller } = setup({ ...DEFAULT_HOME_WATCH_SETTINGS });
+  controller.apply({ supported: true, settings: { ...DEFAULT_HOME_WATCH_SETTINGS }, people: [], newDevices: [], lastCheckAt: null });
+  assert.equal(await controller.update({ homeNow: true }, ctx({ readRouter: async () => null })), NO_ROUTER_ID);
+  assert.equal(fake.sent.length, 0);
+});

@@ -6,6 +6,8 @@
     <uses-permission android:name="com.haroon.permission.AUTOPILOT" />
     <queries>
         <package android:name="com.haroon.halo" />
+        <!-- HomeNet: read its home_now share for "Trust my home Wi-Fi as HomeNet sees it" (AppLinkTarget first). -->
+        <package android:name="app.netlens" />
     </queries>
     <application>
         <provider

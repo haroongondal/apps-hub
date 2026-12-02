@@ -137,8 +137,13 @@ data class HomeSettings(
   val newDevices: Boolean = false,
   val newDeviceHours: Int = DEFAULT_NEW_DEVICE_HOURS,
   val share: Boolean = false,
+  /** "Tell my other apps when I'm on my home Wi-Fi": the home_now share (HomeNow), served only while share is on too. */
+  val homeNow: Boolean = false,
   val home: HomeNetwork? = null,
 ) {
+  /** A home stays saved while any switch that checks it is on (twin of pinsHome in packages/core home-watch.ts). */
+  val pinsHome: Boolean get() = whoIsHome || newDevices || homeNow
+
   companion object {
     val NEW_DEVICE_HOURS = listOf(3, 6, 12, 24)
     const val DEFAULT_NEW_DEVICE_HOURS = 6

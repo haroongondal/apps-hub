@@ -7,7 +7,7 @@ const src = readFileSync(new URL('../BackgroundChecks.tsx', import.meta.url), 'u
 
 test('every background-check control is disabled while a save is in flight', () => {
   const switches = src.match(/<SwitchRow[\s\S]*?\/>/g) ?? [];
-  assert.equal(switches.length, 3);
+  assert.equal(switches.length, 4);
   for (const s of switches) assert.match(s, /disabled=\{saving\}/);
   const row = /function SwitchRow[\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
   assert.match(/<Switch[\s\S]*?\/>/.exec(row)?.[0] ?? '', /disabled=\{disabled\}/, 'SwitchRow passes disabled to the real Switch');

@@ -22,7 +22,7 @@ const kotlinModule = readFileSync(
 );
 const swiftModule = readFileSync(join(NATIVE_ROOT, 'ios/OpenTunnelNativeModule.swift'), 'utf8');
 
-const PROTECTION_FUNCTIONS = ['getKillSwitchStatus', 'startNetworkWatch', 'stopNetworkWatch', 'publishShield'];
+const PROTECTION_FUNCTIONS = ['getKillSwitchStatus', 'startNetworkWatch', 'stopNetworkWatch', 'publishShield', 'readHomeNow'];
 const PROTECTION_EVENTS = ['onKillSwitchChanged', 'onNetworkChanged'];
 
 test('both platforms declare every protection function and event', () => {
@@ -65,6 +65,7 @@ test('the adapter normalizes reads and events and removes its subscription', asy
     startNetworkWatch: async () => null,
     stopNetworkWatch: async () => null,
     publishShield: async () => null,
+    readHomeNow: async () => null,
     addListener: (_event, next) => {
       listener = next;
       return { remove: () => void (removed += 1) };
@@ -140,6 +141,7 @@ test('the adapter never publishes an untrusted network while Shields is off', as
       sent.push([on, untrustedNow]);
       return null;
     },
+    readHomeNow: async () => null,
     addListener: () => ({ remove: () => undefined }),
   };
   const protection = bindProtection(native);
@@ -155,4 +157,33 @@ test('off a device Shields rejects typed instead of pretending to share', async 
     assert.equal(error.code, OPEN_TUNNEL_ERROR_CODES.NOT_SUPPORTED);
     return true;
   });
+});
+
+test("readHomeNow passes HomeNet's row through the strict parser and never rejects", async () => {
+  let answer: unknown = { on_home: 1, since: 5, checked_at: 9, gateway: '192.168.1.1' };
+  const native: ProtectionNativeApi = {
+    getKillSwitchStatus: async () => null,
+    startNetworkWatch: async () => null,
+    stopNetworkWatch: async () => null,
+    publishShield: async () => null,
+    readHomeNow: async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    addListener: () => ({ remove: () => undefined }),
+  };
+  const protection = bindProtection(native);
+  assert.deepEqual(await protection.readHomeNow(), { onHome: true, since: 5, checkedAt: 9 });
+  answer = { on_home: '1', since: 5, checked_at: 9 };
+  assert.equal(await protection.readHomeNow(), null);
+  answer = null;
+  assert.equal(await protection.readHomeNow(), null);
+  answer = new Error('provider died');
+  assert.equal(await protection.readHomeNow(), null);
+  assert.equal(await createProtectionBinding({ platform: 'unavailable' }).readHomeNow(), null);
+});
+
+test('iOS answers no HomeNet reading (HomeNet shares on Android only)', () => {
+  const fn = swiftModule.slice(swiftModule.indexOf('AsyncFunction("readHomeNow")'));
+  assert.match(fn.slice(0, fn.indexOf('}')), /promise\.resolve\(nil\)/);
 });

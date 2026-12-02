@@ -12,7 +12,7 @@
  * directly; nothing at import time touches the native registry except on
  * Android. (requireNativeModule reads 'expo'.)
  */
-import { detectVpnProtocol, extractRemote, sanitizeOpenVpnConfig, type VpnNode } from 'open-tunnel-core';
+import { detectVpnProtocol, extractRemote, parseHomeNowRow, sanitizeOpenVpnConfig, type HomeNowReading, type VpnNode } from 'open-tunnel-core';
 
 import {
   OPEN_TUNNEL_ERROR_CODES,
@@ -536,6 +536,8 @@ export interface ProtectionApi {
   addOnNetworkChanged(listener: (network: NetworkInfo) => void): ListenerHandle;
   /** Saves what the Shields share tells Halo (two flags, nothing about the network). Rejects `ERR_NOT_SUPPORTED` on iOS. */
   publishShield(on: boolean, untrustedNow: boolean): Promise<void>;
+  /** HomeNet's home_now answer, or null for anything else: not installed, not trusted, refused, too slow, malformed, iOS. Never rejects. */
+  readHomeNow(): Promise<HomeNowReading | null>;
 }
 
 export function bindProtection(native: ProtectionNativeApi): ProtectionApi {
@@ -562,6 +564,13 @@ export function bindProtection(native: ProtectionNativeApi): ProtectionApi {
     async publishShield(on, untrustedNow) {
       await native.publishShield(on, on && untrustedNow);
     },
+    async readHomeNow() {
+      try {
+        return parseHomeNowRow(await native.readHomeNow());
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -582,6 +591,9 @@ function unavailableProtection(): ProtectionApi {
     },
     async publishShield() {
       throw new OpenTunnelError(OPEN_TUNNEL_ERROR_CODES.NOT_SUPPORTED, "Shields isn't available in this runtime.");
+    },
+    async readHomeNow() {
+      return null;
     },
   };
 }
