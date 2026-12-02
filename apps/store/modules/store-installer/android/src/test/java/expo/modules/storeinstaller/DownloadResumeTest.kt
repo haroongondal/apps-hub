@@ -106,4 +106,24 @@ class DownloadResumeTest {
     assertEquals(listOf("a.part"), DownloadResume.partsToDelete(listOf("a.part" to -1L), "a.part"))
     assertEquals(emptyList<String>(), DownloadResume.partsToDelete(listOf("a.part" to DownloadResume.STALE_MS, "a.apk" to 0L), "a.part"))
   }
+
+  // A part kept 40 minutes ago is resumed, but its first new write can be 75 s away. Unless it is marked busy at the
+  // start, another app's download starting in that gap sees it as idle and deletes it.
+  @Test fun aResumedOldPartIsMarkedBusyBeforeItsFirstWrite() {
+    val forty = 40L * 60 * 1000
+    val s = DownloadResume.start(1_000, forty)
+    assertEquals(DownloadResume.Start(1_000, markPartBusy = true), s)
+    assertEquals(listOf("a.apk.part"), DownloadResume.partsToDelete(listOf("a.apk.part" to forty), "b.apk.part"))
+    assertEquals(emptyList<String>(), DownloadResume.partsToDelete(listOf("a.apk.part" to 0L), "b.apk.part"))
+    // Nothing to keep, or too old to trust: there is no part to mark.
+    assertEquals(DownloadResume.Start(0, markPartBusy = false), DownloadResume.start(0, 0))
+    assertEquals(DownloadResume.Start(0, markPartBusy = false), DownloadResume.start(5, DownloadResume.STALE_MS + 1))
+  }
+
+  @Test fun busyIsTheLastThirtyMinutesAndNeverAFutureTime() {
+    assertTrue(DownloadResume.isBusy(0))
+    assertTrue(DownloadResume.isBusy(DownloadResume.BUSY_MS - 1))
+    assertTrue(!DownloadResume.isBusy(DownloadResume.BUSY_MS))
+    assertTrue(!DownloadResume.isBusy(-1))
+  }
 }

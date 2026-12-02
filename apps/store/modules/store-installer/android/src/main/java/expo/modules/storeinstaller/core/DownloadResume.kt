@@ -50,12 +50,24 @@ object DownloadResume {
    */
   fun partsToDelete(files: List<Pair<String, Long>>, currentPartName: String): List<String> =
     files.filter { (name, ageMs) ->
-      name.endsWith(".part") && if (name == currentPartName) ageMs !in 0..STALE_MS else ageMs !in 0 until BUSY_MS
+      name.endsWith(".part") && if (name == currentPartName) ageMs !in 0..STALE_MS else !isBusy(ageMs)
     }.map { it.first }
 
   /** After an install succeeds: the installed file, and every other file that is not busy (see [BUSY_MS]). */
   fun filesToClearAfterInstall(files: List<Pair<String, Long>>, installedName: String?): List<String> =
-    files.filter { (name, ageMs) -> name == installedName || ageMs !in 0 until BUSY_MS }.map { it.first }
+    files.filter { (name, ageMs) -> name == installedName || !isBusy(ageMs) }.map { it.first }
+
+  /** Whether a file last written `ageMs` ago may belong to a download in progress; a time in the future is not trusted. */
+  fun isBusy(ageMs: Long): Boolean = ageMs in 0 until BUSY_MS
+
+  /**
+   * How a download starts. `markPartBusy`: a kept part older than [BUSY_MS] is about to be resumed, but its first new
+   * write can be up to 75 s away (connect and read timeouts), so the caller sets its time to now first; otherwise another
+   * app's download starting in that gap deletes it. A kept finished file is marked the same way before its checks and install.
+   */
+  data class Start(val offset: Long, val markPartBusy: Boolean)
+
+  fun start(partLength: Long, partAgeMs: Long): Start = startOffset(partLength, partAgeMs).let { Start(it, it > 0) }
 
   data class ContentRange(val start: Long, val end: Long, val total: Long?)
 

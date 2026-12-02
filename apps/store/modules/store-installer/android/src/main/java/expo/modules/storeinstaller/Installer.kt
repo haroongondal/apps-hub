@@ -24,7 +24,8 @@ object Installer {
     onProgress: (done: Long, total: Long) -> Unit,
   ): File {
     val file = File(cacheDir(context), "${sha256.lowercase()}.apk")
-    if (!file.exists()) fetch(url, file, onProgress)
+    // A kept file waiting for its install is marked busy so another app's cleanup leaves it until it is checked and committed.
+    if (!file.exists()) fetch(url, file, onProgress) else file.setLastModified(System.currentTimeMillis())
     val archive = Packages.archive(context, file.path)
     ApkVerifier.mismatch(
       packageName, sha256, certSha256,
@@ -59,7 +60,9 @@ object Installer {
     part.parentFile?.listFiles()?.map { it.name to now - it.lastModified() }?.let { all ->
       DownloadResume.partsToDelete(all, part.name).forEach { File(part.parentFile, it).delete() }
     }
-    var offset = DownloadResume.startOffset(part.length(), System.currentTimeMillis() - part.lastModified())
+    val start = DownloadResume.start(part.length(), System.currentTimeMillis() - part.lastModified())
+    if (start.markPartBusy) part.setLastModified(System.currentTimeMillis())
+    var offset = start.offset
     while (true) {
       val conn = URL(url).openConnection() as HttpURLConnection
       conn.connectTimeout = 15_000
