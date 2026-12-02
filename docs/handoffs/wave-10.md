@@ -46,3 +46,59 @@ This continues the owner's standing instruction of 2026-12-02. The branch is `wa
 ## Current state
 - Started 2026-12-02.
 - Ledger: `w10-ledger.md` in the scratchpad.
+
+## Done (2026-12-02)
+
+**Wave 10 is DONE.** Merged: network, battery, permissions, storage, a11y. Docs 22a8de9d.
+
+**Gates:**
+- `pnpm -r test`: 0 failures. Typecheck: 0. Release: 112/0.
+- Harness: 0 failures and 0 stubcalls in every module.
+
+| Module | Tests |
+|---|---|
+| inflow | 1007 |
+| strongroom | 699 |
+| deputy | 494 |
+| design | 328 |
+| halo | 274 |
+| ai-hub | 188 |
+| open-tunnel | 152 |
+| notch | 144 |
+| clipboard | 118 |
+| netlens | 111 |
+| nexus-links | 76 |
+| pdf-scan | 59 |
+| store | 51 |
+| audio | 34 |
+| client | 14 |
+| place | 6 |
+
+**Most important fixes:**
+- **AI hub and Deputy:** a redirect could re-send prompts and screens to another host.
+- **Nexus:**
+  - Deleted text stayed recoverable in library.db.
+  - Place reminders could never be allowed.
+- **Inflow:** the recents thumbnail showed data that should stay behind its fingerprint lock.
+- **Store:**
+  - The update worker had no timeout and retried a refused token.
+  - It sent the phone model and followed redirects.
+- **Strongroom:** the sync job ran forever after sync was off.
+- **TunnelWall:** the traffic meter ran every second in the background.
+- **HomeNet:** three permissions were unused.
+- **UI (VoiceOver and Urdu):** controls inside rows could not be reached with VoiceOver, and the QR code and crop handles were mirrored on Urdu phones.
+- **New tests that pin behaviour:**
+  - each app's host set;
+  - each app's permission set;
+  - accessibility.
+
+**Merge notes:**
+- The Store's UpdateCheckWorker had a conflict between battery and network. The merged version keeps both.
+- The Nexus INTERNET line in AGENTS.md was reconciled.
+- The `test` lists in three package.json files were joined.
+
+**Next: Wave 11, release readiness for 2.0.0:**
+- upgrade and migration tests per app, from older released versions;
+- cross-app flow tests;
+- plain-words 2.0.0 release notes per app;
+- a release-tool dry run with no upload.
