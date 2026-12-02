@@ -10,14 +10,19 @@ export interface SetupRow {
   action: SetupAction;
 }
 
+/** Switched on in Settings, but not bound: the phone stopped it. */
+export const stopped = (s: ServiceState): boolean => s.accessibilityEnabled && !s.connected;
+
 export function setupRows(s: ServiceState): SetupRow[] {
   const live = (ok: boolean) => (ok ? 'ok' : 'todo');
   return [
     {
       id: 'accessibility',
-      title: 'Turn on the Deputy accessibility service',
-      detail: 'Deputy reads and taps other apps through it. Open Accessibility, then Downloaded apps, then Deputy. On the warning that follows, tick the box and wait for OK.',
-      status: live(s.accessibilityEnabled),
+      title: stopped(s) ? 'Restart the Deputy accessibility service' : 'Turn on the Deputy accessibility service',
+      detail: stopped(s)
+        ? 'The service is switched on but the phone has stopped it, so Deputy cannot read or tap other apps. Open Accessibility, then Downloaded apps, then Deputy. Switch it off, then on again.'
+        : 'Deputy reads and taps other apps through it. Open Accessibility, then Downloaded apps, then Deputy. On the warning that follows, tick the box and wait for OK.',
+      status: live(s.accessibilityEnabled && s.connected),
       action: 'accessibility',
     },
     {
@@ -75,4 +80,4 @@ export function setupRows(s: ServiceState): SetupRow[] {
 
 export const setupComplete = (rows: SetupRow[]): boolean => rows.every((r) => r.status !== 'todo');
 
-export const canRun = (s: ServiceState): boolean => s.accessibilityEnabled && s.notificationsAllowed && s.keySet && !s.runActive;
+export const canRun = (s: ServiceState): boolean => s.accessibilityEnabled && s.connected && s.notificationsAllowed && s.keySet && !s.runActive;
