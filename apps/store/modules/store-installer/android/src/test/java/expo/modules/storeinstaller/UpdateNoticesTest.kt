@@ -60,4 +60,13 @@ class UpdateNoticesTest {
     assertEquals(emptyList<Outdated>(), d.toNotify)
     assertEquals(emptyMap<String, Long>(), d.remembered)
   }
+
+  @Test fun checksThePackageCompiledInForTheIdNeverTheManifestClaim() {
+    val siblings = mapOf("netlens" to "app.netlens", "deputy" to "com.haroon.deputy")
+    assertEquals("app.netlens", UpdateNotices.packageFor("netlens", siblings))
+    assertEquals("com.haroon.store", UpdateNotices.packageFor("store", siblings))
+    // An id the Store cannot install (a newer app, or the retired notch) is not announced.
+    assertEquals(null, UpdateNotices.packageFor("notch", siblings))
+    assertEquals(null, UpdateNotices.packageFor("", siblings))
+  }
 }

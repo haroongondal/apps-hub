@@ -16,6 +16,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import expo.modules.storeinstaller.applink.SiblingPackages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -43,7 +44,8 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
       val apps = JSONObject(body).getJSONArray("apps")
       (0 until apps.length()).map(apps::getJSONObject).mapNotNull { app ->
         val android = app.optJSONObject("android") ?: return@mapNotNull null
-        val pkg = android.getString("packageName")
+        // The same package Install would touch for this id, never the manifest's claim.
+        val pkg = UpdateNotices.packageFor(app.getString("id"), SiblingPackages.ALL) ?: return@mapNotNull null
         val installed = Packages.installedVersionCode(applicationContext, pkg)
         val available = android.getLong("versionCode")
         if (installed != null && installed < available) UpdateNotices.Outdated(pkg, app.getString("name"), available) else null

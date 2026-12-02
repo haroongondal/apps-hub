@@ -4,6 +4,15 @@ package expo.modules.storeinstaller
 object UpdateNotices {
   data class Outdated(val packageName: String, val name: String, val versionCode: Long)
 
+  const val STORE_ID = "store"
+  const val STORE_PACKAGE = "com.haroon.store"
+
+  /**
+   * The package to check for a release id: the Store itself or the sibling table compiled into the Store, never the
+   * manifest's own packageName (Install ignores that too). Null for an id this Store cannot install, so it is not announced.
+   */
+  fun packageFor(id: String, siblings: Map<String, String>): String? = if (id == STORE_ID) STORE_PACKAGE else siblings[id]
+
   data class Decision(val toNotify: List<Outdated>, val remembered: Map<String, Long>)
 
   /**

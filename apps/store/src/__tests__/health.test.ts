@@ -170,3 +170,13 @@ test('the secure setting tolerates junk around entries and never matches a prefi
   assert.equal(serviceEnabled('com.haroon.deputy/.android.DeputyAccessibilityService', 'com.haroon.deputy', 'com.haroon.deputy.android.DeputyAccessibilityService'), true);
   assert.equal(serviceEnabled('', 'com.haroon.deputy', cls), false);
 });
+
+// The background update check now names packages from this native table (UpdateNotices.packageFor), so an app missing
+// from it would never be announced: every installable id but the Store and the retired notch must be there.
+test('the native sibling table covers every installable app with the same package', () => {
+  const kt = fs.readFileSync(path.join(import.meta.dirname, '../../modules/store-installer/android/src/main/java/expo/modules/storeinstaller/applink/AppLinkTarget.kt'), 'utf8');
+  const consts = Object.fromEntries([...kt.matchAll(/const val (\w+) = "([^"]+)"/g)].map((m) => [m[1]!, m[2]!]));
+  const table = Object.fromEntries([...kt.matchAll(/"([a-z-]+)" to (\w+)/g)].map((m) => [m[1]!, consts[m[2]!]]));
+  const expected = Object.fromEntries(Object.entries(ANDROID_PACKAGES).filter(([id]) => id !== 'store' && id !== 'notch'));
+  assert.deepEqual(table, expected);
+});
