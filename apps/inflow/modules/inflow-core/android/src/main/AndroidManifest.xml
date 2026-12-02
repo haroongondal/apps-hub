@@ -22,6 +22,8 @@
     <package android:name="com.haroon.strongroom" />
     <package android:name="com.haroon.pdfeditor" />
     <package android:name="com.haroon.halo" />
+    <!-- TunnelWall, for the shield share read before Pay with Deputy (I11). -->
+    <package android:name="com.opentunnel.open_tunnel_vpn" />
     <!-- The Store, opened by "Install AI hub" when AI hub is missing. -->
     <package android:name="com.haroon.store" />
     <!-- The morning briefing reads these shares of the owner's other apps (HomeNet, Strongroom, Deputy, Nexus): query only, signature-guarded on their side. -->
