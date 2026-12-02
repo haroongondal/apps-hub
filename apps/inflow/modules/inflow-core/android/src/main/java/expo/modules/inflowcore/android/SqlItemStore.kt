@@ -437,6 +437,15 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     run("DELETE FROM gmail_senders WHERE query = ?", query)
   }
 
+  /** SearchRefold: items after [afterId] by id, with their saved search text. */
+  fun searchRows(afterId: Long, limit: Int): List<Pair<Long, String>> =
+    query("SELECT id, search FROM items WHERE id > ? ORDER BY id LIMIT ?", afterId, limit.toLong())
+      .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to (c.str(1) ?: "")) } }
+
+  fun setSearch(id: Long, search: String) {
+    run("UPDATE items SET search = ? WHERE id = ?", search, id)
+  }
+
   fun setGmailCursor(query: String, uidValidity: Long, lastUid: Long) {
     run("UPDATE gmail_senders SET uid_validity = ?, last_uid = ? WHERE query = ?", uidValidity, lastUid, query)
   }
@@ -645,7 +654,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
 
   companion object {
     private const val DB_NAME = "inflow.db"
-    private const val SCHEMA_VERSION = 11
+    private const val SCHEMA_VERSION = 12
     private const val GENERIC_FAILURE =
       "Inflow can't open your saved history. The history file is kept, not deleted. Restart the phone and try again."
     private const val ITEM_COLUMNS = "i.id, i.pkg, i.app_label, i.sender, i.sender_key, COALESCE(n.name, i.sender), i.conversation, " +
@@ -663,8 +672,8 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     internal val NEVER_SEND_FILTER = "i.otp_expires_at IS NULL AND $SMS_OR_EMAIL AND $SENDABLE"
     // P17: a search word matches the text saved at capture (sender, chat, title, message), the owner's name for the sender or the chat
     // (sender_names, read live so a rename counts at once) or the AI summary. Names and summary are folded in SQL as SearchText does for
-    // case (ASCII), Arabic yeh and kaf, and tatweel; harakat are not stripped there. SEARCH_WORD_ARGS ?s per word, all the same pattern.
-    private fun folded(x: String) = "replace(replace(replace(lower($x), '\u064A', '\u06CC'), '\u0643', '\u06A9'), '\u0640', '')"
+    // case (ASCII) and its one-character folds (SearchText.SQL_PAIRS); harakat are not stripped there. SEARCH_WORD_ARGS ?s per word, all the same pattern.
+    private fun folded(x: String) = SearchText.sql(x)
     internal val SEARCH_WORD = "(i.search LIKE ? ESCAPE '\\' OR ${folded("n.name")} LIKE ? ESCAPE '\\' OR ${folded("r.summary")} LIKE ? ESCAPE '\\' " +
       "OR EXISTS (SELECT 1 FROM sender_names cn WHERE cn.sender_key = i.conversation_key AND ${folded("cn.name")} LIKE ? ESCAPE '\\'))"
     internal const val SEARCH_WORD_ARGS = 4
@@ -890,6 +899,13 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       "CREATE TABLE receipt_links(txn_id INTEGER PRIMARY KEY, nexus_item TEXT NOT NULL, linked_at INTEGER NOT NULL)",
     )
 
+    // Not a table change: SearchText folds more since 2026-12-02 (heh and yeh forms, native digits, soft hyphen), so every saved search
+    // text is folded again, in the background and resumable (SearchRefold, started from StoreHolder.backfill), from the first item.
+    // The key is SearchRefold.CURSOR_KEY (schema-upgrade.test.mjs checks they agree).
+    internal val SCHEMA_V12 = listOf(
+      "INSERT OR REPLACE INTO meta(k, v) VALUES ('searchRefoldCursor', '0')",
+    )
+
     // Runs after SCHEMA_V6, in its transaction: the old names become the new ones (money out), and a money-in txn holding a name that is not a money-in category is cleared to be categorised again.
     internal const val V6_RENAME = "UPDATE txns SET category = ? WHERE category = ? AND direction = 'OUT'"
     internal val V6_CLEAR_IN = "UPDATE txns SET category = NULL WHERE direction = 'IN' AND category IS NOT NULL AND category NOT IN (${Categories.IN.joinToString { "?" }})"
@@ -990,6 +1006,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
           if (db.version < 9) SCHEMA_V9.forEach(db::execSQL)
           if (db.version < 10) SCHEMA_V10.forEach(db::execSQL)
           if (db.version < 11) SCHEMA_V11.forEach(db::execSQL)
+          if (db.version < 12) SCHEMA_V12.forEach(db::execSQL)
           db.version = SCHEMA_VERSION
           db.setTransactionSuccessful()
         } finally {
