@@ -47,7 +47,7 @@ export interface KeyCipher {
 }
 
 export class AiKeyStore {
-  private cached: string | null | undefined = undefined
+  private cached: string | null = null
 
   constructor(
     private readonly file: string,
@@ -62,9 +62,9 @@ export class AiKeyStore {
     return fs.existsSync(this.file)
   }
 
+  // Only a key that unsealed is remembered: a refused Keychain prompt may be allowed next time.
   read(): string | null {
-    if (this.cached !== undefined) return this.cached
-    this.cached = this.unseal()
+    if (this.cached === null) this.cached = this.unseal()
     return this.cached
   }
 
@@ -75,7 +75,13 @@ export class AiKeyStore {
     }
     fs.mkdirSync(path.dirname(this.file), { recursive: true })
     const partial = `${this.file}.partial`
-    fs.writeFileSync(partial, this.cipher.encrypt(key), { mode: 0o600 })
+    const descriptor = fs.openSync(partial, 'w', 0o600)
+    try {
+      fs.writeSync(descriptor, this.cipher.encrypt(key))
+      fs.fsyncSync(descriptor)
+    } finally {
+      fs.closeSync(descriptor)
+    }
     fs.renameSync(partial, this.file)
     this.cached = key
   }

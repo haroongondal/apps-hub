@@ -6,6 +6,24 @@ const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 const HOST_SHAPE = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*$`)
 const TEMPLATE = /\{\{(\w+)\}\}/g
 
+// Shared parents where unrelated owners each hold a subdomain. One-word hosts are
+// refused by the dot rule; these are the common multi-part ones.
+export const PUBLIC_SUFFIXES: ReadonlySet<string> = new Set([
+  'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk', 'ltd.uk', 'plc.uk',
+  'com.au', 'net.au', 'org.au', 'co.nz', 'co.jp', 'ne.jp', 'or.jp', 'co.in', 'co.za', 'co.kr',
+  'com.br', 'com.cn', 'com.mx', 'com.tr', 'com.sg', 'com.hk', 'com.pk', 'org.pk', 'net.pk', 'edu.pk', 'gov.pk',
+  'com.sa', 'com.eg', 'com.ae', 'co.ae',
+  'github.io', 'gitlab.io', 'vercel.app', 'netlify.app', 'pages.dev', 'workers.dev', 'web.app',
+  'firebaseapp.com', 'herokuapp.com', 'appspot.com', 'blogspot.com', 'cloudfront.net',
+  'azurewebsites.net', 's3.amazonaws.com', 'onrender.com', 'fly.dev', 'glitch.me', 'repl.co', 'ngrok.io'
+])
+
+export function isAllowableHost(host: string): boolean {
+  if (!HOST_SHAPE.test(host)) return false
+  if (!host.includes('.') && host !== 'localhost') return false
+  return !PUBLIC_SUFFIXES.has(host)
+}
+
 export function hostOf(url: string): string | null {
   let parsed: URL
   try {
@@ -23,8 +41,18 @@ export function normaliseHost(raw: string): string | null {
   const text = raw.trim().toLowerCase().replace(/^\*\./, '')
   if (text === '') return null
   const host = hostOf(text.includes('://') ? text : `https://${text}`)
-  if (host === null || !HOST_SHAPE.test(host)) return null
+  if (host === null || !isAllowableHost(host)) return null
   return host
+}
+
+export function developmentHosts(packaged: boolean, raw: string | undefined): string[] {
+  if (packaged || !raw) return []
+  const hosts = new Set<string>()
+  for (const entry of raw.split(',')) {
+    const host = normaliseHost(entry)
+    if (host !== null) hosts.add(host)
+  }
+  return [...hosts]
 }
 
 export function hostAllowed(host: string, allowed: Iterable<string>): boolean {
@@ -43,7 +71,7 @@ export function routineHosts(definition: RoutineDefinition, params: Record<strin
     if (step.kind !== 'navigate') continue
     const url = step.url.replace(TEMPLATE, (_, key: string) => params[key] ?? '')
     const host = hostOf(url)
-    if (host !== null) hosts.add(host)
+    if (host !== null && isAllowableHost(host)) hosts.add(host)
   }
   for (const entry of definition.allowedHosts ?? []) hosts.add(entry)
   return [...hosts]

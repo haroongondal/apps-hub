@@ -2461,6 +2461,29 @@ describe('where a run may navigate', () => {
     expect(events.at(-1)?.status).toBe('done')
   })
 
+  it('blocks a routine navigate that has no web host at all', async () => {
+    const { browser, opened } = navigating()
+
+    for (const url of ['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/passwd', 'shop.example.com/cart']) {
+      await expect(
+        new AutomationOrchestrator(browser, fakeClaude()).runRoutine(routine([{ kind: 'navigate', url }]), {}, SILENT)
+      ).rejects.toThrow(/only http and https addresses/)
+    }
+    expect(opened).toEqual([])
+  })
+
+  it('tells a goal run its address is unusable instead of sending it to the browser', async () => {
+    const { browser, opened } = navigating()
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'javascript:alert(1)', step_description: 'run a script' }]
+    })
+
+    await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'do a thing', SILENT)
+
+    expect(opened).toEqual([])
+    expect(threadText(claude.threadsPerCall[1])).toMatch(/only http and https addresses/)
+  })
+
   it('never opens the site when the person stops the run instead', async () => {
     const { browser, opened } = navigating()
     browser.holdForHuman = () => Promise.reject(new RunCancelledError())

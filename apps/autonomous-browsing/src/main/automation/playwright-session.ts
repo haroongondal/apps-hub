@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import pageCoreSource from '../../../extension/page-core.js?raw'
 import { resolveStep } from '../../shared/routines'
+import { developmentHosts } from '../../shared/nav-scope'
 import type { ActionStep } from '../../shared/types'
 import { filterDom, optimizeScreenshot } from '../lib/TokenOptimizer'
 import type { ChromeEndpoint, ChromeProcess } from './chrome-process'
@@ -637,11 +638,7 @@ function isMissing(value: unknown): boolean {
 }
 
 export function navAllowlist(raw = process.env['AUTOMATION_NAV_ALLOWLIST']): string[] {
-  if (!raw) return []
-  return raw
-    .split(',')
-    .map((host) => host.trim().toLowerCase())
-    .filter((host) => host.length > 0)
+  return developmentHosts(false, raw)
 }
 
 function hostAllowed(hostname: string, allowed: string[]): boolean {

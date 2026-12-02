@@ -152,6 +152,23 @@ describe('the saved key', () => {
     })
   })
 
+  it('tries again after a refused unlock, so allowing the Keychain prompt later works', () => {
+    new AiKeyStore(file, fakeCipher()).save(KEY)
+    let refuse = true
+    const store = new AiKeyStore(
+      file,
+      fakeCipher({
+        decrypt: (sealed) => {
+          if (refuse) throw new Error('the owner denied the prompt')
+          return Buffer.from([...sealed].reverse()).toString('utf8')
+        }
+      })
+    )
+    expect(store.read()).toBeNull()
+    refuse = false
+    expect(store.read()).toBe(KEY)
+  })
+
   it('tells the window only that a key exists, never the key', () => {
     const store = new AiKeyStore(file, fakeCipher())
     store.save(KEY)
