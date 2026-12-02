@@ -651,3 +651,15 @@ Written 2026-12-02 for branch `wave-11`. Every check below is **NOT RUN**. The A
 3. NOT RUN: Deputy, set a model, a step limit and a cost limit, then update the app: the settings are all still set, and a limit is never higher than before.
 4. NOT RUN: Halo, with Inflow's briefing share on: the preview shows no line naming who is home, only Halo's own count (with "Show private briefing lines" on).
 5. NOT RUN: Clipboard, pin more than 200 one-time codes with one text clip after them, turn on "Let Nexus read my pinned clips": the text clip reaches Nexus and nothing already read is deleted.
+
+## Wave 12 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-12`. Every check below is **NOT RUN**. The Electron, Swift and Android code was not run in the cloud run. Claim the phone first (`coord claim device:<serial>`) for the Android checks; items 1 to 4 need the Mac, items 5 to 7 an iPhone, only if the owner uses iOS.
+
+1. NOT RUN: Design Editor on the Mac, open Media tools: add a video, pick an Output folder, press Start. The job runs and the file lands in that folder. Start another and press Cancel: it shows Cancelled. The window has no "Add music" tool or song picker.
+2. NOT RUN: Design Editor on the Mac, full screen on the media player works and the copy button for a design still writes to the clipboard. Nothing else asks for camera, microphone, location or notifications.
+3. NOT RUN: Design Editor on the Mac, Design with AI (with a key saved) still returns a layout.
+4. NOT RUN: PDF editor on the Mac: open a PDF, edit, save, and use full screen. It loads, renders and saves as before.
+5. NOT RUN: HomeNet on an iPhone, run a scan: devices are found, and a normal scan still finishes (the 350 ms default is unchanged).
+6. NOT RUN: TunnelWall on an iPhone, connect with the kill switch off, then Disconnect: the app stays stable and a later connect works.
+7. NOT RUN: Nexus on an iPhone, start the app: it opens to the Library and does not crash. Scan, place reminders and text scanning answer that they are on Android only.

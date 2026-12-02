@@ -47,6 +47,10 @@ Current apps:
   `startActivityForResult` from the screen, carrying only HomeNet's fixed task text (no context,
   apps, address or credentials); Deputy starts nothing until the owner taps Start, and its
   confirmation gate is unchanged. iOS answers `{ supported: false }` and hides the button.
+  `startTcpScan` takes `timeoutMs` as optional: missing means 350 ms, otherwise it is clamped to 50 to
+  2000 ms, on Android and iOS alike (`TcpProbe.sweepTimeoutMs`, Swift `sweepTimeoutMs`). iOS also
+  refuses more than 256 addresses, as Android does, and an address that does not parse as dotted IPv4
+  counts as unreachable, never as a live host.
   Background checks show "Last check ran 40 minutes ago" (Android, only while a check is on and
   home is saved). `lastCheckAt` is written only by the two workers (`HomeWatchStore.checkRan`,
   also on a run off the home Wi-Fi); opening the app moves only the heartbeat. When no check has
@@ -105,6 +109,8 @@ Current apps:
   serves its last row until it thaws. No Wi-Fi name, access point or address leaves the phone;
   when the red-pulse state flips it sends Halo the data-free `com.haroon.autopilot.CHANGED` ping.
   Shares: `packages/open-tunnel-core/src/shield-share.ts`. Relay ranking (`relay-memory.ts`, `fitness.ts`): relays that answered the TCP probe stay ahead of silent ones whatever their history or listed ping; a relay that connected within the last fade window still counts as answered, so one missed probe does not sink it; a negative uptime does not make fitness NaN. VPN Gate rows with no address or a remote port outside 1 to 65535 are not listed, and a remote line that names its protocol keeps its port. Auto-select counts a relay that cannot start as failed and moves on to the next.
+  On iOS, stopping clears the App Group hand-off unless it is a usable kill-switch one, so no stale
+  config text (a WireGuard PrivateKey included) stays behind.
   VPN Gate download caps (`lines.ts`): at most 64 KB per line and 16 MB per body; past either, the download is aborted (`VpnGateBodyTooLargeError`), that source fails and the cached list stays.
   "Trust my home Wi-Fi as HomeNet sees it" (Settings, Android 12+, off by
   default) lets HomeNet's `home_now` row decide Trusted Wi-Fi auto-connect and the Shields
@@ -293,6 +299,12 @@ Current apps:
   Swift); `kotlinx-serialization-json` 1.8.1 (Apache-2.0, the version ai-hub-client already
   ships) is an implementation dependency; no telemetry, no new third-party package;
   `allowBackup` is false.
+  On iOS the Android-only modules load optionally and nothing stops the app at start-up: `pdf-scan`,
+  `place-reminders` and `text-ocr` reject every call with an "on Android only" message; `audio-chunks` and
+  `nexus-links` are null.
+  Desktop: `apps/pdf-editor-desktop` allows only the full screen permission, sets `sandbox`, `contextIsolation`
+  and no Node integration explicitly, and `packages/pdf-editor-engine/desktop.html` carries the same offline
+  Content-Security-Policy as `mobile.html`.
   Ask keeps what it sends under a 12,000-character source budget
   (`fitSources` in `packages/knowledge-core/src/budget.ts`); it trims graph facts first, then other
   apps' messages (weakest first), then CVs (down to 1,500 characters, last first), then the owner's
@@ -361,7 +373,11 @@ Current apps:
   release id `design-editor`) runs the same canvas in a WebView plus the media tools
   as a Kotlin foreground queue (`modules/design-media`). Pure logic in
   `packages/media-core`. Specs: `docs/design-editor/`; progress:
-  `docs/handoffs/design-editor-media.md`. Brand kit can pull dominant colours from an image the
+  `docs/handoffs/design-editor-media.md`. Mac windows set `sandbox`, `contextIsolation` and no Node integration explicitly
+  (`apps/design-editor/windows.js`), and a permission handler allows only full screen and clipboard write. The Mac
+  AI request (`aiSanitise`, `ai-keys.js`) passes only `messages`, `tools`, `tool_choice` and `reasoning_effort`, and
+  caps `max_completion_tokens` at 8000. Mac "Add music" is not built (Later ideas, `docs/design-editor/PRD.md`).
+  Brand kit can pull dominant colours from an image the
   person picks (shrunk to 128 px on a canvas, median-cut in
   `packages/design-editor-engine/image-maths.js`); this runs entirely on the device and nothing
   is sent anywhere. On the phone, Design Editor is a share-sheet target for pictures and videos:
