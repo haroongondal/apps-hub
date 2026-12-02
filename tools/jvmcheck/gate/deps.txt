@@ -1,0 +1,21 @@
+# Compile-only jars for gate.sh, fetched from Maven Central by fetch.sh (no transitive dependencies; list each one).
+# The Android framework at API 36 (Android 16), the level Expo SDK 54 compiles and targets: Robolectric's build of the
+# whole framework jar. Real signatures, but it also holds @hide classes and members, so a hidden-API call compiles
+# here. Not android-all-instrumented: Robolectric's instrumentation makes every class and method non-final and adds
+# its own interfaces (ShadowedObject, InstrumentedInterface) as supertypes, which would hide `final` errors.
+org.robolectric:android-all:16-robolectric-13921718-2
+# React Native 0.81.5 (the version in the lockfile) and what its classes reach.
+com.facebook.react:react-android:0.81.5:release@aar
+com.facebook.fbjni:fbjni:0.7.0@aar
+com.facebook.soloader:soloader:0.12.1@aar
+com.facebook.soloader:nativeloader:0.12.1
+com.facebook.soloader:annotation:0.12.1
+com.facebook.infer.annotation:infer-annotation:0.18.0
+com.facebook.yoga:proguard-annotations:1.19.0
+com.google.code.findbugs:jsr305:3.0.2
+javax.inject:javax.inject:1
+# Libraries the modules ship (versions from each module's build.gradle).
+net.zetetic:sqlcipher-android:4.20.0@aar
+com.microsoft.onnxruntime:onnxruntime-android:1.32.0@aar
+dev.ffmpegkit-maintained:ffmpeg-kit-min:8.1.7@aar
+com.journeyapps:zxing-android-embedded:4.3.0@aar
