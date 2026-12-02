@@ -86,6 +86,9 @@ const RULES: Rule[] = [
     // A month without a year is the latest one that has begun: in November, "march" is this March and "december" last December.
     re: new RegExp(`\\b(${MONTH_WORD})(?:\\s+(\\d{4}))?\\b`),
     window: (m, n) => {
+      // "ami jan", "dada jan": a bare "jan" with no year right after a word that is not a filler is the Urdu honorific.
+      const before = m.input.slice(0, m.index).trim().split(' ').pop();
+      if (m[1] === 'jan' && !m[2] && before && !FILLER.has(before)) return null;
       const month = MONTHS.indexOf(m[1].slice(0, 3));
       const year = m[2] ? +m[2] : month > n.getMonth() ? n.getFullYear() - 1 : n.getFullYear();
       return { fromMs: at(year, month, 1), toMs: at(year, month + 1, 1) };
