@@ -20,6 +20,7 @@ import expo.modules.designmedia.core.PhotoIndexFile
 import expo.modules.designmedia.core.TRASH_KEEP_MS
 import expo.modules.designmedia.core.cleanupGroups
 import expo.modules.designmedia.core.galleryImageId
+import expo.modules.designmedia.core.reelFlags
 import expo.modules.designmedia.core.recentEntries
 import expo.modules.kotlin.exception.CodedException
 import java.io.File
@@ -67,6 +68,21 @@ object CleanupTool {
       "lookalike" to mapOf("default" to LOOKALIKE_DEFAULT, "strict" to LOOKALIKE_STRICT),
       "indexed" to rows.size,
     )
+  }
+
+  // For the reel: the Clean up verdict on each asked-for photo, judged against the whole indexed gallery so a twin
+  // elsewhere still counts. Photos not in the index are left out of the answer (the reel keeps them).
+  fun reelQuality(ctx: Context, uris: List<String>): List<Map<String, Any?>> {
+    val want = uris.mapNotNull { idOf(it) }.toSet()
+    if (want.isEmpty()) return emptyList()
+    val rows = PhotoIndexFile.read(File(ctx.filesDir, "photo-index.bin"))
+    val meta = gallery(ctx)
+    val photos = rows.mapNotNull { r ->
+      meta[r.key.id]?.let { CleanupPhoto(r.key.id, r.vec, r.scores, it.bytes, it.takenAt, it.pixels, it.path) }
+    }
+    return reelFlags(photos).filter { it.id in want }.map {
+      mapOf("uri" to uriOf(it.id), "blurry" to it.blurry, "dark" to it.dark, "group" to it.group, "best" to it.best)
+    }
   }
 
   fun recentlyRemoved(ctx: Context): List<Map<String, Any>> {

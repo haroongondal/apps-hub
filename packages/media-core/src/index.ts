@@ -27,3 +27,5 @@ export * from './music.ts';
 export * from './songs.ts';
 export * from './shared.ts';
 export * from './reel.ts';
+export * from './query-words.ts';
+export * from './islamic-dates.ts';
