@@ -73,7 +73,7 @@ object LinkShares {
     is Int -> v.toLong()
     is Double -> v.takeIf { it.isFinite() && it == Math.floor(it) && abs(it) <= MAX_SAFE }?.toLong()
     else -> null
-  }?.takeIf { abs(it) <= MAX_SAFE }
+  }?.takeIf { it in -MAX_SAFE..MAX_SAFE }
 
   private fun optLong(r: RawRow, k: String): Long? = if (r[k] == null) null else need(long(r, k))
 
