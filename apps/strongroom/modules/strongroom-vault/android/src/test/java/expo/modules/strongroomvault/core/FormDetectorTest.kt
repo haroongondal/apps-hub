@@ -346,6 +346,15 @@ class FormDetectorTest {
     assertEquals(form(), FormDetector.detect(listOf(node(0, idEntry = "otp"))))
   }
 
+  @Test fun urduAndArabicWordsMarkCodeFields() {
+    for (s in listOf("رمز", "كود", "کوڈ", "تصدیق", "التحقق", "رمزالتحقق")) {
+      assertEquals(s, form(otp = listOf(0)), FormDetector.detect(listOf(node(0, idEntry = s, inputType = number))))
+      assertEquals(s, form(otp = listOf(0)), FormDetector.detect(listOf(node(0, hintText = s, inputType = number))))
+    }
+    // Still needs a numeric box.
+    assertEquals(form(), FormDetector.detect(listOf(node(0, idEntry = "رمز"))))
+  }
+
   @Test fun otpBoxesAreFourToEightDigitsLong() {
     assertEquals(form(otp = listOf(0)), FormDetector.detect(listOf(node(0, idEntry = "otp", inputType = number, maxLength = 4))))
     assertEquals(form(otp = listOf(0)), FormDetector.detect(listOf(node(0, idEntry = "otp", inputType = number, maxLength = 8))))

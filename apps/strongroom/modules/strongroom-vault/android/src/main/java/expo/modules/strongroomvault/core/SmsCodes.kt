@@ -6,7 +6,7 @@ import java.util.ArrayDeque
  * Verification codes read from incoming text messages (DESIGN §15.3). The
  * extraction is conservative and bounded: a 4–8 digit run — or an alphanumeric
  * run that holds a digit — within a few words of a code, otp, pin, verification,
- * 2FA, confirmation or tasdeeq keyword, English and Roman-Urdu. The cache is
+ * 2FA, confirmation or tasdeeq keyword, English, Roman-Urdu, Urdu and Arabic (Arabic-Indic and Persian digits count as digits). The cache is
  * volatile memory only: at most the last few codes, each gone two minutes after
  * it arrived. Nothing here touches disk, logs or the vault, so it works while
  * the vault is locked — a code is not vault content.
@@ -20,12 +20,24 @@ object SmsCodes {
   private val cache = ArrayDeque<Code>()
   private const val MAX = 4
   private const val NEAR = 24
-  private val KEYWORD = Regex("(?i)(?<![a-z0-9])(code|otp|pin|verification|verify|2\\s?fa|confirmation|confirm|tasdeeq|tasdiq|tasdeek)(?![a-z0-9])")
+  private val KEYWORD = Regex("(?i)(?<![a-z0-9])(code|otp|pin|verification|verify|2\\s?fa|confirmation|confirm|tasdeeq|tasdiq|tasdeek|رمز|كود|کوڈ|تصدیق|التحقق)(?![a-z0-9])")
   private val DIGITS = Regex("(?<!\\d)\\d{4,8}(?!\\d)")
   private val ALNUM = Regex("(?<![0-9A-Za-z])[0-9A-Za-z]{4,8}(?![0-9A-Za-z])")
 
+  /** Arabic-Indic and Persian digits become ASCII digits, one for one, so ranges stay put. */
+  fun foldDigits(text: String): String = buildString(text.length) {
+    for (c in text) append(
+      when (c) {
+        in '\u0660'..'\u0669' -> '0' + (c - '\u0660')
+        in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0')
+        else -> c
+      },
+    )
+  }
+
   /** The code a message names, or null when nothing code-like sits near a keyword. */
-  fun extract(body: String): String? {
+  fun extract(rawBody: String): String? {
+    val body = foldDigits(rawBody)
     val keywords = KEYWORD.findAll(body).map { it.range }.toList()
     if (keywords.isEmpty()) return null
     // Distance to the nearest keyword; a candidate the keyword overlaps counts as touching it.

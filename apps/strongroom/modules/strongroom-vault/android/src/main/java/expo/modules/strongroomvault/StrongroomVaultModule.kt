@@ -55,6 +55,7 @@ import expo.modules.strongroomvault.core.ImportResult
 import expo.modules.strongroomvault.core.KdfOutOfRange
 import expo.modules.strongroomvault.core.MigrationImport
 import expo.modules.strongroomvault.core.Otp
+import expo.modules.strongroomvault.core.PasswordGenerator
 import expo.modules.strongroomvault.core.PasswordHealth
 import expo.modules.strongroomvault.core.LostState
 import expo.modules.strongroomvault.core.RecoveryKey
@@ -197,6 +198,12 @@ class StrongroomVaultModule : Module() {
       } finally {
         key.fill(0)
       }
+    }
+
+    // A new password for the Generate button. Needs an unlocked vault like the other secret calls; the result is never logged or kept.
+    Function("generatePassword") { length: Int, symbols: Boolean ->
+      vault()
+      PasswordGenerator.generate(length, symbols)
     }
 
     AsyncFunction("setUp") Coroutine { password: String, recoveryKey: String ->

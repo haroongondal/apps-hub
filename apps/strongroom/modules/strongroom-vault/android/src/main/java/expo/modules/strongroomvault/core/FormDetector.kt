@@ -88,7 +88,7 @@ object FormDetector {
   private val SPACE = Regex("\\s+")
   private val CAMEL_HUMP = Regex("([a-z0-9])([A-Z])")
   private val PASSWORD_WORD = Regex("(?<![a-z])(pass(word|wd|code|phrase)(?![a-z])|pass$)")
-  private val OTP_WORD = Regex("(?<![a-z0-9])(code|otp|verification|2\\s?fa|confirmation|tasdeeq|tasdiq|tasdeek)(?![a-z0-9])")
+  private val OTP_WORD = Regex("(?<![a-z0-9])(code|otp|verification|2\\s?fa|confirmation|tasdeeq|tasdiq|tasdeek|رمز|كود|کوڈ|تصدیق|التحقق)(?![a-z0-9])")
   private val OTP_NOT = Regex("(?<![a-z0-9])(cvc|cvv|csc|pin|security|card|postal|post|zip|country|area|pass(word|wd|code|phrase)?)(?![a-z0-9])")
   private val NUMERIC_HTML = setOf("number", "tel")
   private val USER_WORD = Regex("user|email|login")
