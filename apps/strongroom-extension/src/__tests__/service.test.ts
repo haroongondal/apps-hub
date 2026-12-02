@@ -1535,3 +1535,100 @@ test('candidates say the fingerprint is on, so the page does not preview codes, 
   await add(plain);
   assert.equal('gated' in (await plain.call<object>({ type: 'candidates' }, BANK)), false);
 });
+
+// The page script asks for codes on focus to preview them, and a page can focus a field from script: that is no sign the
+// owner is at the browser, so it must not keep the popup's session unlocked.
+test('a page asking for codes never holds off the auto-lock', async () => {
+  const s = await unlocked(deviceVault());
+  const id = await addWithCode(s);
+  const base = s.timer.resets;
+  for (let i = 0; i < 3; i++) assert.ok(await s.call<TotpState | null>({ type: 'totpCode', id }, page('https://login.bank.com/')));
+  assert.equal(s.timer.resets, base);
+});
+
+// The worker answers messages concurrently: two tabs signing in at once, or a save on one tab while another is forgotten, must each keep the other's capture.
+test('captures from two tabs at once are both kept, and forgetting one never drops another', async () => {
+  const s = await unlocked();
+  await Promise.all([
+    s.call({ type: 'capture', username: 'ann', password: 'secret-1' }, page('https://shop.example.com/', 21)),
+    s.call({ type: 'capture', username: 'bob', password: 'secret-2' }, page('https://mail.example.org/', 22)),
+  ]);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 21 }))?.username, 'ann');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  await Promise.all([
+    s.call({ type: 'resolvePending', tabId: 21, action: 'dismiss' }),
+    s.call({ type: 'capture', username: 'cy', password: 'secret-3' }, page('https://news.example.net/', 23)),
+  ]);
+  assert.equal(await s.call({ type: 'pending', tabId: 21 }), null);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 23 }))?.username, 'cy');
+});
+
+// The phone's Saves.decide uses the same rule (username-cases.json), so a sign-in saved on either end updates the one synced login.
+test('a captured username is matched as on the phone: case and edge spaces ignored, nothing else', async () => {
+  const s = await unlocked();
+  await add(s, { username: 'Me@Bank.com' });
+  const at = page('https://login.bank.com/', 31);
+  await s.call({ type: 'capture', username: ' me@bank.com\t', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'update');
+  await s.call({ type: 'capture', username: 'me@bank.com​', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'new');
+});
+
+// capture-rules.ts picks the new password in the page; the worker then puts it on the login the form belongs to.
+test('a changed password from a form with no username updates the site\'s one login, and never adds a login without a name', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/account/password', 41);
+  await s.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
+  assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 41 }), { intent: 'update', host: 'login.bank.com', username: 'me', name: 'Bank', locked: false });
+  await s.call({ type: 'resolvePending', tabId: 41, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW2);
+  assert.equal((await s.call<{ rows: Row[] }>({ type: 'list' })).rows.length, 1);
+
+  // A named account still goes by its username; with two logins for the site and no name, it is offered as new, not guessed.
+  await s.call({ type: 'capture', username: 'ME', password: 'pw-3', change: true }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'update');
+  await add(s, { username: 'other' });
+  await s.call({ type: 'capture', username: '', password: 'pw-4', change: true, current: 'pw-3' }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+  // Without the change flag an empty username is an ordinary sign-in, as before.
+  const lone = await unlocked();
+  await add(lone);
+  await lone.call({ type: 'capture', username: '', password: PW2, change: 'yes' }, at);
+  assert.equal((await lone.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+});
+
+// Same rule as the phone (username-cases.json "pick"): a case twin is never overwritten by a guess.
+test('with "Bob" and "bob" saved, a sign-in updates the exact one, and a third spelling is offered as new', async () => {
+  const s = await unlocked();
+  const { id: lower } = await add(s, { username: 'bob' });
+  const { id: upper } = await add(s, { username: 'Bob' });
+  const at = page('https://login.bank.com/', 51);
+  await s.call({ type: 'capture', username: 'Bob', password: PW2 }, at);
+  await s.call({ type: 'resolvePending', tabId: 51, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id: upper })).password, PW2);
+  assert.equal((await s.call<Detail>({ type: 'get', id: lower })).password, PW1);
+  await s.call({ type: 'capture', username: 'BOB', password: 'pw-3' }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 51 })).intent, 'new');
+});
+
+// A page can add hidden current- and new-password boxes of its own: without the saved password typed in, it gets only the "new login" card.
+test('a change with no username names the site\'s login only when the typed current password is that login\'s saved one', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/', 61);
+  for (const current of [undefined, '', 'not-the-password', 42]) {
+    await s.call({ type: 'capture', username: '', password: PW2, change: true, ...(current !== undefined && { current }) }, at);
+    assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 61 }), { intent: 'new', host: 'login.bank.com', username: '', name: null, locked: false }, String(current));
+  }
+  await s.call({ type: 'resolvePending', tabId: 61, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW1);
+  // The current password alone, without the change flag, proves nothing either.
+  const fresh = await unlocked();
+  await add(fresh);
+  await fresh.call({ type: 'capture', username: '', password: PW2, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'new');
+  await fresh.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'update');
+});

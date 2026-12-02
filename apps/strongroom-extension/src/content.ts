@@ -1,3 +1,4 @@
+import { passwordToSave } from './capture-rules.ts';
 import { OTP_NOT, OTP_WORD, foldDigits, patternIsNumeric } from './otp-words.ts';
 
 type Row = { id: string; name: string; username: string; totp?: boolean };
@@ -71,12 +72,22 @@ function setValue(el: HTMLInputElement, value: string) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+// Password boxes the person typed or pasted into (or Strongroom filled on their click); a box a page filled from script is ignored.
+const typedBoxes = new WeakSet<HTMLInputElement>();
+window.addEventListener('input', (e) => {
+  if (e.isTrusted && e.target instanceof HTMLInputElement && e.target.type === 'password') typedBoxes.add(e.target);
+}, true);
+
 function fillForm(username: string, password: string, near?: HTMLInputElement): ParentNode {
   const all = passwordFields();
-  const pw = (near && all.find((p) => p === near || usernameFor(p) === near)) ?? all[0];
+  // From the page menu, never a password box in another form: on a username-only step beside a sign-up form, the chosen box alone is filled.
+  const pw = (near && all.find((p) => p === near || usernameFor(p) === near)) ?? all.find((p) => !near || p.form === near.form);
   const user = pw ? usernameFor(pw) : near && isUserField(near) ? near : null;
   if (user && username) setValue(user, username);
-  if (pw) setValue(pw, password);
+  if (pw) {
+    setValue(pw, password);
+    typedBoxes.add(pw);
+  }
   return pw?.form ?? near?.form ?? document;
 }
 
@@ -186,26 +197,31 @@ window.addEventListener('scroll', hideMenu, true);
 window.addEventListener('resize', hideMenu);
 
 let lastReport = { value: '', at: 0 };
-function report(pw: HTMLInputElement) {
-  if (!pw.value || (pw.value === lastReport.value && Date.now() - lastReport.at < 2000)) return;
+// A change-password page often keeps the account name in a hidden autocomplete=username box rather than a visible one.
+const namedUsername = (scope: ParentNode) => [...scope.querySelectorAll<HTMLInputElement>('input')]
+  .find((i) => i.value && (i.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/).includes('username'))?.value ?? '';
+/** Saves the password capture-rules.ts picks from the form's password boxes: on a change form the new one, never the current one. */
+function report(scope: ParentNode) {
+  const boxes = [...scope.querySelectorAll<HTMLInputElement>('input[type=password]')];
+  const chosen = passwordToSave(boxes.map((b) => ({ value: b.value, autocomplete: b.getAttribute('autocomplete') ?? '', typed: typedBoxes.has(b) })));
+  const pw = chosen && boxes[chosen.index];
+  if (!pw || (pw.value === lastReport.value && Date.now() - lastReport.at < 2000)) return;
   lastReport = { value: pw.value, at: Date.now() };
-  void send({ type: 'capture', username: usernameFor(pw)?.value ?? '', password: pw.value });
+  const current = chosen.current === undefined ? {} : { current: boxes[chosen.current].value };
+  void send({ type: 'capture', username: usernameFor(pw)?.value || namedUsername(scope), password: pw.value, change: chosen.change, ...current });
 }
-const filledPassword = (scope: ParentNode) => [...scope.querySelectorAll<HTMLInputElement>('input[type=password]')].find((p) => p.value);
 
 // A script's own el.click() or synthetic key event is not a sign-in; only the person's real input counts.
 // On window, registered at document_start, so a page that stops the event in its own early capture listener cannot hide the sign-in.
 window.addEventListener('submit', (e) => {
-  const pw = e.isTrusted && e.target instanceof HTMLFormElement ? filledPassword(e.target) : undefined;
-  if (pw) report(pw);
+  if (e.isTrusted && e.target instanceof HTMLFormElement) report(e.target);
 }, true);
 window.addEventListener('keydown', (e) => {
-  if (e.isTrusted && e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'password') report(e.target);
+  if (e.isTrusted && e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'password') report(e.target.form ?? document);
 }, true);
 window.addEventListener('click', (e) => {
   const button = e.isTrusted && e.target instanceof Element ? e.target.closest('button, input[type=submit], [role=button]') : null;
-  const pw = button && filledPassword(button.closest('form') ?? document);
-  if (pw) report(pw);
+  if (button) report(button.closest('form') ?? document);
 }, true);
 
 // The popup names a login by id only; the worker then checks the page this script is really running on.

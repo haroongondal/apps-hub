@@ -56,3 +56,11 @@ test('a pattern asking for digits is numeric in any digit script', () => {
   for (const p of ['[0-9]*', '\\d{6}', '[٠-٩]{6}', '[۰-۹]{6}']) assert.ok(patternIsNumeric(p), p);
   assert.ok(!patternIsNumeric('[a-z]+'));
 });
+
+// Arabic is often typed without the hamza on alef and with ه for a final ة; the payment words must still exclude the box.
+test('payment words written without hamza or with a final ه still exclude a box', () => {
+  for (const label of ['رمز الامان', 'رمز البطاقه', 'رمز التحقق من البطاقه']) assert.ok(OTP_WORD.test(label) && OTP_NOT.test(label), label);
+  // تصديق is تصدیق typed on an Arabic keyboard (ي, not the Urdu ی).
+  assert.ok(OTP_WORD.test('التصديق'));
+  assert.ok(!OTP_NOT.test('التصديق'));
+});
