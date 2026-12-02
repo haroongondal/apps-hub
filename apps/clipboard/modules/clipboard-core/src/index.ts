@@ -39,6 +39,16 @@ interface ClipboardCoreApi {
   copyText(text: string): void;
   /** Opens an http(s) link, the dialer for a tel: uri, or the map for a geo: query; anything else is refused. False when nothing opened. */
   openAction(uri: string): boolean;
+  /** When saving is paused until, in ms since 1970: 0 when not paused, a huge number for "until I turn it back on". */
+  getPausedUntil(): number;
+  /** Pauses saving: '10m', '1h' or 'until-resumed'. Returns the end time. */
+  pauseSaving(choice: string): number;
+  resumeSaving(): void;
+  /** Package names Clipboard never saves from. */
+  getNeverSaveApps(): string[];
+  setNeverSaveApp(pkg: string, on: boolean): void;
+  /** Apps with a launcher icon, A to Z. Found with the launcher query, so no all-apps permission. */
+  listLaunchableApps(): { pkg: string; label: string }[];
   /** Deletes every saved clip. */
   clearAll(): void;
   /** JSON `{ light, dark }` palettes for the bubble, which draws without React Native. */

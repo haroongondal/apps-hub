@@ -5,6 +5,7 @@ import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, S
 import ClipboardCore, { type Clip } from 'clipboard-core';
 import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel } from './src/rows';
 import { clipTodo, inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
+import { PAUSE_CHOICES, isPaused, pausedText, pickerRows } from './src/pause';
 import { smartActions, type SmartAction } from './src/smart';
 import { SwipeToDelete } from './src/SwipeToDelete';
 
@@ -29,6 +30,11 @@ function Home() {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Clip[]>([]);
   const [more, setMore] = useState(false);
+  const [pausedUntil, setPausedUntil] = useState(() => ClipboardCore.getPausedUntil());
+  const [never, setNever] = useState(() => ClipboardCore.getNeverSaveApps());
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [apps, setApps] = useState<{ pkg: string; label: string }[]>([]);
+  const [appQuery, setAppQuery] = useState('');
   const [pending, setPending] = useState<Clip | null>(null);
   const pendingRef = useRef<Clip | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -61,6 +67,12 @@ function Home() {
     const sub = ClipboardCore.addListener('onClip', reload);
     return () => sub.remove();
   }, [reload]);
+  // A timed pause ends by itself: re-read when it is due so the notice goes away.
+  useEffect(() => {
+    if (pausedUntil <= 0 || pausedUntil >= Number.MAX_SAFE_INTEGER) return;
+    const id = setTimeout(() => setPausedUntil(ClipboardCore.getPausedUntil()), Math.max(0, pausedUntil - Date.now()) + 250);
+    return () => clearTimeout(id);
+  }, [pausedUntil]);
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => setNotice(null), NOTICE_MS);
@@ -125,6 +137,19 @@ function Home() {
     const message = inflowOutcomeMessage(parseInflowOutcome(raw));
     if (message) setNotice(message);
   };
+  const pause = (choice: string) => setPausedUntil(ClipboardCore.pauseSaving(choice));
+  const resume = () => {
+    ClipboardCore.resumeSaving();
+    setPausedUntil(0);
+  };
+  const togglePicker = () => {
+    if (!pickerOpen && apps.length === 0) setApps(ClipboardCore.listLaunchableApps());
+    setPickerOpen(!pickerOpen);
+  };
+  const changeNever = (pkg: string, on: boolean) => {
+    ClipboardCore.setNeverSaveApp(pkg, on);
+    setNever(ClipboardCore.getNeverSaveApps());
+  };
   const changeNexusPinned = (on: boolean) => {
     ClipboardCore.setNexusReadsPinned(on);
     setNexusPinned(ClipboardCore.getNexusReadsPinned());
@@ -182,6 +207,11 @@ function Home() {
           Clipboard off and on again in Accessibility settings.
         </Notice>
       ) : null}
+      {isPaused(pausedUntil, now) ? (
+        <Notice tone="warn" title="Saving is paused" action={<Button label="Resume" size="sm" onPress={resume} />}>
+          {pausedText(pausedUntil, now)}
+        </Notice>
+      ) : null}
       {pending ? (
         <Notice action={<Button label="Undo" variant="secondary" size="sm" onPress={undo} />}>Clip deleted.</Notice>
       ) : notice ? (
@@ -201,6 +231,43 @@ function Home() {
           Pinned clips stay until you delete them, except a one-time code, which goes after 10 minutes.
         </Text>
       </View>
+      <Group title="Saving">
+        {isPaused(pausedUntil, now) ? null : (
+          <Row title="Pause saving" subtitle="Nothing you copy is saved while it is paused. The bubble still pastes your saved clips.">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingTop: space.sm }}>
+              {PAUSE_CHOICES.map((p) => (
+                <Button key={p.key} label={p.label} variant="secondary" size="sm" onPress={() => pause(p.key)} />
+              ))}
+            </View>
+          </Row>
+        )}
+        <Row
+          title="Never save from these apps"
+          subtitle={never.length === 0 ? 'No apps chosen.' : `${never.length} ${never.length === 1 ? 'app' : 'apps'} chosen. Copies from them are not saved.`}
+          trailing={<Button label={pickerOpen ? 'Done' : 'Choose'} variant="secondary" size="sm" onPress={togglePicker} />}
+        />
+        {pickerOpen ? (
+          <View style={{ padding: space.md, gap: space.sm }}>
+            <Field label="Find an app" value={appQuery} onChangeText={setAppQuery} placeholder="App name" autoCorrect={false} autoCapitalize="none" />
+            {pickerRows(apps, never, appQuery).map((a) => (
+              <Row
+                key={a.pkg}
+                title={a.label}
+                subtitle={a.pkg}
+                trailing={
+                  <Switch
+                    value={never.includes(a.pkg)}
+                    onValueChange={(on) => changeNever(a.pkg, on)}
+                    accessibilityLabel={`Never save from ${a.label}`}
+                    trackColor={{ false: c.line, true: c.accent }}
+                    thumbColor={never.includes(a.pkg) ? c.surface : c.muted}
+                  />
+                }
+              />
+            ))}
+          </View>
+        ) : null}
+      </Group>
       <Group title="Other apps">
         <Row
           title="Let Nexus read my pinned clips"

@@ -53,14 +53,15 @@ class CaptureService : AccessibilityService() {
       foreground = pkg
     }
     val copy = CopySignal.isCopy(e.eventType, pkg, text, packageName)
-    if (copy && !grabbing) {
+    // Paused, or from a never-save app: no grab at all, so the clipboard is not read.
+    if (copy && !grabbing && ClipStore.get(this).mayCapture(CopySignal.source(e.eventType, pkg, foreground))) {
       val source = CopySignal.source(e.eventType, pkg, foreground)
       main.postDelayed({ grab(type, source) }, TRIGGER_DELAY_MS)
     }
   }
 
   private fun grab(via: String, source: String?) {
-    if (grabbing) return
+    if (grabbing || !ClipStore.get(this).mayCapture(source)) return
     val wm = getSystemService(WindowManager::class.java)
     val cm = getSystemService(ClipboardManager::class.java)
     val t0 = SystemClock.uptimeMillis()
@@ -70,6 +71,13 @@ class CaptureService : AccessibilityService() {
     // Only the focused app may read the clipboard, and the focus callback sometimes never arrives even though the read works, so timers retry too.
     fun attempt(last: Boolean) {
       if (done) return
+      // A pause started or an app was listed since the copy was seen: read nothing.
+      if (!ClipStore.get(this).mayCapture(source)) {
+        done = true
+        runCatching { wm.removeView(view) }
+        grabbing = false
+        return
+      }
       val clip = runCatching { cm.primaryClip }.getOrNull()
       if (clip == null && !last) return
       done = true

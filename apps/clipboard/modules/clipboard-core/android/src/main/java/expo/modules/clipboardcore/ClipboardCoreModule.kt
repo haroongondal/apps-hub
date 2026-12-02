@@ -105,6 +105,27 @@ class ClipboardCoreModule : Module() {
       runCatching { start(intent) }.isSuccess
     }
 
+    Function("getPausedUntil") { ClipStore.get(context).pausedUntil().toDouble() }
+
+    Function("pauseSaving") { choice: String -> ClipStore.get(context).pause(choice).toDouble() }
+
+    Function("resumeSaving") { ClipStore.get(context).resume() }
+
+    Function("getNeverSaveApps") { ClipStore.get(context).neverSaveApps().toList().sorted() }
+
+    Function("setNeverSaveApp") { pkg: String, on: Boolean -> ClipStore.get(context).setNeverSave(pkg, on) }
+
+    // Apps with a launcher icon, found with the MAIN/LAUNCHER query declared in the module manifest (no QUERY_ALL_PACKAGES).
+    Function("listLaunchableApps") {
+      val pm = context.packageManager
+      val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      pm.queryIntentActivities(launcher, 0)
+        .distinctBy { it.activityInfo.packageName }
+        .filter { it.activityInfo.packageName != context.packageName && it.activityInfo.packageName != "com.haroon.strongroom" }
+        .map { mapOf("pkg" to it.activityInfo.packageName, "label" to it.loadLabel(pm).toString()) }
+        .sortedBy { (it["label"] as String).lowercase() }
+    }
+
     Function("clearAll") { ClipStore.get(context).clearAll() }
 
     Function("setPalettes") { json: String -> Bubble.savePalettes(context, json) }
@@ -143,6 +164,8 @@ class ClipboardCoreModule : Module() {
   }
 
   private fun captureFocused() {
+    // Paused: do not even read the clipboard.
+    if (!ClipStore.get(context).mayCapture(null)) return
     if (ClipStore.get(context).capture(context.contentResolver, clipboard.primaryClip, null, "app", null)) {
       ClipStore.onAdded?.invoke()
     }
