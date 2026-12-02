@@ -98,11 +98,15 @@ object ProviderJson {
       ToolCall(tc.jsonObject["id"]?.jsonPrimitive?.contentOrNull.orEmpty(), name, args ?: JsonObject(emptyMap()))
     }
     val usage = root["usage"] as? JsonObject
-    fun count(o: JsonObject?, k: String) = (o?.get(k) as? JsonPrimitive)?.longOrNull ?: 0
+    fun count(o: JsonObject?, k: String) = ((o?.get(k) as? JsonPrimitive)?.longOrNull ?: 0).coerceAtLeast(0)
+    val prompt = count(usage, "prompt_tokens")
+    // Gemini's OpenAI-compatible endpoint can leave thinking tokens out of completion_tokens but not out of total_tokens;
+    // they are billed as output, so the cost limits count whichever is larger.
+    val output = maxOf(count(usage, "completion_tokens"), count(usage, "total_tokens") - prompt)
     ModelTurn(
       raw = Msg("assistant", JsonObject(message.filterKeys { it in REPLAYED })),
       toolCalls = calls,
-      usage = Usage(count(usage, "prompt_tokens"), count(usage?.get("prompt_tokens_details") as? JsonObject, "cached_tokens"), count(usage, "completion_tokens")),
+      usage = Usage(prompt, count(usage?.get("prompt_tokens_details") as? JsonObject, "cached_tokens"), output),
       text = (message["content"] as? JsonPrimitive)?.contentOrNull,
     )
   } catch (e: RuntimeException) {
