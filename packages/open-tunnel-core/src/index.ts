@@ -11,3 +11,4 @@ export * from './latency-prober.ts';
 export * from './fitness.ts';
 export * from './best-relay.ts';
 export * from './home-now.ts';
+export * from './relay-memory.ts';

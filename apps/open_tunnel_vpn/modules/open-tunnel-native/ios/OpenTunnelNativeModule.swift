@@ -847,6 +847,11 @@ public class OpenTunnelNativeModule: Module {
       promise.resolve(nil)
     }
 
+    // No metered flag is read on iPhone, so the list refresh behaves as before (nil means unknown).
+    AsyncFunction("isNetworkMetered") { (promise: Promise) in
+      promise.resolve(nil)
+    }
+
     /**
      * iOS has no ACTION_VPN_SETTINGS equivalent for the VPN sheet — the
      * app settings page (openSettingsURLString) is the app's lever; the

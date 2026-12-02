@@ -23,7 +23,7 @@ const sameStatus = (a: FirewallStatus, b: FirewallStatus) =>
   a.privateDns.mode === b.privateDns.mode &&
   a.privateDns.provider === b.privateDns.provider;
 
-export function useFirewall(api: FirewallApi, view: ActivityView, period: DataPeriod) {
+export function useFirewall(api: FirewallApi, view: ActivityView, period: DataPeriod, cycleDay = 1) {
   const [status, setStatus] = useState<FirewallStatus | null>(null);
   const [apps, setApps] = useState<AppUseRow[] | null>(null);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
@@ -53,7 +53,7 @@ export function useFirewall(api: FirewallApi, view: ActivityView, period: DataPe
 
   const readApps = useCallback(async () => {
     try {
-      const [rules, use] = await Promise.all([api.getAppRules(), api.getDataUse(dataUseSince(period, new Date()))]);
+      const [rules, use] = await Promise.all([api.getAppRules(), api.getDataUse(dataUseSince(period, new Date(), cycleDay))]);
       if (!mounted.current) return;
       setApps(joinAppUse(rules, use));
       setAppsError(null);
@@ -61,7 +61,7 @@ export function useFirewall(api: FirewallApi, view: ActivityView, period: DataPe
       // Its own error: the 2 s live read must not clear it while apps is still null.
       if (mounted.current) setAppsError(message(error));
     }
-  }, [api, period]);
+  }, [api, period, cycleDay]);
 
   useEffect(() => {
     mounted.current = true;

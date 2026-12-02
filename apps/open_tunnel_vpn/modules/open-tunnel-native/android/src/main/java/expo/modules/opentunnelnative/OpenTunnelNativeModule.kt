@@ -401,6 +401,12 @@ class OpenTunnelNativeModule : Module() {
       }
     }
 
+    /** Whether the active network is metered, so the automatic relay-list refresh can wait; null when it cannot be read. */
+    AsyncFunction("isNetworkMetered") { promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      promise.resolve(runCatching { context?.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull())
+    }
+
     AsyncFunction("getFirewallStatus") { promise: Promise ->
       firewall(promise) { context ->
         val store = firewallStore(context)
@@ -652,12 +658,14 @@ class OpenTunnelNativeModule : Module() {
             "bssid" to WifiIdentity.bssid(wifi?.bssid),
             // Opaque and in memory only: without location every Wi-Fi looks alike, so a new connection must still be a new event.
             "connection" to network.networkHandle.toString(),
+            // Mobile data, or a Wi-Fi the owner marked metered: the automatic relay-list refresh waits on it.
+            "metered" to !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
           ),
         )
       }
 
       override fun onLost(network: Network) {
-        emitNetwork(mapOf("connected" to false, "wifi" to false, "ssid" to null, "bssid" to null, "connection" to null))
+        emitNetwork(mapOf("connected" to false, "wifi" to false, "ssid" to null, "bssid" to null, "connection" to null, "metered" to false))
       }
     }
     // The tunnel itself must never count as the phone's network.

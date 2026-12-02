@@ -124,3 +124,22 @@ test('over the committed manifest: re-allows QUERY_ALL_PACKAGES, one firewall se
   assert.equal(ics.$['tools:remove'], 'android:process');
   assert.equal(m.manifest.application[0].$['android:allowBackup'], 'false');
 });
+
+test('the committed manifest blocks overlay, storage and vibrate, and app.json lists them as blocked', () => {
+  const manifest = readFileSync(COMMITTED_MANIFEST, 'utf8');
+  const appJson = JSON.parse(readFileSync(join(import.meta.dirname, '../../app.json'), 'utf8')) as {
+    expo: { android: { blockedPermissions: string[] } };
+  };
+  for (const name of ['SYSTEM_ALERT_WINDOW', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'VIBRATE']) {
+    assert.match(manifest, new RegExp(`android\\.permission\\.${name}" tools:node="remove"`), `${name} is not removed in the manifest`);
+    assert.ok(appJson.expo.android.blockedPermissions.includes(`android.permission.${name}`), `${name} is not in blockedPermissions`);
+  }
+  assert.doesNotMatch(manifest, /uses-permission android:name="android\.permission\.(SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|VIBRATE)"\/>/);
+});
+
+test('the permissions the app does use stay declared', () => {
+  const manifest = readFileSync(COMMITTED_MANIFEST, 'utf8');
+  for (const name of ['INTERNET', 'ACCESS_NETWORK_STATE', 'FOREGROUND_SERVICE', 'POST_NOTIFICATIONS', 'QUERY_ALL_PACKAGES', 'PACKAGE_USAGE_STATS']) {
+    assert.match(manifest, new RegExp(`android\\.permission\\.${name}"(?! tools:node="remove")`), `${name} is missing`);
+  }
+});

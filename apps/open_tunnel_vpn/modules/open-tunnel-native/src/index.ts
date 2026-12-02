@@ -513,7 +513,7 @@ export function normalizeKillSwitchStatus(raw: unknown): KillSwitchStatus {
   return { blocking: value.blocking === true, alwaysOn: flag(value.alwaysOn), lockdown: flag(value.lockdown) };
 }
 
-const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null };
+const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null, metered: false };
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
 
@@ -529,6 +529,7 @@ export function normalizeNetworkInfo(raw: unknown): NetworkInfo {
     ssid: wifi ? text(value.ssid) : null,
     bssid: wifi ? text(value.bssid) : null,
     connection: text(value.connection),
+    metered: value.metered === true,
   };
 }
 
@@ -544,6 +545,8 @@ export interface ProtectionApi {
   publishShield(on: boolean, untrustedNow: boolean): Promise<void>;
   /** HomeNet's home_now answer, or null for anything else: not installed, not trusted, refused, too slow, malformed, iOS. Never rejects. */
   readHomeNow(): Promise<HomeNowReading | null>;
+  /** Whether the active network is metered; null when it cannot be told (iOS, an old runtime, a failed read). Never rejects. */
+  isNetworkMetered(): Promise<boolean | null>;
 }
 
 export function bindProtection(native: ProtectionNativeApi): ProtectionApi {
@@ -577,6 +580,14 @@ export function bindProtection(native: ProtectionNativeApi): ProtectionApi {
         return null;
       }
     },
+    async isNetworkMetered() {
+      try {
+        const value = await native.isNetworkMetered?.();
+        return typeof value === 'boolean' ? value : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -599,6 +610,9 @@ function unavailableProtection(): ProtectionApi {
       throw new OpenTunnelError(OPEN_TUNNEL_ERROR_CODES.NOT_SUPPORTED, "Shields isn't available in this runtime.");
     },
     async readHomeNow() {
+      return null;
+    },
+    async isNetworkMetered() {
       return null;
     },
   };

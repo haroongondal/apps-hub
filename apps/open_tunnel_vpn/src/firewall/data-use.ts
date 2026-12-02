@@ -1,6 +1,7 @@
 /**
  * Data-use helpers. Pure TypeScript, Hermes-safe.
  */
+import { cycleStart } from './data-cycle.ts';
 import type { AppRule, DataUseRow, FirewallRuleKind } from '../../modules/open-tunnel-native/src/OpenTunnelNativeModule.ts';
 
 /** Largest mobile use first; equal rows keep their order. Does not mutate. */
@@ -12,10 +13,11 @@ export function totalBytes(row: DataUseRow): number {
   return row.wifiBytes + row.cellBytes;
 }
 
-export type DataPeriod = 'today' | 'month';
+export type DataPeriod = 'today' | 'month' | 'cycle';
 
-// Local time, so "today" starts at the owner's midnight rather than UTC's.
-export function dataUseSince(period: DataPeriod, now: Date): number {
+// Local time, so "today" starts at the owner's midnight rather than UTC's. 'cycle' starts on the owner's billing day.
+export function dataUseSince(period: DataPeriod, now: Date, cycleDay = 1): number {
+  if (period === 'cycle') return cycleStart(now, cycleDay).getTime();
   const day = period === 'today' ? now.getDate() : 1;
   return new Date(now.getFullYear(), now.getMonth(), day).getTime();
 }

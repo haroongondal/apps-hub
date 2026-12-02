@@ -114,3 +114,29 @@ test("'Trust my home Wi-Fi as HomeNet sees it' is off by default and round-trips
   await store.setHomeTrustEnabled(false);
   assert.equal((await store.loadSettings()).homeTrustEnabled, false);
 });
+
+test('the data budget defaults to the 1st with no cap and round-trips', async () => {
+  const store = openStore();
+  const fresh = await store.loadSettings();
+  assert.equal(fresh.dataCycleDay, 1);
+  assert.equal(fresh.dataCapBytes, null);
+  await store.setDataBudget(17, 5 * 1024 ** 3);
+  const saved = await store.loadSettings();
+  assert.equal(saved.dataCycleDay, 17);
+  assert.equal(saved.dataCapBytes, 5 * 1024 ** 3);
+  await store.setDataBudget(31, null);
+  const cleared = await store.loadSettings();
+  assert.equal(cleared.dataCycleDay, 31);
+  assert.equal(cleared.dataCapBytes, null);
+});
+
+test('an out-of-range day or a bad cap is stored as the default, never as a throw', async () => {
+  const store = openStore();
+  await store.setDataBudget(40, -5);
+  const settings = await store.loadSettings();
+  assert.equal(settings.dataCycleDay, 1);
+  assert.equal(settings.dataCapBytes, null);
+  await store.setDataBudget(0, Number.NaN);
+  assert.equal((await store.loadSettings()).dataCycleDay, 1);
+  assert.equal((await store.loadSettings()).dataCapBytes, null);
+});

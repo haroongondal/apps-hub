@@ -1,0 +1,101 @@
+/**
+ * Relay memory: which relays worked before and which keep failing. Pure TypeScript, Hermes-safe.
+ *
+ * VPN Gate relays come and go within hours, so the fresh list is the main signal. History only nudges
+ * the order: a relay that connected recently gets a bonus that fades over two weeks, and a relay that
+ * failed (with no success since) gets a penalty that grows with each failure and fades over three days.
+ */
+import type { VpnNode } from './vpn-node.ts';
+
+/** What the app keeps per relay id. `fails` counts failures since the last success. */
+export interface RelayHistoryEntry {
+  readonly id: string;
+  readonly lastOkMs: number | null;
+  readonly fails: number;
+  readonly lastFailMs: number | null;
+  readonly lastRttMs: number | null;
+}
+
+/** How many relays that connected are kept, with their config, for a fetch that fails or comes back empty. */
+export const REMEMBERED_RELAYS = 10;
+export const OK_BONUS = 15;
+export const OK_FADE_MS = 14 * 24 * 60 * 60 * 1000;
+export const FAIL_PENALTY = 10;
+export const FAIL_PENALTY_MAX_FAILS = 5;
+export const FAIL_FADE_MS = 3 * 24 * 60 * 60 * 1000;
+
+const fade = (sinceMs: number, nowMs: number, spanMs: number): number => {
+  const age = nowMs - sinceMs;
+  if (!Number.isFinite(age) || age < 0) return 1;
+  return age >= spanMs ? 0 : 1 - age / spanMs;
+};
+
+/** The relay's fitness score moved by what history says about it (unchanged with no history). */
+export function adjustedScore(node: VpnNode, entry: RelayHistoryEntry | undefined, nowMs: number): number {
+  if (entry === undefined) return node.fitnessScore;
+  let score = node.fitnessScore;
+  if (entry.lastOkMs !== null) score += OK_BONUS * fade(entry.lastOkMs, nowMs, OK_FADE_MS);
+  if (entry.fails > 0 && entry.lastFailMs !== null) {
+    score -= FAIL_PENALTY * Math.min(entry.fails, FAIL_PENALTY_MAX_FAILS) * fade(entry.lastFailMs, nowMs, FAIL_FADE_MS);
+  }
+  return score;
+}
+
+/** Best first by adjusted score; equal scores keep their order. Does not mutate. */
+export function rankWithHistory(
+  nodes: readonly VpnNode[],
+  history: readonly RelayHistoryEntry[],
+  nowMs: number,
+): VpnNode[] {
+  const byId = new Map(history.map((entry) => [entry.id, entry]));
+  return nodes
+    .map((node, index) => ({ node, index, score: adjustedScore(node, byId.get(node.id), nowMs) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((row) => row.node);
+}
+
+export function recordRelayOk(
+  previous: RelayHistoryEntry | undefined,
+  id: string,
+  rttMs: number | null,
+  nowMs: number,
+): RelayHistoryEntry {
+  return { id, lastOkMs: nowMs, fails: 0, lastFailMs: null, lastRttMs: rttMs ?? previous?.lastRttMs ?? null };
+}
+
+export function recordRelayFailure(previous: RelayHistoryEntry | undefined, id: string, nowMs: number): RelayHistoryEntry {
+  return {
+    id,
+    lastOkMs: previous?.lastOkMs ?? null,
+    fails: (previous?.fails ?? 0) + 1,
+    lastFailMs: nowMs,
+    lastRttMs: previous?.lastRttMs ?? null,
+  };
+}
+
+/** Ids of the relays that connected most recently, newest first, at most `limit`. */
+export function rememberedIds(history: readonly RelayHistoryEntry[], limit: number = REMEMBERED_RELAYS): string[] {
+  return history
+    .filter((entry) => entry.lastOkMs !== null)
+    .sort((a, b) => (b.lastOkMs as number) - (a.lastOkMs as number))
+    .slice(0, Math.max(0, limit))
+    .map((entry) => entry.id);
+}
+
+export interface RefreshInput {
+  /** Epoch ms of the newest cached fetch, or null when nothing was ever fetched. */
+  lastFetchedAtMs: number | null;
+  nowMs: number;
+  staleAfterMs: number;
+  /** True for a flag Android reports as metered (mobile data, or a Wi-Fi marked metered); null when unknown. */
+  metered: boolean | null;
+  /** The owner pulled to refresh or tapped Refresh. */
+  manual: boolean;
+}
+
+/** Whether to fetch the VPN Gate list now. A manual refresh always goes; an automatic one never goes on a metered network. */
+export function shouldRefreshList(input: RefreshInput): boolean {
+  if (input.manual) return true;
+  if (input.metered === true) return false;
+  return input.lastFetchedAtMs === null || input.nowMs - input.lastFetchedAtMs >= input.staleAfterMs;
+}
