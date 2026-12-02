@@ -44,6 +44,12 @@ Current apps:
   `startActivityForResult` from the screen, carrying only HomeNet's fixed task text (no context,
   apps, address or credentials); Deputy starts nothing until the owner taps Start, and its
   confirmation gate is unchanged. iOS answers `{ supported: false }` and hides the button.
+  Background checks show "Last check ran 40 minutes ago" (Android, only while a check is on and
+  home is saved). `lastCheckAt` is written only by the two workers (`HomeWatchStore.checkRan`,
+  also on a run off the home Wi-Fi); opening the app moves only the heartbeat. When no check has
+  run for three times the shortest active interval, a "Background checks look stuck" notice
+  points to Autostart and Open app settings (`packages/core/src/home-watch-stale.ts`); a null
+  time shows "No background check has run yet." with no warning.
 - **TunnelWall** (`apps/open_tunnel_vpn`, formerly OpenTunnel) — zero-registration VPN client
   aggregating VPN Gate relays + user WireGuard nodes. Migrated from Flutter to
   React Native (Expo SDK 54) on 2026-10-26 (Dart snapshot: commit `a8cf6e9`).
@@ -75,7 +81,11 @@ Current apps:
   from, and the HyperOS Autostart steps. The Store holds `com.haroon.permission.AUTOPILOT`
   (signature) only to read those rows; no personal data crosses. An app's row also shows
   "Build from commit <7 hex>" when the release recorded its commit (`android.commit` in the
-  manifest), and hides the line when there is none.
+  manifest), and hides the line when there is none. "Update all" (two or more updates) installs one
+  app at a time in a fixed order (AI hub, Deputy, the rest, Store last), starts the next only after
+  the last one succeeded, and stops on any failure or cancel, naming the app and how many were not
+  started (`apps/store/src/update-queue.ts`). The Autostart card lists Deputy, Clipboard, Halo, Inflow,
+  HomeNet and TunnelWall (`AUTOSTART_APPS`), not Strongroom.
 - **pdf-editor** — offline PDF editor, moved in from `~/Documents/pdf-editor`
   on 2026-10-26: `apps/pdf-editor-desktop` (Electron), `apps/pdf-editor-mobile`
   (Expo + WebView), both booting the shared engine in
@@ -183,6 +193,18 @@ Current apps:
   Swift); `kotlinx-serialization-json` 1.8.1 (Apache-2.0, the version ai-hub-client already
   ships) is an implementation dependency; no telemetry, no new third-party package;
   `allowBackup` is false.
+  Wave 1 (2026-12-02): Ask keeps what it sends under a 12,000-character source budget
+  (`fitSources` in `packages/knowledge-core/src/budget.ts`); it trims graph facts first, then other
+  apps' messages (weakest first), then CVs (down to 1,500 characters, last first), then the owner's
+  own chunks (weakest first), then whole CVs; it only removes, never adds. The life-area probe
+  vectors are cached in `kn_meta` per embedding model and size (`probes:<model@dims>`) and
+  re-embedded when the key or wording changes. Minutes, transcripts and Ask answers can be shared
+  as text or copied (Copy is hidden on iOS); the answer text leaves out the name nudge. "Open with
+  Nexus": an `ACTION_VIEW` filter for `content://` `application/pdf` goes through `ShareRules`
+  (`acceptsAction`, `sourceAllowed`) to the same "Add to Nexus?" screen, and nothing is added before
+  the tap; a VIEW intent's text or subject is never read, only its data. The meeting notification
+  has a Stop button (`MeetingCommand`) that stops the recording and offers Save. A PDF whose text
+  read fails is tried at most 3 times across launches (`pdftext:<id>` in `kn_meta`, one try per launch).
 - **design-editor** (`apps/design-editor`) — offline Canva-style editor for the
   Mac (Electron), moved in from `~/Documents/design-editor` on 2026-10-26.
   Its Android sibling `apps/design-editor-mobile` (`com.haroon.designeditor`, Store
@@ -271,6 +293,16 @@ Current apps:
   Gemini 3 Pro's published prices, since the hub's model id is free text) so the cost limits still trip. `ai_source` reports what carried the last step (hub or own),
   `own` before any, `none` without a key. The key test stays on the own key. No prompt or screenshot
   is logged; the screenshot file is deleted after its call.
+  Stopped service: `getServiceState.connected` is true only while the accessibility service is
+  bound, so `canRun` needs it; an enabled but stopped service shows "Deputy was stopped" with a
+  link to the setup row "Restart the Deputy accessibility service" (Run may stay off briefly after
+  boot until the bind). While "Share what is waiting with my other Haroon apps" is on, Deputy sends
+  Halo the data-free `com.haroon.autopilot.CHANGED` broadcast (explicit, no extras, permission
+  AUTOPILOT, `AppLinkTarget.trustedReceiver` first, at most once a minute, switch checked again
+  before sending) when a confirmation gate opens or closes. Only for a `PROPOSE_TASK` draft whose
+  verified calling package is `com.haroon.inflow` and that carries a suggestion `ref`, Deputy writes
+  `started` back to Inflow's `suggestions/<ref>` after `trustedProvider`, on the owner's Start tap,
+  off the JS thread; any other caller's `ref` is ignored.
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
@@ -299,6 +331,13 @@ Current apps:
   autofill starts) to same-signed callers whatever the expiry switch says; it holds no personal
   data, only that Strongroom is installed and roughly when it last ran or filled (so a same-key
   sibling can tell when the owner last used it; Settings says this under Your other apps).
+  Generate password: the Add and Edit login screens have a "Generate password" button with a fixed
+  picker (20 characters with symbols, 32 with symbols, 20 without); it asks Kotlin
+  (`PasswordGenerator`, length 8 to 64) only while the vault is unlocked, shows the result in the
+  field, and nothing is logged. SMS code fill and OTP field detection also read Urdu and Arabic
+  code words (رمز, كود, کوڈ, تصدیق, التحقق) and Arabic-Indic and Persian digits (`SmsCodes.foldDigits`);
+  a PIN-reset or device-registered text still counts as a code. The Chrome extension has not had
+  this change yet.
 - **halo** (`apps/halo`) — edge visualizer: audio-reactive lights around the screen edge and
   an always-on display. It also carries Notch, the pill around the camera (`modules/notch-island`,
   fed by halo-engine's one notification listener; the separate `notch` app is gone). Android only,
@@ -325,7 +364,10 @@ Current apps:
   `com.haroon.autopilot.CHANGED` behind that permission (no extras read; it only schedules a
   re-read: 5 s settle, at most once a minute), and exports `HaloLinkProvider` on
   `com.haroon.halo.applink` serving only `health` (accessibility, listener, ai_source none,
-  last_seen_at heartbeat) behind the same permission and `AppLinkCaller`.
+  last_seen_at heartbeat) behind the same permission and `AppLinkCaller`. The Notch screen reads
+  `enabled_accessibility_services` as well as whether the service is running: switched on but not
+  running shows "On, but stopped" and "Notch isn't running" with the Autostart steps (HyperOS
+  may stop it), switched off shows "Notch is off".
 - **strongroom-extension** (`apps/strongroom-extension`) — Strongroom for Chrome
   (Manifest V3, Mac and Windows, loaded unpacked). Its own local vault in the
   Android vault format (`packages/strongroom-core`, checked against the shared
@@ -441,6 +483,19 @@ Current apps:
   use what Inflow sends to improve its products; billing avoids that), restored from the old key panel and also
   shown under 'Use AI'. The background batch, categories and reports never carry health text (`HubRoutingTest`,
   `AskRunTest`). The health row's `ai_source` is `hub` while AI is on and `none` while off.
+  Wave 1 (2026-12-02): after a reboot the boot receiver re-arms the medicine reminders as well as
+  the summary, once each (`BootRearm`), even with notification access off. Arabic-Indic and Persian
+  digits are folded to ASCII before the one-time-code check and amount parsing, so an Urdu-digit
+  code is still never sent to AI or Nexus; PIN-reset and device-registered texts stay codes. The
+  morning and evening summaries add "To do: A, B and N more" (due today and overdue; a summary that shows
+  them is secret on a secure lock screen), and the `briefing` share gains a
+  `todos` line, "N to-dos due today": a count only, not personal, never a title. Ask AI narrows
+  its pick by the plan's words and sender (saved name or raw sender), after the never-send filter
+  and before the limit, so it only ever sends fewer items; with no match it sends the newest as
+  before and tells the model nothing matched. A waiting bill shows "Looks paid?" when the same
+  amount went out within 7 days of its due date (not an own transfer, closest payment wins):
+  Done is the owner's tap, "Not yet" hides that payment for that bill (kept in meta, at most 200
+  pairs); nothing closes by itself.
 
 - **clipboard** (`apps/clipboard`) — the owner's own clipboard history, replacing Gboard's
   1-hour delete. Android only, private Store only (`com.haroon.clipboard`). An
@@ -454,7 +509,16 @@ Current apps:
   sensitive, and run only on a tap; the tapped link, number, tracking number or address goes to
   the browser, dialer or map app. A recognised IBAN also offers Add to Inflow: it opens Inflow's
   `ADD_TODO` screen with `startActivityForResult` (title "Pay account" plus the IBAN, note "From
-  Clipboard"), and Inflow adds nothing until the owner taps Add there. Links
+  Clipboard"), and Inflow adds nothing until the owner taps Add there. Any plain text clip also
+  offers Add to Inflow (title: its first 200 characters, note "From Clipboard", no due date), never
+  for passwords, one-time codes, sensitive clips, images, files or blank text. "Search clips" (Arabic
+  and Urdu spellings folded, all words in any order, pinned first, 200 per page) runs in Kotlin
+  (`ClipSearch`) and is checked against Library's normaliser by `search-vectors.json`. Selecting
+  text in any app shows "Save to Clipboard" and "Pin to Clipboard" in the text-selection menu
+  (`SaveTextActivity` and an alias, exported for `PROCESS_TEXT` `text/plain`, out of recents): a
+  dialog shows the whole text (cut at 2,000 characters without splitting an emoji) and saves only
+  when the owner taps Save or Pin; a one-time code is saved without its text; Strongroom is refused
+  (needs a calling package, so the check is best effort). Links
   (`packages/app-link-contract`, provider `ClipLinkProvider` on `com.haroon.clipboard.applink`,
   signature permission AUTOPILOT): `health` (accessibility on/off, no listener, no AI, a
   heartbeat) for same-key apps; `pinned` (`{id, text, pinned_at, from_app}`, pinned text clips
@@ -494,7 +558,13 @@ Current apps:
   chat with a picture or a signed history runs on Gemini only. Versions 1 and 2 are answered
   exactly as before (the new fields are ignored, no `raw`). The request cap stays 512 KB (UTF-8
   bytes; a big picture goes as the `vision` attachment, not inline). Callers: Nexus, Inflow, Design
-  Editor (phone) and Deputy. Plan: `docs/ai-hub/PLAN.md`; progress: `docs/handoffs/ai-hub.md`.
+  Editor (phone) and Deputy. The hub declares `com.haroon.permission.AUTOPILOT` and exports
+  `HubLinkProvider` on `com.haroon.aihub.applink`, serving only the `health` row
+  (`appHealthShare('ai-hub')`: accessibility and listener null, `ai_source` none, `last_seen_at`),
+  read-only, `AppLinkCaller` first; the `AI_HUB` permission on the service is untouched. The
+  heartbeat is written when the hub opens or comes to the front and after a call it served to an
+  allowed app, at most once a minute, never by a query; this lets a same-key app see roughly when
+  the hub last served a call. Plan: `docs/ai-hub/PLAN.md`; progress: `docs/handoffs/ai-hub.md`.
 - **sieve** (`apps/sieve`) — the owner's ad blocker for Chrome (Manifest V3), sold through
   the Chrome Web Store (release state in `docs/handoffs/sieve.md`). Filter compiler and
   settings logic in `packages/sieve-core`; how to install and what is verified in
@@ -578,7 +648,8 @@ Planned (do not scaffold yet):
   `nodeModulesPaths` config in each app's `metro.config.js`.
 - Android builds: JDK 21 (`$JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`)
   + Android SDK (`ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`,
-  platform-tools, platforms;android-36, build-tools;36.0.0).
+  platform-tools, platforms;android-36, build-tools;36.0.0). Every Store app builds `arm64-v8a` only
+  (`docs/toolchain.md`, "Android ABIs"); an x86_64 emulator needs `-PreactNativeArchitectures=x86_64`.
 - iOS builds: Xcode + CocoaPods (`pod install` in `apps/netlens/ios`,
   `apps/open_tunnel_vpn/ios`).
 - Local DB (when Phase 3 starts): `expo-sqlite` (pure FOSS). OpenTunnel's
@@ -647,7 +718,8 @@ cd apps/inflow/android && JAVA_HOME=$JAVA_HOME ./gradlew \
   :inflow-core:testDebugUnitTest :app:assembleDebug
 # Native compile gate (PDF Editor mobile; the Scan module's JVM tests):
 cd apps/pdf-editor-mobile/android && JAVA_HOME=$JAVA_HOME ./gradlew \
-  :pdf-scan:testDebugUnitTest :app:assembleDebug
+  :pdf-scan:testDebugUnitTest :audio-chunks:testDebugUnitTest :nexus-links:testDebugUnitTest \
+  :text-ocr:testDebugUnitTest :app:assembleDebug
 # Native compile gate (Halo):
 cd apps/halo/android && JAVA_HOME=$JAVA_HOME ./gradlew \
   :halo-engine:testDebugUnitTest :notch-island:testDebugUnitTest :app:assembleDebug

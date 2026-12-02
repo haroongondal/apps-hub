@@ -331,9 +331,23 @@ except `store` and `notch`, found by package, so HomeNet and TunnelWall count). 
 - **Reconcile**: the phone's setting first, the app's report second; when both are known and differ the card
   says "not sure". The report also gives the AI line (from AI hub, own key, none).
 - **Autostart** cannot be read, so apps with a background service get a "Keep it running" card with the
-  HyperOS steps and **Open app settings** (`ACTION_APPLICATION_DETAILS_SETTINGS`). Fix buttons open the
+  HyperOS steps (Deputy, Clipboard, Halo, Inflow, HomeNet and TunnelWall; `AUTOSTART_APPS` in `health.ts`; not Strongroom) and **Open app settings** (`ACTION_APPLICATION_DETAILS_SETTINGS`). Fix buttons open the
   accessibility list (the per-service page is not public SDK) or the app's notification access page
   (`ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`, Android 11+, falling back to the list).
+
+### Update all
+The Store's main list shows **Update all** when two or more installed apps have an update. It installs one
+app at a time through the normal install path (`apps/store/src/update-queue.ts`, pure and tested; the queue
+lives in a ref in `App.tsx`).
+
+- **Order**: AI hub, Deputy, then the other apps in the list's own order, the Store last (the Store
+  replaces itself and ends the list).
+- **Next app** starts only after the previous one reports `SUCCESS`. Progress stages (`PENDING_USER_ACTION`,
+  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing.
+- **Stops** on any failure or cancel (`FAILURE_ABORTED`), or when an install cannot start. The notice
+  "Update all stopped" names the app, says how many others were not started, and gives Android's reason.
+  Nothing retries; the owner taps the app's own button.
+- **Xiaomi** phones still ask for a tap on each app; a note under the button says so and is always shown.
 
 ### Android developer verification checklist
 Since **30 Sep 2026**, certified devices in Brazil, Indonesia, Singapore and Thailand only install or update apps

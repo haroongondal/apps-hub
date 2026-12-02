@@ -193,3 +193,5 @@ Open naming: app name, package (com.haroon.<name>), Store release id, @apps-hub/
   6. `adb shell content query --uri content://com.haroon.halo.applink/health` must fail with a permission denial; the Store's
      health screen shows Halo's row (accessibility, listener, last seen).
   7. `adb shell am broadcast -a com.haroon.autopilot.CHANGED -p com.haroon.halo` must be refused (shell lacks the permission).
+
+- 2026-12-02 Wave 1: Notch shows "On, but stopped" when switched on in Accessibility but not running. Gates: halo 142/142. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.

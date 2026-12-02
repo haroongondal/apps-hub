@@ -304,3 +304,5 @@ Next:
    `apps/store/modules/store-installer/.../Installer.kt:88` so Store installs
    aren't restricted (affects Deputy and Strongroom too). Consider renaming the
    service label, which collides with Clipboard Manager's "Clipboard".
+
+- 2026-12-02 Wave 1: Add to Inflow on any plain text clip; clip search with Arabic and Urdu folding; Save and Pin in the text-selection menu (`SaveTextActivity`, saves only on a tap, 2,000 cap, codes keep no text). Gates: TS 41/41, harness 48/0/0. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.

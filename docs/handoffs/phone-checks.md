@@ -315,3 +315,55 @@ No phone check. Its handoff lists a "real-window check not run" (an Electron win
 ## 14. Doctor results and the other gates
 
 See `ecosystem-fixes.md` for the `expo-doctor` table, the test and typecheck counts per branch and the open owner decisions. Nothing in this file is a gate result.
+
+## Wave 1 (NOT RUN, after a release)
+
+Written 2026-12-02 for branch `wave-1`. Every check below is **NOT RUN**. They need Store-signed release builds of each app (debug builds are not on the shared key, so the app links do not work); Android code in this wave was not compiled in the cloud run, so the Mac Gradle gates come first.
+
+### AI hub
+1. NOT RUN: the Store's Setup and health card for AI hub is not "Not reported".
+2. NOT RUN: force-stop the hub; its last seen is recent, and a query does not move it; an allowed app's call does.
+3. NOT RUN: after the hub update, Nexus, Inflow and Design Editor AI still work.
+
+### Store
+1. NOT RUN: Update all runs in order (AI hub, Deputy, the rest, Store last), one tap per app.
+2. NOT RUN: cancel one install; the queue stops and names the app.
+3. NOT RUN: the Autostart card shows for HomeNet and TunnelWall, not Strongroom.
+
+### HomeNet
+1. NOT RUN: "Last check ran ..." appears after 15 minutes; opening the app does not move it.
+2. NOT RUN: with background checks stopped for 45+ minutes, "Background checks look stuck" shows; it recovers after Autostart.
+3. NOT RUN: on another Wi-Fi the line still advances.
+
+### Deputy
+1. NOT RUN: switch the service off while it is enabled; "Deputy was stopped" shows.
+2. NOT RUN: "Share what is waiting" on: Halo's Waiting row updates within seconds; off: nothing is sent.
+3. NOT RUN: Pay with Deputy from Inflow: Start marks the bill started; Cancel leaves it unchanged.
+
+### Halo
+1. NOT RUN: enable Notch, freeze Halo without Autostart: "On, but stopped" and the notice; switch off: "Notch is off".
+
+### Clipboard
+1. NOT RUN: "Save to Clipboard" and "Pin to Clipboard" in Chrome's selection menu; Save and Pin store, Cancel or back stores nothing.
+2. NOT RUN: a code is saved without its text; text over 2,000 characters is cut; the whole text shows in the dialog.
+3. NOT RUN: search Arabic yeh and kaf spellings against Urdu text.
+4. NOT RUN: Add to Inflow on a plain clip; Inflow asks before adding.
+
+### Nexus
+1. NOT RUN: a profile Ask twice; the second embeds only the question.
+2. NOT RUN: Open with Nexus from Files shows the Add screen and adds nothing before Add.
+3. NOT RUN: notification Stop on a meeting offers Save or Delete.
+4. NOT RUN: Share and Copy with Urdu text.
+5. NOT RUN: a PDF whose text read times out is given up after 3 launches.
+
+### Strongroom
+1. NOT RUN: Generate password at 20 and 32 characters and 20 without symbols; the saved login matches; Wi-Fi entry has no button.
+2. NOT RUN: Urdu SMS "آپ کا تصدیق کوڈ ٤٨٢٩١٣ ہے" fills 482913; an Arabic login page's رمز box is detected.
+
+### Inflow
+1. NOT RUN: reboot with notification access off; the medicine reminder still fires.
+2. NOT RUN: an Urdu-digit one-time code is not sent to AI or Nexus.
+3. NOT RUN: the 20:00 summary with an overdue to-do is hidden on a secure lock screen.
+4. NOT RUN: Halo shows "N to-dos due today".
+5. NOT RUN: Ask "landlord rent" finds an old message.
+6. NOT RUN: a paid bill shows "Looks paid?"; "Not yet" hides it.
