@@ -173,6 +173,54 @@ for (const [id, app] of androidApps) {
   });
 }
 
+// A runtime permission nobody asks for is only something a later bug could start using without the owner noticing.
+// Each one an app holds must be named in its own code (outside tests), where it is checked or asked for.
+const RUNTIME = [
+  'READ_SMS', 'RECEIVE_SMS', 'READ_CONTACTS', 'READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'READ_MEDIA_AUDIO', 'READ_MEDIA_VISUAL_USER_SELECTED',
+  'CAMERA', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'POST_NOTIFICATIONS',
+  'BLUETOOTH_CONNECT', 'BLUETOOTH_SCAN', 'NEARBY_WIFI_DEVICES', 'READ_PHONE_STATE', 'READ_CALENDAR', 'READ_CALL_LOG', 'BODY_SENSORS',
+  'health.READ_STEPS', 'health.READ_SLEEP', 'health.READ_HEART_RATE',
+];
+// Asked for under another name: an Expo call, or Health Connect's per-record permission.
+const ASKED_AS: Record<string, string> = {
+  RECORD_AUDIO: 'requestRecordingPermissionsAsync',
+  CAMERA: 'requestCameraPermissionsAsync',
+  'health.READ_STEPS': 'getReadPermission(StepsRecord::class)',
+  'health.READ_SLEEP': 'getReadPermission(SleepSessionRecord::class)',
+  'health.READ_HEART_RATE': 'getReadPermission(HeartRateRecord::class)',
+};
+// Declared but never asked for, on purpose.
+const NEVER_ASKED: Record<string, string[]> = {
+  // Declaring it makes "Select photos" leave READ_MEDIA_IMAGES denied, so Deputy never works from a partial grant.
+  'apps/deputy': ['READ_MEDIA_VISUAL_USER_SELECTED'],
+};
+
+function ownCode(appDir: string): string {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      // The app's own android/ is prebuild glue; modules keep their Kotlin under android/src/main.
+      if (entry.isDirectory() && (['node_modules', 'build', 'ios', '__tests__', 'test', '.expo'].includes(entry.name) || path === join(appDir, 'android'))) continue;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(kt|java|ts|tsx)$/.test(entry.name)) out.push(readFileSync(path, 'utf8'));
+    }
+  };
+  walk(appDir);
+  return out.join('\n');
+}
+
+for (const [id, app] of androidApps) {
+  test(`${id}: every runtime permission it holds is asked for or checked in its own code`, () => {
+    const dir = join(ROOT, app.dir);
+    const code = ownCode(dir);
+    const unasked = [...mergedPermissions(dir).permissions]
+      .filter((p) => RUNTIME.includes(p) && !(NEVER_ASKED[app.dir] ?? []).includes(p))
+      .filter((p) => !new RegExp(`\\b${p.replace('health.', '')}\\b`).test(code) && !(ASKED_AS[p] && code.includes(ASKED_AS[p])));
+    assert.deepEqual(unasked, [], `${id}: holds these runtime permissions but never asks for them; remove them`);
+  });
+}
+
 // The ics-openvpn keep-alive job is persisted (setPersisted(true)), which JobScheduler refuses without
 // RECEIVE_BOOT_COMPLETED; dropping the permission would make every OpenVPN connect throw.
 test('open-tunnel keeps RECEIVE_BOOT_COMPLETED for the ics-openvpn keep-alive job even with its boot receiver removed', () => {
