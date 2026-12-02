@@ -17,12 +17,14 @@ import { candidateLine, dayText, matchLine, readAllDebits, readLine } from '../.
 import { matchReceipt, type Match } from '../../src/nexus/receipt-match';
 import { amountText, buildReceipt } from '../../src/nexus/receipt-parse';
 import { KEPT_OUT_LINE, readFailure, readScanReceipt } from '../../src/nexus/receipt-read';
+import { LINK_HINT, linkOutcomeText, linkReceiptExtras } from '../../src/nexus/receipt-link';
 import { warrantyReminder } from '../../src/nexus/receipt-reminder';
 import { openKnowledge } from '../../src/nexus/worker';
 
 type Fields = { amount: string; date: string; merchant: string; warrantyEnd: string };
 type Phase = { kind: 'start' } | { kind: 'reading' } | { kind: 'no-ai' } | { kind: 'failed'; line: string } | { kind: 'ready' };
-type Outcome = { kind: 'read'; line: string } | { kind: 'match'; match: Match } | { kind: 'done'; line: string };
+// `done` keeps the confirmed payment's id in memory only, for Link in Inflow; Nexus never saves it.
+type Outcome = { kind: 'read'; line: string } | { kind: 'match'; match: Match } | { kind: 'done'; line: string; debitId: number };
 
 // The photo is read on the AI service the owner already uses for scans. The matched payment lives only in this screen's memory: nothing from Inflow is saved, logged or sent to an AI.
 export default function ReceiptScreen() {
@@ -30,8 +32,9 @@ export default function ReceiptScreen() {
   const [phase, setPhase] = useState<Phase>({ kind: 'start' });
   const [fields, setFields] = useState<Fields>({ amount: '', date: '', merchant: '', warrantyEnd: '' });
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [busy, setBusy] = useState<'match' | 'remind' | null>(null);
+  const [busy, setBusy] = useState<'match' | 'remind' | 'link' | null>(null);
   const [reminded, setReminded] = useState<string | null>(null);
+  const [linked, setLinked] = useState<string | null>(null);
   const [keptOut, setKeptOut] = useState<boolean | null>(null);
   const [hub, setHub] = useState<HubState | null>(null);
 
@@ -79,6 +82,7 @@ export default function ReceiptScreen() {
     setFields((f) => ({ ...f, [key]: value }));
     setOutcome(null);
     setReminded(null);
+    setLinked(null);
   };
 
   const built = buildReceipt(fields, Date.now());
@@ -91,6 +95,7 @@ export default function ReceiptScreen() {
     if (!receipt || busy) return;
     setBusy('match');
     setOutcome(null);
+    setLinked(null);
     const r = await readAllDebits((since) => readDebits(NexusLinks, since));
     const line = readLine(r.status);
     setOutcome(line ? { kind: 'read', line } : { kind: 'match', match: matchReceipt(receipt, r.rows) });
@@ -99,7 +104,18 @@ export default function ReceiptScreen() {
 
   const confirm = (debit: DebitRow) => {
     const who = debit.merchant.trim() || 'payment';
-    setOutcome({ kind: 'done', line: `Matched with your ${who} payment of ${amountText(debit.amount_minor)} on ${dayText(debit.at)}. Nexus didn't save it.` });
+    setOutcome({ kind: 'done', line: `Matched with your ${who} payment of ${amountText(debit.amount_minor)} on ${dayText(debit.at)}. Nexus didn't save it.`, debitId: debit.id });
+    setLinked(null);
+  };
+
+  // I12: only after the owner confirmed the match, from this screen, one tap: Inflow shows the payment from its own data and links on its own Link tap.
+  const linkExtras = outcome?.kind === 'done' ? linkReceiptExtras(id, { id: outcome.debitId }) : null;
+  const linkInInflow = async () => {
+    if (!linkExtras || busy) return;
+    setBusy('link');
+    setLinked(null);
+    setLinked(linkOutcomeText(await startLink(NexusLinks, 'com.haroon.inflow.action.LINK_RECEIPT', linkExtras)));
+    setBusy(null);
   };
 
   const remind = async () => {
@@ -145,6 +161,12 @@ export default function ReceiptScreen() {
 
           {outcome?.kind === 'read' ? <Notice tone="neutral">{outcome.line}</Notice> : null}
           {outcome?.kind === 'done' ? <Notice tone="ok">{outcome.line}</Notice> : null}
+          {linkExtras ? (
+            <View style={{ gap: space.sm }}>
+              <Button label="Link in Inflow" variant="secondary" block disabled={!!busy} busy={busy === 'link'} onPress={() => void linkInInflow()} accessibilityHint={LINK_HINT} />
+              {linked ? <Text tone="muted" accessibilityLiveRegion="polite">{linked}</Text> : null}
+            </View>
+          ) : null}
           {match ? (
             <View style={{ gap: space.sm }}>
               <Text accessibilityLiveRegion="polite">{matchLine(match)}</Text>

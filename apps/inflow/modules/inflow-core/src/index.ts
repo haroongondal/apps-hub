@@ -448,6 +448,12 @@ export interface InflowCoreApi {
   setTxnLabel(txnId: number, label: string | null): string | null;
   // Removes the transaction; the messages it came from stay and are not read into a transaction again. False when it was already gone.
   deleteTxn(txnId: number): boolean;
+  // I12: the Nexus receipt the owner linked to this payment (LINK_RECEIPT, saved only on the Link tap in Inflow's own screen), or null.
+  receiptLink(txnId: number): { nexusItem: string; linkedAt: number } | null;
+  // The owner's "Remove link". False when there was none.
+  removeReceiptLink(txnId: number): boolean;
+  // "Receipt in Nexus": opens the linked receipt in Nexus by an explicit intent after the signature check. 'missing' = Nexus is not on this phone or not signed like Inflow (nothing opened), 'none' = no link.
+  openNexusReceipt(txnId: number): 'opened' | 'missing' | 'none';
   getOwnerName(): string | null;
   // Blank or null clears it.
   setOwnerName(name: string | null): void;

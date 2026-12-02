@@ -89,6 +89,7 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
 
   override fun deleteTxn(id: Long) {
     run("DELETE FROM txn_sources WHERE txn_id = ?", id)
+    run(SqlReceiptLinkStore.DELETE, id)   // a txns id can come back, so its receipt link goes with it
     run("DELETE FROM txns WHERE id = ?", id)
   }
 

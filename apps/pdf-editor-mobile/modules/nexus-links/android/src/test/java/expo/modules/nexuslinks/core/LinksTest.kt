@@ -22,6 +22,7 @@ class LinksTest {
   private val addTodo = "com.haroon.inflow.action.ADD_TODO"
   private val proposeTask = "com.haroon.deputy.action.PROPOSE_TASK"
   private val addMedicine = "com.haroon.inflow.action.ADD_MEDICINE"
+  private val linkReceipt = "com.haroon.inflow.action.LINK_RECEIPT"
 
   private fun fixture(name: String): String {
     val f = File("../../../../../packages/app-link-contract/fixtures/$name")
@@ -72,8 +73,19 @@ class LinksTest {
 
   @Test fun addMedicineExtrasGetTheContractVerdicts() = runCases("add-medicine-extras.json", addMedicine)
 
-  @Test fun onlyTheThreeActionsAreAllowedEachToItsOwnApp() {
-    assertEquals(mapOf(addTodo to "com.haroon.inflow", addMedicine to "com.haroon.inflow", proposeTask to "com.haroon.deputy"), Links.TARGETS.mapValues { it.value.pkg })
+  @Test fun linkReceiptExtrasGetTheContractVerdicts() = runCases("link-receipt-extras.json", linkReceipt)
+
+  @Test fun theReceiptLinkTravelsAsTwoIdsOnly() {
+    val plan = Links.plan(linkReceipt, mapOf("nexusItem" to "0lq3x9k2a7b4c8d1", "txnId" to 42.0)) as Links.Plan.Start
+    assertEquals(Links.Plan.Start("com.haroon.inflow", linkReceipt, mapOf("nexusItem" to "0lq3x9k2a7b4c8d1", "txnId" to 42L)), plan)
+    assertEquals(Links.Plan.Answer(Links.Result(Links.FAILED, "bad_extras")), Links.plan(linkReceipt, mapOf("nexusItem" to "0lq3x9k2a7b4c8d1", "txnId" to 42L, "amount" to 125000L)))
+  }
+
+  @Test fun onlyTheFourActionsAreAllowedEachToItsOwnApp() {
+    assertEquals(
+      mapOf(addTodo to "com.haroon.inflow", addMedicine to "com.haroon.inflow", linkReceipt to "com.haroon.inflow", proposeTask to "com.haroon.deputy"),
+      Links.TARGETS.mapValues { it.value.pkg },
+    )
     assertEquals(Links.Plan.Answer(Links.Result(Links.FAILED, "unknown_action")), Links.plan("com.haroon.inflow.action.DELETE_ALL", mapOf()))
     assertEquals(Links.Plan.Answer(Links.Result(Links.FAILED, "unknown_action")), Links.plan("android.intent.action.VIEW", mapOf("title" to "t")))
   }

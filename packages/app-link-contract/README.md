@@ -179,9 +179,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
 **When it cannot work.** A start from a service, a broadcast receiver, a notification's `PendingIntent` or a plain `startActivity` has no calling package, so the check refuses it. That is why every "Do with Deputy" or "Add to Inflow" button lives in an app screen, never in a notification, and why an action can never be started by a Deputy run (Deputy works from a service). Never use `getReferrer()` instead: the caller sets it.
 
-## PROPOSE_TASK, ADD_TODO and ADD_MEDICINE
+## PROPOSE_TASK, ADD_TODO, ADD_MEDICINE and LINK_RECEIPT
 
-All three are declared in `src/links.ts` with `defineAction`, so all are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.
+All four are declared in `src/links.ts` with `defineAction`, so all are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.
 
 **`com.haroon.deputy.action.PROPOSE_TASK`** opens Deputy's draft screen with a proposed task. Nothing runs until the owner starts it there, and Deputy's confirmation gate still stops anything that sends, pays, deletes or posts.
 
@@ -218,7 +218,16 @@ Results (`ADD_TODO_RESULTS`): `{ status: 'done', code: 'added' }` or `{ status: 
 
 Results (`ADD_MEDICINE_RESULTS`): `{ status: 'done', code: 'added' }` or `{ status: 'cancelled', code: 'cancelled' }`.
 
-Extras cases: `fixtures/propose-task-extras.json`, `fixtures/add-todo-extras.json` and `fixtures/add-medicine-extras.json`, in the shape of `extras-cases.json` (valid, at the limit, too long, wrong type, missing required, unknown key). `links.test.ts` runs them against the live specs and checks each row's `spec` equals the action's extras; Deputy's and Inflow's Kotlin tests run the same files through `AppLinkGuard.validateExtras`.
+**`com.haroon.inflow.action.LINK_RECEIPT`** opens Inflow on one payment, after Inflow's fingerprint prompt, and links a Nexus receipt to it; the link is saved only when the owner taps Link. Nexus sends it from its receipt screen, and only after the owner confirmed "Match to Inflow". It carries two opaque ids and nothing else: no amount and no shop text. Inflow shows the payment from its own ledger, links only money out that is not an own transfer, and answers with a status and a code. The payment's sheet in Inflow then shows "Receipt in Nexus", which opens `pdfeditor://scan/<nexusItem>` in Nexus by an explicit intent after `AppLinkTarget.trustedActivity`; when Nexus is missing it says so and offers "Remove link".
+
+| Extra | Type | Limit |
+|---|---|---|
+| `nexusItem` | string, required | 16; Inflow refuses any other shape than `NEXUS_ITEM_ID` (16 lower-case base-36 characters, library-core's `ITEM_ID`) |
+| `txnId` | long, required | 1 or more (Inflow refuses 0 and below); the `id` of a row of Inflow's `debits` share |
+
+Results (`LINK_RECEIPT_RESULTS`): `{ status: 'done', code: 'linked' }` or `{ status: 'cancelled', code: 'cancelled' }`.
+
+Extras cases: `fixtures/propose-task-extras.json`, `fixtures/add-todo-extras.json`, `fixtures/add-medicine-extras.json` and `fixtures/link-receipt-extras.json`, in the shape of `extras-cases.json` (valid, at the limit, too long, wrong type, missing required, unknown key). `links.test.ts` runs them against the live specs and checks each row's `spec` equals the action's extras; Deputy's and Inflow's Kotlin tests run the same files through `AppLinkGuard.validateExtras`.
 
 ## CHANGED ping
 

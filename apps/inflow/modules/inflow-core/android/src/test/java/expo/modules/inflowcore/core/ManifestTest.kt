@@ -38,8 +38,8 @@ class ManifestTest {
 
   @Test fun onlyTheKnownComponentsAreExported() {
     val exported = listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { tags(it) }.filter { it.attr("exported") == "true" }.map { it.attr("name").substringAfterLast('.') }
-    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity", "AddMedicineActivity"), exported.toSet())
-    assertEquals(7, exported.size)
+    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity", "AddMedicineActivity", "LinkReceiptActivity"), exported.toSet())
+    assertEquals(8, exported.size)
   }
 
   private fun assertLinkScreen(name: String, action: String) {
@@ -59,6 +59,15 @@ class ManifestTest {
   @Test fun addTodoIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddTodoActivity", AddTodo.ACTION)
 
   @Test fun addMedicineIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddMedicineActivity", AddMedicine.ACTION)
+
+  @Test fun linkReceiptIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.LinkReceiptActivity", LinkReceipt.ACTION)
+
+  // "Receipt in Nexus" resolves Nexus's VIEW intent: the package must stay visible to Inflow.
+  @Test fun nexusIsVisibleForReceiptInNexus() {
+    val q = tags("queries").single()
+    val pkgs = (0 until q.getElementsByTagName("package").length).map { (q.getElementsByTagName("package").item(it) as Element).attr("name") }
+    assertTrue(pkgs.contains(SiblingPackages.NEXUS))
+  }
 
   @Test fun healthConnectIsReadOnlyWithTheRationaleScreen() {
     val health = tags("uses-permission").map { it.attr("name") }.filter { it.startsWith("android.permission.health.") }

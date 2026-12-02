@@ -152,6 +152,10 @@ export const ACTION_LINKS: readonly ActionLink[] = [
     target: 'inflow', starters: ['pdf-editor'], asksFirst: true,
   },
   {
+    kind: 'action', key: 'com.haroon.inflow.action.LINK_RECEIPT', name: 'LINK_RECEIPT', title: 'Link a Nexus receipt to a payment in Inflow (carries no amount or shop name)',
+    target: 'inflow', starters: ['pdf-editor'], asksFirst: true,
+  },
+  {
     kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again (carries no data). Deputy sends it when a confirmation opens or closes, only while its waiting share is on',
     target: 'halo', starters: ['netlens', 'open-tunnel', 'inflow', 'deputy'], asksFirst: false,
   },

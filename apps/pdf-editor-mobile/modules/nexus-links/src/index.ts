@@ -15,6 +15,7 @@ export interface ReadResult {
 export interface LinkExtras {
   'com.haroon.inflow.action.ADD_TODO': { title: string; dueAt?: number; note?: string; source?: string };
   'com.haroon.inflow.action.ADD_MEDICINE': { name: string; dose?: string; timesPerDay?: number; times?: string[]; note?: string; source?: string };
+  'com.haroon.inflow.action.LINK_RECEIPT': { nexusItem: string; txnId: number };
   'com.haroon.deputy.action.PROPOSE_TASK': { task: string; context?: string; apps?: string[]; ref?: number };
 }
 

@@ -8,6 +8,7 @@ import { formatAmount } from './money.ts';
 import { deleteTxnConfirm } from './records.ts';
 import { MediaGroup } from './ItemSheet.tsx';
 import { ReceiptSheet } from './ReceiptSheet.tsx';
+import { NEXUS_MISSING, NEXUS_RECEIPT_SUBTITLE, NEXUS_RECEIPT_TITLE, NEXUS_REMOVE, nexusOpenLine } from './receipts.ts';
 
 // The saved messages of a payment that carry a photo.
 const withPhoto = (t: Txn): number[] => t.itemIds.filter((id) => InflowCore.mediaFor(id).some((m) => m.kind === 'image'));
@@ -41,6 +42,9 @@ export function TxnSheet({
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [photoIds, setPhotoIds] = useState<number[]>([]);
   const [photoRev, setPhotoRev] = useState(0);   // a new photo on the same message needs a fresh read
+  // I12: the receipt the owner linked from Nexus; it sits beside the screenshot receipts.
+  const [nexusLinked, setNexusLinked] = useState(false);
+  const [nexusLine, setNexusLine] = useState<string | null>(null);
 
   useEffect(() => {
     if (!txn) return;
@@ -57,7 +61,37 @@ export function TxnSheet({
       setPhotoIds([]);
       setError(LOAD_ERROR);
     }
+    setNexusLine(null);
+    try {
+      setNexusLinked(InflowCore.receiptLink(txn.id) !== null);
+    } catch {
+      setNexusLinked(false);
+    }
   }, [txn?.id]);
+
+  // Only on the owner's tap: Inflow opens Nexus by an explicit intent after checking it is the Nexus signed like Inflow.
+  const openNexus = () => {
+    if (!txn) return;
+    try {
+      const result = InflowCore.openNexusReceipt(txn.id);
+      setNexusLine(nexusOpenLine(result));
+      if (result === 'none') setNexusLinked(false);
+    } catch {
+      setNexusLine(LOAD_ERROR);
+    }
+  };
+
+  const removeNexusLink = () => {
+    if (!txn) return;
+    try {
+      InflowCore.removeReceiptLink(txn.id);
+    } catch {
+      setError(SAVE_ERROR);
+      return;
+    }
+    setNexusLinked(false);
+    setNexusLine(null);
+  };
 
   const choose = (key: 'yes' | 'no') => {
     if (!txn) return;
@@ -149,7 +183,18 @@ export function TxnSheet({
             {txn.itemIds.length > 0 ? (
               <Row title="Receipt" subtitle={photoIds.length > 0 ? "A receipt photo is saved with this payment. Tap to look for another." : "Find a photo from around this date that shows this amount"} onPress={() => setReceiptOpen(true)} />
             ) : null}
+            {nexusLinked ? (
+              <Row title={NEXUS_RECEIPT_TITLE} subtitle={NEXUS_RECEIPT_SUBTITLE} onPress={openNexus} accessibilityHint="Opens Nexus" />
+            ) : null}
           </Group>
+          {nexusLine !== null ? (
+            <Notice
+              tone="neutral"
+              action={nexusLine === NEXUS_MISSING ? <Button label={NEXUS_REMOVE} size="sm" variant="secondary" onPress={removeNexusLink} /> : undefined}
+            >
+              {nexusLine}
+            </Notice>
+          ) : null}
           {choices !== null && (
             <Group title="Choose a category">
               <Row title="Let the AI choose" onPress={() => pick(null)} trailing={!categorySet ? <Text variant="meta" tone="accent">Selected</Text> : undefined} />
