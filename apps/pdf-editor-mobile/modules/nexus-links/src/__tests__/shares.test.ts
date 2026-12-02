@@ -36,3 +36,14 @@ test('the paged URI carries a number only', () => {
   assert.equal(ASK_ITEMS_SHARE.uri(12), 'content://com.haroon.inflow.autopilot/ask_items/12');
   assert.throws(() => ASK_ITEMS_SHARE.uri(-1));
 });
+
+test('the pinned, runs and debit rows in the cross-app flow fixtures fit the shares Nexus reads', () => {
+  const flow = (name: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../../../../../../packages/app-link-contract/fixtures/flows', name), 'utf8'));
+  const pinned = flow('clipboard-pinned.json');
+  assert.deepEqual(pinned.columns, [...PINNED_SHARE.columns]);
+  for (const c of pinned.clips) if (c.row) assertRowShape(PINNED_SHARE, c.row);
+  const runs = flow('deputy-runs.json');
+  assert.deepEqual(runs.columns, [...RUNS_SHARE.columns]);
+  for (const row of runs.rows) assertRowShape(RUNS_SHARE, row);
+  for (const row of flow('receipt-link.json').debits) assertRowShape(DEBITS_SHARE, row);
+});

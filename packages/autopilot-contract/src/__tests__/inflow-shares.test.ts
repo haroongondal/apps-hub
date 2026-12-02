@@ -120,3 +120,19 @@ test('a debit row with a card number for an account, a fractional amount or a mi
   assert.ok(asks.every((r) => r.text.length <= 4000));
   assert.throws(() => assertRowShape(INFLOW_ASK_ITEMS_SHARE, { id: 1, app: 'Messages', sender: undefined, text: 'x', at: 1 }), /sender must be string\?/);
 });
+
+test('the briefing and debit rows in the cross-app flow fixtures fit the shares Halo and Nexus read', () => {
+  const briefing = json('packages/app-link-contract/fixtures/flows/briefing.json');
+  assert.deepEqual(briefing.columns, [...INFLOW_BRIEFING_SHARE.columns]);
+  for (const row of briefing.rows) {
+    assertRowShape(INFLOW_BRIEFING_SHARE, row);
+    assert.ok(row.text.length <= 60 && (row.personal === 0 || row.personal === 1));
+    // Spend, medicine, steps and who is home are always served as personal.
+    if (['medicine', 'steps', 'spent', 'home'].includes(row.kind)) assert.equal(row.personal, 1, row.kind);
+  }
+  assert.ok(briefing.rows.length <= INFLOW_BRIEFING_SHARE.maxRows);
+  for (const row of json('packages/app-link-contract/fixtures/flows/receipt-link.json').debits) {
+    assertRowShape(INFLOW_DEBITS_SHARE, row);
+    assert.doesNotMatch(row.account, /\d{5,}/, 'at most the last four digits');
+  }
+});

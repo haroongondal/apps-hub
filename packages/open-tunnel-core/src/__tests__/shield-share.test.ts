@@ -83,3 +83,13 @@ test('Inflow and Deputy keep the same shield reader, bound to this share', () =>
   assert.match(inflow, new RegExp(`const val MAX_ROWS = ${SHIELD_SHARE.maxRows}\\b`));
   assert.match(inflow, /const val TIMEOUT_MS = 2_000L/);
 });
+
+test('the shield rows in the cross-app flow fixture fit the share Inflow, Deputy and Halo read', () => {
+  const flow = JSON.parse(fs.readFileSync(new URL('../../../app-link-contract/fixtures/flows/shield.json', import.meta.url), 'utf8'));
+  assert.deepEqual(flow.columns, [...SHIELD_SHARE.columns]);
+  for (const c of flow.cases) {
+    assert.ok(c.rows.length <= SHIELD_SHARE.maxRows, c.name);
+    for (const row of c.rows) assertRowShape(SHIELD_SHARE, row);
+    assert.equal(c.showLine, c.rows.length === 1 && c.rows[0].on === 1 && c.rows[0].untrusted_now === 1, c.name);
+  }
+});
