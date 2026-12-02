@@ -77,8 +77,17 @@ class OtpSweepTest {
       StoredText(5, sms, "PKR 50,000 received from ALI in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 7224343340. OTP is 1234."),
     )
     assertEquals(listOf(1L, 2L), OtpSweep.statedMarks(rows))
+    val wider = listOf(
+      StoredText(11, sms, "Your OTP for Rs. 5,000 sent to Ali is 482913"),
+      StoredText(12, sms, "OTP: 482-913. PKR 2,000 to be paid"),
+      StoredText(13, sms, "4829 aapka OTP hai. Rs 500 debited"),
+      StoredText(14, sms, "آپ کا کوڈ ۴۸۲۹ ہے۔ PKR 500 sent"),
+      StoredText(15, sms, "Aap ka code 4829 hai, PKR 500 paid"),
+    )
+    assertEquals(listOf(11L, 12L, 13L, 14L, 15L), OtpSweep.statedMarks(wider))
+    for (r in wider) assertTrue(r.text, OtpSweep.STATED_WORDS.any { it in r.text.lowercase() })
     assertTrue(OtpSweep.needed(null))
-    assertEquals("otpStatedSweep", OtpSweep.STATED_META)
+    assertEquals("otpStatedSweep2", OtpSweep.STATED_META)   // the wider rule runs again where the first version already ran
     assertFalse(OtpSweep.STATED_META == OtpSweep.META)
     // Every candidate word is lowercase (the query lowercases the text) and reaches the rule's words.
     assertTrue(OtpSweep.STATED_WORDS.all { it == it.lowercase() })

@@ -137,4 +137,34 @@ class OtpDetectorTest {
     assertFalse(OtpDetector.isOtp(sms, "PKR 2,000 sent to Ali. Never share OTP or PIN with anyone. Tx ID 48291377"))
     assertFalse(OtpDetector.isOtp(sms, "PKR 5,000 received. Your OTP is never asked by the bank. Call 042111225111"))
   }
+
+  // Wave 7 review: the code a few words after the code word, split once, before the word, or in Urdu still counts, next to money too.
+  @Test fun aCodeStatedFurtherOffSplitOrInUrduIsACode() {
+    for (t in listOf(
+      "Your OTP for Rs. 5,000 sent to Ali is 482913",
+      "OTP: 482-913",
+      "OTP 482 913",
+      "4829 aapka OTP hai",
+      "آپ کا کوڈ ۴۸۲۹ ہے",
+      "آپ کا او ٹی پی ۴۸۲۹۱۳ ہے۔ PKR 500 debited",
+      "Aap ka code 4829 hai. Rs 2,000 paid to Daraz",
+      "Your verification code for the PKR 1,000 payment sent to Ali is 48 29",
+      "482913 is your one-time password for PKR 2,000 sent",
+    )) {
+      assertTrue(t, OtpDetector.isOtp(sms, t))
+      assertTrue(t, OtpDetector.statesCode(sms, t))
+    }
+    assertFalse(OtpDetector.statesCode("com.whatsapp", "4829 aapka OTP hai"))
+  }
+
+  @Test fun realTransactionsWithAmountsStayTransactions() {
+    for (t in listOf(
+      "PKR 2,000 sent to Ali. Never share your OTP. Tx ID: 48291377",
+      "PKR 2,000 debited from your A/C. Never share your OTP. Ref code 482913",
+      "PKR 5,000 received. Your OTP is never asked by the bank. Call 042111225111",
+      "PKR 1,500.00 charged to your card. Never share your PIN 0000 with anyone",
+      "PKR 3,000 paid to K-Electric. Consumer code 123456. Never share OTP!",
+      "Rs. 1,250 sent to Ali on 12-11-2026. OTP was not needed. Ref 4829 1234",
+    )) assertFalse(t, OtpDetector.isOtp(sms, t))
+  }
 }
