@@ -113,7 +113,11 @@ test('a shared name full of emoji keeps whole emoji, so the inbox address can be
 test('a sound-only MP4 is not taken for a video, and raw and JPEG XL photos are named as pictures', () => {
   const box = (brand: string) => [0, 0, 0, 0x20, ...text(`ftyp${brand}`), 0, 0, 2, 0];
   for (const brand of ['M4A ', 'M4B ', 'M4P ', 'F4A ']) assert.equal(sniffFormat(box(brand)), undefined, brand);
-  for (const brand of ['crx ', 'jxl ']) assert.equal(sniffFormat(box(brand)), 'unsupported-image', brand);
+  assert.equal(sniffFormat(box('crx ')), 'unsupported-image');
+  // real JPEG XL starts: the container (a 12-byte "JXL " box, then ftyp "jxl ") and the bare codestream
+  const jxlContainer = [0, 0, 0, 0x0c, ...text('JXL '), 0x0d, 0x0a, 0x87, 0x0a, 0, 0, 0, 0x14];
+  assert.equal(sniffFormat(jxlContainer), 'unsupported-image');
+  assert.equal(sniffFormat([0xff, 0x0a, 0xfa, 0x7f, 0x01, 0x90, 0x08, 0x06, 0x01, 0x00, 0x48, 0x00, 0x4b, 0x38, 0x41, 0x24]), 'unsupported-image');
   for (const brand of ['isom', 'mp42', 'qt  ', '3gp4', 'M4V ']) assert.equal(sniffFormat(box(brand)), 'mp4', brand);
   const { items, refused, discard } = classifyShare([raw({ name: 'Song.m4a', mime: 'audio/mp4', head: box('M4A ') })]);
   assert.deepEqual(items, []);

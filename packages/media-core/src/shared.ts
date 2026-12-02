@@ -25,7 +25,7 @@ const VIDEO_EXTS = ['mp4', 'm4v', 'mov', '3gp', '3g2', 'webm', 'mkv'];
 const KEEP_EXTS: Record<ShareFormat, string[]> = { jpeg: ['jpg', 'jpeg'], png: ['png'], mp4: ['mp4', 'm4v', 'mov', '3gp', '3g2'], matroska: ['mkv', 'webm'] };
 const DEFAULT_EXT: Record<ShareFormat, string> = { jpeg: 'jpg', png: 'png', mp4: 'mp4', matroska: 'mkv' };
 const KIND_OF: Record<ShareFormat, ShareKind> = { jpeg: 'image', png: 'image', mp4: 'video', matroska: 'video' };
-const PICTURE_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1', 'avif', 'avis', 'crx ', 'jxl '];
+const PICTURE_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1', 'avif', 'avis', 'crx '];
 // Sound-only MP4 (iTunes music, audiobooks): the same box as a video, but nothing to look at.
 const SOUND_BRANDS = ['M4A ', 'M4B ', 'M4P ', 'F4A ', 'F4B '];
 
@@ -38,6 +38,10 @@ export function sniffFormat(head: number[]): ShareFormat | 'unsupported-image' |
   if (startsWith(head, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'png';
   if (startsWith(head, [0x1a, 0x45, 0xdf, 0xa3])) return 'matroska';
   if (ascii(head, 0, 'GIF8') || (ascii(head, 0, 'RIFF') && ascii(head, 8, 'WEBP'))) return 'unsupported-image';
+  // JPEG XL: a bare codestream (FF 0A), or its container, whose first box is "JXL " (ftyp only follows at byte 12).
+  if (startsWith(head, [0xff, 0x0a]) || startsWith(head, [0, 0, 0, 0x0c, ...[...'JXL '].map(c => c.charCodeAt(0)), 0x0d, 0x0a, 0x87, 0x0a])) {
+    return 'unsupported-image';
+  }
   if (!ascii(head, 4, 'ftyp')) return undefined;
   if (SOUND_BRANDS.some(b => ascii(head, 8, b))) return undefined;
   return PICTURE_BRANDS.some(b => ascii(head, 8, b)) ? 'unsupported-image' : 'mp4';

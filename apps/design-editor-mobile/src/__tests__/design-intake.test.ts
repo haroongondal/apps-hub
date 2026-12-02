@@ -73,6 +73,7 @@ test('names lose direction overrides and invisible marks, but keep joiners Urdu 
   assert.equal(designName('Poster\u202Enosj.exe.json'), 'Posternosj.exe');
   assert.equal(designName('\u2067Menu\u2069\u200F\u200E\uFEFF\u200B.json'), 'Menu');
   assert.equal(designName('\u202Ejson'), 'json');
+  assert.equal(designName('\u061Cنقشہ\u061C.json'), 'نقشہ');
   assert.equal(designName('\u202E.json'), 'Shared design');
   assert.equal(designName('می\u200Cخانہ.json'), 'می\u200Cخانہ');
   assert.equal(designName('👨\u200D👩\u200D👧 trip.json'), '👨\u200D👩\u200D👧 trip');

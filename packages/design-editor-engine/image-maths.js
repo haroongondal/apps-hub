@@ -117,7 +117,8 @@ function upscaleEstimate(w, h, scale) {
 // are skipped. Returns [{ hex, share }], biggest first, shares summing to 1; fewer than `count` when the
 // image has fewer distinct colours, and [] when nothing is visible. Colours closer than 24 (RGB distance)
 // merge into the bigger one.
-function extractPalette(px, { count = 6, width, height } = {}) {
+// `stats`, for tests only, counts how often a box is summed (stats.sums).
+function extractPalette(px, { count = 6, width, height, stats } = {}) {
   if (width && height && px.length !== width * height * 4) throw new RangeError('pixels do not match width and height');
   const buckets = new Map();
   let total = 0;
@@ -131,7 +132,7 @@ function extractPalette(px, { count = 6, width, height } = {}) {
   }
   if (!total) return [];
   const mean = (b, ch) => b.sum[ch] / b.n;
-  const size = (box) => box.reduce((s, b) => s + b.n, 0);
+  const size = (box) => { if (stats) stats.sums = (stats.sums || 0) + 1; return box.reduce((s, b) => s + b.n, 0); };
   const boxes = [[...buckets.values()].sort((a, b) => a.key - b.key)];
   const widest = (box) => {
     const spans = [0, 1, 2].map((ch) => Math.max(...box.map((b) => mean(b, ch))) - Math.min(...box.map((b) => mean(b, ch))));
