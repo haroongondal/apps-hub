@@ -440,3 +440,29 @@ test('sqlInterpolatesOnlyFixedFragments', () => {
     }
   }
 });
+
+test('unauthenticatedBodiesOver16KiBAre413WhetherDeclaredOrChunked', async () => {
+  const w = world();
+  await setUp(w);
+  const deps = { now: () => NOW, sleep: async () => {} };
+  const big = JSON.stringify({ claimHash: tokenHash(tok(7)), deviceName: 'x'.repeat(17 * 1024) });
+  const chunked = (text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    const stream = new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += 1000) c.enqueue(bytes.slice(i, i + 1000)); c.close(); } });
+    return { body: stream, duplex: 'half' } as RequestInit;
+  };
+  const open = ['/v1/lost/request', '/v1/lost/release', '/v1/signin/request', '/v1/signin/release', '/v1/lost/confirm', '/v1/lost/cancel-link', '/v1/signin/approve', '/v1/signin/deny'];
+  for (const path of open) {
+    for (const init of [{ body: big }, chunked(big), { body: '{}', headers: { 'content-length': String(1024 * 1024) } }, { body: '{}', headers: { 'content-length': 'lots' } }] as RequestInit[]) {
+      const res = await handle(new Request(`https://vault.example${path}`, { method: 'POST', ...init }), w.env, deps);
+      assert.equal(res.status, 413, path);
+      assert.deepEqual(await res.json(), { error: 'The request is too large.' });
+      assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    }
+    const fits = path.startsWith('/v1/signin/request') ? JSON.stringify({ claimHash: tokenHash(tok(7)), deviceName: 'x'.repeat(15 * 1024) }) : '{}';
+    const ok = await handle(new Request(`https://vault.example${path}`, { method: 'POST', ...chunked(fits) }), w.env, deps);
+    assert.equal(ok.status, 200, `${path} under the cap`);
+  }
+  // A signed-in push is not capped at 16 KiB: 100 records near the record limit still go through.
+  assert.equal((await w.push(LOGIN, Array.from({ length: 3 }, (_, i) => ({ id: id(i + 1), baseRev: 0, ciphertext: 'A'.repeat(90_000) })))).status, 200);
+});

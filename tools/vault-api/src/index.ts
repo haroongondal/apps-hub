@@ -35,14 +35,44 @@ function confirmCancelForm(token: string, action: string, label: string): Respon
     { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' } },
   );
 }
-const formToken = async (req: Request): Promise<string> => {
+// Routes anyone can call read at most 16 KiB (their largest real body, a sign-in request, is under 400 bytes).
+// The declared length is checked first and the bytes as they arrive, so a chunked body with no length can't get past it.
+const MAX_OPEN_BODY = 16 * 1024;
+const tooLarge = () => fail(413, 'The request is too large.');
+async function openBody(req: Request): Promise<string | null> {
+  const declared = req.headers.get('content-length');
+  if (declared !== null && !(Number(declared) <= MAX_OPEN_BODY)) return null;
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_OPEN_BODY) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+const parseJson = (text: string): any => {
   try {
-    const t = (await req.formData()).get('t');
-    return typeof t === 'string' ? t : '';
+    return JSON.parse(text);
   } catch {
-    return '';
+    return null;
   }
 };
+// The mailed links' forms post application/x-www-form-urlencoded, the browser default.
+const formToken = (text: string): string => new URLSearchParams(text).get('t') ?? '';
 
 function escrowOf(o: any): { email: string; blob: string; code: string } | null | undefined {
   if (o?.escrow === undefined) return undefined;
@@ -148,7 +178,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/request') {
-    const raw = await req.json().catch(() => null);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
     await requestLostAccess(db, typeof raw?.claimHash === 'string' ? raw.claimHash : '', now(), mail, env.PUBLIC_URL);
     return json({ ok: true });
   }
@@ -158,7 +190,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/confirm') {
-    const ok = await confirmLostAccess(db, await formToken(req), now(), mail, env.PUBLIC_URL);
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
+    const ok = await confirmLostAccess(db, formToken(form), now(), mail, env.PUBLIC_URL);
     return html(ok ? 'Confirmed. Strongroom will let you in after 24 hours.' : 'This link is no longer valid.');
   }
 
@@ -168,7 +202,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/cancel-link') {
-    await cancelLostAccessByToken(db, await formToken(req));
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
+    await cancelLostAccessByToken(db, formToken(form));
     return html('Cancelled. If a lost-access request was pending, it has stopped.');
   }
 
@@ -184,12 +220,16 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/lost/release') {
-    const raw = await req.json().catch(() => null);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
     return json(await releaseLostAccess(db, typeof raw?.claim === 'string' ? raw.claim : '', now()));
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/request') {
-    const raw = await req.json().catch(() => null);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
     await requestSignin(db, typeof raw?.claimHash === 'string' ? raw.claimHash : '', raw?.deviceName, now(), signinWaitMs(env.SIGNIN_WAIT_HOURS), mail, env.PUBLIC_URL);
     return json({ ok: true });
   }
@@ -199,9 +239,11 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/approve') {
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
     const at = now();
     const waitMs = signinWaitMs(env.SIGNIN_WAIT_HOURS);
-    const result = await approveSignin(db, await formToken(req), at);
+    const result = await approveSignin(db, formToken(form), at);
     if (result === 'already') return html('This request is already approved.');
     if (result === 'invalid') return html('This link is no longer valid.');
     return html(waitMs > 0 ? `Approved. The device can sign in from ${new Date(at + waitMs).toUTCString()}. Until then you can still deny it from the email.` : 'Approved. The device can sign in now.');
@@ -212,7 +254,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/deny') {
-    await denySignin(db, await formToken(req));
+    const form = await openBody(req);
+    if (form === null) return tooLarge();
+    await denySignin(db, formToken(form));
     return html('Denied. If that sign-in request was still open, it has stopped.');
   }
 
@@ -223,7 +267,9 @@ async function route(req: Request, env: Env, now: () => number, sleep: (ms: numb
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/signin/release') {
-    const raw = await req.json().catch(() => null);
+    const text = await openBody(req);
+    if (text === null) return tooLarge();
+    const raw = parseJson(text);
     return json(await releaseSignin(db, typeof raw?.claim === 'string' ? raw.claim : '', now(), signinWaitMs(env.SIGNIN_WAIT_HOURS)));
   }
 
