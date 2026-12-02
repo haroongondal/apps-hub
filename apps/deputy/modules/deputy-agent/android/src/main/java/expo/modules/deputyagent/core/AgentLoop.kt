@@ -170,8 +170,9 @@ class AgentLoop(
           is Call.Invalid -> call.error.also { step(obs, first.name, "none", it) }
           Call.Info -> device.info().also { step(obs, "Phone info", "allow", it) }
           is Call.FindContact -> when (val v = policy.lookup(device.resolveContacts())) {
-            is Verdict.Deny -> "denied: ${v.reason}".also { step(obs, "Find contact ${call.name}", "deny", it) }
-            else -> device.contacts(call.name).also { step(obs, "Find contact ${call.name}", "allow", it) }
+            is Verdict.Deny -> "denied: ${v.reason}".also { step(obs, FIND_CONTACT, "deny", it) }
+            // The model gets the names and numbers; the run log only how many matched (rule: no contacts in the log).
+            else -> device.contacts(call.name).also { step(obs, FIND_CONTACT, "allow", contactsFound(it, call.name)) }
           }
           is Call.Ask -> {
             val gate = gates.open(runId, GateKind.QUESTION, obs.app, call.question, options = call.options)
@@ -386,6 +387,17 @@ class AgentLoop(
     actMs = 0 // a later step in the same reply that never runs mustn't show this one's time
   }
 
+  /** One "Name: number" line per contact; any other answer names no contact, but may echo the name asked for. */
+  private fun contactsFound(result: String, name: String): String {
+    val n = result.lines().count { ':' in it }
+    return when {
+      n == 1 -> "Found 1 contact."
+      n > 1 -> "Found $n contacts."
+      name.isNotBlank() && result.contains(name, ignoreCase = true) -> "No contact found."
+      else -> result
+    }
+  }
+
   private fun declined() = end(RunStatus.DECLINED, "The owner said no, so Deputy stopped before that step.")
 
   private fun end(status: RunStatus, summary: String?): RunResult {
@@ -397,6 +409,7 @@ class AgentLoop(
   companion object {
     const val MAX_BATCH = 5
     private const val CYCLES = 3
+    private const val FIND_CONTACT = "Find a contact"
     private const val LABEL_MAX = 60
     const val SHOT_WIDTH = 720 // screenshots reach the model at this width, so tap_at uses these pixels
     private const val WAITING = "waiting for the owner"
