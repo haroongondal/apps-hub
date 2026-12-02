@@ -108,4 +108,9 @@ class VerbMatcherTest {
     val n = NodeRef("p", "إرسال", null, null, null, Bounds(0, 0, 10, 10), clickable = true)
     assertEquals("ارسال", VerbMatcher.match(n))
   }
+
+  @Test fun anEnglishVerbGluedToANonAsciiLetterStillMatches() {
+    assertEquals("confirm", VerbMatcher.match("Confirmé"))
+    assertEquals("send", VerbMatcher.match("Sendبھیجیں"))
+  }
 }

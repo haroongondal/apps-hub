@@ -37,12 +37,16 @@ object VerbMatcher {
     .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ؤ', 'و').replace('ئ', 'ی').replace('ھ', 'ه')
 
   private val CAMEL = Regex("([a-z])([A-Z])")
+  private val NON_LATIN = Regex("[^a-z]+")
   private val NON_LETTERS = Regex("\\P{L}+")
 
   fun match(label: String?): String? {
     if (label.isNullOrBlank()) return null
-    val words = label.substringAfter(":id/").replace(CAMEL, "$1 $2").let(::fold).split(NON_LETTERS).filter { it.isNotEmpty() }
-    return VERBS.firstOrNull { verb -> words.windowed(verb.size).any { it == verb } }?.joinToString(" ")
+    val raw = label.substringAfter(":id/").replace(CAMEL, "$1 $2")
+    val words = fold(raw).split(NON_LETTERS).filter { it.isNotEmpty() }
+    // The old split too: an English verb glued to a non-ASCII letter ("Confirmé", "Sendبھیجیں") must still match.
+    val latin = raw.lowercase(Locale.ROOT).split(NON_LATIN).filter { it.isNotEmpty() }
+    return VERBS.firstOrNull { verb -> words.windowed(verb.size).any { it == verb } || latin.windowed(verb.size).any { it == verb } }?.joinToString(" ")
       ?: OTHER_LANGUAGES.firstOrNull { (_, verb) -> words.windowed(verb.size).any { it == verb } }?.first
       // "Clear" with what it clears ("Clear chat", "Clear watch history"); alone it is a calculator's C key.
       ?: "clear".takeIf { "clear" in words.dropLast(1) }
