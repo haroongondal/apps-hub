@@ -10,6 +10,7 @@ import {
   recordRelayFailure,
   recordRelayOk,
   rememberedIds,
+  listIsStale,
   shouldRefreshList,
   type RelayHistoryEntry,
 } from '../relay-memory.ts';
@@ -113,4 +114,16 @@ test('refresh: an unknown network behaves as before, and a fresh cache is not re
   assert.equal(shouldRefreshList({ lastFetchedAtMs: null, nowMs: NOW, staleAfterMs: 1000, metered: null, manual: false }), true);
   assert.equal(shouldRefreshList({ lastFetchedAtMs: NOW - 500, nowMs: NOW, staleAfterMs: 1000, metered: false, manual: false }), false);
   assert.equal(shouldRefreshList({ lastFetchedAtMs: NOW - 1000, nowMs: NOW, staleAfterMs: 1000, metered: null, manual: false }), true);
+});
+
+test('refresh: a list stamped in the future (the clock was set back) counts as stale', () => {
+  const HOUR = 3_600_000;
+  // Fetched while the clock read a day ahead; without this the cache would look fresh until the clock caught up.
+  assert.equal(shouldRefreshList({ lastFetchedAtMs: NOW + DAY, nowMs: NOW, staleAfterMs: HOUR, metered: false, manual: false }), true);
+  assert.equal(listIsStale(NOW + DAY, NOW, HOUR), true);
+  // A small correction (under a minute) right after a fetch does not force a refetch.
+  assert.equal(listIsStale(NOW + 30_000, NOW, HOUR), false);
+  assert.equal(listIsStale(NOW - HOUR + 1, NOW, HOUR), false);
+  assert.equal(listIsStale(NOW - HOUR, NOW, HOUR), true);
+  assert.equal(listIsStale(null, NOW, HOUR), true);
 });
