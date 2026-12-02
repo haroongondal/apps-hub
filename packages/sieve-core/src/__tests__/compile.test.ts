@@ -280,3 +280,10 @@ test('a $removeparam name that is not ASCII is an error on its line, since Chrom
   for (const r of out.rules) assert.doesNotMatch(String(r.condition.urlFilter), /[^\x00-\x7f]/);
   assert.equal(out.sources[2], '||x.com^$removeparam=ref');
 });
+
+test('a block filter whose address is only | * and ^ is too general too: ^ matches the end of every address', async () => {
+  const out = await compileFilters(['||*^', '*^$script', '||*^*$third-party', '|*^|$image', '^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image'].join('\n'), { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [1, 2, 3, 4]);
+  for (const e of out.errors) assert.match(e.reason, /too general: add an address/);
+  assert.deepEqual(Object.values(out.sources), ['^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image']);
+});

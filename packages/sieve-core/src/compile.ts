@@ -219,8 +219,9 @@ async function convertNetwork(
   }
 }
 
+// `^` also matches the end of an address, so `||*^` matches every one.
 function blocksEverySite(rule: Rule): boolean {
-  return !rule.allowlist && /^[|*]*$/.test(rule.pattern) && !rule.permittedDomains && !rule.permittedToDomains && !rule.advancedModifierName;
+  return !rule.allowlist && /^[|*^]*$/.test(rule.pattern) && !rule.permittedDomains && !rule.permittedToDomains && !rule.advancedModifierName;
 }
 
 // `$badfilter` cancels the filter it repeats wherever that comes, so hide exceptions wait in `pending` until every line is read.
