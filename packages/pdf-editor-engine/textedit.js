@@ -4,7 +4,9 @@ const fmt = x => String(+x.toFixed(3));
 const TEXT_OPS = new Set(['Tj', 'TJ', "'", '"']);
 
 function lexContent(b) {
-  const ops = [], stack = [];
+  // starts[k] is where the array or dictionary on stack[k] opened, so an operator whose first operand
+  // is one (a TJ array) starts at its "[" and not at its "]"
+  const ops = [], stack = [], starts = [];
   let args = [], argStart = -1, i = 0;
   const ws = c => c === 0 || c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
   const delim = c => c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
@@ -39,8 +41,8 @@ function lexContent(b) {
       push({ str: Uint8Array.from(out) }, s);
       continue;
     }
-    if (c === 60 && b[i + 1] === 60) { i += 2; if (!stack.length && !args.length) argStart = s; stack.push([]); continue; }
-    if (c === 62 && b[i + 1] === 62) { i += 2; const d = stack.pop() || []; push({ dict: d }, s); continue; }
+    if (c === 60 && b[i + 1] === 60) { i += 2; stack.push([]); starts.push(s); continue; }
+    if (c === 62 && b[i + 1] === 62) { i += 2; const d = stack.pop() || []; push({ dict: d }, starts.pop() ?? s); continue; }
     if (c === 60) {
       let hex = '';
       i++;
@@ -50,8 +52,8 @@ function lexContent(b) {
       push({ str: Uint8Array.from(hex.match(/../g) || [], h => parseInt(h, 16)) }, s);
       continue;
     }
-    if (c === 91) { i++; if (!stack.length && !args.length) argStart = s; stack.push([]); continue; }
-    if (c === 93) { i++; const a = stack.pop() || []; push(a, s); continue; }
+    if (c === 91) { i++; stack.push([]); starts.push(s); continue; }
+    if (c === 93) { i++; const a = stack.pop() || []; push(a, starts.pop() ?? s); continue; }
     if (c === 62 || c === 41) { i++; continue; }
     i++;
     while (i < b.length && !ws(b[i]) && !delim(b[i])) i++;
@@ -60,6 +62,7 @@ function lexContent(b) {
     if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(tok)) { push(+tok, s); continue; }
     if (tok === 'true' || tok === 'false' || tok === 'null') { push(tok, s); continue; }
     stack.length = 0;
+    starts.length = 0;
     ops.push({ op: tok, args, start: args.length ? argStart : s, end: i });
     args = [];
     if (tok === 'BI') {
@@ -258,3 +261,6 @@ async function rewritePageText(info, out, outPage, fontCache) {
   for (const c of chunks) { bytes.set(c, o); o += c.length; }
   return bytes;
 }
+
+// node:test reaches the pure parts through CommonJS; in the page this file stays a classic script.
+if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, TEXT_OPS };

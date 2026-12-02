@@ -45,3 +45,15 @@ test('core.js sends Arabic boxes to the canvas path and the page loads arabic-te
   }
   assert.match(read('./build.mjs'), /'arabic-text\.js'/);
 });
+
+const te = createRequire(import.meta.url)('./textedit.js');
+const enc = (s: string) => new TextEncoder().encode(s);
+type Run = Record<string, any>;
+
+test('lexContent starts a TJ operator at its "[" so a rewrite replaces the whole array', () => {
+  const b = enc('BT 72 650 Td [(Name: ) -20 (Secret)] TJ /Span <</ActualText (x)>> BDC ET');
+  const ops = te.lexContent(b);
+  const text = (o: Run) => new TextDecoder().decode(b.subarray(o.start, o.end));
+  assert.equal(text(ops.find((o: Run) => o.op === 'TJ')), '[(Name: ) -20 (Secret)] TJ');
+  assert.equal(text(ops.find((o: Run) => o.op === 'BDC')), '/Span <</ActualText (x)>> BDC');
+});
