@@ -148,6 +148,10 @@ export const ACTION_LINKS: readonly ActionLink[] = [
     target: 'inflow', starters: ['pdf-editor', 'clipboard'], asksFirst: true,
   },
   {
+    kind: 'action', key: 'com.haroon.inflow.action.ADD_MEDICINE', name: 'ADD_MEDICINE', title: 'Add a medicine in Inflow',
+    target: 'inflow', starters: ['pdf-editor'], asksFirst: true,
+  },
+  {
     kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again (carries no data). Deputy sends it when a confirmation opens or closes, only while its waiting share is on',
     target: 'halo', starters: ['netlens', 'open-tunnel', 'inflow', 'deputy'], asksFirst: false,
   },
