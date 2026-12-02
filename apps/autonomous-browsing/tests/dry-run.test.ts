@@ -174,8 +174,11 @@ describe('wouldDo for an address that carries a sign-in', () => {
     expect(wouldDo({ kind: 'navigate', url: 'https://owner@example.com:8443/a' })).toBe('Open https://example.com:8443/a')
   })
 
-  it('still leaves the query out of an address it cannot read', () => {
-    expect(wouldDo({ kind: 'navigate', url: 'not a url?token=abc' })).toBe('Open not a url')
+  it('writes nothing of an address it cannot read or that is not http or https', () => {
+    for (const url of ['https://alice:secret@/', 'alice:secret@example.com/x', 'not a url?token=abc', 'javascript:alert(1)']) {
+      const line = wouldDo({ kind: 'navigate', url })
+      expect(line).toBe('Open an address that is not valid')
+    }
   })
 })
 

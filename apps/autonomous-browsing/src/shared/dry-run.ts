@@ -27,25 +27,28 @@ export function targetSelector(step: ActionStep): string | null {
 }
 
 // Query strings, fragments and a user:password@ part often carry secrets, and a report is
-// a file that gets shared.
-function withoutQuery(url: string): string {
+// a file that gets shared. An address that does not read as http or https is not written at
+// all: "alice:secret@example.com" parses with the scheme "alice:".
+function openLine(url: string): string {
+  let parsed: URL
   try {
-    const parsed = new URL(url)
-    parsed.username = ''
-    parsed.password = ''
-    parsed.search = ''
-    parsed.hash = ''
-    return parsed.href
+    parsed = new URL(url)
   } catch {
-    return url.split(/[?#]/)[0] ?? url
+    return 'Open an address that is not valid'
   }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'Open an address that is not valid'
+  parsed.username = ''
+  parsed.password = ''
+  parsed.search = ''
+  parsed.hash = ''
+  return `Open ${parsed.href}`
 }
 
 // Typed text and chosen values never appear: a parameter may hold a password.
 export function wouldDo(step: ActionStep): string {
   switch (step.kind) {
     case 'navigate':
-      return `Open ${withoutQuery(step.url)}`
+      return openLine(step.url)
     case 'click':
       return `Click ${step.selector}`
     case 'type':
