@@ -4,7 +4,7 @@ import type { Clip } from 'clipboard-core';
 import { formatIban, isValidIban, isValidS10, recognise, smartActions } from '../smart.ts';
 
 const clip = (text: string | null, kind: Clip['kind'] = 'text'): Clip => ({
-  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false,
+  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null,
 });
 const kinds = (text: string) => recognise(clip(text)).map((f) => f.kind);
 const one = (text: string) => {

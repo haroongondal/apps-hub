@@ -79,8 +79,15 @@ class ClipboardCoreModule : Module() {
     Function("search") { query: String, limit: Int, offset: Int -> ClipStore.get(context).search(query, limit, offset).map { it.toMap() } }
 
     Function("copy") { id: Long ->
-      val text = ClipStore.get(context).reuse(id) ?: return@Function false
-      clipboard.setPrimaryClip(ClipData.newPlainText("Clipboard", text))
+      val store = ClipStore.get(context)
+      val text = store.reuse(id)
+      if (text != null) {
+        clipboard.setPrimaryClip(ClipData.newPlainText("Clipboard", text))
+        return@Function true
+      }
+      // An image: its address on our own provider; the app that pastes gets a temporary read grant, and nothing else can open it.
+      val uri = store.reuseImage(id) ?: return@Function false
+      clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Clipboard", uri))
       true
     }
 
