@@ -39,7 +39,7 @@ object AgentRuntime {
 
   private lateinit var app: Context
   private var store: RunStore? = null
-  private val gates = Gates(System::currentTimeMillis)
+  private val gates = Gates(System::currentTimeMillis) { HaloPing.changed(app) }
   private val hubPause = HubPause(System::currentTimeMillis)
   private val events = ArrayList<RunEvent>()
   @Volatile private var job: Job? = null

@@ -22,7 +22,7 @@ data class Gate(
 data class Answer(val approved: Boolean, val text: String?)
 
 /** Safety rule 5 (SPEC §8.3): one pending gate; its id is accepted once, only while its run waits and before it expires. */
-class Gates(private val now: () -> Long) {
+class Gates(private val now: () -> Long, private val onChange: () -> Unit = {}) {
   private var waiting: Pair<Gate, CompletableDeferred<Answer>>? = null
   private val random = SecureRandom()
 
@@ -41,6 +41,7 @@ class Gates(private val now: () -> Long) {
     val id = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
     val gate = Gate(id, runId, kind, app, action, target, draftText?.let { if (it.length > 200) it.take(199) + "…" else it }, reason, options.take(3), now() + TIMEOUT_MS)
     waiting = gate to CompletableDeferred()
+    runCatching(onChange) // a gate opened: Halo re-reads what is waiting
     return gate
   }
 
@@ -60,7 +61,8 @@ class Gates(private val now: () -> Long) {
     try {
       return withTimeoutOrNull(gate.expiresAt - now()) { answer.await() }
     } finally {
-      synchronized(this) { if (waiting?.first?.id == gate.id) waiting = null }
+      val closed = synchronized(this) { (waiting?.first?.id == gate.id).also { if (it) waiting = null } }
+      if (closed) runCatching(onChange) // answered, expired or cancelled
     }
   }
 
