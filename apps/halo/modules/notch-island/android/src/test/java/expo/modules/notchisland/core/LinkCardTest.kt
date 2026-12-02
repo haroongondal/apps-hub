@@ -17,6 +17,16 @@ class LinkCardTest {
     assertNull("no head", LinkCard.shown(locked = false, screenOn = true, row = row.copy(head = " ")))
   }
 
+  @Test fun aShownRowIsWatchedAndClosesTheMomentTheLockReadsLocked() {
+    assertEquals(LinkWatch.KEEP, LinkCard.watch(rowShown = true, locked = false, screenOn = true))
+    assertEquals("Lockdown: keyguard up, screen still on", LinkWatch.CLOSE, LinkCard.watch(rowShown = true, locked = true, screenOn = true))
+    assertEquals(LinkWatch.CLOSE, LinkCard.watch(rowShown = true, locked = false, screenOn = false))
+    assertEquals(LinkWatch.CLOSE, LinkCard.watch(rowShown = true, locked = null, screenOn = true))
+    assertEquals(LinkWatch.CLOSE, LinkCard.watch(rowShown = true, locked = false, screenOn = null))
+    for (locked in listOf(true, false, null)) assertEquals(LinkWatch.STOP, LinkCard.watch(rowShown = false, locked = locked, screenOn = true))
+    assertEquals(500L, LinkCard.WATCH_MS)
+  }
+
   @Test fun theRowGetsItsOwnHeightInTheOpenCard() {
     assertEquals(88, PillGeometry.rowDp("links"))
     val with = PillGeometry.expandedHeight(100, listOf("media", "links"), 1f)

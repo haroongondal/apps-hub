@@ -250,6 +250,7 @@ class NotchAccessibilityService : AccessibilityService() {
       pivotY = 0f
       onTouchDown = this@NotchAccessibilityService::holdOpen
       onMessageOpened = { setOpen(false) }
+      onLinksLocked = { setOpen(false) }
     }
     card = content
     refresh()

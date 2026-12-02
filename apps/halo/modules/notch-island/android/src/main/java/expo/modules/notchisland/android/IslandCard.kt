@@ -63,13 +63,20 @@ class IslandCard(context: Context, holeWidth: Int, earHeight: Int, private val d
   private val progressRow = ProgressRow(context, density)
   private val alarmRow = AlarmRow(context, density)
   private val messageRow = MessageRow(context, density).apply { onOpened = { onMessageOpened?.invoke() } }
-  private val linkRow = LinkRow(context, density).apply { onGateClosed = { NotchMedia.changed() } }
+  private val linkRow = LinkRow(context, density).apply {
+    onGateClosed = {
+      onLinksLocked?.invoke()
+      NotchMedia.changed()
+    }
+  }
   private val rows = LinearLayout(context).apply { orientation = VERTICAL; setPadding(0, dp(PillGeometry.INSET_BELOW_HOLE_DP), 0, 0) }
   private var accent = Color.WHITE
   private var dateLine = false
   private var clockStyle = "24"
   var onTouchDown: (() -> Unit)? = null
   var onMessageOpened: (() -> Unit)? = null
+  // The phone locked while Halo's links row showed: the service folds the card.
+  var onLinksLocked: (() -> Unit)? = null
   var transient: Transient? = null
 
   init {

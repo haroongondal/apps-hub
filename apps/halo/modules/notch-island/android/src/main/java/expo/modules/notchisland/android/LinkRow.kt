@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.text.TextUtils
 import android.view.Gravity
@@ -12,17 +14,29 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import expo.modules.notchisland.core.LinkCard
 import expo.modules.notchisland.core.LinkCardRow
+import expo.modules.notchisland.core.LinkWatch
 import expo.modules.notchisland.core.PillGeometry
 
 /**
  * I9: Halo's waiting and briefing lines in the open card, only while the phone is unlocked and lit. The lock is read again at
- * every bind and every draw; a draw that finds the phone locked draws nothing and drops the text. Read-only: no tap action.
+ * every bind and every draw, and every 500 ms while the row is shown (a Lockdown lock keeps the screen on, sends no broadcast and
+ * leaves the last frame up); a locked state drops the text and closes the card. Read-only: no tap action.
  */
 class LinkRow(context: Context, density: Float) : LinearLayout(context) {
   private val head = line(13f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) }
   private val lines = List(LinkCard.MAX_LINES) { line(13f, 0xBFFFFFFF.toInt()) }
   private var row: LinkCardRow? = null
   var onGateClosed: (() -> Unit)? = null
+  private val main = Handler(Looper.getMainLooper())
+  private val watcher = object : Runnable {
+    override fun run() {
+      when (LinkCard.watch(row != null, lockedNow(context), screenOnNow(context))) {
+        LinkWatch.KEEP -> main.postDelayed(this, LinkCard.WATCH_MS)
+        LinkWatch.CLOSE -> close()
+        LinkWatch.STOP -> Unit
+      }
+    }
+  }
 
   init {
     orientation = VERTICAL
@@ -42,9 +56,12 @@ class LinkRow(context: Context, density: Float) : LinearLayout(context) {
       v.visibility = if (i < r.lines.size) VISIBLE else GONE
     }
     contentDescription = (listOf(r.head) + r.lines).joinToString(", ")
+    main.removeCallbacks(watcher)
+    main.postDelayed(watcher, LinkCard.WATCH_MS)
   }
 
   fun clear() {
+    main.removeCallbacks(watcher)
     row = null
     head.text = ""
     lines.forEach { it.text = "" }
@@ -53,13 +70,22 @@ class LinkRow(context: Context, density: Float) : LinearLayout(context) {
 
   override fun dispatchDraw(canvas: Canvas) {
     if (LinkCard.shown(lockedNow(context), screenOnNow(context), row) == null) {
-      if (row != null) post {
-        clear()
-        onGateClosed?.invoke()
-      }
+      if (row != null) main.post(::close)
       return
     }
     super.dispatchDraw(canvas)
+  }
+
+  override fun onDetachedFromWindow() {
+    main.removeCallbacks(watcher)
+    super.onDetachedFromWindow()
+  }
+
+  private fun close() {
+    if (row == null) return
+    clear()
+    invalidate()
+    onGateClosed?.invoke()
   }
 
   private fun line(size: Float, colour: Int) = TextView(context).apply {
