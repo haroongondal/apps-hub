@@ -39,9 +39,11 @@ import {
   AssertionFailedError,
   isHealable,
   NavigationBlockedError,
+  NeedsYouError,
   RunCancelledError,
   RunPausedError,
   StepExecutionError,
+  UnattendedHoldError,
   type AutomationSession,
   type PageSnapshot,
   type StepOutput,
@@ -63,6 +65,10 @@ export interface RoutineRun {
   name: string;
   description: string | null;
   definition: RoutineDefinition;
+}
+
+export interface RoutineRunOptions {
+  unattended?: boolean;
 }
 
 interface StepReporter {
@@ -119,7 +125,8 @@ export class AutomationOrchestrator {
     routine: RoutineRun,
     params: Record<string, string>,
     observer: RunObserver,
-    resume?: ResumeDescriptor
+    resume?: ResumeDescriptor,
+    options: RoutineRunOptions = {}
   ): Promise<RunResult> {
     if (this.busy) throw new OrchestratorBusyError();
     this.busy = true;
@@ -163,10 +170,13 @@ export class AutomationOrchestrator {
       const extracted: Record<string, string> = {};
       const artifacts: RunArtifact[] = [];
       const repairs: StepRepair[] = [];
+      const repairBudget = options.unattended
+        ? 0
+        : Math.max(0, MAX_REPAIRS_PER_RUN - (resume?.repairsUsed ?? 0));
       const healer = new StepHealer(
         this.browser,
         this.claude,
-        Math.max(0, MAX_REPAIRS_PER_RUN - (resume?.repairsUsed ?? 0)),
+        repairBudget,
         meter,
         this.landmarks
       );
@@ -293,6 +303,7 @@ export class AutomationOrchestrator {
             );
           }
           if (!(error instanceof NeedsHumanError)) throw error;
+          if (options.unattended) throw new NeedsYouError(index, error.problem);
           // The human does this step themselves, so resuming continues past it.
           // Re-running what they just did by hand is the wrong kind of retry.
           telemetry.resolvedBy = 'human';
@@ -1152,6 +1163,8 @@ function classifyFailure(error: unknown): string | null {
   if (error instanceof RunCancelledError) return 'cancelled';
   if (error instanceof StepIndeterminateError) return 'indeterminate';
   if (error instanceof AssertionFailedError) return 'assertion';
+  if (error instanceof NeedsYouError || error instanceof UnattendedHoldError)
+    return 'needs-you';
   return null;
 }
 

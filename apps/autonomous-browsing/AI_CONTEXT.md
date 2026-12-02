@@ -136,6 +136,10 @@ renderer ──contextBridge──► preload ──ipcRenderer──► main
 | [src/main/automation/dry-run.ts](src/main/automation/dry-run.ts)                     | `guardSession`, `runDryRun`: walk a routine without acting       |
 | [src/main/dry-run-report.ts](src/main/dry-run-report.ts)                             | `writeDryRunReport`: `userData/dry-runs/<stamp>-<name>/report.md` plus `step-N.jpg` |
 | [src/main/automation/run-queue.ts](src/main/automation/run-queue.ts)                 | The queue in front of the orchestrator: order, priority, dispositions |
+| [src/shared/schedule.ts](src/shared/schedule.ts)                                     | Schedules, pure: `nextRunAfter` (time zones, DST), `planTick` (the skip rule), `scheduleBlockers` (the read-only gate), notice and note text |
+| [src/main/scheduler.ts](src/main/scheduler.ts)                                       | `Scheduler`: the 30 s tick, firing through `RunQueue`, the unattended hold timer, outcomes and notifications |
+| [src/main/db/schedules.ts](src/main/db/schedules.ts)                                 | `ScheduleStore`: one schedule per automation, validated at the store |
+| [src/renderer/src/components/SchedulePanel.tsx](src/renderer/src/components/SchedulePanel.tsx) | An automation's "Schedule" panel; says why a routine that changes pages cannot be scheduled |
 | [src/main/automation/session.ts](src/main/automation/session.ts)                     | `AutomationSession` interface, `isHealable`                      |
 | [src/main/automation/extension-session.ts](src/main/automation/extension-session.ts) | Param substitution, per-step budgets, the hold-retry loop        |
 | [src/main/automation/extension-bridge.ts](src/main/automation/extension-bridge.ts)   | Socket server, request parking, pause/cancel                     |
@@ -290,6 +294,12 @@ Line numbers drift; symbol names do not. Search by name.
 | The queue pane and its interruptions   | `QueueView`, `QueueNotices`                  | renderer/components/           |
 | The repair review pane                 | `RepairsView`, `useRepairs`                  | renderer/components/, state/   |
 | Reading a queue snapshot               | `controlState`, `queueDepth`, `runningEntry` | renderer/lib/queue-view.ts     |
+| When a schedule next runs; skip or run | `nextRunAfter`, `zonedInstant`, `planTick`   | shared/schedule.ts             |
+| May this routine be scheduled?         | `scheduleBlockers`, `scheduleRefusal`        | shared/schedule.ts             |
+| Firing schedules, timing holds         | `Scheduler`, `SchedulerDeps`                 | main/scheduler.ts              |
+| A run with no repairs and no layer-3 hold | `runRoutine`'s `options.unattended`, `NeedsYouError` | automation/orchestrator.ts, session.ts |
+| Ending a run with an error that is not Cancel | `SessionControl.abandon`, `UnattendedHoldError` | session-control.ts, session.ts |
+| Schedule storage and IPC               | `ScheduleStore`, `schedules:*`, `ScheduledRunner.runScheduled` | main/db/schedules.ts, main/ipc.ts |
 
 ## 6. Data contracts
 
@@ -453,6 +463,28 @@ terminal events — `'cancelled'`, `'indeterminate'` or `'assertion'`, absent
 otherwise — because only messages cross IPC and the renderer must not parse
 `run.error` to find out which one it was.
 
+**A scheduled run is a routine run with `unattended: true`.** `Scheduler` fires a
+due schedule through `RunQueue.enqueue` (`priority: 'background'`, `dedupeKey`
+`schedule:<id>`, `QueueWork` routine variant with `scheduled: true`, labelled
+"— scheduled") and `ScheduledRunner.runScheduled` calls `runRoutine` with
+`{ unattended: true }`: the healer gets a budget of 0 (so no model call), and a
+step that would have gone to a layer-3 hold throws `NeedsYouError` instead, ending
+the run `error` with `errorKind: 'needs-you'`. A scan hold still parks; the
+scheduler arms a `UNATTENDED_HOLD_LIMIT_MS` timer on `paused` while its own run is
+the one dispatched and calls `control.abandon(new UnattendedHoldError(...))` at
+the limit, which also files `needs-you`. `schedules` (one row per automation, no
+FK to either routine table, `last_outcome` validated in TypeScript) holds the
+rule (`every` hour/day/weekday), the IANA zone the computer had when it was
+saved, the params, `next_due_at` and the last outcome (`done`, `needs-you`,
+`failed`, `stopped`, `skipped`, `turned-off`) with a plain note. The gate is
+`scheduleBlockers`: every step `classifyStep` calls read-only, plus `navigate`,
+which the orchestrator's default-deny holds to the automation's own sites. It is
+checked when a schedule is saved or turned on and again at every fire; a routine
+that fails it, is deleted or lacks a required value is turned off with a
+notification. An Electron `Notification` goes out only for `needs-you`, `failed`
+and `turned-off`, titled with the automation's name; its body is fixed text
+(`noticeFor`) and never carries an error message or an extracted value.
+
 **A dry run walks a routine without acting.** `automation:dryRun` queues like a
 run (`QueueWork` routine variant with `dryRun: true`, labelled "— dry run", never
 recorded as a dropped run) and calls `dryRunRoutine`, which hands the session to
@@ -494,6 +526,9 @@ targets on the page already open: `navigate` is skipped, so open the start page 
 | `MAX_LANDMARKS_PER_ORIGIN`   | 40                                 | main/db/site-landmarks.ts |
 | `MAX_LANDMARK_AGE_MS`        | 90 days                           | main/db/site-landmarks.ts |
 | `MAX_ORIGINS`                | 200                                | main/db/site-landmarks.ts |
+| `SCHEDULER_TICK_MS`          | 30 s                               | shared/schedule.ts |
+| `MISSED_AFTER_MS`            | 2 min late, then the time is skipped | shared/schedule.ts |
+| `UNATTENDED_HOLD_LIMIT_MS`   | 10 min a scheduled run may wait on a hold | shared/schedule.ts |
 
 `MAX_REPAIRS_PER_RUN` is spent by the whole chain, not by each run in it: a
 resumed run's `StepHealer` is constructed with `MAX_REPAIRS_PER_RUN` minus what
@@ -545,6 +580,18 @@ when nothing is coming back at all.
   through `guardSession`; a new step kind must be added to `READ_ONLY_KINDS` on
   purpose, and until then it is skipped. Reports stay under `userData/dry-runs`
   and nothing is sent anywhere.
+- **A scheduled run never calls the model, never waits forever, and never
+  catches up.** Healing is off (`unattended`), a step needing repair ends the
+  run `needs-you`, a hold on the scheduler's own run is abandoned after
+  `UNATTENDED_HOLD_LIMIT_MS`, and `planTick` skips a time found more than
+  `MISSED_AFTER_MS` late — a closed app or a sleeping computer never produces a
+  burst of runs. Runs happen only while the app is open: there is no login item
+  and no background service. A schedule may only be attached to a routine
+  `scheduleBlockers` passes; widening that gate means a page-changing step running
+  with nobody there.
+- **Only `cancel()` uses `RunCancelledError`; `abandon(error)` is for everything
+  else that must unwind a parked run.** The hold timer uses `abandon`, so a run
+  nobody answered is never filed as one the owner stopped.
 - **One run at a time**, and `RunQueue` is what enforces it: `pump` dispatches
   only when nothing is `current`, and one target tab and one socket still stand
   behind it. `busy` in the orchestrator is now the *assertion* that the queue is
@@ -1091,8 +1138,8 @@ backend broken with nothing failing to compile or test.
 **Adding an IPC channel**: `shared/ipc.ts` → a `handle(...)` in `main/ipc.ts`
 (shape-check the payload there, validate deeply in the store) → a method on
 `api` in `preload/index.ts` → the renderer. Push channels get an
-`on…Changed(listener): () => void` unsubscriber, matching the existing nine
-(the newest is `sites:changed`, nested as `api.sites.onChanged`).
+`on…Changed(listener): () => void` unsubscriber, matching the existing ten
+(the newest is `schedules:changed`, nested as `api.schedules.onChanged`).
 
 **Adding a renderer surface** is one variant and one component. `View` in
 [renderer/lib/view.ts](src/renderer/src/lib/view.ts) is a discriminated union and

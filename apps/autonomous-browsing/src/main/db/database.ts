@@ -233,7 +233,26 @@ export const MIGRATIONS = [
   ) STRICT;
 
   CREATE UNIQUE INDEX idx_site_landmarks_key ON site_landmarks (origin, kind, fact_key);
-  CREATE INDEX idx_site_landmarks_origin ON site_landmarks (origin, last_seen DESC);`
+  CREATE INDEX idx_site_landmarks_origin ON site_landmarks (origin, last_seen DESC);`,
+
+  // No foreign key to either routine table: a system sync deletes and re-inserts every system row.
+  `CREATE TABLE schedules (
+    id TEXT PRIMARY KEY,
+    routine_kind TEXT NOT NULL CHECK (routine_kind IN ('system', 'user')),
+    routine_id TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    time_zone TEXT NOT NULL,
+    params TEXT NOT NULL DEFAULT '{}',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    next_due_at INTEGER,
+    last_outcome TEXT,
+    last_note TEXT,
+    last_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE UNIQUE INDEX idx_schedules_routine ON schedules (routine_kind, routine_id);`
 ]
 
 // The db path is injected rather than derived from electron's `app` so the

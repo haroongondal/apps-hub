@@ -310,7 +310,10 @@ export class PlaywrightSession extends EventEmitter implements AutomationSession
   }
 
   cancel(): void {
-    const error = new RunCancelledError()
+    this.abandon(new RunCancelledError())
+  }
+
+  abandon(error: Error): void {
     this.cancelError = error
     const wasHeld = this.paused
     this.paused = false
@@ -421,7 +424,7 @@ export class PlaywrightSession extends EventEmitter implements AutomationSession
         await this.raceCancel(this.requirePage().goto(step.url, { waitUntil: 'load', timeout: NAV_TIMEOUT_MS }))
         return { ok: true }
       } catch (error) {
-        if (error instanceof RunCancelledError) throw error
+        if (error instanceof RunCancelledError || error === this.cancelError) throw error
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }
     }
@@ -446,6 +449,7 @@ export class PlaywrightSession extends EventEmitter implements AutomationSession
       return await this.raceCancel(this.withTimeout(exec, step))
     } catch (error) {
       if (error instanceof RunCancelledError || error instanceof StepIndeterminateError) throw error
+      if (error === this.cancelError) throw error
       if (error instanceof UntrustedPageError) throw error
       const message = error instanceof Error ? error.message : String(error)
       if (DESTROYED.test(message)) return this.departedResult(step, message)

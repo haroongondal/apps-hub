@@ -75,6 +75,21 @@ export class NavigationBlockedError extends Error {
   }
 }
 
+export class NeedsYouError extends Error {
+  readonly stepIndex: number
+
+  constructor(stepIndex: number, problem: string) {
+    super(`Step ${stepIndex + 1} needs you: ${problem}. A scheduled run does not repair steps, so it stopped`)
+    this.stepIndex = stepIndex
+  }
+}
+
+export class UnattendedHoldError extends Error {
+  constructor(minutes: number) {
+    super(`nobody answered the hold within ${minutes} minutes, so this scheduled run stopped`)
+  }
+}
+
 export class BrowserPausedError extends Error {
   constructor() {
     super('the browser is paused — resume or cancel before starting another run')

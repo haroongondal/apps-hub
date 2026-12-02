@@ -13,6 +13,7 @@ import {
 import { findSecrets, reviewRoutineFile } from '../shared/routine-review'
 import { definitionHash } from '../shared/routine-hash'
 import { planResume } from '../shared/resume'
+import { assertScheduleInput, scheduleRefusal, type Schedule } from '../shared/schedule'
 import type { ResumePlan, ResumeRefusal } from '../shared/resume'
 import type {
   AiKeyStatus,
@@ -32,7 +33,7 @@ import type {
 } from '../shared/types'
 import { writeDryRunReport } from './dry-run-report'
 import { NO_KEY_MESSAGE } from './lib/ai-key'
-import type { AutomationOrchestrator } from './automation/orchestrator'
+import type { AutomationOrchestrator, RoutineRunOptions } from './automation/orchestrator'
 import type { RunQueue } from './automation/run-queue'
 import type { SessionControl } from './automation/session-control'
 import type { RunOpenMeta, RunStore } from './db/runs'
@@ -40,6 +41,7 @@ import type { SystemRoutineStore } from './db/system-routines'
 import { asStepRepair, type RepairProposalStore } from './db/repair-proposals'
 import type { UserRoutineStore } from './db/user-routines'
 import type { SiteMemoryStore } from './db/site-landmarks'
+import type { ScheduleStore } from './db/schedules'
 
 const TERMINAL: ReadonlySet<ProgressStatus> = new Set(['done', 'assisted', 'error', 'cancelled'])
 
@@ -81,6 +83,8 @@ interface IpcDeps {
   queue: RunQueue
   proposals: RepairProposalStore
   sites: SiteMemoryStore
+  schedules: ScheduleStore
+  timeZone: () => string
   accept: <T>(work: () => T) => T
   control: SessionControl
   browserHost: BrowserHost | null
@@ -138,7 +142,11 @@ function assertChatSendInput(value: unknown): ChatSendInput {
   return { sessionId, goal: goal.trim() }
 }
 
-export function registerIpcHandlers(deps: IpcDeps): void {
+export interface ScheduledRunner {
+  runScheduled(schedule: Schedule): Promise<RunResult>
+}
+
+export function registerIpcHandlers(deps: IpcDeps): ScheduledRunner {
   handle(IpcChannels.systemList, () => deps.system.list())
   handle(IpcChannels.systemLastSync, () => deps.system.lastSync())
   handle(IpcChannels.systemReload, () => {
@@ -160,6 +168,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     if (typeof id !== 'string') throw new Error('id must be a string')
     const removed = deps.user.remove(id)
     if (removed) deps.broadcast(IpcChannels.changed)
+    if (deps.schedules.removeForRoutine('user', id)) deps.broadcast(IpcChannels.schedulesChanged)
     return removed
   })
 
@@ -501,6 +510,50 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     deps.broadcast(IpcChannels.changed)
     return saved
   })
+
+  handle(IpcChannels.schedulesList, () => deps.schedules.list())
+
+  handle(IpcChannels.schedulesSave, (payload) => {
+    const input = assertScheduleInput(payload)
+    assertSchedulable(deps, input.routineKind, input.routineId, input.params)
+    const saved = deps.schedules.save(input, deps.timeZone())
+    deps.broadcast(IpcChannels.schedulesChanged)
+    return saved
+  })
+
+  handle(IpcChannels.schedulesSetEnabled, (payload) => {
+    if (!isRecord(payload)) throw new Error('payload must be an object')
+    const { id, enabled } = payload
+    if (typeof id !== 'string' || !id) throw new Error('id is required')
+    if (typeof enabled !== 'boolean') throw new Error('enabled must be a boolean')
+    const schedule = deps.schedules.get(id)
+    if (!schedule) throw new Error(`no schedule with id "${id}"`)
+    if (enabled) assertSchedulable(deps, schedule.routineKind, schedule.routineId, schedule.params)
+    const saved = deps.schedules.setEnabled(id, enabled)
+    deps.broadcast(IpcChannels.schedulesChanged)
+    return saved
+  })
+
+  handle(IpcChannels.schedulesRemove, (id) => {
+    if (typeof id !== 'string' || !id) throw new Error('id is required')
+    const removed = deps.schedules.remove(id)
+    if (removed) deps.broadcast(IpcChannels.schedulesChanged)
+    return removed
+  })
+
+  return {
+    runScheduled: (schedule) =>
+      startRoutineRun(deps, schedule.routineKind, schedule.routineId, schedule.params, {}, undefined, {
+        unattended: true
+      })
+  }
+}
+
+function assertSchedulable(deps: IpcDeps, kind: 'system' | 'user', id: string, params: Record<string, string>): void {
+  const { routine } = resolveRoutine(deps, kind, id)
+  const refusal = scheduleRefusal(routine.definition)
+  if (refusal) throw new Error(refusal)
+  assertParamsFilled(routine.definition, params)
 }
 
 function resolveRoutine(
@@ -530,7 +583,8 @@ function startRoutineRun(
   id: string,
   params: Record<string, string>,
   chain: Partial<RunOpenMeta>,
-  resume?: ResumeDescriptor
+  resume?: ResumeDescriptor,
+  options: RoutineRunOptions = {}
 ): Promise<RunResult> {
   const { routine, revision } = resolveRoutine(deps, kind, id)
   assertParamsFilled(routine.definition, params)
@@ -545,7 +599,7 @@ function startRoutineRun(
     routineRevision: revision,
     ...chain
   })
-  return deps.automation.runRoutine(target, params, observer, resume)
+  return deps.automation.runRoutine(target, params, observer, resume, options)
 }
 
 function routineRunFor(

@@ -29,6 +29,8 @@ export class QueueSupersededError extends Error {
   }
 }
 
+export class EntryCancelledError extends Error {}
+
 export interface EnqueueOptions {
   priority: QueuePriority
   dedupeKey?: string
@@ -111,7 +113,7 @@ export class RunQueue {
   cancelEntry(id: string): boolean {
     const entry = this.waiting.find((candidate) => candidate.id === id)
     if (!entry) return false
-    this.discard(entry, 'cancelled-by-user', new Error('this entry was cancelled before it started'))
+    this.discard(entry, 'cancelled-by-user', new EntryCancelledError('this entry was cancelled before it started'))
     this.emitChanged()
     this.pump()
     return true
@@ -127,7 +129,7 @@ export class RunQueue {
   clearWaiting(): number {
     const dropped = [...this.waiting]
     for (const entry of dropped) {
-      this.discard(entry, 'cancelled-by-user', new Error('the queue was cleared before this entry started'))
+      this.discard(entry, 'cancelled-by-user', new EntryCancelledError('the queue was cleared before this entry started'))
     }
     this.emitChanged()
     return dropped.length

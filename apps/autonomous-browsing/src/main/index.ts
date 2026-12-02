@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, Notification, safeStorage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,6 +22,8 @@ import { RunStore, type RunOpenMeta } from './db/runs'
 import { SystemRoutineStore } from './db/system-routines'
 import { RepairProposalStore } from './db/repair-proposals'
 import { SiteMemoryStore } from './db/site-landmarks'
+import { ScheduleStore } from './db/schedules'
+import { Scheduler } from './scheduler'
 import { UserRoutineStore } from './db/user-routines'
 import { registerIpcHandlers, trustSender, type AiKeyHost, type BrowserHost } from './ipc'
 
@@ -116,6 +118,20 @@ function aiKeyHost(store: AiKeyStore, current: () => ResolvedKey): AiKeyHost {
   }
 }
 
+function showWindow(): void {
+  const win = BrowserWindow.getAllWindows()[0]
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.focus()
+}
+
+function notifyOwner(title: string, body: string): void {
+  if (!Notification.isSupported()) return
+  const notice = new Notification({ title, body })
+  notice.on('click', showWindow)
+  notice.show()
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -151,13 +167,7 @@ function createWindow(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    const win = BrowserWindow.getAllWindows()[0]
-    if (win) {
-      if (win.isMinimized()) win.restore()
-      win.focus()
-    }
-  })
+  app.on('second-instance', showWindow)
 
   void app.whenReady().then(() => {
     if (!app.isPackaged) loadEnvFile(path.join(app.getAppPath(), '.env'))
@@ -178,6 +188,7 @@ if (!app.requestSingleInstanceLock()) {
     const runs = new RunStore(db, runsDir)
     const proposals = new RepairProposalStore(db)
     const sites = new SiteMemoryStore(db)
+    const schedules = new ScheduleStore(db)
     sites.prune()
     const interrupted = runs.closeOpenRuns()
     if (interrupted > 0) console.log(`[runs] closed ${interrupted} run(s) the last session left open`)
@@ -251,12 +262,14 @@ if (!app.requestSingleInstanceLock()) {
         recordDrop({ runs, system, user, broadcast }, work, disposition, message)
     })
 
-    registerIpcHandlers({
+    const runner = registerIpcHandlers({
       system,
       user,
       runs,
       proposals,
       sites,
+      schedules,
+      timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
       accept: (work) => db.transaction(work)(),
       updatesDir,
       dryRunsDir: path.join(app.getPath('userData'), 'dry-runs'),
@@ -269,11 +282,32 @@ if (!app.requestSingleInstanceLock()) {
     })
     const stopWatching = system.watch(updatesDir, (result) => broadcast(IpcChannels.changed, result))
 
+    const scheduler = new Scheduler({
+      schedules,
+      routine: (kind, id) => (kind === 'system' ? system.get(id) : user.get(id)) ?? null,
+      enqueue: (schedule, job) =>
+        queue.enqueue(
+          {
+            kind: 'routine',
+            target: { kind: schedule.routineKind, id: schedule.routineId, params: schedule.params },
+            scheduled: true
+          },
+          { priority: 'background', dedupeKey: `schedule:${schedule.id}` },
+          job
+        ),
+      start: (schedule) => runner.runScheduled(schedule),
+      control,
+      notify: notifyOwner,
+      changed: () => broadcast(IpcChannels.schedulesChanged)
+    })
+    scheduler.start()
+
     createWindow()
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
     app.on('before-quit', () => {
+      scheduler.stop()
       stopWatching()
       queue.drain('the app closed before this entry started')
       closeBackend()
