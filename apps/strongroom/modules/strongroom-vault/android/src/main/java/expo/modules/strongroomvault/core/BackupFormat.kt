@@ -26,8 +26,8 @@ class BackupError(reason: String) : Exception(reason) {
   }
 }
 
-/** A backup file's contents: the vault header exactly as stored, the records exactly as sealed (ciphertext), and a MAC over both. */
-class Backup(val headerJson: String, val records: Map<String, ByteArray>, val mac: ByteArray)
+/** A backup file's contents: the vault header exactly as stored, the records exactly as sealed (ciphertext), and a MAC over both and [version]. */
+class Backup(val headerJson: String, val records: Map<String, ByteArray>, val mac: ByteArray, val version: Int = BackupFormat.VERSION)
 
 /**
  * The sealed backup file (P8). Nothing in it is plaintext: the header holds only wrapped keys and the records are the vault's own
@@ -42,12 +42,13 @@ object BackupFormat {
   private const val MAX_ID_CHARS = 128
   private const val MAC_BYTES = 32
 
-  fun encode(headerJson: String, records: Map<String, ByteArray>, macKey: ByteArray): ByteArray {
+  /** [version] is for tests that stand in for a later format; the app always writes [VERSION]. */
+  fun encode(headerJson: String, records: Map<String, ByteArray>, macKey: ByteArray, version: Int = VERSION): ByteArray {
     val b64 = Base64.getEncoder()
     val sorted = records.toSortedMap()
     return buildJsonObject {
       put("format", FORMAT)
-      put("version", VERSION)
+      put("version", version)
       put("header", headerJson)
       put("records", buildJsonArray {
         for ((id, sealed) in sorted) add(buildJsonObject {
@@ -55,12 +56,12 @@ object BackupFormat {
           put("sealed", b64.encodeToString(sealed))
         })
       })
-      put("mac", b64.encodeToString(mac(headerJson, sorted, macKey)))
+      put("mac", b64.encodeToString(mac(headerJson, sorted, macKey, version)))
     }.toString().toByteArray(Charsets.UTF_8)
   }
 
-  /** Reads the file's shape only; whether it opens is VaultBackup's question. */
-  fun decode(bytes: ByteArray): Backup {
+  /** Reads the file's shape only; whether it opens is VaultBackup's question. [newest] stands in for a later [VERSION] in tests. */
+  fun decode(bytes: ByteArray, newest: Int = VERSION): Backup {
     if (bytes.size > MAX_BYTES) throw BackupError(BackupError.NOT_A_BACKUP)
     val o = try {
       Json.parseToJsonElement(String(bytes, Charsets.UTF_8)).jsonObject
@@ -75,7 +76,7 @@ object BackupFormat {
     } catch (e: Exception) {
       throw BackupError(BackupError.DAMAGED)
     }
-    if (version > VERSION) throw BackupError(BackupError.NEWER)
+    if (version > newest) throw BackupError(BackupError.NEWER)
     if (version < 1) throw BackupError(BackupError.DAMAGED)
     try {
       val b64 = Base64.getDecoder()
@@ -90,7 +91,7 @@ object BackupFormat {
       }
       val mac = b64.decode(o.string("mac"))
       if (mac.size != MAC_BYTES) throw BackupError(BackupError.DAMAGED)
-      return Backup(header, records, mac)
+      return Backup(header, records, mac, version)
     } catch (e: BackupError) {
       throw e
     } catch (e: Exception) {
@@ -98,17 +99,18 @@ object BackupFormat {
     }
   }
 
-  fun macMatches(b: Backup, macKey: ByteArray): Boolean = MessageDigest.isEqual(b.mac, mac(b.headerJson, b.records.toSortedMap(), macKey))
+  // Checked with the version written in the file, so raising VERSION never breaks an older file, and rewriting the number breaks the MAC.
+  fun macMatches(b: Backup, macKey: ByteArray): Boolean = MessageDigest.isEqual(b.mac, mac(b.headerJson, b.records.toSortedMap(), macKey, b.version))
 
   // Length-prefixed fields in id order, so no two different files share an input.
-  private fun mac(headerJson: String, sorted: Map<String, ByteArray>, macKey: ByteArray): ByteArray {
+  private fun mac(headerJson: String, sorted: Map<String, ByteArray>, macKey: ByteArray, version: Int): ByteArray {
     val buf = ByteArrayOutputStream()
     DataOutputStream(buf).use { out ->
       fun field(b: ByteArray) {
         out.writeInt(b.size)
         out.write(b)
       }
-      field("$FORMAT/v$VERSION".toByteArray(Charsets.UTF_8))
+      field("$FORMAT/v$version".toByteArray(Charsets.UTF_8))
       field(headerJson.toByteArray(Charsets.UTF_8))
       out.writeInt(sorted.size)
       for ((id, sealed) in sorted) {

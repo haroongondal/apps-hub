@@ -55,6 +55,21 @@ class BackupFormatTest {
     assertFalse(BackupFormat.macMatches(otherHeader, macKey))
   }
 
+  // A reader whose newest format is 2 stands in for raising VERSION: a version 1 file must still open, and its MAC is checked
+  // with the 1 written in it, so a file whose version number was rewritten fails.
+  @Test fun aVersion1FileStillOpensAfterTheFormatMovesOnAndItsVersionNumberIsBoundToTheMac() {
+    val v1 = BackupFormat.decode(file(), newest = 2)
+    assertEquals(1, v1.version)
+    assertTrue(BackupFormat.macMatches(v1, macKey))
+    val v2 = BackupFormat.decode(BackupFormat.encode(header, records, macKey, version = 2), newest = 2)
+    assertEquals(2, v2.version)
+    assertTrue(BackupFormat.macMatches(v2, macKey))
+    assertFalse(v1.mac.contentEquals(v2.mac))
+    val relabelled = BackupFormat.decode(edit { it["version"] = JsonPrimitive(2) }, newest = 2)
+    assertFalse(BackupFormat.macMatches(relabelled, macKey))
+    assertFalse(BackupFormat.macMatches(Backup(v1.headerJson, v1.records, v1.mac, version = 2), macKey))
+  }
+
   @Test fun aNewerFormatIsRefusedAndSaysSo() {
     refused(BackupError.NEWER, edit { it["version"] = JsonPrimitive(2) })
     refused(BackupError.DAMAGED, edit { it["version"] = JsonPrimitive(0) })
