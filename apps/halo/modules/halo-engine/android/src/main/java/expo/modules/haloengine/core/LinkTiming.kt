@@ -81,11 +81,13 @@ object LinkPulse {
     }
     if (show == PulseKind.SHIELD) ls = now
     if (show == PulseKind.WAITING) lw = now
-    val nextShield = if (shield) (ls ?: now) + SHIELD_EVERY_MS else null
+    // A pulse that was due but held back (dark screen or quiet hours) is checked again a whole period from now: its old
+    // time plus the period is already past, and the caller would run the step again at once, over and over.
+    val nextShield = if (!shield) null else (if (shieldDue && show == null) now else ls ?: now) + SHIELD_EVERY_MS
     val nextWaiting = when {
       !waiting -> null
       waitingDue && show == PulseKind.SHIELD -> now + BUMPED_MS
-      else -> (lw ?: now) + WAITING_EVERY_MS
+      else -> (if (waitingDue && show == null) now else lw ?: now) + WAITING_EVERY_MS
     }
     return PulseStep(show, PulseState(ls, lw), listOfNotNull(nextShield, nextWaiting).minOrNull())
   }
