@@ -25,6 +25,9 @@ import expo.modules.deputyagent.core.Draft
 import expo.modules.deputyagent.core.ProposalInbox
 import expo.modules.deputyagent.core.SavedTask
 import expo.modules.deputyagent.core.ServiceSetting
+import expo.modules.deputyagent.core.SpeechLanguage
+import expo.modules.deputyagent.core.SpeechOutcome
+import expo.modules.deputyagent.core.SpeechResult
 import expo.modules.deputyagent.core.SharedInbox
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
@@ -48,6 +51,7 @@ class DeputyAgentModule : Module() {
     get() = requireNotNull(appContext.reactContext) { "React context unavailable" }
 
   private var pendingSpeech: Promise? = null
+  private var speechLanguage: SpeechLanguage = SpeechLanguage.DEFAULT
 
   private fun open(intent: Intent) = context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
@@ -176,11 +180,18 @@ class DeputyAgentModule : Module() {
     Function("setPalette") { json: String -> StopChip.setPalette(json) }
 
     // The system speech dialog records the audio itself, so Deputy needs no microphone permission.
+    Function("getSpeechLanguage") { OwnerStore.speechLanguage(context).id }
+    Function("setSpeechLanguage") { id: String -> OwnerStore.setSpeechLanguage(context, id) }
+
     AsyncFunction("listen") { prompt: String, promise: Promise ->
       pendingSpeech?.resolve(null)
       pendingSpeech = promise
+      val language = OwnerStore.speechLanguage(context)
+      speechLanguage = language
       val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.tag)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.tag)
         .putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
       try {
         appContext.throwingActivity.startActivityForResult(intent, SPEECH_REQUEST)
@@ -193,8 +204,13 @@ class DeputyAgentModule : Module() {
     OnActivityResult { _, result ->
       if (result.requestCode != SPEECH_REQUEST) return@OnActivityResult
       val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-      pendingSpeech?.resolve(if (result.resultCode == Activity.RESULT_OK) text else null)
+      val pending = pendingSpeech
       pendingSpeech = null
+      when (val outcome = SpeechResult.map(result.resultCode, text, speechLanguage)) {
+        is SpeechOutcome.Heard -> pending?.resolve(outcome.text)
+        SpeechOutcome.Nothing -> pending?.resolve(null)
+        is SpeechOutcome.Failed -> pending?.reject("ERR_SPEECH", outcome.message, null)
+      }
     }
 
     AsyncFunction("dumpForegroundTree") Coroutine { delaySeconds: Int ->

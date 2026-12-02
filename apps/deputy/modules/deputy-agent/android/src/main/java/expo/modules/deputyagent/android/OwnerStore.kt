@@ -4,6 +4,7 @@ import android.content.Context
 import expo.modules.deputyagent.core.DefaultTrust
 import expo.modules.deputyagent.core.Draft
 import expo.modules.deputyagent.core.SavedTask
+import expo.modules.deputyagent.core.SpeechLanguage
 import expo.modules.deputyagent.core.Settings
 import expo.modules.deputyagent.core.TrustLevel
 import expo.modules.deputyagent.core.TrustTable
@@ -24,6 +25,13 @@ object OwnerStore {
     val next = try { Settings.fromMap(input) } catch (e: IllegalArgumentException) { return e.message }
     prefs(c).edit().putString("settings", next.toJson(System.currentTimeMillis())).apply()
     return null
+  }
+
+  /** Kept beside the other owner settings, outside the `settings` JSON; English until the owner picks another. */
+  fun speechLanguage(c: Context): SpeechLanguage = SpeechLanguage.fromId(prefs(c).getString("speechLanguage", null))
+
+  fun setSpeechLanguage(c: Context, id: String) {
+    prefs(c).edit().putString("speechLanguage", SpeechLanguage.fromId(id).id).apply()
   }
 
   fun trust(c: Context): TrustTable = trustCache ?: TrustTable(

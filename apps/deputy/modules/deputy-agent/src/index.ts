@@ -244,7 +244,11 @@ interface DeputyAgentApi {
   removeApiKey(id: string): void;
   testProvider(keyId: string): Promise<{ ok: boolean; message: string }>;
   setPalette(json: string): void;
+  /** Listens in the language from `getSpeechLanguage`. Resolves null when nothing was heard; rejects with plain copy when the phone can't listen. */
   listen(prompt: string): Promise<string | null>;
+  /** 'en', 'ur' or 'ar'; English until the owner picks another. */
+  getSpeechLanguage(): string;
+  setSpeechLanguage(id: string): void;
   /** Debug: waits so the owner can switch apps, then dumps the app in front. Never dumps Deputy's own screens. */
   dumpForegroundTree(delaySeconds: number): Promise<TreeDump>;
   copyToClipboard(text: string): void;

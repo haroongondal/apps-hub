@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Keyboard, Pressable, View } from 'react-native';
-import { Button, Field, Group, Notice, Pill, Readout, Row, Text, space, useTheme, type Tone } from '@apps-hub/ui';
+import { Button, Field, Group, Notice, Pill, Readout, Row, Segmented, Text, space, useTheme, type Tone } from '@apps-hub/ui';
 import DeputyAgent, { type Gate, type RunEvent, type RunSnapshot, type RunStatus, type ServiceState } from 'deputy-agent';
 import { canRun } from './setup';
+import { SPEECH_LANGUAGES, speechLanguageId, type SpeechLanguageId } from './speechLanguage';
+
+const LANGUAGE_OPTIONS = SPEECH_LANGUAGES.map((l) => ({ key: l.id, label: l.label }));
 
 const VERDICTS: Record<Extract<RunEvent, { type: 'step' }>['verdict'], { label: string; tone: Tone }> = {
   allow: { label: 'Allowed', tone: 'neutral' },
@@ -27,6 +30,7 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
   const [error, setError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  const [language, setLanguage] = useState<SpeechLanguageId>(() => speechLanguageId(DeputyAgent.getSpeechLanguage()));
 
   useEffect(() => setRun(DeputyAgent.getRun()), [state]);
   useEffect(() => {
@@ -42,6 +46,12 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
   };
 
   // Any installed app can answer the speech request, so what it heard waits in the field for the owner's Run tap.
+  const pickLanguage = (id: SpeechLanguageId) => {
+    DeputyAgent.setSpeechLanguage(id);
+    setLanguage(id);
+    setSpeechError(null);
+  };
+
   const speak = async () => {
     setListening(true);
     setSpeechError(null);
@@ -67,6 +77,7 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
       >
         <View style={{ padding: space.lg, gap: space.md }}>
           <MicButton onPress={speak} listening={listening} disabled={!canRun(state)} error={speechError} />
+          <Segmented options={LANGUAGE_OPTIONS} value={language} onChange={pickLanguage} accessibilityLabel="Language to listen in" />
           <Field label="Or type it" value={task} onChangeText={setTask} placeholder="Open the clock app and tell me my next alarm" multiline />
           <Button label="Run" onPress={() => start(task)} disabled={!canRun(state) || task.trim() === ''} block />
           {error && (
