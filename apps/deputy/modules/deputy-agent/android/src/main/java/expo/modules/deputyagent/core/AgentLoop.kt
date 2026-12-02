@@ -54,8 +54,11 @@ class AgentLoop(
   private val emit: (RunEvent) -> Unit,
   /** False for a model that can't read images: no screenshot is ever taken or sent. */
   private val images: Boolean = true,
+  /** The run's fence code (TagFence); SecureRandom unless a test gives one. */
+  code: () -> String = TagFence::fresh,
   private val now: () -> Long = System::currentTimeMillis,
 ) {
+  private val code = TagFence.check(code())
   // Only the latest screen is sent in full (`shorten`), which keeps a 30-step run well inside the model's window.
   private val history = mutableListOf<Msg>()
   private var modelMs = 0L
@@ -65,13 +68,15 @@ class AgentLoop(
 
   /** `memory` is `RunStore.recall`'s record of earlier runs: data, sent after the task in its own message. */
   suspend fun run(task: String, memory: String? = null, untrusted: List<String> = emptyList()): RunResult {
-    history += Msgs.system(systemPrompt)
+    history += Msgs.system(systemPrompt + "\n" + TagFence.rule(code))
     history += Msgs.user("The owner's task: $task")
     // Its steps hold labels from other apps' screens, so they never share the message that carries the owner's words.
     // A suggestion run's task is the same text every time, so recall would hand it another chat's route.
-    memory?.takeIf { untrusted.isEmpty() }?.let { history += Msgs.user(it) }
-    // Other people's words (a message being answered): one message each, `<` escaped so none can close its own wrapper.
-    untrusted.forEach { history += Msgs.user("<notification>${it.replace("<", "&lt;")}</notification>") }
+    memory?.takeIf { untrusted.isEmpty() }?.let { m ->
+      history += Msgs.user(TagFence.open("memory", code) + m.removePrefix("<memory>").removeSuffix("</memory>") + TagFence.close("memory", code))
+    }
+    // Other people's words (a message being answered): one message each, in a wrapper whose code they can't guess, `<` escaped too.
+    untrusted.forEach { history += Msgs.user(TagFence.open("notification", code) + it.replace("<", "&lt;") + TagFence.close("notification", code)) }
     var backs = 0
     var note = ""
     var prevScreen: String? = null
@@ -89,7 +94,7 @@ class AgentLoop(
       while (true) {
         guard.tripped()?.let { return end(RunStatus.CAPPED, guard.describe(it)) }
         val front = device.foregroundPkg()
-        val obs = observer.build(front) { device.read() }
+        val obs = observer.build(front, code) { device.read() }
         if (obs == null) {
           if (backs == 2) return end(RunStatus.FAILED, "A blocked app stayed on screen, so Deputy stopped without reading it.")
           backs++
@@ -130,7 +135,7 @@ class AgentLoop(
         }
         if (shown >= 0) history[shown] = Msgs.user(stub)
         shown = history.size
-        stub = note + obs.text.substringBefore('\n') + "\n(shortened)\n</screen>"
+        stub = note + obs.text.substringBefore('\n') + "\n(shortened)\n" + TagFence.close("screen", code)
         history += Msgs.user(note + obs.text + withheld, shot)
         note = ""
 
