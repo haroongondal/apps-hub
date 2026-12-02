@@ -1,0 +1,14 @@
+[
+  {"name":"both ids","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8d1","txnId":42},"ok":true},
+  {"name":"the largest safe transaction id","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"zzzzzzzzzzzzzzzz","txnId":9007199254740991},"ok":true},
+  {"name":"an item id one over 16","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":{"repeat":"a","n":17},"txnId":1},"ok":false,"reason":"too long"},
+  {"name":"no item id","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"txnId":1},"ok":false,"reason":"missing extra"},
+  {"name":"no transaction id","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8d1"},"ok":false,"reason":"missing extra"},
+  {"name":"a number as the item id","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":7,"txnId":1},"ok":false,"reason":"text"},
+  {"name":"the transaction id as text","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8d1","txnId":"42"},"ok":false,"reason":"whole number"},
+  {"name":"a transaction id with a fraction","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8d1","txnId":1.5},"ok":false,"reason":"whole number"},
+  {"name":"a NUL in the item id","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8\u0000","txnId":1},"ok":false,"reason":"NUL"},
+  {"name":"an amount","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8d1","txnId":1,"amount":125000},"ok":false,"reason":"unknown extra"},
+  {"name":"a shop name","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8d1","txnId":1,"merchant":"Imtiaz"},"ok":false,"reason":"unknown extra"},
+  {"name":"the old txn_id spelling","spec":{"nexusItem":{"type":"string","max":16,"required":true},"txnId":{"type":"long","required":true}},"raw":{"nexusItem":"0lq3x9k2a7b4c8d1","txn_id":1},"ok":false,"reason":"unknown extra"}
+]
