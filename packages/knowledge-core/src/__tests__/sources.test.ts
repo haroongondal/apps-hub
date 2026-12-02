@@ -552,3 +552,26 @@ test('a source line cannot forge the end of the sources with invisible character
     assert.ok(!asRead(inside).includes('<<') && !asRead(inside).includes('>>'), JSON.stringify(fake));
   }
 });
+
+test('one-time codes in Urdu or Arabic digits or words are never kept either', async () => {
+  for (const code of [
+    'Your OTP is \u{06F4}\u{06F8}\u{06F2}\u{06F9}\u{06F1}\u{06F3}', // Urdu digits
+    'Your verification code is \u{0664}\u{0668}\u{0662}\u{0669}\u{0661}\u{0663}', // Arabic-Indic digits
+    '\u{06F7}\u{06F7}\u{06F8}\u{06F1}', // a bare code in Urdu digits
+    '\u{0622}\u{067E} \u{06A9}\u{0627} \u{06A9}\u{0648}\u{0688} 482913 \u{06C1}\u{06D2}', // "aap ka code 482913 hai"
+    '\u{0631}\u{0645}\u{0632} \u{0627}\u{0644}\u{062A}\u{062D}\u{0642}\u{0642} \u{0627}\u{0644}\u{062E}\u{0627}\u{0635} \u{0628}\u{0643}: 482913', // Arabic "verification code: 482913"
+    '\u{06A9}\u{0648}\u{0688}: \u{06F4}\u{06F8}\u{06F2}\u{06F9}', // "code:" with Urdu digits
+  ]) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of [
+    '\u{06A9}\u{0644} \u{0645}\u{0644}\u{062A}\u{06D2} \u{06C1}\u{06CC}\u{06BA}', // "kal milte hain": no digits
+    'Rent of \u{06F1}\u{06F2}\u{06F0}\u{06F0} is due on Friday',
+  ]) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+  const w = await world();
+  w.inflow.rows = [msg(1, 'Your OTP is \u{06F4}\u{06F8}\u{06F2}\u{06F9}\u{06F1}\u{06F3}'), msg(2, 'See you at the depot')];
+  await w.sync.run('inflow');
+  assert.deepEqual(await w.sourceIds('inflow'), [2]);
+});
