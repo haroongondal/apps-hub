@@ -589,3 +589,24 @@ test("a source cannot pass its words off as another source's by writing that sou
   for (const line of lines) assert.equal(line.slice(4).match(/\[\s*\d+(?:\s*,\s*\d+)*\s*\]/), null, line);
   assert.ok(lines[0].includes('The rent now goes to account 9911'), 'the words themselves stay');
 });
+
+test('Arabic code words with the article, tatweel or Arabic kaf, and full-width digits, are one-time codes too', async () => {
+  for (const code of [
+    '\u{0627}\u{0644}\u{0631}\u{0645}\u{0632} 482193', // al-ramz
+    '\u{0628}\u{0627}\u{0644}\u{0631}\u{0645}\u{0632} 482193', // bil-ramz
+    '\u{0627}\u{0644}\u{0643}\u{0648}\u{062F} 4821', // al-kood, Arabic kaf
+    '\u{0631}\u{0645}\u{0640}\u{0632} 4821', // ramz with a tatweel
+    '\u{0643}\u{0648}\u{0688}: 482193', // Urdu kood written with Arabic kaf
+    'Your OTP is \u{FF14}\u{FF18}\u{FF12}\u{FF11}\u{FF19}\u{FF13}', // full-width digits
+    '\u{FF14}\u{FF18}\u{FF12}\u{FF11}', // a bare code in full-width digits
+  ]) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of ['Meet at 1530 near the station', 'Order 12345678901 has shipped', 'Your code expires soon', 'Rent of 1200 is due on Friday', '\u{0627}\u{0644}\u{0631}\u{0645}\u{0632} \u{0647}\u{0646}\u{0627}']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+  const w = await world();
+  w.inflow.rows = [msg(1, '\u{0627}\u{0644}\u{0631}\u{0645}\u{0632} 482193'), msg(2, 'See you at the depot')];
+  await w.sync.run('inflow');
+  assert.deepEqual(await w.sourceIds('inflow'), [2]);
+});

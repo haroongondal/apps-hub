@@ -1,4 +1,4 @@
-import type { ItemSource, SourceApp } from '@apps-hub/library-core';
+import { normalizeForSearch, type ItemSource, type SourceApp } from '@apps-hub/library-core';
 
 import { pruneConcepts, type Knowledge } from './knowledge.ts';
 
@@ -51,8 +51,9 @@ const OTP_WORDS = 'otp|one[- ]?time|verification|verify|passcode|pass code|secur
 const DIGITS = '\\b\\d{4,8}\\b';
 const OTP_NEAR = new RegExp(`\\b(?:${OTP_WORDS})\\b[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}\\b(?:${OTP_WORDS})\\b`, 'i');
 const BARE_CODE = /^\s*(?:[a-z]{1,3}-)?\d{4,8}\s*\.?\s*$/i;
-// "code" in Urdu (کوڈ, کود) and Arabic (كود, رمز), as whole words; the digits are folded to ASCII before any check.
-const LOCAL_WORDS = '(?<![\\p{L}\\p{M}])(?:\u06A9\u0648\u0688|\u06A9\u0648\u062F|\u0643\u0648\u062F|\u0631\u0645\u0632)(?![\\p{L}\\p{M}])';
+// "code" in Urdu (کوڈ, کود) and Arabic (كود, رمز), as whole words, with an optional article (ال, بال). The text is folded
+// first like the Library's search (NFKC, so full-width digits too; tatweel and marks off; Arabic kaf and yeh to Urdu's).
+const LOCAL_WORDS = '(?<![\\p{L}\\p{M}])(?:\u0627\u0644|\u0628\u0627\u0644)?(?:\u06A9\u0648\u0688|\u06A9\u0648\u062F|\u0631\u0645\u0632)(?![\\p{L}\\p{M}])';
 const LOCAL_NEAR = new RegExp(`${LOCAL_WORDS}[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}${LOCAL_WORDS}`, 'u');
 const NATIVE_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
 const asciiDigits = (text: string) => text.replace(NATIVE_DIGITS, (d) => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
@@ -79,7 +80,7 @@ export const sourceBody = (app: SourceApp, row: SourceRow) =>
   `${sourceLabel({ app, sourceAt: row.at })}${row.from ? `, from ${row.from}` : ''}\n\n${row.text}`;
 
 export const looksLikeOneTimeCode = (raw: string) => {
-  const text = asciiDigits(raw);
+  const text = asciiDigits(normalizeForSearch(raw));
   return BARE_CODE.test(text) || OTP_NEAR.test(text) || LOCAL_NEAR.test(text);
 };
 
