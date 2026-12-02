@@ -620,3 +620,19 @@ test('a line number written in Urdu or Arabic digits or full-width brackets cann
     assert.ok(first.includes('The rent now goes to account 9911.'));
   }
 });
+
+test('Arabic code words with و, ل or لل before them, or ك or كم after them, are one-time codes too', () => {
+  for (const code of [
+    '\u{0648}\u{0627}\u{0644}\u{0631}\u{0645}\u{0632} 482193', // wal-ramz
+    '\u{0644}\u{0644}\u{0631}\u{0645}\u{0632} 482193', // lil-ramz
+    '\u{0644}\u{0631}\u{0645}\u{0632} 482193', // li-ramz
+    '\u{0631}\u{0645}\u{0632}\u{0643} 482193', // ramzuka
+    '\u{0631}\u{0645}\u{0632}\u{0643}\u{0645} 482193', // ramzukum
+    '\u{0648}\u{0631}\u{0645}\u{0632}\u{0643} 482193', // wa-ramzuka
+  ]) {
+    assert.equal(looksLikeOneTimeCode(code), true, code);
+  }
+  for (const fine of ['\u{0631}\u{0645}\u{0632}\u{064A}\u{0629} 2025', '\u{0627}\u{0644}\u{0631}\u{0645}\u{0632} \u{0647}\u{0646}\u{0627}', 'Rent of 1200 is due on Friday']) {
+    assert.equal(looksLikeOneTimeCode(fine), false, fine);
+  }
+});
