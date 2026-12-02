@@ -293,7 +293,7 @@ interface ReportStore {
 /**
  * Makes the weekly and monthly reports. The numbers come from the ledger (ReportFigures); with AI on the model adds sentences, with AI
  * off the report is numbers only, on the same schedule. `notify` gets the id and headline of a report that just became ready on
- * schedule (never a manual or partial one).
+ * schedule (never a manual or partial one, nor a month with no transactions).
  */
 class ReportRun(
   private val store: ReportStore, private val provider: () -> TextAi?, private val spend: (AiReply) -> Unit,
@@ -320,7 +320,7 @@ class ReportRun(
     val t = now()
     var tries = if (manual) 0 else store.row(p)?.tries ?: 0
     val txns = store.txns(p.start, p.end)
-    if (txns.isEmpty()) return ready(p, ReportJson.emptyReport(), tries, manual, t)
+    if (txns.isEmpty()) return ready(p, ReportJson.emptyReport(), tries, manual, t, quiet = p.kind == ReportKind.MONTHLY)   // an empty month is listed, not announced
     val figures = ReportFigures.build(txns, if (p.partial) null else store.previousJson(p.kind, p.start), zone)
     // AI off: the numbers alone, no sentences and no call.
     val provider = provider() ?: return ready(p, ReportJson.compose(figures, emptyList()), tries, manual, t)
@@ -338,13 +338,13 @@ class ReportRun(
     return ready(p, ReportJson.compose(figures, sentences), tries, manual, t)
   }
 
-  private fun ready(p: Period, json: String, tries: Int, manual: Boolean, t: Long): Pair<Boolean, String?> {
+  private fun ready(p: Period, json: String, tries: Int, manual: Boolean, t: Long, quiet: Boolean = false): Pair<Boolean, String?> {
     val headline = ReportJson.headline(p, json, zone)
     val id = store.save(p, READY, null, tries, headline, json, t)
     // Only the "so far" rows of the week this report covers: one the owner made of the week after it stays.
     if (p.kind == ReportKind.WEEKLY && !p.partial) store.deletePartialsBefore(ReportKind.WEEKLY, p.end)
     store.prune()
-    if (!manual && !p.partial) notify(id, headline)
+    if (!manual && !p.partial && !quiet) notify(id, headline)
     return true to null
   }
 

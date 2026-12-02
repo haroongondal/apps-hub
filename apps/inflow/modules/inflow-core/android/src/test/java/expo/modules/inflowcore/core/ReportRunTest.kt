@@ -29,7 +29,7 @@ class ReportRunTest {
   private val prompts = mutableListOf<String>()
   private var spent = 0
   private val allNotified = mutableListOf<Pair<Long, String>>()
-  private val notified get() = allNotified.filter { it.second.startsWith("Week") }   // an empty month is also "ready", and tells the owner too
+  private val notified get() = allNotified.filter { it.second.startsWith("Week") }
   private var txnId = 1L
 
   /** A reply valid for the period in the request: it names the period's second day. */
@@ -116,6 +116,18 @@ class ReportRunTest {
     val monthly = store.rows.single { it.kind == ReportKind.MONTHLY }
     assertEquals(at("2025-11-01T00:00:00"), monthly.periodStart)   // the October txn belongs to a month nobody asked for
     assertTrue(prompts.isEmpty())   // November had no transactions
+  }
+
+  // An empty month is still made (the Reports list shows it) but never tells the owner: there is nothing to read.
+  @Test fun anEmptyMonthIsReadyButNotNotified() {
+    clock = at("2025-12-01T00:10:00")
+    run().runDue()
+    assertEquals("ready", store.rows.single { it.kind == ReportKind.MONTHLY }.status)
+    assertTrue(allNotified.none { it.second.startsWith("November") })
+    addTxn("2025-12-10T12:00:00")
+    clock = at("2026-01-01T00:10:00")
+    run().runDue()
+    assertEquals(1, allNotified.count { it.second.startsWith("December 2025: out PKR 1,500.50") })
   }
 
   // ---- Review Focus 5
