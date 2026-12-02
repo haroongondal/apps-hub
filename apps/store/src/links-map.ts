@@ -74,8 +74,11 @@ const share = (provider: string, authority: string, path: string, title: string,
   kind: 'share', provider, authority, path, title, readers, switches,
 });
 
+// Halo also reads TunnelWall's row for its red pulse (whether Shields is running at all).
+const HEALTH_READERS: Readonly<Record<string, string[]>> = { 'open-tunnel': ['store', 'halo'] };
+
 export const HEALTH_LINKS: readonly ShareLink[] = HEALTH.map(([app, authority]) =>
-  share(app, authority, 'health', 'Whether it is set up and when it last ran (no personal data)', ['store'], []),
+  share(app, authority, 'health', 'Whether it is set up and when it last ran (no personal data)', HEALTH_READERS[app] ?? ['store'], []),
 );
 
 const INFLOW = 'com.haroon.inflow.autopilot';
@@ -86,6 +89,9 @@ export const SHARE_LINKS: readonly ShareLink[] = [
   share('inflow', INFLOW, 'suggestions', 'What Inflow suggests you do (reply, pay a bill, add an event). Deputy also marks one started, state only, when you tap Start on a Pay with Deputy draft Inflow sent', ['deputy', 'halo'], [
     { app: 'inflow', name: 'Use AI (suggestions come from its AI check; Autopilot settings choose what it suggests)' },
     { app: 'halo', name: 'Pulse while something waits, Waiting on the always-on screen or Waiting bubble' },
+  ]),
+  share('inflow', INFLOW, 'items', 'The one message a reply suggestion is about, read by Deputy when you tap Run on that suggestion', ['deputy'], [
+    { app: 'inflow', name: 'Use AI (suggestions come from its AI check; Autopilot settings choose what it suggests)' },
   ]),
   share('inflow', INFLOW, 'briefing', 'Your morning briefing lines (no message text)', ['halo'], [
     { app: 'inflow', name: 'Show my morning briefing in Halo' },
