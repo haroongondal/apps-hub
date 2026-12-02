@@ -35,7 +35,7 @@ import {
 } from '@apps-hub/core';
 import { createNetLensNativeBinding } from 'netlens-core';
 
-import { openDeviceStore, type SettingsStore } from '../db/device-store-sqlite';
+import { openDeviceStore, type NetLensStore } from '../db/device-store-sqlite';
 import { useHomeWatch, type HomeWatch } from './useHomeWatch';
 
 export type Phase = 'idle' | 'scanning' | 'reconciling' | 'done' | 'error';
@@ -56,7 +56,7 @@ export interface NetworkScan {
   mdnsTypes: string[];
   errorNote: string | null;
   locationsByIp: ReadonlyMap<string, string[]>;
-  store: (DeviceStore & SettingsStore) | null;
+  store: NetLensStore | null;
   runScan(): Promise<void>;
   stopScan(): Promise<void>;
   /** Merges the patch onto the latest row of that device (names may have arrived since the caller read it) and saves it. */
@@ -104,7 +104,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [tagReasons, setTagReasons] = useState<ReadonlyMap<number, string>>(new Map());
   const [tagSuggestions, setTagSuggestions] = useState<TagCarry[]>([]);
 
-  const [store, setStore] = useState<(DeviceStore & SettingsStore) | null>(null);
+  const [store, setStore] = useState<NetLensStore | null>(null);
   const [iface, setIfaceState] = useState<InterfaceInfo | null>(null);
   // An unchanged address keeps the same object, so effects that depend on iface (the open device sheet's remotes) do not re-run.
   const setIface = useCallback((info: InterfaceInfo | null): void => {

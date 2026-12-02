@@ -12,6 +12,7 @@ import {
   DEFAULT_DNS_ATTEMPTS,
   DEFAULT_DNS_BENCHMARK_HOSTNAME,
   DnsBenchmark,
+  freshDnsName,
 } from '../dns-benchmark.ts';
 import type {
   DnsResolution,
@@ -90,68 +91,72 @@ test('module constants pin the benchmark shape', () => {
   assert.equal(DEFAULT_DNS_ATTEMPTS, 3);
 });
 
-test('three sequential attempts averaged over successful lookups', async () => {
+test('freshDnsName builds a hn- label under the hostname from the random source', () => {
+  const zeros = freshDnsName('example.com', () => 0);
+  assert.equal(zeros, 'hn-aaaaaaaaaaaa.example.com');
+  const top = freshDnsName('example.com', () => 0.999999);
+  assert.equal(top, 'hn-999999999999.example.com');
+  let n = 0;
+  const seq = freshDnsName('example.org', () => (n++ % 36) / 36);
+  assert.match(seq, /^hn-[a-z0-9]{12}\.example\.org$/);
+  assert.match(freshDnsName('example.com'), /^hn-[a-z0-9]{12}\.example\.com$/);
+});
+
+test('one plain check, then three fresh names averaged (NXDOMAIN counts as a round trip)', async () => {
   const binding = new FakeBinding();
   binding.queue = [
-    { status: 'resolved', durationMs: 80, addresses: ['93.184.216.34'] },
-    { status: 'resolved', durationMs: 40, addresses: ['93.184.216.34'] },
-    { status: 'resolved', durationMs: 60, addresses: ['93.184.216.34'] },
+    { status: 'resolved', durationMs: 5, addresses: ['93.184.216.34'] }, // plain check, not timed
+    { status: 'failed', durationMs: 80 },
+    { status: 'failed', durationMs: 40 },
+    { status: 'resolved', durationMs: 60, addresses: ['1.2.3.4'] }, // a hijacked answer still times
   ];
 
   const result = await new DnsBenchmark(binding).benchmark();
 
-  assert.equal(binding.resolveCalls.length, DEFAULT_DNS_ATTEMPTS);
+  assert.equal(binding.resolveCalls.length, 1 + DEFAULT_DNS_ATTEMPTS);
   assert.equal(binding.resolveCalls[0], 'example.com');
+  for (const name of binding.resolveCalls.slice(1)) assert.match(name, /^hn-[a-z0-9]{12}\.example\.com$/);
+  assert.equal(new Set(binding.resolveCalls.slice(1)).size, 3, 'every attempt asks a different name');
   assert.equal(result.hostname, 'example.com');
   assert.equal(result.attemptCount, 3);
   assert.deepEqual(result.attemptDurationsMs, [80, 40, 60]);
-  assert.equal(result.resolveMs, 60); // (80+40+60)/3
+  assert.equal(result.resolveMs, 60);
   assert.equal(result.success, true);
-  assert.deepEqual(result.addresses, ['93.184.216.34']);
+  assert.deepEqual(result.addresses, ['93.184.216.34'], 'answers come only from the plain check');
 });
 
-test('addresses dedupe across attempts; failed attempts add no latency credit', async () => {
+test('plain check fails ⇒ null resolveMs, success=false, nothing timed', async () => {
   const binding = new FakeBinding();
-  binding.queue = [
-    { status: 'resolved', durationMs: 50, addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] },
-    { status: 'failed', durationMs: 900 }, // resolver exception round-trip
-    { status: 'resolved', durationMs: 70, addresses: ['93.184.216.34'] },
-  ];
+  binding.queue = [{ status: 'failed', durationMs: 300 }];
 
   const result = await new DnsBenchmark(binding).benchmark();
 
-  assert.equal(result.success, true); // at least one success
-  assert.deepEqual(result.attemptDurationsMs, [50, 900, 70]);
-  assert.equal(result.resolveMs, 60); // (50+70)/2 — the 900ms failure is excluded
-  assert.deepEqual(result.addresses, ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946']);
-});
-
-test('all attempts failed ⇒ null resolveMs and success=false (never a crash)', async () => {
-  const binding = new FakeBinding();
-  binding.queue = [
-    { status: 'failed', durationMs: 300 },
-    { status: 'failed', durationMs: 300 },
-    { status: 'failed', durationMs: 300 },
-  ];
-
-  const result = await new DnsBenchmark(binding).benchmark();
-
+  assert.equal(binding.resolveCalls.length, 1);
   assert.equal(result.success, false);
   assert.equal(result.resolveMs, null);
   assert.deepEqual(result.addresses, []);
-  assert.deepEqual(result.attemptDurationsMs, [300, 300, 300]);
+  assert.equal(result.attemptCount, 1);
+  assert.deepEqual(result.attemptDurationsMs, [300]);
 });
 
-test('bridge null (unavailable native layer) skips the attempt silently', async () => {
+test('bridge null on the plain check stops quietly', async () => {
+  const binding = new FakeBinding();
+  const result = await new DnsBenchmark(binding).benchmark();
+  assert.equal(result.success, false);
+  assert.equal(result.resolveMs, null);
+  assert.deepEqual(result.attemptDurationsMs, []);
+  assert.equal(binding.resolveCalls.length, 1);
+});
+
+test('bridge null on a fresh attempt skips that attempt', async () => {
   const binding = new FakeBinding();
   binding.queue = [
+    { status: 'resolved', durationMs: 5, addresses: ['93.184.216.34'] },
     { status: 'bridge-null', durationMs: 0 },
-    { status: 'resolved', durationMs: 25, addresses: ['93.184.216.34'] },
+    { status: 'failed', durationMs: 25 },
     { status: 'bridge-null', durationMs: 0 },
   ];
-
   const result = await new DnsBenchmark(binding).benchmark();
-
   assert.deepEqual(result.attemptDurationsMs, [25]);
   assert.equal(result.resolveMs, 25);
   assert.equal(result.success, true);
@@ -160,26 +165,28 @@ test('bridge null (unavailable native layer) skips the attempt silently', async 
 test('custom hostname and attempt counts pass straight through', async () => {
   const binding = new FakeBinding();
   binding.queue = [
-    { status: 'resolved', durationMs: 11, addresses: ['1.2.3.4'] },
-    { status: 'resolved', durationMs: 13, addresses: ['1.2.3.4'] },
+    { status: 'resolved', durationMs: 5, addresses: ['1.2.3.4'] },
+    { status: 'failed', durationMs: 11 },
+    { status: 'failed', durationMs: 13 },
   ];
 
-  const result = await new DnsBenchmark(binding).benchmark({
-    hostname: 'example.org',
-    attempts: 2,
-  });
+  const result = await new DnsBenchmark(binding).benchmark({ hostname: 'example.org', attempts: 2 });
 
-  assert.deepEqual(binding.resolveCalls, ['example.org', 'example.org']);
+  assert.equal(binding.resolveCalls[0], 'example.org');
+  assert.match(binding.resolveCalls[1], /^hn-[a-z0-9]{12}\.example\.org$/);
   assert.equal(result.hostname, 'example.org');
   assert.equal(result.attemptCount, 2);
   assert.equal(result.resolveMs, 12);
 });
 
-test('attempt count floor: zero or negative collapses to one attempt', async () => {
+test('attempt count floor: zero or negative collapses to one timed attempt', async () => {
   const binding = new FakeBinding();
-  binding.queue = [{ status: 'resolved', durationMs: 5, addresses: ['1.2.3.4'] }];
+  binding.queue = [
+    { status: 'resolved', durationMs: 5, addresses: ['1.2.3.4'] },
+    { status: 'failed', durationMs: 9 },
+  ];
 
   const result = await new DnsBenchmark(binding).benchmark({ attempts: 0 });
   assert.equal(result.attemptCount, 1);
-  assert.equal(binding.resolveCalls.length, 1);
+  assert.equal(binding.resolveCalls.length, 2);
 });
