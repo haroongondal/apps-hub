@@ -3,7 +3,7 @@
 
 // "security code" and "card code" are excluded with the CVC words: they are payment fields, not codes.
 export const OTP_WORD = /(^|[^a-z0-9])(code|otp|pin|verification|2\s?fa|confirmation|tasdeeq|tasdiq|tasdeek|رمز|كود|کوڈ|تصدیق|التحقق)([^a-z0-9]|$)/i;
-export const OTP_NOT = /(^|[^a-z0-9])(cvc|cvv|csc|card|postal|post|zip|country|area|security)([^a-z0-9]|$)/i;
+export const OTP_NOT = /(^|[^a-z0-9])(cvc|cvv|csc|card|postal|post|zip|country|area|security|البريدي|البطاقة|الأمان)([^a-z0-9]|$)/i;
 
 /** Arabic-Indic and Persian digits become ASCII digits, one for one. */
 export const foldDigits = (text: string): string =>
