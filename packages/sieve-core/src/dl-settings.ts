@@ -78,15 +78,16 @@ function list(x: unknown, ok: RegExp, clean: (s: string) => string, max: number,
 const EXT = /^[a-z0-9]{1,10}$/;
 const MIME = /^[a-z0-9][a-z0-9.+-]*\/([a-z0-9][a-z0-9.+-]*\*?|\*)$/;
 const extensions = (x: unknown, max: number, d: readonly string[]) => list(x, EXT, (s) => s.trim().toLowerCase().replace(/^\.+/, ''), max, d);
-// Chrome refuses a save path with these anywhere (`~` and format characters included), a part that ends in a dot, or a Windows device name.
-const FOLDER_BAD = /[<>:"/\\|?*~\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Noncharacter_Code_Point}]|\.$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]|clock\$)(?:\.|$)|^(?:desktop\.ini|thumbs\.db)$/iu;
+// Chrome refuses a save path with these anywhere (`~` included), a part that ends in a dot, or a Windows device name. Format characters
+// (a ZWNJ in a Persian name, a direction mark) are dropped first, as sanitizeFileName does, so the name stays.
+const FOLDER_BAD = /[<>:"/\\|?*~\p{Cc}\p{Cs}\p{Co}\p{Noncharacter_Code_Point}]|\.$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]|clock\$)(?:\.|$)|^(?:desktop\.ini|thumbs\.db)$/iu;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function category(id: CategoryId, input: unknown[]): CategorySetting {
   const d = DEFAULT_CATEGORIES.find((c) => c.id === id)!;
   const e = input.find((c) => isObj(c) && c.id === id) as Record<string, unknown> | undefined;
   if (!e) return { id, folder: d.folder, extensions: [...d.extensions] };
-  const f = typeof e.folder === 'string' ? e.folder.trim() : '';
+  const f = typeof e.folder === 'string' ? e.folder.replace(/\p{Cf}+/gu, '').trim() : '';
   const folder = f.length >= 1 && f.length <= 40 && !FOLDER_BAD.test(f) && !f.startsWith('.') ? f : d.folder;
   return { id, folder, extensions: id === 'other' ? [] : extensions(e.extensions, 100, d.extensions) };
 }
