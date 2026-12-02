@@ -6,14 +6,14 @@ import { MessageApps } from './island/MessageApps';
 import { Preview } from './island/Preview';
 import { SettingsScreen } from './island/SettingsScreen';
 import { normalize, type NotchSettings } from './island/settings';
-import { notchStatus } from './island/status';
+import { notchStatus, STATUS_ROW } from './island/status';
 
 function loadSettings(): NotchSettings {
   return normalize(JSON.parse(NotchIsland.getSettings()));
 }
 
 export default function IslandScreen() {
-  const read = useCallback(() => notchStatus(NotchIsland.isRunning()), []);
+  const read = useCallback(() => notchStatus(NotchIsland.isRunning(), NotchIsland.isServiceEnabled()), []);
   const [status, setStatus] = useState(read);
   const [settings, setSettings] = useState<NotchSettings>(loadSettings);
   const [picking, setPicking] = useState(false);
@@ -42,10 +42,15 @@ export default function IslandScreen() {
           Turn on Notch in Accessibility settings, under Installed apps. Android needs this to let the pill take taps at the top of the screen. Notch does not read your screen.
         </Notice>
       )}
+      {status === 'stopped' && (
+        <Notice tone="warn" title="Notch isn't running" action={open}>
+          Notch is switched on but the phone stopped it. Turn on Autostart for Halo in the Security app, then turn Notch off and on again in Accessibility settings.
+        </Notice>
+      )}
       <Preview value={settings} />
       <SettingsScreen value={settings} onChange={save} onPickMessageApps={() => setPicking(true)} />
       <Group title="Status">
-        <Row title={status === 'on' ? 'On' : 'Off'} subtitle={status === 'on' ? 'The pill sits around your camera.' : 'Switch Notch on in Accessibility settings to show the pill.'} />
+        <Row title={STATUS_ROW[status].title} subtitle={STATUS_ROW[status].subtitle} />
       </Group>
     </Screen>
   );
