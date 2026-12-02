@@ -2,6 +2,7 @@ package expo.modules.inflowcore.core
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -24,7 +25,8 @@ data class Repeat(
  * F18: recurring bills and subscriptions, read only from the ledger on the phone. A payee repeats when at least 3 payments in a row
  * (newest backwards) have the same name and currency, amounts within 15% of the payee's usual amount, and gaps of about a month
  * (25 to 35 days) or about a week (5 to 9 days). Payments 2 days or less apart count once (a split or repeated bill payment).
- * A payee whose last payment is well past its next interval has stopped and is not listed.
+ * A payee whose last payment is well past its next interval has stopped and is not listed. `next` is a full gap after the last payment
+ * and never before today.
  */
 object Recurring {
   const val MIN_COUNT = 3
@@ -67,13 +69,14 @@ object Recurring {
     val amount = median(run.map { it.amountMinor })
     if (run.any { !similar(it.amountMinor, amount) }) return null
     val days = run.map { date(it.at, zone) }
+    // The next usual day that is a full gap after the last payment (a rent paid a day early is not due again tomorrow) and not before today.
+    fun fits(next: LocalDate) = ChronoUnit.DAYS.between(lastDay, next) >= gap.first && !next.isBefore(today)
     val (day, next) = if (cadence == Cadence.MONTHLY) {
       val d = dayOfMonth(days.map { it.dayOfMonth })
-      val month = lastDay.plusMonths(1)
-      d to month.withDayOfMonth(minOf(d, month.lengthOfMonth()))
+      d to (0L..24L).map { k -> YearMonth.from(lastDay).plusMonths(k).let { m -> m.atDay(minOf(d, m.lengthOfMonth())) } }.first(::fits)
     } else {
       val d = days.groupingBy { it.dayOfWeek }.eachCount().let { counts -> counts.entries.maxWithOrNull(compareBy({ it.value }, { if (it.key == lastDay.dayOfWeek) 1 else 0 }))!!.key }
-      d.value to lastDay.plusDays(1).with(TemporalAdjusters.nextOrSame(d))
+      d.value to (0L..104L).map { k -> lastDay.plusDays(1).with(TemporalAdjusters.nextOrSame(d)).plusWeeks(k) }.first(::fits)
     }
     return Repeat(group.last().name.trim(), last.currency, cadence, amount, day, next, run.size, last.at)
   }
