@@ -21,9 +21,12 @@ import expo.modules.deputyagent.android.OwnerStore
 import expo.modules.deputyagent.android.Schedules
 import expo.modules.deputyagent.android.ShieldWifi
 import expo.modules.deputyagent.android.StopChip
+import expo.modules.deputyagent.android.TaskShortcuts
 import expo.modules.deputyagent.core.Begin
 import expo.modules.deputyagent.core.Draft
 import expo.modules.deputyagent.core.ProposalInbox
+import expo.modules.deputyagent.core.QuickDraft
+import expo.modules.deputyagent.core.QuickDraftInbox
 import expo.modules.deputyagent.core.SavedTask
 import expo.modules.deputyagent.core.ServiceSetting
 import expo.modules.deputyagent.core.SpeechLanguage
@@ -45,6 +48,7 @@ private const val NOT_CONNECTED =
 private const val RUN_EVENT = "onRunEvent"
 private const val SHARE_EVENT = "onShare"
 private const val PROPOSAL_EVENT = "onProposal"
+private const val QUICK_EVENT = "onQuickDraft"
 private val WRITE_BACK = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "deputy-writeback").apply { isDaemon = true } }
 private const val SPEECH_REQUEST = 7301
 private const val EXPORT_REQUEST = 7302
@@ -79,20 +83,23 @@ class DeputyAgentModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DeputyAgent")
 
-    Events(RUN_EVENT, SHARE_EVENT, PROPOSAL_EVENT)
+    Events(RUN_EVENT, SHARE_EVENT, PROPOSAL_EVENT, QUICK_EVENT)
 
     OnCreate {
       appContext.reactContext?.let(AgentRuntime::init)
       AgentRuntime.listener = { e -> sendEvent(RUN_EVENT, AgentRuntime.toMap(e)) }
       SharedInbox.listener = { sendEvent(SHARE_EVENT, emptyMap<String, Any>()) }
       ProposalInbox.listener = { sendEvent(PROPOSAL_EVENT, emptyMap<String, Any>()) }
+      QuickDraftInbox.listener = { sendEvent(QUICK_EVENT, emptyMap<String, Any>()) }
       appContext.reactContext?.let(OwnerStore::heartbeat)
+      appContext.reactContext?.let(TaskShortcuts::sync)
     }
 
     OnDestroy {
       AgentRuntime.listener = null
       SharedInbox.listener = null
       ProposalInbox.listener = null
+      QuickDraftInbox.listener = null
     }
 
     Function("getServiceState") {
@@ -152,8 +159,24 @@ class DeputyAgentModule : Module() {
     Function("setSettings") { input: Map<String, Any?> -> OwnerStore.saveSettings(context, input) }
 
     Function("listSavedTasks") { OwnerStore.tasks(context).map(OwnerStore::toMap) }
-    Function("saveTask") { input: Map<String, Any?> -> OwnerStore.saveTask(context, input) }
-    Function("deleteTask") { id: String -> OwnerStore.deleteTask(context, id) }
+    Function("saveTask") { input: Map<String, Any?> -> OwnerStore.saveTask(context, input).also { TaskShortcuts.sync(context) } }
+    Function("deleteTask") { id: String ->
+      OwnerStore.deleteTask(context, id)
+      TaskShortcuts.disable(context, id)
+    }
+    // Asks the launcher to add a shortcut that opens this task as a draft; null once asked, else copy for the screen.
+    Function("pinTask") { id: String -> TaskShortcuts.pin(context, id) }
+    // What the tile or a pinned shortcut asked for, once. It only fills the draft screen; Start there is the owner's tap.
+    Function("takeQuickDraft") {
+      when (val q = QuickDraftInbox.take()) {
+        null -> null
+        is QuickDraft.New -> mapOf("kind" to "new")
+        is QuickDraft.Task -> mapOf(
+          "kind" to "task", "id" to q.task.id, "name" to q.task.name, "task" to q.task.task, "apps" to OwnerStore.appRefs(context, q.task.apps),
+        )
+        is QuickDraft.Deleted -> mapOf("kind" to "deleted")
+      }
+    }
 
     Function("takeSharedText") {
       SharedInbox.take()?.let { mapOf("text" to it.text, "subject" to it.subject, "cut" to it.cut) }

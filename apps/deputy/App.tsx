@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { Button, Header, Notice, Screen, TabBar, ThemeProvider, useTheme } from '@apps-hub/ui';
-import DeputyAgent, { type Draft } from 'deputy-agent';
+import DeputyAgent, { type Draft, type QuickDraft } from 'deputy-agent';
 import { AppsScreen } from './src/AppsScreen';
 import { Drafts } from './src/Drafts';
 import { History } from './src/History';
+import { QuickDraftSheet } from './src/QuickDraftSheet';
 import { Repeating } from './src/Repeating';
 import { RunPanel } from './src/RunPanel';
 import { SavedTasks } from './src/SavedTasks';
@@ -36,6 +37,7 @@ function Home() {
 
   const [drafts, setDrafts] = useState<Draft[]>(() => DeputyAgent.listDrafts());
   const [shared, setShared] = useState<{ key: number; input: SharedInput } | null>(null);
+  const [quick, setQuick] = useState<{ key: number; input: QuickDraft } | null>(null);
 
   const refresh = useCallback(() => setState(DeputyAgent.getServiceState()), []);
 
@@ -44,6 +46,7 @@ function Home() {
   const open = useCallback((input: SharedInput) => {
     if (proposal.current) DeputyAgent.settleProposal(proposal.current, false);
     proposal.current = input.proposalId;
+    setQuick(null);
     setTab('tasks');
     setShared({ key: Date.now(), input });
   }, []);
@@ -61,12 +64,26 @@ function Home() {
     if (p) open({ id: null, instruction: p.instruction, text: p.text, subject: null, cut: false, source: p.source, apps: p.apps, proposalId: p.id });
   }, [open]);
 
+  // The tile or a pinned saved task: a draft sheet only. It replaces an open share sheet the way a new share does.
+  const takeQuick = useCallback(() => {
+    const q = DeputyAgent.takeQuickDraft();
+    if (!q) return;
+    close(false);
+    setTab('tasks');
+    setQuick({ key: Date.now(), input: q });
+  }, [close]);
+
   useEffect(() => {
     takeShare();
     takeProposal();
-    const subs = [DeputyAgent.addListener('onShare', takeShare), DeputyAgent.addListener('onProposal', takeProposal)];
+    takeQuick();
+    const subs = [
+      DeputyAgent.addListener('onShare', takeShare),
+      DeputyAgent.addListener('onProposal', takeProposal),
+      DeputyAgent.addListener('onQuickDraft', takeQuick),
+    ];
     return () => subs.forEach((s) => s.remove());
-  }, [takeShare, takeProposal]);
+  }, [takeShare, takeProposal, takeQuick]);
 
   useEffect(() => DeputyAgent.setPalette(JSON.stringify(c)), [c]);
   // Here, not in RunPanel: a run can end while another tab is open.
@@ -130,6 +147,7 @@ function Home() {
           refresh={refresh}
         />
       )}
+      {quick && <QuickDraftSheet key={quick.key} input={quick.input} state={state} onClose={() => setQuick(null)} refresh={refresh} />}
     </>
   );
 }

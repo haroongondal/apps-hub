@@ -8,6 +8,7 @@ export function SavedTasks({ state, refresh }: { state: ServiceState; refresh: (
   const [tasks, setTasks] = useState(() => DeputyAgent.listSavedTasks());
   const [editing, setEditing] = useState<SavedTask | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
 
   useEffect(() => setTasks(DeputyAgent.listSavedTasks()), [state]);
 
@@ -15,6 +16,9 @@ export function SavedTasks({ state, refresh }: { state: ServiceState; refresh: (
     setError(DeputyAgent.startRun(t.task, t.apps).error);
     refresh();
   };
+
+  // The launcher shows its own Add dialog; the shortcut opens this task as a draft, and nothing starts before Start.
+  const pin = (t: SavedTask) => setPinError(DeputyAgent.pinTask(t.id));
 
   const remove = (t: SavedTask) => {
     DeputyAgent.deleteTask(t.id);
@@ -26,7 +30,11 @@ export function SavedTasks({ state, refresh }: { state: ServiceState; refresh: (
       <Group
         title="Saved tasks"
         trailing={<Button label="New" variant="ghost" size="sm" onPress={() => setEditing('new')} />}
-        footer={tasks.length === 0 ? 'Save a task you run often, then run it with one tap.' : undefined}
+        footer={
+          tasks.length === 0
+            ? 'Save a task you run often, then run it with one tap.'
+            : 'Pin a task to your home screen to open it as a draft. It starts only when you tap Start.'
+        }
       >
         {tasks.map((t) => (
           <Row
@@ -38,7 +46,10 @@ export function SavedTasks({ state, refresh }: { state: ServiceState; refresh: (
                 <Button label="Run" size="sm" onPress={() => run(t)} disabled={!canRun(state)} />
                 <RecordMenu
                   title={t.name}
-                  actions={editDeleteActions({ onEdit: () => setEditing(t), onDelete: () => remove(t), noun: 'task', name: t.name })}
+                  actions={[
+                    { label: 'Pin to home screen', onPress: () => pin(t) },
+                    ...editDeleteActions({ onEdit: () => setEditing(t), onDelete: () => remove(t), noun: 'task', name: t.name }),
+                  ]}
                 />
               </View>
             }
@@ -50,6 +61,11 @@ export function SavedTasks({ state, refresh }: { state: ServiceState; refresh: (
       {error && (
         <Notice tone="danger" title="Deputy didn't start">
           {error}
+        </Notice>
+      )}
+      {pinError && (
+        <Notice tone="warn" title="Not pinned">
+          {pinError}
         </Notice>
       )}
       {editing && (
