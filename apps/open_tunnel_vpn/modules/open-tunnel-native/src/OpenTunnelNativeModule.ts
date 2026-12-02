@@ -176,6 +176,8 @@ export interface ProtectionNativeApi {
   startNetworkWatch(): Promise<null>;
   stopNetworkWatch(): Promise<null>;
   publishShield(on: boolean, untrustedNow: boolean): Promise<null>;
+  /** HomeNet's home_now row ({on_home, since, checked_at}) or null; Android only, never rejects for a missing or untrusted HomeNet. */
+  readHomeNow(): Promise<unknown>;
   addListener(event: 'onKillSwitchChanged' | 'onNetworkChanged', listener: (payload: unknown) => void): { remove(): void };
 }
 

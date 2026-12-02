@@ -105,3 +105,12 @@ test('Shields is off by default and round-trips', async () => {
   await store.setShieldsEnabled(false);
   assert.equal((await store.loadSettings()).shieldsEnabled, false);
 });
+
+test("'Trust my home Wi-Fi as HomeNet sees it' is off by default and round-trips", async () => {
+  const store = openStore();
+  assert.equal((await store.loadSettings()).homeTrustEnabled, false);
+  await store.setHomeTrustEnabled(true);
+  assert.equal((await store.loadSettings()).homeTrustEnabled, true);
+  await store.setHomeTrustEnabled(false);
+  assert.equal((await store.loadSettings()).homeTrustEnabled, false);
+});

@@ -31,6 +31,10 @@ export interface SettingsSheetProps {
   killSwitch: KillSwitchStatus;
   /** The phone's own network while Trusted Wi-Fi watches it; null otherwise. */
   network: NetworkInfo | null;
+  /** HomeNet says this Wi-Fi is the owner's home (homeTrusted); false whenever the switch is off. */
+  homeTrusted: boolean;
+  homeTrustNote: string | null;
+  onChangeHomeTrust(enabled: boolean): void;
   trustedWifiError: string | null;
   shieldsError: string | null;
   onChangeShields(enabled: boolean): void;
@@ -61,6 +65,9 @@ export function SettingsSheet({
   settings,
   killSwitch,
   network,
+  homeTrusted,
+  homeTrustNote,
+  onChangeHomeTrust,
   trustedWifiError,
   shieldsError,
   onChangeShields,
@@ -183,10 +190,29 @@ export function SettingsSheet({
               <Notice tone="warn">{trustedWifiError}</Notice>
             </View>
           )}
+          {Number(Platform.Version) >= 31 && (
+            <Row
+              title="Trust my home Wi-Fi as HomeNet sees it"
+              subtitle="Off unless you turn it on. HomeNet tells TunnelWall only whether this phone is on your home Wi-Fi, matched by your router, so it works without location. Needs HomeNet's own switch too."
+              trailing={
+                <Segmented
+                  options={KILL_SWITCH_OPTIONS}
+                  value={settings.homeTrustEnabled ? 'on' : 'off'}
+                  onChange={(key) => onChangeHomeTrust(key === 'on')}
+                  accessibilityLabel="Trust my home Wi-Fi as HomeNet sees it"
+                />
+              }
+            />
+          )}
+          {homeTrustNote !== null && (
+            <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+              <Notice tone="warn">{homeTrustNote}</Notice>
+            </View>
+          )}
           {(settings.trustedWifiEnabled || settings.shieldsEnabled) && (
             <Row
               title="This network"
-              subtitle={describeNetwork(network, settings.trustedNetworks)}
+              subtitle={describeNetwork(network, settings.trustedNetworks, homeTrusted)}
               trailing={
                 network !== null &&
                 !isTrusted(network, settings.trustedNetworks) &&

@@ -842,6 +842,11 @@ public class OpenTunnelNativeModule: Module {
       promise.reject(ErrorCode.notSupported, "Shields isn't available on iPhone.")
     }
 
+    // HomeNet's home_now share is an Android content provider: on iPhone there is never an answer, so home is never trusted.
+    AsyncFunction("readHomeNow") { (promise: Promise) in
+      promise.resolve(nil)
+    }
+
     /**
      * iOS has no ACTION_VPN_SETTINGS equivalent for the VPN sheet — the
      * app settings page (openSettingsURLString) is the app's lever; the

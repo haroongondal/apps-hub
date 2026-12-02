@@ -389,6 +389,18 @@ class OpenTunnelNativeModule : Module() {
       }
     }
 
+    /** HomeNet's home_now row for "Trust my home Wi-Fi as HomeNet sees it"; null for any failure (the TS decision fails closed). */
+    AsyncFunction("readHomeNow") { promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        promise.resolve(null)
+      } else {
+        moduleScope.launch(Dispatchers.IO) {
+          promise.resolve(runCatching { HomeNowLink.read(context) }.getOrNull())
+        }
+      }
+    }
+
     AsyncFunction("getFirewallStatus") { promise: Promise ->
       firewall(promise) { context ->
         val store = firewallStore(context)

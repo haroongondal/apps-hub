@@ -9,7 +9,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, PermissionsAndroid, Platform, View } from 'react-native';
 import { Header, Screen, TabBar, ThemeProvider } from '@apps-hub/ui';
 
-import { LatencyProber, VpnGateService, connectRankedRelay, type RelayAttempt, type VpnNode } from 'open-tunnel-core';
+import {
+  HOME_NOW_READ_AT_MS,
+  HOME_NOW_REFRESH_MS,
+  LatencyProber,
+  VpnGateService,
+  connectRankedRelay,
+  homeTrusted,
+  type RelayAttempt,
+  type VpnNode,
+} from 'open-tunnel-core';
 import { openAppDatabase, type AppDatabase } from './src/data/open-database.ts';
 import type { TunnelSettings } from './src/data/settings-store.ts';
 import { xhrVpnGateFetcher } from './src/data/vpngate-fetcher.ts';
@@ -17,7 +26,7 @@ import { FirewallScreen } from './src/firewall/firewall-screen.tsx';
 import { serverHoldsSlot } from './src/firewall/status.ts';
 import type { KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
 import { killSwitchView } from './src/tunnel/kill-switch.ts';
-import { autoConnectDecision, forgetNetwork, trustNetwork, untrustedNow } from './src/tunnel/trusted-wifi.ts';
+import { autoConnectDecision, forgetNetwork, trustNetwork, untrustedNow, waitsForHome } from './src/tunnel/trusted-wifi.ts';
 import { firewallBinding, openTunnelBinding, nativeTcpProbe, protectionBinding } from './src/tunnel/native-tcp-probe.ts';
 import { MAX_ATTEMPTS, bestRelayFailure, isAuthError } from './src/tunnel/relay-failover.ts';
 import {
@@ -80,6 +89,9 @@ function OpenTunnelApp() {
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
   const [trustedWifiError, setTrustedWifiError] = useState<string | null>(null);
   const [shieldsError, setShieldsError] = useState<string | null>(null);
+  const [homeTrustNote, setHomeTrustNote] = useState<string | null>(null);
+  // HomeNet's answer for one network object (each network event is a new object): yes or no, and whether auto-connect may decide.
+  const [homeRead, setHomeRead] = useState<{ network: NetworkInfo; trusted: boolean; settled: boolean } | null>(null);
   const lastNetworkKey = useRef<string | null>(null);
   // Turning Trusted Wi-Fi on never connects on the network the user is on right then; they can mark it first.
   const skipNextNetwork = useRef(false);
@@ -331,14 +343,53 @@ function OpenTunnelApp() {
     };
   }, [watchingNetwork]);
 
+  // "Trust my home Wi-Fi as HomeNet sees it": on a Wi-Fi, ask HomeNet a few times after the change (it checks its router
+  // when a Wi-Fi comes up), then every minute. Any failure reads as no (homeTrusted fails closed).
+  const homeTrustOn = Platform.OS === 'android' && settings?.homeTrustEnabled === true;
+  useEffect(() => {
+    if (network === null || !waitsForHome(network, homeTrustOn)) {
+      setHomeRead(null);
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    setHomeRead({ network, trusted: false, settled: false });
+    const ask = async (last: boolean): Promise<boolean> => {
+      const reading = await protectionBinding.readHomeNow();
+      const yes = homeTrusted({ enabled: true, connected: network.connected, wifi: network.wifi, reading, nowMs: Date.now() });
+      if (!cancelled) setHomeRead((prev) => ({ network, trusted: yes, settled: yes || last || (prev?.network === network && prev.settled) }));
+      return yes;
+    };
+    const later = (ms: number, step: () => void) => {
+      if (!cancelled) timer = setTimeout(step, ms);
+    };
+    const refresh = () => later(HOME_NOW_REFRESH_MS, () => void ask(true).then(refresh));
+    const first = (i: number) => {
+      void ask(i === HOME_NOW_READ_AT_MS.length - 1).then((yes) => {
+        if (yes || i === HOME_NOW_READ_AT_MS.length - 1) refresh();
+        else later(HOME_NOW_READ_AT_MS[i + 1] - HOME_NOW_READ_AT_MS[i], () => first(i + 1));
+      });
+    };
+    first(0);
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [network, homeTrustOn]);
+  const homeSettled = network === null || !waitsForHome(network, homeTrustOn) || (homeRead?.network === network && homeRead.settled);
+  const homeYes = homeTrustOn && homeRead !== null && homeRead.network === network && homeRead.trusted;
+
   useEffect(() => {
     if (network === null || settings === null) return;
+    // Auto-connect waits for HomeNet's first answers on this Wi-Fi (about 10 s at most); a yes means trusted.
+    if (!homeSettled) return;
     const decision = autoConnectDecision(lastNetworkKey.current, {
       enabled: settings.trustedWifiEnabled,
       network,
       trusted: settings.trustedNetworks,
       tunnelState: tunnel.state,
       scanning,
+      home: homeYes,
     });
     lastNetworkKey.current = decision.key;
     if (skipNextNetwork.current) {
@@ -346,27 +397,32 @@ function OpenTunnelApp() {
       return;
     }
     if (decision.connect) void autoSelect();
-  }, [network]);
+  }, [network, homeSettled]);
 
   // Halo reads this through the shield share; only two flags leave the JS side, never the network itself.
   const trustedNetworks = settings?.trustedNetworks;
   useEffect(() => {
     if (Platform.OS !== 'android' || trustedNetworks === undefined) return;
     if (shieldsOn && network === null) return;
-    const untrusted = shieldsOn && network !== null && untrustedNow(network, trustedNetworks);
+    // Shields follows the same decision: HomeNet's yes counts, and until it comes the network counts as untrusted.
+    const untrusted = shieldsOn && network !== null && untrustedNow(network, trustedNetworks, homeYes);
     protectionBinding.publishShield(shieldsOn, untrusted).then(
       () => mountedRef.current && setShieldsError(null),
       () => mountedRef.current && setShieldsError("Halo can't see Shields right now. Turn Shields off and on again."),
     );
-  }, [shieldsOn, network, trustedNetworks]);
+  }, [shieldsOn, network, trustedNetworks, homeYes]);
 
   const changeTrustedWifi = useCallback(
     async (enabled: boolean): Promise<boolean> => {
       if (database === null) return false;
       setTrustedWifiError(null);
       if (enabled && !(await requestPreciseLocation())) {
-        setTrustedWifiError('Trusted Wi-Fi stays off: Android shows the Wi-Fi name only to apps allowed precise location.');
-        return false;
+        // Without names only HomeNet's home can be trusted; with the HomeNet switch off, Trusted Wi-Fi stays off as before.
+        if (settings?.homeTrustEnabled !== true) {
+          setTrustedWifiError('Trusted Wi-Fi stays off: Android shows the Wi-Fi name only to apps allowed precise location.');
+          return false;
+        }
+        setTrustedWifiError('Without precise location, only your home Wi-Fi as HomeNet sees it counts as trusted.');
       }
       // A watch that already runs has decided the current network, so it never connects there anyway.
       skipNextNetwork.current = enabled && !watchingNetwork;
@@ -374,7 +430,22 @@ function OpenTunnelApp() {
       setSettings((current) => (current === null ? current : { ...current, trustedWifiEnabled: enabled }));
       return true;
     },
-    [database, watchingNetwork],
+    [database, watchingNetwork, settings],
+  );
+
+  const changeHomeTrust = useCallback(
+    async (enabled: boolean) => {
+      if (database === null) return;
+      setHomeTrustNote(null);
+      await database.settings.setHomeTrustEnabled(enabled);
+      setSettings((current) => (current === null ? current : { ...current, homeTrustEnabled: enabled }));
+      if (enabled && (await protectionBinding.readHomeNow()) === null && mountedRef.current) {
+        setHomeTrustNote(
+          "HomeNet isn't answering yet. In HomeNet's background checks, turn on 'Share with my other Haroon apps' and 'Tell my other apps when I'm on my home Wi-Fi'.",
+        );
+      }
+    },
+    [database],
   );
 
   // One switch: on turns on Trusted Wi-Fi auto-connect too (asking for location then), off turns both off.
@@ -536,6 +607,9 @@ function OpenTunnelApp() {
           settings={settings}
           killSwitch={killSwitch}
           network={network}
+          homeTrusted={homeYes}
+          homeTrustNote={homeTrustNote}
+          onChangeHomeTrust={(enabled) => void changeHomeTrust(enabled)}
           trustedWifiError={trustedWifiError}
           shieldsError={shieldsError}
           onChangeShields={(enabled) => void changeShields(enabled)}
