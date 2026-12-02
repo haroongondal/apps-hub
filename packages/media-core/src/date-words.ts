@@ -4,6 +4,8 @@ import { foldWord } from './query-words.ts';
 // "kal" means yesterday or tomorrow; a photo search only looks back, so it is read as yesterday.
 // "hafta" is both a week and Saturday, so it is left out rather than guessed.
 const ENTRIES: string[] = [
+  // Not a date: "sal girah" (birthday) holds "sal" (year), so the phrase is kept whole for the photo words.
+  'salgirah|sal girah|saal girah|سال گرہ',
   'january|جنوری|janwari|janvari|janwary',
   'february|فروری|farwari|farvari|farwary',
   'march|مارچ|maarch',

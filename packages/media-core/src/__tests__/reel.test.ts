@@ -190,3 +190,9 @@ test('"jan" after a relation is the Urdu honorific, not January', () => {
   assert.deepEqual(parseReelQuery('beach jan 2025', WED), { words: 'beach', window: win([2025, 1, 1], [2025, 2, 1]) });
   assert.deepEqual(parseReelQuery('beach january', WED), { words: 'beach', window: win([2026, 1, 1], [2026, 2, 1]) });
 });
+
+test('"sal girah" is a birthday, not the word year', () => {
+  assert.deepEqual(parseReelQuery('sal girah', WED), { words: 'birthday party', window: null });
+  assert.deepEqual(parseReelQuery('سال گرہ', WED), { words: 'birthday party', window: null });
+  assert.deepEqual(parseReelQuery('pichle sal', WED), { words: '', window: win([2025, 1, 1], [2026, 1, 1]) });
+});
