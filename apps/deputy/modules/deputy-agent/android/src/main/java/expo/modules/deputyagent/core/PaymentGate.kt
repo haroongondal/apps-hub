@@ -9,11 +9,11 @@ import java.util.Locale
  */
 object PaymentGate {
   private val STEP_WORDS = Regex(
-    "\\b(pay|pays|paying|payment|payments|transfer|send money|buy|purchase|checkout|check out|place order|withdraw|recharge|top up|top-up|topup|ada karein|ada karen|ada karo|adaigi|paise bhejo|paise bhejein)\\b",
+    "\\b(pay|pays|paying|payment|payments|transfer|send money|buy|purchase|checkout|check out|place order|withdraw|recharge|top up|top-up|topup|ada karein|ada karen|ada karo|ada kar|adaigi|paise bhejo|paise bhejein)\\b",
     RegexOption.IGNORE_CASE,
   )
   // Urdu and Arabic: pay, payment, transfer, buy. Plain contains: Java's \b only knows ASCII letters.
-  private val STEP_SCRIPT = listOf("ادا کریں", "ادائیگی", "ادفع", "الدفع", "تحويل", "منتقل", "ٹرانسفر", "خریدیں", "شراء")
+  private val STEP_SCRIPT = listOf("ادا کر", "ادا کریں", "ادائیگی", "ادفع", "الدفع", "تحويل", "منتقل", "ٹرانسفر", "خریدیں", "شراء")
   private val MONEY_APP = Regex(
     "\\b(bank|banking|wallet|pay|paypal|easypaisa|jazzcash|sadapay|nayapay|upaisa|raast|finance|meezan|habib|ubl|hbl|mcb)\\b",
     RegexOption.IGNORE_CASE,

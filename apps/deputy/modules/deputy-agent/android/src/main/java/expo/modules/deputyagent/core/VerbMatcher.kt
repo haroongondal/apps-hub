@@ -18,10 +18,10 @@ object VerbMatcher {
     "send", "post", "publish", "reply", "share", "pay", "buy", "purchase", "order", "checkout", "confirm",
     "transfer", "withdraw", "deposit", "invest", "sell", "trade", "submit", "book", "reserve", "subscribe",
     "delete", "remove", "erase", "reset", "uninstall", "install", "call", "allow", "grant", "approve",
-    "pair", "forward", "dial",
+    "pair", "forward", "dial", "unsend", "donate",
   ).map { it.split(' ') }
 
-  // Urdu, Arabic and Roman Urdu: send, pay, delete, post, buy, confirm, transfer. Matched after fold(), so the spelling variants below agree.
+  // Urdu, Arabic and Roman Urdu: send, pay, delete or remove, post, buy, confirm, transfer. Matched after fold(), so the spelling variants below agree.
   private val OTHER_LANGUAGES = listOf(
     "بھیجیں", "بھیجو", "بھیجیے", "بھیجنا", "ارسال", "ارسل", "إرسال", "أرسل",
     "ادا کریں", "ادا کرو", "ادائیگی", "ادفع", "دفع", "الدفع",
@@ -30,8 +30,10 @@ object VerbMatcher {
     "خریدیں", "خریدو", "خرید", "شراء", "اشتر",
     "تصدیق", "تاكيد", "تأكيد", "أكد", "اكد",
     "منتقل", "تحويل", "ٹرانسفر",
+    "بھیج", "ادا کر", "مسح", "امسح", "الارسال",
     "bhejo", "bhejein", "bhejen", "bhej do", "ada karein", "ada karen", "ada karo", "adaigi", "delete karein", "delete karo",
     "hazf karein", "mitayein", "mitao", "kharidein", "tasdeeq", "muntaqil karein",
+    "bhej", "ada kar", "mita do", "mita dein", "hata do", "hata dein", "hatao",
   ).map { it to fold(it).split(' ') }
 
   // One spelling per letter: Arabic yeh, kaf, alef-with-hamza and teh marbuta fold to the Urdu or plain form; marks (harakat) are dropped.
