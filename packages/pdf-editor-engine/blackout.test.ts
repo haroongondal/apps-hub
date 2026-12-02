@@ -447,6 +447,20 @@ test('a dropped note answered from another page, or a dropped field named by a k
   assert.equal(btn.lookup(PDFLib.PDFName.of('AA')).lookup(PDFLib.PDFName.of('U')).lookup(PDFLib.PDFName.of('Fields')).size(), 0);
 });
 
+test('text in a hidden layer under the box is removed too', async () => {
+  const out = await save(makePdf(onePage('/OC /oc1 BDC BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET EMC', { res: '/Properties << /oc1 6 0 R >>', catalog: '/OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >>', extra: ['<< /Type /OCG /Name (Hidden) >>'] })), { boxes: { 0: [OVER_SECRET] } });
+  await assertGone(out, 'ecret');
+});
+
+test('the catalog (XFA, document scripts, named destinations, form defaults) does not reach the saved file', async () => {
+  const extra = [stream('', '<xdp>XfaSecret</xdp>'), '<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /JavaScript /JS (app.alert\\("LinkJs"\\)) >> >>'];
+  const catalog = '/AcroForm << /Fields [] /XFA 6 0 R /NeedAppearances true /DR << /Font << /F1 5 0 R >> >> >> /Names << /JavaScript << /Names [(a) << /S /JavaScript /JS (DocJsSecret) >>] >> /Dests << /Names [(DestSecret) [3 0 R /Fit]] >> >>';
+  const out = await save(makePdf(onePage(LINE, { page: '/Annots [7 0 R] /AA << /O << /S /JavaScript /JS (PageJs) >> >>', catalog, extra })), { boxes: { 0: [OVER_SECRET] } });
+  for (const s of ['XfaSecret', 'DocJsSecret', 'DestSecret', 'NeedAppearances']) assert.equal(await leaks(out, s), false, s);
+  // ruling: the page's own scripts (/AA, a link's JavaScript) are the author's and stay
+  assert.equal(await leaks(out, 'PageJs'), true);
+});
+
 test('an older revision of the page (incremental update) does not reach the saved file', async () => {
   const base = makePdf(onePage('BT /F1 12 Tf 72 700 Td (Name: OldSecret) Tj ET', { extra: ['<< /Title (TitleSecret) /Author (AuthorSecret) >>'] }), '/Root 1 0 R /Info 6 0 R');
   const upd = appendUpdate(base, { 4: stream('', LINE) }, 7, '/Root 1 0 R /Info 6 0 R');
