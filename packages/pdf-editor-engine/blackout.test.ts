@@ -104,6 +104,8 @@ async function save(src: Uint8Array, { boxes = {}, edits = [], rot = {} }: Plan 
     const s: any = { bytes: src, lib: null };
     for (const [i, from, to] of edits) {
       s.lib ??= await PDFLib.PDFDocument.load(s.bytes, { ignoreEncryption: true });
+      // as analyzeAll does when the owner picks Edit text
+      if (s.lib.isEncrypted) throw new Error('this PDF is protected');
       const pg = pages[i];
       pg.text ??= await analyzePageText(pg.pdfPage, s.lib, pg.index, pg.vp);
       const grp = pg.text.groups.find((g: any) => g.text === from);
@@ -115,6 +117,7 @@ async function save(src: Uint8Array, { boxes = {}, edits = [], rot = {} }: Plan 
     const checks: any[] = [];
     const fontCache = new Map();
     const lib = await PDFLib.PDFDocument.load(s.bytes, { ignoreEncryption: true });
+    if (lib.isEncrypted) throw Object.assign(new Error('encrypted'), { encrypted: true });
     const cp = await out.copyPages(lib, pages.map(p => p.index));
     for (const [n, pg] of pages.entries()) {
       const p = cp[n];
@@ -444,8 +447,25 @@ function encrypted(content: string) {
   return makePdf(objs, `/Root 1 0 R /Encrypt 6 0 R /ID [<${id.toString('hex')}> <${id.toString('hex')}>]`);
 }
 
-test('an encrypted file opens in PDF.js; Black out on it refuses instead of leaking', async () => {
+test('an encrypted file opens in PDF.js, but Save refuses it with a plain message instead of writing a blank page', async () => {
   const src = encrypted(LINE);
   assert.match(await pageText(src), /Name: Secret/);
-  await assert.rejects(save(src, { boxes: { 0: [OVER_SECRET] } }), (err: any) => !!err?.blackOut);
+  // pdf-lib can't decrypt: copied as it is, the page comes out empty
+  const lib = await PDFLib.PDFDocument.load(src, { ignoreEncryption: true });
+  assert.equal(lib.isEncrypted, true);
+  const raw = await PDFLib.PDFDocument.create();
+  for (const p of await raw.copyPages(lib, [0])) raw.addPage(p);
+  assert.equal(await pageText(await raw.save()), '');
+  // so buildPdf (mirrored by save) stops first, with Black out or without
+  for (const plan of [{}, { boxes: { 0: [OVER_SECRET] } }] as Plan[]) await assert.rejects(save(src, plan), (err: any) => err?.encrypted === true);
+  // and Edit text says so instead of a parser message
+  await assert.rejects(save(src, { edits: [[0, 'Keep this line', 'Changed']] }), /^Error: this PDF is protected$/);
+  const core = fs.readFileSync(here('./core.js'), 'utf8');
+  assert.match(core, /const lib = await PDFDocument\.load\(s\.bytes, \{ ignoreEncryption: true \}\);\s+[^\n]*\n\s+if \(lib\.isEncrypted\) throw Object\.assign\(new Error\('encrypted'\), \{ encrypted: true \}\);\s+const idx =/);
+  assert.match(core, /if \(s\.lib\.isEncrypted\) throw new Error\('this PDF is protected'\);/);
+  const AR = require('./arabic-text.js');
+  assert.match(AR.saveFailureMessage({ encrypted: true }), /^Save failed: this PDF is protected/);
+  assert.doesNotMatch(AR.saveFailureMessage(new Error('encrypted')), /protected/);
+  // files that are not encrypted are not refused
+  assert.equal((await PDFLib.PDFDocument.load(makePdf(onePage(LINE)))).isEncrypted, false);
 });

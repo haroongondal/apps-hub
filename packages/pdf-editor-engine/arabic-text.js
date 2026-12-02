@@ -18,6 +18,9 @@
 
   // Plain words for a save failure; the raw library message is never shown to the owner.
   function saveFailureMessage(err) {
+    if (err && err.encrypted) {
+      return "Save failed: this PDF is protected, and the editor can't save protected files. Remove the protection in another app, then open the copy.";
+    }
     const raw = String((err && err.message) || err || '');
     if (/WinAnsi|cannot encode|encode/i.test(raw)) {
       return 'Save failed: some text uses characters this editor cannot save. Remove or change those characters and try again.';
