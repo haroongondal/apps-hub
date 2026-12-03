@@ -103,3 +103,42 @@ test('a screen reader hears which tool is chosen: the chosen tool button is pres
   assert.deepEqual(marked.filter(([, v]) => v === 'true').map(([t]) => t), ['size']);
   assert.equal(marked.length, document.tools.length);
 });
+
+// Wave 27 (E3): the clip times can be set from the player instead of typed.
+test('Set start here and Set end here put the player time into the clip fields and replan', async () => {
+  const planned = [];
+  const media = {
+    status: async () => ({ ready: true, destinations: [{ id: 'discord', label: 'Discord', bytes: 10e6 }] }),
+    queue: async () => [],
+    onEvent() {},
+    plan: async spec => { planned.push(spec); return { ok: false, reason: 'invalid', detail: 'not planned in this test' }; },
+    thumbs: async () => [],
+    pick: async () => [{ id: 'in-1', name: 'holiday.mp4', bytes: 1e6, durationS: 90, container: 'mp4', tracks: [{ index: 0, kind: 'video', codec: 'h264', width: 1280, height: 720 }] }],
+  };
+  const document = fakePage();
+  const context = vm.createContext({ window: { native: { media } }, document, localStorage: { getItem: () => null, setItem() {} }, setTimeout, clearTimeout });
+  vm.runInContext(script, context);
+  await settle();
+  const $ = id => document.getElementById(id);
+  await $('addFiles').onclick();
+  document.tools.find(b => b.dataset.tool === 'clip').onclick();
+  assert.equal($('clipMarks').hidden, true, 'no set buttons before the player shows');
+  $('clipPreview').onclick();
+  assert.equal($('clipMarks').hidden, false);
+  $('clipVideo').currentTime = 65.4;
+  $('clipSetStart').onclick();
+  $('clipVideo').currentTime = 80;
+  $('clipSetEnd').onclick();
+  assert.equal($('clipStart').value, '1:05.4');
+  assert.equal($('clipEnd').value, '1:20.0');
+  await settle();
+  const last = planned.at(-1);
+  assert.equal(last.tool, 'clip');
+  assert.equal(last.startS, 65.4);
+  assert.equal(last.endS, 80);
+  $('clipVideo').currentTime = Number.NaN;
+  $('clipSetStart').onclick();
+  assert.equal($('clipStart').value, '1:05.4', 'a player with no time leaves the field alone');
+  document.tools.find(b => b.dataset.tool === 'gif').onclick();
+  assert.equal($('clipMarks').hidden, true, 'another tool hides the player and its buttons');
+});
