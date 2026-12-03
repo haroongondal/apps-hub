@@ -1643,4 +1643,8 @@ test('a change with no username names the site\'s login only when the typed curr
   assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'new');
   await fresh.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
   assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'update');
+  // A change form that names someone else is that person's new login, even when its current password is the saved one's.
+  await fresh.call({ type: 'capture', username: 'someone-else', password: PW2, change: true, current: PW1 }, at);
+  const other = await fresh.call<Pending>({ type: 'pending', tabId: 61 });
+  assert.deepEqual([other.intent, other.username], ['new', 'someone-else']);
 });
