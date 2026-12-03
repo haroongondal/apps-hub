@@ -6,6 +6,7 @@ import { hubIssueOf } from './aiHub.ts';
 import InflowCore, { addCapturedListener, type MoneySummary, type PartyTotal, type Repeat, type ReportRow, type Status, type Txn } from 'inflow-core';
 import { Bar } from './Bar.tsx';
 import { whenLabel } from './format.ts';
+import { duringPermissionPrompt } from './lockGrace.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from './money.ts';
 import { ExportSheet } from './ExportSheet.tsx';
@@ -87,7 +88,7 @@ function ReportsGroup({ onOpen }: { onOpen: (r: ReportRow) => void }) {
   };
   const ask = async () => {
     try {
-      await InflowCore.askNotifications();
+      await duringPermissionPrompt(() => InflowCore.askNotifications());
     } catch {
       setNotice(SAVE_ERROR);
     }
