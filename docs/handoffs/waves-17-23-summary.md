@@ -102,7 +102,7 @@ The tests ran in a Linux container with no phone, no Mac, no Electron window, no
    - `curl -sI -H 'accept-encoding: gzip' -H 'authorization: Bearer …' <api>/manifest.json` shows `x-manifest-etag`;
    - a manifest write with a stale `If-Match` gets 412;
    - the first write to a new bucket (`If-None-Match: *`) works.
-2. **Paste the Unicode License v3 text** into `apps/strongroom/modules/strongroom-vault/android/src/main/resources/idna-uts46.txt`, at the TODO, before releasing Strongroom.
+2. **Paste the Unicode License v3 text** into `apps/strongroom/modules/strongroom-vault/android/src/main/resources/idna-uts46.txt`, at the TODO, before releasing Strongroom. Still open (Wave 29, 2026-12-03): the cloud session could not reach www.unicode.org (the network policy refused it), so the TODO stays. On the Mac, open https://www.unicode.org/license.txt, check it is headed "UNICODE LICENSE V3", and paste it verbatim as `#` comment lines at the TODO, leaving the data lines as they are.
 3. **On the Mac, run the Gradle gates and `pnpm run doctor`.** The gates are listed in `AGENTS.md` under "Verification Commands". While you are there, the Electron suites (`pnpm --filter pdf-editor-desktop test:e2e`, `pnpm --filter design-editor test:e2e`) and the Chrome suites (Sieve and Strongroom for Chrome) are the other checks the cloud could not run.
 4. **Run the phone checks** in `docs/handoffs/phone-checks.md`, Waves 4 to 23. Most need Store-signed builds, so they follow a release (step 5) as the phone-checks sections say.
 5. **Release each app at 2.0.0**, passing the notes in `docs/release-notes/2.0.0`.

@@ -1047,3 +1047,26 @@ Strongroom:
    and go back: the notice comes back at once with the same counts (the check does not run again).
 9. NOT RUN: edit a reused login to a new unique password and save, then go back to the vault: the counts are
    checked again and match the change. Lock and unlock: the check runs again.
+
+## Wave 29 (NOT RUN)
+
+Written 2026-12-03 for branch `wave-29` (the owner's decisions put in place). Every check below is **NOT RUN**: the
+cloud run had no phone. Logic was checked with `node --test` and JVM tests only. Claim the phone first
+(`coord claim device:<serial>`). The Store checks need a Store release made with the Wave 29 release tool.
+
+Deputy:
+1. NOT RUN: on the Repeating tab, save a new task "Pay my electricity bill" for a minute or two from now. After Save,
+   the tab shows "Runs only when you tap Run now" with one sentence saying Deputy won't start it by itself.
+2. NOT RUN: with the phone unlocked and Deputy idle, wait for that time: nothing starts. A "Deputy skipped <name>"
+   notification says the task reads like a payment and offers Run now. Its Past runs list shows Skipped with that reason.
+3. NOT RUN: tap Run now (unlock if asked): the task starts, and Deputy still stops for your OK before any pay step.
+4. NOT RUN: save "Summarise my unread email" for a minute from now: no notice after Save, and it starts by itself at
+   its time, as before.
+5. NOT RUN: from History, "Repeat this task" on a past payment-like task shows the same notice after Save. Switching a
+   payment-like task off and on again on the Repeating tab shows it again.
+
+Store:
+6. NOT RUN: after the next release of each app, every row in Store shows its one-line description under the name,
+   above the version lines, and Setup and health shows the same line under each installed app.
+7. NOT RUN: before any app is released with the new tool (a manifest with no descriptions), Store still lists every
+   app and shows no description line, with no error.

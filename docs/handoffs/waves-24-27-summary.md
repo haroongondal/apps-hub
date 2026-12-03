@@ -96,16 +96,19 @@ Nothing has been tried on the phone, the Mac or in Chrome yet. Everything was ch
   - `pnpm --filter design-editor test:e2e`
   - `pnpm --filter strongroom-extension test:e2e`
 
-## Decisions waiting for you
-1. **Songs for reels.** Pick 5 or 6 free (CC0) songs to bundle. Until then, reels use your Freesound songs, a song
-   from the phone, or none.
-2. **A serif font for Cinematic titles** (Playfair or similar). Today the phone's own serif is used.
-3. **Deputy repeating payments.** A repeating task that looks like a payment still runs up to the confirmation gate
-   (`ScheduledRun.PAYMENTS_ALLOWED` is on). Say whether it should be skipped instead.
-4. **Inflow health text through AI hub.** The Doctor summary and "Include health in Ask AI" now send through AI hub to
-   Groq or Gemini. Both are off until you turn them on. Please confirm this is what you want.
-5. **AI hub's call log.** It lists app, job, service and time, never what was asked. Keep it or remove it?
-6. **Store one-line descriptions.** Each app needs one in the release manifest before the Store can show them.
+## Decisions (you chose on 2026-12-03 to go with our recommendations; Wave 29 put them in place)
+1. **Songs for reels. Decided: no songs are bundled.** Reels keep using your Freesound songs, a song from the phone,
+   or none. No code changed.
+2. **A serif font for Cinematic titles. Decided: keep the phone's own serif.** No font file is added. No code changed.
+3. **Deputy repeating payments. Decided: skipped.** `ScheduledRun.PAYMENTS_ALLOWED` is now off. A repeating task that
+   reads like a payment never starts by itself: at its time you get the "Run now" notification, and it runs only when
+   you tap Run now, through the same confirmation gate. The Repeating tab says so when you save one.
+4. **Inflow health text through AI hub. Decided: confirmed as it is.** Both switches stay off until you turn them on,
+   with the same consent words. No code changed.
+5. **AI hub's call log. Decided: keep it as it is** (app, job, service and time only; the newest 200; you can clear
+   it). No code changed.
+6. **Store one-line descriptions. Decided: done.** Each app's release now carries one plain line saying what it does,
+   and the Store shows it under the app's name and in Setup and health. Your apps show it after their next release.
 
 ## Wave 28 review fixes
 An independent review of Wave 27 found five things, and Wave 28 fixed them (details in `wave-28.md`):
