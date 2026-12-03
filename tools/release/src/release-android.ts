@@ -89,8 +89,11 @@ export async function releaseAndroid(o: ReleaseAndroidOptions): Promise<StoreMan
   }
 
   const bytes = readFileSync(apk);
-  const apkPath = `apps/${id}/android/${versionCode}.apk`;
-  const android = androidEntry({ info, versionName, apkPath, sha256: await build.sha256File(apk), sizeBytes: bytes.length, commit: o.commit, rolledBackFrom: o.rolledBackFrom });
+  const sha256 = await build.sha256File(apk);
+  // Each build gets its own key: two releases of one app can both pass assertVersionStillFree, and with one key per
+  // versionCode the one that then failed to publish would have replaced the APK the published manifest lists.
+  const apkPath = `apps/${id}/android/${versionCode}-${sha256.slice(0, 16)}.apk`;
+  const android = androidEntry({ info, versionName, apkPath, sha256, sizeBytes: bytes.length, commit: o.commit, rolledBackFrom: o.rolledBackFrom });
   assertVersionStillFree(await o.fetchManifest(), id, versionCode);
   console.log(`▶ ${id}: uploading ${apkPath} (${(bytes.length / 1e6).toFixed(1)} MB)`);
   for (let attempt = 1; ; attempt++) {
