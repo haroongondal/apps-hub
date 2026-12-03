@@ -275,7 +275,7 @@ class AiHubStateMachineTest {
       var now = 1_000_000L
       repeat(r.nextInt(600)) { i ->
         now += listOf(-120_000L, 0L, 1_000L, 59_999L, 60_000L, 3_600_000L)[r.nextInt(6)]
-        val call = LoggedCall("com.app${r.nextInt(30)}", "chat", "groq", now, if (r.nextBoolean()) "rate" else null, if (r.nextBoolean()) 429 else null)
+        val call = LoggedCall("com.app${r.nextInt(30)}", "chat", "groq", now, if (r.nextBoolean()) "rate" else null, if (r.nextBoolean()) 429 else null, r.nextBoolean(), if (r.nextBoolean()) "fields choices, data 2" else null)
         log = CallLog.add(log, call)
         // Through JSON now and then (as the store keeps it): the round trip keeps every row.
         if (i % 50 == 0) assertEquals("seed $seed: the log's round trip", log, CallLog.parse(CallLog.toJson(log)))
