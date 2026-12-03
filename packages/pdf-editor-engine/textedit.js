@@ -183,7 +183,7 @@ async function analyzePageText(pdfPage, lib, index, vp) {
       if (!g) continue;
       const w = (g.width || 0) * fm * 1000;
       th += w; nG++;
-      items.push({ adv: w + (st.size ? 1000 * (st.Tc + (g.isSpace ? st.Tw : 0)) / st.size : 0) });
+      items.push({ adv: w + (st.size ? 1000 * (st.Tc + (g.isSpace ? st.Tw : 0)) / st.size : 0), w });
       if (g.isSpace) nSp++;
       text += g.unicode;
       if (g.unicode && !fi.map.has(g.unicode) && g.isInFont !== false) fi.map.set(g.unicode, { code: g.originalCharCode, w, space: g.isSpace });

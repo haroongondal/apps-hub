@@ -37,13 +37,16 @@
 
   // One box per glyph of a run (textedit.js analyzePageText), in viewport units.
   // run.items lists the show in order: numbers are TJ offsets (thousandths of text space,
-  // subtracted), objects are glyphs with their advance including Tc and Tw.
+  // subtracted), objects are glyphs with their advance including Tc and Tw, and their own width w.
+  // A glyph is drawn its own width from where it starts whatever the spacing, so its box spans both:
+  // with negative spacing the advance alone ends short of the glyph, or points back behind it.
   function glyphBoxes(run, toVp) {
     const out = [];
     let x = 0;
     for (const it of run.items) {
       if (typeof it === 'number') { x -= it; continue; }
-      const x0 = x * run.scale, x1 = (x + it.adv) * run.scale;
+      const w = it.w ?? it.adv;
+      const x0 = (x + Math.min(0, it.adv, w)) * run.scale, x1 = (x + Math.max(0, it.adv, w)) * run.scale;
       out.push(boundsOf([[x0, run.glo], [x1, run.glo], [x0, run.ghi], [x1, run.ghi]].map(([a, b]) => toVp(...apply(run.M, a, b)))));
       x += it.adv;
     }

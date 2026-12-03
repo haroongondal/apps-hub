@@ -174,6 +174,18 @@ test('a text operator with too many, too few or the wrong operands makes the pag
   await assertGone(await save(makePdf(onePage('q 1 0 0 1 0 0 cm BT /F1 12 Tf 1 0 0 1 0 0 Tm 72 700 Td 0 Tc (Name: Secret) Tj ET Q')), { boxes: { 0: [OVER_SECRET] } }), 'Secret');
 });
 
+// Negative character spacing moves the next glyph left, but each glyph is still drawn its own width to the
+// right: its box was taken from the advance alone, so a glyph under the box could be judged outside it
+test('with negative character spacing a glyph under the box still goes', async () => {
+  // -20 Tc walks right to left: "S" is drawn from 150 to 158 and its advance points back to 138
+  const back = await save(makePdf(onePage('BT /F1 12 Tf -20 Tc 150 700 Td (Secret) Tj ET BT /F1 12 Tf 0 Tc 72 650 Td (Keep this line) Tj ET')), { boxes: { 0: [[150.5, 695, 157.5, 712]] } });
+  assert.doesNotMatch(await pageText(back), /S/);
+  assert.match(await pageText(back), /Keep this line/);
+  // -1 Tc: "S" is drawn from 103 to 111, one point into a box that starts at 110
+  const tight = await save(makePdf(onePage('BT /F1 12 Tf 100 690 Td -1 Tc (\\(S\\)) Tj ET')), { boxes: { 0: [OVER_SECRET] } });
+  assert.equal(await pageText(tight), '(');
+});
+
 test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
   const within = <T,>(p: Promise<T>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
