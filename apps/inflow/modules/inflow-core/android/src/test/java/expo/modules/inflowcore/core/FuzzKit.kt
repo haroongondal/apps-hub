@@ -31,10 +31,10 @@ class FuzzRng(seed: Long) {
 object Fuzz {
   /** Characters that break parsers: controls, invisible marks, RTL overrides, a lone surrogate, emoji, Urdu and Arabic digits and separators. */
   val SPICE: List<String> = listOf(
-    "\u0000", "\u0007", "\u001B", "\u007F", "\u0085", "​", "‏", "‮", "⁦", "﻿", " ", " ", "　",
-    "‑", "−", "\r\n", "\r", "\n", "\t", "😀", "\uD800", "\uDC00", "۴", "٣", "٫", "٬", "۔", "،", "ک", "ك", "ي",
+    "\u0000", "\u0007", "\u001B", "\u007F", "\u0085", "\u200B", "\u200F", "\u202E", "\u2066", "\uFEFF", "\u00A0", "\u2009", "\u3000",
+    "\u2011", "\u2212", "\r\n", "\r", "\n", "\t", "😀", "\uD800", "\uDC00", "۴", "٣", "٫", "٬", "۔", "،", "ک", "ك", "ي",
     "PKR", "Rs.", "A/C", "*", ",", ".", "-", ":", "#", "/", "<", ">", "&", ";", "&#0;", "&nbsp;", "OTP", "code", "کوڈ", "ہے", "is",
-    " ", "  ", "0", "9", "1,500.00", "́", "͏", "�", "￿",
+    " ", "  ", "0", "9", "1,500.00", "\u0301", "\u034F", "\uFFFD", "\uFFFF",
   )
 
   private fun randomChar(r: FuzzRng): String = when (r.int(4)) {
@@ -83,31 +83,35 @@ object Fuzz {
   /**
    * Runs [check] on every input; fails on the first exception, broken invariant or input slower than [limitMs] (wall clock, generous:
    * the parsers take microseconds, so only runaway backtracking or a loop gets near it). Each input runs on a daemon thread, so a
-   * runaway regex fails the test instead of hanging the run.
+   * runaway regex fails the test instead of hanging the run. Up to five failures are reported together.
    */
   fun <T> each(name: String, inputs: List<T>, limitMs: Long = 250, describe: (T) -> String = { show(it.toString()) }, check: (T) -> Unit) {
-    val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "fuzz-$name").apply { isDaemon = true } }
+    // A deep stack: the JVM's regex recurses once per repeated group ("1,1,1,…", "a.a.a.…") and overflows near 3,000 characters, while
+    // Android's regex (ICU) keeps its backtracking on the heap. The fuzz is about time and answers, not the JVM's stack.
+    val pool = Executors.newSingleThreadExecutor { r -> Thread(null, r, "fuzz-$name", 512L shl 20).apply { isDaemon = true } }
+    val failures = mutableListOf<String>()
     try {
-      inputs.forEachIndexed { i, input ->
+      for ((i, input) in inputs.withIndex()) {
         val started = System.nanoTime()
         val job = pool.submit<Throwable?> { try { check(input); null } catch (e: Throwable) { e } }
         val error = try {
           job.get(limitMs * 20, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
-          fail("$name case $i did not finish in ${limitMs * 20} ms\ninput: \"${describe(input)}\"")
-          null
-        }
-        when (error) {
-          null -> {}
-          is AssertionError -> fail("$name case $i: ${error.message}\ninput: \"${describe(input)}\"")
-          else -> fail("$name case $i threw ${error.javaClass.simpleName}: ${error.message}\ninput: \"${describe(input)}\"")
+          failures += "$name case $i did not finish in ${limitMs * 20} ms\ninput: \"${describe(input)}\""
+          break
         }
         val ms = (System.nanoTime() - started) / 1_000_000
-        if (ms > limitMs) fail("$name case $i took $ms ms (limit $limitMs)\ninput: \"${describe(input)}\"")
+        when {
+          error is AssertionError -> failures += "$name case $i: ${error.message}\ninput: \"${describe(input)}\""
+          error != null -> failures += "$name case $i threw ${error.javaClass.simpleName}: ${error.message}\ninput: \"${describe(input)}\""
+          ms > limitMs -> failures += "$name case $i took $ms ms (limit $limitMs)\ninput: \"${describe(input)}\""
+        }
+        if (failures.size >= 5) break
       }
     } finally {
       pool.shutdownNow()
     }
+    if (failures.isNotEmpty()) fail(failures.joinToString("\n\n"))
   }
 
   /** A shown text holds no control character but a line break or a tab, and no lone surrogate half. */
@@ -119,6 +123,16 @@ object Fuzz {
       if (c.isLowSurrogate() && (i == 0 || !s[i - 1].isHighSurrogate())) return "lone low surrogate at $i"
     }
     return null
+  }
+
+  /** [s] as a charset decoder would give it: half of a surrogate pair becomes U+FFFD (no decoded mail or SMS holds one). */
+  fun decoded(s: String): String = buildString {
+    for (i in s.indices) {
+      val c = s[i]
+      val lone = (c.isHighSurrogate() && (i + 1 >= s.length || !s[i + 1].isLowSurrogate())) ||
+        (c.isLowSurrogate() && (i == 0 || !s[i - 1].isHighSurrogate()))
+      append(if (lone) '\uFFFD' else c)
+    }
   }
 
   // Digit scripts a Pakistani phone shows: ASCII, Arabic-Indic, Urdu/Persian (extended), plus Devanagari and fullwidth.
