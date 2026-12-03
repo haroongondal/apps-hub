@@ -36,7 +36,7 @@ class SearchRefold(private val store: RefoldStore) {
   }
 
   companion object {
-    /** The v12 migration (SqlItemStore.SCHEMA_V12) sets it to "0": the refold starts at the first item. */
+    /** The v12 migration (InflowSchema.SCHEMA_V12) sets it to "0": the refold starts at the first item. */
     const val CURSOR_KEY = "searchRefoldCursor"
   }
 }

@@ -251,7 +251,7 @@ class LinkReceiptTest {
   // receipt_links holds only which Nexus receipt goes with which payment: no share, export, briefing or AI code names it.
   @Test fun onlyTheSchemaTheLinkStoreAndTheLedgerDeleteNameTheTable() {
     val users = main.walk().filter { it.isFile && it.extension == "kt" && it.readText().contains("receipt_links") }.map { it.name }.toSet()
-    assertEquals(setOf("SqlItemStore.kt", "SqlReceiptLinkStore.kt"), users)
+    assertEquals(setOf("InflowSchema.kt", "SqlReceiptLinkStore.kt"), users)
     val ledger = File(main, "android/SqlLedgerStore.kt").readText()
     val delete = ledger.substringAfter("override fun deleteTxn(id: Long) {").substringBefore("\n  }\n")
     assertTrue(delete, delete.indexOf("run(SqlReceiptLinkStore.DELETE, id)") in 0 until delete.indexOf("run(\"DELETE FROM txns WHERE id = ?\", id)"))

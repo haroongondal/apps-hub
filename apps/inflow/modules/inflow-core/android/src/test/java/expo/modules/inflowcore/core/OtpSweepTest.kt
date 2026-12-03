@@ -20,7 +20,7 @@ class OtpSweepTest {
     assertEquals(listOf(1L, 2L), OtpSweep.marks(rows))
   }
 
-  // The sentinel against the SQL conditions as written in SqlItemStore (pinned below): sending needs NULL, the screens need NULL or > now, the purge needs <= now.
+  // The sentinel against the SQL conditions as written in ItemSql and SqlItemStore (pinned below; ItemSqlTest runs them): sending needs NULL, the screens need NULL or > now, the purge needs <= now.
   @Test fun aSweptItemIsKeptFromSendingStaysOnScreenAndIsNeverPurged() {
     val at: Long? = OtpSweep.KEEP_HIDDEN
     val sendable = at == null
@@ -30,10 +30,11 @@ class OtpSweepTest {
       assertFalse("purged at $now", at != null && at <= now)
       assertTrue("not listed on the screens at $now", at == null || at > now)
     }
-    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText()
-    assertTrue(store.contains("internal val NEVER_SEND_FILTER = \"i.otp_expires_at IS NULL AND "))
+    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText() + File("src/main/java/expo/modules/inflowcore/android/ItemSql.kt").readText()
+    assertTrue(store.contains("  val NEVER_SEND_FILTER = \"i.otp_expires_at IS NULL AND "))
     assertTrue(store.contains("return \"i.otp_expires_at IS NULL AND (\$SMS_OR_EMAIL_TERMS OR \$pickedChat)"))
-    assertTrue(store.contains("run(\"DELETE FROM items WHERE otp_expires_at IS NOT NULL AND otp_expires_at <= ?\", now)"))
+    assertTrue(store.contains("run(\"DELETE FROM items WHERE \${ItemSql.EXPIRED_OTP}\", now)"))
+    assertTrue(store.contains("const val EXPIRED_OTP = \"otp_expires_at IS NOT NULL AND otp_expires_at <= ?\""))
     assertTrue(store.contains("private const val VISIBLE_I = \"(i.otp_expires_at IS NULL OR i.otp_expires_at > ?)\""))
     assertTrue(File("src/main/java/expo/modules/inflowcore/android/SqlBackfillStore.kt").readText().contains("i.otp_expires_at IS NULL"))
   }
@@ -53,9 +54,9 @@ class OtpSweepTest {
 
   // Source pins for the glue that cannot run here: bound parameters only, marks only unmarked rows, runs where the backfill runs, marker last.
   @Test fun theSweepIsBoundOnceAndRunsWithTheBackfill() {
-    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText()
+    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText() + File("src/main/java/expo/modules/inflowcore/android/ItemSql.kt").readText()
     assertTrue(store.contains("\"SELECT id, pkg, text FROM items WHERE otp_expires_at IS NULL AND (\${OtpSweep.DIGITS.joinToString(\" OR \") { \"instr(text, ?) > 0\" }})\""))
-    assertTrue(store.contains("*OtpSweep.DIGITS.toTypedArray(),"))
+    assertTrue(store.contains("    OtpSweep.DIGITS.toList(),"))
     assertTrue(store.contains("run(\"UPDATE items SET otp_expires_at = ? WHERE id = ? AND otp_expires_at IS NULL\", expiresAt, id)"))
     val holder = File("src/main/java/expo/modules/inflowcore/android/StoreHolder.kt").readText()
     val sweep = holder.substringAfter("private fun sweepOtpDigits(").substringBefore("\n  }\n")
@@ -95,9 +96,9 @@ class OtpSweepTest {
   }
 
   @Test fun theSecondSweepIsBoundOnceMarksOnlyUnmarkedRowsAndWritesItsMarkerLast() {
-    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText()
+    val store = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText() + File("src/main/java/expo/modules/inflowcore/android/ItemSql.kt").readText()
     assertTrue(store.contains("FROM items WHERE otp_expires_at IS NULL AND (\${OtpSweep.STATED_WORDS.joinToString(\" OR \") { \"instr(lower(COALESCE(email_text, text)), ?) > 0\" }})\""))
-    assertTrue(store.contains("*OtpSweep.STATED_WORDS.toTypedArray(),"))
+    assertTrue(store.contains("    OtpSweep.STATED_WORDS.toList(),"))
     val holder = File("src/main/java/expo/modules/inflowcore/android/StoreHolder.kt").readText()
     val sweep = holder.substringAfter("private fun sweepStatedOtps(").substringBefore("\n  }\n")
     val mark = "store.markOtp(id, OtpSweep.KEEP_HIDDEN)"
