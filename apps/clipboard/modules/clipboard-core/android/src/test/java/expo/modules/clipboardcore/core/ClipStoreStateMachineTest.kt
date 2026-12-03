@@ -398,6 +398,8 @@ class ClipStoreStateMachineTest {
       if (row.source == STRONGROOM) fail("row ${row.id} is from Strongroom")
     }
     if (!pruned) return
+    // A code dated ahead (the clock went back since the copy) goes at the next save or read, its real age unknown.
+    for (row in s.rows) if (row.kind == ClipKind.CODE.id && row.at > s.wall) fail("code ${row.id} is dated ahead of now after a prune")
     // A clock that went back below the last full sweep runs a new one, so only a clip stamped after the last sweep can be dated ahead.
     s.lastFullPrune?.let { last ->
       for (row in s.rows) if (row.at > s.wall && row.at <= last) fail("clip ${row.id} is dated ahead of now and of the last full sweep")
