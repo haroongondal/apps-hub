@@ -195,7 +195,7 @@ export function formatPlan(p: RollbackPlan, target: string): string {
     `to commit: ${p.toCommit} (${p.toVersionName})`,
     `new versionCode: ${p.newVersionCode}`,
     `target: ${target}`,
-    `Store changes: apps/${p.id}/android/${p.newVersionCode}.apk is uploaded and manifest.json now points ${p.id} at it`,
+    `Store changes: a new APK for versionCode ${p.newVersionCode} is uploaded under apps/${p.id}/android/ and manifest.json now points ${p.id} at it`,
     `  (shown as ${p.toVersionName}, commit ${p.toCommit.slice(0, 7)}, rolled back from ${p.fromVersionName} (${p.fromVersionCode}))`,
     `files in ${APPS[p.id].dir} that change: ${p.files.app.length}`,
     ...listed,

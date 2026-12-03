@@ -6,7 +6,7 @@ and itself.
 
 ```
 pnpm release <app>                 apps-hub-store Worker (Cloudflare)             Store app (Android)
-  gradle assembleRelease  ──PUT /admin/*──▶  R2: apps/<id>/android/<vc>.apk  ◀──GET /f/*?exp&sig── PackageInstaller
+  gradle assembleRelease  ──PUT /admin/*──▶  R2: apps/<id>/android/<vc>-<hash>.apk  ◀──GET /f/*?exp&sig── PackageInstaller
   verify signer + badging                   R2: manifest.json  ◀──GET /manifest.json (Bearer)──── list + status
   upsert manifest.json                      POST /sign (Bearer) → 10-minute HMAC-signed URL ───▶ download
   by hand: PUT /admin/models/<sha256>       R2: models/<sha256>  ◀──GET /models/<sha256> (public)── apps fetching a model
@@ -100,7 +100,8 @@ For each app, the CLI:
 2. Runs `./gradlew :app:assembleRelease`.
 3. Uses `apksigner` to check that the **only** signer is the pinned cert, and `aapt2` to check the package name and
    versionCode.
-4. Uploads `apps/<id>/android/<versionCode>.apk`, then rewrites `manifest.json` (zod-validated, versionCode must
+4. Uploads `apps/<id>/android/<versionCode>-<first 16 hex of its SHA-256>.apk` (its own key, so two releases racing for
+   one versionCode never overwrite each other's APK), then rewrites `manifest.json` (zod-validated, versionCode must
    strictly increase). The manifest is published after each app, so a later failure never leaves an upload half done.
    Cloudflare caps one request body near 100 MB (a 109 MB APK got `413 Payload Too Large`), so a file over 32 MB goes up
    in 32 MB parts through the Worker's multipart routes under `/admin/` (`POST ?uploads`, `PUT ?uploadId&part=N`,
