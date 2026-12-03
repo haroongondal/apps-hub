@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Group, Notice, Row, Text, confirmAction, space } from '@apps-hub/ui';
 import { calls, clearCalls, type CallInfo } from 'ai-hub-core';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
+import { acceptResult, nextRequestId } from './read-order.ts';
 import { plainError, requestText } from './format.ts';
 
 // (my call) The owner decides whether this log stays. It holds the app, the job, the service and the time, never what was asked or answered.
@@ -10,7 +11,15 @@ export function RecentGroup() {
   const [list, setList] = useState<CallInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = () => calls().then(setList).catch((e) => setError(plainError(e)));
+  const reads = useRef(0);
+  // Only the newest read lands: one started before Clear must not bring the cleared requests back.
+  const refresh = () => {
+    const id = nextRequestId(reads);
+    return calls().then(
+      (next) => acceptResult(reads.current, id) && setList(next),
+      (e) => acceptResult(reads.current, id) && setError(plainError(e)),
+    );
+  };
   useEffect(() => {
     refresh();
   }, []);
