@@ -1,5 +1,6 @@
-// Save helpers for core.js (buildPdf): copying pages so links still land on them, turning pages,
-// and placing added pictures and text upright. A classic script (no ES modules) so it loads from
+// Page helpers for core.js: which pages to draw while scrolling (paintPlan), and for Save (buildPdf)
+// copying pages so links, form fields and bookmarks still land on them, turning pages, and placing
+// added pictures and text upright. A classic script (no ES modules) so it loads from
 // file:// before core.js; the helpers are also exported through CommonJS for the node tests.
 (function () {
   // pdf-lib's copyPages copies a page a second time, outside the page tree, whenever a link or an
@@ -224,7 +225,25 @@
     };
   }
 
-  const api = { copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder };
+  // Which pages to draw and which to free while scrolling, so a long file never holds a drawn canvas
+  // for every page. boxes: each page's [top, bottom] on screen (an empty box, not laid out yet, is
+  // left alone); [top, bottom]: the visible band; painted: the indices drawn now. Pages within one
+  // screen of the band are drawn, nearest first; drawn pages more than three screens away are freed
+  // (the gap keeps a page at the edge from being drawn and freed over and over).
+  function paintPlan(boxes, top, bottom, painted) {
+    const h = Math.max(1, bottom - top), paint = [], free = [];
+    const dist = ([a, b]) => (b < top ? top - b : a > bottom ? a - bottom : 0);
+    boxes.forEach((box, i) => {
+      const [a, b] = box;
+      if (!(b > a)) return;
+      if (dist(box) <= h) { if (!painted.has(i)) paint.push(i); }
+      else if (dist(box) > 3 * h && painted.has(i)) free.push(i);
+    });
+    paint.sort((i, j) => dist(boxes[i]) - dist(boxes[j]) || i - j);
+    return { paint, free };
+  }
+
+  const api = { paintPlan, copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

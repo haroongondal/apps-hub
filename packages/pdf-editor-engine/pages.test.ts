@@ -415,3 +415,47 @@ test('with a Black out box the saved file has no bookmarks (the catalog never re
   const out = await save([outlinePdf()], [0, 1, 2].map(index => ({ src: 0, index })), { blackout: true });
   assert.deepEqual(await bookmarks(out), []);
 });
+
+// ---- drawing pages near the screen only ----
+// 300 pages of 1000 px with 20 px gaps, on an 800 px screen scrolled to `y`
+const column = (n: number, y: number) => Array.from({ length: n }, (_, i): [number, number] => [i * 1020 - y, i * 1020 + 1000 - y]);
+
+test('opening a long file draws only the pages on and next to the screen, nearest first', () => {
+  const plan = RP.paintPlan(column(300, 0), 0, 800, new Set());
+  assert.deepEqual(plan, { paint: [0, 1], free: [] });
+  // scrolled to page 150: it and its neighbours, the one on screen first
+  const mid = RP.paintPlan(column(300, 150 * 1020 + 100), 0, 800, new Set([0, 1]));
+  assert.deepEqual(mid.paint, [150, 149, 151]);
+  assert.deepEqual(mid.free, [0, 1]);
+});
+
+test('drawn pages are freed only well away from the screen, so the edge does not flicker', () => {
+  const y = 10 * 1020;
+  // within three screens (pages 7 to 13): kept; farther: freed
+  const plan = RP.paintPlan(column(20, y), 0, 800, new Set([6, 7, 8, 9, 10, 11, 12, 13, 14]));
+  assert.deepEqual(plan.paint, []);
+  assert.deepEqual(plan.free, [6, 14]);
+  // already drawn pages are not drawn again
+  assert.deepEqual(RP.paintPlan(column(20, y), 0, 800, new Set([9, 10, 11])), { paint: [], free: [] });
+});
+
+test('pages not laid out yet (empty boxes) are neither drawn nor freed, and an empty file is fine', () => {
+  assert.deepEqual(RP.paintPlan(Array(50).fill([0, 0]), 0, 800, new Set([3])), { paint: [], free: [] });
+  assert.deepEqual(RP.paintPlan([], 0, 800, new Set()), { paint: [], free: [] });
+  // a screen of no height still draws the page under it
+  assert.deepEqual(RP.paintPlan(column(3, 0), 0, 0, new Set()).paint, [0]);
+});
+
+test('core.js draws pages through paintPlan on scroll and frees deleted and replaced pages', () => {
+  const core = read('./core.js');
+  // opening builds each page without drawing it
+  const build = /function buildPage\(pg, pdfPage\) \{[^]*?\n  \}\n/.exec(core)?.[0] ?? '';
+  assert.match(build, /width: 0, height: 0/);
+  assert.doesNotMatch(build, /\.render\(/);
+  assert.match(core, /RP\.paintPlan\(pages\.map\(/);
+  assert.match(core, /document\.addEventListener\('scroll', queuePaint, \{ capture: true, passive: true \}\);/);
+  assert.match(core, /addEventListener\('resize', queuePaint\);/);
+  assert.match(core, /unpaint\(pages\.splice\(n, 1\)\[0\]\)/);
+  assert.match(core, /if \(!append\) \{ pages\.forEach\(unpaint\);/);
+  assert.match(core, /refreshPaint\(\);\s+[^\n]*\n\s+requestAnimationFrame\(queuePaint\);\s+\}/);
+});

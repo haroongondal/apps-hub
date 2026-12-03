@@ -21,9 +21,9 @@ window.pdfEditorShell = function (main) {
     // PDF.js detaches the buffer it is given, so pass a copy and keep the original for saving
     // PDF.js 3.x font eval is exploitable (CVE-2024-4367); this is the upstream mitigation
     const doc = await pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
-    if (!append) { sources.length = 0; pages = []; hist.length = 0; sel = null; fileName = file.name.replace(/\.pdf$/i, ''); }
+    if (!append) { pages.forEach(unpaint); sources.length = 0; pages = []; hist.length = 0; sel = null; fileName = file.name.replace(/\.pdf$/i, ''); }
     const src = sources.push({ bytes, doc }) - 1;
-    // shortcut: renders every page up front; fine for normal docs, switch to lazy rendering for 300+ page files
+    // pages are drawn only near the screen (refreshPaint), so a long file does not hold a canvas per page
     for (let i = 0; i < doc.numPages; i++) {
       const p = await doc.getPage(i + 1);
       const pg = { src, index: i, rot: 0, vp: p.getViewport({ scale: 1 }), annots: [], pdfPage: p };
@@ -123,12 +123,43 @@ window.pdfEditorShell = function (main) {
     return e;
   }
 
+  // pg.painted resolves once the page is drawn; a freed page gets a new one for its next drawing.
+  function paint(pg) {
+    if (pg.task) return;
+    const dpr = devicePixelRatio || 1, c = pg.canvas;
+    c.width = pg.vp.width * S * dpr;
+    c.height = pg.vp.height * S * dpr;
+    const task = pg.pdfPage.render({ canvasContext: c.getContext('2d', { willReadFrequently: true }), viewport: pg.pdfPage.getViewport({ scale: S * dpr }) });
+    const done = pg.donePaint;
+    pg.task = task;
+    task.promise.then(() => { if (pg.task === task) done(); }, () => { if (pg.task === task) done(); });
+  }
+  function unpaint(pg) {
+    if (!pg.task) return;
+    pg.task.cancel();
+    pg.task = null;
+    pg.canvas.width = pg.canvas.height = 0;
+    pg.painted = new Promise(r => { pg.donePaint = r; });
+  }
+  function refreshPaint() {
+    const plan = RP.paintPlan(pages.map(pg => { const r = pg.frame.getBoundingClientRect(); return [r.top, r.bottom]; }), 0, innerHeight, new Set(pages.flatMap((pg, i) => (pg.task ? [i] : []))));
+    plan.free.forEach(i => unpaint(pages[i]));
+    plan.paint.forEach(i => paint(pages[i]));
+  }
+  let paintQueued = false;
+  const queuePaint = () => { if (!paintQueued) { paintQueued = true; requestAnimationFrame(() => { paintQueued = false; refreshPaint(); }); } };
+  // capture: the mobile shell scrolls #scroller, the desktop one the page
+  document.addEventListener('scroll', queuePaint, { capture: true, passive: true });
+  addEventListener('resize', queuePaint);
+
   function buildPage(pg, pdfPage) {
-    const W = pg.vp.width * S, H = pg.vp.height * S, dpr = devicePixelRatio || 1;
-    const canvas = Object.assign(document.createElement('canvas'), { width: W * dpr, height: H * dpr });
+    const W = pg.vp.width * S, H = pg.vp.height * S;
+    const canvas = Object.assign(document.createElement('canvas'), { width: 0, height: 0 });
     Object.assign(canvas.style, { width: W + 'px', height: H + 'px' });
     pg.canvas = canvas;
-    pg.painted = pdfPage.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport: pdfPage.getViewport({ scale: S * dpr }) }).promise.catch(() => {});
+    pg.pdfPage = pdfPage;
+    pg.task = null;
+    pg.painted = new Promise(r => { pg.donePaint = r; });
     pg.layer = Object.assign(document.createElement('div'), { className: 'layer' });
     pg.pageEl = Object.assign(document.createElement('div'), { className: 'page' });
     Object.assign(pg.pageEl.style, { width: W + 'px', height: H + 'px' });
@@ -172,7 +203,7 @@ window.pdfEditorShell = function (main) {
         btn('down', 'Move down', () => move(n, 1), n === pages.length - 1),
         btn('left', 'Rotate left', () => { pg.rot = (pg.rot + 270) % 360; layout(); }),
         btn('right', 'Rotate right', () => { pg.rot = (pg.rot + 90) % 360; layout(); }),
-        btn('trash', 'Delete page', async () => { if (await A.confirm(`Delete page ${n + 1}?`)) { pages.splice(n, 1); layout(); } }, pages.length === 1),
+        btn('trash', 'Delete page', async () => { if (await A.confirm(`Delete page ${n + 1}?`)) { unpaint(pages.splice(n, 1)[0]); layout(); } }, pages.length === 1),
       );
       renderAnnots(pg);
       return pg.slot;
@@ -180,6 +211,9 @@ window.pdfEditorShell = function (main) {
     spy.disconnect();
     pages.forEach(pg => spy.observe(pg.slot));
     if (!pages.length) $('#pages').innerHTML = '<p id="empty">Open a PDF to start.</p>';
+    refreshPaint();
+    // and again once the mobile shell's width-fit has scaled the pages
+    requestAnimationFrame(queuePaint);
   }
 
   function move(n, d) { [pages[n], pages[n + d]] = [pages[n + d], pages[n]]; layout(); }
