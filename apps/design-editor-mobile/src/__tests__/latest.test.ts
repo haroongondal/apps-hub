@@ -76,3 +76,10 @@ test('newestOnly: a search for page 2 of the old words does not land after a new
   const fresh = reads.take();
   assert.deepEqual([more(), fresh()], [false, true]);
 });
+
+test('newestOnly: a queue read answered after a job-finished event is dropped, so the job does not show as running again', () => {
+  const reads = newestOnly();
+  const read = reads.take(); // the Queue tab opened and asked for the whole list
+  reads.drop(); // onQueue: the job finished, with the full new list
+  assert.equal(read(), false);
+});
