@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { SIGNING_CERT_SHA256, emptyManifest, upsertAndroidRelease, type AndroidRelease, type StoreManifest } from '@apps-hub/store-manifest';
+import { APPS } from '../apps.ts';
 import { androidEntry, assertVersionStillFree, releaseAndroid } from '../release-android.ts';
 import { blockingSchemas, formatPlan, gateRollback, planRollback, rollbackFlagError, rolledBackFrom, storeTarget, withWorktree, type RollbackPlan } from '../rollback.ts';
 
@@ -362,6 +363,7 @@ describe('releaseAndroid refuses a versionCode another release took during the b
   it('uploads and publishes when the live manifest is still below it', async () => {
     const { result, uploads } = run(published(24));
     assert.equal((await result).apps[0].android?.versionCode, 25);
+    assert.equal((await result).apps[0].description, APPS.netlens.description, 'the release config carries the description');
     assert.deepEqual(uploads, [`apps/netlens/android/25-${'c'.repeat(16)}.apk`]);
   });
 

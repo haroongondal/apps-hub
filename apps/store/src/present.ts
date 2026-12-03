@@ -23,6 +23,22 @@ export function versionLines(app: StoreApp, installed: Installed | null): { labe
   return lines;
 }
 
+/**
+ * ST3: the app's one-line description from the manifest, or null for a manifest written before descriptions (no line is
+ * shown then). The manifest schema already refused control characters and trimmed it; this only guards a blank.
+ */
+export function descriptionLine(app: Pick<StoreApp, 'description'>): string | null {
+  return app.description?.trim() || null;
+}
+
+/** ST3: id to description for the apps that have one, for Setup and health, which names apps by id. */
+export function descriptions(apps: Pick<StoreApp, 'id' | 'description'>[]): Record<string, string> {
+  return Object.fromEntries(apps.flatMap((a) => {
+    const line = descriptionLine(a);
+    return line ? [[a.id, line]] : [];
+  }));
+}
+
 export function statusPill(s: AppStatus): { label: string; tone: PillTone } {
   switch (s.kind) {
     case 'update':

@@ -87,7 +87,13 @@ pnpm release store -m "Store fixes"        # the Store updates itself the same w
 pnpm release --all -m "Rebuild everything"
 ```
 
-The `-m` text becomes the app's `changelog` in the manifest, which the Store shows under an available update. The
+The `-m` text becomes the app's `changelog` in the manifest, which the Store shows under an available update.
+Each release also writes the app's one-line `description` (what the app does) from its entry in `tools/release/src/apps.ts`;
+the Store shows it under the app's name on the list and in Setup and health. The manifest's `DescriptionSchema`
+(`packages/store-manifest`) trims it and refuses an empty one, one over 120 characters, and any control or invisible format
+character (line breaks, tabs, bidi overrides), so it is always one plain line. The field is optional: a manifest written
+before it still parses and its rows show no line, an older Store drops it, and a release keeps the published description
+unless it brings one. The Worker stores the manifest as written and does not read its fields. The
 2.0.0 notes are in `docs/release-notes/2.0.0/<id>.md` (Store ids, plus `sieve`, `strongroom-extension`,
 `autonomous-browsing`, `pdf-editor-desktop` and `design-editor-mac`); pass one with
 `pnpm release netlens -m "$(cat docs/release-notes/2.0.0/netlens.md)"`. `tools/release/src/__tests__/release-notes.test.ts`

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DESCRIPTION_MAX,
+  DescriptionSchema,
   SIGNING_CERT_SHA256,
   StoreAppSchema,
   androidPackageFor,
@@ -166,4 +168,45 @@ test('an Android release with an empty package name, an empty APK path or a sign
     const manifest = { schemaVersion: 1, generatedAt: new Date(0).toISOString(), apps: [{ ...app, android: { ...ok, ...change } }] };
     assert.equal(StoreManifestSchema.safeParse(manifest).success, false, `${what} in a manifest`);
   }
+});
+
+// ST3 (Wave 29): an optional one-line description per app.
+test('a manifest written before descriptions still parses, with no description', () => {
+  const old = JSON.parse(JSON.stringify(upsertAndroidRelease(emptyManifest(), app, release(2))));
+  assert.equal('description' in old.apps[0], false);
+  const parsed = StoreManifestSchema.parse(old);
+  assert.equal(parsed.apps[0].description, undefined);
+  assert.equal('description' in parsed.apps[0], false);
+});
+
+test('a description is trimmed and kept; up to 120 characters is fine', () => {
+  assert.equal(DescriptionSchema.parse('  Scans your home network.  '), 'Scans your home network.');
+  assert.equal(DescriptionSchema.parse('x'.repeat(DESCRIPTION_MAX)).length, DESCRIPTION_MAX);
+  assert.equal(DescriptionSchema.parse(`  ${'x'.repeat(DESCRIPTION_MAX)}  `).length, DESCRIPTION_MAX, 'counted after trimming');
+  assert.equal(DescriptionSchema.parse('Liest arabische und urdu Texte: اردو'), 'Liest arabische und urdu Texte: اردو');
+  const m = upsertAndroidRelease(emptyManifest(), { ...app, description: ' Finds what is on your Wi-Fi. ' }, release(2));
+  assert.equal(m.apps[0].description, 'Finds what is on your Wi-Fi.');
+});
+
+test('a description that is empty, too long or carries control or invisible characters is refused', () => {
+  const bad = [
+    '', '   ', 'x'.repeat(DESCRIPTION_MAX + 1),
+    'Two\nlines', 'Tab\there', 'Ends with a break\n', 'Nul\u0000byte', 'Bell\u0007', 'Del\u007f',
+    'Right‮to left', 'Zero​width', 'Soft­hyphen', 'Line separator', 'Para separator',
+  ];
+  for (const d of bad) {
+    assert.equal(DescriptionSchema.safeParse(d).success, false, JSON.stringify(d));
+    assert.throws(() => upsertAndroidRelease(emptyManifest(), { ...app, description: d }, release(2)), JSON.stringify(d));
+    const m = upsertAndroidRelease(emptyManifest(), app, release(2));
+    assert.equal(StoreManifestSchema.safeParse({ ...m, apps: [{ ...m.apps[0], description: d }] }).success, false, JSON.stringify(d));
+  }
+  for (const d of [42, null, ['a']]) assert.equal(DescriptionSchema.safeParse(d).success, false, String(d));
+});
+
+test('a release keeps the published description unless it brings a new one', () => {
+  let m = upsertAndroidRelease(emptyManifest(), { ...app, description: 'First line.' }, release(2));
+  m = upsertAndroidRelease(m, app, release(3));
+  assert.equal(m.apps[0].description, 'First line.');
+  m = upsertAndroidRelease(m, { ...app, description: 'Second line.' }, release(4));
+  assert.equal(m.apps[0].description, 'Second line.');
 });
