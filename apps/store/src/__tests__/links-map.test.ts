@@ -145,7 +145,7 @@ test('every share an app reads in its own code lists that app as a reader', () =
   }
 });
 
-// Halo reads TunnelWall's health row only while its red pulse is on (Links.kt reads it under shieldPulse), so its entry
+// Halo reads TunnelWall's health row only while its red pulse is on (LinkReads in LinkReadLoop.kt reads it under shieldPulse), so its entry
 // names that switch instead of sitting with the always-on rows Store reads.
 test("Halo's read of TunnelWall's health row is behind Halo's red-pulse switch", () => {
   const rows = SHARE_LINKS.filter((l) => l.authority === 'com.haroon.opentunnel.applink' && l.path === 'health');
@@ -153,6 +153,6 @@ test("Halo's read of TunnelWall's health row is behind Halo's red-pulse switch",
     [['store'], []],
     [['halo'], [{ app: 'halo', name: 'Red pulse when a network may not be safe' }]],
   ]);
-  const links = src('halo/modules/halo-engine/android/src/main/java/expo/modules/haloengine/android/Links.kt');
-  assert.match(links, /tunnelSeenAt = if \(l\.shieldPulse\)/);
+  const reads = src('halo/modules/halo-engine/android/src/main/java/expo/modules/haloengine/core/LinkReadLoop.kt');
+  assert.match(reads, /tunnelSeenAt = if \(l\.shieldPulse\)/);
 });
