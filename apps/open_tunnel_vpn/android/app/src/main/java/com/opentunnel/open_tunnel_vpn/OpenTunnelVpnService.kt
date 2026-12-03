@@ -110,9 +110,13 @@ class OpenTunnelVpnService : VpnService() {
   private val statusListener = object : TunnelEventBus.Listener {
     override fun onStatus(state: String, message: String?, code: String?) {
       // TunnelEventBus calls this on the poster's thread, so `engine` is the engine the status speaks for; a relay switch
-      // handled before the post runs has replaced it (KillSwitch.fromCurrentEngine).
+      // handled before the post runs has replaced it, and a null one is the service's own post or a cleared engine (KillSwitch.fromCurrentEngine).
       val postedBy = engine
-      main.post { if (KillSwitch.fromCurrentEngine(postedBy, engine)) onEngineStatus(state) }
+      main.post {
+        val step = KillSwitch.onEngineStatus(armed, killSwitchEnabled, postedBy, engine, state) ?: return@post
+        setArmed(step.armed)
+        if (step.release) releaseBlock()
+      }
     }
 
     override fun onTraffic(bytesIn: Long, bytesOut: Long, connectedDurationSec: Long) = Unit
@@ -463,11 +467,6 @@ class OpenTunnelVpnService : VpnService() {
     val descriptor: ParcelFileDescriptor = builder.establish()
       ?: throw EngineUnavailableException("could not establish the tun interface")
     return descriptor
-  }
-
-  private fun onEngineStatus(state: String) {
-    if (state == TunnelStatus.CONNECTED) setArmed(KillSwitch.next(armed, killSwitchEnabled, KillSwitchEvent.CONNECTED))
-    if (!KillSwitch.holdsBlock(armed, state)) releaseBlock()
   }
 
   private fun setArmed(value: Boolean) {
