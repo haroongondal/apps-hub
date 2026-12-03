@@ -53,6 +53,8 @@ object Bubble {
   private var bubbleParams: WindowManager.LayoutParams? = null
   private var panel: View? = null
   private var panelParams: WindowManager.LayoutParams? = null
+  /** The screen size the open list was laid out for. */
+  private var panelScreen = 0 to 0
   private var undo: View? = null
   private var pending: Clip? = null
   private val commitLater = Runnable { commit() }
@@ -74,6 +76,7 @@ object Bubble {
     spot(s, dp).let { (sx, sy) ->
       BubblePlace.clamped(sx, sy, screenW, above, screenH, size, statusTop(s)).let { (cx, cy) -> apply(cx, cy) }
     }
+    if (panel != null && BubblePlace.panelStale(panelScreen.first, panelScreen.second, screenW, screenH)) closePanel()
     val bp = bubbleParams
     if (bp != null) {
       panelParams?.let { move(panel, it, above + (8 * dp).toInt()) }
@@ -228,6 +231,7 @@ object Bubble {
     if (runCatching { m.addView(root, lp) }.isSuccess) {
       panel = root
       panelParams = lp
+      panelScreen = m.currentWindowMetrics.bounds.let { it.width() to it.height() }
       undo = undoButton
     }
   }

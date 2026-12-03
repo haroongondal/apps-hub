@@ -59,4 +59,10 @@ class BubblePlaceTest {
     // The lock screen's password keyboard: no bubble, so no clip list over the lock screen.
     assertFalse(BubblePlace.shows(keyboardTop = 1500, locked = true))
   }
+
+  @Test fun `the open list closes when the phone turns, and stays on the same screen`() {
+    assertFalse(BubblePlace.panelStale(screenW, screenH, screenW, screenH))
+    assertTrue(BubblePlace.panelStale(screenW, screenH, screenH, screenW))
+    assertTrue(BubblePlace.panelStale(2400, 1080, 1080, 2400))
+  }
 }

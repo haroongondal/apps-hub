@@ -25,6 +25,12 @@ object BubblePlace {
    */
   fun shows(keyboardTop: Int?, locked: Boolean): Boolean = keyboardTop != null && !locked
 
+  /**
+   * The open clip list is sized for the screen it opened on (its width and its height above the keyboard), so after a rotation or a
+   * resize it would hang off the screen; it closes instead, and the next tap opens it at the new size.
+   */
+  fun panelStale(openedW: Int, openedH: Int, screenW: Int, screenH: Int): Boolean = openedW != screenW || openedH != screenH
+
   /** Any direction past the slop starts a drag; the row swipe is sideways only, the bubble goes anywhere. */
   fun isDrag(dxFinger: Float, dyFinger: Float, slop: Int) = abs(dxFinger) > slop || abs(dyFinger) > slop
 }
