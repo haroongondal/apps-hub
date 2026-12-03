@@ -51,7 +51,9 @@ test('a list the Store cannot read says so in plain words, with where it broke',
 test('signUrl returns the link, and refuses an answer without one', async () => {
   serve(200, JSON.stringify({ url: 'https://store.example/f/apps/x.apk?exp=1&sig=s' }));
   assert.equal(await signUrl(creds, 'apps/x.apk'), 'https://store.example/f/apps/x.apk?exp=1&sig=s');
-  for (const body of ['{}', '{"url":42}', '{"url":"file:///data/x.apk"}', 'not json']) {
+  // A link only counts when it starts with http(s)://, not when one appears later in it (Wave 19 mutation pass).
+  const notAtStart = ['file:///data/x.apk?https://store.example/', 'javascript:"https://x"', ' https://store.example/x.apk', 'content://evil/https://x'];
+  for (const body of ['{}', '{"url":42}', '{"url":"file:///data/x.apk"}', 'not json', ...notAtStart.map((url) => JSON.stringify({ url }))]) {
     serve(200, body);
     await assert.rejects(signUrl(creds, 'apps/x.apk'), /^Error: The server did not send a download link\. Try again\.$/, body);
   }
