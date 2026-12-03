@@ -288,6 +288,8 @@ interface ReportStore {
   fun deletePartialsBefore(kind: ReportKind, before: Long)
   /** Deletes every partial row of this kind except `keepId`. */
   fun deletePartialsExcept(kind: ReportKind, keepId: Long)
+  /** The non-partial rows of this kind whose period overlaps `from <= t < to`. */
+  fun overlapping(kind: ReportKind, from: Long, to: Long): List<ReportRow>
 }
 
 /**
@@ -299,14 +301,21 @@ class ReportRun(
   private val store: ReportStore, private val provider: () -> TextAi?, private val spend: (AiReply) -> Unit,
   private val capReached: () -> Boolean, private val now: () -> Long, private val zone: ZoneId, private val notify: (Long, String) -> Unit,
 ) {
-  /** The most recent ended week, then the most recent ended month: each once. Ready and given-up periods are skipped. */
+  /**
+   * The most recent ended week, then the most recent ended month: each once. Ready and given-up periods are skipped, and so is a
+   * period most of which a ready or given-up report already covers: after a time zone change the same week (or month) starts some
+   * hours earlier or later, and it is not made or announced a second time.
+   */
   fun runDue() {
     for (p in listOf(ReportSchedule.lastWeek(now(), zone), ReportSchedule.lastMonth(now(), zone))) {
       val row = store.row(p)
-      if (row != null && (row.status == READY || (row.status == FAILED && row.tries >= MAX_TRIES))) continue
+      if (row != null && done(row)) continue
+      if (row == null && store.overlapping(p.kind, p.start, p.end).any { done(it) && 2 * (minOf(it.periodEnd, p.end) - maxOf(it.periodStart, p.start)) > p.end - p.start }) continue
       make(p, manual = false)
     }
   }
+
+  private fun done(row: ReportRow) = row.status == READY || (row.status == FAILED && row.tries >= MAX_TRIES)
 
   /** `manual` (the owner asked, or pressed Try again) starts the tries over and never notifies. Returns ok and the message to show when not ok. */
   fun make(p: Period, manual: Boolean): Pair<Boolean, String?> {
