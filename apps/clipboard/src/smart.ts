@@ -108,13 +108,14 @@ const IBAN_LENGTH: Record<string, number> = {
   QA: 29, RO: 24, RS: 22, RU: 33, SA: 24, SC: 31, SD: 18, SE: 24, SI: 19, SK: 24, SM: 27, SO: 23, ST: 25, SV: 28, TL: 23, TN: 24, TR: 26,
   UA: 29, VA: 22, VG: 24, XK: 20, YE: 30,
 };
-const IBAN_START = /\b[A-Z]{2}\d{2}[A-Z0-9]*(?: [A-Z0-9]+)*/g;
+// A lookahead, so each word is tried as a start: a run that starts at a word that is not an IBAN (an all-caps reference) must not use up the IBAN after it.
+const IBAN_START = /\b(?=([A-Z]{2}\d{2}[A-Z0-9]*(?: [A-Z0-9]+)*))/g;
 
 function findIban(text: string) {
   for (const m of text.matchAll(IBAN_START)) {
-    const length = IBAN_LENGTH[m[0].slice(0, 2)];
+    const length = IBAN_LENGTH[m[1].slice(0, 2)];
     if (!length) continue;
-    const parts = m[0].split(' ');
+    const parts = m[1].split(' ');
     let compact = '';
     for (let i = 0; i < parts.length && compact.length < length; i++) {
       compact += parts[i];

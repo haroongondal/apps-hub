@@ -204,3 +204,10 @@ test('IBANs from every registry country are recognised, Oman included', () => {
   }
   assert.ok(!isValidIban('OM810180000001299123457'));
 });
+
+// Bank texts are often all capitals, and a reference such as FT24123ABC also starts with two letters and two digits.
+test('an IBAN after an upper-case reference in an all-caps message is still found', () => {
+  for (const text of ['FT24123ABC TO PK36SCBL0000001123456702', 'REF AB12 CD34 IBAN DE89 3704 0044 0532 0130 00', 'TRX TR12 GB82 WEST 1234 5698 7654 32']) {
+    assert.equal(one(text).kind, 'iban', text);
+  }
+});
