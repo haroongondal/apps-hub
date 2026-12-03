@@ -104,7 +104,11 @@ const WS = '\\t\\n\\x0B\\f\\r\\x1C-\\x1F \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u
 const LEFT_WS = new RegExp(`^[${WS}]+`);
 const RIGHT_WS = new RegExp(`[${WS}]+$`);
 const WS_GLOBAL = new RegExp(`[${WS}]`, 'g');
-const trim = (s: string): string => s.replace(LEFT_WS, '').replace(RIGHT_WS, '');
+/** Kotlin's String.trim(): what the phone trims, so the extension trims the same characters. */
+export const trim = (s: string): string => s.replace(LEFT_WS, '').replace(RIGHT_WS, '');
+const BLANK = new RegExp(`^[${WS}\\p{Cf}]*$`, 'u');
+/** Blank as both importers read a name or note: only (Kotlin's) whitespace and invisible format characters (\p{Cf}, such as U+FEFF). */
+export const isBlankText = (s: string): boolean => BLANK.test(s);
 
 // Kotlin String.toIntOrNull: an optional sign, then decimal digits, inside Int's range.
 const intOrNull = (text: string): number | null => {
