@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { Button, Field, Group, Header, Notice, Row, Screen, Segmented, confirmAction } from '@apps-hub/ui';
 import Vault, { type EntryInput, type PassFormat, type TotpInfo } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
 import { editableWifi, normalisePassCode, savedTotpNotice, validateExpiry, validatePass, validateWifi, wifiCode, type ScanSource, type WifiSecurity } from './forms.ts';
 import { BackButton, SecretField } from './parts.tsx';
+import { singleFlight } from './single-flight.ts';
 
 // What the Generate button makes: a length and whether it holds symbols (some sites refuse them).
 const GENERATE = [
@@ -90,6 +91,8 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
   const [apps, setApps] = useState<string[]>([]);
   const [genKind, setGenKind] = useState('20s');
   const [keepApps, setKeepApps] = useState<string[] | null>(null);
+  const [scanning, setScanning] = useState<ScanSource | null>(null);
+  const flight = useRef(singleFlight()).current;
 
   const fail = (e: unknown) => (isLocked(e) ? onLocked() : setError(messageOf(e)));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -152,8 +155,12 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
 
   // The scanner holds the secret until the save stores it; only the parsed shape is shown here.
   // A picture (owner's decision 2026-12-02) counts as a scan: same preview, same save, nothing typed or pasted.
+  // A double tap would open a second scanner over the first (the native side drops the first as cancelled).
   const scan = (from: ScanSource) => {
-    (from === 'picture' ? Vault.scanQrFromPicture() : Vault.scanQr())
+    const run = flight(() => (from === 'picture' ? Vault.scanQrFromPicture() : Vault.scanQr()));
+    if (run === null) return;
+    setScanning(from);
+    run
       .then((r) => {
         if (!r) return; // cancelled: the entry stays as it was
         set({ totp: r.raw });
@@ -161,7 +168,8 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
         setSource(from);
         setError(null);
       })
-      .catch(fail);
+      .catch(fail)
+      .finally(() => setScanning(null));
   };
 
   // The password goes straight into the field and is shown so the owner sees what was made; it is never logged.
@@ -209,11 +217,13 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
                 value={totpLabel}
                 editable={false}
               />
-              <Button label={totp ? 'Replace QR code' : 'Scan QR code'} variant="ghost" onPress={() => scan('camera')} />
+              <Button label={totp ? 'Replace QR code' : 'Scan QR code'} variant="ghost" onPress={() => scan('camera')} busy={scanning === 'camera'} disabled={scanning !== null} />
               <Button
                 label={totp ? 'Replace from a picture' : 'Scan from a picture'}
                 variant="ghost"
                 onPress={() => scan('picture')}
+                busy={scanning === 'picture'}
+                disabled={scanning !== null}
                 accessibilityHint="Opens the photo picker to read the QR code in a screenshot. Strongroom keeps no copy of the picture."
               />
               {totp && <Button label="Remove code" variant="ghost" onPress={dropTotp} />}

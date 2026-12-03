@@ -41,3 +41,14 @@ function activeDecision(now: number): LockDecision {
   skippedAt = null;
   return waited >= 0 && waited < PROMPT_GRACE_MS ? 'keep' : 'lock';
 }
+
+// A system permission dialog pauses Inflow (AppState goes to the background), so every request runs inside the grace;
+// without it the dialog locks the app and the screen that asked is gone when the owner comes back.
+export async function duringPermissionPrompt<T>(ask: () => Promise<T>, now: number = Date.now()): Promise<T> {
+  beginPermissionPrompt(now);
+  try {
+    return await ask();
+  } finally {
+    endPermissionPrompt();
+  }
+}
