@@ -125,6 +125,46 @@ test('scan engine: every sweep hands native the /24, the default ports and 350 m
   }
 });
 
+test('ping engine: RST and open probes carry their RTT, only timeouts, unreachables and failed probes are loss', async () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const g = gen(seed);
+    const native = new FakeNative();
+    native.gateway = g.chance(0.8) ? '192.168.1.1' : null;
+    const script: { ip: string; port: number; kind: ProbeOutcome | 'throw' | 'null-rtt'; rtt: number }[] = [];
+    native.handshake = async (ip, port, timeoutMs) => {
+      assert.ok(timeoutMs === 350 || timeoutMs === 1000, `timeout ${timeoutMs}`);
+      const kind = g.pick([...OUTCOMES, 'throw', 'null-rtt'] as const);
+      const rtt = 1 + g.int(500);
+      script.push({ ip, port, kind, rtt });
+      if (kind === 'throw') throw new Error('HANDSHAKE_FAILED');
+      if (kind === 'null-rtt') return { outcome: 'refused', rttMs: null };
+      return { outcome: kind, rttMs: kind === 'open' || kind === 'refused' ? rtt : null };
+    };
+    let report;
+    try {
+      report = await new PingEngine(native).pingAll({ sleep: async () => {} });
+    } catch (e) {
+      assert.fail(`seed ${seed}: one failed probe ended the whole run (${String(e)}) after ${JSON.stringify(script.map((s) => s.kind))}`);
+    }
+    const hops = native.gateway ? 3 : 2;
+    assert.equal(report.hops.length, hops, `seed ${seed}`);
+    let k = 0;
+    for (const hop of report.hops) {
+      assert.equal(hop.samples.length, PROBES_PER_HOP);
+      const rtts: number[] = [];
+      for (const s of hop.samples) {
+        const want = script[k++];
+        const carries = (want.kind === 'open' || want.kind === 'refused');
+        assert.equal(s.rttMs, carries ? want.rtt : null, `seed ${seed} sample ${k}: ${want.kind}`);
+        if (carries) rtts.push(want.rtt);
+      }
+      assert.equal(hop.metrics.packetLossPct, ((PROBES_PER_HOP - rtts.length) / PROBES_PER_HOP) * 100, `seed ${seed}`);
+      assert.equal(hop.metrics.avgRttMs, rtts.length ? rtts.reduce((a, b) => a + b, 0) / rtts.length : null);
+    }
+    assert.equal(k, script.length);
+  }
+});
+
 test('home watch: calls reach native one at a time in the order made, and the screen ends on the freshest answer', async () => {
   for (let seed = 1; seed <= 200; seed++) {
     const g = gen(seed);
