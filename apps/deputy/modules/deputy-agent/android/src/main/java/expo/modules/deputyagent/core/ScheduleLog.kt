@@ -28,9 +28,16 @@ class ScheduleLog(root: File, private val now: () -> Long) {
     if (list.none { it.runId == runId }) list + end else list.map { if (it.runId == runId) end.copy(at = it.at) else it }
   }
 
-  /** Newest first. A run with no end that isn't the one going on now was cut off when Deputy's process died. */
+  /**
+   * Newest first. A run with no end that isn't the one going on now was cut off when Deputy's process died. Lines past
+   * [KEEP_MS] are left out and removed from the file, even when the task wrote nothing new since (switched off, say).
+   */
   @Synchronized
-  fun list(scheduleId: String, liveRunId: String?, gatePending: Boolean): List<ScheduleRun> = read(scheduleId).map {
+  fun list(scheduleId: String, liveRunId: String?, gatePending: Boolean): List<ScheduleRun> = read(scheduleId).let { all ->
+    val kept = all.filter { it.at >= now() - KEEP_MS }
+    if (kept.size != all.size) change(scheduleId) { it }
+    kept
+  }.map {
     when {
       it.outcome != Outcome.RUNNING -> it
       it.runId == liveRunId -> if (gatePending) it.copy(outcome = Outcome.WAITING) else it
