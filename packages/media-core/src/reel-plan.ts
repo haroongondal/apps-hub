@@ -87,7 +87,6 @@ export interface ReelOptions {
   outro?: boolean;
   song?: ReelSong | null;
   seed?: number;
-  safe?: boolean; // no overlay transitions (the phone's fallback when an overlay failed)
 }
 
 export type ReelPlanned = { ok: true; plan: ComposePlan; onBeat: boolean; lengthS: number } | { ok: false; reason: string };
@@ -211,11 +210,9 @@ export function shotMotion(photo: ReelPhoto, frameW: number, frameH: number, dur
 
 const frameRound = (t: number, fps: number) => Math.round(t * fps) / fps;
 
-function pickTransitions(n: number, spec: PresetSpec, pick: () => number, safe: boolean, first: ReelTransitionKind | null): ReelTransitionKind[] {
-  // Safe plans (an overlay failed on this phone) swap the overlays for dips and cuts, still with at least two kinds to alternate.
-  const pool: ReelTransitionKind[] = safe
-    ? [...spec.transitions.filter(k => !OVERLAY_KINDS.includes(k)), spec.outroColor === 'white' ? 'dip-white' : 'dip-black', spec.outroColor === 'white' ? 'dip-black' : 'dip-white']
-    : spec.transitions;
+// The phone's safe retry (core/Reel.kt Reel.safe) swaps overlays for dips itself; the planner always plans the preset's own.
+function pickTransitions(n: number, spec: PresetSpec, pick: () => number, first: ReelTransitionKind | null): ReelTransitionKind[] {
+  const pool = spec.transitions;
   const kinds = [...new Set(pool)].slice(0, 3);
   const out: ReelTransitionKind[] = first && n > 0 ? [first] : [];
   for (let i = out.length; i < n; i++) {
@@ -311,8 +308,8 @@ export function planReel(photos: ReelPhoto[], o: ReelOptions): ReelPlanned {
   const used = photos.slice(0, ends.length - (hasTitle ? 1 : 0));
   const kindsNeeded = ends.length - 1;
   const titleKind: ReelTransitionKind | null = !hasTitle ? null
-    : o.safe ? (spec.outroColor === 'white' ? 'dip-white' : 'dip-black') : spec.transitions.includes('zoom') ? 'zoom' : 'crossfade';
-  const kinds = pickTransitions(kindsNeeded, spec, pick, !!o.safe, titleKind);
+    : spec.transitions.includes('zoom') ? 'zoom' : 'crossfade';
+  const kinds = pickTransitions(kindsNeeded, spec, pick, titleKind);
   const durs = ends.map((e, i) => e - (i ? ends[i - 1] : 0));
   const transitions = kinds.map((kind, i) => {
     // On the beat the cuts move by half a transition, so a shot can lose up to 15% of its length: 0.3 keeps every transition

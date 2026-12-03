@@ -25,10 +25,17 @@ import java.nio.ByteBuffer
 object ComposeBuilder {
   // A reel (plan.reel) gets its moves, transitions, look and title on each photo (ReelEffects) and its music fades;
   // ctx is needed to read the next photo and the title's font for the overlays.
-  fun composition(plan: ComposePlan, preview: Boolean = false, ctx: Context? = null): Composition {
-    val reel = plan.reel
+  fun composition(planIn: ComposePlan, preview: Boolean = false, ctx: Context? = null): Composition {
+    var plan = planIn
+    var reel = plan.reel
+    // The title card is baked once into a picture (blurred, darkened; with the words when safe) and the first shot reads it.
+    if (reel != null && ctx != null && reel.title != null) {
+      TitleCard.bake(ctx, plan, reel)?.let { card -> Reel.withTitleCard(plan, reel!!, card).let { (p, r) -> plan = p; reel = r } }
+    }
+    val bitmaps = ReelBitmaps()
     val items = composeItems(plan).mapIndexed { i, spec ->
-      if (reel != null && ctx != null && spec.still) return@mapIndexed still(spec, stillMedia(spec), plan.fps, ReelEffects.forShot(ctx, plan, reel, i))
+      val r = reel
+      if (r != null && ctx != null && spec.still) return@mapIndexed still(spec, stillMedia(spec), plan.fps, ReelEffects.forShot(ctx, plan, r, i, bitmaps))
       val picture = pictureFor(spec.still, spec.capFrames, plan, preview)
       if (spec.still) still(spec, stillMedia(spec), plan.fps, picture)
       else item(spec, media(spec.uri, spec.startUs, spec.endUs), Effects(clipGain(spec), picture))
@@ -36,7 +43,9 @@ object ComposeBuilder {
     val video = EditedMediaItemSequence.Builder(items).experimentalSetForceAudioTrack(forceAudio(plan)).build()
     val music = musicItems(plan)
     if (music.isEmpty()) return Composition.Builder(listOf(video)).build()
-    val fade: List<AudioProcessor> = if (reel == null) emptyList() else listOf(ReelFade { t -> Reel.musicGain(plan, reel, t) })
+    val r = reel
+    val p = plan
+    val fade: List<AudioProcessor> = if (r == null) emptyList() else listOf(ReelFade { t -> Reel.musicGain(p, r, t) })
     return Composition.Builder(listOf(video, musicSequence(music, fade) { media(it.uri, it.startUs, it.endUs) })).build()
   }
 

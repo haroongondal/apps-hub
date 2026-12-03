@@ -1,7 +1,7 @@
 import {
   audioSourceFrom, cleanupLinks, defaultTitle, folderName, folderOf, fromRaw, leftOutSummary, leftOutText, lookKind, mergeOrder, movePick, needFaces,
-  neverFolder, neverKind, neverLike, parseReelQuery, pickFor, planReel, PRESETS, REASON_TEXT, reelPhotos, rulesOf, suggestReels,
-  swapChoices, swapPick, windowText, withFaces, EMPTY_PREFS,
+  neverFolder, neverKind, neverLike, parseReelQuery, pickFor, planReel, PRESETS, REASON_TEXT, reelPhotos, rulesOf,
+  swapChoices, swapPick, windowText, withFaces, EMPTY_PREFS, dayCountsFrom, suggestReelsFromDays,
   type AudioSource, type MediaInfo, type NeverKind, type ReelCandidate, type ReelChip, type ReelLength, type ReelPreset, type ReelPrefs,
   type ReelSize,
 } from '@apps-hub/media-core';
@@ -9,7 +9,7 @@ import { Button, Field, Group, Header, Notice, Pill, Progress, Row, Screen, Segm
 import DesignMedia, { CompositionView } from 'design-media';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { plainError } from '../src/media/errors';
 import { FreeSongs } from '../src/media/FreeSongs';
@@ -19,6 +19,7 @@ import { timeText } from '../src/media/tools';
 import { DEPUTY_APPS, DEPUTY_TEXT, deputyDraft, NEXUS_TEXT, nexusProblem } from '../src/reel/links';
 import { REEL_NEEDS_TOOL } from '../src/photos/view';
 import { forgetReelPrefs, loadReelPrefs, saveReelPrefs } from '../src/reel/prefs-file';
+import { reelSections } from '../src/reel/sections';
 
 const PRESET_OPTIONS = (['calm', 'upbeat', 'cinematic'] as ReelPreset[]).map(k => ({ key: k, label: PRESETS[k].label }));
 type LengthKey = '15' | '30' | '60' | 'fit';
@@ -102,8 +103,10 @@ export default function MakeAReel() {
   useEffect(() => {
     void loadReelPrefs().then(setPrefs);
     const now = Date.now();
-    DesignMedia.photosTaken(now - 90 * DAY, now + DAY, null)
-      .then(t => setChips(suggestReels(t.map(p => p.takenAt), new Date())))
+    // Every photo counted per day (a sample of photo times got the counts wrong); Android only.
+    if (Platform.OS !== 'android') return setChips([]);
+    DesignMedia.photoDayCounts(now - 91 * DAY, now + DAY)
+      .then(days => setChips(suggestReelsFromDays(dayCountsFrom(days), new Date())))
       .catch(() => setChips([]));
   }, []);
 
@@ -225,6 +228,7 @@ export default function MakeAReel() {
   const previewH = Math.min(420, (width - 2 * space.lg) * (planned?.ok ? planned.plan.height / planned.plan.width : 16 / 9));
   const kindLabel = sheetPhoto ? lookKind(sheetPhoto) : null;
   const choices = prefs.folders.length + prefs.kinds.length + prefs.like.length;
+  const sections = reelSections({ searched: !!(cands && picked), picks: picks.length, leftOut: picked?.leftOut.length ?? 0, choices });
 
   return (
     <Screen scroll>
@@ -250,34 +254,39 @@ export default function MakeAReel() {
       <Button label="Find photos" busy={finding} onPress={() => { void find(); }} accessibilityHint="Looks through your photos on this phone" />
       {error ? <Notice tone="danger">{error}</Notice> : null}
 
-      {cands && picked && !picks.length ? (
+      {sections.noPhotos ? (
         <Notice tone="warn" title="No photos for a reel">
           {summary ?? 'Try other words or dates. On the Photos tab, check that Design Editor may see your photos.'}
+          {sections.never ? ' Photos you chose never to pick may be the reason: tap Forget below to bring them back.' : ''}
         </Notice>
       ) : null}
 
-      {picked && picks.length ? (
-        <Group title={about} footer={[`${picks.length} photos in the reel. Tap one to swap, move or remove it.`, summary].filter(Boolean).join(' ')}>
-          {picked.short ? <Notice tone="warn">Only a few good photos matched, so the reel is shorter.</Notice> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-            {picks.map((u, i) => (
-              <Tile key={u} uri={u} size={tile} badge={`${i + 1}`} label={`Photo ${i + 1} of ${picks.length}`} hint="Opens swap, move and remove" onPress={() => setSheetFor(u)} />
-            ))}
-          </View>
+      {picked && sections.group ? (
+        <Group title={about} footer={sections.grid ? [`${picks.length} photos in the reel. Tap one to swap, move or remove it.`, summary].filter(Boolean).join(' ') : undefined}>
+          {sections.grid && picked.short ? <Notice tone="warn">Only a few good photos matched, so the reel is shorter.</Notice> : null}
+          {sections.grid ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+              {picks.map((u, i) => (
+                <Tile key={u} uri={u} size={tile} badge={`${i + 1}`} label={`Photo ${i + 1} of ${picks.length}`} hint="Opens swap, move and remove" onPress={() => setSheetFor(u)} />
+              ))}
+            </View>
+          ) : null}
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <View style={{ flex: 1 }}><Button label="Pick others" variant="secondary" block onPress={() => { setOrder(null); setSeed(s => s + 1); }} accessibilityHint="Picks a different mix of your best photos" /></View>
-            {picked.leftOut.length ? (
+            {sections.grid ? (
+              <View style={{ flex: 1 }}><Button label="Pick others" variant="secondary" block onPress={() => { setOrder(null); setSeed(s => s + 1); }} accessibilityHint="Picks a different mix of your best photos" /></View>
+            ) : null}
+            {sections.leftOut ? (
               <View style={{ flex: 1 }}><Button label={showLeft ? 'Hide left out' : `Show left out (${picked.leftOut.length})`} variant="secondary" block onPress={() => setShowLeft(v => !v)} /></View>
             ) : null}
           </View>
-          {showLeft ? (
+          {showLeft && sections.leftOut ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
               {picked.leftOut.map(l => (
                 <Tile key={l.uri} uri={l.uri} size={tile} dim label={REASON_TEXT[l.reason]} hint="Opens Use it anyway" onPress={() => setLeftFor(l.uri)} />
               ))}
             </View>
           ) : null}
-          {showLeft ? cleanupLinks(picked.leftOut).map(link => (
+          {showLeft && sections.leftOut ? cleanupLinks(picked.leftOut).map(link => (
             <Row
               key={link.kind}
               title={link.title}
@@ -286,11 +295,11 @@ export default function MakeAReel() {
               accessibilityHint="Opens Clean up, where you choose what to remove"
             />
           )) : null}
-          {choices ? (
+          {sections.never ? (
             <Row
               title="Photos you never pick"
               subtitle={`${choices} ${choices === 1 ? 'choice' : 'choices'}, kept on this phone`}
-              trailing={<Button label="Forget" variant="ghost" size="sm" onPress={() => { setPrefs(EMPTY_PREFS); void forgetReelPrefs(); }} />}
+              trailing={<Button label="Forget" variant="ghost" size="sm" onPress={() => { setPrefs(EMPTY_PREFS); void forgetReelPrefs(); }} accessibilityHint="Lets the reel pick those photos again" />}
             />
           ) : null}
         </Group>

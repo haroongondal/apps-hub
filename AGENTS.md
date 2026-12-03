@@ -431,8 +431,11 @@ Current apps:
   in `files/reel-prefs.json`). Presets Calm, Upbeat (60 fps) and Cinematic; 15, 30 or 60 s or all photos; 9:16, 4:5,
   1:1 or 16:9 (1080 px on the short side); a live preview (`CompositionView`) before Make, and progress and Stop on the same screen.
   The reel is an optional `reel` block on the `compose` plan, built on Media3 only (no FFmpeg): face-aware pan and
-  zoom, cross fades, slides, zooms and dips, a title card (bundled Atkinson Hyperlegible Next; Cinematic uses the
-  phone's serif), an outro, a colour look and music fades; a reel whose overlays fail is made again with dips. Beats
+  zoom, cross fades, slides, zooms and dips, a title card (the hero photo blurred and darkened into a picture in the app's
+  cache, `cacheDir/reel-title`, at most 4 kept; bundled Atkinson Hyperlegible Next; Cinematic uses the phone's serif), an
+  outro, a colour look and music fades; a reel whose overlays fail is made again with dips and the title's words baked
+  into the title card, so the retry lays nothing over the photos. Suggested reels count every photo per day
+  (`photoDayCounts`, counts only). Beats
   are not detected yet (Wave 25): reels are evenly timed, and no songs are bundled. A song preview downloads, and Free
   songs' Play button streams it, only from `freesound.org` or a host under it (checked in TS and Kotlin), only on the
   owner's tap; Play stops when the panel closes or the app goes to the background. The key screen's Paste button reads

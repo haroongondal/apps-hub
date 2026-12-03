@@ -43,7 +43,9 @@ export function fromRaw(r: RawCandidate): ReelCandidate {
 // The words, or the dates, as a title: "Beach trip", "Last weekend", "1 Nov to 15 Nov".
 export function defaultTitle(text: string, q: ReelQuery): string {
   const said = text.replace(/\s+/g, ' ').trim();
-  const base = said || (q.window ? windowText(q.window) : '');
+  // Words the owner typed stay ("last weekend"); machine dates (a trip chip's "2026-11-01 to 2026-11-04") become words.
+  const machine = !q.words && /\d{4}-\d{1,2}-\d{1,2}/.test(said);
+  const base = (machine ? '' : said) || (q.window ? windowText(q.window) : '');
   const t = base.charAt(0).toUpperCase() + base.slice(1);
   return t.slice(0, TITLE_MAX);
 }

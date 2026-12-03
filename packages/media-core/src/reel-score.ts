@@ -82,7 +82,9 @@ export const LIKE_COSINE = 0.9;
 
 // Folders a reel never takes from: screenshots, documents, stickers, downloads, scans and the app's own output.
 const SCREEN_FOLDER = /(^|\/)(screenshots?|screen ?recordings?|screen ?captures?)(\/|$)/i;
-const DOC_FOLDER = /(^|\/)(whatsapp documents|whatsapp stickers|telegram documents|downloads?)(\/|$)|receipt|invoice|scan|document|sticker/i;
+// Whole folders, then folder words that start a word and end it (a plural or "-s" allowed): "My Scans" and "Invoices 2024"
+// go, "Scandinavia 2024", "Documentary shoot" and "Stickerbook" stay. CamScanner is a scanning app's own folder.
+const DOC_FOLDER = /(^|\/)(whatsapp documents|whatsapp stickers|telegram documents|downloads?|camscanner)(\/|$)|(^|[^a-z])(receipts?|invoices?|scans?|scanned|documents?|stickers?)(?![a-z])/i;
 const OWN_FOLDER = /(^|\/)(design editor|nexus)(\/|$)/i;
 
 export function folderOf(relativePath: string): string {

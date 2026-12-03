@@ -26,6 +26,7 @@ import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.effect.TextureOverlay
 import expo.modules.designmedia.core.ComposePlan
+import expo.modules.designmedia.core.OneSlot
 import expo.modules.designmedia.core.Reel
 import expo.modules.designmedia.core.ReelBlock
 import expo.modules.designmedia.core.ReelRect
@@ -38,14 +39,18 @@ import kotlin.math.roundToInt
 // dip or ending as one colour matrix, then the next photo coming in and the title as bitmap overlays.
 object ReelEffects {
   private const val TAG = "ReelEffects"
-  const val TITLE_DARKEN = 0.45 // the title card's photo, so the words read (no blur yet; a Wave 25 idea)
 
-  fun forShot(ctx: Context, plan: ComposePlan, reel: ReelBlock, i: Int): List<Effect> {
+  // Nothing to show: the overlay's bitmap outside its window, so no output-size bitmap is held for it.
+  private val EMPTY: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
+
+  fun forShot(ctx: Context, plan: ComposePlan, reel: ReelBlock, i: Int, bitmaps: ReelBitmaps = ReelBitmaps()): List<Effect> {
     val starts = Reel.starts(plan)
     val startUs = Reel.micros(starts[i])
     val durUs = Reel.micros(plan.clips[i].outS - plan.clips[i].inS)
     val frameOf = { presentationUs: Long -> Reel.frame(plan, reel, i, Reel.localUs(presentationUs, startUs, durUs) / 1e6) }
-    val darken = if (reel.shots[i].title) TITLE_DARKEN else 1.0
+    val darken = Reel.darken(reel, i)
+    val localS = { presentationUs: Long -> Reel.localUs(presentationUs, startUs, durUs) / 1e6 }
+    val kinds = Reel.overlays(reel, i)
     val effects = ArrayList<Effect>()
     effects += object : GlMatrixTransformation {
       override fun getGlMatrixArray(presentationTimeUs: Long): FloatArray {
@@ -56,9 +61,12 @@ object ReelEffects {
     effects += Presentation.createForWidthAndHeight(plan.width, plan.height, Presentation.LAYOUT_STRETCH_TO_FIT)
     effects += RgbMatrix { presentationTimeUs, _ -> Reel.colourMatrix(reel.look, darken, frameOf(presentationTimeUs).tint) }
     val overlays = ArrayList<TextureOverlay>()
-    val out = reel.transitions.getOrNull(i)
-    if (out != null && out.kind in Reel.OVERLAY_KINDS && out.durS > 0) {
-      val next = Lazy { photoLayer(ctx, Uri.parse(plan.clips[i + 1].uri), reel.shots[i + 1].from, plan.width, plan.height, reel.look) }
+    if ("next" in kinds) {
+      // Decoded only from just before the transition, and dropped when another shot's transition needs the slot.
+      val next = { t: Long ->
+        if (!Reel.nextNeeded(plan, reel, i, localS(t))) EMPTY
+        else bitmaps.next(i) { photoLayer(ctx, Uri.parse(plan.clips[i + 1].uri), reel.shots[i + 1].from, plan.width, plan.height, reel.look) }
+      }
       overlays += FrameOverlay(next) { t ->
         val l = frameOf(t).over
         if (l == null) StaticOverlaySettings.Builder().setAlphaScale(0f).build()
@@ -66,8 +74,8 @@ object ReelEffects {
       }
     }
     val title = reel.title
-    if (title != null && i == 0) {
-      val words = Lazy { titleLayer(ctx, title.text, title.sub, title.font, plan.width, plan.height) }
+    if (title != null && "title" in kinds) {
+      val words = { _: Long -> bitmaps.words { titleLayer(ctx, title.text, title.sub, title.font, plan.width, plan.height) } }
       overlays += FrameOverlay(words) { t ->
         val s = frameOf(t).title
         // The words rise 4% of the height into place as they fade in (device y is up, so lower is negative).
@@ -78,13 +86,8 @@ object ReelEffects {
     return effects
   }
 
-  private class Lazy(private val make: () -> Bitmap) {
-    private var made: Bitmap? = null
-    @Synchronized fun get(): Bitmap = made ?: make().also { made = it }
-  }
-
-  private class FrameOverlay(private val bitmap: Lazy, private val place: (Long) -> OverlaySettings) : BitmapOverlay() {
-    override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap.get()
+  private class FrameOverlay(private val bitmap: (Long) -> Bitmap, private val place: (Long) -> OverlaySettings) : BitmapOverlay() {
+    override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap(presentationTimeUs)
     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = place(presentationTimeUs)
   }
 
@@ -148,6 +151,21 @@ object ReelEffects {
       }
     }
   }
+}
+
+// The output-size bitmaps one reel composition lays over its photos: at most one next photo (the transition playing now)
+// and the title's words, which are let go once a later shot's transition starts. Without this every shot kept its own
+// 8 MB bitmap for the whole composition.
+class ReelBitmaps {
+  private val nextSlot = OneSlot<Int, Bitmap>()
+  private val wordsSlot = OneSlot<Int, Bitmap>()
+
+  fun next(shot: Int, make: () -> Bitmap): Bitmap {
+    if (shot > 0) wordsSlot.clear()
+    return nextSlot.get(shot, make)
+  }
+
+  fun words(make: () -> Bitmap): Bitmap = wordsSlot.get(0, make)
 }
 
 // The music's fade in and fade out (Reel.musicGain), counted in frames from the start of the music piece. A seek in the

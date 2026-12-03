@@ -27,7 +27,7 @@ class ReelTest {
   private fun planOf(c: JsonObject) = decodePlan(c.getValue("plan").jsonObject) as ComposePlan
 
   @Test fun everyGoldenPlanDecodesWithItsReelAndPassesTheCheck() {
-    assertEquals(6, cases.size)
+    assertEquals(3, cases.size)
     for (c in cases) {
       val p = planOf(c)
       val reel = assertNotNullAndGet(p.reel, c)
@@ -141,8 +141,6 @@ class ReelTest {
     assertFalse(Reel.needsOverlays(s))
     assertEquals(p.reel!!.transitions.map { it.durS }, s.transitions.map { it.durS })
     assertNull(Reel.problem(p, s))
-    val safe = planOf(cases.first { it.getValue("name").jsonPrimitive.content == "upbeat-safe" })
-    assertFalse(Reel.needsOverlays(safe.reel!!))
   }
 
   @Test fun overlayPlacementForSlideAndZoom() {
