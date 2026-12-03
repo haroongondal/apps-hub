@@ -76,6 +76,8 @@ async function run(seed: number) {
   let embedModel = 'gemini-embedding-001';
   const sent: Record<string, unknown>[] = [];
   const models: string[] = [];
+  // Checked after each call: a throw inside the fake would only come back as a typed hub failure.
+  const problems: string[] = [];
   fake.impl = {
     hubVersion: async () => {
       if (hubGone) throw Object.assign(new Error('gone'), { code: 'hub-missing' });
@@ -101,12 +103,13 @@ async function run(seed: number) {
         return JSON.stringify({ vectorsB64: vecs, dims, model: embedModel });
       }
       if (o.job === 'transcribe') {
-        if (!file) assert.fail(`seed ${seed}: a transcription was sent without its file`);
+        if (!file) problems.push('a transcription was sent without its file');
         const text = secret(r);
         words.push(text);
         return JSON.stringify({ text, segments: o.segments ? [{ start: 0, end: 1, text }] : undefined });
       }
-      if (o.job === 'vision' && !file) assert.fail(`seed ${seed}: a picture question was sent without its picture`);
+      if (o.job === 'vision' && !file) problems.push('a picture question was sent without its picture');
+      if ((o.job === 'chat' || o.job === 'embed') && file) problems.push(`a ${String(o.job)} request was sent with an attachment`);
       const text = secret(r);
       words.push(text);
       return JSON.stringify({ text, toolCalls: [], usage: {}, model: 'm', ...(o.apiVersion === 3 ? { raw: { role: 'assistant', content: text }, service: 'gemini' } : {}) });
@@ -150,6 +153,7 @@ async function run(seed: number) {
     }
     // Every request names exactly the lowest version that carries what it set: a newer hub is not asked for when it is
     // not needed (so an older hub still serves it), and a feature is never sent to a hub too old to read it.
+    if (problems.length) fail(problems.join('; '));
     for (const o of sent.slice(before)) if (o.apiVersion !== need) fail(`${String(o.job)} sent as version ${String(o.apiVersion)}, needs ${need}`);
     if (op === 2 && sent.slice(before).some((o) => (o.texts as string[]).length > MAX_TEXTS)) fail('an embed batch over the limit');
     if (err === null) {
