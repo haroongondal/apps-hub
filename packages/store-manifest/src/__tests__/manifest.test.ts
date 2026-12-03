@@ -12,6 +12,7 @@ import {
   nextVersionCode,
   upsertAndroidRelease,
   type AndroidRelease,
+  type StoreManifest,
 } from '../index.ts';
 
 const release = (versionCode: number): AndroidRelease => ({
@@ -101,18 +102,19 @@ test('rolledBackFrom rejects a bad shape, and a reader without the field still p
   for (const bad of [{ versionCode: 0, versionName: 'x' }, { versionCode: 41 }, { versionCode: 41, versionName: 'x', commit: 'abc' }, 'x']) {
     assert.equal(parse(bad), false, JSON.stringify(bad));
   }
-  // What a Store build from before this field does with a manifest that has it.
+  // A reader from before this field (simulated by omitting it) still parses a manifest that has it. Since Wave 29 the
+  // schemas are loose, so it carries the field through untouched instead of dropping it.
   const old = AndroidReleaseSchema.omit({ rolledBackFrom: true }).parse({ ...release(2), rolledBackFrom: { versionCode: 1, versionName: 'x' } });
-  assert.equal('rolledBackFrom' in old, false);
+  assert.deepEqual((old as Record<string, unknown>).rolledBackFrom, { versionCode: 1, versionName: 'x' });
 });
 
-test('fields a newer release tool adds are dropped, not refused, so an older Store keeps working', () => {
+test('fields a newer release tool adds are kept, not refused, so an older Store keeps working and a publish keeps them', () => {
   const m = upsertAndroidRelease(emptyManifest(), app, release(2));
   const future = { ...m, extra: 1, apps: [{ ...m.apps[0], badge: 'new', android: { ...m.apps[0].android, abi: ['arm64-v8a'] } }] };
-  const parsed = StoreManifestSchema.parse(future);
-  assert.equal('extra' in parsed, false);
-  assert.equal('badge' in parsed.apps[0], false);
-  assert.equal('abi' in parsed.apps[0].android!, false);
+  const parsed = StoreManifestSchema.parse(future) as unknown as typeof future;
+  assert.equal(parsed.extra, 1);
+  assert.equal(parsed.apps[0].badge, 'new');
+  assert.deepEqual(parsed.apps[0].android.abi, ['arm64-v8a']);
 });
 
 test('malformed versions, sizes and ids are refused', () => {
@@ -120,11 +122,11 @@ test('malformed versions, sizes and ids are refused', () => {
   for (const versionCode of [0, -1, 1.5, '3', Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) assert.equal(parseRelease({ versionCode }), false, String(versionCode));
   for (const sizeBytes of [0, -1, 0.5]) assert.equal(parseRelease({ sizeBytes }), false, String(sizeBytes));
   for (const sha256 of ['A'.repeat(64), 'a'.repeat(63), `${'a'.repeat(64)}\n`, ' '.repeat(64)]) assert.equal(parseRelease({ sha256 }), false, JSON.stringify(sha256));
-  for (const id of ['', 'NetLens', 'net lens', 'netlens/../x', 'نیٹ', 'net​lens']) assert.equal(StoreAppSchema.safeParse({ id, name: 'x', changelog: '' }).success, false, id);
+  for (const id of ['', 'NetLens', 'net lens', 'netlens/../x', 'نیٹ', 'net\u200blens']) assert.equal(StoreAppSchema.safeParse({ id, name: 'x', changelog: '' }).success, false, id);
 });
 
 test('Urdu, Arabic, RTL and emoji in names and changelogs parse unchanged', () => {
-  const text = 'اردو: نئی تازہ کاری ‮abc‬ 🚀';
+  const text = 'اردو: نئی تازہ کاری \u202eabc\u202c 🚀';
   const parsed = StoreAppSchema.parse({ id: 'netlens', name: text, changelog: text, android: release(2) });
   assert.equal(parsed.name, text);
   assert.equal(parsed.changelog, text);
@@ -192,7 +194,10 @@ test('a description that is empty, too long or carries control or invisible char
   const bad = [
     '', '   ', 'x'.repeat(DESCRIPTION_MAX + 1),
     'Two\nlines', 'Tab\there', 'Ends with a break\n', 'Nul\u0000byte', 'Bell\u0007', 'Del\u007f',
-    'Right‮to left', 'Zero​width', 'Soft­hyphen', 'Line separator', 'Para separator',
+    'Right\u202eto left', 'Zero\u200bwidth', 'Soft\u00adhyphen', 'Line\u2028separator', 'Para\u2029separator',
+    // Wave 29 review: invisible or unreadable characters outside Cc and Cf.
+    'Hangul\u3164filler', 'Braille\u2800blank', 'Grapheme\u034fjoiner', 'Lone\ud800surrogate', 'Private\ue000use',
+    'Unassigned\u{e0080}here', 'Variation\ufe0fselector', `Stacked e${'\u0301'.repeat(100)}`, `Four e${'\u0301'.repeat(4)}`,
   ];
   for (const d of bad) {
     assert.equal(DescriptionSchema.safeParse(d).success, false, JSON.stringify(d));
@@ -209,4 +214,33 @@ test('a release keeps the published description unless it brings a new one', () 
   assert.equal(m.apps[0].description, 'First line.');
   m = upsertAndroidRelease(m, { ...app, description: 'Second line.' }, release(4));
   assert.equal(m.apps[0].description, 'Second line.');
+});
+
+test('up to three combining marks in a row are fine (Urdu and Arabic vowel marks), four are not', () => {
+  const urdu = 'ب\u0650\u0651';
+  assert.equal(DescriptionSchema.parse(`Café and ${urdu}`), `Café and ${urdu}`);
+  assert.equal(DescriptionSchema.parse(`e${'\u0301'.repeat(3)}`), `e${'\u0301'.repeat(3)}`);
+  assert.equal(DescriptionSchema.safeParse(`e${'\u0301'.repeat(4)}`).success, false);
+});
+
+test('a release whose description is undefined keeps the published one', () => {
+  const m = upsertAndroidRelease(emptyManifest(), { ...app, description: 'First line.' }, release(2));
+  const next = upsertAndroidRelease(m, { ...app, description: undefined }, release(3));
+  assert.equal(next.apps[0].description, 'First line.');
+  const none = upsertAndroidRelease(emptyManifest(), { ...app, description: undefined }, release(2));
+  assert.equal('description' in none.apps[0], false, 'no key at all when neither has one');
+});
+
+test('fields this package does not know survive a parse and an upsert; known fields stay strict', () => {
+  const m = upsertAndroidRelease(emptyManifest(), app, release(2));
+  const future = { ...m, futureTop: 1, apps: [{ ...m.apps[0], futureApp: { x: 1 }, android: { ...m.apps[0].android!, futureAndroid: 'y' } }] };
+  const parsed = StoreManifestSchema.parse(future) as Record<string, unknown> & StoreManifest;
+  assert.equal(parsed.futureTop, 1);
+  const kept = upsertAndroidRelease(parsed, { id: 'store', name: 'Store', changelog: '' }, { ...release(2), packageName: 'com.haroon.store' });
+  const netlens = kept.apps.find((a) => a.id === 'netlens') as unknown as Record<string, unknown> & { android: Record<string, unknown> };
+  assert.deepEqual(netlens.futureApp, { x: 1 });
+  assert.equal(netlens.android.futureAndroid, 'y');
+  assert.equal((kept as Record<string, unknown>).futureTop, 1);
+  assert.equal(StoreManifestSchema.safeParse({ ...future, schemaVersion: 2 }).success, false);
+  assert.equal(StoreManifestSchema.safeParse({ ...future, apps: [{ ...future.apps[0], android: { ...future.apps[0].android, sha256: 'XYZ' } }] }).success, false);
 });

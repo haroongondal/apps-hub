@@ -54,3 +54,16 @@ test('saving a payment-like repeating task shows the native notice in the tab it
   // Switching a payment-like task back on says it again; switching it off clears the line.
   assert.match(read('../Repeating.tsx'), /setNotice\(enabled \? r\.notice : null\)/);
 });
+
+// Wave 29 review: only the owner's Run now tap may start a payment-like repeating task. Schedules needs Android
+// (WorkManager, KeyguardManager), so the JVM harness cannot reach it; these pin its source instead.
+test('only Run now passes byOwner = true; a scheduled fire never does, and the default is false', () => {
+  const kotlin = readFileSync(join(HERE, '../../modules/deputy-agent/android/src/main/java/expo/modules/deputyagent/android/Schedules.kt'), 'utf8');
+  assert.equal(kotlin.match(/byOwner = true/g)?.length, 1, 'exactly one byOwner = true');
+  assert.match(kotlin, /fun runNow\(c: Context, id: String\) \{\s*list\(c\)\.firstOrNull \{ it\.id == id \}\?\.let \{ start\(c, it, System\.currentTimeMillis\(\), byOwner = true\) \}/);
+  assert.match(kotlin, /private fun start\(c: Context, s: Schedule, dueAt: Long, byOwner: Boolean = false\)/);
+  const fire = /fun fire\(c: Context, id: String, dueAt: Long\) \{([\s\S]*?)\n  \}\n/.exec(kotlin)?.[1] ?? '';
+  assert.match(fire, /\bstart\(c, s, dueAt\)/, 'fire starts with the default');
+  assert.doesNotMatch(fire, /byOwner/, 'fire never sets byOwner');
+  assert.equal(kotlin.match(/(?<!\.|fun )\bstart\(c, /g)?.length, 2, 'Schedules.start is called from fire and runNow only');
+});
