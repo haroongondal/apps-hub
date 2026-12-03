@@ -58,6 +58,25 @@ See the reel spec, section 8. In short:
 3. The slot for bundled songs is built, but no song files ship until the owner picks CC0 tracks (owner to-do). Reels
    use the owner's own Freesound songs, a song from the phone, or none.
 4. Upbeat defaults to 60 fps (spec 10d).
+5. The reel travels as an optional `reel` block on the existing compose plan (tool stays `compose`), so the queue, the
+   preview, retry and storage are reused and older plans read as before.
+6. A fixed length never runs over: extra photos are left off the end (at least half the preset's shot each). With too
+   few photos on the beat, each shot holds more beats (an even number, up to 4 times), so the reel still fills most of
+   its length; with no beat it stays evenly timed.
+7. On the beat, an overlay transition is centred on the beat; its length is at most 0.3 of either shot (0.4 off the
+   beat) so it stays under half a shot after the cut moves; shots are at least 0.6 s.
+8. The title card holds the hero photo nearly still, cropped around its faces (it had been centred, cutting faces).
+9. The Wave 23 Clipboard sweep (review finding 1): never delete pinned rows or rows saved without a file (pre-F29);
+   only rows saved with a file whose file is missing (schema v3 `has_file`).
 
 ## Current state
 - 2026-12-03: plan written; usage "allowed" (five_hour, no overage).
+- w23-review-fixes merged (87994911), one commit and one failing-first test per finding:
+  c28eeade Clipboard sweep keeps pinned and pre-F29 rows (ClipSchema v3 `has_file`; ClipSchemaTest migrates v1/v2 rows
+  over JDBC; the nit: the `writing` set is gone, the state-machine test models only reachable states); b20e52b6 PDF
+  engine shows no raw alert after a failed open when the app shows its own (`openFailureShown`); 22caf881 the static
+  pressed-state check sees multi-line loop toggles; d9dcc302 the Mac cancel suite removes its temp folders
+  (temp-cleanup.test.mjs). run.sh clipboard-core 153/0, gate errors 0.
+- reel-core merged (a8443da2; 7384d7e3): media-core reel-score, reel-moments, reel-pick, reel-prefs, reel-plan with 21
+  new tests (media-core 260/0), tools/reel-frames.ts (PNG contact sheets) and fixtures/reel-golden.json for Kotlin.
+
