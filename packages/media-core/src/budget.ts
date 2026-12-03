@@ -49,7 +49,16 @@ export function planSize(info: MediaInfo, targetBytes: number, encoder: Encoder,
     let soundBps = audioFor(info.tracks, floorBps).bps;
     for (let k = 0; k < 4; k++) soundBps = Math.max(soundBps, audioFor(info.tracks, floorBps + soundBps).bps);
     // (+1 bps: the planner rounds the video rate, which must not drop it under the floor at exactly this length)
-    const maxDurationS = Math.floor((targetBytes * margin - overheadBytes) * 8 / (floorBps + soundBps + 1));
+    const bits = (targetBytes * margin - overheadBytes) * 8;
+    let maxDurationS = Math.floor(bits / (floorBps + soundBps + 1));
+    // Rounding the length down raises the whole rate at it, which can cross a tier line (250k, 500k, 1M): the planner would
+    // then give the sound more and the video too little, and refuse the named length again. Settle the tier at that length.
+    for (let k = 0; k < 4 && maxDurationS > 0; k++) {
+      const tier = audioFor(info.tracks, bits / maxDurationS).bps;
+      if (tier <= soundBps) break;
+      soundBps = tier;
+      maxDurationS = Math.floor(bits / (floorBps + soundBps + 1));
+    }
     return { ok: false, reason: 'too-long', maxDurationS };
   }
   const plannedVideoBytes = Math.round(videoBps * info.durationS / 8);
