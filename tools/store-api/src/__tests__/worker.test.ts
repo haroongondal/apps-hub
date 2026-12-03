@@ -385,6 +385,8 @@ test('a manifest write without exactly one condition, or in parts, is refused an
     const res = await handle(req(method, path, RELEASE, method === 'PUT' || method === 'POST' ? '{"lost":1}' : undefined, headers), e);
     assert.equal(res.status, code, `${method} ${path} ${JSON.stringify(headers)}`);
   }
+  // A write with the right version but no body would leave an empty manifest.
+  assert.equal((await handle(req('PUT', '/admin/manifest.json', RELEASE, undefined, { 'if-match': etag }), e)).status, 400);
   assert.equal(new TextDecoder().decode(e.BUCKET.data.get('manifest.json')!.bytes), '{"keep":1}');
   // The Store token still cannot write it, even with the right version.
   assert.equal((await handle(req('PUT', '/admin/manifest.json', STORE, '{}', { 'if-match': etag }), e)).status, 401);
