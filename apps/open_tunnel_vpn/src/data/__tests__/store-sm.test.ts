@@ -13,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { REMEMBERED_RELAYS, createVpnNode, recordRelayFailure, recordRelayOk, type RelayHistoryEntry, type VpnNode } from 'open-tunnel-core';
 import { VpnNodeCache } from '../node-cache.ts';
 import { RelayHistoryStore } from '../relay-history.ts';
-import { expoSqliteDriver } from '../sqlite-driver.ts';
+import { expoSqliteDriver, serialTransactions } from '../sqlite-driver.ts';
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -200,4 +200,27 @@ test('the relay memory and node cache keep every finished write when writes over
   let lives = 0;
   for (let seed = 1; seed <= 300; seed++) lives += (await play(seed, 120)).lives;
   assert.ok(lives > 300, `only ${lives} lives`);
+});
+
+test('a transaction that fails does not hold up the ones after it, and none overlaps another', async () => {
+  const order: string[] = [];
+  let open = 0;
+  const tx = serialTransactions(async (fn) => {
+    open++;
+    if (open > 1) throw new Error('two transactions open at once');
+    try {
+      await fn();
+    } finally {
+      open--;
+    }
+  });
+  const slow = (name: string, fails = false) => async () => {
+    order.push(`${name} starts`);
+    await new Promise((res) => setTimeout(res, 2));
+    order.push(`${name} ends`);
+    if (fails) throw new Error(`${name} failed`);
+  };
+  const results = await Promise.allSettled([tx(slow('a', true)), tx(slow('b')), tx(slow('c', true)), tx(slow('d'))]);
+  assert.deepEqual(results.map((x) => x.status), ['rejected', 'fulfilled', 'rejected', 'fulfilled']);
+  assert.deepEqual(order, ['a starts', 'a ends', 'b starts', 'b ends', 'c starts', 'c ends', 'd starts', 'd ends']);
 });
