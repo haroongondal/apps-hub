@@ -33,5 +33,6 @@ export * from './reel-pick.ts';
 export * from './reel-prefs.ts';
 export * from './reel-flow.ts';
 export * from './reel-plan.ts';
+export * from './reel-polish.ts';
 export * from './query-words.ts';
 export * from './islamic-dates.ts';

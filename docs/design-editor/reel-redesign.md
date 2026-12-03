@@ -1,6 +1,6 @@
 # Make a reel from my photos: redesign spec
 
-Status: design only, written 2026-12-03 against branch `wave-22` (1bb80d45). No code changed.
+Status: Phases 1 and 2 built in Wave 24, Phases 3 and 4 in Wave 25 (`docs/handoffs/wave-25.md`: P3-2 runs on drum loops made in code, not recorded CC0 loops; P3-4 and the Phase 4 timing are phone checks). Design first written 2026-12-03 against branch `wave-22` (1bb80d45).
 App: Design Editor mobile (`com.haroon.designeditor`, `apps/design-editor-mobile`).
 Owner's words: "reel making feature is not useful at all as it does not have any fancy animations, selects wrong
 images like receipts for video."
