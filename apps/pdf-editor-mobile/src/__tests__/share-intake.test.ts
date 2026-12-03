@@ -288,3 +288,45 @@ test('a link with a long run of punctuation inside is classified in linear time'
     ok: true, kind: 'link', label: 'Link', name: 'https://example.com/a?b=1', title: 'see', url: 'https://example.com/a?b=1', text: 'see\nhttps://example.com/a?b=1',
   });
 });
+
+// Edges a hand-run mutation pass (Wave 19) found untested: each fails if its check is loosened.
+test('a file with no copy is unreadable even when nothing refused it', () => {
+  for (const sniffed of ['pdf', 'jpeg', 'mp4'] as const) {
+    const e = one({ files: [file({ file: null, refused: null, sniffed, mime: '' })] });
+    assert.deepEqual(e.ok ? e : e.reason, SAY.unreadable, sniffed);
+  }
+});
+
+test('a size that JSON reads as Infinity counts as no size, so the file is empty', () => {
+  const p = parseInbox('{"v":1,"createdAt":1,"count":1,"files":[{"file":"0","name":"a.pdf","mime":"application/pdf","sniffed":"pdf","size":1e999,"refused":null}]}');
+  assert.equal(p?.files[0].size, 0);
+  const e = classifyShared(p!)[0];
+  assert.equal(e.ok, false);
+});
+
+test('an inbox is stale only once it is more than a day old', () => {
+  const made = 1_700_000_000_000;
+  const id = `${made.toString(36)}-abcdefgh`;
+  assert.deepEqual(staleInboxes([id], made + 24 * 3_600_000), []);
+  assert.deepEqual(staleInboxes([id], made + 24 * 3_600_000 + 1), [id]);
+});
+
+test('isSafeLink wants http(s):// at the very start and a host that does not start with a dash', () => {
+  for (const url of ['https://-evil.example/', 'http://-x/', 'javascript:https://example.com/', 'xhttps://example.com/', ' https://example.com/', 'file:///https://example.com/']) {
+    assert.equal(isSafeLink(url), false, url);
+  }
+  assert.equal(isSafeLink('https://a-b.example/'), true);
+});
+
+test('a link keeps up to 200 characters of other text, and more makes it a note', () => {
+  const url = 'https://example.com/page';
+  assert.equal((one({ text: `${url} ${'a'.repeat(200)}` }) as { kind: string }).kind, 'link');
+  assert.equal((one({ text: `${url} ${'a'.repeat(201)}` }) as { kind: string }).kind, 'note');
+});
+
+test('control characters other than tab, line feed and carriage return are removed from shared text', () => {
+  const bad = ['\u000b', '\u000c', '\u000e', '\u001b', '\u001f', '\u007f'];
+  const e = one({ text: `a${bad.join('')}b\tc\nd` }) as { kind: string; text: string };
+  assert.equal(e.kind, 'note');
+  assert.equal(e.text, 'ab\tc\nd');
+});
