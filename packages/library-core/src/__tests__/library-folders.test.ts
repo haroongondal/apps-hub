@@ -34,6 +34,20 @@ test('a name is unique within its parent, ignoring case', async () => {
   await assert.rejects(lib.createFolder('taxes', work.id), code('duplicate_name'));
 });
 
+test('a name is unique within its parent ignoring the case of accented and non-Latin letters too', async () => {
+  const { lib } = await openLibrary();
+  const school = await lib.createFolder('École', null);
+  await assert.rejects(lib.createFolder('école', null), code('duplicate_name'));
+  const other = await lib.createFolder('Ärzte', null);
+  await assert.rejects(lib.renameFolder(other.id, 'ÉCOLE'), code('duplicate_name'));
+  const inner = await lib.createFolder('ärzte', school.id);
+  await assert.rejects(lib.moveFolder(inner.id, null), code('duplicate_name'));
+  // Deleting École would move "ärzte" up next to "Ärzte".
+  await assert.rejects(lib.deleteFolder(school.id), code('duplicate_name'));
+  await lib.renameFolder(other.id, 'ärzte'); // a change of case only is a rename
+  assert.deepEqual(names(await lib.listFolders(null)).sort(), ['ärzte', 'École'].sort());
+});
+
 test('createFolder under a missing parent is not_found', async () => {
   const { lib } = await openLibrary();
   await assert.rejects(lib.createFolder('X', 'nope'), code('not_found'));

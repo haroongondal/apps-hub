@@ -161,12 +161,19 @@ async function folderIn(q: SqlPort, id: string): Promise<Folder> {
   if (!row) throw new LibraryError('not_found', `No folder ${id}`);
   return toFolder(row);
 }
+/**
+ * Folder and tag names are the same name when they differ only in case, in any script ("École" and "école"). SQLite's
+ * NOCASE folds ASCII letters only, so names are compared here; it still orders lists.
+ */
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 async function assertNameFree(q: SqlPort, parentId: string | null, name: string, exceptId: string | null) {
-  const clash = await q.first(
-    "SELECT 1 AS x FROM folders WHERE ifnull(parent_id, '') = ifnull(?, '') AND name = ? COLLATE NOCASE AND id <> ?",
-    [parentId, name, exceptId ?? ''],
-  );
-  if (clash) throw new LibraryError('duplicate_name', `A folder named "${name}" already exists here`);
+  const siblings = await q.all("SELECT name FROM folders WHERE ifnull(parent_id, '') = ifnull(?, '') AND id <> ?", [parentId, exceptId ?? '']);
+  if (siblings.some((f) => sameName(f.name as string, name))) throw new LibraryError('duplicate_name', `A folder named "${name}" already exists here`);
+}
+async function tagNamed(q: SqlPort, name: string, exceptId = ''): Promise<string | undefined> {
+  const all = await q.all('SELECT id, name FROM tags WHERE id <> ? ORDER BY rowid', [exceptId]);
+  return all.find((t) => sameName(t.name as string, name))?.id as string | undefined;
 }
 async function tagsIn(q: SqlPort, itemId: string): Promise<Tag[]> {
   const rows = await q.all(
@@ -433,14 +440,9 @@ export class Library {
   async deleteFolder(id: string): Promise<void> {
     await this.db.transaction(async (tx) => {
       const { parentId } = await folderIn(tx, id);
-      const clash = await tx.first(
-        `SELECT c.name FROM folders c
-         WHERE c.parent_id = ?
-           AND EXISTS (SELECT 1 FROM folders s
-                       WHERE ifnull(s.parent_id, '') = ifnull(?, '') AND s.id <> ? AND s.name = c.name COLLATE NOCASE)
-         LIMIT 1`,
-        [id, parentId, id],
-      );
+      const children = await tx.all('SELECT name FROM folders WHERE parent_id = ? ORDER BY name COLLATE NOCASE, id', [id]);
+      const siblings = await tx.all("SELECT name FROM folders WHERE ifnull(parent_id, '') = ifnull(?, '') AND id <> ?", [parentId, id]);
+      const clash = children.find((c) => siblings.some((s) => sameName(s.name as string, c.name as string)));
       if (clash) {
         throw new LibraryError('duplicate_name', `A folder named "${clash.name}" already exists one level up; rename one of them first`);
       }
@@ -495,13 +497,13 @@ export class Library {
     const clean = cleanName(name, MAX_NAME, 'Tag name');
     return this.db.transaction(async (tx) => {
       await tagIn(tx, id);
-      const clash = await tx.first('SELECT id FROM tags WHERE name = ? COLLATE NOCASE AND id <> ?', [clean, id]);
+      const clash = await tagNamed(tx, clean, id);
       if (!clash) {
         await tx.run('UPDATE tags SET name = ? WHERE id = ?', [clean, id]);
         return tagIn(tx, id);
       }
       if (!opts.merge) throw new LibraryError('duplicate_name', `A tag named "${clean}" already exists`);
-      const target = clash.id as string;
+      const target = clash;
       await tx.run('INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, ? FROM item_tags WHERE tag_id = ?', [target, id]);
       await tx.run('DELETE FROM tags WHERE id = ?', [id]);
       return tagIn(tx, target);
@@ -698,14 +700,13 @@ export class Library {
     const clean: string[] = [];
     for (const raw of names) {
       const name = cleanName(raw, MAX_NAME, 'Tag name');
-      if (!seen.has(name.toLowerCase())) (seen.add(name.toLowerCase()), clean.push(name));
+      if (![...seen].some((s) => sameName(s, name))) (seen.add(name), clean.push(name));
     }
     return this.db.transaction(async (tx) => {
       await ridOf(tx, itemId);
       await tx.run('DELETE FROM item_tags WHERE item_id = ?', [itemId]);
       for (const name of clean) {
-        const existing = await tx.first('SELECT id FROM tags WHERE name = ? COLLATE NOCASE', [name]);
-        let tagId = existing?.id as string | undefined;
+        let tagId = await tagNamed(tx, name);
         if (!tagId) {
           tagId = this.deps.newId();
           await tx.run('INSERT INTO tags (id, name) VALUES (?, ?)', [tagId, name]);
