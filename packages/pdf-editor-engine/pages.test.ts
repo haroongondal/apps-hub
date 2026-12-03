@@ -459,3 +459,15 @@ test('core.js draws pages through paintPlan on scroll and frees deleted and repl
   assert.match(core, /if \(!append\) \{ pages\.forEach\(unpaint\);/);
   assert.match(core, /refreshPaint\(\);\s+[^\n]*\n\s+requestAnimationFrame\(queuePaint\);\s+\}/);
 });
+
+// PDF.js and pdf-lib can count a broken file's pages differently: asking pdf-lib for a page it doesn't have was a
+// TypeError, which Save showed only as "could not be written".
+test('a page pdf-lib does not have is refused with a plain message, not a TypeError', async () => {
+  const lib = await PDFLib.PDFDocument.create();
+  lib.addPage([200, 200]);
+  const out = await PDFLib.PDFDocument.create();
+  const err = await RP.copyPagesLinked(out, lib, [0, 1]).then(() => null, (e: any) => e);
+  assert.ok(err && !(err instanceof TypeError), String(err));
+  assert.equal(err.pagesMismatch, true);
+  assert.equal(require('./arabic-text.js').saveFailureMessage(err), "Save failed: this PDF's pages could not be read consistently. Save a copy of it in another app, then open the copy.");
+});

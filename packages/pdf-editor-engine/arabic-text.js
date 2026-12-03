@@ -21,6 +21,9 @@
     if (err && err.encrypted) {
       return "Save failed: this PDF is protected, and the editor can't save protected files. Remove the protection in another app, then open the copy.";
     }
+    if (err && err.pagesMismatch) {
+      return "Save failed: this PDF's pages could not be read consistently. Save a copy of it in another app, then open the copy.";
+    }
     const raw = String((err && err.message) || err || '');
     if (/WinAnsi|cannot encode|encode/i.test(raw)) {
       return 'Save failed: some text uses characters this editor cannot save. Remove or change those characters and try again.';
