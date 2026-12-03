@@ -13,8 +13,20 @@ object KillSwitch {
     }
 
   // A status the engine posted before a relay switch reaches the main thread after the new engine started: it speaks for an engine that
-  // is gone, so it must neither arm the switch nor lift the block held while the new engine connects.
-  fun fromCurrentEngine(postedBy: Any?, current: Any?): Boolean = postedBy === current
+  // is gone, so it must neither arm the switch nor lift the block held while the new engine connects. A status posted while the
+  // service had no engine (its own connecting, error and disconnected posts, or an engine still posting after Disconnect cleared it)
+  // speaks for no engine at all: a late CONNECTED would otherwise re-arm the switch the owner just turned off.
+  fun fromCurrentEngine(postedBy: Any?, current: Any?): Boolean = postedBy != null && postedBy === current
+
+  /** What an engine status does to the switch: the new armed state, and whether the block is lifted. Null: not the current engine's. */
+  data class StatusStep(val armed: Boolean, val release: Boolean)
+
+  // OpenTunnelVpnService's status listener calls this on the main thread with the engine it read when the status was posted.
+  fun onEngineStatus(armed: Boolean, enabled: Boolean, postedBy: Any?, current: Any?, state: String): StatusStep? {
+    if (!fromCurrentEngine(postedBy, current)) return null
+    val next = if (state == TunnelStatus.CONNECTED) next(armed, enabled, KillSwitchEvent.CONNECTED) else armed
+    return StatusStep(next, !holdsBlock(next, state))
+  }
 
   // ics-openvpn keeps its interface while reasserting (tun reopen is NOACTION or OPEN_BEFORE_CLOSE); a block would replace it.
   fun holdsBlock(armed: Boolean, status: String): Boolean =

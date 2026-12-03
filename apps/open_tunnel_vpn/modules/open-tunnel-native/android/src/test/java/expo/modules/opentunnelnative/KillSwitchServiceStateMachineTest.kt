@@ -10,14 +10,18 @@ import org.junit.Test
  * stopped engine closes its own, another VPN app takes the slot with a revoke, and process death closes everything.
  *
  * The OpenVPN engine starts, establishes its tunnel later, connects, reasserts, drops, is refused or times out, and reports
- * through main-thread posts and RELEASE intents that may come late (after a relay switch). The owner connects with the switch
- * on or off, disconnects, and the app moves to another relay after a drop without stopping first.
+ * through main-thread posts and RELEASE intents that may come late (after a relay switch). A status the engine decided to post
+ * reads the service's `engine` only when it reaches TunnelEventBus, which may be after a relay switch or a Disconnect cleared
+ * it, and a posted status still runs on the main thread after the service ended (it holds the instance and may write its
+ * prefs). Disconnect stops the engine on the stop executor. Each status goes through the real KillSwitch.onEngineStatus, the
+ * one decision OpenTunnelVpnService's listener calls (KillSwitchWiringTest pins that). The owner connects with the switch on
+ * or off, disconnects, and the app moves to another relay after a drop without stopping first.
  *
  * Whenever the main thread is idle: while the block is armed and no tunnel of the current engine is up, the live interface is
  * the block, which keeps every app but TunnelWall off the network; the switch is armed exactly when a tunnel connected with
  * it on and no Disconnect, revoke or start with it off came since (unless Android refused the block, and then the app is told
- * it is not blocking); with the switch off or lifted no block is left; and the app is never told it is blocking while no
- * interface holds the traffic.
+ * it is not blocking); with the switch off or lifted no block is left; the armed state saved for the next start says the
+ * same once the service has ended; and the app is never told it is blocking while no interface holds the traffic.
  */
 class KillSwitchServiceStateMachineTest {
   private sealed class Iface {
@@ -39,8 +43,11 @@ class KillSwitchServiceStateMachineTest {
     data class Release(val session: Long, val revoked: Boolean) : Msg()
     object Implicit : Msg()
     object Revoke : Msg()
-    // `from` is the engine the service had when the status was posted (TunnelEventBus calls the listener on the poster's thread).
-    class Status(val state: String, val from: Session?) : Msg() { override fun toString() = "Status($state from ${from?.id})" }
+    // `from` is the engine the service had when the status reached TunnelEventBus (the listener runs on the poster's thread);
+    // `sender` is the engine that really posted it, null for the service's own posts.
+    class Status(val state: String, val from: Session?, val sender: Session?) : Msg() {
+      override fun toString() = "Status($state from ${from?.id} sent by ${sender?.id})"
+    }
   }
 
   private fun play(seed: Int) {
@@ -66,7 +73,30 @@ class KillSwitchServiceStateMachineTest {
     var published = false
     var refusedBlock = false
     var sinceConnected = false
+    // Statuses an engine decided to post that have not yet read the service's `engine`.
+    val pending = ArrayList<Pair<Session, String>>()
+    // The stop executor: runs accepted by StopPolicy, each with the start generation it was asked for and the engine it stops.
+    val stopRuns = ArrayDeque<Long>()
+    var startGeneration = 0L
+    var stopRunGeneration: Long? = null
     var wantBlock = false // the rule in words: a tunnel connected with the switch on, and no Disconnect, revoke or start with the switch off since // the app's view: the tunnel was up before this error, so it moves to another relay
+
+    fun land(i: Int) {
+      val (s, state) = pending.removeAt(i)
+      queue += Msg.Status(state, engine, s)
+    }
+    // A stopping engine waits for its own thread, so what it had decided to post reaches the bus first, reading `engine` either
+    // before the service cleared it or after.
+    fun drain(s: Session?, cleared: Boolean) {
+      var i = 0
+      while (i < pending.size) {
+        if (pending[i].first === s) {
+          val (_, state) = pending.removeAt(i)
+          queue += Msg.Status(state, if (cleared || r.nextBoolean()) null else s, s)
+        } else i++
+      }
+    }
+    fun servicePost(state: String) { queue += Msg.Status(state, engine, null) }
 
     fun establish(owner: Iface): Boolean {
       if (owner is Iface.Block && r.nextInt(40) == 0) return false // Builder.establish() returned null or threw
@@ -103,18 +133,30 @@ class KillSwitchServiceStateMachineTest {
     fun endService() { running = false; releaseBlock(); stopEngine(engine); engine = null }
     fun failStart() {
       engine = null
+      servicePost(TunnelStatus.ERROR)
       if (armed && holdBlock()) return
       endService()
+    }
+    // OpenTunnelVpnService.stopTunnel's executor run: unless a start claimed the tunnel since the stop was asked for, it clears
+    // and stops the engine, reports `disconnected` and ends the service.
+    fun runStop() {
+      val gen = stopRuns.removeFirstOrNull() ?: return
+      trace += "  stop run for generation $gen"
+      // A start since has stopped this run's engine itself; `engine` is then the new one.
+      val active = if (ServiceContracts.stopRunOwnsEngine(startGeneration, gen)) engine.also { engine = null } else null
+      drain(active, cleared = false)
+      stopEngine(active)
+      if (startGeneration == gen) {
+        servicePost(TunnelStatus.DISCONNECTED)
+        endService()
+      }
+      if (stopRunGeneration == gen) stopRunGeneration = null
     }
     fun startEngine() {
       if (blockFd != null) engineStartedSinceBlock = true
       if (r.nextInt(8) == 0) { trace += "  config refused"; failStart(); return }
       val s = Session(++sessions)
       engine = s
-    }
-    fun onEngineStatus(state: String) {
-      if (state == TunnelStatus.CONNECTED) setArmed(KillSwitch.next(armed, killSwitchEnabled, KillSwitchEvent.CONNECTED))
-      if (!KillSwitch.holdsBlock(armed, state)) releaseBlock()
     }
     fun create() {
       if (running) return
@@ -132,9 +174,13 @@ class KillSwitchServiceStateMachineTest {
           killSwitchEnabled = m.killSwitch
           setArmed(KillSwitch.next(armed, killSwitchEnabled, KillSwitchEvent.START))
           if (!armed) releaseBlock()
+          startGeneration++
           if (armed) holdBlock()
-          stopEngine(engine)
+          val previous = engine
           engine = null
+          drain(previous, cleared = false)
+          stopEngine(previous)
+          servicePost(TunnelStatus.CONNECTING)
           startEngine()
         }
         Msg.Stop -> {
@@ -142,16 +188,20 @@ class KillSwitchServiceStateMachineTest {
           wantBlock = false
           setArmed(KillSwitch.next(armed, killSwitchEnabled, KillSwitchEvent.USER_STOP))
           releaseBlock()
-          stopEngine(engine)
-          engine = null
-          endService()
+          if (stopRunGeneration == null || stopRunGeneration != startGeneration) {
+            stopRunGeneration = startGeneration
+            servicePost(TunnelStatus.DISCONNECTING)
+            stopRuns += startGeneration
+          }
         }
         is Msg.Release -> {
           create()
           if (ServiceContracts.isStaleRelease(engine?.id, m.session)) return
           if (m.revoked) wantBlock = false
-          stopEngine(engine)
+          val ended = engine
           engine = null
+          drain(ended, cleared = true)
+          stopEngine(ended)
           setArmed(KillSwitch.next(armed, killSwitchEnabled, if (m.revoked) KillSwitchEvent.ENGINE_REVOKED else KillSwitchEvent.ENGINE_ENDED))
           if (armed && holdBlock()) return
           endService()
@@ -166,19 +216,27 @@ class KillSwitchServiceStateMachineTest {
           wantBlock = false
           setArmed(KillSwitch.next(armed, killSwitchEnabled, KillSwitchEvent.BLOCK_REVOKED))
           releaseBlock()
-          stopEngine(engine)
+          val active = engine
           engine = null
+          drain(active, cleared = true)
+          stopEngine(active)
+          servicePost(TunnelStatus.DISCONNECTED)
           endService()
         }
-        is Msg.Status -> if (running && KillSwitch.fromCurrentEngine(m.from, engine)) {
-          if (m.state == TunnelStatus.CONNECTED && killSwitchEnabled) wantBlock = true
-          onEngineStatus(m.state)
+        // The posted runnable runs even after the service ended: it holds the old instance, whose engine is null.
+        is Msg.Status -> {
+          if (m.state == TunnelStatus.CONNECTED && running && m.sender != null && m.sender === engine && killSwitchEnabled) wantBlock = true
+          KillSwitch.onEngineStatus(armed, killSwitchEnabled, m.from, engine, m.state)?.let {
+            setArmed(it.armed)
+            if (it.release) releaseBlock()
+          }
         }
       }
     }
 
     fun idleCheck() {
       if (running && armed != wantBlock) fail("armed is $armed, but the switch should be ${if (wantBlock) "armed" else "off"}")
+      if (!running && prefsArmed != wantBlock) fail("the saved armed state is $prefsArmed after the service ended, but should be $wantBlock")
       if (!running) {
         if (live is Iface.Block) fail("a block interface outlived the service")
         return
@@ -202,28 +260,28 @@ class KillSwitchServiceStateMachineTest {
         Phase.STARTING -> when (r.nextInt(4)) {
           0 -> { // refused or timed out before its tunnel came up
             s.phase = Phase.DEAD
-            queue += Msg.Status(TunnelStatus.ERROR, s); queue += Msg.Release(s.id, false)
+            pending += s to TunnelStatus.ERROR; queue += Msg.Release(s.id, false)
           }
           else -> { s.phase = Phase.ESTABLISHED; establish(Iface.Engine(s.id)); trace += "  engine ${s.id} tunnel up" }
         }
         Phase.ESTABLISHED -> if (r.nextInt(4) == 0) {
           stopEngine(s)
-          queue += Msg.Status(TunnelStatus.ERROR, s); queue += Msg.Release(s.id, false)
+          pending += s to TunnelStatus.ERROR; queue += Msg.Release(s.id, false)
         } else {
-          s.phase = Phase.CONNECTED; queue += Msg.Status(TunnelStatus.CONNECTED, s)
+          s.phase = Phase.CONNECTED; pending += s to TunnelStatus.CONNECTED
         }
         Phase.CONNECTED -> when (r.nextInt(3)) {
-          0 -> { s.phase = Phase.REASSERTING; queue += Msg.Status(TunnelStatus.REASSERTING, s) }
+          0 -> { s.phase = Phase.REASSERTING; pending += s to TunnelStatus.REASSERTING }
           else -> { // dropped: fail() stops the engine, then posts error and RELEASE(hold)
             stopEngine(s)
             trace += "  engine ${s.id} dropped"
-            queue += Msg.Status(TunnelStatus.ERROR, s); queue += Msg.Release(s.id, false)
+            pending += s to TunnelStatus.ERROR; queue += Msg.Release(s.id, false)
             sinceConnected = wasUp
           }
         }
-        Phase.REASSERTING -> if (r.nextBoolean()) { s.phase = Phase.CONNECTED; queue += Msg.Status(TunnelStatus.CONNECTED, s) } else {
+        Phase.REASSERTING -> if (r.nextBoolean()) { s.phase = Phase.CONNECTED; pending += s to TunnelStatus.CONNECTED } else {
           stopEngine(s)
-          queue += Msg.Status(TunnelStatus.ERROR, s); queue += Msg.Release(s.id, false)
+          pending += s to TunnelStatus.ERROR; queue += Msg.Release(s.id, false)
           sinceConnected = true
         }
         Phase.DEAD -> Unit
@@ -231,7 +289,7 @@ class KillSwitchServiceStateMachineTest {
     }
 
     repeat(200) {
-      when (r.nextInt(14)) {
+      when (r.nextInt(16)) {
         0, 1 -> { val on = r.nextInt(4) != 0; trace += "owner connects (switch $on)"; queue += Msg.Start(on) }
         2 -> { trace += "owner disconnects"; queue += Msg.Stop }
         in 3..6 -> engineStep()
@@ -248,7 +306,7 @@ class KillSwitchServiceStateMachineTest {
             is Iface.Block -> queue += Msg.Revoke
             is Iface.Engine -> engine?.takeIf { it.id == was.session && it.phase != Phase.DEAD }?.let { s ->
               s.phase = Phase.DEAD; s.revoked = true
-              queue += Msg.Status(TunnelStatus.DISCONNECTED, s); queue += Msg.Release(s.id, true)
+              pending += s to TunnelStatus.DISCONNECTED; queue += Msg.Release(s.id, true)
             }
             else -> Unit
           }
@@ -256,11 +314,14 @@ class KillSwitchServiceStateMachineTest {
         9 -> if (r.nextInt(4) == 0) { // the process dies: its descriptors close, queued work is lost
           trace += "process died (always-on $alwaysOn)"
           if (live is Iface.Block || live is Iface.Engine) live = null
-          queue.clear(); running = false; engine = null; blockFd = null; published = false; refusedBlock = false
+          queue.clear(); pending.clear(); stopRuns.clear(); stopRunGeneration = null
+          running = false; engine = null; blockFd = null; published = false; refusedBlock = false
           armed = false
           if (alwaysOn) queue += Msg.Implicit
         }
         10 -> if (r.nextInt(5) == 0) alwaysOn = !alwaysOn
+        11 -> if (pending.isNotEmpty()) land(r.nextInt(pending.size))
+        12 -> runStop() // the executor may lag: a run waits up to 3 s for the engine before it, and the main thread goes on
         else -> {
           // The main thread runs what is queued, then is idle.
           while (queue.isNotEmpty()) handle(queue.removeFirst())
