@@ -132,6 +132,23 @@ test('parse drops bad rows and keeps good ones', () => {
   assert.equal(r.backup.devices[0].person, null);
 });
 
+test('imported names and tags lose control and direction characters and lone surrogates, like names a scan finds', () => {
+  const r = parseDeviceBackup(
+    JSON.stringify({
+      format: 'homenet-devices',
+      version: 1,
+      salt: SALT,
+      networks: [{ id: sn('net_aaaaaaaa'), label: 'Home\u0000\u202E' }],
+      devices: [{ networkId: sn('net_aaaaaaaa'), mac: 'aa:bb:cc:dd:ee:ff', ownerName: 'TV\u0007\nroom\uD800', person: '\u2066Ali\u2069 \u200D', lastKnownName: '\u0000' }],
+    }),
+  );
+  assert.ok(r.ok);
+  assert.equal(r.backup.networks[0].label, 'Home');
+  assert.equal(r.backup.devices[0].ownerName, 'TV room');
+  assert.equal(r.backup.devices[0].person, 'Ali \u200D');
+  assert.equal(r.backup.devices[0].lastKnownName, null);
+});
+
 const file = (devices: object[]) => {
   const r = parseDeviceBackup(JSON.stringify({ format: 'homenet-devices', version: 1, salt: SALT, networks: [], devices }));
   assert.ok(r.ok);

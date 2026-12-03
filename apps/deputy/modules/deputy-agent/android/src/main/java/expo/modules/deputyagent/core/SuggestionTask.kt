@@ -31,7 +31,7 @@ object SuggestionTask {
    * like shared text and PROPOSE_TASK context: tag characters and direction marks could carry words the owner never sees.
    */
   internal fun untrustedEntry(name: String, text: String) =
-    "From: ${SharedText.clean(name).replace(Regex("\\s+"), " ").take(SENDER_MAX)}\nMessage: ${body(text)}"
+    "From: ${SharedText.clean(name).replace(Regex("[\\s\\p{Zl}\\p{Zp}]+"), " ").take(SENDER_MAX).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }}\nMessage: ${body(text)}"
 
   private fun body(text: String) = SharedText.cap(SharedText.clean(text), SharedText.TEXT_MAX).first
 

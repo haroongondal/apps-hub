@@ -1,6 +1,7 @@
 // "Export my devices" / "Import my devices": a plain JSON file of the names, tags and trusted flags the owner made, so a phone change
 // does not lose them. Never in it: the guest Wi-Fi password, the saved home's router ID, ports, addresses, gateway or any scan detail.
 import type { StoredDevice, StoredNetwork } from './device-repository.ts';
+import { stripControls } from './device-names.ts';
 
 export const BACKUP_FORMAT = 'homenet-devices';
 export const BACKUP_VERSION = 1;
@@ -135,7 +136,8 @@ export function backupFileName(now: number): string {
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const str = (v: unknown): string | null => (typeof v === 'string' ? clean(v) : null);
+// A file is outside text: names and tags are cleaned like the names a scan finds before they can reach a screen or a share.
+const str = (v: unknown): string | null => (typeof v === 'string' ? clean(stripControls(v)) : null);
 const time = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
 export type ParseResult = { ok: true; backup: DeviceBackup } | { ok: false; message: string };

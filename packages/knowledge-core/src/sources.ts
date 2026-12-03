@@ -45,7 +45,11 @@ const NAMES: Record<SourceApp, { app: string; thing: string }> = {
   clipboard: { app: 'Clipboard', thing: 'pin' },
   deputy: { app: 'Deputy', thing: 'run' },
 };
-const LINE_BREAKS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
+const LINE_BREAKS = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu;
+// A lone surrogate (half an emoji from a bad cut in another app) is no text; a whole pair is one code point and stays.
+const LONE_SURROGATE = /\p{Cs}/gu;
+// Date's own limit: a later time has no day to show.
+const MAX_DATE_MS = 8.64e15;
 const CONTROL_BUT_LINES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const OTP_WORDS = 'otp|one[- ]?time|verification|verify|passcode|pass code|security code|log[- ]?in code|sign[- ]?in code|auth(?:entication)? code|2fa|code';
 // A code alone or split once by a space or dash ("482 913", "482-913"), as Inflow and Clipboard read it; spaces and dashes are folded first.
@@ -92,8 +96,8 @@ export const looksLikeOneTimeCode = (raw: string) => {
   return BARE_CODE.test(text) || bareSplit(text) || OTP_NEAR.test(text) || LOCAL_NEAR.test(text);
 };
 
-function cutText(text: string): string {
-  const cut = text.slice(0, MAX_SOURCE_TEXT);
+function cutText(text: string, max = MAX_SOURCE_TEXT): string {
+  const cut = text.slice(0, max);
   const last = cut.charCodeAt(cut.length - 1);
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
@@ -101,11 +105,11 @@ function cutText(text: string): string {
 export function cleanRow(raw: unknown): SourceRow | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const { id, text, at, from } = raw as Record<string, unknown>;
-  if (!isId(id) || typeof text !== 'string' || !Number.isSafeInteger(at) || (at as number) < 0) return null;
+  if (!isId(id) || typeof text !== 'string' || !Number.isSafeInteger(at) || (at as number) < 0 || (at as number) > MAX_DATE_MS) return null;
   if (from !== undefined && from !== null && typeof from !== 'string') return null;
-  const body = cutText(text.replace(CONTROL_BUT_LINES, ' ').trim()).trim();
+  const body = cutText(text.replace(CONTROL_BUT_LINES, ' ').replace(LONE_SURROGATE, ' ').trim()).trim();
   if (!body) return null;
-  const sender = typeof from === 'string' ? from.replace(LINE_BREAKS, ' ').trim().slice(0, MAX_FROM).trim() : '';
+  const sender = typeof from === 'string' ? cutText(from.replace(LINE_BREAKS, ' ').trim(), MAX_FROM).trim() : '';
   return { id, text: body, at: at as number, from: sender || null };
 }
 

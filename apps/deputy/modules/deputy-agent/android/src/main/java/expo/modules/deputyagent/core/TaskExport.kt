@@ -81,7 +81,7 @@ object TaskExport {
       (root["tasks"]?.jsonArray ?: JsonArray(emptyList())).mapNotNull { e ->
         runCatching {
           val o = e.jsonObject
-          SavedTask("", text(o["name"]!!), text(o["task"]!!), o["apps"]!!.jsonArray.map { it.jsonPrimitive.content }.distinct())
+          SavedTask("", text(o["name"]!!), text(o["task"]!!), o["apps"]!!.jsonArray.map { string(it) }.distinct())
         }.getOrNull()
       }
     } catch (e: Exception) {
@@ -109,7 +109,10 @@ object TaskExport {
   }
 
   /** The text becomes the owner's own task, so direction overrides and control characters go, as for shared text: the list shows what the model gets. */
-  private fun text(e: JsonElement) = SharedText.clean(e.jsonPrimitive.content)
+  private fun text(e: JsonElement) = SharedText.clean(string(e))
+
+  /** A JSON string's text; null, a number or a list is not text (so never "null" or "5"). */
+  private fun string(e: JsonElement): String = e.jsonPrimitive.takeIf { it.isString }?.content ?: throw IllegalArgumentException("not text")
 
   private fun key(text: String) = text.trim()
 

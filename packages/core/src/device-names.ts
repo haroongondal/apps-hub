@@ -27,6 +27,13 @@ const CONTROLS =
 // Hangul and braille fillers (they draw nothing), the Mongolian vowel separator, CGJ and variation selectors.
 const VISIBLE = /[^\s\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2060-\u2064\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0]/;
 
+const LONE_SURROGATE = /\p{Cs}/gu;
+
+/** Strip control and direction characters and lone surrogates, collapse whitespace, trim; no length cap (for names read from a file). */
+export function stripControls(raw: string): string {
+  return raw.replace(CONTROLS, '').replace(LONE_SURROGATE, '').replace(/\s+/g, ' ').trim();
+}
+
 /** Trim, strip control characters, collapse whitespace, cap at 64 characters. */
 export function sanitizeName(raw: string | null | undefined): string | null {
   if (!raw) return null;

@@ -13,6 +13,14 @@ class SettingsFileEdgeTest {
 
   private fun wrap(settings: String, photos: String = "{}") = """{"kind":"halo-settings","version":1,"exportedAt":1,"settings":$settings,"photos":$photos}"""
 
+  // Wave 16: a theme name is the one free text a file carries, and it shows on the screen that asks before applying.
+  @Test fun aThemeNameFromAFileLosesControlDirectionTagAndLineCharactersButKeepsJoiners() {
+    val themes = """[{"id":"a","name":"Bill\u202Efdp\u0000\u2028x"},{"id":"b","name":"\u0000\u2066"},{"id":"c","name":"t\uDB40\uDC41\uD800\u200D\uD83D\uDE00"}]"""
+    val f = SettingsFile.decode(wrap("""{"themes":$themes}"""))!!
+    assertEquals(listOf("Billfdp x", "b", "t\u200D\uD83D\uDE00"), f.settings.themes.map { it.name })
+    assertTrue(SettingsFile.plan(Settings(), f).changes.none { line -> line.any { it.code < 0x20 || it == '\u202E' } })
+  }
+
   @Test fun aHandWrittenFileThatTurnsEveryLinkSwitchOnImportsWithThePhonesOwnSwitches() {
     val links = """{"shieldPulse":true,"waitingPulse":true,"waitingAod":true,"bubble":true,"briefing":true,"briefingPrivate":true}"""
     val f = SettingsFile.decode(wrap("""{"links":$links,"aod":{"enabled":true,"links":$links},"themes":[{"id":"a","name":"A","face":"orbit","links":$links}]}"""))

@@ -78,4 +78,18 @@ class TaskExportTest {
     val plan = TaskExport.plan(TaskExport.Bundle(listOf(chat), emptyList()), listOf(chat), emptyList())
     assertTrue(plan.isEmpty)
   }
+
+  // Wave 16: a name, task or app that is not text (null, a number) is not "null" or "5": that saved task is left out, never freed.
+  @Test fun aSavedTaskWithFieldsThatAreNotTextIsLeftOut() {
+    val bundle = TaskExport.parse(
+      """{"format":"deputy-tasks","version":1,"tasks":[
+        {"name":"No apps","task":"Do it","apps":[null]},
+        {"name":null,"task":"Do it","apps":[]},
+        {"name":"Num","task":5,"apps":[]},
+        {"name":"Good","task":"Do it","apps":["com.whatsapp"]}],
+      "schedules":[{"name":null,"task":"Free up storage","hour":22,"minute":30,"days":[1],"enabled":true}]}""".toByteArray(),
+    )
+    assertEquals(listOf("Good"), bundle.tasks.map { it.name })
+    assertTrue(bundle.schedules.isEmpty())
+  }
 }

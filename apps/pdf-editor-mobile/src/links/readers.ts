@@ -106,8 +106,20 @@ export const sourceProviders = (native: Native): Record<SourceApp, SourceProvide
   clipboard: clipboardSource(native),
 });
 
+// Date's own limit: a later time has no day to show.
+const MAX_DATE_MS = 8.64e15;
+const MAX_NAME = 80;
+const NOT_SHOWN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu;
+
 export function isDebit(row: Record<string, unknown>): row is Record<string, unknown> & DebitRow {
-  return isSafe(row.id) && row.id > 0 && isSafe(row.amount_minor) && isSafe(row.at) && row.at >= 0 && typeof row.merchant === 'string' && typeof row.account === 'string';
+  return isSafe(row.id) && row.id > 0 && isSafe(row.amount_minor) && isSafe(row.at) && row.at >= 0 && row.at <= MAX_DATE_MS && typeof row.merchant === 'string' && typeof row.account === 'string';
+}
+
+/** Inflow's shop and account names are shown on the receipt screen: one line, no control, direction or lone-surrogate characters, at most 80 units. */
+export function shownName(text: string): string {
+  const flat = text.replace(NOT_SHOWN, ' ').replace(/\s+/g, ' ').trim();
+  const head = flat.slice(0, MAX_NAME);
+  return (/[\ud800-\udbff]$/.test(head) ? head.slice(0, -1) : head).trim();
 }
 
 export interface DebitsRead {
@@ -120,7 +132,7 @@ export async function readDebits(native: Native, sinceId = 0): Promise<DebitsRea
   if (r.status === 'failed') return { status: 'failed', rows: [] };
   return {
     status: sourceStatus(r.status),
-    rows: r.rows.filter(isDebit).map(({ id, amount_minor, at, merchant, account }) => ({ id, amount_minor, at, merchant, account })),
+    rows: r.rows.filter(isDebit).map(({ id, amount_minor, at, merchant, account }) => ({ id, amount_minor, at, merchant: shownName(merchant), account: shownName(account) })),
   };
 }
 

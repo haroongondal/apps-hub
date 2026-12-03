@@ -135,10 +135,12 @@ function commit() {
   docChanged(s);
   const img = $('#pageList [aria-current] img'); if (img) img.src = pageThumb(canvas);
 }
-// accepts v2 { W, H, pages } and v1 { W, H, canvas } files
+// accepts v2 { W, H, pages } and v1 { W, H, canvas } files; a page side is a number from 1 to 8000 px (Resize stops at 8000),
+// so a hand-made or broken file can't ask the canvas for a size it can't draw
 function parseDoc(text) {
-  const d = JSON.parse(text), list = d.pages ?? (d.canvas && [d.canvas]);
-  if (!(d.W > 0 && d.H > 0 && Array.isArray(list) && list.length && list.every(p => p && typeof p === 'object'))) throw new Error('not a design file');
+  const d = JSON.parse(text), list = d?.pages ?? (d?.canvas && [d.canvas]);
+  const side = v => typeof v === 'number' && v >= 1 && v <= 8000;
+  if (!(side(d?.W) && side(d?.H) && Array.isArray(list) && list.length && list.every(p => p && typeof p === 'object' && !Array.isArray(p)))) throw new Error('not a design file');
   return { W: d.W, H: d.H, pages: list };
 }
 const newId = () => Math.random().toString(36).slice(2, 10);
