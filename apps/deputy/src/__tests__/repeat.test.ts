@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { daysFor, describeDays, describeWhen, parseTime, presetOf, toggleDay } from '../repeat.ts';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 test('a typed time reads with or without a separator, and out-of-range times are refused', () => {
   assert.deepEqual(parseTime('8'), { hour: 8, minute: 0 });
@@ -26,4 +31,26 @@ test('presets pick their days, and choosing days keeps what was picked', () => {
   assert.deepEqual(daysFor('days', [3, 1, 3]), [1, 3]);
   assert.deepEqual(toggleDay([1, 3], 3), [1]);
   assert.deepEqual(toggleDay([3], 1), [1, 3]);
+});
+
+// Owner decision 2026-12-03: a repeating task that reads like a payment never starts by itself. Kotlin decides (the
+// existing classifier in ScheduledRun) and saveSchedule hands back one sentence, which every place that saves one shows.
+test('saving a payment-like repeating task shows the native notice in the tab it was saved from', () => {
+  const read = (p: string) => readFileSync(join(HERE, p), 'utf8');
+  const contract = read('../../modules/deputy-agent/src/index.ts');
+  assert.match(contract, /saveSchedule\([^)]*\): \{ id: string \| null; error: string \| null; notice: string \| null \}/);
+  const kotlin = read('../../modules/deputy-agent/android/src/main/java/expo/modules/deputyagent/android/Schedules.kt');
+  assert.match(kotlin, /"notice" to ScheduledRun\.paymentNotice\(s\.task\)/);
+  assert.doesNotMatch(kotlin, /paymentRefusal\(s\.task\)\?\.let \{ return/, 'a payment-like task is saved, not refused');
+  assert.match(kotlin, /start\(c, it, System\.currentTimeMillis\(\), byOwner = true\)/, 'only Run now starts it');
+
+  const sheet = read('../ScheduleSheet.tsx');
+  assert.match(sheet, /onSaved\(r\.notice\)/);
+  for (const screen of ['../Repeating.tsx', '../History.tsx']) {
+    const src = read(screen);
+    assert.match(src, /setNotice\((next|enabled \? r\.notice : null)\)/, screen);
+    assert.match(src, /\{notice && \(\s*<Notice tone="warn" title="Runs only when you tap Run now"/, screen);
+  }
+  // Switching a payment-like task back on says it again; switching it off clears the line.
+  assert.match(read('../Repeating.tsx'), /setNotice\(enabled \? r\.notice : null\)/);
 });

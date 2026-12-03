@@ -407,7 +407,13 @@ class AgentLoopTest {
       val manual = Triple(task, SavedTask.allowList(null), emptyList<String>())
       var scheduled: Triple<String, Set<String>?, List<String>>? = null
       val schedule = Schedule("s1", "Ali", task, 8, 0, java.time.DayOfWeek.entries.toSet(), true, 0L)
-      ScheduledRun.begin(schedule, 0L, 0L, java.time.ZoneOffset.UTC, blocker = null) { t, apps, untrusted -> scheduled = Triple(t, apps, untrusted); "r1" }
+      val onTime = ScheduledRun.begin(schedule, 0L, 0L, java.time.ZoneOffset.UTC, blocker = null) { t, apps, untrusted -> scheduled = Triple(t, apps, untrusted); "r1" }
+      if (ScheduledRun.readsLikePayment(task)) {
+        // PAYMENTS_ALLOWED is false: a payment-like task never starts on its schedule, only from the owner's Run now tap.
+        assertEquals(Begin.Failed(ScheduledRun.NO_PAYMENTS), onTime)
+        assertNull(scheduled)
+        ScheduledRun.begin(schedule, 0L, 0L, java.time.ZoneOffset.UTC, blocker = null, byOwner = true) { t, apps, untrusted -> scheduled = Triple(t, apps, untrusted); "r1" }
+      }
       assertEquals(manual, scheduled)
 
       val gates = listOf(manual, scheduled!!).map { (t, apps, untrusted) ->

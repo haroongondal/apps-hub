@@ -24,6 +24,8 @@ export function History({ state, refresh }: { state: ServiceState; refresh: () =
   const [open, setOpen] = useState<RunSummary | null>(null);
   const [saving, setSaving] = useState<RunSummary | null>(null);
   const [repeating, setRepeating] = useState<RunSummary | null>(null);
+  // Repeating a payment-like task: say once that Deputy waits for Run now instead of starting it by itself.
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => setRuns(DeputyAgent.listRuns(LIMIT)), [state]);
 
@@ -98,7 +100,22 @@ export function History({ state, refresh }: { state: ServiceState; refresh: () =
       </Group>
       {open && <RunSheet run={open} onClose={() => setOpen(null)} onSave={saveOpen} onRepeat={repeatOpen} />}
       {saving && <TaskSheet task={null} draft={{ name: saving.task.slice(0, 60), task: saving.task }} onClose={() => setSaving(null)} onSaved={refresh} />}
-      {repeating && <ScheduleSheet schedule={null} draft={{ name: repeating.task.slice(0, 60), task: repeating.task }} onClose={() => setRepeating(null)} onSaved={refresh} />}
+      {repeating && (
+        <ScheduleSheet
+          schedule={null}
+          draft={{ name: repeating.task.slice(0, 60), task: repeating.task }}
+          onClose={() => setRepeating(null)}
+          onSaved={(next) => {
+            setNotice(next);
+            refresh();
+          }}
+        />
+      )}
+      {notice && (
+        <Notice tone="warn" title="Runs only when you tap Run now" action={<Button label="OK" variant="ghost" size="sm" onPress={() => setNotice(null)} />}>
+          {notice}
+        </Notice>
+      )}
     </>
   );
 }
