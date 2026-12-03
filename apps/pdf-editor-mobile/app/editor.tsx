@@ -12,7 +12,7 @@ import { ActivityIndicator, Alert, I18nManager, Pressable, StyleSheet, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
-import { injectCommand, parseMessage } from '../src/editor/bridge';
+import { injectCommand, openFailedText, parseMessage } from '../src/editor/bridge';
 import { pageParam, pendingPage } from '../src/editor/goto-page';
 import { dirSize, writeBase64Atomic } from '../src/library/files';
 import { newId } from '../src/library/ids';
@@ -110,7 +110,7 @@ export default function EditorScreen() {
         if (msg.ok) {
           if (msg.name) setDocName(msg.name);
         } else {
-          Alert.alert('Could not open PDF', msg.error ?? 'Unknown error', [{ text: 'OK' }, { text: 'Back', onPress: () => router.back() }]);
+          Alert.alert('Could not open PDF', openFailedText(msg.error), [{ text: 'OK' }, { text: 'Back', onPress: () => router.back() }]);
         }
         break;
       }

@@ -28,3 +28,17 @@ test('the folder and tag pickers say which choice is current, not only with a dr
   }
   assert.match(sheets, /accessibilityLabel=\{selected\.includes\(name\) \? `\$\{name\}, selected` : name\}/);
 });
+
+test('a PDF that will not open says what happened and what to do, never "Unknown error" or a raw parser message', async () => {
+  const { openFailedText } = await import('../editor/bridge.ts');
+  for (const detail of [undefined, '', 'Invalid PDF structure.', 'No password given', 'bad XRef entry']) {
+    const text = openFailedText(detail);
+    assert.match(text, /couldn't be opened/);
+    assert.match(text, /try again|another app/);
+    assert.doesNotMatch(text, /Unknown error|XRef|Invalid PDF structure/);
+  }
+  assert.match(openFailedText('No password given'), /password/);
+  const editor = read('../../app/editor.tsx');
+  assert.match(editor, /Alert\.alert\('Could not open PDF', openFailedText\(msg\.error\)/);
+  assert.doesNotMatch(editor, /Unknown error/);
+});
