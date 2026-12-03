@@ -663,3 +663,16 @@ Written 2026-12-02 for branch `wave-12`. Every check below is **NOT RUN**. The E
 5. NOT RUN: HomeNet on an iPhone, run a scan: devices are found, and a normal scan still finishes (the 350 ms default is unchanged).
 6. NOT RUN: TunnelWall on an iPhone, connect with the kill switch off, then Disconnect: the app stays stable and a later connect works.
 7. NOT RUN: Nexus on an iPhone, start the app: it opens to the Library and does not crash. Scan, place reminders and text scanning answer that they are on Android only.
+
+## Wave 14 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-14`. Every check below is **NOT RUN**. The Android code was not run on a phone in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: Clipboard, copy a picture from the gallery or a browser (PNG, JPEG or WebP): it appears in the history as an image clip. Copy it again at once: no second row.
+2. NOT RUN: Strongroom, set auto-lock to 1 minute, open an entry with a one-time code and leave the phone alone: the code ticks over, and the vault still locks after the minute.
+3. NOT RUN: Strongroom, with sync signed in, start a sync and leave the phone alone: the list refreshes, and the vault still locks after the auto-lock time.
+4. NOT RUN: Halo, a charging trigger on: plug in a charger at a level below 100% and with the charge limit on and the battery held: it counts as charging while the cable is in, and stops when the cable comes out.
+5. NOT RUN: Halo, the always-on screen with battery shown: when Android cannot read the level (for example on a charger-less emulator) the line shows no percentage, never 0%.
+6. NOT RUN: Inflow, Settings, Gmail: after a sender's email fails to download (for example a very large one), Settings shows how many emails could not be read after the 3 retries. A normal sync after that shows no new count.
+7. NOT RUN: TunnelWall, Firewall tab: the list has no row that can block TunnelWall itself, and the VPN Gate list still refreshes with the firewall on.
+8. NOT RUN: Store, with two or more updates ready and one app updated from its own row while the queue waits: "Update all" does not install that app a second time, and skips a row that says to uninstall a copy with another key.

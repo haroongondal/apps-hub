@@ -84,6 +84,7 @@ Current apps:
   exports and imports device names, tags and trusted flags. The file never holds the guest Wi-Fi
   password, the router ID or any address; its network ID is salted per file. An import shows what
   it will change and applies only on a tap.
+  Scan results clean device names, mDNS service types (cut to 40 characters, at most 20) and port-forward descriptions and clients before they are shown.
 - **TunnelWall** (`apps/open_tunnel_vpn`, formerly OpenTunnel) — zero-registration VPN client
   aggregating VPN Gate relays (OpenVPN; the app keeps no saved WireGuard nodes of its own). Migrated from Flutter to
   React Native (Expo SDK 54) on 2026-10-26 (Dart snapshot: commit `a8cf6e9`).
@@ -149,6 +150,7 @@ Current apps:
   unlocked; while the kill switch is blocking, a tap only opens the app. No Connect and no Stop
   blocking from the tile. Exported only behind `BIND_QUICK_SETTINGS_TILE`. The notification's
   Disconnect and Stop blocking actions already existed.
+  The firewall never holds a rule for TunnelWall's own UID (it fetches the VPN Gate list through the firewall's tun): a stored one is ignored and none can be set. A rule belongs to the app it was set for: when Android gives that UID to another app, the rule is dropped. An unset Private DNS mode falls back to `private_dns_default_mode`, then to Automatic.
 - **store** (`apps/store`) — private Android sideload store (`docs/app-store.md`). Its Worker
   (`tools/store-api`) answers 500 "not configured" unless `SIGNING_KEY` is at least 32 characters. Its "Setup and
   health" screen shows, per installed Store app, accessibility and notification access (read by
@@ -187,6 +189,7 @@ Current apps:
   Versions: every app is 2.0.0: `app.json` `expo.version`, `package.json`, the
   Gradle default `versionName`, the iOS marketing version, the extensions' `manifest.json`. The release tool
   takes `versionName` from `app.json`; `versionCode` stays automatic.
+  "Update all" plans only apps the Store can update itself: a row listed with another signing key, or an id this Store does not know, is left to its own row and does not stop the queue. At start the Store abandons its own PackageInstaller sessions a crash left uncommitted, keeping committed ones and those an install job is using (`SessionSweep`).
 - **pdf-editor** — offline PDF editor, moved in from `~/Documents/pdf-editor`
   on 2026-10-26: `apps/pdf-editor-desktop` (Electron), `apps/pdf-editor-mobile`
   (Expo + WebView), both booting the shared engine in
@@ -506,6 +509,7 @@ Current apps:
   A "New Deputy task" Quick Settings tile and "Pin to home screen" for a saved
   task. Both open a draft only (`QuickDraftActivity`, not exported; a pinned shortcut carries only the
   saved task's id). Nothing starts without the owner's Start tap, and the gate is unchanged.
+  Missing usage is estimated (about 4 characters a token, rounded up) so leaving it out cannot skip the cost limits. Three rounds of the same two screens with a step on each (A, B, A, B, A, B) end the run as failed ("Deputy was going back and forth and stopped."). The run log holds no contact names or numbers (only how many matched) and cuts a tapped element's label at 60 characters. Child nodes from apps the policy blocks are skipped when the observation is built.
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
@@ -565,6 +569,7 @@ Current apps:
   and the screen stays `FLAG_SECURE`. After a save a notice says to delete the screenshot from the
   gallery. It counts as a scan, not typing, so "no typing or pasting of secrets" still holds
   (`docs/strongroom/DESIGN.md` 15.4).
+  Auto-lock counts from the owner's last use: the entry screen's once-a-second code read and the list and status re-reads after a sync (`peekRows`, `peekStatus`) do not extend it. A Google CSV that is not UTF-8 (Excel's plain CSV is Windows-1252) is refused. An autofill password suggestion is cut to the shortest `maxlength` among its boxes and is not offered when a box holds fewer than 8 characters. The repeat-password box is among the fields the web-domain check covers.
 - **halo** (`apps/halo`) — edge visualizer: audio-reactive lights around the screen edge and
   an always-on display. It also carries Notch, the pill around the camera (`modules/notch-island`,
   fed by halo-engine's one notification listener; the separate `notch` app is gone). Android only,
@@ -605,6 +610,7 @@ Current apps:
   Halo's own switches through the same settings write as the app, and a tile's state follows the stored
   switch. Exported only behind `BIND_QUICK_SETTINGS_TILE`; nothing leaves the phone.
   `BootReceiver` checks the action before it logs anything. One wiring test (`packages/app-link-contract/src/__tests__/wiring.test.ts`) covers every exported receiver in every app: it listens only to protected system broadcasts or holds a permission, takes SMS only behind `BROADCAST_SMS`, and its `onReceive` checks the action first.
+  Charging means plugged in (`PowerState.charging`: a positive `EXTRA_PLUGGED`; a battery status alone does not count). A battery level Android cannot read shows no percentage, not 0%. A link pulse held back by a dark screen or quiet hours is checked again a whole period later, not at once.
 - **strongroom-extension** (`apps/strongroom-extension`) — Strongroom for Chrome
   (Manifest V3, Mac and Windows, loaded unpacked). Its own local vault in the
   Android vault format (`packages/strongroom-core`, checked against the shared
@@ -792,6 +798,7 @@ Current apps:
   "Receipt in Nexus" on a payment opens `pdfeditor://scan/<id>` by explicit intent after
   `trustedActivity`; Remove link is always offered. A bank message that replaces an AI-only
   payment carries its receipt link over.
+  Search folding is shared by Nexus (`normalizeForSearch`), Inflow (`SearchText.fold`) and Clipboard (`ClipSearch`): heh forms and teh marbuta fold to ہ, ى and ي fold to ی, Arabic-Indic and Persian digits fold to ASCII, and the soft hyphen is dropped. `apps/clipboard/src/__tests__/search-vectors.json` is the one shared vector file. Library step 8 and Inflow schema v12 (`SearchRefold`, 500 items a turn) fold existing data again. Gmail: an email that fails to download is tried again on the next 3 syncs (`GmailRetry`), then given up and counted for Settings. The app-password error reads "An app password has 16 letters. Copy it again from your Google account." A month with no transactions is listed but never notifies. A late weekly report removes only the "so far" rows of the week it covers, so the new week's report stays.
 - **clipboard** (`apps/clipboard`) — the owner's own clipboard history, replacing Gboard's
   1-hour delete. Android only, private Store only (`com.haroon.clipboard`). An
   AccessibilityService (`CaptureService` in `modules/clipboard-core`) saves copies in the
@@ -840,6 +847,7 @@ Current apps:
   clipboard is read, in `captureFocused` and in `ClipStore.capture` and `saveShared`; an unknown source is
   allowed unless paused, until-resumed is stored as `Long.MAX_VALUE`, and "Save to Clipboard" shows a
   toast when paused or listed. A copy the policy refused is remembered (see the refused-copy mark above), so the app-open read does not save it.
+  Image clips are saved (the capture's own fingerprint claim is not a repeat). The bubble is hidden while the phone is locked (`KeyguardManager.isKeyguardLocked`; no answer counts as locked), over the lock screen's password keyboard too, and lists the first 50 text clips, pinned first. An open list closes when the screen size changes. The whole-store prune runs at most once an hour (and at the first use in a process); in between only expired one-time codes are deleted, so a code still goes at exactly 10 minutes.
 - **ai-hub** (`apps/ai-hub`, shown as "AI hub") — the one place on the phone where AI is
   configured: Gemini and Groq keys (several per service, hand-over to the next key, sealed with
   an Android Keystore key), a model per job, an on/off switch per app, and a
@@ -884,6 +892,7 @@ Current apps:
   (calls, tokens, images, texts, audio seconds) for 30 days, shown as "Today" and "Last 30 days" on
   the Apps screen; lifetime totals and old files are unchanged; still counts only, never prompts
   or replies.
+  Cancel stops sending: once a request is cancelled or the hub closes, a rate-limit wait ends and no further call is made, so a cancelled request is not sent or billed again. A 429 holds every service whose keys answered it (chat set to Groq with only a Gemini key holds Gemini), as well as the job's own service.
 - **sieve** (`apps/sieve`) — the owner's ad blocker for Chrome (Manifest V3), sold through
   the Chrome Web Store (release state in `docs/handoffs/sieve.md`). Filter compiler and
   settings logic in `packages/sieve-core`; how to install and what is verified in
