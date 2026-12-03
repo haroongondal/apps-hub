@@ -17,6 +17,7 @@ G.pdfjsLib.GlobalWorkerOptions.workerSrc = here('./vendor/pdf.worker.min.js');
 // textedit.js is a classic script: its functions become globals, as in the page
 vm.runInThisContext(fs.readFileSync(here('./textedit.js'), 'utf8'), { filename: 'textedit.js' });
 const RD = require('./redact.js');
+const RP = require('./pages.js');
 const te = require('./textedit.js');
 const { PDFLib, pdfjsLib, analyzePageText, rewritePageText } = G;
 // node has no standard font files; PDF.js says so on every load and falls back to its metrics
@@ -119,7 +120,7 @@ async function save(src: Uint8Array, { boxes = {}, edits = [], rot = {} }: Plan 
     const fontCache = new Map();
     const lib = await PDFLib.PDFDocument.load(s.bytes, { ignoreEncryption: true });
     if (lib.isEncrypted) throw Object.assign(new Error('encrypted'), { encrypted: true });
-    const cp = await out.copyPages(lib, pages.map(p => p.index));
+    const cp = await RP.copyPagesLinked(out, lib, pages.map(p => p.index));
     for (const [n, pg] of pages.entries()) {
       const p = cp[n];
       out.addPage(p);
@@ -516,7 +517,7 @@ async function saveKept(src: Uint8Array, keep: number[], boxes: Record<number, B
     const s: any = { bytes: src, lib: await PDFLib.PDFDocument.load(src, { ignoreEncryption: true }) };
     const out = await PDFLib.PDFDocument.create({ updateMetadata: false });
     const lib = await PDFLib.PDFDocument.load(src, { ignoreEncryption: true });
-    const cp = await out.copyPages(lib, keep);
+    const cp = await RP.copyPagesLinked(out, lib, keep);
     const checks: any[] = [];
     for (const [n, index] of keep.entries()) {
       const pdfPage = await doc.getPage(index + 1), vp = pdfPage.getViewport({ scale: 1 }), p = cp[n];

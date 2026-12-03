@@ -8,6 +8,7 @@ window.pdfEditorShell = function (main) {
   const A = main;
   const AR = window.pdfEditorArabic;
   const RD = window.pdfEditorRedact;
+  const RP = window.pdfEditorPages;
   const S = 1.5, SVG = 'http://www.w3.org/2000/svg';
   const $ = s => document.querySelector(s);
   const sources = [];   // { bytes, doc, lib }
@@ -363,7 +364,8 @@ window.pdfEditorShell = function (main) {
       // pdf-lib can't decrypt: pages copied from a protected file would save blank or broken
       if (lib.isEncrypted) throw Object.assign(new Error('encrypted'), { encrypted: true });
       const idx = pages.filter(p => p.src === src).map(p => p.index);
-      const cp = await out.copyPages(lib, idx);
+      // not out.copyPages: links to other pages must land on the copies in the page tree
+      const cp = await RP.copyPagesLinked(out, lib, idx);
       return new Map(idx.map((i, k) => [i, cp[k]]));
     }));
     for (const [n, pg] of pages.entries()) {
