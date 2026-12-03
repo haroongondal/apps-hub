@@ -46,7 +46,7 @@ with `cd-engineering-tools:parallel-agents-coord` (section 0 loop with the ledge
   20, one write per app per minute) so the owner can allow it.
 - 2026-11-24, E2 (my call, owner decides if it stays): a per-call log in HubStore `call_log`
   (app, job, service, time; never prompt, reply or key; newest 200; Clear button), shown as
-  "Recent requests".
+  "Recent requests". Decided (owner, 2026-12-03): it stays exactly as it is.
 - 2026-11-24, E2: apiVersion 2 adds embed `dimensions` (rounded up to 128, 256, 512, 768, 1536 or
   3072, sent to Gemini as `dimensions`) and transcribe `segments` (Whisper `verbose_json`, reply
   gets `segments: [{start, end, text}]`). Version 1 requests are unchanged. The AIDL is unchanged.

@@ -338,8 +338,9 @@ Decision:
 - Text is drawn with Android `Canvas` into a bitmap and shown through `BitmapOverlay`, with fade and rise over
   12 frames.
 - Fonts: the OFL fonts already vendored in `packages/design-editor-engine/vendor/fonts`. Atkinson Hyperlegible Next
-  for Calm and Upbeat, Playfair Display for Cinematic, Noto Naskh Arabic when the title has Arabic script (Urdu
-  titles work).
+  for Calm and Upbeat, the phone's own serif for Cinematic, Noto Naskh Arabic when the title has Arabic script (Urdu
+  titles work). Decided (owner, 2026-12-03): Cinematic keeps the phone's serif and no font file (Playfair Display or
+  another) is added.
 - Outro: the last 1.5 s dips to the preset colour, with an optional short line (empty by default). No watermark, no
   app name.
 - Either can be switched off.
@@ -394,7 +395,7 @@ Then:
 | Transitions | crossfade, dip to white | cut on beat, slide, zoom, whip | dip to black, crossfade, zoom through |
 | Look | Warm | Vivid | Film |
 | Frame rate | 30 | 60 | 30 |
-| Title font | Atkinson Hyperlegible Next | Atkinson Hyperlegible Next Bold | Playfair Display |
+| Title font | Atkinson Hyperlegible Next | Atkinson Hyperlegible Next Bold | The phone's own serif (decided 2026-12-03) |
 
 ### 6.3 Copy (examples, sentence case)
 - "Only 5 good photos from these days. Add more days or pick photos yourself."
@@ -550,5 +551,7 @@ under the coord device claim.
   - (a) Keep FFmpeg out of reels? Recommended: yes, keep it out.
   - (b) Allow optional photo location for trips? Recommended: not now.
   - (c) Ship 5 or 6 CC0 songs inside the app (about 10 MB) so a reel has good music with no Freesound key?
-    Recommended: yes, owner picks the songs.
+    Decided (owner, 2026-12-03): no songs are bundled. Reels keep using the owner's Freesound picks, a song from the
+    phone, or no music.
+  - (e) A serif font file for Cinematic titles? Decided (owner, 2026-12-03): no; the phone's own serif stays.
   - (d) Default to 60 fps for Upbeat? Recommended: yes.
