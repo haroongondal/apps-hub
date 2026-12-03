@@ -184,6 +184,9 @@
   {"why": "fullwidth digit count", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=８", "refusal": "The QR's digit count is not a number"},
   {"why": "Persian digit period", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&period=۳۰", "refusal": "The QR's period is not a number"},
   {"why": "fullwidth period", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&period=３０", "refusal": "The QR's period is not a number"},
-  {"why": "percent-escaped Arabic-Indic digit", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=%D9%A8", "refusal": "The QR's digit count is not a number"}
+  {"why": "percent-escaped Arabic-Indic digit", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=%D9%A8", "refusal": "The QR's digit count is not a number"},
+  {"why": "a percent escape in Arabic-Indic digits", "uri": "otpauth://totp/Ex%٤١:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "refusal": "This QR is malformed"},
+  {"why": "a percent escape in fullwidth hex", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=%ＡＢ", "refusal": "This QR is malformed"},
+  {"why": "a signed ASCII percent escape still reads, on both sides", "uri": "otpauth://totp/Ex%+41:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "refusal": null}
  ]
 }

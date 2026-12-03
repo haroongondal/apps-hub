@@ -44,6 +44,8 @@ object Otp {
   // toIntOrNull alone also reads Arabic-Indic and fullwidth digits, which the extension's parser refuses: ASCII only, so both agree.
   private val ASCII_INT = Regex("[+-]?[0-9]+")
 
+  private val ASCII_HEX = Regex("[+-]?[0-9a-fA-F]+")
+
   private fun asciiInt(text: String): Int? = if (ASCII_INT.matches(text)) text.toIntOrNull() else null
 
   /** Null when [uri] is not a valid TOTP URI; [refusal] says why. */
@@ -190,7 +192,9 @@ object Otp {
         continue
       }
       if (i + 2 >= text.length) throw IllegalArgumentException("This QR is malformed")
-      val hex = text.substring(i + 1, i + 3).toIntOrNull(16) ?: throw IllegalArgumentException("This QR is malformed")
+      // ASCII only: toIntOrNull(16) alone also reads Arabic-Indic and fullwidth digits, which the extension refuses.
+      val escape = text.substring(i + 1, i + 3)
+      val hex = escape.takeIf { ASCII_HEX.matches(it) }?.toIntOrNull(16) ?: throw IllegalArgumentException("This QR is malformed")
       bytes.add(hex.toByte())
       i += 3
     }
