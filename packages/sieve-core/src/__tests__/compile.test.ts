@@ -48,6 +48,13 @@ test('a negated domain exempts that site from the selector', async () => {
   assert.deepEqual(out.cosmetic.unhide, { 'foo.com': ['.ad'], 'sub.bar.com': ['.zzz'] });
 });
 
+test('an exception that leaves out sites with ~ is skipped: it must not unhide or allow everywhere else', async () => {
+  const out = await compileFilters('##.ad\n~foo.com#@#.ad\n~foo.com#@#+js()', { firstId: 1 });
+  assert.deepEqual(out.cosmetic.unhide, {});
+  assert.deepEqual(out.cosmetic.scriptletExcept, {});
+  assert.deepEqual(out.skipped.map((e) => [e.line, e.reason]), [[2, 'negated-exception'], [3, 'negated-exception']]);
+});
+
 test('filter domains are keyed the way Chrome gives hostnames, and * means every site', async () => {
   const out = await compileFilters('Пример.рф##.ad\nExample.COM##.x\n*##.all\n||пример.рф^', { firstId: 1 });
   assert.deepEqual(out.cosmetic.hide, { 'xn--e1afmkfd.xn--p1ai': ['.ad'], 'example.com': ['.x'] });
@@ -279,6 +286,12 @@ test('a $removeparam name that is not ASCII is an error on its line, since Chrom
   assert.deepEqual(out.rules.map((r) => r.id), [1, 2], 'ids stay contiguous');
   for (const r of out.rules) assert.doesNotMatch(String(r.condition.urlFilter), /[^\x00-\x7f]/);
   assert.equal(out.sources[2], '||x.com^$removeparam=ref');
+});
+
+test('a repeated filter Chrome would refuse is an error on each of its lines, not only the last', async () => {
+  const out = await compileFilters('||x.example^$removeparam=über\n||ok.example^\n||x.example^$removeparam=über', { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [1, 3]);
+  assert.equal(out.rules.length, 1);
 });
 
 test('a block filter whose address is only | * and ^ is too general too: ^ matches the end of every address', async () => {
