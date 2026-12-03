@@ -78,3 +78,8 @@ test('Settings puts moving in, backing up and Delete all in their own groups, De
   const lastGroup = s.lastIndexOf('<Group');
   assert.ok(lastGroup < del && s.indexOf('<Row', lastGroup) === s.lastIndexOf('<Row'), 'Delete all is alone in the last group');
 });
+
+// Wave 27 cross-app pass: a search that finds nothing offers the way out, as Clipboard does.
+test('Nothing found in the vault offers Clear search', () => {
+  assert.match(src('VaultScreen.tsx'), /action=\{searching \? <Button label="Clear search" variant="secondary" onPress=\{\(\) => onView\(\{ \.\.\.view, query: '' \}\)\} \/> : undefined\}/);
+});

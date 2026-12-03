@@ -4,7 +4,7 @@ import { Button, Empty, Field, Group, Header, Notice, Readout, Row, Screen, Text
 import type { SuggestionRow } from '@apps-hub/autopilot-contract';
 import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type PaidHint, type Status } from 'inflow-core';
 import { dueLabel } from './ai.ts';
-import { waitingSummary } from './autopilot.ts';
+import { TRY_AGAIN, waitingSummary } from './autopilot.ts';
 import { AutopilotSettings } from './AutopilotSettings.tsx';
 import { Bar } from './Bar.tsx';
 import { startOfToday, whenLabel } from './format.ts';
@@ -120,6 +120,13 @@ export function HomeScreen({
     };
   }, [load, loadWaiting, importSms, syncGmail]);
 
+  // Wave 27 cross-app pass: a load that failed can be repeated safely from the notice.
+  const retryLoad = () => {
+    setError(null);
+    load();
+    loadWaiting();
+  };
+
   const pull = () => {
     setRefreshing(true);
     refreshStatus();
@@ -189,7 +196,11 @@ export function HomeScreen({
   return (
     <Screen scroll refreshing={refreshing} onRefresh={pull}>
       <Header title="Inflow" />
-      {error !== null && <Notice tone="danger">{error}</Notice>}
+      {error !== null && (
+        <Notice tone="danger" action={error === LOAD_ERROR ? <Button label={TRY_AGAIN} size="sm" onPress={retryLoad} /> : undefined}>
+          {error}
+        </Notice>
+      )}
       {notice && (
         <Notice
           tone={notice.tone}

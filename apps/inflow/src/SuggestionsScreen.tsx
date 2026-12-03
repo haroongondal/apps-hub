@@ -191,7 +191,11 @@ export function SuggestionsScreen({ onBack, onOpenAutopilot }: { onBack: () => v
     <Screen scroll>
       <Button label="Back" variant="ghost" size="sm" onPress={onBack} />
       <Header title="Suggestions" />
-      {error !== null && <Notice tone="danger">{error}</Notice>}
+      {error !== null && (
+        <Notice tone="danger" action={<Button label={TRY_AGAIN} size="sm" onPress={load} />}>
+          {error}
+        </Notice>
+      )}
       {message !== null && <ActionNotice message={message} />}
       {loaded && error === null && rows.length === 0 && (
         <Empty
