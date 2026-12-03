@@ -187,4 +187,14 @@ JVBERi0xLjQK
     assertEquals("hi", Email.read(nested(8), at)?.text)
     assertNull(Email.read(nested(9), at))
   }
+
+  // Wave 16 fuzz: an encoded word put a NUL and an ESC into the shown subject, and a plain part kept its CRLF line ends and raw controls.
+  @Test fun theNameSubjectAndTextHoldNoControlCharacter() {
+    val raw = "From: =?UTF-8?Q?Ali=07_Khan?= <a@b.pk>\r\nSubject: =?UTF-8?Q?a=00b=1Bc=0Ad?=\r\nMIME-Version: 1.0\r\n" +
+      "Content-Type: text/plain; charset=UTF-8\r\n\r\nDear customer,\r\nPKR 5\u0000 paid\r\n"
+    val e = Email.read(raw.toByteArray(Charsets.ISO_8859_1), at)!!
+    assertEquals("Ali Khan", e.fromName)
+    assertEquals("abc d", e.subject)
+    assertEquals("Dear customer,\nPKR 5 paid", e.text)
+  }
 }

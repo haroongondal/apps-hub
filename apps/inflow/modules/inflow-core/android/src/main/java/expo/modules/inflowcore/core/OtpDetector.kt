@@ -41,8 +41,9 @@ object OtpDetector {
   private const val TOKEN = "(?<!\\d)(?<!\\d[,.])(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4}|(?<!\\d[- ])\\d(?:[- ]\\d){3,7}(?![- ]\\d))(?!\\d)(?![,.]\\d)"
   private const val CODE_WORD = "(?:otp|one[- ]time\\s+(?:password|passcode|pin|code)|passcode|verification\\s+code|security\\s+code|او\\s*ٹی\\s*پی)"
   private const val ANY_CODE = "(?:$CODE_WORD|code|کوڈ)"
-  // Within one sentence: a full stop only inside "Rs." or before a number.
-  private const val GAP = "(?:[^.!?\\n۔]|(?<=rs)\\.|\\.(?=\\s*\\d)){1,40}?"
+  // Within one sentence: a full stop only inside "Rs.", before a number or inside a word ("Daraz.pk"). Up to 120 characters (Wave 16): a
+  // bank's OTP names the amount and the payee first ("Your OTP for Raast payment of Rs. 47,009.34 to JAYISHA NOOR (Meezan Bank) is 4829").
+  private const val GAP = "(?:[^.!?\\n۔]|(?<=rs)\\.|\\.(?=\\s*\\d)|\\.(?=\\p{L})){1,120}?"
   private const val IS = "(?:\\bis\\b|\\bhai\\b|ہے|:)"
   private const val YOUR = "(?:your|aap\\s*ka|apka|aapka|آپ\\s*کا)"
   private val STATED = Regex(

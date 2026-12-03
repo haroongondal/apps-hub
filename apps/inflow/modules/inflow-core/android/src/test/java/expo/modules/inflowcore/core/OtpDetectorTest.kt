@@ -223,4 +223,22 @@ class OtpDetectorTest {
     assertFalse(OtpDetector.isOtp(sms, "Decoded5521 items"))
     assertFalse(OtpDetector.isOtp(sms, "Spinning5521 times"))
   }
+
+  // Wave 16 fuzz: a bank's OTP names the amount and the payee before "is", and a long name pushed the code past the old 40-character gap
+  // (or a dot inside a name, "Daraz.pk", ended the sentence).
+  // With a money verb in the text ("to be sent") the code was then read as a transaction: kept, shown and sent to the AI.
+  @Test fun aCodeAfterALongAmountAndPayeeIsStillStated() {
+    val texts = listOf(
+      "Your one-time password for PKR 48,642.13 to be sent to Ali Khan from your A/C *2310 is 453264",
+      "Your OTP for Raast payment of Rs. 47,009.34 to JAYISHA NOOR (Meezan Bank) is 42403154. Never share it.",
+      "Your security code for the transfer of Rs. 19,489.41 to Some Person TMB is ٨١٢١٠",
+      "Your one-time password for PKR 2465.41 to be sent to Daraz.pk from your A/C: 0847-1***2310 is 218752",
+    )
+    for (t in texts) {
+      assertTrue(t, OtpDetector.statesCode(sms, t))
+      assertTrue(t, OtpSweep.isOtp(sms, t))
+    }
+    // Still one sentence only: a code after a full stop is not stated by the code word before it.
+    assertFalse(OtpDetector.statesCode(sms, "Never share your OTP with anyone. Your balance on 12 Nov is 48291"))
+  }
 }

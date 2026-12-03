@@ -38,13 +38,15 @@ object BankParser {
   )
   // Bank emails (HtmlText output or the raw text): "PKR." and no gap are allowed after the currency.
   private const val EMAIL_AMT = "PKR\\.?\\s*([\\d,]+(?:\\.\\d+)?)"
+  // Each part is atomic ("(?>…)"): the first "via Raast", "Account Details:" and masked number after the one before is the one, so a long
+  // email repeating the start with no "Transaction ID" is not retried with every later part (that took minutes and stalled the sync).
   private val UBL_RAAST_OUT = Regex(
-    "You\\s+paid\\s+$EMAIL_AMT\\s+to\\s+(.+?)\\s+via\\s+Raast.*?Account\\s+Details:.*?-\\s*(\\d*\\*+\\d{1,4})(?![\\d*]).*?Transaction\\s+ID:\\s*(\\d+)",
+    "You\\s+paid\\s+$EMAIL_AMT\\s+to\\s+(?>(.+?)\\s+via\\s+Raast)(?>.*?Account\\s+Details:)(?>.*?-\\s*(\\d*\\*+\\d{1,4})(?![\\d*])).*?Transaction\\s+ID:\\s*(\\d+)",
     FLAGS,
   )
-  // Only POS is known (R18); Tax/Charges also shows "PKR 0.0000/-", so the amount must follow the Amount label.
+  // Only POS is known (R18); Tax/Charges also shows "PKR 0.0000/-", so the amount must follow the Amount label. The first POS line is atomic, as above.
   private val ALFALAH_POS = Regex(
-    "Account/IBAN\\s+[\\d*]*?(\\d{4})(?![\\d*]).*?Transaction\\s+Type\\s+POS\\b.*?\\bAmount\\s+$EMAIL_AMT\\s*/-",
+    "Account/IBAN\\s+[\\d*]*?(\\d{4})(?![\\d*])(?>.*?Transaction\\s+Type\\s+POS\\b).*?\\bAmount\\s+$EMAIL_AMT\\s*/-",
     FLAGS,
   )
   // Alfalah SMS (stage 4b): "BAF"/"BAFL" before A/C is optional; UBL stays with UBL_RAAST.
@@ -69,13 +71,13 @@ object BankParser {
       return parsed(Direction.OUT, m.groupValues[2], "Alfalah ${m.groupValues[1]}", merchant.ifEmpty { null }, null)
     }
     UBL_RAAST.find(text)?.let { m ->
-      return parsed(Direction.IN, m.groupValues[1], "UBL ${m.groupValues[3]}", m.groupValues[2].replace(SPACES, " "), m.groups[4]?.value)
+      return parsed(Direction.IN, m.groupValues[1], "UBL ${m.groupValues[3]}", ublName(m.groupValues[2]), m.groups[4]?.value)
     }
     UBL_RAAST_OUT.find(text)?.let { m ->
       val shown = m.groupValues[3]
       val digits = if ('*' in shown) shown.substringAfterLast('*') else shown.takeLast(4)
       if (digits.isEmpty()) return null
-      return parsed(Direction.OUT, m.groupValues[1], "UBL $digits", m.groupValues[2].replace(SPACES, " "), m.groupValues[4], digits.length < 4)
+      return parsed(Direction.OUT, m.groupValues[1], "UBL $digits", ublName(m.groupValues[2]), m.groupValues[4], digits.length < 4)
     }
     ALFALAH_POS.find(text)?.let { m ->
       return parsed(Direction.OUT, m.groupValues[2], "Alfalah ${m.groupValues[1]}", null, ALFALAH_REF.find(text)?.groupValues?.get(1))
@@ -89,6 +91,9 @@ object BankParser {
     }
     return null
   }
+
+  // A name of only spaces ("received from   in your UBL A/C") is no name: a blank one would show empty and keep a later message's name out.
+  private fun ublName(raw: String): String? = raw.replace(SPACES, " ").trim().ifEmpty { null }
 
   private fun cleanName(raw: String): String? =
     raw.replace(SPACES, " ").trim().replace(CONSUMER_ID, "").replace(MASKED_IBAN, "").trim().ifEmpty { null }

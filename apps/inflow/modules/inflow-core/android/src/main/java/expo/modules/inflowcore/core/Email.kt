@@ -28,15 +28,24 @@ object Email {
 
   private class Found { var html: String? = null; var plain: String? = null }
 
+  // The name, subject and text are shown, searched and sent to the AI: a plain part's CRLF lines become \n, and no other control character
+  // stays (an encoded word can carry a NUL or an ESC). The name and subject are one line.
+  private val CONTROL = Regex("[\\p{Cc}&&[^\\n\\t]]")
+  private val LINE_BREAKS = Regex("[\\t\\n\\x0B\\f\\r]+")
+
+  private fun plainText(raw: String): String = raw.replace(NBSP, ' ').replace("\r\n", "\n").replace('\r', '\n').replace(CONTROL, "")
+
+  private fun oneLine(raw: String): String = raw.replace(LINE_BREAKS, " ").replace(CONTROL, "").trim()
+
   /** Null when the bytes are not a readable message or have no text body. */
   fun read(raw: ByteArray, at: Long): RawEmail? = try {
     val msg = MimeMessage(session, ByteArrayInputStream(raw))
     val from = msg.getFrom()?.firstOrNull() as? InternetAddress
     val address = from?.address?.trim()
     val found = Found().also { collect(msg, it, 0) }
-    val text = (found.html?.let(HtmlText::toPlain) ?: found.plain?.replace(NBSP, ' '))?.trim()
+    val text = (found.html?.let(HtmlText::toPlain) ?: found.plain?.let(::plainText))?.trim()
     if (address.isNullOrEmpty() || text.isNullOrEmpty()) null
-    else RawEmail(msg.messageID?.trim(), from.personal?.trim()?.ifEmpty { null }, address, msg.subject.orEmpty(), text, at)
+    else RawEmail(msg.messageID?.trim(), from.personal?.let(::oneLine)?.ifEmpty { null }, address, oneLine(msg.subject.orEmpty()), text, at)
   } catch (e: Exception) {
     null
   }

@@ -9,10 +9,16 @@ object HtmlText {
   private val ENTITY = Regex("&(nbsp|amp|lt|gt|quot|#\\d+|#[xX][0-9a-fA-F]+);")
   private val BLANKS = Regex("[ \\t]+")
   private val GAPS = Regex("\\n{3,}")
+  // The text is shown, searched and sent to the AI: no control character but a line break or a tab (tabs then fold into spaces).
+  private val CONTROL = Regex("[\\p{Cc}&&[^\\n\\t]]")
+  // HTML reads &#128; to &#159; as Windows-1252, as old mail writes them (&#146; for ’, &#150; for –); the five unused ones stay controls.
+  private const val CP1252 =
+    "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F" +
+      "\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178"
 
   fun toPlain(html: String): String {
     val flat = dropBlocks(html).replace(BREAKS, "\n").replace(TAG, " ")
-    return decode(flat).replace('\u00A0', ' ').replace("\r\n", "\n").replace('\r', '\n')
+    return decode(flat).replace('\u00A0', ' ').replace("\r\n", "\n").replace('\r', '\n').replace(CONTROL, "")
       .lines().joinToString("\n") { it.replace(BLANKS, " ").trim() }
       .replace(GAPS, "\n\n").trim()
   }
@@ -61,7 +67,12 @@ object HtmlText {
       "quot" -> "\""
       else -> {
         val code = if (e[1] == 'x' || e[1] == 'X') e.substring(2).toIntOrNull(16) else e.substring(1).toIntOrNull()
-        if (code != null && Character.isValidCodePoint(code)) String(Character.toChars(code)) else m.value
+        // NUL and half a surrogate pair are no character: kept as text, like a number past Unicode.
+        when {
+          code == null || code == 0 || code in 0xD800..0xDFFF || !Character.isValidCodePoint(code) -> m.value
+          code in 0x80..0x9F -> CP1252[code - 0x80].toString()
+          else -> String(Character.toChars(code))
+        }
       }
     }
   }
