@@ -18,7 +18,6 @@ import com.opentunnel.open_tunnel_vpn.firewall.FirewallService
 import com.opentunnel.open_tunnel_vpn.engines.EngineAdapter
 import com.opentunnel.open_tunnel_vpn.engines.EngineConfig
 import com.opentunnel.open_tunnel_vpn.engines.EngineUnavailableException
-import com.opentunnel.open_tunnel_vpn.engines.OpenVpnEngine
 import com.opentunnel.open_tunnel_vpn.engines.TunnelEngine
 import expo.modules.opentunnelnative.KillSwitch
 import expo.modules.opentunnelnative.KillSwitchEvent
@@ -153,17 +152,19 @@ class OpenTunnelVpnService : VpnService() {
       ServiceContracts.ACTION_STOP -> stopTunnel(startId)
       // The engine already ended on its own and reported the final state.
       ServiceContracts.ACTION_RELEASE -> {
-        // Only OpenVpnEngine sends RELEASE (sessions start at 1); any other running engine is never the sender.
-        val current = engine?.let { (it as? OpenVpnEngine)?.session ?: 0L }
-        if (ServiceContracts.isStaleRelease(current, intent?.getLongExtra(ServiceContracts.EXTRA_ENGINE, 0L) ?: 0L)) {
+        // Both engines send RELEASE when their tunnel ends by itself; sessions start at 1 and are shared, so a replaced one is stale.
+        val current = engine?.session
+        val revoked = intent?.getBooleanExtra(ServiceContracts.EXTRA_REVOKED, false) == true
+        val sender = intent?.getLongExtra(ServiceContracts.EXTRA_ENGINE, 0L) ?: 0L
+        val nextArmed = KillSwitch.onRelease(armed, killSwitchEnabled, current, sender, revoked)
+        if (nextArmed == null) {
           Log.i(TAG, "ignored a release from a replaced engine")
           return START_NOT_STICKY
         }
         engine?.let { runCatching { it.stop() } }
         engine = null
         TrafficTicker.stop()
-        val revoked = intent?.getBooleanExtra(ServiceContracts.EXTRA_REVOKED, false) == true
-        setArmed(KillSwitch.next(armed, killSwitchEnabled, if (revoked) KillSwitchEvent.ENGINE_REVOKED else KillSwitchEvent.ENGINE_ENDED))
+        setArmed(nextArmed)
         // Blocked: the service, its notice and the server flag stay until a relay connects or the user stops blocking.
         if (armed && holdBlock()) return START_NOT_STICKY
         setServerActive(false)
