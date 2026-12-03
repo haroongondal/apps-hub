@@ -48,6 +48,13 @@ test('a negated domain exempts that site from the selector', async () => {
   assert.deepEqual(out.cosmetic.unhide, { 'foo.com': ['.ad'], 'sub.bar.com': ['.zzz'] });
 });
 
+test('an exception that leaves out sites with ~ is skipped: it must not unhide or allow everywhere else', async () => {
+  const out = await compileFilters('##.ad\n~foo.com#@#.ad\n~foo.com#@#+js()', { firstId: 1 });
+  assert.deepEqual(out.cosmetic.unhide, {});
+  assert.deepEqual(out.cosmetic.scriptletExcept, {});
+  assert.deepEqual(out.skipped.map((e) => [e.line, e.reason]), [[2, 'negated-exception'], [3, 'negated-exception']]);
+});
+
 test('filter domains are keyed the way Chrome gives hostnames, and * means every site', async () => {
   const out = await compileFilters('Пример.рф##.ad\nExample.COM##.x\n*##.all\n||пример.рф^', { firstId: 1 });
   assert.deepEqual(out.cosmetic.hide, { 'xn--e1afmkfd.xn--p1ai': ['.ad'], 'example.com': ['.x'] });
