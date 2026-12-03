@@ -18,6 +18,7 @@ import expo.modules.clipboardcore.core.BubblePlace
 import expo.modules.clipboardcore.core.CaptureGate
 import expo.modules.clipboardcore.core.CapturePolicy
 import expo.modules.clipboardcore.core.ClipLinks
+import expo.modules.clipboardcore.core.ClipSchema
 import expo.modules.clipboardcore.core.ClipKind
 import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
@@ -25,7 +26,6 @@ import expo.modules.clipboardcore.core.ImageClip
 import expo.modules.clipboardcore.core.SharedText
 import java.io.File
 import java.io.InputStream
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,32 +61,23 @@ data class Clip(
   )
 }
 
-class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context, "clips.db", null, 2) {
+class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context, "clips.db", null, ClipSchema.VERSION) {
   private val app: Context = context
   @Volatile private var lastFingerprint: Int? = null
   /** A deleted hidden clip's fingerprint, in memory only (CaptureGate.forget). */
   @Volatile private var dismissedHidden: Int? = null
   /** When the whole store was last swept in this process; null until the first save or read. */
   @Volatile private var lastFullPrune: Long? = null
-  /** Image clips whose file this process is still moving in (saved row, file not there yet). */
-  private val writing: MutableSet<Long> = ConcurrentHashMap.newKeySet()
   private val imageBusy = AtomicBoolean(false)
   private val mainHandler = Handler(Looper.getMainLooper())
   private val prefs = context.getSharedPreferences("clip_store", Context.MODE_PRIVATE)
 
   override fun onCreate(db: SQLiteDatabase) {
-    db.execSQL(
-      "CREATE TABLE clips (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, " +
-        "text TEXT, mime TEXT, source TEXT, via TEXT NOT NULL, grab_ms INTEGER, pinned INTEGER NOT NULL DEFAULT 0, pinned_at INTEGER)",
-    )
+    db.execSQL(ClipSchema.CREATE)
   }
 
-  // Version 2 adds pinned_at; clips pinned before it count as pinned when they were saved.
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-    if (oldVersion < 2) {
-      db.execSQL("ALTER TABLE clips ADD COLUMN pinned_at INTEGER")
-      db.execSQL("UPDATE clips SET pinned_at = at WHERE pinned = 1")
-    }
+    ClipSchema.upgrade(oldVersion, ImageClip.filed(imageDir().list()?.toList() ?: emptyList())).forEach { db.execSQL(it) }
   }
 
   fun capture(resolver: ContentResolver, clip: ClipData?, source: String?, via: String, grabMs: Long?): Boolean {
@@ -273,25 +264,21 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
         if (c.moveToFirst() && c.getString(0) == kind.id && c.getString(1) == text) return 0L
       }
     }
-    // Saved and marked as being written under the store's lock, so a sweep never takes a row whose file is still coming.
-    val id = synchronized(this) {
-      db.insert("clips", null, ContentValues().apply {
-        put("at", System.currentTimeMillis())
-        put("kind", kind.id)
-        put("text", text)
-        put("mime", mime)
-        put("source", source)
-        put("via", via)
-        put("grab_ms", grabMs)
-      }).also { if (it > 0L && afterInsert != null) writing.add(it) }
-    }
+    // addId and the sweep are both @Synchronized on the store, so the sweep never sees a row whose file is still coming.
+    val id = db.insert("clips", null, ContentValues().apply {
+      put("at", System.currentTimeMillis())
+      put("kind", kind.id)
+      put("text", text)
+      put("mime", mime)
+      put("source", source)
+      put("via", via)
+      put("grab_ms", grabMs)
+      if (afterInsert != null) put("has_file", 1)
+    })
     if (id <= 0L) return 0L
-    if (afterInsert != null) {
-      val written = try { afterInsert(id) } finally { writing.remove(id) }
-      if (!written) {
-        db.delete("clips", "id = ?", arrayOf(id.toString()))
-        return 0L
-      }
+    if (afterInsert != null && !afterInsert(id)) {
+      db.delete("clips", "id = ?", arrayOf(id.toString()))
+      return 0L
     }
     prefs.edit().remove(DISMISSED).apply()
     dismissedHidden = null
@@ -505,16 +492,16 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val all = mutableListOf<Long>()
     val clamps = mutableMapOf<Long, Map<String, Long>>()
     val toHide = mutableListOf<Long>()
-    val images = mutableListOf<Long>()
+    val images = mutableListOf<ImageClip.Row>()
     // Short text rows are read back too: an older build saved some codes as text, and they follow the code rule (10 minutes, no text).
     val expired = db.rawQuery(
-      "SELECT id, kind, at, pinned, pinned_at, CASE WHEN kind = 'text' AND length(text) <= $RECHECK_CHARS THEN text END FROM clips", null,
+      ClipSchema.sweepSelect(RECHECK_CHARS), null,
     ).use { c ->
       buildList {
         while (c.moveToNext()) {
           val id = c.getLong(0)
           all.add(id)
-          if (c.getString(1) == ClipKind.IMAGE.id) images.add(id)
+          if (c.getString(1) == ClipKind.IMAGE.id) images.add(ImageClip.Row(id, c.getInt(3) != 0, c.getInt(6) != 0))
           val pinnedAt = if (c.isNull(4)) null else c.getLong(4)
           when (val fate = Expiry.sweep(c.getString(1), c.getString(5), c.getLong(2), c.getInt(3) != 0, pinnedAt, now, days)) {
             Expiry.Sweep.Delete -> add(id)
@@ -533,8 +520,9 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     toHide.forEach { id ->
       db.update("clips", ContentValues().apply { put("kind", ClipKind.CODE.id); putNull("text") }, "id = ?", arrayOf(id.toString()))
     }
-    // A process that died between saving an image clip and moving its file in left a row that shows nothing: it goes too.
-    val gone = expired + ImageClip.broken(images - expired.toSet(), imageDir().list()?.toList() ?: emptyList(), writing)
+    // A process that died between saving an image clip and moving its file in left a row that shows nothing: it goes too, unless the
+    // owner pinned it or it is a legacy row that never had a file.
+    val gone = expired + ImageClip.broken(images.filter { it.id !in expired }, imageDir().list()?.toList() ?: emptyList())
     if (gone.isNotEmpty()) {
       db.beginTransaction()
       try {

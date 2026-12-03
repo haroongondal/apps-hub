@@ -197,9 +197,14 @@ test('a page button that stays down says so with aria-pressed, not by its colour
     const src = read(f);
     const lines = src.split('\n');
     lines.forEach((l, i) => {
-      if (!/classList\.toggle\('on'/.test(l)) return;
-      // Panels and sections show or hide; only a button needs to say it is pressed (the button may be named on the loop's line).
-      if (/section/.test(l) || !/button/.test(lines.slice(Math.max(0, i - 1), i + 1).join('\n'))) return;
+      const v = /(\w+)\.classList\.toggle\('on'/.exec(l)?.[1];
+      if (!v) return;
+      // The element is named where the loop binds it, which may be a few lines up (a forEach or for-of with a block body).
+      let bind = '';
+      for (let j = i; j >= Math.max(0, i - 6) && !bind; j--) if (new RegExp(`forEach\\(\\(?${v}\\b|\\b(?:const|let) ${v} of\\b`).test(lines[j]!)) bind = lines[j]!;
+      const named = bind || lines.slice(Math.max(0, i - 1), i + 1).join('\n');
+      // Panels and sections show or hide; only a button needs to say it is pressed.
+      if (/section/.test(l) || /section/.test(named) || !/button/.test(named)) return;
       if (!/aria-pressed/.test(lines.slice(i, i + 3).join('\n'))) bad.push(`${f}:${i + 1} toggles on for a button without aria-pressed`);
     });
     for (const m of src.matchAll(/<button\b[^>]*class="\$\{[^}]*\? 'on' : ''\}"[^>]*>/g)) {

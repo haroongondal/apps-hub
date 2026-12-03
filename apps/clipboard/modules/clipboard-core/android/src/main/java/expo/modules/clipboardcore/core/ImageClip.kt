@@ -49,14 +49,24 @@ object ImageClip {
   fun orphans(names: List<String>, liveIds: Set<Long>): List<String> = names.filter { n -> idOf(n)?.let { it !in liveIds } ?: true }
 
   /**
-   * The image clips in [imageIds] whose saved image is gone from [fileNames] (the image folder), which a sweep deletes: a process that died
-   * after it saved the row and before it moved the file in leaves a row that shows nothing and cannot be put back. [writing] are the rows
-   * whose file this process is still moving in; they are kept.
+   * An image row as the sweep reads it. [hasFile]: saved by a build that keeps the picture in [DIR] (ClipSchema version 3, or found there
+   * when the database was upgraded). A row without it is from a build that kept only the other app's address and never had a file.
    */
-  fun broken(imageIds: Collection<Long>, fileNames: Collection<String>, writing: Set<Long>): List<Long> {
+  data class Row(val id: Long, val pinned: Boolean, val hasFile: Boolean)
+
+  /**
+   * The image rows in [rows] whose saved image is gone from [fileNames] (the image folder), which a sweep deletes: a process that died
+   * after it saved the row and before it moved the file in leaves a row that shows nothing and cannot be put back. A pinned row is never
+   * named (the owner kept it), and neither is a legacy row that never had a file. A capture saves its row and moves its file in under the
+   * store's lock, and the sweep takes the same lock, so a row whose file is still coming is never seen here.
+   */
+  fun broken(rows: Collection<Row>, fileNames: Collection<String>): List<Long> {
     val present = fileNames.filter { !it.endsWith(".png") }.mapNotNull(::idOf).toSet()
-    return imageIds.filter { it !in present && it !in writing }
+    return rows.filter { it.hasFile && !it.pinned && it.id !in present }.map { it.id }
   }
+
+  /** The clip ids whose image file is in [fileNames] (thumbnails excluded): the rows an upgrade marks as having a file. */
+  fun filed(fileNames: Collection<String>): List<Long> = fileNames.filter { !it.endsWith(".png") }.mapNotNull(::idOf).sorted()
 
   /** The link provider's authority; Clipboard never reads its own providers. */
   const val LINK_AUTHORITY = "com.haroon.clipboard.applink"

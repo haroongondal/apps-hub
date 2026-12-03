@@ -16,6 +16,16 @@
   const SCALE = 3, MAX_SIDE = 8192, LINE = 1.2;
   const FONT_STACK = '"Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Helvetica, Arial, sans-serif';
 
+  // Plain words for a PDF that would not open; the parser's own message ("Invalid PDF structure.") is never shown.
+  // The same two sentences as the phone app's openFailedText (apps/pdf-editor-mobile/src/editor/bridge.ts).
+  function openFailureMessage(err) {
+    const raw = String((err && err.message) || err || '');
+    if (/password|encrypt/i.test(raw)) {
+      return "This PDF is locked with a password, so it couldn't be opened. Remove the password in another app, then try again.";
+    }
+    return "This file couldn't be opened as a PDF. It may be damaged: check that it opens in another app, then try again.";
+  }
+
   // Plain words for a save failure; the raw library message is never shown to the owner.
   function saveFailureMessage(err) {
     if (err && err.encrypted) {
@@ -60,7 +70,7 @@
     return { blob, width, height };
   }
 
-  const api = { hasArabicScript, saveFailureMessage, renderTextBox };
+  const api = { hasArabicScript, saveFailureMessage, openFailureMessage, renderTextBox };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.pdfEditorArabic = api;
 })();

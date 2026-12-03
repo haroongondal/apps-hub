@@ -187,7 +187,7 @@ const mobileAdapter = {
   confirm(message) { return confirmSheet(message); },
   emitDocumentLoaded(info) { post({ type: 'documentLoaded', ...info }); },
   emitDocInfo(info) { post({ type: 'docInfo', ...info, thumb: info.thumb && info.thumb.split(',')[1] }); },
-  supports: { dragDrop: false, keyboard: false, fileInputs: false },
+  supports: { dragDrop: false, keyboard: false, fileInputs: false, openFailureShown: true },
 };
 pdfEditorShell(mobileAdapter);
 document.querySelector('#docopen').onclick = () => mobileAdapter.pickPdf(false);

@@ -366,7 +366,8 @@ window.pdfEditorShell = function (main) {
   }
 
   const openFile = (f, append) => f && loadPdf(f, append && sources.length > 0).catch(err => {
-    A.alert('Could not open PDF: ' + err.message);
+    // The phone app shows its own alert from emitDocumentLoaded, so the page adds no second message there.
+    if (!A.supports.openFailureShown) A.alert(AR.openFailureMessage(err));
     A.emitDocumentLoaded({ ok: false, name: f?.name ?? fileName, error: err.message });
   });
   if (A.supports.fileInputs) {
