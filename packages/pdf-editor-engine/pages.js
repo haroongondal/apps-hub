@@ -8,7 +8,8 @@
   // first: a kept page to its own copy, a page left out to null.
   // With `form`, the result also carries the source's form fields that still have a widget on a
   // kept page (result.form), for addForm; lib must be a load of its own, as its field tree is cut.
-  async function copyPagesLinked(out, lib, indices, { form = false } = {}) {
+  // With `outline`, it also carries the source's bookmarks (result.outline), for addOutline.
+  async function copyPagesLinked(out, lib, indices, { form = false, outline = false } = {}) {
     const { PDFObjectCopier, PDFPage, PDFNull } = PDFLib;
     await lib.flush();
     const copier = PDFObjectCopier.for(lib.context, out.context);
@@ -35,7 +36,103 @@
         needAppearances: acro.lookup(N('NeedAppearances')) === PDFLib.PDFBool.True,
       };
     }
+    if (outline) pages.outline = keptOutline(lib, copier, new Map(indices.map((i, k) => [all[i].ref, refs[k]])));
     return pages;
+  }
+
+  // The source's bookmarks as a tree of { title, dest, uri, open, color, flags, children }, each
+  // pointing at the copy of its page (pageMap: source page ref to copy ref). A bookmark whose page was
+  // left out goes and its children move up into its place; one with no page (a web link) stays.
+  function keptOutline(lib, copier, pageMap) {
+    const { PDFDict, PDFArray, PDFName, PDFRef, PDFString, PDFHexString, PDFNumber } = PDFLib, N = PDFName.of, ctx = lib.context;
+    const root = lib.catalog.lookupMaybe(N('Outlines'), PDFDict);
+    if (!root) return null;
+    const isText = x => x instanceof PDFString || x instanceof PDFHexString;
+    let names = null;
+    const named = key => {
+      if (!names) {
+        names = new Map();
+        const old = lib.catalog.lookup(N('Dests'));
+        if (old instanceof PDFDict) for (const [k, v] of old.entries()) names.set(k.decodeText(), ctx.lookup(v));
+        const tree = lib.catalog.lookup(N('Names'));
+        const visit = (node, depth) => {
+          if (!(node instanceof PDFDict) || depth > 32) return;
+          const list = node.lookup(N('Names'));
+          if (list instanceof PDFArray) for (let k = 0; k + 1 < list.size(); k += 2) if (isText(list.lookup(k))) names.set(list.lookup(k).decodeText(), list.lookup(k + 1));
+          const kids = node.lookup(N('Kids'));
+          if (kids instanceof PDFArray) for (let k = 0; k < kids.size(); k++) visit(kids.lookup(k), depth + 1);
+        };
+        if (tree instanceof PDFDict) visit(tree.lookup(N('Dests')), 0);
+      }
+      return names.get(key);
+    };
+    // the copied destination, null when its page was left out, undefined when it names no page
+    const target = item => {
+      let d = item.lookup(N('Dest'));
+      if (!d) {
+        const a = item.lookup(N('A'));
+        if (a instanceof PDFDict && a.lookup(N('S')) === N('GoTo')) d = a.lookup(N('D'));
+      }
+      if (isText(d) || d instanceof PDFName) d = named(d.decodeText());
+      if (d instanceof PDFDict) d = d.lookup(N('D'));
+      if (!(d instanceof PDFArray) || !(d.get(0) instanceof PDFRef)) return undefined;
+      const to = pageMap.get(d.get(0));
+      return to ? [to, ...d.asArray().slice(1).map(x => copier.copy(x))] : null;
+    };
+    const seen = new Set();
+    const walk = first => {
+      const items = [];
+      for (let it = first; it instanceof PDFDict && !seen.has(it) && seen.size < 100000; it = it.lookup(N('Next'))) {
+        seen.add(it);
+        const children = walk(it.lookup(N('First')));
+        const dest = target(it);
+        if (dest === null) { items.push(...children); continue; }
+        const a = it.lookup(N('A')), title = it.lookup(N('Title')), count = it.lookup(N('Count'));
+        items.push({
+          title: isText(title) ? copier.copy(title) : PDFString.of(''),
+          dest, uri: dest === undefined && a instanceof PDFDict && a.lookup(N('S')) === N('URI') ? copier.copy(a) : null,
+          open: count instanceof PDFNumber && count.asNumber() > 0,
+          color: it.get(N('C')) && copier.copy(it.get(N('C'))), flags: it.get(N('F')) && copier.copy(it.get(N('F'))),
+          children,
+        });
+      }
+      return items;
+    };
+    return walk(root.lookup(N('First')));
+  }
+
+  // Writes the kept bookmarks of every source (copyPagesLinked's result.outline), in source order.
+  function addOutline(out, outlines) {
+    const items = outlines.flatMap(o => o || []);
+    if (!items.length) return;
+    const { PDFNumber, PDFName } = PDFLib, N = PDFName.of, ctx = out.context;
+    const write = (list, parent) => {
+      const refs = list.map(() => ctx.nextRef());
+      let visible = 0;
+      list.forEach((it, k) => {
+        const d = ctx.obj({});
+        d.set(N('Title'), it.title);
+        d.set(N('Parent'), parent);
+        if (k > 0) d.set(N('Prev'), refs[k - 1]);
+        if (k < refs.length - 1) d.set(N('Next'), refs[k + 1]);
+        if (it.dest) d.set(N('Dest'), ctx.obj(it.dest));
+        else if (it.uri) d.set(N('A'), it.uri);
+        if (it.color) d.set(N('C'), it.color);
+        if (it.flags) d.set(N('F'), it.flags);
+        const kids = write(it.children, refs[k]);
+        if (kids.refs.length) {
+          d.set(N('First'), kids.refs[0]);
+          d.set(N('Last'), kids.refs[kids.refs.length - 1]);
+          d.set(N('Count'), PDFNumber.of(it.open ? kids.visible : -it.children.length));
+        }
+        visible += 1 + (it.open ? kids.visible : 0);
+        ctx.assign(refs[k], d);
+      });
+      return { refs, visible };
+    };
+    const rootRef = ctx.nextRef(), top = write(items, rootRef);
+    ctx.assign(rootRef, ctx.obj({ Type: 'Outlines', First: top.refs[0], Last: top.refs[top.refs.length - 1], Count: top.visible }));
+    out.catalog.set(N('Outlines'), rootRef);
   }
 
   // The source's top-level form fields that have a widget on one of the kept pages. Each field's
@@ -127,7 +224,7 @@
     };
   }
 
-  const api = { copyPagesLinked, addForm, turnPage, upright, pngEmbedder };
+  const api = { copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

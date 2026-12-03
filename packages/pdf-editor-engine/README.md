@@ -13,7 +13,7 @@ apps-hub/
     ├── vendor/            unmodified PDF.js 3.11.174 + pdf-lib 1.17.1
     ├── textedit.js        content-stream lexer/rewriter for in-place text edits
     ├── redact.js          Black out: removes the text under a box on Save
-    ├── pages.js           Save: page copies that keep links and form fields, turns, upright pictures and text
+    ├── pages.js           Save: page copies that keep links, form fields and bookmarks, turns, upright pictures and text
     ├── core.js            controller, booted by either shell via pdfEditorShell()
     ├── desktop.html       desktop chrome (native dialogs, download save); styled by packages/ui/web
     ├── mobile.html        mobile chrome (touch strips, toast + confirm sheet)
@@ -122,7 +122,7 @@ shift.
 - Black out can't yet remove pictures, text inside grouped drawings, Type3 text or pattern fills under a box (Save stops instead), and a text edit on a line under a Black out box is dropped. Font programs embedded in the file keep the shapes of the characters the page used, though not the removed text itself.
 - Fonts are usually embedded as subsets, so characters the document never used fall back to a standard font.
 - Added and fallback text are Latin-only. Lines in Arabic, Urdu, Hebrew or another right-to-left script are not offered for in-place editing (the file holds them in drawing order and already shaped, so they would read back to front), and right-to-left text typed into a line can't be saved; add it as a new text box instead.
-- No form filling. Save keeps a form's fields and values (fields on deleted pages leave, and a merged file's field that shares a name gets a number, as in "Name 2"); with a Black out box on any page the saved file has no form. Protected (encrypted) PDFs open and show, but Save and Edit text refuse them with a plain message, because pdf-lib can't decrypt them (remove the protection first, for example with `qpdf --decrypt`).
+- No form filling. Save keeps a form's fields and values (fields on deleted pages leave, and a merged file's field that shares a name gets a number, as in "Name 2"); with a Black out box on any page the saved file has no form. Save keeps bookmarks, each pointing at its page wherever it moved; a bookmark to a deleted page goes and its sections move up, and a merged file's bookmarks follow the first file's. With a Black out box the saved file has no bookmarks either. Protected (encrypted) PDFs open and show, but Save and Edit text refuse them with a plain message, because pdf-lib can't decrypt them (remove the protection first, for example with `qpdf --decrypt`).
 - On mobile, saving goes through the system share sheet, so where the file lands is up to the destination app.
 - The Expo bridge moves PDFs through the WebView as base64; very large documents (roughly 40 MB and up) may stall. There is no such cap on desktop.
 - PDF.js is pinned to 3.x so the page keeps working from `file://`. Its known font flaw (CVE-2024-4367) is mitigated by loading documents with `isEvalSupported: false`.

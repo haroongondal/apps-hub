@@ -68,12 +68,13 @@ async function save(sources: Uint8Array[], order: Page[], { blackout = false } =
   try {
     const out = await PDFLib.PDFDocument.create();
     const font = await out.embedFont(PDFLib.StandardFonts.Helvetica), png = RP.pngEmbedder(out);
-    const forms: any[] = [];
+    const forms: any[] = [], outlines: any[] = [];
     const copied = await Promise.all(sources.map(async (bytes, src) => {
       const lib = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
       const idx = order.filter(p => p.src === src).map(p => p.index);
-      const cp = await RP.copyPagesLinked(out, lib, idx, { form: !blackout });
+      const cp = await RP.copyPagesLinked(out, lib, idx, { form: !blackout, outline: !blackout });
       forms[src] = cp.form;
+      outlines[src] = cp.outline;
       return new Map(idx.map((i: number, k: number) => [i, cp[k]]));
     }));
     for (const pg of order) {
@@ -93,7 +94,7 @@ async function save(sources: Uint8Array[], order: Page[], { blackout = false } =
         }
       }
     }
-    if (!blackout) RP.addForm(out, forms);
+    if (!blackout) { RP.addForm(out, forms); RP.addOutline(out, outlines); }
     return (await out.save()) as Uint8Array;
   } finally { for (const d of docs) d.destroy(); }
 }
@@ -320,10 +321,10 @@ test('with a Black out box the saved file still carries no form (the catalog nev
   assert.equal((await PDFLib.PDFDocument.load(out)).catalog.get(PDFLib.PDFName.of('AcroForm')), undefined);
 });
 
-test('core.js carries the form only when no page has a Black out box', () => {
+test('core.js carries the form and bookmarks only when no page has a Black out box', () => {
   const core = read('./core.js');
-  assert.match(core, /RP\.copyPagesLinked\(out, lib, idx, \{ form: !blackout \}\)/);
-  assert.match(core, /if \(blackout\) RD\.scrub\(out\);\s+else RP\.addForm\(out, forms\);/);
+  assert.match(core, /RP\.copyPagesLinked\(out, lib, idx, \{ form: !blackout, outline: !blackout \}\)/);
+  assert.match(core, /if \(blackout\) RD\.scrub\(out\);\s+else \{ RP\.addForm\(out, forms\); RP\.addOutline\(out, outlines\); \}/);
 });
 
 test('a signature put on every page is stored in the file once', async () => {
@@ -344,4 +345,73 @@ test('core.js embeds each picture once per Save', () => {
   const core = read('./core.js');
   assert.match(core, /, png = RP\.pngEmbedder\(out\);/);
   assert.match(core, /if \(a\.type === 'image'\) p\.drawImage\(await png\(a\.data\), /);
+});
+
+// ---- bookmarks ----
+// Chapter 1 (page 1, open) > Section 1.1 (page 2, a GoTo action); Chapter 2 (page 3, a named
+// destination, closed) > an Urdu-titled section (page 3, a destination given as a name); a web link.
+function outlinePdf(tag = '') {
+  const page = (c: number) => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${c} 0 R >>`;
+  return makePdf([
+    '<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R /Names << /Dests << /Kids [<< /Limits [(ch2) (ch2)] /Names [(ch2) 13 0 R] >> << /Limits [(sec21) (sec21)] /Names [(sec21) [6 0 R /Fit]] >>] >> >> >>',
+    '<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R] /Count 3 >>',
+    HELV,
+    page(14), page(15), page(16),
+    '<< /Type /Outlines /First 8 0 R /Last 12 0 R /Count 4 >>',
+    `<< /Title (${tag}Chapter 1) /Parent 7 0 R /Next 10 0 R /Dest [4 0 R /XYZ 0 792 0] /First 9 0 R /Last 9 0 R /Count 1 >>`,
+    `<< /Title (${tag}Section 1.1) /Parent 8 0 R /A << /S /GoTo /D [5 0 R /Fit] >> >>`,
+    `<< /Title (${tag}Chapter 2) /Parent 7 0 R /Prev 8 0 R /Next 12 0 R /Dest (ch2) /First 11 0 R /Last 11 0 R /Count -1 >>`,
+    '<< /Title <FEFF06280627062800200662> /Parent 10 0 R /Dest /sec21 >>',
+    `<< /Title (${tag}Website) /Parent 7 0 R /Prev 10 0 R /A << /S /URI /URI (https://example.com/) >> >>`,
+    '[6 0 R /XYZ 0 500 0]',
+    ...[1, 2, 3].map(n => stream('', `BT /F1 12 Tf 72 700 Td (${tag}P${n}) Tj ET`)),
+  ]);
+}
+async function bookmarks(bytes: Uint8Array) {
+  const doc = await open(bytes);
+  try {
+    // one at a time: PDF.js answers page lookups in turn
+    const walk = async (items: any[] | null) => {
+      const out: string[] = [];
+      for (const it of items || []) {
+        const d = typeof it.dest === 'string' ? await doc.getDestination(it.dest) : it.dest;
+        const page = Array.isArray(d) && d[0] && typeof d[0] === 'object' ? await doc.getPageIndex(d[0]).then((i: number) => i + 1, () => 0) : null;
+        const kids: string[] = await walk(it.items);
+        out.push(`${it.title}${page !== null ? ` @${page}` : ''}${it.url ? ` ${it.url}` : ''}${it.count < 0 ? ' (closed)' : ''}${kids.length ? ` [${kids.join(', ')}]` : ''}`);
+      }
+      return out;
+    };
+    return await walk(await doc.getOutline());
+  } finally { doc.destroy(); }
+}
+const BOOKMARKS = ['Chapter 1 @1 [Section 1.1 @2]', 'Chapter 2 @3 (closed) [باب ٢ @3]', 'Website https://example.com/'];
+
+test('bookmarks survive Save and follow their pages when the owner reorders them', async () => {
+  const src = outlinePdf();
+  assert.deepEqual(await bookmarks(src), BOOKMARKS);
+  assert.deepEqual(await bookmarks(await save([src], [0, 1, 2].map(index => ({ src: 0, index })))), BOOKMARKS);
+  const out = await save([src], [2, 0, 1].map(index => ({ src: 0, index })));
+  assert.deepEqual(await texts(out), ['P3', 'P1', 'P2']);
+  assert.deepEqual(await bookmarks(out), ['Chapter 1 @2 [Section 1.1 @3]', 'Chapter 2 @1 (closed) [باب ٢ @1]', 'Website https://example.com/']);
+});
+
+test('a bookmark to a deleted page goes, and its sections move up into its place', async () => {
+  const out = await save([outlinePdf()], [1, 2].map(index => ({ src: 0, index })));
+  assert.deepEqual(await bookmarks(out), ['Section 1.1 @1', 'Chapter 2 @2 (closed) [باب ٢ @2]', 'Website https://example.com/']);
+  const gone = await save([outlinePdf()], [{ src: 0, index: 0 }]);
+  assert.deepEqual(await bookmarks(gone), ['Chapter 1 @1', 'Website https://example.com/']);
+});
+
+test('a merged file keeps its own bookmarks, after the first file\'s, pointing at its own pages', async () => {
+  const out = await save([outlinePdf(), outlinePdf('B ')], [{ src: 1, index: 2 }, { src: 0, index: 0 }, { src: 0, index: 2 }, { src: 1, index: 0 }]);
+  assert.deepEqual(await texts(out), ['B P3', 'P1', 'P3', 'B P1']);
+  assert.deepEqual(await bookmarks(out), [
+    'Chapter 1 @2', 'Chapter 2 @3 (closed) [باب ٢ @3]', 'Website https://example.com/',
+    'B Chapter 1 @4', 'B Chapter 2 @1 (closed) [باب ٢ @1]', 'B Website https://example.com/',
+  ]);
+});
+
+test('with a Black out box the saved file has no bookmarks (the catalog never reaches it)', async () => {
+  const out = await save([outlinePdf()], [0, 1, 2].map(index => ({ src: 0, index })), { blackout: true });
+  assert.deepEqual(await bookmarks(out), []);
 });

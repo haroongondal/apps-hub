@@ -359,16 +359,17 @@ window.pdfEditorShell = function (main) {
     const out = await PDFDocument.create({ updateMetadata: !blackout });
     const checks = [];
     const font = await out.embedFont(StandardFonts.Helvetica), fontCache = new Map(), png = RP.pngEmbedder(out);
-    const forms = [];
+    const forms = [], outlines = [];
     const copied = await Promise.all(sources.map(async (s, src) => {
       const lib = await PDFDocument.load(s.bytes, { ignoreEncryption: true });
       // pdf-lib can't decrypt: pages copied from a protected file would save blank or broken
       if (lib.isEncrypted) throw Object.assign(new Error('encrypted'), { encrypted: true });
       const idx = pages.filter(p => p.src === src).map(p => p.index);
       // not out.copyPages: links to other pages must land on the copies in the page tree
-      // and the form comes along, unless Black out keeps the whole catalog out of the file
-      const cp = await RP.copyPagesLinked(out, lib, idx, { form: !blackout });
+      // and the form and bookmarks come along, unless Black out keeps the whole catalog out of the file
+      const cp = await RP.copyPagesLinked(out, lib, idx, { form: !blackout, outline: !blackout });
       forms[src] = cp.form;
+      outlines[src] = cp.outline;
       return new Map(idx.map((i, k) => [i, cp[k]]));
     }));
     for (const [n, pg] of pages.entries()) {
@@ -413,7 +414,7 @@ window.pdfEditorShell = function (main) {
       }
     }
     if (blackout) RD.scrub(out);
-    else RP.addForm(out, forms);
+    else { RP.addForm(out, forms); RP.addOutline(out, outlines); }
     const bytes = await out.save();
     // read the file back: nothing is handed to the shell while a glyph is still under a box
     await RD.verify(bytes, checks);
