@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import expo.modules.designmedia.core.displaySize
 import expo.modules.designmedia.core.estimateVideoBps
+import expo.modules.designmedia.core.frameRateOf
 import expo.modules.designmedia.core.isPictureName
 import expo.modules.designmedia.core.microseconds
 
@@ -100,7 +101,7 @@ object Probe {
         val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
         if (mime.startsWith("video/") && videoTrackBps == null) {
           videoTrackBps = f.intOrNull(MediaFormat.KEY_BIT_RATE)
-          fps = f.intOrNull(MediaFormat.KEY_FRAME_RATE)
+          fps = frameRateOf(f.rawOrNull(MediaFormat.KEY_FRAME_RATE))
         } else if (mime.startsWith("audio/") && audioBps == null) {
           audioBps = f.intOrNull(MediaFormat.KEY_BIT_RATE)
         }
@@ -135,7 +136,7 @@ object Probe {
           put("width", dw)
           put("height", dh)
         }
-        f.intOrNull(MediaFormat.KEY_FRAME_RATE)?.let { put("fps", it) }
+        frameRateOf(f.rawOrNull(MediaFormat.KEY_FRAME_RATE))?.let { put("fps", it) }
         put("rotation", rotation)
         val transfer = f.intOrNull(MediaFormat.KEY_COLOR_TRANSFER)
         if (transfer == MediaFormat.COLOR_TRANSFER_HLG || transfer == MediaFormat.COLOR_TRANSFER_ST2084) put("hdr", true)
@@ -150,6 +151,10 @@ object Probe {
   }
 
   private fun MediaFormat.intOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
+
+  // The frame rate may be stored as an Int, a Float or text; getInteger alone threw on a Float and the whole probe failed.
+  private fun MediaFormat.rawOrNull(key: String): Any? = if (!containsKey(key)) null else
+    runCatching<Any> { getInteger(key) }.recoverCatching { getFloat(key) }.recoverCatching { requireNotNull(getString(key)) }.getOrNull()
 
   private fun codec(mime: String): String = when (mime) {
     "video/avc" -> "h264"

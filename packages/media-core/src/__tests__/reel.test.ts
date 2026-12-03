@@ -179,3 +179,26 @@ test('reel quality: a long window is spread over the good photos only', () => {
   assert.equal(got.skipped, 100);
   assert.equal(got.more, 60);
 });
+
+test('"jan" after a relation is the Urdu honorific, not January', () => {
+  assert.deepEqual(parseReelQuery('ami jan', WED), { words: 'mother', window: null });
+  assert.deepEqual(parseReelQuery('dada jan ki tasveeren', WED), { words: 'grandfather', window: null });
+  assert.deepEqual(parseReelQuery('bhai jan wedding', WED), { words: 'brother wedding', window: null });
+  // the month still reads on its own, after a filler word, with a year, or spelled out
+  assert.deepEqual(parseReelQuery('jan', WED), { words: '', window: win([2026, 1, 1], [2026, 2, 1]) });
+  assert.deepEqual(parseReelQuery('beach in jan', WED), { words: 'beach', window: win([2026, 1, 1], [2026, 2, 1]) });
+  assert.deepEqual(parseReelQuery('beach jan 2025', WED), { words: 'beach', window: win([2025, 1, 1], [2025, 2, 1]) });
+  assert.deepEqual(parseReelQuery('beach january', WED), { words: 'beach', window: win([2026, 1, 1], [2026, 2, 1]) });
+});
+
+test('"sal girah" is a birthday, not the word year', () => {
+  assert.deepEqual(parseReelQuery('sal girah', WED), { words: 'birthday party', window: null });
+  assert.deepEqual(parseReelQuery('سال گرہ', WED), { words: 'birthday party', window: null });
+  assert.deepEqual(parseReelQuery('pichle sal', WED), { words: '', window: win([2025, 1, 1], [2026, 1, 1]) });
+});
+
+test('Eid milad is not Eid ul Fitr or Eid ul Adha', () => {
+  assert.equal(parseReelQuery('eid milad', WED).window, null);
+  assert.equal(parseReelQuery('عید میلاد', WED).window, null);
+  assert.notEqual(parseReelQuery('eid', WED).window, null);
+});

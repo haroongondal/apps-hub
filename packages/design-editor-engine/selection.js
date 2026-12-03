@@ -19,4 +19,19 @@ function giveIds(objects, makeId) {
   return objects;
 }
 
-if (typeof module === 'object') module.exports = { idsToReselect, giveIds };
+// Group: the members in the page's stacking order (whatever order the selection holds them in), and the layer the
+// group goes in once they are removed, the one its topmost member was in.
+function groupPlace(objectsNow, selected) {
+  const members = objectsNow.filter(o => selected.includes(o));
+  const top = objectsNow.indexOf(members[members.length - 1]);
+  return { members, at: top + 1 - members.length };
+}
+
+// Layer buttons: the selected objects in the order to move them one at a time so they keep their own stacking.
+// To front and Backward start from the bottom one; To back and Forward from the top one.
+function arrangeOrder(how, objectsNow, selected) {
+  const members = objectsNow.filter(o => selected.includes(o));
+  return how === 'front' || how === 'backward' ? members : members.reverse();
+}
+
+if (typeof module === 'object') module.exports = { idsToReselect, giveIds, groupPlace, arrangeOrder };

@@ -186,4 +186,12 @@ function contrastOf(hex) {
   return { white, black, text: useWhite ? '#ffffff' : '#000000', ratio, aa: ratio >= 4.5 };
 }
 
-if (typeof module === 'object') module.exports = { paletteFromPixels, enhanceValues, upscaleEstimate, extractPalette, contrastRatio, contrastOf };
+// An exported page's data: URL as bytes. Chromium answers "data:," when the canvas is larger than it can hold
+// (a big page at 3x), so that throws, and the export says it failed instead of saving an empty file.
+function dataURLtoBytes(url) {
+  const bytes = Uint8Array.from(atob(String(url).split(',')[1] || ''), c => c.charCodeAt(0));
+  if (!bytes.length) throw new Error('empty image');
+  return bytes;
+}
+
+if (typeof module === 'object') module.exports = { paletteFromPixels, enhanceValues, upscaleEstimate, extractPalette, contrastRatio, contrastOf, dataURLtoBytes };

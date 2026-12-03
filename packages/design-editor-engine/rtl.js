@@ -9,6 +9,9 @@ const ARABIC_SCRIPT = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/;
 const STRONG_LTR = /[A-Za-zÀ-ɏͰ-ϿЀ-ӿ]/;
 const STRONG_RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 
+// digits, number signs, the Arabic comma and vowel marks in those blocks are not strong (bidi classes AN, EN, CS, NSM)
+const NOT_STRONG = /[\u0600-\u0605\u060C\u0610-\u061A\u064B-\u0669\u066B\u066C\u0670\u06D6-\u06E4\u06E7-\u06ED\u06F0-\u06F9]/;
+
 const hasArabicScript = text => typeof text === 'string' && ARABIC_SCRIPT.test(text);
 
 // the direction the first strong letter gives, like dir="auto": 'rtl', 'ltr', or null for digits
@@ -16,6 +19,7 @@ const hasArabicScript = text => typeof text === 'string' && ARABIC_SCRIPT.test(t
 function firstStrong(text) {
   if (typeof text !== 'string') return null;
   for (const ch of text) {
+    if (NOT_STRONG.test(ch)) continue;
     if (STRONG_RTL.test(ch)) return 'rtl';
     if (STRONG_LTR.test(ch)) return 'ltr';
   }

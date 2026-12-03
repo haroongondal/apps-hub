@@ -704,18 +704,21 @@ function del() {
   if (!objs.length || active().isEditing) return;
   canvas.discardActiveObject(); canvas.remove(...objs); canvas.requestRenderAll();
 }
+// a group takes its topmost member's layer, and an ungroup leaves the members in the group's layer, not on top
 function group() {
-  const objs = canvas.getActiveObjects(); if (objs.length < 2) return;
+  const sel = canvas.getActiveObjects(); if (sel.length < 2) return;
+  const { members, at } = groupPlace(canvas.getObjects(), sel);
   canvas.discardActiveObject();
-  restoring = true; canvas.remove(...objs); restoring = false;
-  const g = new Group(objs);
-  canvas.add(g); canvas.setActiveObject(g); canvas.requestRenderAll();
+  restoring = true; canvas.remove(...members); restoring = false;
+  const g = new Group(members);
+  canvas.insertAt(at, g); canvas.setActiveObject(g); canvas.requestRenderAll();
 }
 function ungroup() {
   const g = active(); if (!g || g.type !== 'group') return;
+  const at = canvas.getObjects().indexOf(g);
   restoring = true;
   const objs = g.removeAll();
-  canvas.remove(g); canvas.add(...objs);
+  canvas.remove(g); canvas.insertAt(at, ...objs);
   restoring = false;
   canvas.setActiveObject(new fabric.ActiveSelection(objs, { canvas }));
   canvas.requestRenderAll(); record();
@@ -736,9 +739,11 @@ function alignToPage(where) {
   o.setPositionByOrigin(new Point(x, y), 'center', 'center'); o.setCoords();
   canvas.requestRenderAll(); record();
 }
+// several items move one by one (fabric's stack takes only objects on the page, never the selection box)
 function arrange(how) {
-  const o = active(); if (!o) return;
-  ({ front: () => canvas.bringObjectToFront(o), back: () => canvas.sendObjectToBack(o), forward: () => canvas.bringObjectForward(o), backward: () => canvas.sendObjectBackwards(o) })[how]();
+  if (!active()) return;
+  const move = { front: 'bringObjectToFront', back: 'sendObjectToBack', forward: 'bringObjectForward', backward: 'sendObjectBackwards' }[how];
+  for (const x of arrangeOrder(how, canvas.getObjects(), canvas.getActiveObjects())) canvas[move](x);
   canvas.requestRenderAll(); record();
 }
 
@@ -924,7 +929,6 @@ document.addEventListener('keydown', e => {
 });
 
 const download = (ext, data) => native.saveFile({ name: `${docName()}.${ext}`, ext, data });
-const dataURLtoBytes = u => Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0));
 const rgba = c => {
   if (typeof c !== 'string' || !c) return null;
   const [r, g, b, a] = new fabric.Color(c).getSource();

@@ -54,7 +54,8 @@ const RULES: Rule[] = [
   },
   // The Eid and Ramadan dates come from a table made ahead (islamic-dates.ts), widened by a day for moon sighting.
   { re: /\beid ul (fitr|adha)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow(m[1] as 'fitr' | 'adha', n, m[2] ? +m[2] : null) },
-  { re: /\beid(?! ul)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow('any', n, m[1] ? +m[1] : null) },
+  // "Eid milad" is a birthday or the Prophet's birthday, neither of the two Eids in the table.
+  { re: /\beid(?! ul| milad)(?:\s+(\d{4}))?\b/, window: (m, n) => eidWindow('any', n, m[1] ? +m[1] : null) },
   { re: /\bramadan(?:\s+(\d{4}))?\b/, window: (m, n) => ramadanWindow(n, m[1] ? +m[1] : null) },
   {
     // A weekday alone is the latest one, today included; "last friday" is the one before today.
@@ -86,6 +87,9 @@ const RULES: Rule[] = [
     // A month without a year is the latest one that has begun: in November, "march" is this March and "december" last December.
     re: new RegExp(`\\b(${MONTH_WORD})(?:\\s+(\\d{4}))?\\b`),
     window: (m, n) => {
+      // "ami jan", "dada jan": a bare "jan" with no year right after a word that is not a filler is the Urdu honorific.
+      const before = m.input.slice(0, m.index).trim().split(' ').pop();
+      if (m[1] === 'jan' && !m[2] && before && !FILLER.has(before)) return null;
       const month = MONTHS.indexOf(m[1].slice(0, 3));
       const year = m[2] ? +m[2] : month > n.getMonth() ? n.getFullYear() - 1 : n.getFullYear();
       return { fromMs: at(year, month, 1), toMs: at(year, month + 1, 1) };
