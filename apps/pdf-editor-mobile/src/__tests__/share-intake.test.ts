@@ -311,6 +311,15 @@ test('an inbox is stale only once it is more than a day old', () => {
   assert.deepEqual(staleInboxes([id], made + 24 * 3_600_000 + 1), [id]);
 });
 
+test('an inbox dated more than a day ahead of the clock is swept, not kept until that date', () => {
+  const made = 1_700_000_000_000;
+  const id = `${made.toString(36)}-abcdefgh`;
+  // Shared while the clock ran a year ahead, then the clock was put right.
+  assert.deepEqual(staleInboxes([id], made - 365 * 24 * 3_600_000), [id]);
+  assert.deepEqual(staleInboxes([id], made - 24 * 3_600_000 - 1), [id]);
+  assert.deepEqual(staleInboxes([id], made - 24 * 3_600_000), []);
+});
+
 test('isSafeLink wants http(s):// at the very start and a host that does not start with a dash', () => {
   for (const url of ['https://-evil.example/', 'http://-x/', 'javascript:https://example.com/', 'xhttps://example.com/', ' https://example.com/', 'file:///https://example.com/']) {
     assert.equal(isSafeLink(url), false, url);

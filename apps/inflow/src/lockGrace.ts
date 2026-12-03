@@ -4,9 +4,10 @@ export const PROMPT_GRACE_MS = 2 * 60 * 1000;
 let startedAt: number | null = null;
 let skippedAt: number | null = null;
 
+// The time Inflow left (skippedAt) is not touched: a prompt that begins while Inflow is in the background must not restart the
+// time away, or Inflow would come back unlocked however long it was gone.
 export function beginPermissionPrompt(now: number): void {
   startedAt = now;
-  skippedAt = null;
 }
 
 export function endPermissionPrompt(): void {
