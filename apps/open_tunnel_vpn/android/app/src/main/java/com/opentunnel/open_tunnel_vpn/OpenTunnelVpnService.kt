@@ -63,7 +63,8 @@ import java.util.concurrent.atomic.AtomicLong
  */
 class OpenTunnelVpnService : VpnService() {
 
-  private var engine: TunnelEngine? = null
+  // Volatile: engine threads read it when they post a status, and the stop executor reads it too.
+  @Volatile private var engine: TunnelEngine? = null
   private val main = Handler(Looper.getMainLooper())
 
   // Engine stop waits up to 3 s for the OpenVPN engine's down-latch; on the
@@ -108,7 +109,10 @@ class OpenTunnelVpnService : VpnService() {
   private val killSwitchPrefs by lazy { getSharedPreferences(KILL_SWITCH_PREFS, MODE_PRIVATE) }
   private val statusListener = object : TunnelEventBus.Listener {
     override fun onStatus(state: String, message: String?, code: String?) {
-      main.post { onEngineStatus(state) }
+      // TunnelEventBus calls this on the poster's thread, so `engine` is the engine the status speaks for; a relay switch
+      // handled before the post runs has replaced it (KillSwitch.fromCurrentEngine).
+      val postedBy = engine
+      main.post { if (KillSwitch.fromCurrentEngine(postedBy, engine)) onEngineStatus(state) }
     }
 
     override fun onTraffic(bytesIn: Long, bytesOut: Long, connectedDurationSec: Long) = Unit
