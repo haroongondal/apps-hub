@@ -224,7 +224,7 @@ class HomeWatchStateMachineTest {
     }
 
     repeat(220) {
-      when (r.nextInt(14)) {
+      when (r.nextInt(15)) {
         in 0..3 -> ownerAction()
         4, 5 -> { // people and devices come and go
           val ip = if (r.nextBoolean() && phone.isNotEmpty()) phone.values.random(r) else homeIp(100 + r.nextInt(40))
@@ -234,7 +234,7 @@ class HomeWatchStateMachineTest {
         6, 7, 8 -> whoIsHomeCheck()
         9, 10 -> newDeviceCheck()
         11 -> now += listOf(15 * 60_000L, 30_000L, 6 * 3_600_000L)[r.nextInt(3)]
-        12 -> now += listOf(3 * day, 20 * day, 31 * day)[r.nextInt(3)]
+        12, 13 -> now += listOf(3 * day, 12 * day, 20 * day, 31 * day)[r.nextInt(4)]
         else -> if (r.nextInt(4) == 0) { now -= listOf(day, 60_000L)[r.nextInt(2)]; trace += "clock set back" } else now += 15 * 60_000L
       }
       // This phone is on the home Wi-Fi at its own address while it is there.
