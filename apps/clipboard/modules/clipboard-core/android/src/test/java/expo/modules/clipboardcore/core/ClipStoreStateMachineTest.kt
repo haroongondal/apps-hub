@@ -46,7 +46,7 @@ class ClipStoreStateMachineTest {
     val id: Long, var at: Long, var kind: String, var text: String?, val source: String?, var pinned: Boolean, var pinnedAt: Long?,
     // Ghost: the real time the clip's expiry counts from, backward clock jumps since then, since `at` was stamped, and where it came from.
     var anchorReal: Long, var backSinceAnchor: Long, var backSinceAt: Long, val origin: String?, val refused: Boolean,
-    var cleanStamp: Boolean, var gen: Int = 0, var fp: Int = 0,
+    var cleanStamp: Boolean, var gen: Int = 0, var fp: Int = 0, var fwdSinceAnchor: Long = 0L,
   )
 
   class Store(val r: Random, val trace: MutableList<String>) {
@@ -170,7 +170,8 @@ class ClipStoreStateMachineTest {
         }
       }
       if (pinned && ClipKind.effective(row.kind, row.text) != ClipKind.CODE.id) pinnedGhost += row.id else pinnedGhost -= row.id
-      if (!pinned) { row.anchorReal = real; row.backSinceAnchor = 0L }
+      // Unpinning restarts the clock of anything but a code (a code always ages from its copy).
+      if (!pinned && ClipKind.effective(row.kind, row.text) != ClipKind.CODE.id) { row.anchorReal = real; row.backSinceAnchor = 0L; row.fwdSinceAnchor = 0L }
     }
 
     fun reuse(id: Long): String? {
@@ -180,7 +181,7 @@ class ClipStoreStateMachineTest {
       row.at = wall
       row.gen = gen
       row.fp = text.hashCode()
-      row.anchorReal = real; row.backSinceAnchor = 0L; row.backSinceAt = 0L
+      row.anchorReal = real; row.backSinceAnchor = 0L; row.backSinceAt = 0L; row.fwdSinceAnchor = 0L
       lastStamped = row.id
       lastFingerprint = text.hashCode()
       return text
@@ -217,7 +218,7 @@ class ClipStoreStateMachineTest {
 
     fun jump(ms: Long) {
       wall += ms
-      if (ms < 0) rows.forEach { it.backSinceAnchor -= ms; it.backSinceAt -= ms }
+      if (ms < 0) rows.forEach { it.backSinceAnchor -= ms; it.backSinceAt -= ms } else rows.forEach { it.fwdSinceAnchor += ms }
     }
   }
 
@@ -245,7 +246,8 @@ class ClipStoreStateMachineTest {
 
     fun step(i: Int) {
       val move = r.nextInt(22)
-      val before = s.rows.map { it.id }.toSet()
+      val beforeRows = s.rows.toList()
+      val before = beforeRows.map { it.id }.toSet()
       var deletedOk = false
       when (move) {
         0, 1, 2 -> { // A copy the service sees.
@@ -282,7 +284,7 @@ class ClipStoreStateMachineTest {
           trace += "process died"
         }
         8, 9 -> {
-          val ms = listOf(1_000L, 30_000L, 4 * MIN, 9 * MIN, 30 * MIN, 2 * 60 * MIN, DAY, 6 * DAY)[r.nextInt(8)]
+          val ms = listOf(1_000L, 30_000L, MIN, 4 * MIN, 9 * MIN, 10 * MIN, 30 * MIN, 2 * 60 * MIN, DAY, 6 * DAY)[r.nextInt(10)]
           s.advance(ms)
           trace += "time +$ms"
         }
@@ -364,12 +366,22 @@ class ClipStoreStateMachineTest {
       }
       if (!deletedOk) {
         for (id in s.pinnedGhost) if (s.rows.none { it.id == id }) fail("pinned clip $id went without a delete")
+        // Nothing goes early: a code not before 10 minutes (or a clock that went back), anything else not before its retention.
+        for (row in beforeRows) {
+          if (s.rows.any { it.id == row.id }) continue
+          val age = s.real - row.anchorReal + row.fwdSinceAnchor
+          val code = ClipKind.effective(row.kind, row.text) == ClipKind.CODE.id
+          if (code && age < Expiry.CODE_MS && row.backSinceAnchor == 0L) fail("code ${row.id} went after ${age / 1000} s")
+          if (!code && age < s.retention * DAY) fail("clip ${row.id} (pinned=${row.pinned}) went after ${age / 60_000} min, retention ${s.retention}")
+        }
       }
       checkStore(s, move in setOf(4, 5, 6, 17) || added.isNotEmpty())
     }
 
     for (i in 0 until STEPS) {
       try {
+        // A share read can come before anything prunes in a new process (an older build's text codes are still text then).
+        if (i == 0 && r.nextBoolean()) { s.nexus = true; checkShare(s, ClipLinks.NEXUS_PACKAGE) }
         step(i)
       } catch (e: AssertionError) {
         throw AssertionError("seed $seed step $i: ${e.message}\n" + trace.takeLast(25).joinToString("\n"), e)
@@ -382,11 +394,14 @@ class ClipStoreStateMachineTest {
 
   private fun checkStore(s: Store, pruned: Boolean) {
     for (row in s.rows) {
-      val kind = ClipKind.entries.first { it.id == row.kind }
-      if (kind.hidden && row.text != null) fail("hidden row ${row.id} (${row.kind}) holds text")
+      if (row.kind in setOf("secret", "code") && row.text != null) fail("hidden row ${row.id} (${row.kind}) holds text")
       if (row.source == STRONGROOM) fail("row ${row.id} is from Strongroom")
     }
     if (!pruned) return
+    // A clock that went back below the last full sweep runs a new one, so only a clip stamped after the last sweep can be dated ahead.
+    s.lastFullPrune?.let { last ->
+      for (row in s.rows) if (row.at > s.wall && row.at <= last) fail("clip ${row.id} is dated ahead of now and of the last full sweep")
+    }
     for (row in s.rows) {
       val age = s.real - row.anchorReal
       if (row.kind == ClipKind.CODE.id) {
@@ -398,7 +413,11 @@ class ClipStoreStateMachineTest {
     }
     val swept = s.fullSweptAt
     if (swept == s.lastFullPrune && swept != null && swept == s.wall) {
-      for (row in s.rows) if (row.at > s.wall) fail("after a full sweep clip ${row.id} (pinned=${row.pinned}) is dated ${(row.at - s.wall) / 1000} s ahead")
+      for (row in s.rows) {
+        if (row.at > s.wall) fail("after a full sweep clip ${row.id} (pinned=${row.pinned}) is dated ${(row.at - s.wall) / 1000} s ahead")
+        val text = row.text?.takeIf { it.length <= 256 }
+        if (ClipKind.effective(row.kind, text) != row.kind) fail("after a full sweep text clip ${row.id} still holds a code")
+      }
     }
   }
 
