@@ -98,7 +98,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
   };
 
   if (sub === 'autopilot') return <AutopilotSettings onBack={() => setSub(null)} />;
-  if (sub === 'suggestions') return <SuggestionsScreen onBack={() => setSub(null)} />;
+  if (sub === 'suggestions') return <SuggestionsScreen onBack={() => setSub(null)} onOpenAutopilot={() => setSub('autopilot')} />;
 
   return (
     <Screen scroll scrollRef={scroller}>

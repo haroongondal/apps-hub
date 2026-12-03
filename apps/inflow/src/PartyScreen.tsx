@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { Button, Empty, Group, Header, Notice, Row, Screen, Text, space, useTheme } from '@apps-hub/ui';
+import { EMPTY } from './empty.ts';
 import InflowCore, { addCapturedListener, type Txn } from 'inflow-core';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount } from './money.ts';
@@ -103,7 +104,7 @@ export function PartyScreen({ title, name, own, onBack }: { title: string; name:
         )}
         onEndReached={() => more && last !== null && load(false, last)}
         onEndReachedThreshold={0.5}
-        ListEmptyComponent={loaded && error === null ? <Empty title="No transactions" body="Transactions with them will appear here." /> : null}
+        ListEmptyComponent={loaded && error === null ? <Empty title={EMPTY.party.title} body={EMPTY.party.body} action={<Button label={EMPTY.party.action} variant="secondary" onPress={onBack} />} /> : null}
       />
       <TxnSheet
         txn={selected}

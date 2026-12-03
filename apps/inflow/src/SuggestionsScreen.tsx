@@ -1,25 +1,32 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Empty, Group, Header, Notice, Pill, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { State, SuggestionRow } from '@apps-hub/autopilot-contract';
 import InflowCore, { addSuggestionsListener, type PaidHint } from 'inflow-core';
-import { dueLabel } from './ai.ts';
-import { groupByState, kindLabel, paidHintsFor, paidPrompt, payWithDeputyMessage, runDoneMessage } from './autopilot.ts';
+import { ACTION_ERRORS, groupByState, paidHintsFor, paidPrompt, payWithDeputyMessage, runDoneMessage, runWill, sourceOf, suggestionSubtitle, TRY_AGAIN } from './autopilot.ts';
+import { EMPTY } from './empty.ts';
 import { LOAD_ERROR } from './messages.ts';
 import { useHardwareBack } from './useHardwareBack.ts';
 import { UntrustedWifiLine } from './UntrustedWifiLine.tsx';
 
-const RUN_ERROR = "Inflow couldn't start that. Close and reopen the app, then try again.";
-const SKIP_ERROR = "Inflow couldn't skip that. Close and reopen the app, then try again.";
-const PAY_ERROR = "Inflow couldn't hand that to Deputy. Close and reopen the app, then try again.";
-const DONE_ERROR = "Inflow couldn't mark that done. Close and reopen the app, then try again.";
 const DONE_GONE = 'That bill is no longer waiting, so nothing changed.';
-const REPLY_NOTE = 'Deputy will ask you before it sends anything.';
 const STATE_LABEL: Record<State, string> = { waiting: 'Waiting', started: 'Started', done: 'Done', skipped: 'Skipped', expired: 'Expired' };
 
 export interface ActionMessage {
   tone: 'neutral' | 'danger';
   text: string;
+  // Repeats the call that failed (Try again).
+  retry?: () => void;
+}
+
+// A message, with Try again when the call can be repeated.
+export function ActionNotice({ message }: { message: ActionMessage }) {
+  const { retry } = message;
+  return (
+    <Notice tone={message.tone} action={retry ? <Button label={TRY_AGAIN} size="sm" onPress={retry} /> : undefined}>
+      {message.text}
+    </Notice>
+  );
 }
 
 const bankAppIsSet = (): boolean => {
@@ -58,7 +65,7 @@ export function useSuggestionActions(onChanged: () => void): SuggestionActions {
       const reason = InflowCore.runSuggestion(row.id);
       setMessage(reason === null ? { tone: 'neutral', text: runDoneMessage(row.kind, bankAppIsSet()) } : { tone: 'danger', text: reason });
     } catch {
-      setMessage({ tone: 'danger', text: RUN_ERROR });
+      setMessage({ tone: 'danger', text: ACTION_ERRORS.run, retry: () => run(row) });
     }
     onChanged();
   };
@@ -67,7 +74,7 @@ export function useSuggestionActions(onChanged: () => void): SuggestionActions {
       InflowCore.skipSuggestion(id);
       setMessage(null);
     } catch {
-      setMessage({ tone: 'danger', text: SKIP_ERROR });
+      setMessage({ tone: 'danger', text: ACTION_ERRORS.skip, retry: () => skip(id) });
     }
     onChanged();
   };
@@ -77,7 +84,7 @@ export function useSuggestionActions(onChanged: () => void): SuggestionActions {
     paying.current = true;
     InflowCore.proposeToDeputy(id)
       .then((outcome) => setMessage(payWithDeputyMessage(outcome)))
-      .catch(() => setMessage({ tone: 'danger', text: PAY_ERROR }))
+      .catch(() => setMessage({ tone: 'danger', text: ACTION_ERRORS.pay, retry: () => pay(id) }))
       .finally(() => {
         paying.current = false;
         onChanged();
@@ -88,7 +95,7 @@ export function useSuggestionActions(onChanged: () => void): SuggestionActions {
     try {
       setMessage(InflowCore.doneSuggestion(id) ? null : { tone: 'neutral', text: DONE_GONE });
     } catch {
-      setMessage({ tone: 'danger', text: DONE_ERROR });
+      setMessage({ tone: 'danger', text: ACTION_ERRORS.done, retry: () => done(id) });
     }
     onChanged();
   };
@@ -106,11 +113,18 @@ export function useSuggestionActions(onChanged: () => void): SuggestionActions {
 export function SuggestionRowItem({ row, now, actions, paid }: { row: SuggestionRow; now: number; actions: SuggestionActions; paid?: PaidHint }) {
   const { run: onRun, skip: onSkip, pay: onPay } = actions;
   const waiting = row.state === 'waiting';
-  const when = row.due_at === null ? '' : ` · ${dueLabel(row.due_at, now)}`;
+  // The message it came from names who and where (never its text); this list is shown only while Inflow is unlocked.
+  const source = useMemo(() => {
+    try {
+      return sourceOf(InflowCore.getItem(row.item_id));
+    } catch {
+      return null;
+    }
+  }, [row.item_id]);
   return (
     <Row
       title={row.title}
-      subtitle={`${kindLabel(row.kind)}${when}`}
+      subtitle={suggestionSubtitle(row, source, now)}
       trailing={
         waiting ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
@@ -134,9 +148,9 @@ export function SuggestionRowItem({ row, now, actions, paid }: { row: Suggestion
       {waiting && row.kind === 'bill' && <Button label="Pay with Deputy" variant="ghost" size="sm" onPress={() => onPay(row.id)} accessibilityHint={`Ask Deputy to help pay: ${row.title}`} />}
       {/* Below the button, so the line appearing never moves the button under a finger. */}
       {waiting && row.kind === 'bill' && <UntrustedWifiLine />}
-      {waiting && row.kind === 'reply' && (
+      {waiting && (
         <Text variant="caption" tone="muted">
-          {REPLY_NOTE}
+          {runWill(row.kind, bankAppIsSet())}
         </Text>
       )}
     </Row>
@@ -144,7 +158,7 @@ export function SuggestionRowItem({ row, now, actions, paid }: { row: Suggestion
 }
 
 // Everything Autopilot suggested: what is waiting, and what was run, skipped or ran out.
-export function SuggestionsScreen({ onBack }: { onBack: () => void }) {
+export function SuggestionsScreen({ onBack, onOpenAutopilot }: { onBack: () => void; onOpenAutopilot?: () => void }) {
   useHardwareBack(onBack);
   const [rows, setRows] = useState<SuggestionRow[]>([]);
   const [paid, setPaid] = useState<Map<number, PaidHint>>(new Map());
@@ -178,8 +192,14 @@ export function SuggestionsScreen({ onBack }: { onBack: () => void }) {
       <Button label="Back" variant="ghost" size="sm" onPress={onBack} />
       <Header title="Suggestions" />
       {error !== null && <Notice tone="danger">{error}</Notice>}
-      {message !== null && <Notice tone={message.tone}>{message.text}</Notice>}
-      {loaded && error === null && rows.length === 0 && <Empty title="No suggestions yet" body="Inflow suggests replies, bills, events and payments to check as messages arrive." />}
+      {message !== null && <ActionNotice message={message} />}
+      {loaded && error === null && rows.length === 0 && (
+        <Empty
+          title={EMPTY.suggestions.title}
+          body={EMPTY.suggestions.body}
+          action={onOpenAutopilot ? <Button label={EMPTY.suggestions.action} onPress={onOpenAutopilot} accessibilityHint="Opens Autopilot settings" /> : undefined}
+        />
+      )}
       {waiting.length > 0 && (
         <Group title="Waiting">
           {waiting.map((r) => (

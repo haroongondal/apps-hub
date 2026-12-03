@@ -5,16 +5,18 @@ import type { SuggestionRow } from '@apps-hub/autopilot-contract';
 import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type PaidHint, type Status } from 'inflow-core';
 import { dueLabel } from './ai.ts';
 import { waitingSummary } from './autopilot.ts';
+import { AutopilotSettings } from './AutopilotSettings.tsx';
 import { Bar } from './Bar.tsx';
 import { startOfToday, whenLabel } from './format.ts';
 import { ItemRow } from './ItemRow.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import { healthNotice } from './health.ts';
+import { healthRowLine, todayKey } from './medicines.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthOverview, monthRange } from './money.ts';
 import { ConversationMenu, ItemMenu, itemRenameTarget } from './RecordMenus.tsx';
 import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
-import { loadPaidHints, SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
+import { ActionNotice, loadPaidHints, SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
 
 const WAITING_SHOWN = 3;
 const EMPTY_TEXT = "New notifications will appear here as they arrive. Inflow can't read ones that came before it was set up.";
@@ -48,6 +50,8 @@ export function HomeScreen({
   const [waiting, setWaiting] = useState<SuggestionRow[]>([]);
   const [paid, setPaid] = useState<Map<number, PaidHint>>(new Map());
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [healthLine, setHealthLine] = useState<string | null>(null);
+  const [showAutopilot, setShowAutopilot] = useState(false);
 
   const loadWaiting = useCallback(() => {
     try {
@@ -70,6 +74,14 @@ export function HomeScreen({
       setError(null);
     } catch {
       setError(LOAD_ERROR);
+    }
+    // The Health row's line; a failed read only means the plain line.
+    try {
+      const at = Date.now();
+      const day = todayKey(at);
+      setHealthLine(healthRowLine(InflowCore.dosesBetween(day, day), InflowCore.healthDays(day, day)[0]?.steps ?? null, at));
+    } catch {
+      setHealthLine(null);
     }
   }, []);
 
@@ -151,6 +163,11 @@ export function HomeScreen({
   // The card shows one currency (PKR is the only one so far).
   const overview = money === null ? null : (monthOverview(money)[0] ?? null);
 
+  // One row each inside the nearest group, not a group of one row (ux-audit I4).
+  const healthRow = <Row title="Health" subtitle={healthLine ?? 'Steps, sleep, medicines and journal'} onPress={onOpenHealth} />;
+  const allApps = <Row title="All apps" subtitle="Every app Inflow saves from" onPress={onOpenApps} />;
+
+  if (showAutopilot) return <AutopilotSettings onBack={() => setShowAutopilot(false)} />;
   if (showSuggestions) {
     return (
       <SuggestionsScreen
@@ -158,6 +175,7 @@ export function HomeScreen({
           setShowSuggestions(false);
           loadWaiting();
         }}
+        onOpenAutopilot={() => setShowAutopilot(true)}
       />
     );
   }
@@ -185,7 +203,7 @@ export function HomeScreen({
           <Row title="See all" onPress={() => setShowSuggestions(true)} />
         </Group>
       )}
-      {message !== null && <Notice tone={message.tone}>{message.text}</Notice>}
+      {message !== null && <ActionNotice message={message} />}
       <Field label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
       <Group title="Money">
         {!status.smsGranted ? (
@@ -224,6 +242,7 @@ export function HomeScreen({
               onPress={() => onOpenContacts(a.pkgs[0], a.label)}
             />
           ))}
+          {allApps}
         </Group>
       )}
       {summary !== null && summary.important.length > 0 && (
@@ -255,8 +274,10 @@ export function HomeScreen({
             ))
           )}
           <Row title="See all" onPress={onOpenTodos} />
+          {healthRow}
         </Group>
       )}
+      {summary === null && <Group>{healthRow}</Group>}
       {empty && <Empty title="Nothing saved yet" body={EMPTY_TEXT} />}
       {summary !== null && summary.hasItems && (
         <Group title="Recent chats">
@@ -281,14 +302,7 @@ export function HomeScreen({
             />
           ))}
           <Row title="See all" onPress={() => onOpen({ kind: 'all' }, 'Everything')} />
-        </Group>
-      )}
-      <Group title="Health">
-        <Row title="Health" subtitle="Steps, sleep and heart rate" onPress={onOpenHealth} />
-      </Group>
-      {summary !== null && summary.hasItems && (
-        <Group title="All apps">
-          <Row title="See every app" onPress={onOpenApps} />
+          {summary.inbox.length === 0 && allApps}
         </Group>
       )}
       <ItemSheet

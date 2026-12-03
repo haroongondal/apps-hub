@@ -151,3 +151,14 @@ export function buildMedicine(id: number | null, f: MedicineForm): MedicineInput
   if (end !== '' && end < start) return "The end date can't be before the start date.";
   return { id, name, dose, times: (times as string[]).sort(), days: [...new Set(f.days)].sort((a, b) => a - b), startDay: start, endDay: end === '' ? null : end };
 }
+
+// Home's Health row (ux-audit I4): the next medicine time today, else today's steps, else what is inside. Only times and
+// counts, never a medicine name; Home is shown only while Inflow is unlocked.
+export function healthRowLine(doses: DoseRow[], stepsToday: number | null, now: number): string {
+  const next = doses
+    .filter((d) => (d.status === 'pending' || d.status === 'upcoming') && d.windowEnd > now)
+    .sort((a, b) => a.dueAt - b.dueAt)[0];
+  if (next !== undefined) return next.dueAt <= now ? `Medicine due now (${clockTime(next.dueAt)})` : `Next medicine ${clockTime(next.dueAt)}`;
+  if (stepsToday !== null && stepsToday > 0) return `${stepsToday.toLocaleString('en-US')} steps today`;
+  return 'Steps, sleep, medicines and journal';
+}
