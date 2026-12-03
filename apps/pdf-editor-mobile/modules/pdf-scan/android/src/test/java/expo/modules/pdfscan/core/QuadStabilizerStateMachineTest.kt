@@ -9,6 +9,8 @@ import org.junit.Test
  * manual shutter tap and a reset. Invariants after every frame:
  * - an automatic shot fires only with auto-capture on, on a frame that shows a page, is in focus and is sharp;
  * - only after the page has held still (no drift past the share, never lost) for the hold time;
+ * - exactly when the page has held still, in focus and sharp, for the hold time: the time counts only over frames in focus and sharp
+ *   (a blurry or focus-hunting frame pauses it), and the ring shows that time;
  * - once per page: after a shot nothing fires again until the page changed, was gone long enough, or the screen reset;
  * - the hint says captured exactly while the shot's cool-down lasts; the ring stays in 0..1 and is empty with auto-capture off;
  * - with no page past the lost window and no cool-down, the screen shows no outline and says it is searching.
@@ -48,14 +50,16 @@ class QuadStabilizerStateMachineTest {
     var auto = r.chance(70)
     var pageX = 0.0
     var pageThumb = 100
+    var held = 0L // time the page has held still over frames in focus and sharp, since the last frame before them
+    var lastFrame = -1L
     for (f in 0 until frames) {
       now += if (r.chance(5)) 250L + r.int(400) else 10L + r.int(60)
       when {
         r.chance(2) -> { auto = !auto; log += "auto=$auto" }
-        r.chance(1) -> { stab.reset(); prev = null; streakStart = -1; armed = true; cooling = false; reference = null; log += "reset" }
+        r.chance(1) -> { stab.reset(); prev = null; streakStart = -1; armed = true; cooling = false; reference = null; held = 0; lastFrame = -1; log += "reset" }
         r.chance(1) -> {
           stab.manualCapture(prev)
-          armed = false; cooling = true; reference = prev; lastSeen = now; streakStart = -1
+          armed = false; cooling = true; reference = prev; lastSeen = now; streakStart = -1; held = 0
           log += "manual"
         }
         r.chance(3) -> { pageX = (r.int(7) - 3) * 0.1; pageThumb = if (r.chance(50)) 100 else 220; log += "new page x=$pageX thumb=$pageThumb" }
@@ -73,23 +77,30 @@ class QuadStabilizerStateMachineTest {
       }
 
       // The model's view of this frame.
+      val dt = if (lastFrame < 0) 0L else now - lastFrame
+      lastFrame = now
       if (cooling) {
         if (d == null) {
-          if (now - lastSeen >= cfg.rearmMissingMs) { cooling = false; armed = true; prev = null; streakStart = -1 }
+          if (now - lastSeen >= cfg.rearmMissingMs) { cooling = false; armed = true; prev = null; streakStart = -1; held = 0 }
         } else {
           val ref = reference
           val changed = ref == null || Quads.maxCornerShareOfDiagonal(d.quad, ref.quad, d.aspect) > cfg.rearmMoveShare ||
             d.thumb.indices.sumOf { kotlin.math.abs((d.thumb[it].toInt() and 0xFF) - (ref.thumb[it].toInt() and 0xFF)).toLong() }.toDouble() / d.thumb.size / 255 >= cfg.rearmThumbDiff
           lastSeen = now
-          if (changed) { cooling = false; armed = true; prev = null; streakStart = -1 }
+          if (changed) { cooling = false; armed = true; prev = null; streakStart = -1; held = 0 }
         }
       }
       if (!cooling) {
         if (d == null) {
-          if (!(streakStart >= 0 && now - lastSeen <= cfg.lostMs)) { prev = null; streakStart = -1 }
+          if (!(streakStart >= 0 && now - lastSeen <= cfg.lostMs)) { prev = null; streakStart = -1; held = 0 }
         } else {
           val p = prev
-          if (streakStart < 0 || p == null || Quads.maxCornerShareOfDiagonal(d.quad, p.quad, d.aspect) > cfg.driftShare) streakStart = now
+          if (streakStart < 0 || p == null || Quads.maxCornerShareOfDiagonal(d.quad, p.quad, d.aspect) > cfg.driftShare) {
+            streakStart = now
+            held = 0
+          } else if (focused && d.sharpness >= cfg.minSharpness) {
+            held += dt
+          }
           prev = d
           lastSeen = now
         }
@@ -101,7 +112,13 @@ class QuadStabilizerStateMachineTest {
       check(!step.fire || armed, "fired twice on the same page")
       check(step.steady in 0.0..1.0, "ring out of range")
       check(auto || step.steady == 0.0, "ring shown with auto-capture off")
-      if (step.fire) { armed = false; cooling = true; reference = d; streakStart = -1 }
+      val wantFire = !cooling && d != null && auto && focused && d.sharpness >= cfg.minSharpness && held >= cfg.holdMs
+      check(step.fire == wantFire, "fire=${step.fire}, want $wantFire (held $held ms in focus and sharp)")
+      if (!step.fire && !cooling) {
+        val ring = if (auto) (held.toDouble() / cfg.holdMs).coerceIn(0.0, 1.0) else 0.0
+        check(step.steady == ring, "ring ${step.steady}, want $ring (held $held ms)")
+      }
+      if (step.fire) { armed = false; cooling = true; reference = d; streakStart = -1; held = 0 }
       check((step.hint == ScanHint.CAPTURED) == cooling, "hint ${step.hint} while cooling=$cooling")
       if (!cooling && d == null && streakStart < 0) check(step.quad == null && step.hint == ScanHint.SEARCHING, "an outline with no page")
     }
