@@ -125,7 +125,8 @@ object Tools {
 
   /** A link that opens the chat with `text` typed in; sending stays a tap the policy judges. */
   private fun chatLink(app: String, phone: String, text: String): String {
-    val digits = phone.filter(Char::isDigit)
+    // Digits in any script (an Urdu contact card has Arabic-Indic ones) go into the link as 0-9, which the chat apps read.
+    val digits = phone.mapNotNull { c -> Character.digit(c, 10).takeIf { it >= 0 }?.let { '0' + it } }.joinToString("")
     require(digits.length >= 6) { "phone must be a phone number" }
     val body = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
     return if (app == "whatsapp") "whatsapp://send?phone=$digits&text=$body" else "smsto:${if (phone.trim().startsWith("+")) "+" else ""}$digits?body=$body"
