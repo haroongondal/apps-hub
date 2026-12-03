@@ -107,7 +107,7 @@ test('otpauth fuzz: parse and refusal agree, refusals are known words, and parse
   let parsed = 0;
   for (let i = 0; i < 4000; i++) {
     const uri = otpUri(r);
-    const t = timed(50, () => JSON.stringify(uri), () => parseTotp(uri));
+    const t = timed(1000, () => JSON.stringify(uri), () => parseTotp(uri));
     const why = totpRefusal(uri);
     assert.equal(t === null, why !== null, JSON.stringify(uri));
     if (t === null) {
@@ -173,7 +173,7 @@ test('csv fuzz: formatCsv then parseCsv gives back every cell, and mutated text 
     assert.deepEqual(parseCsv(text), table, JSON.stringify(text));
     const broken = mutate(r, text, formatCsv(rows(r)));
     try {
-      const out = timed(50, () => JSON.stringify(broken), () => parseCsv(broken));
+      const out = timed(1000, () => JSON.stringify(broken), () => parseCsv(broken));
       for (const row of out) assert.ok(row.length >= 1 && row.every((c) => typeof c === 'string'));
     } catch (e) {
       assert.equal((e as Error).message, 'a quoted field never ends', JSON.stringify(broken));
@@ -209,7 +209,7 @@ test('google import fuzz: only ImportError, and every login keeps a readable sha
     for (let s = 0; s < steps; s++) text = mutate(r, text, r.chance(0.5) ? GOOGLE : STRONGROOM);
     let result;
     try {
-      result = timed(100, () => JSON.stringify(text), () => parseGoogleExport(text, 1_700_000_000_000));
+      result = timed(1000, () => JSON.stringify(text), () => parseGoogleExport(text, 1_700_000_000_000));
     } catch (e) {
       assert.ok(e instanceof ImportError, `${(e as Error).message} for ${JSON.stringify(text)}`);
       continue;

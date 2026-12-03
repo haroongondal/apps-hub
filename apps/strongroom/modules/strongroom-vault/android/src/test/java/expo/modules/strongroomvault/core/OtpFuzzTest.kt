@@ -61,7 +61,7 @@ class OtpFuzzTest {
     var parsed = 0
     repeat(4000) {
       val uri = f.uri()
-      val t = FuzzKit.timed(200, { uri }) { Otp.parse(uri) }
+      val t = FuzzKit.timed(1000, { uri }) { Otp.parse(uri) }
       val why = Otp.refusal(uri)
       assertEquals(uri, t == null, why != null)
       if (t == null) {

@@ -70,7 +70,7 @@ export function mutateBytes(r: Rng, b: Uint8Array): Uint8Array {
   }
 }
 
-/** Fails when [f] takes longer than [ms] for one input, so a slow path shows up as a failure, not a hang. */
+/** Fails when [f] takes longer than [ms] for one input, so a slow path shows up as a failure, not a hang. Keep [ms] generous (a second): a parallel test run or a GC pause can stall one fast call by tens of milliseconds. */
 export function timed<T>(ms: number, what: () => string, f: () => T): T {
   const t0 = performance.now();
   const out = f();

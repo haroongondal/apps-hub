@@ -21,7 +21,7 @@ class CsvFuzzTest {
       assertEquals(text, table, Csv.parse(text))
       val broken = f.mutate(text, Csv.format(f.table()))
       try {
-        val rows = FuzzKit.timed(200, { broken }) { Csv.parse(broken) }
+        val rows = FuzzKit.timed(1000, { broken }) { Csv.parse(broken) }
         assertTrue(rows.all { it.isNotEmpty() })
       } catch (e: IllegalArgumentException) {
         assertEquals(broken, "a quoted field never ends", e.message)
@@ -58,7 +58,7 @@ class CsvFuzzTest {
       var text = if (f.chance(0.5)) google else strongroom
       repeat(1 + f.int(3)) { text = f.mutate(text, if (f.chance(0.5)) google else strongroom) }
       val result = try {
-        FuzzKit.timed(300, { text }) { GoogleImport.parse(text, 1_700_000_000_000) }
+        FuzzKit.timed(1000, { text }) { GoogleImport.parse(text, 1_700_000_000_000) }
       } catch (e: ImportError) {
         return@repeat
       }

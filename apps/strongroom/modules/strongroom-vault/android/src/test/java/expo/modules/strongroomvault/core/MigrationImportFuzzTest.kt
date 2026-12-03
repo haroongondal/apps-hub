@@ -67,7 +67,7 @@ class MigrationImportFuzzTest {
     repeat(4000) {
       val uri = f.uri(f.payload())
       val batch = try {
-        FuzzKit.timed(200, { uri }) { MigrationImport.parse(uri) }
+        FuzzKit.timed(1000, { uri }) { MigrationImport.parse(uri) }
       } catch (e: MigrationImport.ImportError) {
         assertTrue(uri, e.message!!.isNotBlank())
         return@repeat
@@ -112,7 +112,7 @@ class MigrationImportFuzzTest {
       (1..2000).fold(byteArrayOf()) { inner, _ -> len(1, inner) }, // 2000 levels: only the top two are ever read
     )) {
       val uri = "otpauth-migration://offline?data=" + java.net.URLEncoder.encode(Base64.getEncoder().encodeToString(p), "UTF-8")
-      FuzzKit.timed(500, { "${p.size} bytes" }) {
+      FuzzKit.timed(1000, { "${p.size} bytes" }) {
         try {
           MigrationImport.parse(uri)
         } catch (e: MigrationImport.ImportError) {

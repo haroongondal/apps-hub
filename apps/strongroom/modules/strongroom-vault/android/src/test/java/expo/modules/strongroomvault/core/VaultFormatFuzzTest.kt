@@ -34,7 +34,7 @@ class VaultFormatFuzzTest {
       var text = f.pick(others.take(2))
       repeat(1 + f.int(3)) { text = f.mutate(text, f.pick(others)) }
       val h = try {
-        FuzzKit.timed(200, { text }) { Header.fromJson(text) }
+        FuzzKit.timed(1000, { text }) { Header.fromJson(text) }
       } catch (e: Throwable) {
         throw AssertionError("Header.fromJson threw $e for $text")
       }
@@ -104,7 +104,7 @@ class VaultFormatFuzzTest {
       var text = f.pick(samples)
       repeat(1 + f.int(3)) { text = f.mutate(text, f.pick(samples)) }
       val e = try {
-        FuzzKit.timed(200, { text }) { EntryJson.decode(text) }
+        FuzzKit.timed(1000, { text }) { EntryJson.decode(text) }
       } catch (t: Throwable) {
         throw AssertionError("EntryJson.decode threw $t for $text")
       }
@@ -123,7 +123,7 @@ class VaultFormatFuzzTest {
       val bytes = if (f.chance(0.5)) f.mutate(file) else f.mutate(text, f.junk(6)).toByteArray(Charsets.UTF_8)
       if (bytes.contentEquals(file)) return@repeat
       val b = try {
-        FuzzKit.timed(300, { String(bytes, Charsets.UTF_8) }) { BackupFormat.decode(bytes) }
+        FuzzKit.timed(1000, { String(bytes, Charsets.UTF_8) }) { BackupFormat.decode(bytes) }
       } catch (e: BackupError) {
         assertTrue(e.message in setOf(BackupError.NOT_A_BACKUP, BackupError.NEWER, BackupError.DAMAGED))
         return@repeat

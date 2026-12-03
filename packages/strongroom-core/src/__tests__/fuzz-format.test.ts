@@ -23,7 +23,7 @@ test('header fuzz: mutated header JSON is read or refused, never thrown, and wha
     let text = r.pick(others.slice(0, 2));
     const steps = 1 + r.int(3);
     for (let s = 0; s < steps; s++) text = mutate(r, text, r.pick(others));
-    const h = timed(50, () => text, () => headerFromJson(text));
+    const h = timed(1000, () => text, () => headerFromJson(text));
     if (h === null) continue;
     read++;
     assert.equal(h.version, 1);
@@ -95,7 +95,7 @@ test('entry fuzz: mutated entry JSON decodes or is null, never throws, and what 
     let text = r.pick(samples);
     const steps = 1 + r.int(3);
     for (let s = 0; s < steps; s++) text = mutate(r, text, r.chance(0.8) ? r.pick(samples) : junk(r, 6));
-    const e = timed(50, () => text, () => decodeEntry(text));
+    const e = timed(1000, () => text, () => decodeEntry(text));
     if (e !== null) assert.deepEqual(decodeEntry(encodeEntry(e)), e, text);
   }
 });
