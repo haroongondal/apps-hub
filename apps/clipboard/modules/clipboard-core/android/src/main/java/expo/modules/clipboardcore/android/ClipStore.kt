@@ -25,6 +25,7 @@ import expo.modules.clipboardcore.core.ImageClip
 import expo.modules.clipboardcore.core.SharedText
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -67,6 +68,8 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   @Volatile private var dismissedHidden: Int? = null
   /** When the whole store was last swept in this process; null until the first save or read. */
   @Volatile private var lastFullPrune: Long? = null
+  /** Image clips whose file this process is still moving in (saved row, file not there yet). */
+  private val writing: MutableSet<Long> = ConcurrentHashMap.newKeySet()
   private val imageBusy = AtomicBoolean(false)
   private val mainHandler = Handler(Looper.getMainLooper())
   private val prefs = context.getSharedPreferences("clip_store", Context.MODE_PRIVATE)
@@ -270,19 +273,25 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
         if (c.moveToFirst() && c.getString(0) == kind.id && c.getString(1) == text) return 0L
       }
     }
-    val id = db.insert("clips", null, ContentValues().apply {
-      put("at", System.currentTimeMillis())
-      put("kind", kind.id)
-      put("text", text)
-      put("mime", mime)
-      put("source", source)
-      put("via", via)
-      put("grab_ms", grabMs)
-    })
+    // Saved and marked as being written under the store's lock, so a sweep never takes a row whose file is still coming.
+    val id = synchronized(this) {
+      db.insert("clips", null, ContentValues().apply {
+        put("at", System.currentTimeMillis())
+        put("kind", kind.id)
+        put("text", text)
+        put("mime", mime)
+        put("source", source)
+        put("via", via)
+        put("grab_ms", grabMs)
+      }).also { if (it > 0L && afterInsert != null) writing.add(it) }
+    }
     if (id <= 0L) return 0L
-    if (afterInsert != null && !afterInsert(id)) {
-      db.delete("clips", "id = ?", arrayOf(id.toString()))
-      return 0L
+    if (afterInsert != null) {
+      val written = try { afterInsert(id) } finally { writing.remove(id) }
+      if (!written) {
+        db.delete("clips", "id = ?", arrayOf(id.toString()))
+        return 0L
+      }
     }
     prefs.edit().remove(DISMISSED).apply()
     dismissedHidden = null
@@ -496,6 +505,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val all = mutableListOf<Long>()
     val clamps = mutableMapOf<Long, Map<String, Long>>()
     val toHide = mutableListOf<Long>()
+    val images = mutableListOf<Long>()
     // Short text rows are read back too: an older build saved some codes as text, and they follow the code rule (10 minutes, no text).
     val expired = db.rawQuery(
       "SELECT id, kind, at, pinned, pinned_at, CASE WHEN kind = 'text' AND length(text) <= $RECHECK_CHARS THEN text END FROM clips", null,
@@ -504,6 +514,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
         while (c.moveToNext()) {
           val id = c.getLong(0)
           all.add(id)
+          if (c.getString(1) == ClipKind.IMAGE.id) images.add(id)
           val pinnedAt = if (c.isNull(4)) null else c.getLong(4)
           when (val fate = Expiry.sweep(c.getString(1), c.getString(5), c.getLong(2), c.getInt(3) != 0, pinnedAt, now, days)) {
             Expiry.Sweep.Delete -> add(id)
@@ -522,17 +533,19 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     toHide.forEach { id ->
       db.update("clips", ContentValues().apply { put("kind", ClipKind.CODE.id); putNull("text") }, "id = ?", arrayOf(id.toString()))
     }
-    if (expired.isNotEmpty()) {
+    // A process that died between saving an image clip and moving its file in left a row that shows nothing: it goes too.
+    val gone = expired + ImageClip.broken(images - expired.toSet(), imageDir().list()?.toList() ?: emptyList(), writing)
+    if (gone.isNotEmpty()) {
       db.beginTransaction()
       try {
-        expired.forEach { db.delete("clips", "id = ?", arrayOf(it.toString())) }
+        gone.forEach { db.delete("clips", "id = ?", arrayOf(it.toString())) }
         db.setTransactionSuccessful()
       } finally {
         db.endTransaction()
       }
-      deleteImageFiles(expired)
+      deleteImageFiles(gone)
     }
-    sweepImages((all - expired.toSet()).toSet())
+    sweepImages((all - gone.toSet()).toSet())
   }
 
   /** Deletes image files whose clip is gone (a failed delete or a crash can leave them). */

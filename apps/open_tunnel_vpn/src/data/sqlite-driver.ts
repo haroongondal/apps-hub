@@ -26,6 +26,21 @@ export interface SqliteDriver {
   transaction(fn: () => void | Promise<void>): Promise<void> | void;
 }
 
+/**
+ * Runs transactions one after another. One connection holds one transaction at a time: expo-sqlite's
+ * `withTransactionAsync` is not exclusive, so a second BEGIN while the first is open fails, and its ROLLBACK then undoes
+ * the first one too (App.tsx starts a drop's recordFailure and the next relay's writes without waiting for each other).
+ * A transaction's task must not start another transaction (it would wait for itself).
+ */
+export function serialTransactions(begin: (fn: () => void | Promise<void>) => Promise<void>): (fn: () => void | Promise<void>) => Promise<void> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return (fn) => {
+    const run = tail.then(() => begin(fn));
+    tail = run.catch(() => undefined); // a failed transaction must not wedge the ones after it
+    return run;
+  };
+}
+
 /** Adapts Expo SDK 54's async `SQLiteDatabase` onto the driver contract. */
 export function expoSqliteDriver(db: SQLite.SQLiteDatabase): SqliteDriver {
   const binds = (params: readonly SqlValue[]): SQLite.SQLiteBindValue[] => [...params];
@@ -37,11 +52,11 @@ export function expoSqliteDriver(db: SQLite.SQLiteDatabase): SqliteDriver {
       (await db.getAllAsync(sql, binds(params))) as SqliteRowSet[],
     first: async (sql, params = []) =>
       (await db.getFirstAsync(sql, binds(params))) as SqliteRowSet | null,
-    transaction: async (fn) => {
+    transaction: serialTransactions(async (fn) => {
       await db.withTransactionAsync(async () => {
         await fn();
       });
-    },
+    }),
   };
 }
 
@@ -74,7 +89,7 @@ export function nodeSqliteDriver(
         db.prepare(sql).all(...params) as SqliteRowSet[],
       first: (sql, params = []) =>
         (db.prepare(sql).get(...params) as SqliteRowSet | null) ?? null,
-      transaction: async (fn) => {
+      transaction: serialTransactions(async (fn) => {
         db.exec('BEGIN IMMEDIATE');
         try {
           await fn();
@@ -83,7 +98,7 @@ export function nodeSqliteDriver(
           db.exec('ROLLBACK');
           throw error;
         }
-      },
+      }),
     };
   };
 }

@@ -9,6 +9,10 @@
 // a source item has no graph; a source switched off (its delete finished, now or by a later run) leaves no item, search
 // row, chunk, vector, job or read mark; a pause never uses up an attempt; attempts, pauses and failed agree; nothing is
 // left of a deleted item. Prints the seed and the last steps on failure.
+// With `deaths` on (Wave 23), the process also dies at any statement: an open transaction rolls back, every call, read and
+// worker of the dead process stops where it was (its AI calls never answer and its later statements never run), and a new
+// process opens the same database and recovers, as Nexus does when the owner comes back. The same checks hold after every
+// step, and a source row is never copied twice.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -50,7 +54,7 @@ const SRC = /⟦s:([a-z]+):(\d+)⟧/g;
 const APPS: SourceApp[] = ['inflow', 'clipboard'];
 const KINDS: AiErrorKind[] = ['auth', 'offline', 'rate', 'unanswered', 'server', 'bad_request', 'bad_reply'];
 
-async function run(seed: number, steps: number) {
+async function run(seed: number, steps: number, deaths = false) {
   const r = rng(seed);
   const log: string[] = [];
   const fail = (what: string): never => assert.fail(`seed=${seed}: ${what}\n${log.slice(-40).join('\n')}`);
@@ -61,12 +65,24 @@ async function run(seed: number, steps: number) {
   const plain = (row: unknown): Row => ({ ...(row as Row) });
   const q = (sql: string, ...params: SqlValue[]) => raw.prepare(sql).all(...params).map(plain);
   let failOn: RegExp | null = null;
+  // The process: `life` counts restarts. A statement, call or read of an earlier life never runs: that process is gone.
+  let life = 0;
+  let dieIn: number | null = null; // statements until the process dies, when a death is due
+  const died = () => new Error('process died');
   // Which job each worker claimed, and at which generation: an outbound call is a worker's only while that generation is live.
   const worker = new AsyncLocalStorage<{ itemId?: string; gen?: number }>();
   let activity = 0; // statements run and gates reached: settle() waits until it stops moving
-  const rawSql: RawSql = {
+  const alive = (mine: number) => {
+    if (mine !== life) throw died();
+    if (dieIn !== null && --dieIn <= 0) {
+      die();
+      throw died();
+    }
+  };
+  const rawFor = (mine: number): RawSql => ({
     run: (sql, params) => {
       activity++;
+      alive(mine);
       if (failOn?.test(sql)) {
         failOn = null;
         throw new Error('disk I/O error');
@@ -78,19 +94,24 @@ async function run(seed: number, steps: number) {
         claim.gen = (raw.prepare('SELECT gen FROM kn_jobs WHERE item_id = ?').get(claim.itemId) as { gen: number }).gen;
       }
     },
-    all: (sql, params) => (activity++, raw.prepare(sql).all(...(params as SqlValue[])).map(plain)),
+    all: (sql, params) => (activity++, alive(mine), raw.prepare(sql).all(...(params as SqlValue[])).map(plain)),
     first: (sql, params) => {
       activity++;
+      alive(mine);
       const row = raw.prepare(sql).get(...(params as SqlValue[]));
       return row === undefined ? null : plain(row);
     },
-    exec: (sql) => raw.exec(sql),
-  };
-  const db: SqlPort = serialPort(rawSql);
+    exec: (sql) => {
+      // A dead process's COMMIT or ROLLBACK never runs: its transaction was already rolled back when it died.
+      if (mine !== life) throw died();
+      raw.exec(sql);
+    },
+  });
+  let db: SqlPort = serialPort(rawFor(life));
   let clock = 1_800_000_000_000;
   let ids = 0;
   const deps = { now: () => clock, newId: () => (++ids).toString(36).padStart(16, '0') };
-  const lib = await Library.open(db, deps);
+  let lib = await Library.open(db, deps);
 
   const gates: Gate[] = [];
   const excluded = () => new Set(q('SELECT item_id FROM kn_excluded').map((x) => x.item_id as string));
@@ -115,7 +136,8 @@ async function run(seed: number, steps: number) {
       if (id && out.has(id)) fail(`${kind} sent kept-out source item ${id}`);
     }
   }
-  function gate<T>(kind: GateKind, texts: string[], reply: () => T): Promise<T> {
+  function gate<T>(kind: GateKind, texts: string[], reply: () => T, mine = life): Promise<T> {
+    if (mine !== life) return new Promise<T>(() => {}); // a dead process sends nothing and hears nothing
     if (kind !== 'provider') outbound(kind, texts);
     activity++;
     return new Promise<void>((ok, no) => gates.push({ kind, texts, job: kind === 'embed' || kind === 'extract' || kind === 'piece' ? jobOf() : null, ok, fail: no })).then(reply);
@@ -126,19 +148,19 @@ async function run(seed: number, steps: number) {
   const recordings = new Map<string, string[]>();
   const withdrawn: string[] = [];
   let concept = 0;
-  const kn = await Knowledge.open(lib, {
+  const openKnowledge = (mine: number) => Knowledge.open(lib, {
     ...deps,
     embedTag: 'test',
     ai: {
-      embed: (texts) => gate('embed', texts, () => texts.map(bagVector)),
+      embed: (texts) => gate('embed', texts, () => texts.map(bagVector), mine),
       // Concept names carry the item's marker, so their embedding is traced back to it too.
       extract: (segs) =>
         gate('extract', segs, () => {
           const marker = segs.join(' ').match(/⟦[^⟧]+⟧/)?.[0] ?? '';
           const label = `idea ${++concept % 5} ${marker}`;
           return { concepts: [{ label, aliases: [] }], atoms: [{ text: `atom ${marker}`, segment: 0, concepts: [label] }], relations: [] };
-        }),
-      answer: (question, sources) => gate('answer', [question, ...sources], () => 'An answer [1].'),
+        }, mine),
+      answer: (question, sources) => gate('answer', [question, ...sources], () => 'An answer [1].', mine),
     },
     content: {
       async segments(item: Item, check?: () => Promise<void>): Promise<Segment[]> {
@@ -146,19 +168,21 @@ async function run(seed: number, steps: number) {
         const out: Segment[] = [];
         for (const [i, piece] of (recordings.get(item.id) ?? []).entries()) {
           await check?.();
-          out.push(await gate('piece', [piece], () => ({ text: piece, locator: { startSec: i * 10, endSec: i * 10 + 10 } })));
+          out.push(await gate('piece', [piece], () => ({ text: piece, locator: { startSec: i * 10, endSec: i * 10 + 10 } }), mine));
         }
         return out;
       },
       withdrawn: async (itemId) => void withdrawn.push(itemId),
     },
   });
+  let kn = await openKnowledge(life);
 
   // Ask my life: Inflow is read page by page, Clipboard as a snapshot; each read waits at a gate.
   const rows: Record<SourceApp, { id: number; text: string; at: number; from: string | null }[]> = { inflow: [], clipboard: [], deputy: [] };
   const otherAppOn: Record<SourceApp, boolean> = { inflow: true, clipboard: true, deputy: true };
   const visible = (app: SourceApp) => (otherAppOn[app] ? rows[app] : []); // the other app's switch off: an empty answer
-  const providerReply = <T>(what: () => T) => gate('provider', [], what);
+  const providersFor = (mine: number) => {
+  const providerReply = <T>(what: () => T) => gate('provider', [], what, mine);
   const inflow: PagedSource = {
     status: () => providerReply((): SourceStatus => 'ready'),
     items: (since, limit) => providerReply(() => visible('inflow').filter((x) => x.id > since).sort((a, b) => a.id - b.id).slice(0, limit)),
@@ -168,28 +192,62 @@ async function run(seed: number, steps: number) {
     status: () => providerReply((): SourceStatus => 'ready'),
     snapshot: () => providerReply(() => visible('clipboard')),
   };
+  return { inflow, clipboard };
+  };
   const switches = new Set<SourceApp>();
   const store: SwitchStore = { get: async (app) => switches.has(app), set: async (app, on) => void (on ? switches.add(app) : switches.delete(app)) };
-  const sync = new SourceSync(kn, { inflow, clipboard }, store);
+  let sync = new SourceSync(kn, providersFor(life), store);
   const pendingWipe = new Set<SourceApp>(); // a switch-off whose delete failed: the next finished run must complete it
 
-  let busy = 0; // owner actions and workers still running
+  let busy = 0; // owner actions and workers of this process still running
   let workers = 0;
-  const counts = { items: 0, calls: 0, pauses: 0, excluded: 0, wipes: 0, failedWipes: 0, minutes: 0, asks: 0, syncs: 0 };
+  const turningOff = new Set<SourceApp>(); // a turnOff of this process under way
+  const counts = { items: 0, calls: 0, pauses: 0, excluded: 0, wipes: 0, failedWipes: 0, minutes: 0, asks: 0, syncs: 0, deaths: 0 };
   // Starts an action without waiting for it; it runs until it waits at a gate or ends. Its failures must be expected ones.
   const start = (name: string, p: () => Promise<unknown>, ok: (e: Error) => boolean = () => false, then?: (v: unknown) => void) => {
+    const mine = life;
     busy++;
     log.push(name);
     p()
-      .then((v) => then?.(v), (e: Error) => {
+      .then((v) => (mine === life ? then?.(v) : undefined), (e: Error) => {
+        if (mine !== life) return; // the process it ran in is gone
         if (!ok(e)) fail(`${name} failed oddly: ${e?.stack ?? e}`);
         log.push(`${name}: ${e.message.split('\n')[0]}`);
       })
       .catch((e) => {
         failure ??= e;
       })
-      .finally(() => busy--);
+      .finally(() => {
+        if (mine === life) busy--;
+      });
   };
+  // The process dies: an open transaction rolls back (SQLite's journal), the dead process's work stops, and a turnOff that
+  // had already saved the switch Off leaves its delete to the next run.
+  function die() {
+    log.push(`process dies (life ${life})`);
+    life++;
+    dieIn = null;
+    if ((raw as unknown as { isTransaction: boolean }).isTransaction) raw.exec('ROLLBACK');
+    gates.length = 0;
+    pausesToCheck.length = 0;
+    busy = 0;
+    workers = 0;
+    for (const app of turningOff) if (!switches.has(app)) pendingWipe.add(app);
+    turningOff.clear();
+    restartDue = true;
+  }
+  let restartDue = false;
+  // A new process opens the same database and, with none of its workers running, recovers every 'running' job.
+  async function restart() {
+    restartDue = false;
+    counts.deaths++;
+    const mine = life;
+    db = serialPort(rawFor(mine));
+    lib = await Library.open(db, deps);
+    kn = await openKnowledge(mine);
+    sync = new SourceSync(kn, providersFor(mine), store);
+    await kn.recover(0);
+  }
   let failure: unknown = null;
   async function settle() {
     for (let quiet = 0, seen = -1; quiet < 3; ) {
@@ -229,6 +287,7 @@ async function run(seed: number, steps: number) {
     for (const t of ['kn_jobs', 'kn_chunks', 'kn_segments', 'kn_minutes', 'item_sources']) {
       if (count(`SELECT 1 FROM ${t} WHERE item_id NOT IN (SELECT id FROM items)`)) fail(`${t} has rows of a deleted item`);
     }
+    if (count('SELECT app, source_id FROM item_sources GROUP BY app, source_id HAVING COUNT(*) > 1')) fail('a source row was copied twice');
     if (count('SELECT 1 FROM items_fts WHERE rowid NOT IN (SELECT rid FROM items)') || count('SELECT 1 FROM items WHERE rid NOT IN (SELECT rowid FROM items_fts)')) fail('search rows and items disagree');
     for (const j of q('SELECT * FROM kn_jobs')) {
       const a = j.attempts as number;
@@ -301,7 +360,7 @@ async function run(seed: number, steps: number) {
     } else if (k < 78 && target?.kind === 'audio') {
       counts.minutes++;
       const chat = (system: string, user: string) => gate('chat', [user], () => JSON.stringify({ summary: 'S', decisions: [], actions: [] }));
-      start(`minutes ${target.id}`, () => kn.makeMinutes(target.id, chat, { retryDelayMs: 0 }), (e) => e instanceof AiError || /kept out|no longer|transcript|Minutes|minutes/i.test(e.message));
+      start(`minutes ${target.id}`, () => kn.makeMinutes(target.id, chat, { retryDelayMs: 0 }), (e) => e instanceof AiError || /kept out|no longer|transcript|Minutes|minutes|socket/i.test(e.message));
     } else if (k < 81) {
       counts.asks++;
       start('ask', () => kn.ask(r.pick(['what are my plans', 'plans and notes', 'from my messages parcel'])), (e) => e instanceof AiError || /socket/.test(e.message));
@@ -333,9 +392,10 @@ async function run(seed: number, steps: number) {
       const breakIt = r.chance(0.4);
       if (breakIt) failOn = r.pick([/DELETE FROM items WHERE id IN/, /DELETE FROM kn_nodes WHERE type = 'concept'/, /DELETE FROM kn_meta WHERE key IN/]);
       counts.wipes++;
+      turningOff.add(app);
       start(
         `turn off ${app}${breakIt ? ` (failing ${failOn})` : ''}`,
-        () => sync.turnOff(app),
+        () => sync.turnOff(app).finally(() => turningOff.delete(app)),
         (e) => {
           if (!/disk I\/O/.test(e.message)) return false;
           counts.failedWipes++;
@@ -347,13 +407,22 @@ async function run(seed: number, steps: number) {
           switchedOff.add(app);
         },
       );
+    } else if (deaths && r.chance(0.6)) {
+      // The process dies now, or at one of the next statements (inside whatever runs then).
+      if (r.chance(0.3)) die();
+      else dieIn = 1 + r.int(25);
     } else {
       start('cold start', () => kn.recover(0));
     }
     await settle();
     failOn = null;
+    if (restartDue) {
+      await settle();
+      await restart();
+    }
     check();
   }
+  dieIn = null;
   // Wind down: every gate answers well until nothing waits, then the queue drains; then each switched-off app is synced once.
   for (let n = 0; n < 5000 && (gates.length || busy); n++) {
     if (gates.length) {
@@ -362,6 +431,8 @@ async function run(seed: number, steps: number) {
     } else if (workers < 1) {
       workers++;
       start('worker', () => worker.run({}, () => kn.runNext()).finally(() => workers--));
+    } else if (busy) {
+      // what is left waits on nothing this process can answer
     }
     await settle();
     check();
@@ -381,6 +452,16 @@ async function run(seed: number, steps: number) {
   if (busy || gates.length) fail('something never finished');
   return counts;
 }
+
+test('the knowledge queue and Ask my life sources keep their rules when the process dies at any statement (Wave 23)', async () => {
+  const total: Record<string, number> = {};
+  for (let seed = 1001; seed <= 1100; seed++) {
+    const c = await run(seed, 400, true);
+    for (const [k, v] of Object.entries(c)) total[k] = (total[k] ?? 0) + v;
+  }
+  console.log(JSON.stringify(total));
+  for (const k of ['items', 'calls', 'pauses', 'excluded', 'wipes', 'minutes', 'asks', 'syncs', 'deaths']) assert.ok(total[k]! > 20, `only ${total[k]} ${k}: ${JSON.stringify(total)}`);
+});
 
 test('the knowledge queue and Ask my life sources under random actions keep kept-out and switched-off text in, and pauses free', async () => {
   const total: Record<string, number> = {};

@@ -20,6 +20,7 @@ class ClipStoreWiringTest {
       listOf(
         "val id = c.getLong(0)",
         "all.add(id)",
+        "if (c.getString(1) == ClipKind.IMAGE.id) images.add(id)",
         "val pinnedAt = if (c.isNull(4)) null else c.getLong(4)",
         "when (val fate = Expiry.sweep(c.getString(1), c.getString(5), c.getLong(2), c.getInt(3) != 0, pinnedAt, now, days)) {",
         "Expiry.Sweep.Delete -> add(id)",
@@ -32,6 +33,18 @@ class ClipStoreWiringTest {
       code("while (c.moveToNext()) {\n          val id", "\n        }\n      }\n    }").let { listOf("val id = c.getLong(0)") + it.drop(1) },
     )
     assertTrue(store.contains("\"SELECT id, kind, at, pinned, pinned_at, CASE WHEN kind = 'text' AND length(text) <= \$RECHECK_CHARS THEN text END FROM clips\""))
+  }
+
+  @Test fun theSweepAlsoDeletesImageRowsWhoseFileIsGoneButNotOnesStillBeingWritten() {
+    assertTrue(store.contains("val gone = expired + ImageClip.broken(images - expired.toSet(), imageDir().list()?.toList() ?: emptyList(), writing)"))
+    assertTrue(store.contains("gone.forEach { db.delete(\"clips\", \"id = ?\", arrayOf(it.toString())) }"))
+    assertTrue(store.contains("deleteImageFiles(gone)"))
+    assertTrue(store.contains("sweepImages((all - gone.toSet()).toSet())"))
+    // The row is saved and marked under the store's lock (the sweep is @Synchronized), and unmarked once its file work ends.
+    assertTrue(store.contains("val id = synchronized(this) {"))
+    assertTrue(store.contains("}).also { if (it > 0L && afterInsert != null) writing.add(it) }"))
+    assertTrue(store.contains("val written = try { afterInsert(id) } finally { writing.remove(id) }"))
+    assertTrue(store.substringAfter("private fun pruneAll(db: SQLiteDatabase)").let { it.indexOf("ImageClip.broken") in 0 until it.indexOf("sweepImages(") })
   }
 
   @Test fun betweenSweepsOnlyCodesOutsideTheirBoundsGo() {

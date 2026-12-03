@@ -48,6 +48,16 @@ object ImageClip {
   /** The files in [names] whose clip no longer exists, which a sweep deletes (a crash or a failed delete can leave them). */
   fun orphans(names: List<String>, liveIds: Set<Long>): List<String> = names.filter { n -> idOf(n)?.let { it !in liveIds } ?: true }
 
+  /**
+   * The image clips in [imageIds] whose saved image is gone from [fileNames] (the image folder), which a sweep deletes: a process that died
+   * after it saved the row and before it moved the file in leaves a row that shows nothing and cannot be put back. [writing] are the rows
+   * whose file this process is still moving in; they are kept.
+   */
+  fun broken(imageIds: Collection<Long>, fileNames: Collection<String>, writing: Set<Long>): List<Long> {
+    val present = fileNames.filter { !it.endsWith(".png") }.mapNotNull(::idOf).toSet()
+    return imageIds.filter { it !in present && it !in writing }
+  }
+
   /** The link provider's authority; Clipboard never reads its own providers. */
   const val LINK_AUTHORITY = "com.haroon.clipboard.applink"
 
