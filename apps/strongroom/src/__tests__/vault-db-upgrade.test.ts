@@ -72,3 +72,50 @@ test('a failed upgrade keeps version 1 and every record', () => {
   assert.deepEqual(rows(db, 'SELECT COUNT(*) AS n FROM records'), [{ n: 3 }]);
   assert.deepEqual(rows(db, 'PRAGMA table_info(records)').map((c) => c.name), ['id', 'sealed']);
 });
+
+// Property: random version 1 vaults (0 to 60 sealed records of random sizes, the header and other header rows), upgraded whole
+// or stopped after any statement and opened again. Every record keeps its exact bytes and is marked to upload; nothing else moves.
+test('random version 1 vaults keep every sealed record, and a stop at any step is finished by the next open', () => {
+  let s = 22;
+  const r = (n: number) => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) % n);
+  const make = (seed: number) => {
+    s = seed;
+    const db = new DatabaseSync(':memory:');
+    for (const sql of CREATE.slice(0, 2)) db.exec(sql.replace(', rev INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 0', ''));
+    db.prepare("INSERT INTO header(k, v) VALUES ('vault', ?)").run(`{"version":1,"kdf":{"name":"argon2id","memoryKiB":${19456 + r(4)}},"salt":"c2FsdA=="}`);
+    if (r(2)) db.prepare("INSERT INTO header(k, v) VALUES ('expiry_share', ?)").run(r(2) ? 'on' : null);
+    for (let i = 0; i < r(61); i++) {
+      db.prepare('INSERT INTO records(id, sealed) VALUES (?, ?)').run(`${r(1e9).toString(36)}-${i}`, Uint8Array.from({ length: 28 + r(400) }, () => r(256)));
+    }
+    db.exec('PRAGMA user_version = 1');
+    return db;
+  };
+  const hex = (b: unknown) => Buffer.from(b as Uint8Array).toString('hex');
+  const dump = (db: DatabaseSync) => JSON.stringify([
+    rows(db, 'PRAGMA user_version'),
+    rows(db, "SELECT name, sql FROM sqlite_master ORDER BY name"),
+    rows(db, 'SELECT * FROM header ORDER BY k'),
+    rows(db, 'SELECT * FROM records ORDER BY id').map((x) => ({ ...x, sealed: hex(x.sealed) })),
+  ]);
+  for (let seed = 1; seed <= 300; seed++) {
+    const old = make(seed);
+    const before = rows(old, 'SELECT id, sealed FROM records ORDER BY id').map((x) => [x.id, hex(x.sealed)]);
+    const header = rows(old, 'SELECT * FROM header ORDER BY k');
+    const clean = make(seed);
+    onUpgrade(clean);
+    const after = rows(clean, 'SELECT id, sealed, rev, dirty FROM records ORDER BY id');
+    assert.deepEqual(after.map((x) => [x.id, hex(x.sealed)]), before, `seed ${seed}: records`);
+    assert.ok(after.every((x) => x.rev === 0 && x.dirty === 1), `seed ${seed}: a record not marked to upload`);
+    assert.deepEqual(rows(clean, 'SELECT * FROM header ORDER BY k'), header, `seed ${seed}: header`);
+    for (let k = 0; k <= UPGRADE_1.length; k++) {
+      const db = make(seed);
+      const was = dump(db);
+      db.exec('BEGIN');
+      for (const sql of UPGRADE_1.slice(0, k)) db.exec(sql);
+      db.exec('ROLLBACK');
+      assert.equal(dump(db), was, `seed ${seed}: stopped after ${k}`);
+      onUpgrade(db);
+      assert.equal(dump(db), dump(clean), `seed ${seed}: reopened after a stop at ${k}`);
+    }
+  }
+});

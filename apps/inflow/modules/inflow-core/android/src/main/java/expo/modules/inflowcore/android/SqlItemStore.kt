@@ -24,9 +24,6 @@ import expo.modules.inflowcore.core.Categories
 import expo.modules.inflowcore.core.DeferredDeletes
 import expo.modules.inflowcore.core.Email
 import expo.modules.inflowcore.core.ItemStore
-import expo.modules.inflowcore.core.LegacyAction
-import expo.modules.inflowcore.core.LegacyRepair
-import expo.modules.inflowcore.core.LegacyRow
 import expo.modules.inflowcore.core.NexusAskItem
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.OpenPlan
@@ -37,18 +34,6 @@ import expo.modules.inflowcore.core.Sms
 import expo.modules.inflowcore.core.StoredText
 import expo.modules.inflowcore.core.openPlan
 import expo.modules.inflowcore.core.pickedChatKey
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V1
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V10
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V11
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V12
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V2
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V3
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V4
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V5
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V6
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V7
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V8
-import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V9
 import expo.modules.inflowcore.android.ItemSql.SENDABLE
 import expo.modules.inflowcore.android.ItemSql.SMS_OR_EMAIL
 import net.zetetic.database.DatabaseErrorHandler
@@ -619,7 +604,6 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
 
   companion object {
     private const val DB_NAME = "inflow.db"
-    private const val SCHEMA_VERSION = 12
     private const val GENERIC_FAILURE =
       "Inflow can't open your saved history. The history file is kept, not deleted. Restart the phone and try again."
     private const val ITEM_COLUMNS = "i.id, i.pkg, i.app_label, i.sender, i.sender_key, COALESCE(n.name, i.sender), i.conversation, " +
@@ -721,15 +705,6 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     internal const val SET_PROMOTION_SQL = "INSERT INTO sender_promo(sender_key, promo) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET promo = excluded.promo"
     private val lock = Any()
 
-    // Runs after SCHEMA_V6, in its transaction: the old names become the new ones (money out), and a money-in txn holding a name that is not a money-in category is cleared to be categorised again.
-    internal const val V6_RENAME = "UPDATE txns SET category = ? WHERE category = ? AND direction = 'OUT'"
-    internal val V6_CLEAR_IN = "UPDATE txns SET category = NULL WHERE direction = 'IN' AND category IS NOT NULL AND category NOT IN (${Categories.IN.joinToString { "?" }})"
-
-    private fun migrateCategories(db: SQLiteDatabase) {
-      for ((old, new) in Categories.RENAMED) db.execSQL(V6_RENAME, arrayOf<Any?>(new, old))
-      db.execSQL(V6_CLEAR_IN, Categories.IN.toTypedArray<Any?>())
-    }
-
     private val neverDeleteOnCorruption = object : DatabaseErrorHandler {
       override fun onCorruption(db: SQLiteDatabase, e: SQLiteException) {}
     }
@@ -765,64 +740,12 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       }
     }
 
-    // Carries out LegacyRepair.plan inside the v5 transaction. A delete only ever follows a plan that names an identical twin;
-    // an item that is a ledger source or has to-dos is never deleted (the plan knows via LegacyRow.inUse), and a move whose new hash is taken is skipped (UPDATE OR IGNORE).
-    private fun repairLegacyWhatsapp(db: SQLiteDatabase) {
-      val rows = db.rawQuery(
-        "SELECT id, pkg, sender, conversation_key, conversation, title, text, posted_at, captured_at, " +
-          "EXISTS(SELECT 1 FROM txn_sources s WHERE s.item_id = items.id) OR EXISTS(SELECT 1 FROM todos t WHERE t.item_id = items.id) " +
-          "FROM items WHERE pkg = ?",
-        LegacyRepair.PKG,
-      ).use { c ->
-        buildList {
-          while (c.moveToNext()) {
-            add(
-              LegacyRow(
-                c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getString(6),
-                c.getLong(7), c.getLong(8), c.getInt(9) != 0,
-              ),
-            )
-          }
-        }
-      }
-      for (a in LegacyRepair.plan(rows)) {
-        when (a) {
-          is LegacyAction.Move -> db.execSQL(
-            "UPDATE OR IGNORE items SET conversation = ?, conversation_key = ?, hash = ?, search = ? WHERE id = ?",
-            arrayOf<Any?>(a.conversation, a.conversationKey, a.hash, a.search, a.id),
-          )
-          is LegacyAction.Delete -> {
-            for (table in listOf("ai_results", "ai_queue", "todos")) db.execSQL("DELETE FROM $table WHERE item_id = ?", arrayOf<Any?>(a.id))
-            db.execSQL("DELETE FROM items WHERE id = ?", arrayOf<Any?>(a.id))
-          }
-        }
-      }
-    }
-
     private fun ensureSchema(db: SQLiteDatabase) {
       try {
-        if (db.version >= SCHEMA_VERSION) return
+        if (db.version >= InflowMigration.SCHEMA_VERSION) return
         db.beginTransaction()
         try {
-          if (db.version < 1) SCHEMA_V1.forEach(db::execSQL)
-          if (db.version < 2) SCHEMA_V2.forEach(db::execSQL)
-          if (db.version < 3) SCHEMA_V3.forEach(db::execSQL)
-          if (db.version < 4) SCHEMA_V4.forEach(db::execSQL)
-          if (db.version < 5) {
-            SCHEMA_V5.forEach(db::execSQL)
-            repairLegacyWhatsapp(db)
-          }
-          if (db.version < 6) {
-            SCHEMA_V6.forEach(db::execSQL)
-            migrateCategories(db)
-          }
-          if (db.version < 7) SCHEMA_V7.forEach(db::execSQL)
-          if (db.version < 8) SCHEMA_V8.forEach(db::execSQL)
-          if (db.version < 9) SCHEMA_V9.forEach(db::execSQL)
-          if (db.version < 10) SCHEMA_V10.forEach(db::execSQL)
-          if (db.version < 11) SCHEMA_V11.forEach(db::execSQL)
-          if (db.version < 12) SCHEMA_V12.forEach(db::execSQL)
-          db.version = SCHEMA_VERSION
+          InflowMigration.upgrade(CipherSchemaDb(db))
           db.setTransactionSuccessful()
         } finally {
           db.endTransaction()
@@ -830,6 +753,29 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       } catch (e: Exception) {
         db.close()
         throw e
+      }
+    }
+  }
+}
+
+/** InflowMigration's port onto SQLCipher's database, inside ensureSchema's transaction. */
+private class CipherSchemaDb(private val db: SQLiteDatabase) : SchemaDb {
+  override var version: Int
+    get() = db.version
+    set(v) { db.version = v }
+
+  override fun exec(sql: String, args: Array<Any?>) = if (args.isEmpty()) db.execSQL(sql) else db.execSQL(sql, args)
+
+  override fun query(sql: String, args: Array<String>): List<List<Any?>> = db.rawQuery(sql, args).use { c ->
+    buildList {
+      while (c.moveToNext()) {
+        add((0 until c.columnCount).map { i ->
+          when (c.getType(i)) {
+            Cursor.FIELD_TYPE_NULL -> null
+            Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
+            else -> c.getString(i)
+          }
+        })
       }
     }
   }
