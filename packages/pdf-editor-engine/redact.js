@@ -213,7 +213,7 @@
 
   const MESSAGES = {
     picture: "This page has a picture under the black-out box. Black out can't remove it yet.",
-    type3: "This page has text in a drawn font under the black-out box. Black out can't remove it yet.",
+    type3: "This page has text in a drawn font, which can reach under the black-out box. Black out can't remove it yet.",
     pattern: "This page has a patterned fill under the black-out box. Black out can't remove it yet.",
     grouped: "This page has text inside a grouped drawing under the black-out box. Black out can't remove it yet.",
     vertical: "This page has top-to-bottom text. Black out can't remove it yet.",
@@ -356,12 +356,8 @@
       const t = paints.get(r.start);
       if (t && [t.fill, t.stroke].some(n => n && isTiling(resources, n)) && runHits(r, boxes, toVp).some(Boolean)) throw new BlackOutError('pattern', pageNumber);
     }
-    // a Type3 glyph is drawn by its own procedure and can reach past its advance, so allow an em all round
-    for (const r of info.runs) {
-      if (!info.fonts.get(r.fontKey)?.face.isType3Font) continue;
-      const e = Math.max(r.em || 0, 1), b = r.box;
-      if (hitsAny([b[0] - e, b[1] - e, b[2] + e, b[3] + e], boxes)) throw new BlackOutError('type3', pageNumber);
-    }
+    // a Type3 glyph is drawn by its own procedure, which can paint anywhere on the page, so any Type3 text stops Black out
+    if (info.runs.some(r => info.fonts.get(r.fontKey)?.face.isType3Font)) throw new BlackOutError('type3', pageNumber);
 
     const runReps = new Map();
     let whole = 0;

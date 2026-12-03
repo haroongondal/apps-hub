@@ -239,6 +239,18 @@ test('a page with an inline image anywhere is unreadable for Black out', async (
   assert.match(await pageText(await save(makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`)))), /Name: Secret/);
 });
 
+// A Type3 glyph is drawn by its own procedure, which can paint anywhere: one drawn 5 em above its baseline landed under the
+// box while the run sat outside the one-em margin, and was saved (security review probe)
+test('Type3 text anywhere on a page with a box stops Save', async () => {
+  const t3 = (content: string) => onePage(content, { extra: [
+    '<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 7 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] /Resources << >> >>',
+    stream('', '1000 0 d0 0 5000 1000 6000 re f'),
+  ] }).map((o, i) => (i === 2 ? (o as string).replace('/F1 5 0 R', '/F1 5 0 R /T3 6 0 R') : o));
+  // the glyph squares are drawn at y 660 to 672, under the box; the run itself sits at 600
+  await assert.rejects(save(makePdf(t3('BT /T3 12 Tf 72 600 Td (aaaa) Tj ET')), { boxes: { 0: [[70, 655, 125, 675]] } }), refuses('type3'));
+  await assert.rejects(save(makePdf(t3(`BT /T3 12 Tf 400 100 Td (aaaa) Tj ET ${LINE}`)), { boxes: { 0: [OVER_SECRET] } }), refuses('type3'));
+});
+
 test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
   const within = <T,>(p: Promise<T>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
