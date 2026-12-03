@@ -1,6 +1,6 @@
 import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, PasswordCheck, Pending, Request, Row, Status, SyncStatus } from './service.ts';
 import { checkSections, checkSummary } from './password-check.ts';
-import { syncLines } from './sync-copy.ts';
+import { syncLines, syncedAt } from './sync-copy.ts';
 
 type Child = Node | string | null | false | undefined;
 
@@ -266,7 +266,7 @@ function syncCard(sync: SyncStatus, refresh: () => unknown) {
     await refresh();
   }));
   const signIn = (text: string) => button(text, () => signInScreen(refresh), 'ui-btn--primary');
-  const lines = syncLines(sync, (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  const lines = syncLines(sync, (at) => syncedAt(at, Date.now()));
   const action = !sync.available ? null : sync.state === 'off' ? signIn('Sign in to sync') : sync.state === 'needsSignIn' ? signIn('Sign in again') : now;
   const card = h('div', { class: 'ui-group card', id: 'sync' }, h('p', { class: 'ui-caption' }, 'Sync'), ...lines.map((l) => h('p', {}, l)), action, msg);
   if (sync.state === 'syncing') void whenSyncDone(card, refresh);
