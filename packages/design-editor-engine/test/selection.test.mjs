@@ -44,3 +44,24 @@ test('ids: a made id that is taken is made again', () => {
 test('ids: an empty page stays empty', () => {
   assert.deepEqual(giveIds([], counter()), []);
 });
+
+test('group: the group takes the place of its topmost member, members keep their stacking order', async () => {
+  const { groupPlace } = createRequire(import.meta.url)('../selection.js');
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(id => ({ id }));
+  // c and a picked in that order, b and d not: after a and c leave, the group goes between b and d
+  assert.deepEqual(groupPlace([a, b, c, d], [c, a]), { members: [a, c], at: 1 });
+  assert.deepEqual(groupPlace([a, b, c, d], [a, b]), { members: [a, b], at: 0 });
+  assert.deepEqual(groupPlace([a, b, c, d], [b, d]), { members: [b, d], at: 2 });
+});
+
+test('group and ungroup put things back in the layer they were in, not on top', async () => {
+  const fs = await import('node:fs');
+  const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const body = name => app.slice(app.indexOf(`function ${name}()`), app.indexOf('\n}\n', app.indexOf(`function ${name}()`)));
+  assert.match(body('group'), /groupPlace\(canvas\.getObjects\(\), /);
+  assert.match(body('group'), /canvas\.insertAt\(at, g\)/);
+  assert.doesNotMatch(body('group'), /canvas\.add\(/);
+  assert.match(body('ungroup'), /const at = canvas\.getObjects\(\)\.indexOf\(g\)/);
+  assert.match(body('ungroup'), /canvas\.insertAt\(at, \.\.\.objs\)/);
+  assert.doesNotMatch(body('ungroup'), /canvas\.add\(/);
+});

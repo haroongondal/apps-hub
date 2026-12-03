@@ -19,4 +19,12 @@ function giveIds(objects, makeId) {
   return objects;
 }
 
-if (typeof module === 'object') module.exports = { idsToReselect, giveIds };
+// Group: the members in the page's stacking order (whatever order the selection holds them in), and the layer the
+// group goes in once they are removed, the one its topmost member was in.
+function groupPlace(objectsNow, selected) {
+  const members = objectsNow.filter(o => selected.includes(o));
+  const top = objectsNow.indexOf(members[members.length - 1]);
+  return { members, at: top + 1 - members.length };
+}
+
+if (typeof module === 'object') module.exports = { idsToReselect, giveIds, groupPlace };

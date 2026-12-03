@@ -704,18 +704,21 @@ function del() {
   if (!objs.length || active().isEditing) return;
   canvas.discardActiveObject(); canvas.remove(...objs); canvas.requestRenderAll();
 }
+// a group takes its topmost member's layer, and an ungroup leaves the members in the group's layer, not on top
 function group() {
-  const objs = canvas.getActiveObjects(); if (objs.length < 2) return;
+  const sel = canvas.getActiveObjects(); if (sel.length < 2) return;
+  const { members, at } = groupPlace(canvas.getObjects(), sel);
   canvas.discardActiveObject();
-  restoring = true; canvas.remove(...objs); restoring = false;
-  const g = new Group(objs);
-  canvas.add(g); canvas.setActiveObject(g); canvas.requestRenderAll();
+  restoring = true; canvas.remove(...members); restoring = false;
+  const g = new Group(members);
+  canvas.insertAt(at, g); canvas.setActiveObject(g); canvas.requestRenderAll();
 }
 function ungroup() {
   const g = active(); if (!g || g.type !== 'group') return;
+  const at = canvas.getObjects().indexOf(g);
   restoring = true;
   const objs = g.removeAll();
-  canvas.remove(g); canvas.add(...objs);
+  canvas.remove(g); canvas.insertAt(at, ...objs);
   restoring = false;
   canvas.setActiveObject(new fabric.ActiveSelection(objs, { canvas }));
   canvas.requestRenderAll(); record();
