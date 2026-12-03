@@ -32,7 +32,7 @@ class AiHubStateMachineTest {
     const val ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
   }
 
-  enum class Kind { GOOD, R401, R403, UNKNOWN400, LIMITED, IO, TIMEOUT, S500, G504, ECHO400, MALFORMED_ONCE }
+  enum class Kind { GOOD, R401, R403, UNKNOWN400, LIMITED, IO, TIMEOUT, S500, G504, ECHO400, MALFORMED_ONCE, MALFORMED_ALWAYS }
 
   private class KeyWorld(var kind: Kind, var limitedUntil: Long = 0L, var ioLeft: Int = 0, var malformedLeft: Int = 0, val hint: Int = 0)
 
@@ -63,7 +63,8 @@ class AiHubStateMachineTest {
       roll < 85 -> Kind.S500
       roll < 87 -> Kind.G504
       roll < 93 -> Kind.ECHO400
-      else -> Kind.MALFORMED_ONCE
+      roll < 97 -> Kind.MALFORMED_ONCE
+      else -> Kind.MALFORMED_ALWAYS
     }
   }
 
@@ -104,6 +105,7 @@ class AiHubStateMachineTest {
         val key = headers.getValue("Authorization").removePrefix("Bearer ")
         val service = Service.entries.first { url.startsWith(it.baseUrl) }
         val w = worldOf(key)
+        if (posts.size > 1_000) throw AssertionError("over 1,000 posts in one job")
         fun reply(code: Int, body: String = "{}", retry: Long? = null): HttpReply {
           val reply = HttpReply(code, body, retry)
           posts += Post(service, key, code, clock, isRefused(reply))
@@ -115,7 +117,7 @@ class AiHubStateMachineTest {
           Kind.R403 -> reply(403, """{"error":"forbidden"}""")
           Kind.UNKNOWN400 -> reply(400, """{"error":{"message":"API key not valid. Please pass a valid API key.","status":"API_KEY_INVALID"}}""")
           Kind.LIMITED -> {
-            if (w.limitedUntil == 0L) w.limitedUntil = clock + listOf(2_000L, 9_000L, 70_000L)[r.nextInt(3)]
+            if (w.limitedUntil == 0L) w.limitedUntil = clock + listOf(2_000L, 9_000L, 70_000L, 600_000L)[r.nextInt(4)]
             if (clock >= w.limitedUntil) { w.kind = Kind.GOOD; w.limitedUntil = 0L; reply(200, OK_BODY) }
             else when (w.hint) {
               0 -> reply(429, "{}", w.limitedUntil - clock)
@@ -133,6 +135,7 @@ class AiHubStateMachineTest {
           Kind.S500 -> reply(500, """{"error":"internal"}""")
           Kind.G504 -> reply(504, "gateway timeout")
           Kind.ECHO400 -> reply(400, """{"error":"bad request","echo":"$prompt ${stored.joinToString(" ")}"}""")
+          Kind.MALFORMED_ALWAYS -> reply(400, """{"error":{"code":"output_parse_failed"}}""")
           Kind.MALFORMED_ONCE -> {
             if (w.malformedLeft == 0) { w.malformedLeft = 1; reply(400, """{"error":{"code":"tool_use_failed"}}""") }
             else { w.malformedLeft = 0; w.kind = Kind.GOOD; reply(200, OK_BODY) }
@@ -158,7 +161,7 @@ class AiHubStateMachineTest {
         " posts=" + posts.joinToString(",") { "${it.service.label}:${it.key.takeLast(4)}:${it.code}" }
       trace += tag
       try {
-        checkJob(ring, choice, image, allowFallback, stopAfter, posts, sleeps, events, startCurrent, outcome, prompt)
+        checkJob(stored, ring, choice, image, allowFallback, stopAfter, posts, sleeps, events, startCurrent, outcome, prompt)
       } catch (e: AssertionError) {
         throw AssertionError("seed $seed job $job: ${e.message}\n" + trace.takeLast(8).joinToString("\n"), e)
       }
@@ -166,13 +169,21 @@ class AiHubStateMachineTest {
   }
 
   private fun checkJob(
-    ring: KeyRing, choice: ModelChoice, image: Boolean, allowFallback: Boolean, stopAfter: Int, posts: List<Post>, sleeps: List<Long>,
+    stored: List<String>, ring: KeyRing, choice: ModelChoice, image: Boolean, allowFallback: Boolean, stopAfter: Int, posts: List<Post>, sleeps: List<Long>,
     events: List<Pair<String, KeyEvent>>, startCurrent: Map<Service, Int>, outcome: Any, prompt: String,
   ) {
     val all = ring.all
     for (p in posts) {
       if (serviceOf(p.key) != p.service) fail("a ${serviceOf(p.key)} key went to ${p.service}")
       if (p.key !in ring.keys(p.service)) fail("a key outside the ring was posted")
+      if (stored.none { it.trim() == p.key }) fail("a key the owner no longer has was posted")
+    }
+    // Three rounds at most: no key answers 429 more than three times in one job, and Groq's malformed output is redone once.
+    for ((key, n) in posts.filter { it.code == 429 }.groupingBy { it.key }.eachCount()) if (n > 3) fail("key ${key.takeLast(4)} hit its limit $n times in one job")
+    for (i in 2 until posts.size) {
+      if ((i - 2..i).all { posts[it].code == 400 && posts[it].key == posts[i].key && !posts[it].refused } && posts[i].key == posts[i - 1].key) {
+        fail("the same 400 was sent three times in a row")
+      }
     }
     val refused = HashSet<String>()
     for (p in posts) {
