@@ -2,7 +2,7 @@
 // and faces are asked for only where they are missing.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseReelQuery } from '../reel.ts';
+import { parseReelQuery, windowText } from '../reel.ts';
 import { boxesOf, cleanupLinks, defaultTitle, fromRaw, mergeOrder, needFaces, pickFor, reelPhotos, withFaces, type RawCandidate } from '../reel-flow.ts';
 import { vecToBase64 } from '../reel-score.ts';
 import { makeCandidates, BAD_KINDS } from './reel-fixtures.ts';
@@ -29,6 +29,11 @@ test('the default title is the words or the dates, capitalised and at most 40 ch
   assert.equal(defaultTitle('last weekend', parseReelQuery('last weekend', now)), 'Last weekend');
   assert.equal(defaultTitle('  ', { words: '', window: { fromMs: new Date(2026, 10, 1).getTime(), toMs: new Date(2026, 10, 16).getTime() } }).length > 0, true);
   assert.equal(defaultTitle('x'.repeat(80), parseReelQuery('x'.repeat(80), now)).length, 40);
+  // review W24-6: a trip chip's query is machine dates; the title shows them as words, not "2026-11-01 to 2026-11-04".
+  const trip = parseReelQuery('2026-11-01 to 2026-11-04', now);
+  const t = defaultTitle('2026-11-01 to 2026-11-04', trip);
+  assert.ok(!/\d{4}-\d{2}/.test(t), t);
+  assert.equal(t, windowText(trip.window!).charAt(0).toUpperCase() + windowText(trip.window!).slice(1));
 });
 
 test('faces are asked for only where missing, and land on the right photos', () => {

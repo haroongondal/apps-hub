@@ -103,17 +103,19 @@ export function pickReel(cands: ReelCandidate[], opts: PickOptions): Picked {
     const reason = forced.has(c.uri) ? null : hardExclude(c, rules);
     if (reason) leftOut.push({ uri: c.uri, reason }); else usable.push(c);
   }
-  // A repeat of a photo already in: the copy Clean up keeps wins, else the sharper one.
+  // A repeat of a photo already in: the copy Clean up keeps wins, else the sharper one. Photos the owner forced in are
+  // never folded into a group: each one stays, and the group keeps one other copy only when none of it was forced.
   const keeper = new Map<string, ReelCandidate>();
+  const forcedGroups = new Set(usable.filter(c => forced.has(c.uri) && c.verdict?.group).map(c => c.verdict!.group!));
   for (const c of usable) {
     const g = c.verdict?.group;
-    if (!g) continue;
+    if (!g || forced.has(c.uri) || forcedGroups.has(g)) continue;
     const held = keeper.get(g);
-    if (!held || forced.has(c.uri) || (!forced.has(held.uri) && ((c.verdict!.best && !held.verdict?.best) || (c.verdict!.best === !!held.verdict?.best && (c.sharpness ?? 0) > (held.sharpness ?? 0))))) keeper.set(g, c);
+    if (!held || (c.verdict!.best && !held.verdict?.best) || (c.verdict!.best === !!held.verdict?.best && (c.sharpness ?? 0) > (held.sharpness ?? 0))) keeper.set(g, c);
   }
   const pool = usable.filter(c => {
     const g = c.verdict?.group;
-    if (!g || keeper.get(g) === c) return true;
+    if (!g || forced.has(c.uri) || keeper.get(g) === c) return true;
     leftOut.push({ uri: c.uri, reason: 'repeat' });
     return false;
   });

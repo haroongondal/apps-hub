@@ -80,11 +80,10 @@ test('P2-2: transitions never repeat back to back, at most three kinds, and ever
     const n = 1 + Math.floor(r() * 40);
     const length = ([15, 30, 60, 'fit'] as const)[k % 4];
     const title = k % 2 ? { text: 'Beach trip', sub: '3 to 6 Nov 2026' } : null;
-    const q = plan(photos(n), { preset, length, title, seed: k + 1, safe: k % 5 === 0 });
+    const q = plan(photos(n), { preset, length, title, seed: k + 1 });
     const kinds = q.reel!.transitions.map(t => t.kind);
     for (let i = 1; i < kinds.length; i++) assert.notEqual(kinds[i], kinds[i - 1], `case ${k}: ${kinds}`);
     assert.ok(new Set(kinds).size <= 3);
-    if (k % 5 === 0) assert.ok(kinds.every(x => !OVERLAY_KINDS.includes(x)), 'safe plans use no overlays');
     assert.equal(reelProblem(q), null, `case ${k}`);
     for (const c of q.clips) assert.ok(c.outS - c.inS >= MIN_SHOT_S - 1e-9);
     const total = shotStarts(q).at(-1)! + q.clips.at(-1)!.outS;

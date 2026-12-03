@@ -189,6 +189,11 @@ class DesignMediaModule : Module() {
       Handoffs.photosTaken(context, fromMs.toLong(), toMs.toLong(), uris)
     }.runOnQueue(readScope)
 
+    // The reel screen's suggestions: photos per local day, all of them counted.
+    AsyncFunction("photoDayCounts") { fromMs: Double, toMs: Double ->
+      Handoffs.photoDayCounts(context, fromMs.toLong(), toMs.toLong())
+    }.runOnQueue(readScope)
+
     AsyncFunction("proposeDeputyTask") { task: String, apps: List<String>, promise: Promise ->
       Handoffs.proposeToDeputy(appContext.currentActivity, task, apps, promise)
     }.runOnQueue(Queues.MAIN)
