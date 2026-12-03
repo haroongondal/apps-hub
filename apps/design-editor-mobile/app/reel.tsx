@@ -1,5 +1,5 @@
 import {
-  audioSourceFrom, defaultTitle, folderName, folderOf, fromRaw, leftOutSummary, leftOutText, lookKind, mergeOrder, movePick, needFaces,
+  audioSourceFrom, cleanupLinks, defaultTitle, folderName, folderOf, fromRaw, leftOutSummary, leftOutText, lookKind, mergeOrder, movePick, needFaces,
   neverFolder, neverKind, neverLike, parseReelQuery, pickFor, planReel, PRESETS, REASON_TEXT, reelPhotos, rulesOf, suggestReels,
   swapChoices, swapPick, windowText, withFaces, EMPTY_PREFS,
   type AudioSource, type MediaInfo, type NeverKind, type ReelCandidate, type ReelChip, type ReelLength, type ReelPreset, type ReelPrefs,
@@ -17,6 +17,7 @@ import { pickFiles, startJobs } from '../src/media/jobs';
 import { isBusy, useQueue } from '../src/media/queue';
 import { timeText } from '../src/media/tools';
 import { DEPUTY_APPS, DEPUTY_TEXT, deputyDraft, NEXUS_TEXT, nexusProblem } from '../src/reel/links';
+import { REEL_NEEDS_TOOL } from '../src/photos/view';
 import { forgetReelPrefs, loadReelPrefs, saveReelPrefs } from '../src/reel/prefs-file';
 
 const PRESET_OPTIONS = (['calm', 'upbeat', 'cinematic'] as ReelPreset[]).map(k => ({ key: k, label: PRESETS[k].label }));
@@ -149,6 +150,7 @@ export default function MakeAReel() {
     setFinding(true);
     try {
       // Words with no dates: the photo search's best matches. Dates: every photo then, scored against the words too.
+      if (q.words && !q.window && !(await DesignMedia.photoIndexState()).modelsReady) return setError(REEL_NEEDS_TOOL);
       const only = q.words && !q.window ? await DesignMedia.searchPhotos(q.words) : null;
       const raw = only && !only.length ? [] : await DesignMedia.reelCandidates(q.window?.fromMs ?? 0, q.window?.toMs ?? Number.MAX_SAFE_INTEGER, only, q.words || null);
       setCands(raw.map(fromRaw));
@@ -275,6 +277,15 @@ export default function MakeAReel() {
               ))}
             </View>
           ) : null}
+          {showLeft ? cleanupLinks(picked.leftOut).map(link => (
+            <Row
+              key={link.kind}
+              title={link.title}
+              subtitle={link.subtitle}
+              onPress={() => router.push({ pathname: '/cleanup/[kind]', params: { kind: link.kind } })}
+              accessibilityHint="Opens Clean up, where you choose what to remove"
+            />
+          )) : null}
           {choices ? (
             <Row
               title="Photos you never pick"

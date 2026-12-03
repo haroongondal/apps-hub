@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parseSongPage, songSearchUrl } from '../songs.ts';
+import { FREESOUND_KEY_PAGE, isFreesoundUrl, parseSongPage, songKeyFrom, songSearchUrl } from '../songs.ts';
 
 const sample = () => JSON.parse(readFileSync(new URL('../../fixtures/freesound/search-page.json', import.meta.url), 'utf8')) as unknown;
 
@@ -52,4 +52,25 @@ test('songs: a preview is kept only from Freesound itself, never from another ho
     'https://user@freesound.org/1.mp3', 'https://evil.example/?u=https://cdn.freesound.org/', 'http://cdn.freesound.org/1.mp3',
     'https://freesound.org:8443/1.mp3', 'https://freesound.org', 'file:///data/user/0/x.mp3',
   ]) assert.ok(!kept(bad), bad);
+});
+
+test('songs: Play streams only from Freesound, the same hosts Add downloads from', () => {
+  assert.ok(isFreesoundUrl('https://cdn.freesound.org/previews/1/1_2-hq.mp3'));
+  assert.ok(isFreesoundUrl('https://freesound.org/data/previews/1.mp3'));
+  for (const bad of ['http://cdn.freesound.org/a.mp3', 'https://freesound.org.evil.com/a.mp3', 'https://evil.com/freesound.org/a.mp3', 'file:///sdcard/a.mp3', 42, null]) {
+    assert.equal(isFreesoundUrl(bad), false, String(bad));
+  }
+  assert.ok(isFreesoundUrl(FREESOUND_KEY_PAGE));
+});
+
+test('songs: a pasted key is kept only when it looks like a key', () => {
+  const key = 'aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5zA7b';
+  assert.equal(songKeyFrom(key), key);
+  assert.equal(songKeyFrom(`  ${key}\n`), key);
+  assert.equal(songKeyFrom(`"${key}"`), key);
+  assert.equal(songKeyFrom(`Key: ${key}`), key);
+  assert.equal(songKeyFrom(`token=${key}`), key);
+  for (const bad of ['', 'hello there', 'https://freesound.org/apiv2/apply/', 'short1', `${key} ${key}`, 'x'.repeat(300), 'pass-word_123456789012345', null, 7]) {
+    assert.equal(songKeyFrom(bad), null, String(bad));
+  }
 });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseReelQuery } from '../reel.ts';
-import { boxesOf, defaultTitle, fromRaw, mergeOrder, needFaces, pickFor, reelPhotos, withFaces, type RawCandidate } from '../reel-flow.ts';
+import { boxesOf, cleanupLinks, defaultTitle, fromRaw, mergeOrder, needFaces, pickFor, reelPhotos, withFaces, type RawCandidate } from '../reel-flow.ts';
 import { vecToBase64 } from '../reel-score.ts';
 import { makeCandidates, BAD_KINDS } from './reel-fixtures.ts';
 
@@ -53,4 +53,14 @@ test('the owner\'s order survives a re-pick: gone photos drop out, new ones join
   assert.deepEqual(mergeOrder(null, ['a', 'b']), ['a', 'b']);
   assert.deepEqual(mergeOrder(['c', 'a', 'b'], ['a', 'b', 'c']), ['c', 'a', 'b']);
   assert.deepEqual(mergeOrder(['c', 'a', 'b'], ['a', 'd', 'c']), ['c', 'a', 'd']);
+});
+
+test('left-out photos point at the matching Clean up group, biggest first, with plain counts', () => {
+  const l = (reason: Parameters<typeof cleanupLinks>[0][number]['reason'], n: number) => Array.from({ length: n }, (_, i) => ({ uri: `${reason}${i}`, reason }));
+  const links = cleanupLinks([...l('blurry', 1), ...l('screenshot', 12), ...l('document', 5), ...l('repeat', 3), ...l('never-folder', 2)]);
+  assert.deepEqual(links.map(x => [x.kind, x.count, x.title]), [
+    ['screenshots', 12, '12 screenshots'], ['lookalikes', 3, '3 repeat photos'], ['blurry', 1, '1 blurry photo'],
+  ]);
+  assert.equal(links[0].subtitle, 'Clean them up in Photos');
+  assert.deepEqual(cleanupLinks([...l('graphic', 2), ...l('own', 1)]), []);
 });

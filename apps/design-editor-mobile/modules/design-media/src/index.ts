@@ -101,13 +101,21 @@ export interface DesignMediaModule {
   saveJson(name: string, text: string, filePath: string | null): Promise<string>;
   saveExport(name: string, ext: string, base64: string): Promise<string>;
   takeDesign(): Promise<DesignRead | null>;
+  // Free songs (src/media/FreeSongs.tsx): Play streams the Freesound preview Add would download (refused for any other
+  // host), one at a time, stopped when the app goes to the background; Paste reads the clipboard only on that tap.
+  playSong(id: string, url: string): Promise<void>;
+  stopSong(): Promise<void>;
+  pasteText(): Promise<string | null>; // short plain text (at most 200 characters) or null
   shareSaved(path: string): Promise<void>; // the share sheet for the file saveJson or saveExport saved last (that path only), with a read grant
   addListener(name: 'onJobProgress', fn: (e: JobProgressEvent) => void): { remove(): void };
   addListener(name: 'onQueue', fn: (e: QueueEvent) => void): { remove(): void };
   addListener(name: 'onShare', fn: () => void): { remove(): void };
   addListener(name: 'onDesign', fn: () => void): { remove(): void };
   addListener(name: 'onVisionProgress', fn: (e: VisionProgressEvent) => void): { remove(): void };
+  addListener(name: 'onSongPreview', fn: (e: SongPreviewEvent) => void): { remove(): void };
 }
+
+export interface SongPreviewEvent { id: string; state: 'loading' | 'playing' | 'ended' | 'error' | 'stopped' }
 
 export default requireNativeModule<DesignMediaModule>('DesignMedia');
 export { CompositionView, type CompositionViewHandle, type CompositionViewProps } from './CompositionView';

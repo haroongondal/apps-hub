@@ -25,3 +25,13 @@ export function jobText(job: Pick<NativeJobStatus, 'state' | 'tool' | 'progress'
     default: return { label, tone, line: `${what} · Stopped` };
   }
 }
+
+// The Media tab's "Last made" row: the newest finished job that saved a file (not the photo search's scan), or null.
+export function lastMade<J extends Pick<NativeJobStatus, 'state' | 'tool' | 'outputs' | 'finishedAt'>>(jobs: J[]): J | null {
+  let best: J | null = null;
+  for (const j of jobs) {
+    if (j.state !== 'done' || j.tool === 'photo-index' || !j.outputs[0]) continue;
+    if (!best || (j.finishedAt ?? 0) > (best.finishedAt ?? 0)) best = j;
+  }
+  return best;
+}

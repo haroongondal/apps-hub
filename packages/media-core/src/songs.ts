@@ -29,6 +29,18 @@ const isCc0 = (license: unknown) =>
 // A preview is downloaded only from Freesound itself (freesound.org or a host under it, such as cdn.freesound.org), so a
 // tampered or odd reply can never make the app download from, and show the phone's address to, some other server.
 const FREESOUND_HOST = /^https:\/\/([a-z0-9-]+\.)*freesound\.org\//i;
+export const isFreesoundUrl = (url: unknown): url is string => typeof url === 'string' && FREESOUND_HOST.test(url);
+
+// Where the owner gets a free key (Freesound's own "apply for a key" page; it asks them to sign in first).
+export const FREESOUND_KEY_PAGE = 'https://freesound.org/apiv2/apply/';
+
+// A key pasted from the clipboard: Freesound keys are letters and digits (40 today). Spaces, quotes and a leading
+// "token" or "key:" word around it are dropped; anything else (a link, a sentence, a password) is not a key.
+export function songKeyFrom(text: unknown): string | null {
+  if (typeof text !== 'string' || text.length > 200) return null;
+  const t = text.trim().replace(/^(token|key|api key)\s*[:=]?\s*/i, '').replace(/^["'`]+|["'`]+$/g, '').trim();
+  return /^[A-Za-z0-9]{20,64}$/.test(t) ? t : null;
+}
 
 export function parseSongPage(json: unknown): SongPage {
   if (typeof json !== 'object' || json === null) return { hits: [], hasMore: false };
@@ -43,7 +55,7 @@ export function parseSongPage(json: unknown): SongPage {
     const durationS = typeof s.duration === 'number' ? s.duration : NaN;
     if (typeof s.id !== 'number' || !Number.isInteger(s.id) || typeof s.name !== 'string') continue;
     if (!isCc0(s.license) || !(durationS > 0)) continue;
-    if (typeof preview !== 'string' || !FREESOUND_HOST.test(preview)) continue;
+    if (!isFreesoundUrl(preview)) continue;
     hits.push({ id: s.id, name: s.name, durationS, previewUrl: preview });
   }
   return { hits, hasMore: typeof body.next === 'string' && body.next !== '' };
