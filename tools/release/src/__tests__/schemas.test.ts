@@ -26,7 +26,8 @@ describe('schema registry', () => {
   it('lists every file in the repo that declares or opens a database', () => {
     const declares = /SQLiteOpenHelper\(|PRAGMA user_version\s*=|SCHEMA_VERSION\s*=|\bDB_VERSION\s*=|export const \w+_STEPS: readonly string\[\]|openDatabaseAsync\(|openOrCreateDatabase\(/;
     const skip = /node_modules|\/__tests__\/|\/test\/|\.test\.|^apps\/(autonomous-browsing|sieve|strongroom-extension|pdf-editor-desktop|design-editor)\//;
-    const known = new Set(Object.values(SCHEMAS).flat().map((s) => s.file));
+    // A database opened in one file with its version kept in another names the opener in `openedIn`.
+    const known = new Set(Object.values(SCHEMAS).flat().flatMap((s) => [s.file, ...(s.kind === 'const' && s.openedIn ? [s.openedIn] : [])]));
     const files = execFileSync('git', ['ls-files', 'apps', 'packages'], { cwd: ROOT, encoding: 'utf8' })
       .split('\n')
       .filter((f) => /\.(kt|java|swift|ts|tsx)$/.test(f) && !skip.test(f));
@@ -74,7 +75,7 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM:
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim();
 
 const CLIP = (SCHEMAS.clipboard[0] as Extract<SchemaSource, { kind: 'const' }>).file;
-const clipSource = (v: number) => `class ClipStore : SQLiteOpenHelper(context, "clips.db", null, ${v}) {}\n`;
+const clipSource = (v: number) => `object ClipSchema {\n  const val VERSION = ${v}\n}\n`;
 function commit(repo: string, files: Record<string, string>): string {
   for (const [f, text] of Object.entries(files)) {
     mkdirSync(join(repo, f, '..'), { recursive: true });
@@ -175,6 +176,19 @@ describe('checkSchemas', () => {
   it('has nothing to check for an app without a database or an unknown id', () => {
     assert.deepEqual(checkSchemas(repo, 'deputy', v1, [v2]), []);
     assert.deepEqual(checkSchemas(repo, 'nope', v1, [v2]), []);
+  });
+
+  it('reads a Clipboard build from before ClipSchema, where ClipStore held the version', () => {
+    const clip = SCHEMAS.clipboard[0] as Extract<SchemaSource, { kind: 'const' }>;
+    const former = clip.formerly?.[0];
+    assert.ok(former, 'Clipboard names where the clips.db version lived before ClipSchema.kt');
+    assert.equal(clip.openedIn, former.file);
+    const store = (v: number) => `class ClipStore : SQLiteOpenHelper(context, "clips.db", null, ${v}) {}\n`;
+    const moved = newRepo('clip-moved');
+    const o2 = commit(moved, { [former.file]: store(2) });
+    const m3 = commit(moved, { [former.file]: 'class ClipStore : SQLiteOpenHelper(context, "clips.db", null, ClipSchema.VERSION) {}\n', [clip.file]: clipSource(3) });
+    assert.deepEqual(checkSchemas(moved, 'clipboard', o2, [m3])[0], { app: 'clipboard', db: 'clips.db', target: 2, current: 3, verdict: 'newer' });
+    assert.equal(checkSchemas(moved, 'clipboard', m3, [o2])[0].verdict, 'ok');
   });
 
   it('reads an older build where it kept the constant before it moved (Inflow before InflowMigration)', () => {
