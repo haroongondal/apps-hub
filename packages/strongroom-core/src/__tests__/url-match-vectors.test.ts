@@ -1,6 +1,7 @@
 // Shared URL-level vectors: 2,000 seeded (saved URL, page URL) pairs with the site each end reads and whether the login
 // fills. host-vectors.json covers single hosts; these cover what wraps them (scheme, user info, ports, paths, whitespace)
 // and the match rule on top. The phone's UrlMatchVectorsTest reads the same file, so the two must agree on every pair.
+// xn--paypal-.com is left out: Node 22 reads it and the browser rules refuse it (host-vectors.json pins it).
 // Regenerate with WRITE_URL_VECTORS=1 after a deliberate rule change (and say so in the commit).
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ const HOSTS = [
   'b.ck', 'a.b.ck', 'city.kawasaki.jp', 'x.kawasaki.jp', 'router.local', 'intranet', '192.168.1.1', '0300.0250.1.1', '127.1',
   '0x7f.1', '1.2.3.4.5', 'bank.123', '[::1]', '[::FFFF:192.168.1.1]', '[::1', 'bank。com', 'ＢＡＮＫ.com', 'bank.com..', '.bank.com',
   'bank..com', 'bank_x.com', 'bank-.com', '-bank.com', `${'a'.repeat(64)}.com`, 'bank%2ecom', 'ba nk.com', 'straße.de', 'faß.de',
-  'xn--paypal-.com', 'xn--a.com', '😀.example', 'exa­mple.com', 'bank.com​', '',
+  'xn--a.com', '😀.example', 'exa­mple.com', 'bank.com​', '',
 ];
 const PORTS = ['', '', '', ':443', ':80', ':8443', ':0', ':65535', ':65536', ':0443', ':', ':x'];
 const TAILS = ['', '/', '/signin', '?a=@evil.com', '#@evil.com', '\\@evil.com', '/@evil.com', ' ', '\t', '\n/next'];
