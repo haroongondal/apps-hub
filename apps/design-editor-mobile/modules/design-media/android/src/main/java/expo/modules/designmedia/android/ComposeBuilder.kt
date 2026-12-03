@@ -1,5 +1,6 @@
 package expo.modules.designmedia.android
 
+import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -13,6 +14,7 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import expo.modules.designmedia.core.ComposePlan
 import expo.modules.designmedia.core.ItemSpec
+import expo.modules.designmedia.core.Reel
 import expo.modules.designmedia.core.MusicSpec
 import expo.modules.designmedia.core.composeItems
 import expo.modules.designmedia.core.forceAudio
@@ -21,8 +23,12 @@ import java.nio.ByteBuffer
 
 // The one place a "Make a video" Composition is made: the preview plays it and the export writes it.
 object ComposeBuilder {
-  fun composition(plan: ComposePlan, preview: Boolean = false): Composition {
-    val items = composeItems(plan).map { spec ->
+  // A reel (plan.reel) gets its moves, transitions, look and title on each photo (ReelEffects) and its music fades;
+  // ctx is needed to read the next photo and the title's font for the overlays.
+  fun composition(plan: ComposePlan, preview: Boolean = false, ctx: Context? = null): Composition {
+    val reel = plan.reel
+    val items = composeItems(plan).mapIndexed { i, spec ->
+      if (reel != null && ctx != null && spec.still) return@mapIndexed still(spec, stillMedia(spec), plan.fps, ReelEffects.forShot(ctx, plan, reel, i))
       val picture = pictureFor(spec.still, spec.capFrames, plan, preview)
       if (spec.still) still(spec, stillMedia(spec), plan.fps, picture)
       else item(spec, media(spec.uri, spec.startUs, spec.endUs), Effects(clipGain(spec), picture))
@@ -30,7 +36,8 @@ object ComposeBuilder {
     val video = EditedMediaItemSequence.Builder(items).experimentalSetForceAudioTrack(forceAudio(plan)).build()
     val music = musicItems(plan)
     if (music.isEmpty()) return Composition.Builder(listOf(video)).build()
-    return Composition.Builder(listOf(video, musicSequence(music) { media(it.uri, it.startUs, it.endUs) })).build()
+    val fade: List<AudioProcessor> = if (reel == null) emptyList() else listOf(ReelFade { t -> Reel.musicGain(plan, reel, t) })
+    return Composition.Builder(listOf(video, musicSequence(music, fade) { media(it.uri, it.startUs, it.endUs) })).build()
   }
 
   private fun media(uri: String, startUs: Long, endUs: Long) =
@@ -46,11 +53,11 @@ object ComposeBuilder {
   fun clipGain(spec: ItemSpec): List<AudioProcessor> = if (spec.keepAudio) gain(spec.volume) else emptyList()
 
   // The music row: sound only, a gap for the silence before each piece. It is never longer than the video (the planner cuts it).
-  fun musicSequence(specs: List<MusicSpec>, media: (MusicSpec) -> MediaItem): EditedMediaItemSequence {
+  fun musicSequence(specs: List<MusicSpec>, fade: List<AudioProcessor> = emptyList(), media: (MusicSpec) -> MediaItem): EditedMediaItemSequence {
     val b = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
     for (s in specs) {
       if (s.gapBeforeUs > 0) b.addGap(s.gapBeforeUs)
-      b.addItem(EditedMediaItem.Builder(media(s)).setRemoveVideo(true).setDurationUs(s.endUs).setEffects(Effects(gain(s.volume), emptyList())).build())
+      b.addItem(EditedMediaItem.Builder(media(s)).setRemoveVideo(true).setDurationUs(s.endUs).setEffects(Effects(gain(s.volume) + fade, emptyList())).build())
     }
     return b.build()
   }

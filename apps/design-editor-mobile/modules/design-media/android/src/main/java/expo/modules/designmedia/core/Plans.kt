@@ -94,6 +94,8 @@ data class ComposeMusic(val uri: String, val name: String, val inS: Double, val 
 data class ComposePlan(
   val clips: List<ComposeClip>, val width: Int, val height: Int, val fps: Int, val videoBps: Int, val plannedBytes: Long, val ext: String,
   val music: List<ComposeMusic> = emptyList(),
+  // A reel's moves, transitions, title, ending and look (core/Reel.kt); null for an ordinary "Make a video" plan.
+  val reel: ReelBlock? = null,
 ) : Plan {
   override val tool get() = "compose"
 }
@@ -312,6 +314,7 @@ fun encodePlan(p: Plan): JsonObject = when (p) {
     put("videoBps", p.videoBps)
     put("plannedBytes", p.plannedBytes)
     put("ext", p.ext)
+    p.reel?.let { put("reel", encodeReel(it)) }
   }
   is ImagePlan -> buildJsonObject { put("tool", "image"); put("format", p.format); put("ext", p.ext) }
 }
@@ -372,7 +375,46 @@ private fun decodeConvertPlan(o: JsonObject): ConvertPlan {
   return ConvertPlan(textOf(o, "mode"), textOf(o, "container"), textOf(o, "ext"), video, audio)
 }
 
-private fun decodeComposePlan(o: JsonObject) = ComposePlan(
+private fun decodeComposePlan(o: JsonObject): ComposePlan {
+  val plan = decodeComposeBase(o)
+  val reel = optObject(o, "reel")?.let(::decodeReel) ?: return plan
+  Reel.problem(plan, reel)?.let { throw IllegalArgumentException("reel: $it") }
+  return plan.copy(reel = reel)
+}
+
+private fun rectOf(o: JsonObject, key: String): ReelRect {
+  val a = o.getValue(key).jsonArray.map { it.jsonPrimitive.double }
+  require(a.size == 4) { "reel: rect" }
+  return ReelRect(a[0], a[1], a[2], a[3])
+}
+
+private fun decodeReel(o: JsonObject) = ReelBlock(
+  version = intOf(o, "version"), look = textOf(o, "look"),
+  shots = o.getValue("shots").jsonArray.map {
+    val s = it.jsonObject
+    ReelShot(rectOf(s, "from"), rectOf(s, "to"), textOf(s, "ease"), present(s, "title")?.jsonPrimitive?.boolean ?: false)
+  },
+  transitions = o.getValue("transitions").jsonArray.map { ReelTransition(textOf(it.jsonObject, "kind"), doubleOf(it.jsonObject, "durS")) },
+  title = optObject(o, "title")?.let { ReelTitle(textOf(it, "text"), textOf(it, "sub"), textOf(it, "font"), doubleOf(it, "durS")) },
+  outro = optObject(o, "outro")?.let { ReelOutro(doubleOf(it, "durS"), textOf(it, "color")) },
+  fadeInS = doubleOf(o, "fadeInS"), fadeOutS = doubleOf(o, "fadeOutS"),
+)
+
+private fun encodeReel(r: ReelBlock): JsonObject = buildJsonObject {
+  val rect = { q: ReelRect -> JsonArray(listOf(q.x, q.y, q.w, q.h).map { JsonPrimitive(it) }) }
+  put("version", r.version)
+  put("look", r.look)
+  put("shots", JsonArray(r.shots.map { s ->
+    buildJsonObject { put("from", rect(s.from)); put("to", rect(s.to)); put("ease", s.ease); if (s.title) put("title", true) }
+  }))
+  put("transitions", JsonArray(r.transitions.map { t -> buildJsonObject { put("kind", t.kind); put("durS", t.durS) } }))
+  r.title?.let { t -> put("title", buildJsonObject { put("text", t.text); put("sub", t.sub); put("font", t.font); put("durS", t.durS) }) }
+  r.outro?.let { t -> put("outro", buildJsonObject { put("durS", t.durS); put("color", t.color) }) }
+  put("fadeInS", r.fadeInS)
+  put("fadeOutS", r.fadeOutS)
+}
+
+private fun decodeComposeBase(o: JsonObject) = ComposePlan(
   clips = o.getValue("clips").jsonArray.map {
     val c = it.jsonObject
     ComposeClip(

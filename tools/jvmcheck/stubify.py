@@ -292,7 +292,9 @@ def emit_class(head, body, ctx, indent, tvars_outer):
             # the superclass stand-in lost that constructor (a type with no stand-in): call one it kept
             n = min(CTORS_OF[super_fq])
             new = ["__stubAny()"] * n
-        if "__stubAny()" in new:
+        if cm.group(1) == "super" and new and new[0] == "__stubAny()" and re.search(r"\b(Exception|Error|Throwable)$", super_fq or ""):
+            new[0] = "(String) __stubAny()"  # Throwable(String) and Throwable(Throwable) would both take an untyped null
+        if "__stubAny()" in " ".join(new):
             uses_any[0] = True
         return "{ " + cm.group(1) + "(" + ", ".join(new) + ');' + ' throw new RuntimeException("Stub!"); }'
 

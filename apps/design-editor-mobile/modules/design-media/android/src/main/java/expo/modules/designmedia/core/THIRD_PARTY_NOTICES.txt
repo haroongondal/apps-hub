@@ -47,3 +47,9 @@ CLIP tokenizer vocabulary (data, not source)
 ../../../../../assets/clip/tokenizer.json is the CLIP BPE vocabulary and merge list (OpenAI CLIP, MIT licence, Copyright (c)
 2021 OpenAI, https://github.com/openai/CLIP) in the Hugging Face tokenizers format, taken unmodified from
 Xenova/clip-vit-base-patch32 at revision 6b7c523703ae26e39be4b03774966f8571c7f523. ClipTokenizer.kt reads it at runtime.
+
+Atkinson Hyperlegible Next (font data, not source)
+---------------------------------------------------
+src/main/assets/fonts/AtkinsonHyperlegibleNext_600SemiBold.ttf and _800ExtraBold.ttf are copied from packages/ui/fonts
+(the fonts every app's interface uses) so the reel's title can be drawn in them. SIL Open Font License 1.1; the licence
+text is src/main/assets/fonts/OFL.txt.

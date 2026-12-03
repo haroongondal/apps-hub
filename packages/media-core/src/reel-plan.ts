@@ -135,7 +135,7 @@ export const lerpRect = (a: Rect, b: Rect, u: number): Rect =>
 export function ease(kind: ReelEase, t: number): number {
   const u = clamp(t, 0, 1);
   if (kind === 'linear') return u;
-  if (kind === 'out') return u === 1 ? 1 : 1 - Math.pow(2, -10 * u);
+  if (kind === 'out') return (1 - Math.pow(2, -10 * u)) / (1 - Math.pow(2, -10)); // exponential, scaled to end exactly at 1
   return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 }
 

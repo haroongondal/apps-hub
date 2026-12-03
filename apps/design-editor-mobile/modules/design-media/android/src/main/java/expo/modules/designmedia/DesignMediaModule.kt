@@ -5,6 +5,7 @@ import android.net.Uri
 import expo.modules.designmedia.android.Access
 import expo.modules.designmedia.android.CleanupTool
 import expo.modules.designmedia.android.CleanupTrash
+import expo.modules.designmedia.android.ReelCandidates
 import expo.modules.designmedia.android.CodecReport
 import expo.modules.designmedia.android.CompositionView
 import expo.modules.designmedia.android.DesignIntake
@@ -164,6 +165,13 @@ class DesignMediaModule : Module() {
     AsyncFunction("similarPhotos") { uri: String -> PhotoSearch.similar(context, uri) }.runOnQueue(readScope)
 
     AsyncFunction("releasePhotoSearch") { PhotoSearch.release() }
+
+    // The reel picker's candidates and faces (ReelCandidates): measured on the phone, kept in the app's own folder.
+    AsyncFunction("reelCandidates") { fromMs: Double, toMs: Double, uris: List<String>?, query: String? ->
+      ReelCandidates.list(context, fromMs.toLong(), toMs.toLong(), uris, query)
+    }.runOnQueue(readScope)
+
+    AsyncFunction("reelFaces") { uris: List<String> -> ReelCandidates.faces(context, uris) }.runOnQueue(readScope)
 
     AsyncFunction("photosTaken") { fromMs: Double, toMs: Double, uris: List<String>? ->
       Handoffs.photosTaken(context, fromMs.toLong(), toMs.toLong(), uris)
