@@ -145,8 +145,9 @@ test('Save with a Black out box on mutated PDFs saves cleanly or refuses, and ne
 // render modes and kerning, and now and then an operand too many or too few. Where PDF.js puts a glyph
 // and where Black out thinks it is must agree, or Save refuses. Left out, as blackout.test.ts covers them:
 // text that is scaled or turned (cm, Tm, Tz) or has a negative size. There PDF.js's text positions do not
-// scale or turn character and word spacing, unlike the PDF rules that Black out follows, and each text
-// item gets one upright box, too coarse for turned text. Even upright, its spacing can be a point off
+// scale or turn character and word spacing, unlike the PDF rules that Black out follows (so Black out refuses
+// Tz, scaled spacing and a negative size under the box), and each text item gets one upright box, too coarse
+// for turned text. Even upright, its spacing can be a point off
 // the rules, so a glyph may reach 2 points into the box.
 function contentFrom(r: () => number) {
   const at = (n: number) => Math.floor(r() * n);

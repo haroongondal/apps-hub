@@ -203,7 +203,7 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     const dir = [M[0], M[1]], dl = Math.hypot(...dir) || 1;
     runs.push({
       op: o.op, args: a, start: o.start, end: o.end, fontKey: show.font, fontName: st.font, size: st.size,
-      Tc: st.Tc, Tw: st.Tw, th, text,
+      Tc: st.Tc, Tw: st.Tw, Th: st.Th, th, text,
       origin: apply(M, 0, st.Ts), endPt: apply(M, tx, st.Ts), dir: [dir[0] / dl, dir[1] / dl],
       em: Math.abs(st.size) * Math.hypot(M[2], M[3]),
       box: [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],

@@ -30,15 +30,15 @@ test('a TJ with kerning between the letters of the secret loses them all', async
   await assertGone(out, 'Secret');
 });
 
-test("' and \" with spacing, Tz, Ts and invisible (OCR) text are all removed", async () => {
+test("' and \" with spacing, Ts and invisible (OCR) text are all removed (Tz under the box is refused, below)", async () => {
   const c = [
     'BT /F1 12 Tf 14 TL 72 714 Td (x) Tj (Name: Secret) \' ET',
     'BT /F1 12 Tf 14 TL 72 664 Td 1 0.5 (Name: Secret2) " ET',
-    'BT /F1 12 Tf 120 Tz 2 Ts 72 600 Td (Name: Secret3) Tj ET',
+    'BT /F1 12 Tf 2 Ts 72 600 Td (Name: Secret3) Tj ET',
     'BT 3 Tr /F1 12 Tf 72 550 Td (Name: Secret4) Tj ET',
   ].join('\n');
-  // text state outlives ET, so line 4 is still at Tz 120: "Name:" ends near 110 on line 2 and, with Tc 0.5 too, 117.4 on lines 3 and 4
-  const boxes: Box[] = [[108, 690, 200, 716], [110.5, 640, 220, 666], [118, 595, 230, 616], [118, 545, 230, 564]];
+  // text state outlives ET, so lines 3 and 4 keep line 2's Tc 0.5: "Name:" ends near 110 on lines 2 to 4
+  const boxes: Box[] = [[108, 690, 200, 716], [110.5, 640, 220, 666], [113.5, 595, 230, 616], [113.5, 545, 230, 564]];
   const out = await save(makePdf(onePage(c)), { boxes: { 0: boxes } });
   const text = await pageText(out);
   assert.equal((text.match(/Name:/g) || []).length, 4, text);
@@ -191,6 +191,23 @@ test('with negative character spacing a glyph under the box still goes', async (
   // -1 Tc: "S" is drawn from 103 to 111, one point into a box that starts at 110
   const tight = await save(makePdf(onePage('BT /F1 12 Tf 100 690 Td -1 Tc (\\(S\\)) Tj ET')), { boxes: { 0: [OVER_SECRET] } });
   assert.equal(await pageText(tight), '(');
+});
+
+// PDF.js places text that is scaled by Tz, scaled with spacing, or set at a negative size by other rules than the PDF ones
+// Black out follows, so the two can disagree on which glyphs sit under the box: such a run under the box is not modelled
+test('text under the box with horizontal scaling, scaled spacing or a negative size is refused', async () => {
+  for (const c of [
+    'BT /F1 12 Tf 150 Tz 72 700 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 1 Tc 1.5 0 0 1 72 700 Tm (Name: Secret) Tj ET',
+    'q 1 0 0 2 0 -700 cm BT /F1 12 Tf 2 Tw 72 700 Td (Name: Secret) Tj ET Q',
+    'BT /F1 -12 Tf 160 700 Td (Name: Secret) Tj ET',
+  ]) await assert.rejects(save(makePdf(onePage(c)), { boxes: { 0: [OVER_SECRET] } }), refuses('unreadable'), c);
+  // away from the box such text stays; scaled text with no spacing, or spacing on unscaled text, is still redacted
+  const away = await save(makePdf(onePage(`BT /F1 12 Tf 150 Tz 72 300 Td (Far away) Tj ET BT /F1 12 Tf 100 Tz ${LINE.slice(3)}`)), { boxes: { 0: [OVER_SECRET] } });
+  assert.match(await pageText(away), /Far away/);
+  await assertGone(away, 'Secret');
+  await assertGone(await save(makePdf(onePage('BT /F1 12 Tf 1.2 0 0 1.2 72 700 Tm (Name: Secret) Tj ET')), { boxes: { 0: [[118, 695, 200, 716]] } }), 'Secret');
+  await assertGone(await save(makePdf(onePage('BT /F1 12 Tf 0.5 Tc 72 700 Td (Name: Secret) Tj ET')), { boxes: { 0: [[113, 695, 200, 716]] } }), 'Secret');
 });
 
 test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
