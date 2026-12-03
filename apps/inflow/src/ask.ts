@@ -26,5 +26,30 @@ export function addAsked(list: readonly Asked[], question: string, id: number): 
 
 // The answer (or the error) for the question with this id; other questions are untouched.
 export function settleAsked(list: readonly Asked[], id: number, r: { answer: string; basis: string } | { error: string }): Asked[] {
-  return list.map((a) => (a.id !== id ? a : 'error' in r ? { ...a, error: r.error } : { ...a, answer: r.answer, basis: r.basis, error: null }));
+  // An error clears any answer, so a failed question never shows an answer it did not get.
+  return list.map((a) => (a.id !== id ? a : 'error' in r ? { ...a, answer: null, basis: null, error: r.error } : { ...a, answer: r.answer, basis: r.basis, error: null }));
+}
+
+// One per app run, kept in Root: question ids never restart (not even after a lock), and each lock starts a new generation,
+// so an answer to a question asked before the lock is dropped instead of landing in the new session (W25 review 1).
+export interface AskSessions {
+  generation: number;
+  nextId: number;
+}
+
+export const createAskSessions = (): AskSessions => ({ generation: 0, nextId: 1 });
+
+export const nextAskId = (s: AskSessions): number => s.nextId++;
+
+// Inflow locked: every call still running belongs to the session that just ended.
+export function endAskSession(s: AskSessions): void {
+  s.generation++;
+}
+
+// The setter for one question's call: it applies only while the session it was asked in is still the current one.
+export function sessionSetter<T>(s: AskSessions, set: (f: (a: T) => T) => void): (f: (a: T) => T) => void {
+  const generation = s.generation;
+  return (f) => {
+    if (s.generation === generation) set(f);
+  };
 }

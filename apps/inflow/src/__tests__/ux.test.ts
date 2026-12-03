@@ -23,7 +23,8 @@ test('I2: a suggestion says who and where it came from, and what Run will do', (
   assert.equal(suggestionSubtitle({ kind: 'bill', due_at: at(4, 0) }, ke, NOW), 'Bill from K-Electric, due Fri');
   assert.equal(suggestionSubtitle({ kind: 'bill', due_at: at(3, 0) }, ke, NOW), 'Bill from K-Electric, due tomorrow');
   assert.equal(suggestionSubtitle({ kind: 'event', due_at: at(20, 18) }, sara, NOW), 'Event from Sara, 20 Dec');
-  assert.equal(suggestionSubtitle({ kind: 'money', due_at: null }, ke, NOW), 'Check a payment from K-Electric, Yesterday');
+  assert.equal(suggestionSubtitle({ kind: 'money', due_at: null }, ke, NOW), 'Check a payment from K-Electric, yesterday');
+  assert.equal(suggestionSubtitle({ kind: 'reply', due_at: null }, { ...sara, postedAt: at(1, 20) }, NOW), 'Reply to Sara, WhatsApp, yesterday');
   // No source message (removed by keep-for), or no name: the kind and due date as before.
   assert.equal(suggestionSubtitle({ kind: 'bill', due_at: at(2, 0) }, null, NOW), 'Bill, due today');
   assert.equal(suggestionSubtitle({ kind: 'reply', due_at: null }, sourceOf({ ...item, displayName: ' ', sender: null }), NOW), 'Reply');

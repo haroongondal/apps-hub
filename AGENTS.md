@@ -438,13 +438,16 @@ Current apps:
   zoom, cross fades, slides, zooms and dips, a title card (the hero photo blurred and darkened into a picture in the app's
   cache, `cacheDir/reel-title`, at most 4 kept; bundled Atkinson Hyperlegible Next; Cinematic uses the phone's serif), an
   outro, a colour look and music fades; a reel whose overlays fail is made again with dips and the title's words baked
-  into the title card, so the retry lays nothing over the photos. Suggested reels count every photo per day
+  into the title card (on a plain dark card when the hero photo cannot be read), so the retry lays nothing over the
+  photos. The preview never bakes the card on the UI thread: it uses a cached card or bakes one in the background and
+  shows the darkened hero meanwhile; the words key the card only when they are baked in. Suggested reels count every photo per day
   (`photoDayCounts`, counts only). Since Wave 25 the chosen song's beats are found on the phone (`reelBeats`: Media3
   decodes at most 180 s to 11,025 Hz mono, an FFT onset curve, tempo and a beat tracker in `core/Beats.kt`, no library),
   cached by a hash of the song's address, size and date in `files/reel-beats.txt` (40 songs, times and tempo only);
   with a steady beat, shots change on beats and the reel ends on a bar, Upbeat adds a whip pan on the beat, and the owner
   picks where the music starts (the loudest part or the start); a song with no steady beat keeps an even pace and the
-  screen says so. Nothing about the song leaves the phone. "Make another version" makes the same photos in the next
+  screen says so, as it does when a steady beat does not fit the photos and the length. Nothing about the song leaves
+  the phone. "Make another version" makes the same photos in the next
   style; when the preview cannot play, the screen lists the reel shot by shot; Swap's suggestions put photos much like
   one the owner removed in this session last; each photo tile tells a screen reader why it was picked. No songs are
   bundled. A song preview downloads, and Free

@@ -24,3 +24,49 @@ test('earlier questions and answers stay on screen; a new one goes on top', () =
   assert.equal(s.length, MAX_ASKED);
   assert.equal(s[0].question, 'q39');
 });
+
+// W25 review 1: ids restarted from the list on every mount, so after a lock Q2 got Q1's id and Q1's late answer landed under Q2.
+test('an answer to a question asked before a lock never shows after unlock, and ids never repeat', async () => {
+  const { createAskSessions, endAskSession, nextAskId, sessionSetter } = await import('../ask.ts');
+  const sessions = createAskSessions();
+  let list: ReturnType<typeof addAsked> = [];
+  const setAsked = (f: (a: typeof list) => typeof list) => {
+    list = f(list);
+  };
+  // Q1 asked, its call still running.
+  const id1 = nextAskId(sessions);
+  const settle1 = sessionSetter(sessions, setAsked);
+  setAsked((a) => addAsked(a, 'Q1', id1));
+  // Inflow locks: App ends the session and clears the list. The screen remounts after unlock.
+  endAskSession(sessions);
+  list = [];
+  const id2 = nextAskId(sessions);
+  const settle2 = sessionSetter(sessions, setAsked);
+  setAsked((a) => addAsked(a, 'Q2', id2));
+  assert.notEqual(id2, id1);
+  // Q1's call returns now: dropped.
+  settle1((a) => settleAsked(a, id1, { answer: 'Q1 answer', basis: 'b' }));
+  assert.deepEqual(list.map((a) => [a.question, a.answer]), [['Q2', null]]);
+  // Q2 fails: no stale answer stays under it.
+  settle2((a) => settleAsked(a, id2, { error: 'The AI took too long to answer. Try again.' }));
+  assert.equal(list[0].answer, null);
+  assert.equal(list[0].error, 'The AI took too long to answer. Try again.');
+});
+
+test('an error replaces an earlier answer for the same question', () => {
+  let s = settleAsked(addAsked([], 'Q', 7), 7, { answer: 'old', basis: 'b' });
+  s = settleAsked(s, 7, { error: 'failed' });
+  assert.deepEqual([s[0].answer, s[0].basis, s[0].error], [null, null, 'failed']);
+});
+
+test('the question counter lives in Root and is never derived from the shown list', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const screen = fs.readFileSync(path.join(import.meta.dirname, '../AskScreen.tsx'), 'utf8');
+  const app = fs.readFileSync(path.join(import.meta.dirname, '../../App.tsx'), 'utf8');
+  assert.doesNotMatch(screen, /asked\.reduce/);
+  assert.match(screen, /const id = nextAskId\(sessions\);/);
+  assert.doesNotMatch(screen.slice(screen.indexOf('InflowCore.ask(q)')), /setAsked\(/, 'answers go through the session setter only');
+  assert.match(app, /const askSessions = useRef\(createAskSessions\(\)\)\.current;/);
+  assert.match(app, /endAskSession\(askSessions\);\n\s+setAsked\(\[\]\);/);
+});

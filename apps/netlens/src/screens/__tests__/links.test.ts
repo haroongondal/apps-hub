@@ -34,3 +34,12 @@ test('H3: with nobody tagged, Tag a phone opens Devices filtered to likely phone
   // A tab tap starts plain again.
   assert.match(app, /<TabBar tabs=\{TABS\} value=\{activeTab\} onChange=\{goTo\} \/>/);
 });
+
+// W25 review nit: the filter was read only on mount, so with Devices already on Phones the new-device notification
+// (netlens://devices) asked for 'all' and the screen stayed on Phones, hiding the new device.
+test('every request for a Devices filter reaches the open screen, even one equal to the last request', () => {
+  assert.match(app, /setDevicesFilterState\(\(s\) => \(\{ filter, seq: s\.seq \+ 1 \}\)\)/);
+  assert.match(app, /if \(url\.startsWith\('netlens:\/\/devices'\)\) \{\s+setDevicesFilter\('all'\);/);
+  assert.match(app, /<ScannerScreen startFilter=\{devicesFilter\.filter\} filterSeq=\{devicesFilter\.seq\} \/>/);
+  assert.match(scanner, /useEffect\(\(\) => setFilter\(startFilter\), \[startFilter, filterSeq\]\);/);
+});
