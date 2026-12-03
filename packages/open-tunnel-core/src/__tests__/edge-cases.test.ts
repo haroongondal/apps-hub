@@ -195,3 +195,12 @@ test('a remote or proto line inside a certificate block, or split over two lines
   const split = 'client\nremote\nnobind 8443\n';
   assert.equal(extractRemote(sanitizeOpenVpnConfig(split)).port, null);
 });
+
+test('a row whose address is not an IP literal is dropped: a host name would be looked up outside the tunnel', () => {
+  for (const ip of ['219.100.37.1104', 'vpn.example.com', '1.2.3', '1.2.3.4 x', '::1::2', '1:2:3:4:5:6:7:8:9', 'fe80::1%wlan0', '\u0662\u0661\u0669.1.1.1']) {
+    assert.equal(parseVpnGateCsvRow(csvRow({ ip, ovpnConfig: ovpnConfig() })), null, ip);
+  }
+  for (const ip of ['219.100.37.110', '2001:db8::7', '::1', '::ffff:1.2.3.4', '1:2:3:4:5:6:7:8', '2001:DB8::']) {
+    assert.equal(parseVpnGateCsvRow(csvRow({ ip, ovpnConfig: ovpnConfig() }))?.ip, ip);
+  }
+});

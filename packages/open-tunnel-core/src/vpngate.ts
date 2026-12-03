@@ -93,7 +93,8 @@ export function parseVpnGateCsvRow(line: string): VpnNode | null {
   const ip = columns[1]!.trim();
   // A tunnel cannot start without an address or with a remote port outside 1..65535 (validateTunnelConfig refuses both,
   // and a refused start stops the auto-select pass), so such a row is not a relay. No remote line keeps the 1194 default.
-  if (ip.length === 0 || (remote.port !== null && !isPort(remote.port))) {
+  // The address must be an IP literal: a host name would send the probe through a DNS lookup outside the tunnel.
+  if (!isIpLiteral(ip) || (remote.port !== null && !isPort(remote.port))) {
     return null;
   }
 
@@ -265,6 +266,32 @@ export function decodeConfigBase64(encoded: string): string | null {
     return null;
   }
   return utf8DecodeTolerant(bytes);
+}
+
+/** A dotted-quad IPv4 or an IPv6 address (`::` and a trailing IPv4 allowed, no zone). */
+function isIpLiteral(text: string): boolean {
+  return isIpv4(text) || isIpv6(text);
+}
+
+function isIpv4(text: string): boolean {
+  const parts = text.split('.');
+  return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+function isIpv6(text: string): boolean {
+  if (text.length > 45 || !text.includes(':')) return false;
+  const halves = text.split('::');
+  if (halves.length > 2) return false;
+  const groups = halves.flatMap((half) => (half === '' ? [] : half.split(':')));
+  let width = groups.length;
+  const last = groups[groups.length - 1];
+  if (last !== undefined && last.includes('.')) {
+    if (!isIpv4(last)) return false;
+    groups.pop();
+    width += 1;
+  }
+  if (!groups.every((group) => /^[0-9A-Fa-f]{1,4}$/.test(group))) return false;
+  return halves.length === 2 ? width <= 7 : width === 8;
 }
 
 function isPort(port: number | null): boolean {

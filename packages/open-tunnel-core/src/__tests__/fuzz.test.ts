@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { isIP } from 'node:net';
 import { test } from 'node:test';
 
 import { decodeBase64Tolerant, utf8DecodeTolerant } from '../base64.ts';
@@ -245,7 +246,7 @@ test('CSV rows: any mutated row is dropped or gives a usable relay', () => {
     if (node === null) continue;
     const why = JSON.stringify(row);
     assert.ok(Number.isInteger(node.port) && node.port >= 1 && node.port <= 65535, `port ${node.port}: ${why}`);
-    assert.ok(node.ip.length > 0 && node.ip === node.ip.trim(), why);
+    assert.ok(isIP(node.ip) !== 0, `address ${JSON.stringify(node.ip)}: ${why}`);
     assert.match(node.id, /^[0-9a-f]{64}$/);
     assert.ok(node.transportProto === 'tcp' || node.transportProto === 'udp');
     for (const n of [node.score, node.pingMs, node.speedBps, node.numSessions, node.uptimeMs]) assert.ok(Number.isFinite(n), why);
