@@ -451,7 +451,7 @@ export class Knowledge {
     await this.keep(item.id, gen);
     const ex: Extraction = input.length ? cleanExtraction(await this.deps.ai.extract(input), input.length) : { concepts: [], atoms: [], relations: [] };
     await this.keep(item.id, gen);
-    const { idOf, touched } = await this.resolve(ex.concepts);
+    const { idOf, touched } = await this.resolve(ex.concepts, () => this.keep(item.id, gen));
     const now = this.deps.now();
     const src = srcId(item.id);
 
@@ -508,7 +508,8 @@ export class Knowledge {
     });
   }
 
-  private async resolve(extracted: Extraction['concepts']) {
+  /** `check` runs right before the concept names go to the embedding model: the item may have been kept out while the concepts were read. */
+  private async resolve(extracted: Extraction['concepts'], check: () => Promise<void>) {
     const rows = await this.db.all("SELECT id, label, norm, aliases, embedding FROM kn_nodes WHERE type = 'concept'");
     const pool: Concept[] = rows.map((r) => ({
       id: r.id as string,
@@ -540,6 +541,7 @@ export class Knowledge {
       if (hit) absorb(hit, norms);
       else pending.push({ label: e.label, norms });
     }
+    if (pending.length) await check();
     const vectors = pending.length ? await this.deps.ai.embed(pending.map((p) => p.label)) : [];
     for (const [i, p] of pending.entries()) {
       const exact = p.norms.map((n) => byNorm.get(n)).find((c) => c !== undefined); // an earlier pending label of this batch
