@@ -21,6 +21,7 @@ export interface PresetSpec {
   zoom: number; // end scale of the pan and zoom
   ease: ReelEase;
   transitions: ReelTransitionKind[];
+  beatTransitions?: ReelTransitionKind[]; // used instead when the cuts are on the beat
   transitionS: Partial<Record<ReelTransitionKind, number>>;
   look: ReelLook;
   fps: 30 | 60;
@@ -38,7 +39,7 @@ export const PRESETS: Record<ReelPreset, PresetSpec> = {
   },
   upbeat: {
     label: 'Upbeat', shotS: 1, pattern: [2, 1, 0.75, 1.25, 1, 0.75, 1.25], beats: [2, 1, 1, 2], heroBeats: 4, zoom: 1.15, ease: 'out',
-    transitions: ['cut', 'slide', 'zoom'], transitionS: { cut: 0, slide: 0.3, zoom: 0.35 },
+    transitions: ['cut', 'slide', 'zoom'], beatTransitions: ['cut', 'whip', 'zoom'], transitionS: { cut: 0, slide: 0.3, zoom: 0.35, whip: 0.2 },
     look: 'vivid', fps: 60, font: 'atkinson-bold', titleS: 1.5, outroColor: 'black', maxSpeed: 0.3,
   },
   cinematic: {
@@ -66,7 +67,8 @@ export const FADE_IN_S = 0.4;
 export const FADE_OUT_S = 1.5;
 export const FACE_MARGIN = 0.04;
 export const BEAT_CONFIDENCE = 0.35;
-export const OVERLAY_KINDS: ReelTransitionKind[] = ['crossfade', 'slide', 'zoom'];
+export const OVERLAY_KINDS: ReelTransitionKind[] = ['crossfade', 'slide', 'zoom', 'whip'];
+export const WHIP_LIFT = 0.25; // the brightness lift on the frames around a whip's middle, which hides the seam
 export const TITLE_MAX = 40;
 export const SUB_MAX = 40;
 
@@ -211,8 +213,8 @@ export function shotMotion(photo: ReelPhoto, frameW: number, frameH: number, dur
 const frameRound = (t: number, fps: number) => Math.round(t * fps) / fps;
 
 // The phone's safe retry (core/Reel.kt Reel.safe) swaps overlays for dips itself; the planner always plans the preset's own.
-function pickTransitions(n: number, spec: PresetSpec, pick: () => number, first: ReelTransitionKind | null): ReelTransitionKind[] {
-  const pool = spec.transitions;
+function pickTransitions(n: number, spec: PresetSpec, pick: () => number, first: ReelTransitionKind | null, onBeat: boolean): ReelTransitionKind[] {
+  const pool = onBeat && spec.beatTransitions ? spec.beatTransitions : spec.transitions;
   const kinds = [...new Set(pool)].slice(0, 3);
   const out: ReelTransitionKind[] = first && n > 0 ? [first] : [];
   for (let i = out.length; i < n; i++) {
@@ -252,25 +254,50 @@ export function beatTiming(grid: BeatGrid, songS: number, photos: number, spec: 
     if (ix >= beats.length) return null;
     cuts.push(beats[ix] - s0);
   }
-  const limit = wantS ?? Infinity;
+  // The end of a fixed-length reel: the bar start nearest the chosen length, or a phrase start (every 4 bars from where the
+  // music starts) when one is within a bar and 2 s of it, so the reel ends where the music turns a corner.
+  let endIx: number | null = null;
+  if (wantS !== null) {
+    const after = bars.filter(i => i > ix && beats[i] - s0 <= MAX_REEL_S + 1e-6);
+    if (after.length) {
+      const off = (i: number) => Math.abs(beats[i] - s0 - wantS);
+      const bar = after.reduce((a, b) => (off(b) < off(a) ? b : a));
+      const phrases = after.filter(i => (i - startIx) % 16 === 0);
+      const phrase = phrases.length ? phrases.reduce((a, b) => (off(b) < off(a) ? b : a)) : null;
+      endIx = phrase !== null && off(phrase) <= Math.min(barS, 2) + 1e-6 ? phrase : bar;
+    }
+  }
+  const limit = endIx !== null ? beats[endIx] - s0 : wantS ?? Infinity;
   // Too few photos for the length: every shot holds more beats (an even number), up to 4 times as many, so the reel still
   // fills its length on the beat.
   const beatS = barS / 4;
   const natural = Array.from({ length: photos }, (_, p) => (p === 0 ? spec.heroBeats : spec.beats[(p - 1) % spec.beats.length])).reduce((a, b) => a + b, 0) * beatS;
   const room = limit - (cuts[0] ?? 0);
-  const stretch = wantS === null ? 1 : clamp(room / Math.max(natural, 1e-3), 1, 4);
-  const beatsFor = (b: number) => (stretch < 1.5 ? b : Math.max(b, 2 * Math.round((b * stretch) / 2)));
+  // A short length at a slow tempo that cannot hold even three photos: shots hold fewer beats (down to half, an even number
+  // when they can). More photos than the length holds are simply left off the end.
+  const beatsOf = (p: number) => (p === 0 ? spec.heroBeats : spec.beats[(p - 1) % spec.beats.length]);
+  const firstThree = Array.from({ length: Math.min(3, photos) }, (_, p) => beatsOf(p)).reduce((a, b) => a + b, 0) * beatS;
+  const stretch = wantS === null ? 1 : room >= natural ? clamp(room / Math.max(natural, 1e-3), 1, 4) : clamp(room / Math.max(firstThree, 1e-3), 0.5, 1);
+  const beatsFor = (b: number) => (stretch >= 1.5 ? Math.max(b, 2 * Math.round((b * stretch) / 2))
+    : stretch <= 0.75 ? Math.max(1, b >= 2 ? Math.max(2, 2 * Math.round((b * stretch) / 2)) : b) : b);
   for (let p = 0; p < photos; p++) {
     const isLast = p === photos - 1;
     let n = beatsFor(p === 0 ? spec.heroBeats : spec.beats[(p - 1) % spec.beats.length]);
     while (n < 16 && ix + n < beats.length && beats[ix + n] - beats[ix] < MIN_SHOT_S / 0.85) n++; // room for centring a transition on the beat
     if (ix + n >= beats.length) break;
     let next = ix + n;
-    // The last photo runs to a bar start.
-    if (isLast || beats[next] - s0 >= limit - 0.25) while ((next - grid.downbeat) % 4 !== 0 && next + 1 < beats.length) next++;
+    if (endIx !== null && (next >= endIx || (isLast && beats[endIx] - beats[ix] <= MAX_SHOT_S))) {
+      // This shot reaches the end (or is the last and the end is near): it runs to the end. Too little left for a shot of
+      // its own: the shot before runs to the end instead.
+      if (beats[endIx] - beats[ix] < MIN_SHOT_S / 0.85 && cuts.length > (title ? 1 : 0)) { cuts[cuts.length - 1] = beats[endIx] - s0; break; }
+      next = endIx;
+    } else if (isLast) {
+      // The last photo runs to a bar start.
+      while ((next - grid.downbeat) % 4 !== 0 && next + 1 < beats.length) next++;
+    }
     ix = next;
     cuts.push(beats[ix] - s0);
-    if (beats[ix] - s0 >= limit - 0.25 || (ix - grid.downbeat) % 4 === 0 && isLast) break;
+    if ((endIx !== null && ix >= endIx) || isLast) break;
   }
   const shots = cuts.length - (title ? 1 : 0);
   if (shots < Math.min(photos, 3)) return null;
@@ -309,7 +336,7 @@ export function planReel(photos: ReelPhoto[], o: ReelOptions): ReelPlanned {
   const kindsNeeded = ends.length - 1;
   const titleKind: ReelTransitionKind | null = !hasTitle ? null
     : spec.transitions.includes('zoom') ? 'zoom' : 'crossfade';
-  const kinds = pickTransitions(kindsNeeded, spec, pick, titleKind);
+  const kinds = pickTransitions(kindsNeeded, spec, pick, titleKind, timing.onBeat);
   const durs = ends.map((e, i) => e - (i ? ends[i - 1] : 0));
   const transitions = kinds.map((kind, i) => {
     // On the beat the cuts move by half a transition, so a shot can lose up to 15% of its length: 0.3 keeps every transition
@@ -409,7 +436,7 @@ export function reelProblem(plan: ComposePlan): string | null {
 
 // ---- what is on screen at a moment (the same maths as core/ReelMotion.kt; the preview frames in tools/ draw from it) ----
 
-export interface FrameLayer { shot: number; rect: Rect; alpha: number; dx: number; scale: number }
+export interface FrameLayer { shot: number; rect: Rect; alpha: number; dx: number; scale: number; blur: number } // blur: 1 shows the motion-blurred copy (a whip's middle)
 export interface ReelFrame {
   base: FrameLayer; // the shot playing
   over: FrameLayer | null; // the next shot's first frame coming in (crossfade, slide, zoom)
@@ -438,17 +465,22 @@ export function reelFrameAt(plan: ComposePlan, t: number): ReelFrame {
   while (i > 0 && starts[i] > time) i--;
   const local = time - starts[i];
   const dur = plan.clips[i].outS;
-  const base: FrameLayer = { shot: i, rect: rectAt(plan, i, local), alpha: 1, dx: 0, scale: 1 };
+  const base: FrameLayer = { shot: i, rect: rectAt(plan, i, local), alpha: 1, dx: 0, scale: 1, blur: 0 };
   let over: FrameLayer | null = null;
   let tint: ReelFrame['tint'] = null;
   const out = reel.transitions[i];
   const into = i > 0 ? reel.transitions[i - 1] : null;
   if (out && out.durS > 0 && local > dur - out.durS) {
     const u = (local - (dur - out.durS)) / out.durS; // 0..1 across the transition
-    const next: FrameLayer = { shot: i + 1, rect: rectOf(reel.shots[i + 1].from), alpha: 1, dx: 0, scale: 1 };
+    const next: FrameLayer = { shot: i + 1, rect: rectOf(reel.shots[i + 1].from), alpha: 1, dx: 0, scale: 1, blur: 0 };
     if (out.kind === 'crossfade') over = { ...next, alpha: ease('inout', u) };
     if (out.kind === 'slide') over = { ...next, dx: 1 - ease('out', u) };
     if (out.kind === 'zoom') { over = { ...next, alpha: ease('inout', u), scale: 1.3 - 0.3 * ease('out', u) }; base.scale = 1 + 0.25 * ease('inout', u); }
+    if (out.kind === 'whip') {
+      // A fast slide in of the next photo, motion-blurred in the middle, with a short lift of light where the two meet.
+      over = { ...next, dx: 1 - ease('inout', u), blur: u > 0.15 && u < 0.85 ? 1 : 0 };
+      if (Math.abs(local - (dur - out.durS / 2)) < 1 / plan.fps) tint = { color: 'white', amount: WHIP_LIFT };
+    }
     if (out.kind === 'dip-black' || out.kind === 'dip-white') tint = { color: out.kind === 'dip-white' ? 'white' : 'black', amount: Math.min(1, 2 * u) };
   }
   if (into && (into.kind === 'dip-black' || into.kind === 'dip-white') && into.durS > 0 && local < into.durS / 2) {

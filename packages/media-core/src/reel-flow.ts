@@ -2,7 +2,7 @@
 // the native module, the default title, which photos still need faces, and the photos and options the planner gets.
 import { windowText, type ReelQuery } from './reel.ts';
 import { pickReel, type LeftOut, type Picked } from './reel-pick.ts';
-import { PRESETS, reelPhotoCount, TITLE_MAX, type ReelLength, type ReelPhoto, type ReelPreset } from './reel-plan.ts';
+import { BEAT_CONFIDENCE, PRESETS, reelPhotoCount, TITLE_MAX, type BeatGrid, type ReelLength, type ReelPhoto, type ReelPreset } from './reel-plan.ts';
 import { vecFromBase64, type Box, type NeverRules, type ReelCandidate } from './reel-score.ts';
 
 // What design-media's reelCandidates returns (RawReelCandidate in modules/design-media/src/index.ts).
@@ -104,4 +104,34 @@ export function cleanupLinks(left: LeftOut[]): CleanupLink[] {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([kind, count]) => ({
     kind, count, title: `${count} ${CLEANUP_WORDS[kind][count === 1 ? 0 : 1]}`, subtitle: 'Clean them up in Photos',
   }));
+}
+
+// The beat grid from design-media's reelBeats, checked before the planner uses it: finite numbers, beats rising and inside
+// the song, at most 600 of them, a downbeat 0..3 and a confidence 0..1. Anything else reads as no grid (an even pace).
+export function beatGridFrom(raw: unknown, songS: number): BeatGrid | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
+  const bpm = num(r.bpm, 30, 300), confidence = num(r.confidence, 0, 1), bestStartS = num(r.bestStartS, 0, Math.max(0, songS));
+  const downbeat = num(r.downbeat, 0, 3);
+  if (bpm === null || confidence === null || bestStartS === null || downbeat === null || !Number.isInteger(downbeat)) return null;
+  if (!Array.isArray(r.beats) || r.beats.length > 600) return null;
+  const beats: number[] = [];
+  for (const b of r.beats) {
+    if (typeof b !== 'number' || !Number.isFinite(b) || b < 0 || b > songS + 0.5 || (beats.length && b <= beats[beats.length - 1])) return null;
+    beats.push(b);
+  }
+  return { bpm, beats, downbeat, confidence, bestStartS };
+}
+
+export type BeatState = { state: 'finding' } | { state: 'found'; grid: BeatGrid } | { state: 'none' };
+
+// The line under the song on the reel screen.
+export function beatLine(b: BeatState | null): string | null {
+  if (!b) return null;
+  if (b.state === 'finding') return 'Finding the beat…';
+  if (b.state === 'found' && b.grid.confidence >= BEAT_CONFIDENCE && b.grid.beats.length >= 16) {
+    return `On the beat: ${Math.round(b.grid.bpm)} beats a minute. Photos change on the beat.`;
+  }
+  return 'This song has no steady beat, so photos change at an even pace.';
 }

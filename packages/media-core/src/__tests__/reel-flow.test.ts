@@ -69,3 +69,21 @@ test('left-out photos point at the matching Clean up group, biggest first, with 
   assert.equal(links[0].subtitle, 'Clean them up in Photos');
   assert.deepEqual(cleanupLinks([...l('graphic', 2), ...l('own', 1)]), []);
 });
+
+test('Wave 25: the phone\'s beat grid is checked before the planner uses it, and the screen says what it found', async () => {
+  const { beatGridFrom, beatLine } = await import('../reel-flow.ts');
+  const beats = Array.from({ length: 64 }, (_, i) => 0.3 + i * 0.469);
+  const ok = beatGridFrom({ bpm: 128, beats, downbeat: 1, confidence: 0.8, bestStartS: 12 }, 120);
+  assert.deepEqual(ok, { bpm: 128, beats, downbeat: 1, confidence: 0.8, bestStartS: 12 });
+  for (const bad of [
+    null, 'x', { bpm: Number.NaN, beats, downbeat: 0, confidence: 0.8, bestStartS: 0 }, { bpm: 128, beats: [2, 1], downbeat: 0, confidence: 0.8, bestStartS: 0 },
+    { bpm: 128, beats, downbeat: 4, confidence: 0.8, bestStartS: 0 }, { bpm: 128, beats, downbeat: 0, confidence: 2, bestStartS: 0 },
+    { bpm: 128, beats: [500], downbeat: 0, confidence: 0.8, bestStartS: 0 }, { bpm: 128, beats: Array(601).fill(0).map((_, i) => i / 10), downbeat: 0, confidence: 0.8, bestStartS: 0 },
+    { bpm: 128, beats, downbeat: 0.5, confidence: 0.8, bestStartS: 0 }, { bpm: 128, beats: ['1'], downbeat: 0, confidence: 0.8, bestStartS: 0 },
+  ]) assert.equal(beatGridFrom(bad, 120), null, JSON.stringify(bad)?.slice(0, 80));
+  assert.equal(beatLine(null), null);
+  assert.equal(beatLine({ state: 'finding' }), 'Finding the beat…');
+  assert.equal(beatLine({ state: 'found', grid: ok! }), 'On the beat: 128 beats a minute. Photos change on the beat.');
+  assert.equal(beatLine({ state: 'found', grid: { ...ok!, confidence: 0.2 } }), 'This song has no steady beat, so photos change at an even pace.');
+  assert.equal(beatLine({ state: 'none' }), 'This song has no steady beat, so photos change at an even pace.');
+});

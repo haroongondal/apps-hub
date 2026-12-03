@@ -214,3 +214,38 @@ test('on the beat with few photos, shots hold more beats so the reel still fills
   assert.ok(r.lengthS >= 22 && r.lengthS <= 32, `${r.lengthS}`);
   assert.equal(reelProblem(r.plan), null);
 });
+
+test('Wave 25: a fixed-length reel on the beat ends on the bar nearest its length, or a phrase start within 2 s', () => {
+  for (const bpm of [70, 100, 128, 174]) for (const length of [15, 30, 60] as const) for (const preset of ['calm', 'upbeat', 'cinematic'] as ReelPreset[]) {
+    const g = grid(bpm, 200, 0.004, bpm + length);
+    const r = planReel(photos(40), { preset, length, fps: 30, title: { text: 'Party', sub: '' }, song: { uri: 's', name: 'S', durationS: 200, grid: g } });
+    assert.ok(r.ok && r.onBeat, `${bpm} ${length} ${preset}`);
+    const barS = 4 * 60 / bpm;
+    const off = Math.abs(r.lengthS - length);
+    assert.ok(off <= Math.max(barS / 2, Math.min(barS, 2)) + 2 / 30, `${bpm} ${length} ${preset}: ${r.lengthS.toFixed(2)} s`);
+    assert.ok(r.lengthS <= length + barS, 'never more than a bar over');
+    for (const c of r.plan.clips) assert.ok(c.outS >= MIN_SHOT_S - 1e-6);
+    assert.equal(reelProblem(r.plan), null);
+  }
+});
+
+test('Wave 25: Upbeat whips only on the beat; a whip slides the blurred next photo in and lifts the light at its middle', () => {
+  const g = grid(128, 200, 0.003, 5);
+  const on = plan(photos(30), { preset: 'upbeat', length: 30, seed: 3, song: { uri: 's', name: 'S', durationS: 200, grid: g } });
+  const off = plan(photos(30), { preset: 'upbeat', length: 30, seed: 3 });
+  const kinds = on.reel!.transitions.map(t => t.kind);
+  assert.ok(kinds.includes('whip'), kinds.join());
+  assert.ok(!kinds.includes('slide'));
+  assert.ok(!off.reel!.transitions.some(t => t.kind === 'whip'));
+  const i = kinds.indexOf('whip');
+  const t = on.reel!.transitions[i];
+  assert.ok(t.durS > 0 && t.durS <= 0.2 + 1e-9);
+  const end = shotStarts(on)[i + 1];
+  const at = (u: number) => reelFrameAt(on, end - t.durS + u * t.durS);
+  assert.equal(at(0.05).over?.blur, 0);
+  assert.equal(at(0.5).over?.blur, 1);
+  assert.ok(Math.abs(at(0.5).over!.dx - 0.5) < 0.1);
+  assert.deepEqual(reelFrameAt(on, end - t.durS / 2).tint, { color: 'white', amount: 0.25 });
+  assert.equal(at(0.05).tint, null);
+  assert.ok(at(0.97).over!.dx < 0.05);
+});
