@@ -76,9 +76,11 @@ export async function syncOnce(d: { store: SyncStore; transport: Transport; vaul
         continue;
       }
       const revs = new Map(res.revs.map((r) => [r.id, r.rev]));
+      // The server gives each upload a rev above its base and at most its own latestRev; any other rev in a reply is not
+      // taken (the entry stays waiting and the next pull finds the server's copy), since a rev too high would hide later changes.
       const done = chunk.flatMap((c) => {
         const rev = revs.get(c.id);
-        return rev !== undefined && Number.isSafeInteger(rev) ? [{ id: c.id, sealed: c.sealed, rev }] : [];
+        return rev !== undefined && Number.isSafeInteger(rev) && rev > c.baseRev && rev <= res.latestRev ? [{ id: c.id, sealed: c.sealed, rev }] : [];
       });
       await store.markPushed(done);
       report.pushed += done.length;
