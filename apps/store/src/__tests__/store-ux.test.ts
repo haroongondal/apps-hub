@@ -73,3 +73,8 @@ test('ST2: Open goes through the native check and says what to do when it fails'
   assert.match(opener, /Launch\.allowed\(packageName, SiblingPackages\.ALL\.values, context\.packageName\)/);
   assert.match(opener, /AppLinkTarget\.trustedActivity\(context, intent, requireLinkPermission = false\)/);
 });
+
+// Wave 27 cross-app pass: an empty state that says what to do offers it.
+test('Setup and health with no apps installed offers Show the apps', () => {
+  assert.match(src('src/HealthScreen.tsx'), /title="No apps installed yet"[^\n]*action=\{<Button label="Show the apps" variant="secondary" onPress=\{onBack\} \/>\}/);
+});

@@ -71,3 +71,21 @@ test('I6: empty lists say what to do next and have a button for it', () => {
   assert.match(src('SettingsScreen.tsx'), /onOpenAutopilot=\{\(\) => setSub\('autopilot'\)\}/);
   assert.match(src('PartyScreen.tsx'), /EMPTY\.party\.action/);
 });
+
+// Wave 27 cross-app pass (ux-audit section 3): an error that can be repeated safely gets a Try again on its notice, and
+// no message ends in "close and reopen" as the only way out.
+test('load and Health Connect errors offer Try again, and every message tries again before close and reopen', () => {
+  for (const f of ['messages.ts', 'vitals.ts', 'doctor.ts', 'medicines.ts', 'journal.ts', 'LockScreen.tsx']) {
+    assert.doesNotMatch(src(f), /Close and reopen the app, then try again/, f);
+  }
+  assert.match(src('HomeScreen.tsx'), /action=\{error === LOAD_ERROR \? <Button label=\{TRY_AGAIN\} size="sm" onPress=\{retryLoad\} \/>/);
+  const retry = src('HomeScreen.tsx').slice(src('HomeScreen.tsx').indexOf('const retryLoad'), src('HomeScreen.tsx').indexOf('const pull'));
+  assert.match(retry, /load\(\);\s*loadWaiting\(\);/);
+  assert.match(src('SuggestionsScreen.tsx'), /<Notice tone="danger" action=\{<Button label=\{TRY_AGAIN\} size="sm" onPress=\{load\} \/>\}>/);
+  assert.match(src('VitalsScreen.tsx'), /v\.message === REFRESH_FAILED \? <Button label=\{TRY_AGAIN\} size="sm" busy=\{v\.busy\} onPress=\{v\.refresh\} \/>/);
+  // The Doctor summary's Review again goes back to the preview; nothing is sent until the owner taps Send again.
+  const doctor = src('DoctorScreen.tsx');
+  assert.match(doctor, /message: PREVIEW_FAILED, again: true/);
+  assert.match(doctor, /message: SEND_FAILED, again: true/);
+  assert.match(doctor, /onPress=\{\(\) => void review\(again\)\}/);
+});

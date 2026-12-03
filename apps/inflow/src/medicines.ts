@@ -6,7 +6,7 @@ export const MEDICAL_LINE = 'Inflow is not a medical device.';
 export const REMINDERS_OFF = "Reminders can't show until Inflow can send notifications.";
 export const DELETE_MEDICINE_MESSAGE = "This also deletes its history. This can't be undone.";
 export const STOP_MEDICINE_MESSAGE = 'Inflow stops reminding you. Its history stays.';
-export const LOAD_FAILED = "Inflow couldn't load your medicines. Close and reopen the app, then try again.";
+export const LOAD_FAILED = "Inflow couldn't load your medicines. Try again, and if it keeps happening, close and reopen the app.";
 
 // Same limits as the native side, so the sheet can say what is wrong before saving.
 export const MAX_TEXT = 80;

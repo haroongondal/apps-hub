@@ -5,7 +5,8 @@ import type { HealthDay } from 'inflow-core';
 import { Bar } from './Bar.tsx';
 import { useHardwareBack } from './useHardwareBack.ts';
 import { useVitals } from './useVitals.ts';
-import { NOT_A_MEDICAL_DEVICE, average, barFraction, dayLabel, formatMetric, partialAccessNote, vitalsCopy, type Metric } from './vitals.ts';
+import { TRY_AGAIN } from './autopilot.ts';
+import { NOT_A_MEDICAL_DEVICE, REFRESH_FAILED, average, barFraction, dayLabel, formatMetric, partialAccessNote, vitalsCopy, type Metric } from './vitals.ts';
 
 interface Block {
   metric: Metric;
@@ -63,7 +64,11 @@ export function VitalsScreen({ onBack }: { onBack: () => void }) {
           trailing={canRefresh ? <Button label="Refresh" variant="secondary" size="sm" busy={v.busy} onPress={v.refresh} /> : undefined}
         />
       </View>
-      {v.message !== null && <Notice tone="danger">{v.message}</Notice>}
+      {v.message !== null && (
+        <Notice tone="danger" action={v.message === REFRESH_FAILED ? <Button label={TRY_AGAIN} size="sm" busy={v.busy} onPress={v.refresh} /> : undefined}>
+          {v.message}
+        </Notice>
+      )}
       {partial !== null && v.state !== 'not-allowed' && (
         <Notice tone="warn" action={<Button label="Allow access" variant="secondary" size="sm" onPress={v.allow} />}>
           {partial}

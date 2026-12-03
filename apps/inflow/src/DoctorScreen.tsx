@@ -44,7 +44,7 @@ export function DoctorScreen({ onBack }: { onBack: () => void }) {
     try {
       setStep(previewStep(choice, await InflowCore.doctorPreview(choice.fromDay, choice.toDay, choice.include)));
     } catch {
-      setStep({ kind: 'error', message: PREVIEW_FAILED, again: false });
+      setStep({ kind: 'error', message: PREVIEW_FAILED, again: true });
     }
     setBusy(false);
   };
@@ -59,7 +59,7 @@ export function DoctorScreen({ onBack }: { onBack: () => void }) {
     try {
       setStep(summaryStep(shown, await InflowCore.doctorSummarize(shown.fromDay, shown.toDay, shown.include, hash)));
     } catch {
-      setStep({ kind: 'error', message: SEND_FAILED, again: false });
+      setStep({ kind: 'error', message: SEND_FAILED, again: true });
     }
   };
 

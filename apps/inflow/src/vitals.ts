@@ -15,7 +15,7 @@ export const REFRESH_DAYS = 30;
 export const REFRESH_GAP_MS = 15 * 60 * 1000;
 
 export const NOT_A_MEDICAL_DEVICE = 'Inflow is not a medical device. Numbers are only what your phone or watch recorded.';
-export const REFRESH_FAILED = "Inflow couldn't read Health Connect. Close and reopen the app, then try again.";
+export const REFRESH_FAILED = "Inflow couldn't read Health Connect. Try again, and if it keeps happening, close and reopen the app.";
 export const ACCESS_NOT_GIVEN = 'Access was not given. You can change this in Health Connect, under App permissions, Inflow.';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

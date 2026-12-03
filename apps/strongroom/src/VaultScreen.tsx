@@ -177,6 +177,7 @@ export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onO
         <Empty
           title={searching ? 'Nothing found' : NONE[view.kind]}
           body={searching ? 'Check the spelling, or search for a site or username.' : EMPTY_BODY[view.kind]}
+          action={searching ? <Button label="Clear search" variant="secondary" onPress={() => onView({ ...view, query: '' })} /> : undefined}
         />
       )}
     </View>

@@ -101,7 +101,7 @@ export function HealthScreen({ names, onBack, onOpenLinks }: { names: Record<str
         <Row title="What your apps share" subtitle="Every link between your apps and the switches that turn each on." onPress={onOpenLinks} />
       </Group>
 
-      {snap && snap.apps.length === 0 && <Empty title="No apps installed yet" body="Install an app from Store and it shows up here." />}
+      {snap && snap.apps.length === 0 && <Empty title="No apps installed yet" body="Install an app from Store and it shows up here." action={<Button label="Show the apps" variant="secondary" onPress={onBack} />} />}
 
       {snap && snap.apps.length > 0 && (
         <Group title="Your apps" footer="Pull down to check again after you change a setting.">
