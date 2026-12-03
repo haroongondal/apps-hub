@@ -4,7 +4,7 @@ import { Button, Header, Notice, Screen, TabBar, ThemeProvider } from '@apps-hub
 import InflowCore, { type ItemFilter, type PartyTotal, type ReportRow, type Status } from 'inflow-core';
 import { AppsScreen } from './src/AppsScreen.tsx';
 import { AskScreen } from './src/AskScreen.tsx';
-import type { Asked } from './src/ask.ts';
+import { createAskSessions, endAskSession, type Asked } from './src/ask.ts';
 import { ContactsScreen } from './src/ContactsScreen.tsx';
 import { DoctorScreen } from './src/DoctorScreen.tsx';
 import { HealthScreen } from './src/HealthScreen.tsx';
@@ -71,6 +71,8 @@ function Root() {
   const [stack, setStack] = useState<Route[]>([]);
   const [todosOpen, setTodosOpen] = useState(false);
   const [asked, setAsked] = useState<Asked[]>([]);
+  // Never reset: ids keep counting across locks, and a lock ends the session so pre-lock answers are dropped.
+  const askSessions = useRef(createAskSessions()).current;
   const [settingsAt, setSettingsAt] = useState<'ai' | null>(null);
 
   const lockedRef = useRef(true);
@@ -109,8 +111,10 @@ function Root() {
   }, [refresh, openTappedReport]);
   // Ask AI's answers are kept only while Inflow is unlocked.
   useEffect(() => {
-    if (locked) setAsked([]);
-  }, [locked]);
+    if (!locked) return;
+    endAskSession(askSessions);
+    setAsked([]);
+  }, [locked, askSessions]);
   useEffect(() => {
     if (status && !complete) setInSetup(true);
   }, [status, complete]);
@@ -184,7 +188,7 @@ function Root() {
         ) : tab === 'money' ? (
           <MoneyScreen status={status} onOpenParty={openParty} onOpenReport={openReport} />
         ) : tab === 'ask' ? (
-          <AskScreen asked={asked} setAsked={setAsked} onTurnOnAi={() => { setSettingsAt('ai'); setTab('settings'); }} />
+          <AskScreen asked={asked} setAsked={setAsked} sessions={askSessions} onTurnOnAi={() => { setSettingsAt('ai'); setTab('settings'); }} />
         ) : (
           <SettingsScreen status={status} refreshStatus={refresh} at={settingsAt} onAt={() => setSettingsAt(null)} />
         )}

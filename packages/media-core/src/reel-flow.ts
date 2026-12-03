@@ -126,12 +126,16 @@ export function beatGridFrom(raw: unknown, songS: number): BeatGrid | null {
 
 export type BeatState = { state: 'finding' } | { state: 'found'; grid: BeatGrid } | { state: 'none' };
 
-// The line under the song on the reel screen.
-export function beatLine(b: BeatState | null): string | null {
+// The line under the song on the reel screen. `onBeat` is what the plan did (`planned.ok && planned.onBeat`): a steady grid
+// can still give an even pace when the beat does not fit the photos and the length (beatTiming returns null), and the line
+// must not promise cuts on the beat then (W25 review 3).
+export function beatLine(b: BeatState | null, onBeat: boolean): string | null {
   if (!b) return null;
   if (b.state === 'finding') return 'Finding the beat…';
   if (b.state === 'found' && b.grid.confidence >= BEAT_CONFIDENCE && b.grid.beats.length >= 16) {
-    return `On the beat: ${Math.round(b.grid.bpm)} beats a minute. Photos change on the beat.`;
+    const bpm = Math.round(b.grid.bpm);
+    if (onBeat) return `On the beat: ${bpm} beats a minute. Photos change on the beat.`;
+    return `${bpm} beats a minute, but the beat does not fit these photos and this length, so photos change at an even pace.`;
   }
   return 'This song has no steady beat, so photos change at an even pace.';
 }

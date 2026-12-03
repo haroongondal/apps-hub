@@ -26,7 +26,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('scanner');
   // Where a button on another tab sends the owner: Devices filtered to phones (Home's "Tag a phone"), or the Router
   // tab's Deputy card (Checks' "Restart the router"). A tab tap clears both.
-  const [devicesFilter, setDevicesFilter] = useState<FilterKey>('all');
+  // seq changes on every request, so asking for 'all' again resets a screen the owner had moved to Phones (W25 review nit).
+  const [devicesFilter, setDevicesFilterState] = useState<{ filter: FilterKey; seq: number }>({ filter: 'all', seq: 0 });
+  const setDevicesFilter = (filter: FilterKey): void => setDevicesFilterState((s) => ({ filter, seq: s.seq + 1 }));
   const [routerAt, setRouterAt] = useState<'deputy' | null>(null);
   const goTo = (tab: TabKey): void => {
     setDevicesFilter('all');
@@ -50,7 +52,7 @@ export default function App() {
       <ScanProvider>
         <View style={{ flex: 1 }}>
           {activeTab === 'scanner' ? (
-            <ScannerScreen startFilter={devicesFilter} />
+            <ScannerScreen startFilter={devicesFilter.filter} filterSeq={devicesFilter.seq} />
           ) : activeTab === 'home' ? (
             <HomeScreen onTagPhone={() => { goTo('scanner'); setDevicesFilter('phones'); }} />
           ) : activeTab === 'router' ? (

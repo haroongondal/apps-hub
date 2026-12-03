@@ -58,6 +58,7 @@ export function runDoneMessage(kind: Kind, bankAppSet: boolean): string {
 export const paidPrompt = (h: PaidHint, now: number): string => `Looks paid? ${formatAmount(h.amountMinor, h.currency)} went out ${dateWords(whenLabel(h.at, now))}.`;
 
 const dateWords = (label: string): string => (label === 'Yesterday' ? 'yesterday' : /^\d\d:\d\d$/.test(label) ? `today at ${label}` : `on ${label}`);
+const midSentence = (label: string): string => (label === 'Yesterday' ? 'yesterday' : label);
 
 // One hint per waiting bill, by suggestion id; hints for rows that are not waiting bills are dropped.
 export function paidHintsFor(rows: SuggestionRow[], hints: PaidHint[]): Map<number, PaidHint> {
@@ -136,7 +137,8 @@ export function dueDay(at: number, now: number): string {
 export function suggestionSubtitle(row: Pick<SuggestionRow, 'kind' | 'due_at'>, src: SuggestionSource | null, now: number): string {
   const due = row.due_at === null ? null : dueDay(row.due_at, now);
   if (src === null || src.who === null) return [kindLabel(row.kind), due && `due ${due}`].filter(Boolean).join(', ');
-  const at = whenLabel(src.postedAt, now);
+  // Mid-sentence, so "yesterday" is lower case (W25 review nit); "09:42" and "3 Dec" read as they are.
+  const at = midSentence(whenLabel(src.postedAt, now));
   if (row.kind === 'reply') return `Reply to ${src.who}, ${src.appLabel}, ${at}`;
   if (row.kind === 'bill') return `Bill from ${src.who}${due ? `, due ${due}` : ''}`;
   if (row.kind === 'event') return `Event from ${src.who}${due ? `, ${due}` : ''}`;

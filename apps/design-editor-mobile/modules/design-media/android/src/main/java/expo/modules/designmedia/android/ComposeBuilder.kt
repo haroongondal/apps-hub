@@ -15,6 +15,7 @@ import androidx.media3.transformer.Effects
 import expo.modules.designmedia.core.ComposePlan
 import expo.modules.designmedia.core.ItemSpec
 import expo.modules.designmedia.core.Reel
+import expo.modules.designmedia.core.TitleCards
 import expo.modules.designmedia.core.MusicSpec
 import expo.modules.designmedia.core.composeItems
 import expo.modules.designmedia.core.forceAudio
@@ -25,12 +26,23 @@ import java.nio.ByteBuffer
 object ComposeBuilder {
   // A reel (plan.reel) gets its moves, transitions, look and title on each photo (ReelEffects) and its music fades;
   // ctx is needed to read the next photo and the title's font for the overlays.
-  fun composition(planIn: ComposePlan, preview: Boolean = false, ctx: Context? = null): Composition {
+  // onCardReady: the preview's call back once a title card it asked for is in the cache (on a worker thread), so it can
+  // build the composition again and pick the card up.
+  fun composition(planIn: ComposePlan, preview: Boolean = false, ctx: Context? = null, onCardReady: (() -> Unit)? = null): Composition {
     var plan = planIn
     var reel = plan.reel
     // The title card is baked once into a picture (blurred, darkened; with the words when safe) and the first shot reads it.
-    if (reel != null && ctx != null && reel.title != null) {
-      TitleCard.bake(ctx, plan, reel)?.let { card -> Reel.withTitleCard(plan, reel!!, card).let { (p, r) -> plan = p; reel = r } }
+    // The preview runs on the UI thread, so it never bakes here (W25 review 2): a cached card, or one baked in the background
+    // while the first shot keeps the colour-matrix darken.
+    val r0 = reel
+    if (r0 != null && ctx != null && r0.title != null) {
+      val cached = TitleCard.cached(ctx, plan, r0)
+      val card = when (TitleCards.use(preview, cached != null)) {
+        TitleCards.Use.CACHED -> cached
+        TitleCards.Use.BAKE_NOW -> TitleCard.bake(ctx, plan, r0)
+        TitleCards.Use.BAKE_LATER -> { TitleCard.bakeLater(ctx, plan, r0) { onCardReady?.invoke() }; null }
+      }
+      card?.let { Reel.withTitleCard(plan, r0, it).let { (p, r) -> plan = p; reel = r } }
     }
     val bitmaps = ReelBitmaps()
     val items = composeItems(plan).mapIndexed { i, spec ->

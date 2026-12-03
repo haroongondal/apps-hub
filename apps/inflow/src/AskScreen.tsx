@@ -1,21 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Field, Group, Header, Notice, Screen, Text, space } from '@apps-hub/ui';
 import InflowCore from 'inflow-core';
 import { AiErrorNotice, HubIssueNotice, useHubIssue } from './AiHubNotice.tsx';
 import { AI_OFF_ASK } from './aiHub.ts';
 import { ASK_EMPTY, askBasis } from './ai.ts';
-import { addAsked, ASK_EXAMPLES, settleAsked, TURN_ON_AI, type Asked } from './ask.ts';
+import { addAsked, ASK_EXAMPLES, nextAskId, sessionSetter, settleAsked, TURN_ON_AI, type Asked, type AskSessions } from './ask.ts';
 import { LOAD_ERROR } from './messages.ts';
 
 // `asked` lives in App.tsx so switching tabs keeps this session's answers; App clears it when Inflow locks.
-export function AskScreen({ asked, setAsked, onTurnOnAi }: { asked: Asked[]; setAsked: (f: (a: Asked[]) => Asked[]) => void; onTurnOnAi: () => void }) {
+export function AskScreen({ asked, setAsked, sessions, onTurnOnAi }: { asked: Asked[]; setAsked: (f: (a: Asked[]) => Asked[]) => void; sessions: AskSessions; onTurnOnAi: () => void }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hubIssue = useHubIssue();
-  const nextId = useRef(asked.reduce((m, a) => Math.max(m, a.id), 0) + 1);
 
   useEffect(() => {
     try {
@@ -29,18 +28,20 @@ export function AskScreen({ asked, setAsked, onTurnOnAi }: { asked: Asked[]; set
   const ask = (text = question) => {
     const q = text.trim();
     if (q === '' || busy || on !== true) return;
-    const id = nextId.current++;
+    const id = nextAskId(sessions);
+    // Answers land only in the session they were asked in: after a lock they are dropped.
+    const settle = sessionSetter(sessions, setAsked);
     setBusy(true);
     setError(null);
     setQuestion('');
     setAsked((a) => addAsked(a, q, id));
     InflowCore.ask(q)
       .then((r) => {
-        if (r.error !== null) setAsked((a) => settleAsked(a, id, { error: r.error! }));
-        else if (r.answer === null) setAsked((a) => settleAsked(a, id, { error: ASK_EMPTY }));
-        else setAsked((a) => settleAsked(a, id, { answer: r.answer!, basis: askBasis(r.items, r.txns, r.from, r.to, Date.now()) }));
+        if (r.error !== null) settle((a) => settleAsked(a, id, { error: r.error! }));
+        else if (r.answer === null) settle((a) => settleAsked(a, id, { error: ASK_EMPTY }));
+        else settle((a) => settleAsked(a, id, { answer: r.answer!, basis: askBasis(r.items, r.txns, r.from, r.to, Date.now()) }));
       })
-      .catch(() => setAsked((a) => settleAsked(a, id, { error: ASK_EMPTY })))
+      .catch(() => settle((a) => settleAsked(a, id, { error: ASK_EMPTY })))
       .finally(() => setBusy(false));
   };
 

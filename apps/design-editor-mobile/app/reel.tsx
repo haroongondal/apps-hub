@@ -174,6 +174,8 @@ export default function MakeAReel() {
   }, [cands, picks, preset, lengthValue, size, fps, title, song, seed, grid, musicStart]);
   const story = useMemo(() => (previewBroken && planned?.ok ? storyboard(planned.plan) : []), [previewBroken, planned]);
   const planJson = useMemo(() => (planned?.ok ? JSON.stringify(planned.plan) : null), [planned]);
+  // What the plan did, not only what the grid says: a steady beat that does not fit falls back to an even pace (W25 review 3).
+  const beatText = beatLine(beats, planned?.ok === true && planned.onBeat);
   useEffect(() => { setPlaying(false); setPreviewBroken(false); }, [planJson]);
 
   function resetPicks() { setRemoved([]); setForced([]); setOrder(null); setKeep(null); setSeed(0); setShowLeft(false); }
@@ -364,7 +366,7 @@ export default function MakeAReel() {
           {song ? (
             <>
               <Row title={song.name} subtitle={`Music, ${timeText(song.durationS)}. It fades in and out with the reel.`} trailing={<Button label="Remove" variant="ghost" size="sm" onPress={() => setSong(null)} />} />
-              {beatLine(beats) ? <Text tone="muted" accessibilityLiveRegion="polite">{beatLine(beats)}</Text> : null}
+              {beatText ? <Text tone="muted" accessibilityLiveRegion="polite">{beatText}</Text> : null}
               {grid ? (
                 <Segmented options={MUSIC_START} value={musicStart} onChange={setMusicStart} accessibilityLabel="Music starts" />
               ) : null}
