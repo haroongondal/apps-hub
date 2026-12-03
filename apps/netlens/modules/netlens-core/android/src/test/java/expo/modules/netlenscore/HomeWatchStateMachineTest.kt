@@ -134,9 +134,9 @@ class HomeWatchStateMachineTest {
           trace += "home saved on ${n.id}"
           sync(settingsMap(), appOpens())
         }
-        3 -> { // tag a person to a phone on the home Wi-Fi
+        3 -> { // tag a person to a phone on the home Wi-Fi, now and then at an address from another network
           val label = labels[r.nextInt(labels.size)]
-          val ip = homeIp(100 + r.nextInt(20))
+          val ip = if (r.nextInt(6) == 0) "10.0.0.${100 + r.nextInt(20)}" else homeIp(100 + r.nextInt(20))
           phone[label] = ip
           saved.getOrPut(ip) { Saved(0L, true) }.tagged = true
           trace += "$label tagged at $ip"
@@ -195,6 +195,7 @@ class HomeWatchStateMachineTest {
       val before = state
       val (next, fresh) = HomeChecks.afterNewDevices(state, home, lan.localIp, ordered, alive.keys, now)
       state = next
+      if (fresh.isNotEmpty() && !state.settings.newDevices) fail("reported a new device after the switch went off")
       val since = now - NewDevices.WINDOW_DAYS * day
       for (a in fresh) {
         trace += "new device ${a.ip} (${a.label})"
@@ -231,7 +232,13 @@ class HomeWatchStateMachineTest {
           val net = if (r.nextInt(4) == 0) "cafe" else "home"
           if (hosts[net]!!.remove(ip) == null) hosts[net]!![ip] = listOf(62078, 445, 80, 22)[r.nextInt(4)]
         }
-        6, 7, 8 -> whoIsHomeCheck()
+        6, 7 -> whoIsHomeCheck()
+        8 -> { // a phone arrives or leaves and two checks run close together
+          phone.values.randomOrNull(r)?.let { ip -> if (hosts["home"]!!.remove(ip) == null) hosts["home"]!![ip] = 62078 }
+          whoIsHomeCheck()
+          now += 20_000L
+          whoIsHomeCheck()
+        }
         9, 10 -> newDeviceCheck()
         11 -> now += listOf(15 * 60_000L, 30_000L, 6 * 3_600_000L)[r.nextInt(3)]
         12, 13 -> now += listOf(3 * day, 12 * day, 20 * day, 31 * day)[r.nextInt(4)]
