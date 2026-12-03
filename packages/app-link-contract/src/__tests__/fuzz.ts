@@ -112,6 +112,7 @@ export type Row = Record<string, unknown>;
 
 /** One mutation of a row: a value of another type, a lost or extra column, a renamed one, nasty text, or no object at all. */
 export function mutateRow(r: Rng, row: Row): unknown {
+  if (typeof row !== 'object' || row === null) return row;
   const keys = Object.keys(row);
   const out: Row = { ...row };
   switch (r.int(9)) {
