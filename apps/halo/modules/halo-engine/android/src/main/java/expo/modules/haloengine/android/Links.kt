@@ -22,10 +22,8 @@ import expo.modules.haloengine.core.QuietHours
 import expo.modules.haloengine.core.RawRow
 import expo.modules.haloengine.core.ReadShare
 import expo.modules.haloengine.core.ShareOwners
-import expo.modules.haloengine.core.RereadGate
-import expo.modules.haloengine.core.RereadSlot
-import expo.modules.haloengine.core.any
-import expo.modules.haloengine.core.readsWaiting
+import expo.modules.haloengine.core.LinkReadLoop
+import expo.modules.haloengine.core.SettingsLinks
 import expo.modules.notchisland.android.NotchMedia
 import expo.modules.notchisland.core.LinkCardRow
 import java.time.LocalTime
@@ -43,16 +41,24 @@ object Links {
   private val main = Handler(Looper.getMainLooper())
   private val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "halo-links").apply { isDaemon = true } }
   private val queries = Executors.newCachedThreadPool { r -> Thread(r, "halo-link-query").apply { isDaemon = true } }
-  private val gate = RereadGate()
   private var app: Context? = null
   private var pulse = PulseState()
   private var bubble: WaitingBubble? = null
-  private val read = Runnable { readNow() }
-  private val slot = RereadSlot(gate, { main.postDelayed(read, it) }, { main.removeCallbacks(read) }, ::clock)
+  private val read: Runnable = Runnable { loop.read() }
+  private val loop: LinkReadLoop = LinkReadLoop(
+    links = { app?.let { HaloService.current(it).links } ?: SettingsLinks() },
+    query = { share -> app?.let { query(it, share) } ?: emptyList() },
+    background = { reader.execute(it) },
+    main = { main.post(it) },
+    postDelayed = { main.postDelayed(read, it) },
+    remove = { main.removeCallbacks(read) },
+    clock = ::clock,
+    landed = ::landed,
+    cleared = ::cleared,
+  )
   private val tick = Runnable { evaluate() }
 
-  @Volatile var snapshot = LinkSnapshot()
-    private set
+  val snapshot: LinkSnapshot get() = loop.snapshot
 
   var onChange: (() -> Unit)? = null
 
@@ -70,60 +76,40 @@ object Links {
 
   private fun clock() = SystemClock.elapsedRealtime()
 
-  fun ping(ctx: Context) = main.post { if (wanted(ctx)) slot.ping() }
+  fun ping(ctx: Context) = main.post { remember(ctx); loop.ping() }
 
-  fun opened(ctx: Context) = main.post { if (wanted(ctx)) slot.opened() }
+  fun opened(ctx: Context) = main.post { remember(ctx); loop.opened() }
 
-  fun ensureFresh(ctx: Context) = main.post { if (wanted(ctx)) slot.stale() }
+  fun ensureFresh(ctx: Context) = main.post { remember(ctx); loop.stale() }
 
   fun settingsChanged(ctx: Context) = main.post {
-    if (!wanted(ctx)) clear() else slot.opened()
+    remember(ctx)
+    loop.settingsChanged()
     evaluate()
   }
 
   fun stop() = main.post {
-    slot.cancel()
+    loop.stop()
     main.removeCallbacks(tick)
     bubble?.remove()
     bubble = null
   }
 
-  private fun wanted(ctx: Context): Boolean {
+  private fun remember(ctx: Context) {
     app = ctx.applicationContext
-    return HaloService.current(ctx).links.any
   }
 
-  private fun clear() {
-    slot.cancel()
-    snapshot = LinkSnapshot()
+  private fun cleared() {
     pulse = PulseState()
     onChange?.invoke()
     NotchMedia.changed()
   }
 
-  private fun readNow() {
-    val c = app ?: return
-    gate.onRead(clock())
-    val l = HaloService.current(c).links
-    if (!l.any) return clear()
-    reader.execute {
-      val s = LinkSnapshot(
-        shield = if (l.shieldPulse) LinkShares.shield(query(c, LinkShares.SHIELD)) else null,
-        tunnelSeenAt = if (l.shieldPulse) LinkShares.lastSeenAt(query(c, LinkShares.TUNNEL_HEALTH), "open-tunnel") else null,
-        newDevices = if (l.shieldPulse) LinkShares.newDevices(query(c, LinkShares.NEW_DEVICES)) else emptyList(),
-        home = if (l.briefing && l.briefingPrivate) LinkShares.home(query(c, LinkShares.WHO_IS_HOME)) else emptyList(),
-        suggestions = if (l.readsWaiting) LinkShares.suggestions(query(c, LinkShares.SUGGESTIONS)) else emptyList(),
-        deputy = if (l.readsWaiting) LinkShares.deputyWaiting(query(c, LinkShares.DEPUTY_WAITING)) else emptyList(),
-        briefing = if (l.briefing) LinkShares.briefing(query(c, LinkShares.BRIEFING)) else emptyList(),
-      )
-      main.post {
-        snapshot = s
-        ProbeLog.log(c, "links", "read shield=${s.shield != null} devices=${s.newDevices.size} waiting=${s.suggestions.size + s.deputy.size} briefing=${s.briefing.size}")
-        onChange?.invoke()
-        NotchMedia.changed()
-        evaluate()
-      }
-    }
+  private fun landed(s: LinkSnapshot) {
+    app?.let { ProbeLog.log(it, "links", "read shield=${s.shield != null} devices=${s.newDevices.size} waiting=${s.suggestions.size + s.deputy.size} briefing=${s.briefing.size}") }
+    onChange?.invoke()
+    NotchMedia.changed()
+    evaluate()
   }
 
   // A missing provider, a refusal (a debug build, the other app's switch off), a hang past the timeout or a broken cursor all mean "no data".
