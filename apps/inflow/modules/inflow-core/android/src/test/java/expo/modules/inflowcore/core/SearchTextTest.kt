@@ -1,5 +1,8 @@
 package expo.modules.inflowcore.core
 
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,43 +39,41 @@ class SearchTextTest {
     assertEquals(listOf("%bank%", "%alfalah%"), SearchText.likeTerms("  Bank \n ALFALAH  "))
   }
 
-  // The fold vectors of apps/clipboard/src/__tests__/search-vectors.json as w14/nexus left them (5ed70452), the shared cases for
-  // normalize.ts and ClipSearch.fold. Copied: that file on this branch still holds the older fold, so it cannot be read from here.
-  private val vectors = listOf(
-    "\u0643\u0650\u062A\u0627\u0628\u064A" to "\u06A9\u062A\u0627\u0628\u06CC",
-    "\u06A9\u062A\u0627\u0628\u06CC" to "\u06A9\u062A\u0627\u0628\u06CC",
-    "\u067E\u0640\u0627\u06A9\u200C\u0633\u062A\u0627\u200D\u0646" to "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646",
-    "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646" to "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646",
-    "\u0627\u0631\u062F\u0648" to "\u0627\u0631\u062F\u0648",
-    "\u0639\u0631\u0628\u064A" to "\u0639\u0631\u0628\u06CC",
-    "\u0643" to "\u06A9",
-    "\u064A" to "\u06CC",
-    "\u06CC" to "\u06CC",
-    "\u06A9" to "\u06A9",
-    "\u0645\u064F\u062D\u064E\u0645\u064E\u0651\u062F" to "\u0645\u062D\u0645\u062F",
-    "\u0645\u062D\u0645\u062F" to "\u0645\u062D\u0645\u062F",
-    "\u0633\u0644\u0627\u0645\u0670" to "\u0633\u0644\u0627\u0645",
-    "Bank ALFALAH" to "Bank ALFALAH",
-    "\uFF26\uFF55\uFF4C\uFF4C\uFF57\uFF49\uFF44\uFF54\uFF48 \uFF11\uFF12\uFF13" to "Fullwidth 123",
-    "\uFEFB" to "\u0644\u0627",
-    "\uFEDB\uFEF1" to "\u06A9\u06CC",
-    "\uFDF2" to "\u0627\u0644\u0644\u06C1",
-    "IBAN PK36 SCBL" to "IBAN PK36 SCBL",
-    "e\u0301" to "\u00E9",
-    "" to "",
-    "\u06BE\u06D2" to "\u06C1\u06D2",
-    "\u0647\u0670\u0630\u0627" to "\u06C1\u0630\u0627",
-    "\u0645\u062F\u0631\u0633\u0629" to "\u0645\u062F\u0631\u0633\u06C1",
-    "\u0645\u062F\u0631\u0633\u06C1" to "\u0645\u062F\u0631\u0633\u06C1",
-    "\u0628\u06BE\u0627\u0626\u06CC" to "\u0628\u06C1\u0627\u0626\u06CC",
-    "\u0639\u0644\u0649" to "\u0639\u0644\u06CC",
-    "\u06BE" to "\u06C1",
-    "\u06C3" to "\u06C1",
-    "\u06F2\u06F0\u06F2\u06F5" to "2025",
-    "\u0662\u0660\u0662\u0665" to "2025",
-    "park\u00ADing" to "parking",
-    "\u062E\u0627\u0646\u06C2" to "\u062E\u0627\u0646\u06C1",
-  )
+  // The fold vectors shared with normalize.ts (Nexus) and ClipSearch.fold (Clipboard): apps/clipboard/src/__tests__/search-vectors.json,
+  // passed in by build.gradle as the search.vectors system property. "fold" holds {in, out}; Latin is NFKC-folded only (fold, not normalize).
+  private val vectors: List<Pair<String, String>> = run {
+    val path = System.getProperty("search.vectors")
+    assertTrue("search.vectors is not set (see build.gradle)", path != null)
+    val f = java.io.File(path!!)
+    assertTrue("vectors not found at $path", f.isFile)
+    kotlinx.serialization.json.Json.parseToJsonElement(f.readText()).jsonObject.getValue("fold").jsonArray.map {
+      val o = it.jsonObject
+      o.getValue("in").jsonPrimitive.content to o.getValue("out").jsonPrimitive.content
+    }
+  }
+
+  private val matchVectors: List<Triple<String, String, Boolean>> = run {
+    kotlinx.serialization.json.Json.parseToJsonElement(java.io.File(System.getProperty("search.vectors")!!).readText()).jsonObject.getValue("match").jsonArray.map {
+      val o = it.jsonObject
+      Triple(o.getValue("clip").jsonPrimitive.content, o.getValue("query").jsonPrimitive.content, o.getValue("hit").jsonPrimitive.content.toBoolean())
+    }
+  }
+
+  @Test fun theSharedVectorsAreRead() {
+    assertTrue("only ${vectors.size} vectors", vectors.size >= 30)
+    assertTrue("only ${matchVectors.size} match vectors", matchVectors.size >= 10)
+  }
+
+  // The match vectors through Inflow's own path: the saved text is normalize(text) and every likeTerms pattern must be in it. A blank
+  // query gives no terms here (Inflow then does not filter at all), where Clipboard shows nothing: only that case differs.
+  @Test fun matchesLikeClipboardOnTheSharedVectors() {
+    for ((clip, query, hit) in matchVectors) {
+      val terms = SearchText.likeTerms(query).map { it.removePrefix("%").removeSuffix("%").replace(Regex("\\\\(.)"), "$1") }
+      if (terms.isEmpty()) { assertTrue(query, query.isBlank()); continue }
+      val saved = SearchText.normalize(clip)
+      assertEquals("$clip / $query", hit, terms.all { saved.contains(it) })
+    }
+  }
 
   @Test fun foldsLikeNormalizeTsOnTheSharedVectors() {
     for ((input, out) in vectors) assertEquals(input, out, SearchText.fold(input))
