@@ -10,6 +10,20 @@ export type Fetch = (url: string, init: { method: string; headers: Record<string
 
 export const PUBLISH_ATTEMPTS = 5;
 
+const STRONG_TAG = /^"[^"\s,]{1,128}"$/;
+
+/**
+ * The manifest's version: the Worker's own x-manifest-etag first, else the ETag with one W/ taken off (a proxy that
+ * compresses the reply may weaken it; If-Match compares strongly, so a weak tag would never match). Null for anything
+ * that is not one quoted tag, which the caller refuses.
+ */
+export function manifestVersion(headers: Headers): string | null {
+  const own = headers.get('x-manifest-etag');
+  if (own !== null) return STRONG_TAG.test(own) ? own : null;
+  const etag = headers.get('etag')?.replace(/^W\//, '') ?? null;
+  return etag !== null && STRONG_TAG.test(etag) ? etag : null;
+}
+
 /** Reads and conditionally writes `manifest.json` through the Store Worker with the release token. */
 export function makeManifestApi(api: string, token: string, fetchFn: Fetch = (url, init) => fetch(url, init)) {
   const auth = { authorization: `Bearer ${token}` };
@@ -18,7 +32,7 @@ export function makeManifestApi(api: string, token: string, fetchFn: Fetch = (ur
       const res = await fetchFn(`${api}/${MANIFEST_PATH}`, { method: 'GET', headers: auth });
       if (res.status === 404) return { manifest: emptyManifest(), etag: null };
       if (!res.ok) throw new Error(`GET manifest: ${res.status} ${await res.text()}`);
-      const etag = res.headers.get('etag');
+      const etag = manifestVersion(res.headers);
       // A Worker without the conditional write would take any write blind and drop another release's entry.
       if (!etag) throw new Error('GET manifest: the Store Worker sent no ETag. Deploy tools/store-api before releasing (docs/app-store.md).');
       return { manifest: StoreManifestSchema.parse(await res.json()), etag };

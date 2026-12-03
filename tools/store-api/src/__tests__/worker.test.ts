@@ -353,6 +353,9 @@ test('the manifest is written only over the version the release read', async () 
   assert.equal(v1.body, '{"v":1}');
   assert.match(v1.etag ?? '', /^"[0-9a-f]{32}"$/);
   assert.equal(first.headers.get('etag'), v1.etag);
+  // The same version in the Worker's own header, which a compressing proxy leaves alone.
+  assert.equal(first.headers.get('x-manifest-etag'), v1.etag);
+  assert.equal((await handle(req('GET', '/manifest.json', RELEASE), e)).headers.get('x-manifest-etag'), v1.etag);
 
   // Release A and release B both read v1; A writes first; B's write over v1 is refused and changes nothing.
   assert.equal((await put('{"v":"A"}', { 'if-match': v1.etag! })).status, 204);

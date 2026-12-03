@@ -103,8 +103,9 @@ For each app, the CLI:
 4. Uploads `apps/<id>/android/<versionCode>-<first 16 hex of its SHA-256>.apk` (its own key, so two releases racing for
    one versionCode never overwrite each other's APK), then rewrites `manifest.json` (zod-validated, versionCode must
    strictly increase). The manifest is published after each app, so a later failure never leaves an upload half done.
-   The write is conditional: the tool sends `If-Match` with the ETag the Worker gave when it read the manifest
-   (`If-None-Match: *` while there is none), and the Worker answers 412 when another release wrote it meanwhile; the
+   The write is conditional: the tool sends `If-Match` with the version the Worker gave when it read the manifest
+   (its own `x-manifest-etag` header, else the ETag with any `W/` a compressing proxy added taken off;
+   `If-None-Match: *` while there is none), and the Worker answers 412 when another release wrote it meanwhile; the
    tool then reads it again and re-applies its own entry (up to 5 tries), so two releases of different apps at once
    both keep their entries. The Worker refuses a manifest write with no condition (428) or in parts, and the tool
    refuses to release through a Worker that sends no ETag, so deploy `tools/store-api` before the first release

@@ -138,8 +138,13 @@ export class SourceSync {
 
   private epoch = (app: SourceApp) => this.epochs.get(app) ?? 0;
 
-  turnOn(app: SourceApp): Promise<void> {
-    return this.switches.set(app, true);
+  // A switch-off that failed after its copies went can leave a read mark behind; switched on again before any run
+  // finished it, the next run would read only rows above the mark, so a mark with no copies is cleared first.
+  async turnOn(app: SourceApp): Promise<void> {
+    if (!(await this.switches.get(app)) && !(await this.kn.lib.listSourceIds(app)).length) {
+      await this.kn.lib.db.run('DELETE FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
+    }
+    await this.switches.set(app, true);
   }
 
   async turnOff(app: SourceApp): Promise<number> {
@@ -150,9 +155,10 @@ export class SourceSync {
 
   private async wipe(app: SourceApp): Promise<number> {
     const db = this.kn.lib.db;
+    // The marks go first: copies left by a failed delete are only read again, never skipped.
+    await db.run('DELETE FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
     const removed = await this.kn.lib.deleteAllFromSource(app);
     await pruneConcepts(db);
-    await db.run('DELETE FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
     return removed;
   }
 

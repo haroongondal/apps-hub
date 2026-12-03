@@ -110,6 +110,43 @@ describe('publishManifest', () => {
     await assert.rejects(makeManifestApi('https://store.example', RELEASE, old).read(), /sent no ETag\. Deploy tools\/store-api/);
   });
 
+  it('publishes through a proxy that weakens the ETag when it compresses the reply (W/"…")', async () => {
+    // Cloudflare may turn a strong ETag into a weak one on a compressed reply; the If-Match the tool sends must still be the version.
+    const w = worker();
+    await publishManifest(w.api, releaseOf('netlens', 'app.netlens', 2));
+    const weakening: Fetch = async (url, init) => {
+      const res = await w.fetchFn(url, init);
+      const etag = res.headers.get('etag');
+      if (init.method !== 'GET' || !etag) return res;
+      const headers = new Headers(res.headers);
+      headers.set('etag', `W/${etag}`);
+      return new Response(res.body, { status: res.status, headers });
+    };
+    const api = makeManifestApi('https://store.example', RELEASE, weakening);
+    await publishManifest(api, releaseOf('halo', 'com.haroon.halo', 2));
+    assert.deepEqual(codes(w.stored()), { netlens: 2, halo: 2 });
+    // Without the Worker's own header the weak ETag alone still names the version once its W/ is taken off.
+    const bare: Fetch = async (url, init) => {
+      const res = await weakening(url, init);
+      const headers = new Headers(res.headers);
+      headers.delete('x-manifest-etag');
+      return new Response(res.body, { status: res.status, headers });
+    };
+    await publishManifest(makeManifestApi('https://store.example', RELEASE, bare), releaseOf('deputy', 'com.haroon.deputy', 3));
+    assert.deepEqual(codes(w.stored()), { netlens: 2, halo: 2, deputy: 3 });
+  });
+
+  it('prefers the Worker\'s x-manifest-etag and refuses a version that is not one quoted tag', async () => {
+    const w = worker();
+    await publishManifest(w.api, releaseOf('netlens', 'app.netlens', 2));
+    const res = await w.fetchFn('https://store.example/manifest.json', { method: 'GET', headers: { authorization: `Bearer ${RELEASE}` } });
+    assert.equal(res.headers.get('x-manifest-etag'), res.headers.get('etag'));
+    const odd = (etag: string): Fetch => async () => new Response(JSON.stringify(emptyManifest()), { status: 200, headers: { etag } });
+    for (const etag of ['W/', 'W/W/"a"', '"a", "b"', '*', 'abc']) {
+      await assert.rejects(makeManifestApi('https://store.example', RELEASE, odd(etag)).read(), /ETag/, etag);
+    }
+  });
+
   it('a write the Worker refuses for another reason is an error, not a conflict', async () => {
     const refusing: Fetch = async () => new Response('unauthorized', { status: 401 });
     await assert.rejects(makeManifestApi('https://store.example', RELEASE, refusing).write(emptyManifest(), '"x"'), /PUT manifest: 401/);
