@@ -15,6 +15,8 @@
     await lib.flush();
     const copier = PDFObjectCopier.for(lib.context, out.context);
     const all = lib.getPages(), kept = new Set(indices);
+    // PDF.js and pdf-lib can count a broken file's pages differently: a page pdf-lib does not have is refused plainly
+    if (indices.some(i => !all[i])) throw Object.assign(new Error("This PDF's pages could not be read consistently."), { pagesMismatch: true });
     const fields = form ? keptFields(lib, indices.map(i => all[i])) : null;
     let gone = null;
     all.forEach((p, i) => { if (!kept.has(i)) copier.traversedObjects.set(p.ref, gone ??= out.context.register(PDFNull)); });

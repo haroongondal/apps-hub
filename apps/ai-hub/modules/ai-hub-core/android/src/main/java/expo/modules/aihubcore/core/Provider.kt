@@ -7,6 +7,7 @@ import java.util.UUID
 import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -107,7 +108,7 @@ object ProviderJson {
         is JsonPrimitive -> runCatching { Json.parseToJsonElement(a.content).jsonObject }.getOrNull()
         else -> null
       }
-      val name = fn["name"]!!.jsonPrimitive.content.substringAfterLast('.')
+      val name = fn["name"].text().substringAfterLast('.')
       ToolCall(tc.jsonObject["id"]?.jsonPrimitive?.contentOrNull.orEmpty(), name, args ?: JsonObject(emptyMap()))
     }
     val usage = root["usage"] as? JsonObject
@@ -155,6 +156,12 @@ object ProviderJson {
   private val REPLAYED = setOf("role", "content", "tool_calls", "reasoning_details")
   private val MIME = Regex("[\\w.+-]+/[\\w.+-]+")
 }
+
+// A reply's text must be a JSON string: .content would read a JSON null as the word "null". Throws, so the reply is unreadable.
+private fun JsonElement?.text(): String = (this as JsonPrimitive).also { require(it.isString) }.content
+
+// A time or a number that must be finite: 1e999 or "NaN" read as a double is not, and the reply to the app could not carry it as JSON.
+private fun JsonElement?.finite(): Double = (this as JsonPrimitive).double.also { require(it.isFinite()) }
 
 // Sleeps `ms` in steps of at most `step`, ending early once `stop` is true, so a cancelled request does not keep its queue place through a long wait.
 fun pauseUnless(ms: Long, stop: () -> Boolean, step: Long = 250, sleep: (Long) -> Unit = Thread::sleep) {
@@ -222,9 +229,10 @@ class Provider(
       // Gemini's OpenAI endpoint may leave `index` out; then the items are in input order already.
       val indexes = items.map { (it["index"] as? JsonPrimitive)?.intOrNull }
       val data = if (indexes.all { it != null }) items.sortedBy { (it["index"] as JsonPrimitive).int } else items
-      // The reply to the app names one size for every vector, so an empty or uneven one is unreadable, not a result.
+      // The reply to the app names one size for every vector, so an empty or uneven one is unreadable, not a result,
+      // and so is a number past float range or NaN, which would poison every similarity the app works out.
       data.map { d -> d["embedding"]!!.jsonArray.map { it.jsonPrimitive.float }.toFloatArray() }
-        .also { v -> require(v[0].isNotEmpty() && v.all { it.size == v[0].size }) }
+        .also { v -> require(v[0].isNotEmpty() && v.all { it.size == v[0].size && it.all(Float::isFinite) }) }
     }
   }
 
@@ -242,9 +250,9 @@ class Provider(
       val root = Json.parseToJsonElement(body).jsonObject
       val parts = if (!segments) null else root["segments"]!!.jsonArray.map { g ->
         val o = g.jsonObject
-        Segment(o["start"]!!.jsonPrimitive.double, o["end"]!!.jsonPrimitive.double, o["text"]!!.jsonPrimitive.content)
+        Segment(o["start"].finite(), o["end"].finite(), o["text"].text())
       }
-      Transcript(root["text"]!!.jsonPrimitive.content, parts)
+      Transcript(root["text"].text(), parts)
     }
   }
 

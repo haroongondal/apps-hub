@@ -2,6 +2,12 @@ const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2
 const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const fmt = x => String(+x.toFixed(3));
 const TEXT_OPS = new Set(['Tj', 'TJ', "'", '"']);
+// The operands of each operator that places or shows text: n a finite number, / a name, s a string, a an array.
+const OPERANDS = { cm: 'nnnnnn', Tc: 'n', Tw: 'n', Tz: 'n', TL: 'n', Ts: 'n', Tf: '/n', Td: 'nn', TD: 'nn', Tm: 'nnnnnn', Tj: 's', "'": 's', '"': 'nns', TJ: 'a' };
+const operandsFit = (want, args) => args.length === want.length && [...want].every((k, i) => {
+  const v = args[i];
+  return k === 'n' ? typeof v === 'number' && Number.isFinite(v) : k === '/' ? !!v?.name : k === 's' ? !!v?.str : Array.isArray(v);
+});
 // Hebrew, Arabic (Urdu, Persian), Syriac, Thaana, N'Ko and their presentation forms. A content stream holds
 // right-to-left text in drawing order and already shaped, so a line in these scripts would show back to front
 // in the edit box and save back to front and unjoined: such lines are not offered, and such text is never
@@ -123,6 +129,10 @@ async function analyzePageText(pdfPage, lib, index, vp) {
   for (const o of ops) {
     const d = o.op === 'gs' && gstates && o.args[0]?.name && gstates.lookup(PDFLib.PDFName.of(o.args[0].name));
     if (d instanceof PDFLib.PDFDict && d.has(PDFLib.PDFName.of('Font'))) throw new Error('a font is set through a graphics state');
+    // PDF.js skips an operator with too few operands and uses the last ones when there are more; this
+    // reader takes them as written, so it would place the text somewhere PDF.js does not draw it
+    const want = OPERANDS[o.op];
+    if (want !== undefined && !operandsFit(want, o.args)) throw new Error(`the operator ${o.op} has the wrong operands`);
   }
 
   const fonts = new Map();
@@ -173,7 +183,7 @@ async function analyzePageText(pdfPage, lib, index, vp) {
       if (!g) continue;
       const w = (g.width || 0) * fm * 1000;
       th += w; nG++;
-      items.push({ adv: w + (st.size ? 1000 * (st.Tc + (g.isSpace ? st.Tw : 0)) / st.size : 0) });
+      items.push({ adv: w + (st.size ? 1000 * (st.Tc + (g.isSpace ? st.Tw : 0)) / st.size : 0), w });
       if (g.isSpace) nSp++;
       text += g.unicode;
       if (g.unicode && !fi.map.has(g.unicode) && g.isInFont !== false) fi.map.set(g.unicode, { code: g.originalCharCode, w, space: g.isSpace });
@@ -185,14 +195,15 @@ async function analyzePageText(pdfPage, lib, index, vp) {
       fi.bpc = fi.bpc === undefined && Number.isInteger(bpc) ? bpc : fi.bpc === bpc ? bpc : null;
     }
     if (st.size) th += 1000 * (st.Tc * nG + st.Tw * nSp) / st.size;
-    const tx = th / 1000 * st.size * st.Th;
+    // at size 0 the glyphs have no width, but character and word spacing still move each one
+    const tx = st.size ? th / 1000 * st.size * st.Th : (st.Tc * nG + st.Tw * nSp) * st.Th;
     const M = mul(Tm, st.ctm);
     const lo = st.Ts - 0.25 * st.size, hi = st.Ts + 0.9 * st.size;
     const pts = [[0, lo], [tx, lo], [0, hi], [tx, hi]].map(([x, y]) => vp.convertToViewportPoint(...apply(M, x, y)));
     const dir = [M[0], M[1]], dl = Math.hypot(...dir) || 1;
     runs.push({
       op: o.op, args: a, start: o.start, end: o.end, fontKey: show.font, fontName: st.font, size: st.size,
-      Tc: st.Tc, Tw: st.Tw, th, text,
+      Tc: st.Tc, Tw: st.Tw, Th: st.Th, th, text,
       origin: apply(M, 0, st.Ts), endPt: apply(M, tx, st.Ts), dir: [dir[0] / dl, dir[1] / dl],
       em: Math.abs(st.size) * Math.hypot(M[2], M[3]),
       box: [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],

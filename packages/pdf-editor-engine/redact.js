@@ -37,13 +37,16 @@
 
   // One box per glyph of a run (textedit.js analyzePageText), in viewport units.
   // run.items lists the show in order: numbers are TJ offsets (thousandths of text space,
-  // subtracted), objects are glyphs with their advance including Tc and Tw.
+  // subtracted), objects are glyphs with their advance including Tc and Tw, and their own width w.
+  // A glyph is drawn its own width from where it starts whatever the spacing, so its box spans both:
+  // with negative spacing the advance alone ends short of the glyph, or points back behind it.
   function glyphBoxes(run, toVp) {
     const out = [];
     let x = 0;
     for (const it of run.items) {
       if (typeof it === 'number') { x -= it; continue; }
-      const x0 = x * run.scale, x1 = (x + it.adv) * run.scale;
+      const w = it.w ?? it.adv;
+      const x0 = (x + Math.min(0, it.adv, w)) * run.scale, x1 = (x + Math.max(0, it.adv, w)) * run.scale;
       out.push(boundsOf([[x0, run.glo], [x1, run.glo], [x0, run.ghi], [x1, run.ghi]].map(([a, b]) => toVp(...apply(run.M, a, b)))));
       x += it.adv;
     }
@@ -210,7 +213,7 @@
 
   const MESSAGES = {
     picture: "This page has a picture under the black-out box. Black out can't remove it yet.",
-    type3: "This page has text in a drawn font under the black-out box. Black out can't remove it yet.",
+    type3: "This page has text in a drawn font, which can reach under the black-out box. Black out can't remove it yet.",
     pattern: "This page has a patterned fill under the black-out box. Black out can't remove it yet.",
     grouped: "This page has text inside a grouped drawing under the black-out box. Black out can't remove it yet.",
     vertical: "This page has top-to-bottom text. Black out can't remove it yet.",
@@ -299,13 +302,37 @@
     return null;
   }
 
+  // Horizontal scaling (Tz), character or word spacing on scaled text (Tm or cm), or a negative size.
+  function unmodelled(r) {
+    const M = r.M || [1, 0, 0, 1, 0, 0], one = v => Math.abs(v - 1) < 1e-6;
+    const scaled = !one(Math.hypot(M[0], M[1])) || !one(Math.hypot(M[2], M[3]));
+    return (r.Th !== undefined && !one(r.Th)) || (scaled && (r.Tc !== 0 || r.Tw !== 0)) || r.size < 0;
+  }
+  // A run's box grown by an em and by its spacing over every glyph, so a run placed a little differently still counts.
+  function near(r) {
+    const n = (r.items || []).filter(it => typeof it !== 'number').length;
+    const M = r.M || [1, 0, 0, 1, 0, 0], k = Math.max(1, Math.hypot(M[0], M[1]), Math.abs(r.Th ?? 1) * Math.hypot(M[0], M[1]));
+    const e = Math.max(r.em || 0, 1) + n * (Math.abs(r.Tc || 0) + Math.abs(r.Tw || 0)) * k, b = r.box;
+    return [b[0] - e, b[1] - e, b[2] + e, b[3] + e];
+  }
+
   // The plan for one page: { runReps: Map(run -> replacement), dropGroups, extra, named, whole }.
   // Throws BlackOutError when the page can't be redacted safely.
   function planPage(info, lib, index, vp, boxes, pageNumber) {
     if (!info || info.error) throw new BlackOutError('unreadable', pageNumber);
     if (info.runs.some(r => r.vertical)) throw new BlackOutError('vertical', pageNumber);
     const toVp = (x, y) => vp.convertToViewportPoint(x, y);
+    // PDF.js places these by other rules than the PDF ones this reader follows, so the two can disagree on which glyphs are
+    // under the box: such a run near the box is not modelled, and the page can't be redacted
+    if (info.runs.some(r => unmodelled(r) && hitsAny(near(r), boxes))) throw new BlackOutError('unreadable', pageNumber);
     const ops = lexContent(info.content);
+    // PDF.js saves and restores the text position with q and Q inside a text object, which the text reader does not model
+    let inText = false;
+    for (const o of ops) {
+      if (inText && (o.op === 'q' || o.op === 'Q' || o.op === 'cm' || o.op === 'BT')) throw new BlackOutError('unreadable', pageNumber);
+      if (o.op === 'BT') inText = true;
+      else if (o.op === 'ET') inText = false;
+    }
     const resources = lib.getPage(index).node.Resources();
     const xobjs = resources && resources.lookupMaybe(N('XObject'), PDFLib.PDFDict);
     // a soft mask is drawn like a grouped drawing, anywhere on the page: text in it would stay
@@ -327,18 +354,17 @@
         if (left) throw new BlackOutError(left, pageNumber);
       }
     }
+    // This reader ends inline image data only at whitespace EI whitespace, while PDF.js ends AHx data at '>' and DCT data at
+    // FFD9, so text after an inline image could be hidden from it: a page with one anywhere is not redacted
+    if (ops.some(o => o.op === 'BI')) throw new BlackOutError('unreadable', pageNumber);
     if (patternPaints(ops, toVp).some(p => isTiling(resources, p.name) && hitsAny(p.box, boxes))) throw new BlackOutError('pattern', pageNumber);
     const paints = new Map(textPatterns(ops).map(t => [t.start, t]));
     for (const r of info.runs) {
       const t = paints.get(r.start);
       if (t && [t.fill, t.stroke].some(n => n && isTiling(resources, n)) && runHits(r, boxes, toVp).some(Boolean)) throw new BlackOutError('pattern', pageNumber);
     }
-    // a Type3 glyph is drawn by its own procedure and can reach past its advance, so allow an em all round
-    for (const r of info.runs) {
-      if (!info.fonts.get(r.fontKey)?.face.isType3Font) continue;
-      const e = Math.max(r.em || 0, 1), b = r.box;
-      if (hitsAny([b[0] - e, b[1] - e, b[2] + e, b[3] + e], boxes)) throw new BlackOutError('type3', pageNumber);
-    }
+    // a Type3 glyph is drawn by its own procedure, which can paint anywhere on the page, so any Type3 text stops Black out
+    if (info.runs.some(r => info.fonts.get(r.fontKey)?.face.isType3Font)) throw new BlackOutError('type3', pageNumber);
 
     const runReps = new Map();
     let whole = 0;

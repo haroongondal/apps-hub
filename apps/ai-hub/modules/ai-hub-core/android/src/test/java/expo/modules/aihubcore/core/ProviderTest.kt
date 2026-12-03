@@ -400,6 +400,14 @@ class ProviderTest {
     }
   }
 
+  // A number past float range reads as Infinity (and "NaN" as NaN): such a vector poisons every similarity the app works out.
+  @Test fun anEmbeddingWithANumberThatIsNotFiniteIsAnUnreadableReply() {
+    for (v in listOf("1e39", "-1e999", "\"NaN\"", "\"Infinity\"")) {
+      val e = failure { provider(Fake(HttpReply(200, """{"data":[{"index":0,"embedding":[0.1,$v]}]}""")), m1).embed(Job.EMBED.default, listOf("a")) }
+      assertEquals(v, AiError.Kind.SERVER, e.kind)
+    }
+  }
+
   @Test fun transcribeUploadsAMultipartForm() {
     val http = Fake(HttpReply(200, """{"text":"hi there"}"""))
     val audio = byteArrayOf(0, 1, 2, -1)
@@ -479,6 +487,25 @@ class ProviderTest {
     assertEquals(Transcript("hi there", listOf(Segment(0.0, 1.5, "hi"), Segment(1.5, 2.25, " there"))), t)
     val b = http.calls.single().contentType.substringAfter("boundary=")
     assertTrue(String(http.calls.single().body).contains("--$b\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n"))
+  }
+
+  // A JSON null read with .content is the word "null", and 1e999 or "NaN" read as a double is not finite, which the reply to the
+  // app cannot even carry as JSON: each is an unreadable reply, not a transcript that says "null".
+  @Test fun aTranscriptWithNullTextOrTimesThatAreNotFiniteIsAnUnreadableReply() {
+    for (reply in listOf(
+      """{"text":null}""",
+      """{"text":"hi","segments":[{"start":0,"end":1,"text":null}]}""",
+      """{"text":"hi","segments":[{"start":1e999,"end":1,"text":"hi"}]}""",
+      """{"text":"hi","segments":[{"start":0,"end":"NaN","text":"hi"}]}""",
+    )) {
+      val e = failure { provider(Fake(HttpReply(200, reply)), g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "a.m4a", "audio/mp4", segments = true) }
+      assertEquals(reply, AiError.Kind.SERVER, e.kind)
+    }
+  }
+
+  @Test fun aToolCallWhoseNameIsNullIsAnUnreadableReply() {
+    val e = failure { ProviderJson.parseChat("""{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"c","function":{"name":null,"arguments":"{}"}}]}}]}""", groqChat) }
+    assertEquals(AiError.Kind.SERVER, e.kind)
   }
 
   @Test fun transcribeWithoutSegmentsLeavesTheFormatAlone() {

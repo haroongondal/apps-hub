@@ -154,7 +154,7 @@ function merged<P extends DraftPoint>(points: readonly P[]): P[] {
   for (const p of points) {
     const key = p.text.toLowerCase().replace(/\s+/g, ' ');
     const seen = byKey.get(key);
-    if (seen) seen.cite = [...new Set([...seen.cite, ...p.cite])].sort(byNumber);
+    if (seen) seen.cite = [...new Set([...seen.cite, ...p.cite])].sort(byNumber).slice(0, MAX_CITES);
     else byKey.set(key, { ...p });
   }
   return [...byKey.values()];

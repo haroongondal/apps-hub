@@ -1,193 +1,16 @@
 // Black out and text editing end to end under node: the vendored PDF.js and pdf-lib, textedit.js
-// and redact.js run on hand-made PDFs through the same steps as buildPdf in core.js (which needs a
-// DOM, so `save` below mirrors it). Each test checks the saved bytes, not only the plan.
+// and redact.js run on hand-made PDFs through the same steps as buildPdf in core.js (blackout-kit.ts
+// mirrors it). Each test checks the saved bytes, not only the plan.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import vm from 'node:vm';
 import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
+import {
+  require, here, G, RD, RP, te, PDFLib, pdfjsLib, analyzePageText, rewritePageText, L, stream, body, makePdf, appendUpdate,
+  HELV, onePage, save, pageText, everything, contentOf, hex, assertGone, refuses, LINE, OVER_SECRET,
+} from './blackout-kit.ts';
+import type { Obj, Box } from './blackout-kit.ts';
 
-const require = createRequire(import.meta.url);
-const here = (f: string) => new URL(f, import.meta.url).pathname;
-const G = globalThis as any;
-G.PDFLib = require('./vendor/pdf-lib.min.js');
-G.pdfjsLib = require('./vendor/pdf.min.js');
-G.pdfjsLib.GlobalWorkerOptions.workerSrc = here('./vendor/pdf.worker.min.js');
-// textedit.js is a classic script: its functions become globals, as in the page
-vm.runInThisContext(fs.readFileSync(here('./textedit.js'), 'utf8'), { filename: 'textedit.js' });
-const RD = require('./redact.js');
-const RP = require('./pages.js');
-const te = require('./textedit.js');
-const { PDFLib, pdfjsLib, analyzePageText, rewritePageText } = G;
-// node has no standard font files; PDF.js says so on every load and falls back to its metrics
-const log = console.log;
-console.log = (...a: unknown[]) => { if (!/^Warning: fetchStandardFontData/.test(String(a[0]))) log(...a); };
-
-// ---- a tiny PDF writer: object i is number i + 1 ----
-type Obj = string | Buffer;
-const L = (s: string) => Buffer.from(s, 'latin1');
-const stream = (dict: string, data: string | Buffer) => {
-  const d = typeof data === 'string' ? L(data) : data;
-  return Buffer.concat([L(`<< ${dict} /Length ${d.length} >>\nstream\n`), d, L('\nendstream')]);
-};
-function body(objs: Array<Obj | null>, firstNum = 1, startAt = 0) {
-  const parts: Buffer[] = [], offs: Array<[number, number]> = [];
-  let off = startAt;
-  objs.forEach((o, i) => {
-    if (o === null) return;
-    const b = Buffer.concat([L(`${firstNum + i} 0 obj\n`), typeof o === 'string' ? L(o) : o, L('\nendobj\n')]);
-    offs.push([firstNum + i, off]);
-    parts.push(b);
-    off += b.length;
-  });
-  return { bytes: Buffer.concat(parts), offs, end: off };
-}
-const xrefTable = (offs: Array<[number, number]>, size: number) => {
-  const at = new Map(offs);
-  let s = `xref\n0 ${size}\n0000000000 65535 f \n`;
-  for (let n = 1; n < size; n++) s += at.has(n) ? `${String(at.get(n)).padStart(10, '0')} 00000 n \n` : '0000000000 00000 f \n';
-  return s;
-};
-function makePdf(objs: Obj[], trailer = '/Root 1 0 R', { brokenXref = false } = {}) {
-  const head = L('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n');
-  const b = body(objs, 1, head.length);
-  // a broken xref points every object at offset 1 and startxref past the end
-  const offs = brokenXref ? b.offs.map(([n]) => [n, 1] as [number, number]) : b.offs;
-  const tail = `${xrefTable(offs, objs.length + 1)}trailer\n<< /Size ${objs.length + 1} ${trailer} >>\nstartxref\n${brokenXref ? b.end + 999 : b.end}\n%%EOF\n`;
-  return new Uint8Array(Buffer.concat([head, b.bytes, L(tail)]));
-}
-// an incremental update that replaces (or adds) the given objects
-function appendUpdate(base: Uint8Array, objs: Record<number, Obj>, size: number, trailer = '/Root 1 0 R') {
-  const prev = Number(/startxref\s+(\d+)\s+%%EOF\s*$/.exec(Buffer.from(base).toString('latin1'))![1]);
-  const parts: Buffer[] = [], offs: Array<[number, number]> = [];
-  let off = base.length;
-  for (const [n, o] of Object.entries(objs)) {
-    const b = Buffer.concat([L(`${n} 0 obj\n`), typeof o === 'string' ? L(o) : o, L('\nendobj\n')]);
-    offs.push([+n, off]); parts.push(b); off += b.length;
-  }
-  let x = 'xref\n';
-  for (const [n, o] of offs) x += `${n} 1\n${String(o).padStart(10, '0')} 00000 n \n`;
-  x += `trailer\n<< /Size ${size} ${trailer} /Prev ${prev} >>\nstartxref\n${off}\n%%EOF\n`;
-  return new Uint8Array(Buffer.concat([Buffer.from(base), ...parts, L(x)]));
-}
-
-const HELV = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
-// 1 catalog, 2 pages, 3 page, 4 content, 5 Helvetica, then `extra` from 6 on
-function onePage(content: string, { res = '', page = '', pages = '', extra = [] as Obj[], catalog = '' } = {}) {
-  return [
-    `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
-    `<< /Type /Pages /Kids [3 0 R] /Count 1 ${pages} >>`,
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> ${res} >> /Contents 4 0 R ${page} >>`,
-    stream('', content),
-    HELV,
-    ...extra,
-  ];
-}
-
-// ---- the Save path of core.js (buildPdf), for one source document ----
-type Box = [number, number, number, number]; // PDF user space of the source page
-type Plan = { boxes?: Record<number, Box[]>; edits?: Array<[number, string, string]>; rot?: Record<number, number> };
-async function save(src: Uint8Array, { boxes = {}, edits = [], rot = {} }: Plan = {}) {
-  const doc = await pdfjsLib.getDocument({ data: src.slice(), isEvalSupported: false }).promise;
-  try {
-    const pages: any[] = [];
-    for (let i = 0; i < doc.numPages; i++) {
-      const pdfPage = await doc.getPage(i + 1);
-      const vp = pdfPage.getViewport({ scale: 1 });
-      // the owner draws a box on screen: its viewport rectangle
-      const vb = (boxes[i] || []).map(([x0, y0, x1, y1]) => {
-        const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => vp.convertToViewportPoint(x, y));
-        const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-        return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), blackout: true };
-      });
-      pages.push({ index: i, rot: rot[i] || 0, vp, pdfPage, annots: vb, text: null });
-    }
-    const s: any = { bytes: src, lib: null };
-    for (const [i, from, to] of edits) {
-      s.lib ??= await PDFLib.PDFDocument.load(s.bytes, { ignoreEncryption: true });
-      // as analyzeAll does when the owner picks Edit text
-      if (s.lib.isEncrypted) throw new Error('this PDF is protected');
-      const pg = pages[i];
-      pg.text ??= await analyzePageText(pg.pdfPage, s.lib, pg.index, pg.vp);
-      const grp = pg.text.groups.find((g: any) => g.text === from);
-      assert.ok(grp, `no line "${from}" on page ${i + 1}: ${pg.text.groups.map((g: any) => JSON.stringify(g.text)).join(', ')}`);
-      grp.newText = to;
-    }
-    const blackout = pages.some(pg => pg.annots.some((a: any) => a.blackout));
-    const out = await PDFLib.PDFDocument.create({ updateMetadata: !blackout });
-    const checks: any[] = [];
-    const fontCache = new Map();
-    const lib = await PDFLib.PDFDocument.load(s.bytes, { ignoreEncryption: true });
-    if (lib.isEncrypted) throw Object.assign(new Error('encrypted'), { encrypted: true });
-    const cp = await RP.copyPagesLinked(out, lib, pages.map(p => p.index));
-    for (const [n, pg] of pages.entries()) {
-      const p = cp[n];
-      out.addPage(p);
-      RP.turnPage(p, pg.rot);
-      const bx = pg.annots.filter((a: any) => a.blackout && a.w > 0 && a.h > 0).map((a: any) => [a.x, a.y, a.x + a.w, a.y + a.h]);
-      let plan = null;
-      if (bx.length) {
-        s.lib ??= await PDFLib.PDFDocument.load(s.bytes, { ignoreEncryption: true });
-        if (!pg.text) {
-          try { pg.text = await analyzePageText(pg.pdfPage, s.lib, pg.index, pg.vp); } catch (err: any) { pg.text = { groups: [], error: err.message }; }
-        }
-        plan = RD.planPage(pg.text, s.lib, pg.index, pg.vp, bx, n + 1);
-        RD.cleanPage(p, pg.vp, bx, plan);
-      }
-      if (plan || pg.text?.groups?.some((g: any) => g.newText !== undefined)) {
-        const bytes = await rewritePageText(pg.text, out, p, fontCache, plan);
-        const ref = out.context.register(out.context.flateStream(bytes));
-        p.node.set(PDFLib.PDFName.of('Contents'), out.context.obj([ref]));
-        if (plan) checks.push({ outIndex: n, rotation: pg.vp.rotation, boxes: bx, streamNumber: ref.objectNumber, pageNumber: n + 1 });
-      }
-      const P = (x: number, y: number) => pg.vp.convertToPdfPoint(x, y);
-      for (const a of pg.annots) {
-        const [x1, y1] = P(a.x, a.y), [x2, y2] = P(a.x + a.w, a.y + a.h);
-        p.drawRectangle({ x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), color: PDFLib.rgb(0, 0, 0), opacity: 1 });
-      }
-    }
-    if (blackout) RD.scrub(out);
-    const bytes = await out.save();
-    await RD.verify(bytes, checks);
-    return bytes as Uint8Array;
-  } finally { doc.destroy(); }
-}
-
-async function pageText(bytes: Uint8Array, n = 1) {
-  const doc = await pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
-  try { return (await (await doc.getPage(n)).getTextContent()).items.map((i: any) => i.str).join('|'); } finally { doc.destroy(); }
-}
-// Everything a reader of the file could get at: the raw bytes, every stream decoded, every dictionary.
-async function everything(bytes: Uint8Array) {
-  const lib = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
-  const parts = [Buffer.from(bytes).toString('latin1')];
-  for (const [, o] of lib.context.enumerateIndirectObjects()) {
-    if (o instanceof PDFLib.PDFRawStream) {
-      parts.push(o.dict.toString());
-      try { parts.push(Buffer.from(PDFLib.decodePDFRawStream(o).decode()).toString('latin1')); } catch { /* not decodable */ }
-    } else parts.push(o.toString());
-  }
-  return parts.join('\n');
-}
-// The decoded content streams of a page of the saved file.
-async function contentOf(bytes: Uint8Array, n = 0) {
-  const lib = await PDFLib.PDFDocument.load(bytes);
-  const c = lib.getPage(n).node.Contents();
-  const refs = c instanceof PDFLib.PDFArray ? c.asArray() : [c];
-  return refs.map((r: any) => Buffer.from(PDFLib.decodePDFRawStream(lib.context.lookup(r)).decode()).toString('latin1')).join('\n');
-}
-const hex = (s: string) => Buffer.from(s, 'latin1').toString('hex');
-async function assertGone(bytes: Uint8Array, secret: string, codesHex = hex(secret)) {
-  const all = await everything(bytes);
-  assert.ok(!all.includes(secret), `"${secret}" is still in the file`);
-  assert.ok(!all.toLowerCase().includes(codesHex.toLowerCase()), `"${secret}" is still in the file as hex`);
-}
-const refuses = (kind: string) => (err: any) => { assert.equal(err?.blackOut, kind, String(err)); return true; };
-
-// "Name: " is 37.2 wide in Helvetica 12 from x 72, so "Secret" spans about 109 to 146
-const LINE = 'BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET BT /F1 12 Tf 72 650 Td (Keep this line) Tj ET';
-const OVER_SECRET: Box = [110, 695, 160, 712];
 
 test('a Tj under the box loses only the covered glyphs, in the file as well as on the page', async () => {
   const out = await save(makePdf(onePage(LINE)), { boxes: { 0: [OVER_SECRET] } });
@@ -207,15 +30,15 @@ test('a TJ with kerning between the letters of the secret loses them all', async
   await assertGone(out, 'Secret');
 });
 
-test("' and \" with spacing, Tz, Ts and invisible (OCR) text are all removed", async () => {
+test("' and \" with spacing, Ts and invisible (OCR) text are all removed (Tz under the box is refused, below)", async () => {
   const c = [
     'BT /F1 12 Tf 14 TL 72 714 Td (x) Tj (Name: Secret) \' ET',
     'BT /F1 12 Tf 14 TL 72 664 Td 1 0.5 (Name: Secret2) " ET',
-    'BT /F1 12 Tf 120 Tz 2 Ts 72 600 Td (Name: Secret3) Tj ET',
+    'BT /F1 12 Tf 2 Ts 72 600 Td (Name: Secret3) Tj ET',
     'BT 3 Tr /F1 12 Tf 72 550 Td (Name: Secret4) Tj ET',
   ].join('\n');
-  // text state outlives ET, so line 4 is still at Tz 120: "Name:" ends near 110 on line 2 and, with Tc 0.5 too, 117.4 on lines 3 and 4
-  const boxes: Box[] = [[108, 690, 200, 716], [110.5, 640, 220, 666], [118, 595, 230, 616], [118, 545, 230, 564]];
+  // text state outlives ET, so lines 3 and 4 keep line 2's Tc 0.5: "Name:" ends near 110 on lines 2 to 4
+  const boxes: Box[] = [[108, 690, 200, 716], [110.5, 640, 220, 666], [113.5, 595, 230, 616], [113.5, 545, 230, 564]];
   const out = await save(makePdf(onePage(c)), { boxes: { 0: boxes } });
   const text = await pageText(out);
   assert.equal((text.match(/Name:/g) || []).length, 4, text);
@@ -259,6 +82,13 @@ test('text at size 0 under the box is removed whole and Save goes through', asyn
   // the read-back does not count a show with no bytes left as text under the box
   assert.equal(RD.runHits({ locked: true, box: [0, 0, 0, 0], items: [-1000], nBytes: 0 }, [[-1, -1, 1, 1]], (x: number, y: number) => [x, y]).some(Boolean), false);
   assert.deepEqual(RD.runHits({ locked: true, box: [0, 0, 0, 0], items: [], nBytes: 3 }, [[-1, -1, 1, 1]], (x: number, y: number) => [x, y]), [true]);
+});
+
+test('text at size 0 spread by character spacing under the box is removed', async () => {
+  // at size 0 the glyphs have no width, but Tc still moves each one 12 to the right: 100, 112, ... 160
+  const out = await save(makePdf(onePage('BT /F1 0 Tf 12 Tc 100 705 Td (Secret) Tj ET BT /F1 12 Tf 0 Tc 72 650 Td (Keep this line) Tj ET')), { boxes: { 0: [OVER_SECRET] } });
+  assert.equal(await pageText(out), 'Keep this line');
+  await assertGone(out, 'Secret');
 });
 
 test('a rotated page (/Rotate 90) is redacted where the owner drew the box', async () => {
@@ -334,6 +164,99 @@ test('a soft mask whose drawing holds text stops Save', async () => {
   await assert.rejects(save(makePdf(onePage('q 1 0 0 1 100 690 cm /Fm0 Do Q', { res: '/XObject << /Fm0 6 0 R >>', extra: [form, mask('BT /F1 12 Tf 0 0 Td (MaskSecret) Tj ET')] })), { boxes: { 0: [OVER_SECRET] } }), refuses('grouped'));
 });
 
+// PDF.js skips an operator with too few operands and takes the last ones when there are more; read as
+// written, these placed "Secret" away from where it is drawn, and Save kept it under the box
+test('a text operator with too many, too few or the wrong operands makes the page unreadable instead of keeping the text', async () => {
+  for (const c of [
+    'BT /F1 12 Tf 5 5 72 700 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td 9 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td junk Td (Name: Secret) Tj ET',
+    'BT 7 /F1 12 Tf 72 700 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 0 0 1 0 0 1 72 700 Tm (Name: Secret) Tj ET',
+    'q 2 1 0 0 1 0 0 cm BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET Q',
+    'BT /F1 12 Tf 72 700 Td /X Tc (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td (x) 5 Tc (Name: Secret) Tj ET',
+  ]) await assert.rejects(save(makePdf(onePage(c)), { boxes: { 0: [OVER_SECRET] } }), refuses('unreadable'), c);
+  // the same lines written properly are still redacted
+  await assertGone(await save(makePdf(onePage('q 1 0 0 1 0 0 cm BT /F1 12 Tf 1 0 0 1 0 0 Tm 72 700 Td 0 Tc (Name: Secret) Tj ET Q')), { boxes: { 0: [OVER_SECRET] } }), 'Secret');
+});
+
+// Negative character spacing moves the next glyph left, but each glyph is still drawn its own width to the
+// right: its box was taken from the advance alone, so a glyph under the box could be judged outside it
+test('with negative character spacing a glyph under the box still goes', async () => {
+  // -20 Tc walks right to left: "S" is drawn from 150 to 158 and its advance points back to 138
+  const back = await save(makePdf(onePage('BT /F1 12 Tf -20 Tc 150 700 Td (Secret) Tj ET BT /F1 12 Tf 0 Tc 72 650 Td (Keep this line) Tj ET')), { boxes: { 0: [[150.5, 695, 157.5, 712]] } });
+  assert.doesNotMatch(await pageText(back), /S/);
+  assert.match(await pageText(back), /Keep this line/);
+  // -1 Tc: "S" is drawn from 103 to 111, one point into a box that starts at 110
+  const tight = await save(makePdf(onePage('BT /F1 12 Tf 100 690 Td -1 Tc (\\(S\\)) Tj ET')), { boxes: { 0: [OVER_SECRET] } });
+  assert.equal(await pageText(tight), '(');
+});
+
+// PDF.js places text that is scaled by Tz, scaled with spacing, or set at a negative size by other rules than the PDF ones
+// Black out follows, so the two can disagree on which glyphs sit under the box: such a run under the box is not modelled
+test('text under the box with horizontal scaling, scaled spacing or a negative size is refused', async () => {
+  for (const c of [
+    'BT /F1 12 Tf 150 Tz 72 700 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 1 Tc 1.5 0 0 1 72 700 Tm (Name: Secret) Tj ET',
+    'q 1 0 0 2 0 -700 cm BT /F1 12 Tf 2 Tw 72 700 Td (Name: Secret) Tj ET Q',
+    'BT /F1 -12 Tf 160 700 Td (Name: Secret) Tj ET',
+  ]) await assert.rejects(save(makePdf(onePage(c)), { boxes: { 0: [OVER_SECRET] } }), refuses('unreadable'), c);
+  // away from the box such text stays; scaled text with no spacing, or spacing on unscaled text, is still redacted
+  const away = await save(makePdf(onePage(`BT /F1 12 Tf 150 Tz 72 300 Td (Far away) Tj ET BT /F1 12 Tf 100 Tz ${LINE.slice(3)}`)), { boxes: { 0: [OVER_SECRET] } });
+  assert.match(await pageText(away), /Far away/);
+  await assertGone(away, 'Secret');
+  await assertGone(await save(makePdf(onePage('BT /F1 12 Tf 1.2 0 0 1.2 72 700 Tm (Name: Secret) Tj ET')), { boxes: { 0: [[118, 695, 200, 716]] } }), 'Secret');
+  await assertGone(await save(makePdf(onePage('BT /F1 12 Tf 0.5 Tc 72 700 Td (Name: Secret) Tj ET')), { boxes: { 0: [[113, 695, 200, 716]] } }), 'Secret');
+});
+
+// PDF.js saves and restores the text position with q and Q, which this reader did not, so "Secret" drawn at 72 700 was
+// placed elsewhere in the model, missed the box and was saved (security review probe)
+test('q, Q, cm or a second BT inside a text object makes the page unreadable', async () => {
+  const B: Box = [60, 690, 160, 715];
+  for (const c of [
+    'BT /F1 12 Tf 72 700 Td q 300 0 Td Q (Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td q 1 0 0 1 400 100 Tm Q (Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td q 0 -650 Td Q (Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td 1 0 0 1 0 0 cm (Secret) Tj ET',
+    'BT /F1 12 Tf 300 300 Td BT /F1 12 Tf 72 700 Td (Secret) Tj',
+    // a text object left open by Q (this was read, and redacted, before)
+    'q BT /F1 12 Tf 72 700 Td (Name: ) Tj Q q BT /F1 12 Tf 109.2 700 Td (Secret) Tj ET Q',
+  ]) await assert.rejects(save(makePdf(onePage(c)), { boxes: { 0: [B] } }), refuses('unreadable'), c);
+  // only Black out refuses: an edit on such a page, and a save with no box, still go through
+  const qInText = makePdf(onePage('BT /F1 12 Tf 72 700 Td (Hello) Tj q Q ET BT /F1 12 Tf 72 650 Td (Keep) Tj ET'));
+  assert.match(await pageText(await save(qInText, { edits: [[0, 'Keep', 'Kept']] })), /Kept/);
+  assert.match(await pageText(await save(qInText)), /Hello/);
+  // q, Q and cm outside the text object are fine
+  await assertGone(await save(makePdf(onePage('q 1 0 0 1 0 0 cm BT /F1 12 Tf 72 700 Td (Secret) Tj ET Q')), { boxes: { 0: [B] } }), 'Secret');
+});
+
+// The reader ends inline image data only at whitespace EI whitespace, while PDF.js ends AHx data at '>' (and DCT data at
+// FFD9), so text after an inline image could be hidden from the model and saved under the box (security review probe)
+test('a page with an inline image anywhere is unreadable for Black out', async () => {
+  const B: Box = [60, 690, 160, 715];
+  const desync = 'BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 00>EI\nBT /F1 12 Tf 72 700 Td (Secret) Tj ET\nBI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 0 EI BT /F1 12 Tf 400 100 Td (Decoy!) Tj ET 0>\nEI';
+  await assert.rejects(save(makePdf(onePage(desync)), { boxes: { 0: [B] } }), refuses('unreadable'));
+  // an inline image far from the box counts too
+  await assert.rejects(save(makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`)), { boxes: { 0: [OVER_SECRET] } }), refuses('unreadable'));
+  // with no box, the page saves as before, edits included
+  const withImage = makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`));
+  assert.match(await pageText(await save(withImage)), /Name: Secret/);
+  assert.match(await pageText(await save(withImage, { edits: [[0, 'Keep this line', 'Kept']] })), /Name: Secret.*Kept/);
+});
+
+// A Type3 glyph is drawn by its own procedure, which can paint anywhere: one drawn 5 em above its baseline landed under the
+// box while the run sat outside the one-em margin, and was saved (security review probe)
+test('Type3 text anywhere on a page with a box stops Save', async () => {
+  const t3 = (content: string) => onePage(content, { extra: [
+    '<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 7 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] /Resources << >> >>',
+    stream('', '1000 0 d0 0 5000 1000 6000 re f'),
+  ] }).map((o, i) => (i === 2 ? (o as string).replace('/F1 5 0 R', '/F1 5 0 R /T3 6 0 R') : o));
+  // the glyph squares are drawn at y 660 to 672, under the box; the run itself sits at 600
+  await assert.rejects(save(makePdf(t3('BT /T3 12 Tf 72 600 Td (aaaa) Tj ET')), { boxes: { 0: [[70, 655, 125, 675]] } }), refuses('type3'));
+  await assert.rejects(save(makePdf(t3(`BT /T3 12 Tf 400 100 Td (aaaa) Tj ET ${LINE}`)), { boxes: { 0: [OVER_SECRET] } }), refuses('type3'));
+});
+
 test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
   const within = <T,>(p: Promise<T>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -354,7 +277,6 @@ test('text split oddly in the stream (octal escapes, CR LF in a string, hex with
     'BT /F1 12 Tf 72 700 Td (Name: Sec\r\nret) Tj ET',
     'BT /F1 12 Tf 72 700 Td <4e616d653a20 53 65 63 72 65 74> Tj ET',
     '/F1 12 Tf 1 0 0 1 72 700 Tm (Name: Secret) Tj',
-    'q BT /F1 12 Tf 72 700 Td (Name: ) Tj Q q BT /F1 12 Tf 109.2 700 Td (Secret) Tj ET Q',
     'BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET BT /F1 12 Tf 72.4 700 Td (Name: Secret) Tj ET',
   ]) {
     const out = await save(makePdf(onePage(c)), { boxes: { 0: [OVER_SECRET] } });
