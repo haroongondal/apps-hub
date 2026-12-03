@@ -124,4 +124,16 @@ class CapturePolicyTest {
     for (src in listOf("com.bank", "com.bank.app2", "COM.BANK.APP", "com.bank.app ", "")) assertTrue(src, CapturePolicy.allows(0, now, src, never))
     assertFalse(CapturePolicy.allows(0, now, "com.bank.app", never))
   }
+
+  // Strongroom marks its copy sensitive and wipes it after 30 s. The service saw the copy and allowed it, the save refused Strongroom, and
+  // the read when the app opened then saved it as a hidden row (source unknown there).
+  @Test fun `a copy from Strongroom is refused everywhere, so the app-open read does not save it either`() {
+    val strongroom = "com.haroon.strongroom"
+    assertFalse(CapturePolicy.allows(0, now, strongroom, emptySet()))
+    assertEquals("Clipboard never saves from this app.", CapturePolicy.refusal(0, now, strongroom, emptySet()))
+    val refusedAt = CapturePolicy.refusedAt(CapturePolicy.allows(0, now, strongroom, emptySet()), now)
+    assertFalse(CapturePolicy.appOpenAllows(refusedAt, now, 0, now + 5_000, emptySet()))
+    // Removing every listed app never lets Strongroom through.
+    assertFalse(CapturePolicy.allows(0, now, strongroom, CapturePolicy.with(setOf(strongroom), strongroom, false)))
+  }
 }
