@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { APPS } from './apps.ts';
 
+// Where an older build kept the version constant, read only at a commit where `file` does not exist yet (newest move first).
+export type Former = { file: string; pattern: RegExp };
+
 // Per app: where its on-device database version lives; schemas.test.ts keeps `version` and the file list honest.
 export type SchemaSource =
-  | { kind: 'const'; db: string; file: string; pattern: RegExp; version: number }
+  | { kind: 'const'; db: string; file: string; pattern: RegExp; version: number; formerly?: Former[] }
   | { kind: 'steps'; db: string; file: string; name: string; version: number }
   | { kind: 'unversioned'; db: string; file: string; why: string };
 
@@ -30,7 +33,9 @@ export const SCHEMAS: Record<string, SchemaSource[]> = {
     { kind: 'const', db: 'strongroom.db', file: 'apps/strongroom/modules/strongroom-vault/android/src/main/java/expo/modules/strongroomvault/android/SqliteRecordStore.kt', pattern: /const val VERSION = (\d+)/g, version: 2 },
   ],
   inflow: [
-    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/InflowMigration.kt', pattern: /const val SCHEMA_VERSION = (\d+)/g, version: 12 },
+    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/InflowMigration.kt', pattern: /const val SCHEMA_VERSION = (\d+)/g, version: 12,
+      // Builds before the upgrade moved into InflowMigration kept the constant in SqlItemStore.
+      formerly: [{ file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', pattern: /private const val SCHEMA_VERSION = (\d+)/g }] },
     { kind: 'unversioned', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', why: 'opens the file; its version is InflowMigration.SCHEMA_VERSION above' },
   ],
   clipboard: [
@@ -96,6 +101,11 @@ function readAt(repoDir: string, sha: string, source: SchemaSource, appDir: stri
   try {
     return { present: true, version: readVersion(run(repoDir, ['show', `${sha}:${source.file}`]), source) };
   } catch {
+    // The file is not there: an older build may have kept the constant where it used to live.
+    for (const former of source.kind === 'const' ? (source.formerly ?? []) : []) {
+      if (!succeeds(repoDir, ['cat-file', '-e', `${sha}:${former.file}`])) continue;
+      return { present: true, version: readVersion(run(repoDir, ['show', `${sha}:${former.file}`]), { ...source, pattern: former.pattern }) };
+    }
     return succeeds(repoDir, ['cat-file', '-e', `${sha}:${appDir}`]) ? { present: true, version: null, problem: 'missing' } : { present: false };
   }
 }

@@ -177,6 +177,43 @@ describe('checkSchemas', () => {
     assert.deepEqual(checkSchemas(repo, 'nope', v1, [v2]), []);
   });
 
+  it('reads an older build where it kept the constant before it moved (Inflow before InflowMigration)', () => {
+    const inflow = SCHEMAS.inflow[0] as Extract<SchemaSource, { kind: 'const' }>;
+    const former = inflow.formerly?.[0];
+    assert.ok(former, 'Inflow names where SCHEMA_VERSION lived before InflowMigration.kt');
+    const store = (v: number) => `class SqlItemStore {\n  companion object {\n    private const val SCHEMA_VERSION = ${v}\n  }\n}\n`;
+    const moved = newRepo('moved');
+    const o11 = commit(moved, { [former.file]: store(11) });
+    const o12 = commit(moved, { [former.file]: store(12) });
+    const m12 = commit(moved, { [former.file]: 'class SqlItemStore {}\n', [inflow.file]: 'object InflowMigration {\n  const val SCHEMA_VERSION = 12\n}\n' });
+    const m13 = commit(moved, { [inflow.file]: 'object InflowMigration {\n  const val SCHEMA_VERSION = 13\n}\n' });
+    const check = (target: string, refs: string[]) => checkSchemas(moved, 'inflow', target, refs)[0];
+    assert.deepEqual(check(o12, [m12]), { app: 'inflow', db: inflow.db, target: 12, current: 12, verdict: 'ok' });
+    assert.deepEqual(check(o11, [m12]), { app: 'inflow', db: inflow.db, target: 11, current: 12, verdict: 'newer' });
+    assert.deepEqual(check(m12, [o11, m13]), { app: 'inflow', db: inflow.db, target: 12, current: 13, verdict: 'newer' });
+    // Where the file was moved, the old location is never read, even if it still holds a stale constant.
+    const stale = commit(moved, { [former.file]: store(99) });
+    assert.equal(check(stale, [m13]).target, 13);
+    // An old location without the constant still cannot be read.
+    const gone = newRepo('gone');
+    const g = commit(gone, { [former.file]: 'class SqlItemStore {}\n' });
+    const g2 = commit(gone, { [inflow.file]: 'object InflowMigration {\n  const val SCHEMA_VERSION = 12\n}\n' });
+    assert.equal(checkSchemas(gone, 'inflow', g, [g2])[0].verdict, 'unknown');
+  });
+
+  it('reads the real Inflow build from just before its upgrade moved (when this checkout has it)', (t) => {
+    const before = '7a5a975d^';
+    try {
+      execFileSync('git', ['cat-file', '-e', `${before}:apps/inflow`], { cwd: ROOT, stdio: 'ignore' });
+    } catch {
+      t.skip('commit 7a5a975d is not in this checkout');
+      return;
+    }
+    const [c] = checkSchemas(ROOT, 'inflow', before, ['HEAD']);
+    assert.equal(c.target, 12);
+    assert.equal(c.verdict, 'ok');
+  });
+
   it('reads the real tree: every registered database is readable at HEAD', () => {
     for (const id of Object.keys(SCHEMAS)) for (const c of checkSchemas(ROOT, id, 'HEAD', ['HEAD'])) assert.equal(c.verdict, 'ok', `${id} ${c.db}`);
   });

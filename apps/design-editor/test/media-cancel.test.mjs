@@ -53,8 +53,8 @@ async function settled(ids) {
 const JOB_DIR = /[\\/]design-editor-media[\\/]([0-9a-f-]{36})[\\/]/;
 const jobOf = args => args.map(a => JOB_DIR.exec(a)?.[1]).find(Boolean) ?? null;
 const reset = () => {
-  fakeProcess.onSpawn = null;
-  fakeFs.rename = fakeFs.copyFile = fakeFs.stat = null;
+  fakeProcess.onSpawn = fakeProcess.onMeasure = null;
+  fakeFs.rename = fakeFs.copyFile = fakeFs.stat = fakeFs.mkdir = null;
 };
 const exdev = () => Object.assign(new Error('cross-device link not permitted'), { code: 'EXDEV' });
 const files = dir => fs.readdirSync(dir).filter(n => n !== 'holiday.mp4');
@@ -121,6 +121,60 @@ test('a job cancelled while its output is moved into the folder leaves no file t
     [id] = await fake.invoke('media-enqueue', [{ folderId: folder.id, spec: { tool: 'volume', inputId: input.id, mode: 'gain', gainDb: 3 } }]);
     const [job] = await settled([id]);
     assert.equal(job.state, 'cancelled');
+    assert.deepEqual(files(dir), []);
+  } finally {
+    reset();
+  }
+});
+
+// Review of Wave 22: the loudness measure of a Normalize job is a whole-file decode. A cancel during it must stop it, or it
+// runs on to the end of the file and the next job waits behind it.
+test('a Normalize job cancelled while its loudness is measured stops the measure, and the next job runs', async () => {
+  const dir = fs.mkdtempSync(path.join(root, 'measure-'));
+  const [input] = await pick('media-pick', video);
+  const folder = await pick('media-pick-folder', dir);
+  let id = null;
+  let stopped = false;
+  // The measure never ends by itself (a long file); only FFmpeg's 'q' or a kill ends it.
+  fakeProcess.onMeasure = () => { queueMicrotask(() => fake.invoke('media-cancel', id)); };
+  const before = fakeProcess.measured.length;
+  try {
+    const ids = await fake.invoke('media-enqueue', [
+      { folderId: folder.id, spec: { tool: 'volume', inputId: input.id, mode: 'normalize', gainDb: 0 } },
+      { folderId: folder.id, spec: { tool: 'volume', inputId: input.id, mode: 'gain', gainDb: 3 } },
+    ]);
+    [id] = ids;
+    const [first, second] = await settled(ids);
+    stopped = fakeProcess.measured.length === before + 1;
+    assert.equal(first.state, 'cancelled');
+    assert.equal(second.state, 'done', 'the next job never ran: the cancelled measure was still running');
+    assert.ok(stopped, 'one measure was started');
+    assert.equal(files(dir).length, 1);
+  } finally {
+    reset();
+  }
+});
+
+test('a Normalize job cancelled before its measure starts never starts it', async () => {
+  const dir = fs.mkdtempSync(path.join(root, 'premeasure-'));
+  const [input] = await pick('media-pick', video);
+  const folder = await pick('media-pick-folder', dir);
+  let id = null;
+  // The cancel lands while the job's temp folder is made, after it started and before the measure.
+  fakeFs.mkdir = async (p, opts, real) => {
+    if (path.basename(path.dirname(p)) === 'design-editor-media') {
+      id = path.basename(p);
+      await fake.invoke('media-cancel', id);
+    }
+    return real(p, opts);
+  };
+  const before = fakeProcess.measured.length;
+  try {
+    const [queued] = await fake.invoke('media-enqueue', [{ folderId: folder.id, spec: { tool: 'volume', inputId: input.id, mode: 'normalize', gainDb: 0 } }]);
+    const [job] = await settled([queued]);
+    assert.equal(id, queued, 'the cancel landed while the job made its folder');
+    assert.equal(job.state, 'cancelled');
+    assert.equal(fakeProcess.measured.length, before, 'a measure started after the cancel');
     assert.deepEqual(files(dir), []);
   } finally {
     reset();

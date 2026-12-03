@@ -187,7 +187,7 @@ async function runJob(job) {
   try {
     await fs.mkdir(tmp, { recursive: true });
     let plan = job.plan;
-    if (plan.tool === 'volume' && plan.mode === 'normalize') plan = { ...plan, measured: await measureLoudness(input.path) };
+    if (plan.tool === 'volume' && plan.mode === 'normalize') plan = { ...plan, measured: await measureLoudness(job.id, input.path) };
     for (let attempt = 1; ; attempt++) {
       const out = path.join(tmp, `attempt-${attempt}.${extOf(plan)}`);
       await encode(job.id, plan, input, out, tmp);
@@ -277,13 +277,12 @@ function runFfmpeg(jobId, args, durationS, [from, to]) {
   });
 }
 
-// .part: a half-copied file never takes the real name, even when the copy crosses volumes. A cancel before the move, or during
-// the copy, leaves nothing in the folder.
+// .part: a half-copied file never takes the real name, even when the copy crosses volumes. A cancel during the copy leaves
+// nothing in the folder; one before the move is caught by runJob's check just before this (no wait between the two).
 async function publish(job, out, m) {
   const name = outputName(m.inputName, m.label, extOf(job.plan), n => existsSync(path.join(m.folder, n)) || path.join(m.folder, n) === m.input);
   const dest = path.join(m.folder, name);
   if (path.dirname(path.resolve(dest)) !== path.resolve(m.folder)) throw new Error('Invalid output name');
-  if (cancelled.has(job.id)) throw new Error('Cancelled');
   try {
     await fs.rename(out, dest);
   } catch (err) {
@@ -399,14 +398,25 @@ function showMessageSync(options) {
   return win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options);
 }
 
-// loudnorm's first pass prints its measurements to stderr, so this reads stderr.
-function measureLoudness(file) {
+// loudnorm's first pass prints its measurements to stderr, so this reads stderr. It decodes the whole file, so it is the job's
+// child while it runs (a cancel stops it like an encode), and a job already cancelled never starts it.
+function measureLoudness(jobId, file) {
   return new Promise((resolve, reject) => {
-    execFile(FFMPEG, loudnormMeasureArgs(file), { encoding: 'utf8', maxBuffer: 64 << 20 }, (err, _stdout, stderr) => {
+    if (cancelled.has(jobId)) {
+      reject(new Error('Cancelled'));
+      return;
+    }
+    const child = execFile(FFMPEG, loudnormMeasureArgs(file), { encoding: 'utf8', maxBuffer: 64 << 20 }, (err, _stdout, stderr) => {
+      if (children.get(jobId) === child) children.delete(jobId);
+      if (cancelled.has(jobId)) {
+        reject(new Error('Cancelled'));
+        return;
+      }
       const measured = err ? undefined : parseLoudnorm(stderr);
       if (measured) resolve(measured);
       else reject(new Error("Couldn't measure this file's loudness."));
     });
+    children.set(jobId, child);
   });
 }
 

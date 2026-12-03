@@ -81,6 +81,45 @@ test('budget: the named length still plans when its own total rate crosses into 
   assert.equal(trimmed.ok, true, `trimmed to the ${refused.maxDurationS} s it named, it is still refused`);
 });
 
+test('budget: the named length still plans when the correction is so large that one bps no longer covers the rounding', () => {
+  // The Mac runner's measured correction is not clamped. Over 2, the planner's rounding of the video rate is multiplied back
+  // by the correction at the floor, so one bps of room named 7811 s here, and 7811 s was refused again.
+  const info: MediaInfo = {
+    id: 'i', name: 'big.mov', bytes: 1e10, durationS: 100_000, container: 'mp4',
+    tracks: [{ index: 0, kind: 'video', codec: 'h264', width: 1998, height: 1318, fps: 24 }],
+  };
+  const opts = { correction: 4.311767585691996 };
+  const refused = planSize(info, 173_632_675, 'hw-hevc', opts);
+  assert.ok(!refused.ok && refused.reason === 'too-long');
+  if (refused.ok || refused.reason !== 'too-long') return;
+  const trimmed = planSize({ ...info, durationS: refused.maxDurationS }, 173_632_675, 'hw-hevc', opts);
+  assert.equal(trimmed.ok, true, `trimmed to the ${refused.maxDurationS} s it named, it is still refused`);
+});
+
+test('budget: with a correction up to 5.5 (the Mac does not clamp it), the length a refusal names is accepted', () => {
+  let s = 23;
+  const r = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
+  const encoders: Encoder[] = ['hw-h264', 'hw-hevc', 'x264'];
+  let refusals = 0;
+  for (let i = 0; i < 60_000; i++) {
+    const h = 240 + 2 * Math.floor(r() * 1100);
+    const w = 2 * Math.floor(h * (1 + r() * 2) / 2);
+    const fps = [24, 25, 29.97, 30, 60][Math.floor(r() * 5)];
+    const correction = 1 + r() * 4.5;
+    const encoder = encoders[Math.floor(r() * 3)];
+    const target = Math.floor(5e6 + r() * 2e8);
+    const tracks: MediaInfo['tracks'] = [{ index: 0, kind: 'video', codec: 'h264', width: w, height: h, fps }];
+    if (r() < 0.9) tracks.push({ index: 1, kind: 'audio', codec: r() < 0.7 ? 'aac' : 'opus', bitrate: [undefined, 64_000, 128_000][Math.floor(r() * 3)] });
+    const info: MediaInfo = { id: 'i', name: 'x', bytes: 1e9, durationS: 100_000, container: 'mp4', tracks };
+    const refused = planSize(info, target, encoder, { correction });
+    if (refused.ok || refused.reason !== 'too-long' || refused.maxDurationS <= 0) continue;
+    refusals++;
+    const trimmed = planSize({ ...info, durationS: refused.maxDurationS }, target, encoder, { correction });
+    assert.equal(trimmed.ok, true, `case ${i}: ${JSON.stringify({ w, h, fps, correction, encoder, target, audio: tracks[1], named: refused.maxDurationS })}`);
+  }
+  assert.ok(refusals > 30_000, `only ${refusals} refusals`);
+});
+
 test('budget: for random sources, a video trimmed to the length a "too long" refusal names is accepted', () => {
   let s = 22;
   const r = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
