@@ -29,8 +29,9 @@ object OtpSweep {
    * money verb ("Rs. 500 will be debited. Your OTP is 4829") were kept as ordinary messages. Candidates are the unmarked items whose text
    * holds one of [STATED_WORDS] (lowercased, one bound instr each); a stated code that is not a bank pattern gets [KEEP_HIDDEN], never a purge.
    */
-  // Bumped when the stated rule widened (Wave 7 review; Wave 9: any Unicode space or dash): a phone that ran the first version runs the wider one once more.
-  const val STATED_META = "otpStatedSweep3"
+  // Bumped when the stated rule widened (Wave 7 review; Wave 9: any Unicode space or dash; Wave 16: a 120-character gap): a phone that ran
+  // the first version runs the wider one once more.
+  const val STATED_META = "otpStatedSweep4"
   val STATED_WORDS: List<String> = listOf("otp", "one-time", "one time", "passcode", "code", "کوڈ", "ٹی پی", "ٹیپی")
 
   fun statedMarks(rows: List<StoredText>): List<Long> =
