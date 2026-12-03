@@ -73,3 +73,8 @@ export function fitnessLabel(node: VpnNode): string {
   if (node.fitnessScore === 0 && node.measuredRttMs === null) return 'fitness — not probed';
   return `fitness ${node.fitnessScore.toFixed(1)}`;
 }
+
+/** "1 server" or "N servers": what the home screen says about the list it holds. */
+export function serversLabel(count: number): string {
+  return count === 1 ? '1 server' : `${count} servers`;
+}

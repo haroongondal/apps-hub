@@ -7,6 +7,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
+  Button,
   Empty,
   Field,
   Group,
@@ -32,6 +33,9 @@ export interface ServerSheetProps {
   /** Disabled while the tunnel client is mid-transition. */
   busy: boolean;
   onConnect(node: VpnNode): void;
+  /** The same refresh as the home screen's Refresh button. */
+  onRefresh(): void;
+  refreshing: boolean;
 }
 
 interface CountryGroup {
@@ -55,7 +59,7 @@ function pillLabelFor(tunnel: TunnelSnapshot): string {
   }
 }
 
-export function ServerSheet({ visible, onClose, nodes, activeId, live, tunnel, busy, onConnect }: ServerSheetProps) {
+export function ServerSheet({ visible, onClose, nodes, activeId, live, tunnel, busy, onConnect, onRefresh, refreshing }: ServerSheetProps) {
   const [filter, setFilter] = useState('');
 
   // A fresh sheet starts with an unfiltered list.
@@ -98,11 +102,16 @@ export function ServerSheet({ visible, onClose, nodes, activeId, live, tunnel, b
       />
       {groups.length === 0 ? (
         <Empty
-          title={nodes.length === 0 ? 'No servers cached yet' : 'No servers match'}
+          title={nodes.length === 0 ? 'No servers yet' : 'No servers match'}
           body={
             nodes.length === 0
-              ? 'Pull down on the home screen to load the VPN Gate list.'
+              ? 'TunnelWall needs the VPN Gate server list before it can connect. Getting it takes a moment.'
               : 'Try another host name or country code.'
+          }
+          action={
+            nodes.length === 0 ? (
+              <Button label="Get the server list" busy={refreshing} onPress={onRefresh} />
+            ) : undefined
           }
         />
       ) : (

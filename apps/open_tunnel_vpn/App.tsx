@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, PermissionsAndroid, Platform, View } from 'react-native';
-import { Header, Screen, TabBar, ThemeProvider } from '@apps-hub/ui';
+import { Button, Header, Screen, TabBar, ThemeProvider } from '@apps-hub/ui';
 
 import {
   HOME_NOW_READ_AT_MS,
@@ -44,6 +44,7 @@ import { oneAtATime } from './src/ui/one-at-a-time.ts';
 import { countryCode, countryOptions } from './src/ui/format.ts';
 import { HomeScreen } from './src/ui/home-screen.tsx';
 import { ServerSheet } from './src/ui/server-sheet.tsx';
+import { shieldTarget } from './src/ui/shield-state.ts';
 import { SettingsSheet } from './src/ui/settings-sheet.tsx';
 import { TunnelShield } from './src/ui/tunnel-shield.tsx';
 
@@ -326,7 +327,7 @@ function OpenTunnelApp() {
 
   const autoSelect = useCallback(async (refetch = false) => {
     if (busy || scanning || shown.length === 0) {
-      if (shown.length === 0) setActionError('No servers are cached yet. Pull down to load the list.');
+      if (shown.length === 0) setActionError('TunnelWall has no servers yet. Tap Refresh to get the server list.');
       return;
     }
     setActionError(null);
@@ -662,7 +663,19 @@ function OpenTunnelApp() {
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, display: tab === 'home' ? 'flex' : 'none' }}>
         <Screen scroll refreshing={refreshing} onRefresh={database ? () => void refreshList(database) : undefined}>
-          <Header title="TunnelWall" subtitle="Free VPN Gate relays, no account" />
+          <Header
+            title="TunnelWall"
+            subtitle="Free VPN Gate relays, no account"
+            trailing={
+              <Button
+                label="Settings"
+                size="sm"
+                variant="secondary"
+                onPress={() => setSheet('settings')}
+                accessibilityHint="Blocking without the VPN, trusted Wi-Fi, apps outside the VPN, and privacy notes"
+              />
+            }
+          />
           <HomeScreen
             tunnel={tunnel}
             activeNode={activeNode}
@@ -678,15 +691,13 @@ function OpenTunnelApp() {
             actionError={actionError}
             killSwitch={killSwitchView(tunnel.state, killSwitch.blocking, scanning)}
             onStopBlocking={disconnect}
-            onAutoSelect={() => void autoSelect()}
             onOpenServers={() => setSheet('servers')}
-            onOpenSettings={() => setSheet('settings')}
             onOpenSystemSettings={openSystemSettings}
           />
         </Screen>
         <TunnelShield
           tunnel={tunnel}
-          activeNode={activeNode}
+          activeNode={shieldTarget(activeNode, country, tunnel.state)}
           scanning={scanning}
           onConnect={(node) => void connect(node)}
           onAutoSelect={() => void autoSelect()}
@@ -717,6 +728,10 @@ function OpenTunnelApp() {
         tunnel={tunnel}
         busy={busy}
         onConnect={(node) => void connect(node)}
+        onRefresh={() => {
+          if (database !== null) void refreshList(database);
+        }}
+        refreshing={refreshing}
       />
 
       {settings !== null && (
