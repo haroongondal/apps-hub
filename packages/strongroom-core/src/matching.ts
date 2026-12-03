@@ -1,4 +1,5 @@
 import type { Site } from './entry.ts';
+import { trim } from './otp.ts';
 import { publicSuffixRegistrableDomain } from './public-suffix.ts';
 
 const LABELS = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/;
@@ -48,7 +49,7 @@ const site = (https: boolean, hostAndPort: string): Site | null => {
 };
 
 export function siteFromUrl(url: string): Site | null {
-  const m = URL_RE.exec(url.trim());
+  const m = URL_RE.exec(trim(url)); // Kotlin's trim, as the phone's siteFromUrl
   return m === null ? null : site(m[1].toLowerCase() === 'https', m[2].slice(m[2].lastIndexOf('@') + 1));
 }
 

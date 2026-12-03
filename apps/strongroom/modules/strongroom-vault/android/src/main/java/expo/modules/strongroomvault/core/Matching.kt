@@ -1,6 +1,5 @@
 package expo.modules.strongroomvault.core
 
-import java.net.IDN
 import java.util.Locale
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -18,7 +17,7 @@ object Matching {
   private val IPV6 = Regex("\\[[0-9a-f.]*:[0-9a-f:.]*\\]")
   private val PORT = Regex("[0-9]{1,5}")
   private val NUMERIC_LABEL = Regex("[0-9]+|0x[0-9a-f]*")
-  // IDNA2003 (java.net.IDN) maps these where browsers (UTS 46) keep them, so "fa\u00df.de" would collapse onto fass.de; such hosts match nothing.
+  // The phone once read hosts with IDNA2003, which maps these where browsers (UTS 46) keep them; such hosts still match nothing, here and there.
   private val IDNA_DEVIATIONS = setOf('\u00df', '\u1e9e', '\u03c2', '\u200c', '\u200d')
   private val URL = Regex("(https?)://([^/?#\\\\]*)(?:[/?#\\\\].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
@@ -92,15 +91,21 @@ object Matching {
   private fun site(https: Boolean, hostAndPort: String): Site? =
     normalizeHost(hostAndPort)?.let { Site(https, it.removeSuffix(if (https) ":443" else ":80")) }
 
+  /**
+   * The extension's dnsName: the host as `new URL("http://" + name)` reads it (Idna.host, the browser's rules), then only
+   * lowercase ASCII labels of letters, digits, '_' and '-', at most 253 characters and 63 per label. One trailing dot is dropped.
+   */
   private fun dnsName(name: String): String? {
     if (name.any { it in IDNA_DEVIATIONS }) return null
-    val ascii = try {
-      IDN.toASCII(name.removeSuffix("."))
-    } catch (e: IllegalArgumentException) {
-      return null
-    }
-    return ascii.lowercase(Locale.ROOT).takeIf { LABELS.matches(it) }
+    val bare = name.removeSuffix(".")
+    if (bare.isEmpty() || bare.any { it in JS_SPACE || it in "/\\?#@:%[]" }) return null
+    // The URL parser drops C0 controls and spaces from the end of its input before it reads the host.
+    val ascii = Idna.host(bare.trimEnd { it <= ' ' })?.lowercase(Locale.ROOT) ?: return null
+    return ascii.takeIf { LABELS.matches(it) && it.length <= 253 && it.split('.').all { l -> l.length <= 63 } }
   }
+
+  /** JavaScript's \s, which the extension refuses in a host before it asks the URL parser. */
+  private const val JS_SPACE = "\t\n\u000B\u000C\r \u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF"
 }
 
 internal fun Entry.Login.holdsPackageWithOtherCert(id: AppId): Boolean =
