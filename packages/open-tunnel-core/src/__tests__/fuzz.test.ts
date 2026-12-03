@@ -59,7 +59,7 @@ test('base64: real bytes survive whitespace, missing padding and the URL-safe al
 
 test('UTF-8: random bytes never throw and never leave a lone surrogate', () => {
   const g = gen(0x6a03);
-  const seeds = ['ہوم وائی فائی', 'مرحبا', '😀👨‍👩‍👧', 'plain'].map(encodeUtf8);
+  const seeds = ['ہوم وائی فائی', 'مرحبا', '😀👨\u200d👩\u200d👧', 'plain'].map(encodeUtf8);
   for (let i = 0; i < 4000; i++) {
     const bytes = g.chance(0.5)
       ? Uint8Array.from({ length: g.int(64) }, () => (g.chance(0.6) ? 0x80 + g.int(0x80) : g.int(0x80)))
