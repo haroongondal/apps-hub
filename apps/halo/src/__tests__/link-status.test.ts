@@ -10,7 +10,7 @@ import { rowHints, statusLine } from '../homeStatus.ts';
 
 const at = new Date(2026, 11, 3, 10, 42).getTime();
 const src = (f: string) => fs.readFileSync(join(import.meta.dirname, '..', f), 'utf8');
-const s = (id: SourceStatus['id'], reach: SourceStatus['reach'], count = 0, alert = false): SourceStatus => ({ id, reach, count, alert });
+const s = (id: SourceStatus['id'], reach: SourceStatus['reach'], count = 0, alert = false, hiddenPrivate = false): SourceStatus => ({ id, reach, count, alert, hiddenPrivate });
 
 test('A1: the bridge value is checked; anything unexpected reads as not read yet, never as data', () => {
   assert.deepEqual(parseLinkStatus(null), { readAt: null, sources: [] });
@@ -52,6 +52,18 @@ test('A1: each state has a line that says what Halo found and, when nothing arri
   assert.deepEqual([linkLine(s('deputy_waiting', null), at).text, linkLine(s('deputy_waiting', 'answered', 2), null).text], ['Halo has not read Deputy yet.', 'Halo has not read Deputy yet.']);
 });
 
+test('review 3: a briefing of private lines only names Halo\'s own switch, with no Open Inflow', () => {
+  const hidden = linkLine(s('inflow_briefing', 'answered', 0, false, true), at);
+  assert.equal(hidden.text, 'Only private lines arrived, read 10:42. Turn on Show private briefing lines in the preview to see them.');
+  assert.deepEqual([hidden.open, hidden.openLabel], [null, null]);
+  assert.doesNotMatch(hidden.text, /\d+ (private )?lines?/, 'never a number of private lines');
+  assert.ok(src('LinksScreen.tsx').includes('title="Show private briefing lines in the preview"'), 'the switch named is Halo\'s own, word for word');
+  // With some shown lines the count line wins; the flag only changes the empty case.
+  assert.equal(linkLine(s('inflow_briefing', 'answered', 2, false, true), at).text, '2 briefing lines from Inflow, read 10:42.');
+  assert.equal(parseLinkStatus({ readAt: at, sources: [{ id: 'inflow_briefing', reach: 'answered', count: 0, alert: false, hiddenPrivate: true }] }).sources[0].hiddenPrivate, true);
+  assert.equal(parseLinkStatus({ readAt: at, sources: [{ id: 'inflow_briefing', reach: 'answered', count: 0, hiddenPrivate: 'yes' }] }).sources[0].hiddenPrivate, false);
+});
+
 test('A1: the switch names quoted are the other apps\' own words', () => {
   const here = (app: string, f: string) => fs.readFileSync(join(import.meta.dirname, '../../..', app, f), 'utf8');
   assert.ok(here('inflow', 'src/SettingsScreen.tsx').includes(`"${SOURCES.inflow_briefing.needs}"`));
@@ -77,7 +89,7 @@ test('A1: the Links screen only reads Halo\'s status and opens an app only on a 
   assert.match(engine, /openSibling: \(app\) => native\.openSibling\(app\) === true,/);
 });
 
-test('A2: a stopped Halo offers Restart Halo, which stops and starts it', () => {
+test('A2: a stopped Halo offers Restart Halo, which only starts it (no stop before the service is in the foreground)', () => {
   const st = { running: false, audio: 'idle' as const, playingApp: null };
   assert.deepEqual(statusLine(st, true, true), { text: 'Halo is not running.', restart: true });
   assert.equal(statusLine(st, false, true).restart, false, 'lights off: nothing to restart');
@@ -85,7 +97,9 @@ test('A2: a stopped Halo offers Restart Halo, which stops and starts it', () => 
   assert.deepEqual(statusLine({ ...st, running: true, audio: 'ok' }, true, true), { text: 'Music is playing.', restart: false });
   assert.doesNotMatch(statusLine(st, true, true).text, /off and on/);
   const home = src('HomeScreen.tsx');
-  assert.match(home, /HaloEngine\.stop\(\);\n\s+HaloEngine\.start\(\);/);
+  const restart = home.slice(home.indexOf('const restart = () => {'), home.indexOf('};', home.indexOf('const restart = () => {')));
+  assert.match(restart, /HaloEngine\.start\(\);/);
+  assert.doesNotMatch(restart, /HaloEngine\.stop\(/, 'review 2: stop before start risks the startForeground crash');
   assert.match(home, /line\.restart \? <Button label="Restart Halo"/);
 });
 

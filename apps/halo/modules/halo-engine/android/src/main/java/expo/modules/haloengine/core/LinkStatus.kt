@@ -15,9 +15,10 @@ data class ShareResult(val reach: Reach, val rows: List<RawRow>)
 /**
  * One line of the Links screen, per source a switch reads. `count` is a number Halo builds itself from the rows it kept (never
  * text); `alert` is only for TunnelWall (an untrusted network now). `reach` is null until a read has landed since the app
- * opened.
+ * opened. `hiddenPrivate` is only for Inflow's briefing: private lines arrived but are not counted because 'Show private
+ * briefing lines' is off. It is a flag for the in-app Links screen only, never a number and never on the lock screen.
  */
-data class SourceStatus(val id: String, val reach: Reach?, val count: Int, val alert: Boolean = false)
+data class SourceStatus(val id: String, val reach: Reach?, val count: Int, val alert: Boolean = false, val hiddenPrivate: Boolean = false)
 
 data class LinkStatusReport(val readAt: Long?, val sources: List<SourceStatus>)
 
@@ -94,7 +95,9 @@ object LinkStatus {
       if (links.briefing) {
         // Private lines (medicine, steps) count only with 'Show private briefing lines', as the preview shows them.
         val shown = s.briefing.count { it.kind != LinkSurfaces.HOME_KIND && (!it.personal || links.briefingPrivate) }
-        add(SourceStatus(INFLOW_BRIEFING, log.reach(LinkShares.BRIEFING.name), shown))
+        // Without this flag a briefing of private lines only read as "no briefing yet" and sent the owner to Inflow.
+        val hidden = !links.briefingPrivate && s.briefing.any { it.personal }
+        add(SourceStatus(INFLOW_BRIEFING, log.reach(LinkShares.BRIEFING.name), shown, hiddenPrivate = hidden))
       }
     }
     return LinkStatusReport(log.readAt, sources)
@@ -106,9 +109,9 @@ object LinkStatus {
   private fun untrustedNow(s: LinkSnapshot, now: Long): Boolean =
     LinkSurfaces.shieldAlert(s.copy(newDevices = emptyList()), now)
 
-  /** What crosses the bridge to the Links screen: ids, reach ids, counts, one flag and a time. No text from another app. */
+  /** What crosses the bridge to the Links screen: ids, reach ids, counts, two flags and a time. No text from another app. */
   fun toBridge(r: LinkStatusReport): Map<String, Any?> = mapOf(
     "readAt" to r.readAt?.toDouble(),
-    "sources" to r.sources.map { mapOf("id" to it.id, "reach" to it.reach?.id, "count" to it.count, "alert" to it.alert) },
+    "sources" to r.sources.map { mapOf("id" to it.id, "reach" to it.reach?.id, "count" to it.count, "alert" to it.alert, "hiddenPrivate" to it.hiddenPrivate) },
   )
 }

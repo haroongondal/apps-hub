@@ -56,10 +56,20 @@ export const ENDING_LABELS: Record<EndingAction, string> = {
   limits: 'Raise the limit',
 };
 
+/**
+ * The newest draft: the highest createdAt (a tie goes to the later one). The native list is oldest first
+ * (OwnerStore.saveDraft appends), so the first entry is the oldest and must never be called the newest.
+ */
+export function newestDraft<T extends { createdAt: number }>(drafts: ReadonlyArray<T>): T | null {
+  let best: T | null = null;
+  for (const d of drafts) if (best === null || d.createdAt >= best.createdAt) best = d;
+  return best;
+}
+
 /** The notice above the task field while drafts wait below the fold. Titles only, as the Drafts list shows them. */
-export function draftsWaiting(drafts: ReadonlyArray<{ title: string; subtitle: string }>): { title: string; body: string } | null {
-  if (drafts.length === 0) return null;
-  const first = drafts[0];
+export function draftsWaiting(drafts: ReadonlyArray<{ title: string; subtitle: string; createdAt: number }>): { title: string; body: string } | null {
+  const first = newestDraft(drafts);
+  if (first === null) return null;
   const title = drafts.length === 1 ? '1 draft waiting' : `${drafts.length} drafts waiting`;
   const lead = drafts.length === 1 ? first.title : `The newest: ${first.title}`;
   const tail = drafts.length === 1 ? 'Open it to read it and tap Start.' : 'Open it, or find the others under Drafts.';

@@ -86,6 +86,8 @@ export function linkLine(s: SourceStatus, readAt: number | null): LinkLine {
   if (s.reach === 'not_installed') return { id: s.id, text: `${src.name} is not installed from your Store.`, open: null, openLabel: null };
   if (s.reach === 'no_answer') return offer(src.needs ? `${src.name} did not answer at ${at}. In ${src.name}, check that ${src.needs} is on.` : `${src.name} did not answer at ${at}.`);
   if (s.count > 0) return { id: s.id, text: `${src.some(s.count, s.alert)}, read ${at}.`, open: null, openLabel: null };
+  // Inflow sent its briefing, but only private lines: the fix is Halo's own switch, so no Open Inflow.
+  if (s.hiddenPrivate) return { id: s.id, text: `Only private lines arrived, read ${at}. Turn on Show private briefing lines in the preview to see them.`, open: null, openLabel: null };
   return offer(fix(`${src.none}, read ${at}.`));
 }
 

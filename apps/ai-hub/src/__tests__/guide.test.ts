@@ -9,7 +9,7 @@ import { GEMINI_FREE_WARNING, KEY_PAGES, PENDING_SHOWN, modelsSummary, morePendi
 const src = (name: string) => fs.readFileSync(path.join(import.meta.dirname, '..', name), 'utf8');
 const period = { calls: 0, inputTokens: 0, outputTokens: 0, images: 0, texts: 0, audioSeconds: 0, byJob: {} };
 const app = (packageName: string, label: string, over: Partial<AppInfo> = {}): AppInfo => ({
-  packageName, label, enabled: false, pending: true, calls: 0, inputTokens: 0, outputTokens: 0, lastUsed: 0, today: period, last30: period, ...over,
+  packageName, label, enabled: false, pending: true, pendingAt: 0, calls: 0, inputTokens: 0, outputTokens: 0, lastUsed: 0, today: period, last30: period, ...over,
 });
 
 test('AI1: two rows open each provider\'s own key page over https, and the free Gemini warning stays', () => {
@@ -34,14 +34,15 @@ test('AI1: the key stays sealed: no call returns a key, and the hub\'s API is un
 
 test('AI2: apps asking show at the top, newest first; Strongroom and decided apps never do', () => {
   const list = [
-    app('com.haroon.pdfeditor', 'Nexus', { lastUsed: 10 }),
-    app('com.haroon.inflow', 'Inflow', { lastUsed: 30 }),
-    app('com.haroon.strongroom', 'Strongroom', { lastUsed: 50 }),
-    app('com.haroon.strongroom.debug', 'Strongroom test', { lastUsed: 60 }),
+    // A never-allowed app has made no call through the hub, so lastUsed is 0; only pendingAt orders them (review nit).
+    app('com.haroon.inflow', 'Inflow', { pendingAt: 10 }),
+    app('com.haroon.pdfeditor', 'Nexus', { pendingAt: 30 }),
+    app('com.haroon.strongroom', 'Strongroom', { pendingAt: 50 }),
+    app('com.haroon.strongroom.debug', 'Strongroom test', { pendingAt: 60 }),
     app('com.haroon.designeditor', 'Design Editor', { pending: false }),
     app('com.haroon.deputy', 'Deputy', { enabled: true }),
   ];
-  assert.deepEqual(pendingApps(list).map((a) => a.label), ['Inflow', 'Nexus']);
+  assert.deepEqual(pendingApps(list).map((a) => a.label), ['Nexus', 'Inflow']);
   assert.equal(pendingText({ label: 'Nexus' }), 'Nexus wants to use AI. Allow it to send its AI requests through your keys.');
   assert.equal(PENDING_SHOWN, 3);
   assert.equal(morePendingText(1), '1 more app is asking. See Apps below.');

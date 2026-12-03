@@ -40,9 +40,10 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
   const setupDone = ready(rows);
   const line = statusLine(status, settings.enabled, setupDone);
   const hints = rowHints(settings);
-  // A2: the off and on the owner used to do by hand. Start is the same call the Diagnostics button makes.
+  // A2: shown only while Halo is not running, so it only starts it: the same call the Diagnostics Start button makes.
+  // No stop first: getStatus may already have asked for the foreground service, and stopping it before it called
+  // startForeground can crash Halo on Android 9 and later.
   const restart = () => {
-    HaloEngine.stop();
     HaloEngine.start();
     setTimeout(refresh, 1_000);
   };
@@ -52,7 +53,7 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
       <Header
         title="Halo"
         subtitle={line.text}
-        trailing={line.restart ? <Button label="Restart Halo" size="sm" onPress={restart} accessibilityHint="Stops Halo and starts it again" /> : undefined}
+        trailing={line.restart ? <Button label="Restart Halo" size="sm" onPress={restart} accessibilityHint="Starts Halo again" /> : undefined}
       />
       <Group>
         <SwitchRow title="Edge lights" subtitle="Light up the screen edges to the music." value={settings.enabled} onChange={(enabled) => update({ enabled })} />
