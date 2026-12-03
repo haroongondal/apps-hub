@@ -329,6 +329,8 @@ go unseen and time out); it posts "ready to install" and waits for the user to t
   Worker deployed**: the signed `/f/` route answers Range (206 with `Content-Range`, 416 `bytes */size`,
   `Accept-Ranges`; multi-range or malformed gets the whole file) only after `pnpm run deploy` from
   `tools/store-api`. Against the old Worker every retry starts again from 0.
+- **Open sessions**: at start the Store abandons its own install sessions that a crash left uncommitted, unless that
+  app's install job is still running; committed ones (waiting for a tap) are kept (`SessionSweep`, `SessionSweepTest`).
 - **Update notices**: the background check notifies once per version (the last announced `versionCode` per package
   is remembered and the notification alerts only once). A rollback that lowers the available version does not
   re-announce; a higher one does.
