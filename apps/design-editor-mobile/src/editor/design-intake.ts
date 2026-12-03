@@ -32,17 +32,18 @@ export function designPages(text: string): number | null {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
   const doc = d as { W?: unknown; H?: unknown; pages?: unknown; canvas?: unknown };
   const list = Array.isArray(doc.pages) ? doc.pages : doc.canvas && typeof doc.canvas === 'object' ? [doc.canvas] : null;
-  const size = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  // The page's own limit: a side from 1 to 8000 px.
+  const size = (v: unknown) => typeof v === 'number' && v >= 1 && v <= 8000;
   if (!size(doc.W) || !size(doc.H) || !list || !list.length || !list.every(p => p && typeof p === 'object' && !Array.isArray(p))) return null;
   return list.length;
 }
 
-// The file's own name without .json, with no folders, control or direction characters, at most 80 characters.
+// The file's own name without .json, with no folders, control, direction or line characters or half an emoji, at most 80 characters.
 // A right-to-left override would show "Poster\u202Enosj.exe" as "Posterexe.json" here and in the saved file's name.
 // Joiners stay: Urdu words and emoji need them.
 export function designName(name: string): string {
   const base = (name.split(/[\\/]/).pop() ?? '').replace(/\.json$/i, '');
-  const clean = Array.from(base.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()).slice(0, 80).join('').trim();
+  const clean = Array.from(base.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff\p{Cs}]/gu, '').trim()).slice(0, 80).join('').trim();
   return clean || 'Shared design';
 }
 

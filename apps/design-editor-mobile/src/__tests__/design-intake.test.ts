@@ -121,3 +121,13 @@ test('wiring: Share sends only the file saved last, and the editor opens a share
   assert.match(editor, /isDesignCopy\(uri, FileSystem\.documentDirectory/);
   assert.match(src('app/open-design.tsx'), /router\.dismissTo\(\{ pathname: '\/editor', params: \{ name, shared: copy \} \}\)/);
 });
+
+test('a design whose page is not a number from 1 to 8000 px is not offered, and a name loses line breaks and half an emoji', () => {
+  const doc = (W: unknown, H: unknown) => JSON.stringify({ W, H, pages: [{ objects: [] }] });
+  assert.equal(designPages(doc(8000, 1)), 1);
+  for (const [W, H] of [[8001, 100], [100, Number.MAX_SAFE_INTEGER], [0.5, 100], [100, 1e308]]) assert.equal(designPages(doc(W, H)), null, `${W} x ${H}`);
+  assert.equal(designPages('{"W":1e999,"H":100,"pages":[{}]}'), null);
+  assert.equal(designName(`Card\u2028two\u2029.json`), 'Cardtwo');
+  assert.equal(designName(`${'😀'.repeat(20)}\ud83d.json`), '😀'.repeat(20));
+  assert.equal(designName('\udc00x'), 'x');
+});
