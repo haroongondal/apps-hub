@@ -3,12 +3,14 @@
  * the line splitter, the CSV row and the OpenVPN config inside it. Fixed seeds, no dependencies.
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 
 import { decodeBase64Tolerant, utf8DecodeTolerant } from '../base64.ts';
 import { linesFromByteArray, linesFromBytes, VpnGateBodyTooLargeError } from '../lines.ts';
 import {
   decodeConfigBase64,
+  detectVpnProtocol,
   extractRemote,
   INJECTED_CIPHER_DIRECTIVES,
   parseVpnGateCsvRow,
@@ -259,4 +261,11 @@ test('a row at the line cap full of tags, commas and remotes parses in bounded t
   const node = timed('a 64 KB row', () => parseVpnGateCsvRow(row));
   assert.ok(node !== null);
   assertSanitized(node.ovpnConfigRaw, config);
+});
+
+test('the fuzzed protocol corpus the native sniffer is checked against still has this sniffer\'s answers', () => {
+  // VpnPayloadFuzzTest (open-tunnel-native) reads the same file: the native start refuses a config the two sniff differently.
+  const cases = JSON.parse(fs.readFileSync(new URL('../../fixtures/protocol-cases.json', import.meta.url), 'utf8')) as { text: string; protocol: string }[];
+  assert.equal(cases.length, 240);
+  for (const c of cases) assert.equal(detectVpnProtocol(c.text), c.protocol, JSON.stringify(c.text));
 });
