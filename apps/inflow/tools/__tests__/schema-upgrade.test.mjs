@@ -5,11 +5,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 // Inflow's archive (SQLCipher) upgraded from each older schema version to the current one with filled data. The Kotlin store
-// needs Android (SQLCipher), so this reads the exact statement lists from SqlItemStore.kt and runs them, in the order
+// needs Android (SQLCipher), so this reads the exact statement lists from InflowSchema.kt and runs them, in the order
 // ensureSchema runs them, through SQLite in Node (SQLCipher is SQLite plus encryption). The v5 WhatsApp repair is Kotlin
 // logic (LegacyRepair, covered by LegacyRepairTest) and is not run here.
 const core = join(import.meta.dirname, '..', '..', 'modules', 'inflow-core', 'android', 'src', 'main', 'java', 'expo', 'modules', 'inflowcore');
 const store = readFileSync(join(core, 'android', 'SqlItemStore.kt'), 'utf8');
+const schemaFile = readFileSync(join(core, 'android', 'InflowSchema.kt'), 'utf8');
 const categories = readFileSync(join(core, 'core', 'Categories.kt'), 'utf8');
 
 /** Kotlin string literals from `from` up to the closing bracket, joined where `+` concatenates them. */
@@ -51,7 +52,7 @@ const list = (src, name) => {
 };
 
 const VERSION = Number(/private const val SCHEMA_VERSION = (\d+)/.exec(store)[1]);
-const SCHEMA = Object.fromEntries(Array.from({ length: VERSION }, (_, i) => [i + 1, list(store, `SCHEMA_V${i + 1}`)]));
+const SCHEMA = Object.fromEntries(Array.from({ length: VERSION }, (_, i) => [i + 1, list(schemaFile, `SCHEMA_V${i + 1}`)]));
 const IN = list(categories, 'IN');
 const RENAMED = list(categories, 'RENAMED'); // each entry is the pair joined; RENAMED_PAIRS splits them
 const RENAMED_PAIRS = [...categories.matchAll(/"([^"]+)" to "([^"]+)"/g)].map((m) => [m[1], m[2]]);

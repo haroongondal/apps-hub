@@ -14,8 +14,8 @@ import org.junit.Test
 class NexusShareSqlTest {
   private val sqlite = listOf("/usr/bin/sqlite3", "/opt/homebrew/bin/sqlite3").firstOrNull { File(it).canExecute() }
   private val schema = listOf(
-    SqlItemStore.SCHEMA_V1, SqlItemStore.SCHEMA_V2, SqlItemStore.SCHEMA_V3, SqlItemStore.SCHEMA_V4, SqlItemStore.SCHEMA_V5,
-    SqlItemStore.SCHEMA_V6, SqlItemStore.SCHEMA_V7, SqlItemStore.SCHEMA_V8, SqlItemStore.SCHEMA_V9, SqlItemStore.SCHEMA_V10,
+    InflowSchema.SCHEMA_V1, InflowSchema.SCHEMA_V2, InflowSchema.SCHEMA_V3, InflowSchema.SCHEMA_V4, InflowSchema.SCHEMA_V5,
+    InflowSchema.SCHEMA_V6, InflowSchema.SCHEMA_V7, InflowSchema.SCHEMA_V8, InflowSchema.SCHEMA_V9, InflowSchema.SCHEMA_V10,
   ).flatten().joinToString("") { "$it;\n" }
 
   private fun rows(setup: String, query: String, vararg args: Any): List<List<String>> {
@@ -56,34 +56,36 @@ class NexusShareSqlTest {
     healthCanary
 
   @Test fun askItemsServeOnlySmsAndEmailThatAskAiMayReadAndNoHealth() {
-    val served = rows(mixed, SqlItemStore.NEXUS_ASK_ITEMS_SQL, 0, 0, NexusShares.PAGE)
+    val served = rows(mixed, ItemSql.NEXUS_ASK_ITEMS_SQL, 0, 0, NexusShares.PAGE)
     assertEquals(listOf(listOf("1", "App", "Ali", "sms ok", "1"), listOf("4", "App", "Ali", "full email", "4"), listOf("10", "App", "Ammi", "renamed", "10")), served)
     assertFalse(served.flatten().any { it.contains("HEALTH CANARY") || it == "6214" })
   }
 
   @Test fun askIdsAreTheIdsAskItemsWouldServe() =
-    assertEquals(listOf("1", "4", "10"), rows(mixed, SqlItemStore.NEXUS_ASK_IDS_SQL, 0, 0, NexusShares.PAGE).map { it.single() })
+    assertEquals(listOf("1", "4", "10"), rows(mixed, ItemSql.NEXUS_ASK_IDS_SQL, 0, 0, NexusShares.PAGE).map { it.single() })
 
   // posted_at of the fixture rows equals the id, so a first-key time of 5 leaves out rows 1 to 4; with no key the store answers nothing before any SQL runs.
   @Test fun nothingSavedBeforeTheFirstAiKeyIsServed() {
-    assertEquals(listOf("10"), rows(mixed, SqlItemStore.NEXUS_ASK_IDS_SQL, 0, 5, NexusShares.PAGE).map { it.single() })
-    assertEquals(listOf("10"), rows(mixed, SqlItemStore.NEXUS_ASK_ITEMS_SQL, 0, 5, NexusShares.PAGE).map { it[0] })
-    assertEquals(listOf("4", "10"), rows(mixed, SqlItemStore.NEXUS_ASK_IDS_SQL, 0, 4, NexusShares.PAGE).map { it.single() })   // the edge is included, like Ask AI
-    assertEquals(emptyList<List<String>>(), rows(mixed, SqlItemStore.NEXUS_ASK_ITEMS_SQL, 0, 11, NexusShares.PAGE))
+    assertEquals(listOf("10"), rows(mixed, ItemSql.NEXUS_ASK_IDS_SQL, 0, 5, NexusShares.PAGE).map { it.single() })
+    assertEquals(listOf("10"), rows(mixed, ItemSql.NEXUS_ASK_ITEMS_SQL, 0, 5, NexusShares.PAGE).map { it[0] })
+    assertEquals(listOf("4", "10"), rows(mixed, ItemSql.NEXUS_ASK_IDS_SQL, 0, 4, NexusShares.PAGE).map { it.single() })   // the edge is included, like Ask AI
+    assertEquals(emptyList<List<String>>(), rows(mixed, ItemSql.NEXUS_ASK_ITEMS_SQL, 0, 11, NexusShares.PAGE))
   }
 
   @Test fun withNoAiKeyTheClauseAloneServesNothing() {
-    assertEquals(emptyList<List<String>>(), rows(mixed, SqlItemStore.NEXUS_ASK_IDS_SQL, 0, "NULL", NexusShares.PAGE))
-    assertEquals(emptyList<List<String>>(), rows(mixed, SqlItemStore.NEXUS_ASK_ITEMS_SQL, 0, "NULL", NexusShares.PAGE))
+    assertEquals(emptyList<List<String>>(), rows(mixed, ItemSql.NEXUS_ASK_IDS_SQL, 0, "NULL", NexusShares.PAGE))
+    assertEquals(emptyList<List<String>>(), rows(mixed, ItemSql.NEXUS_ASK_ITEMS_SQL, 0, "NULL", NexusShares.PAGE))
   }
 
-  // No sqlite3 needed: with no AI key the store returns empty before any query.
+  // No sqlite3 needed: with no AI key there is no statement to run, and the store returns empty before any query.
   @Test fun withNoAiKeyTheStoreDoesNotEvenQuery() {
+    assertEquals(null, ItemSql.nexusAskItems(0, null, NexusShares.PAGE))
+    assertEquals(null, ItemSql.nexusAskIds(0, null, NexusShares.PAGE))
+    assertEquals(listOf<Any?>(7L, 5L, NexusShares.PAGE.toLong()), ItemSql.nexusAskIds(7, 5, NexusShares.PAGE)!!.args)
     val src = File("src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt").readText()
     for (fn in listOf("fun nexusAskItems(sinceId: Long, limit: Int)", "fun nexusAskIds(sinceId: Long, limit: Int)")) {
       val body = src.substringAfter(fn).substringBefore("\n  }\n").lines().map { it.trim() }.filter { it.isNotEmpty() }
-      assertEquals(fn, "val from = enabledSince() ?: return emptyList()", body[1])
-      assertTrue(fn, body[2].startsWith("return query(NEXUS_ASK_") && body[2].contains("_SQL, sinceId, from, limit.toLong())"))
+      assertTrue(fn, body[1].startsWith("val q = ItemSql.nexusAsk") && body[1].endsWith("(sinceId, enabledSince(), limit) ?: return emptyList()"))
     }
   }
 
@@ -91,18 +93,18 @@ class NexusShareSqlTest {
     "INSERT INTO items(id, hash, pkg, app_label, text, posted_at, captured_at, search, sms_hash) SELECT x, 'h' || x, '$sms', 'App', 'm' || x, x, x, '', 's' || x FROM n;\n"
 
   @Test fun pagesAreIdsStrictlyAboveTheSinceIdAscendingAtMostAPage() {
-    assertEquals((1L..200L).map { "$it" }, rows(many, SqlItemStore.NEXUS_ASK_IDS_SQL, 0, 0, NexusShares.PAGE).map { it.single() })
-    assertEquals((201L..250L).map { "$it" }, rows(many, SqlItemStore.NEXUS_ASK_IDS_SQL, 200, 0, NexusShares.PAGE).map { it.single() })
-    assertEquals(emptyList<List<String>>(), rows(many, SqlItemStore.NEXUS_ASK_IDS_SQL, 250, 0, NexusShares.PAGE))
-    assertEquals(listOf("6", "7", "8"), rows(many, SqlItemStore.NEXUS_ASK_ITEMS_SQL, 5, 0, 3).map { it[0] })
+    assertEquals((1L..200L).map { "$it" }, rows(many, ItemSql.NEXUS_ASK_IDS_SQL, 0, 0, NexusShares.PAGE).map { it.single() })
+    assertEquals((201L..250L).map { "$it" }, rows(many, ItemSql.NEXUS_ASK_IDS_SQL, 200, 0, NexusShares.PAGE).map { it.single() })
+    assertEquals(emptyList<List<String>>(), rows(many, ItemSql.NEXUS_ASK_IDS_SQL, 250, 0, NexusShares.PAGE))
+    assertEquals(listOf("6", "7", "8"), rows(many, ItemSql.NEXUS_ASK_ITEMS_SQL, 5, 0, 3).map { it[0] })
   }
 
   @Test fun longTextIsCutInTheQuery() {
     val long = item(1, sms, "x", sms = true) + "UPDATE items SET text = replace(hex(zeroblob(2500)), '0', 'a') WHERE id = 1;\n"
-    assertEquals(NexusShares.MAX_TEXT, rows(long, SqlItemStore.NEXUS_ASK_ITEMS_SQL, 0, 0, 1).single()[3].length)
+    assertEquals(NexusShares.MAX_TEXT, rows(long, ItemSql.NEXUS_ASK_ITEMS_SQL, 0, 0, 1).single()[3].length)
   }
 
-  private val debitsSql = "SELECT t.id FROM txns t WHERE ${SqlLedgerStore.NEXUS_DEBITS_WHERE}"
+  private val debitsSql = "SELECT t.id FROM txns t WHERE ${LedgerSql.NEXUS_DEBITS_WHERE}"
   private val from = 1_000_000L
 
   private fun txn(id: Long, dir: String, at: Long, own: Int = 0) =

@@ -8,7 +8,6 @@ import expo.modules.inflowcore.core.AUTOPILOT_META
 import expo.modules.inflowcore.core.AutopilotAccess
 import expo.modules.inflowcore.core.AutopilotItem
 import expo.modules.inflowcore.core.AutopilotItems
-import expo.modules.inflowcore.core.AiChannels
 import expo.modules.inflowcore.core.AiInput
 import expo.modules.inflowcore.core.AiMeta
 import expo.modules.inflowcore.core.AiResult
@@ -29,17 +28,29 @@ import expo.modules.inflowcore.core.LegacyAction
 import expo.modules.inflowcore.core.LegacyRepair
 import expo.modules.inflowcore.core.LegacyRow
 import expo.modules.inflowcore.core.NexusAskItem
-import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.OpenPlan
 import expo.modules.inflowcore.core.OpenTodo
-import expo.modules.inflowcore.core.OtpSweep
 import expo.modules.inflowcore.core.ScamCheck
 import expo.modules.inflowcore.core.SearchText
 import expo.modules.inflowcore.core.Sms
 import expo.modules.inflowcore.core.StoredText
 import expo.modules.inflowcore.core.openPlan
 import expo.modules.inflowcore.core.pickedChatKey
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V1
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V10
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V11
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V12
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V2
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V3
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V4
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V5
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V6
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V7
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V8
+import expo.modules.inflowcore.android.InflowSchema.SCHEMA_V9
+import expo.modules.inflowcore.android.ItemSql.SENDABLE
+import expo.modules.inflowcore.android.ItemSql.SMS_OR_EMAIL
 import net.zetetic.database.DatabaseErrorHandler
 import net.zetetic.database.sqlcipher.SQLiteConnection
 import net.zetetic.database.sqlcipher.SQLiteDatabase
@@ -129,40 +140,28 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
 
   override fun enabledSince(): Long? = meta(AiMeta.SINCE)?.toLongOrNull()
 
-  // The send-time filter (also behind queuedCount): the item still exists, is no OTP, is SMS or email (R44), was posted after the first key, its app records, and neither app nor sender is blocked.
-  // A row that fails it is deleted first, so an item blocked or left out at send time can never go out later (unblocking does not bring it back).
+  // The send-time filter (ItemSql.queuePrune): a row that fails it is deleted first, so an item blocked or left out at send time can never go out later.
   override fun queued(limit: Int, fastOnly: Boolean): List<AiInput> {
     val since = enabledSince() ?: return emptyList()
     // R44 exception (owner, 2026-11-18): the conversations picked for Autopilot count as sendable here. askItems and the ledger keep NEVER_SEND_FILTER.
-    val picked = pickedChats().toTypedArray()
-    val filter = queueFilter(picked.size)
-    run("DELETE FROM ai_queue WHERE item_id NOT IN (SELECT i.id FROM items i WHERE i.posted_at >= ? AND $filter)", since, *picked)
-    return query(
-      "SELECT i.id, i.app_label, COALESCE(n.name, i.sender), i.title, COALESCE(i.email_text, i.text), i.posted_at, i.conversation, lower(i.sender) = 'you', i.conversation_key, i.pkg, NOT $SMS_OR_EMAIL " +
-        "${queueFrom(filter)}${if (fastOnly) " AND q.fast = 1" else ""} ORDER BY q.at, q.item_id LIMIT ?",
-      since, *picked, limit.toLong(),
-    ).use { c -> buildList { while (c.moveToNext()) add(AiInput(c.getLong(0), c.getString(1), c.str(2), c.str(3), c.getString(4), c.getLong(5), c.str(6), c.getInt(7) != 0, c.str(8), c.str(9), c.getInt(10) != 0)) } }
+    val picked = pickedChats().toList()
+    ItemSql.queuePrune(since, picked)?.let { run(it.sql, *it.array) }
+    val q = ItemSql.queued(since, picked, limit, fastOnly) ?: return emptyList()
+    return query(q.sql, *q.array)
+      .use { c -> buildList { while (c.moveToNext()) add(AiInput(c.getLong(0), c.getString(1), c.str(2), c.str(3), c.getString(4), c.getLong(5), c.str(6), c.getInt(7) != 0, c.str(8), c.str(9), c.getInt(10) != 0)) } }
   }
 
-  // The provider's one item read: the send queue's filter (which also leaves out NEVER_SHARE), and only while a live REPLY suggestion names the item, so full text never leaves in bulk. Every value is bound.
+  // The provider's one item read (ItemSql.autopilotItem): the send queue's filter, and only while a live REPLY suggestion names the item.
   override fun autopilotItem(id: Long, now: Long): AutopilotItem? {
-    val picked = pickedChats().toTypedArray()
-    return query(
-      "SELECT i.id, i.app_label, i.pkg, COALESCE(n.name, i.sender), i.conversation, COALESCE(i.email_text, i.text), i.posted_at " +
-        "FROM items i LEFT JOIN sender_names n ON n.sender_key = i.sender_key " +
-        "WHERE i.id = ? AND ${queueFilter(picked.size)} " +
-        "AND EXISTS (SELECT 1 FROM suggestions s WHERE s.item_id = i.id AND s.kind = 'REPLY' AND s.state IN ('WAITING','STARTED') AND s.expires_at > ?)",
-      id, *picked, now,
-    ).use { c -> if (c.moveToFirst()) AutopilotItem(c.getLong(0), c.getString(1), c.getString(2), c.str(3), c.str(4), c.getString(5), c.getLong(6)) else null }
+    val q = ItemSql.autopilotItem(id, now, pickedChats().toList())
+    return query(q.sql, *q.array)
+      .use { c -> if (c.moveToFirst()) AutopilotItem(c.getLong(0), c.getString(1), c.getString(2), c.str(3), c.str(4), c.getString(5), c.getLong(6)) else null }
   }
 
   // Pay with Deputy: the sender's name only, never the message text, and nothing from an app on the never-share list.
   fun billPayee(itemId: Long): String? {
-    val never = AutopilotAccess.NEVER_SHARE.toTypedArray()
-    return query(
-      "SELECT COALESCE(n.name, i.sender) FROM items i LEFT JOIN sender_names n ON n.sender_key = i.sender_key WHERE i.id = ? AND i.pkg NOT IN (${never.joinToString(",") { "?" }})",
-      itemId, *never,
-    ).use { c -> if (c.moveToFirst()) c.str(0) else null }
+    val q = ItemSql.billPayee(itemId)
+    return query(q.sql, *q.array).use { c -> if (c.moveToFirst()) c.str(0) else null }
   }
 
   override fun hasOwnMessageAfter(pkg: String, conversationKey: String, at: Long): Boolean =
@@ -171,9 +170,8 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
   private fun pickedChats(): Set<String> = AutopilotSettings.fromJson(meta(AUTOPILOT_META)).pickedChats
 
   fun queuedCount(): Int {
-    val since = enabledSince() ?: return 0
-    val picked = pickedChats().toTypedArray()
-    return query("SELECT COUNT(*) ${queueFrom(queueFilter(picked.size))}", since, *picked).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    val q = ItemSql.queuedCount(enabledSince(), pickedChats().toList()) ?: return 0
+    return query(q.sql, *q.array).use { if (it.moveToFirst()) it.getInt(0) else 0 }
   }
 
   override fun save(results: List<AiResult>, now: Long) = transaction {
@@ -215,44 +213,22 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       }
     }
 
-  /**
-   * Ask AI: the newest `limit` items in the range that pass the never-send filter and were posted after the first key. `pkgs` empty = every app.
-   * [words] and [sender] are LIKE patterns (Ask.wordTerms, Ask.senderTerms), each ANDed on, so they only narrow; they apply before the limit.
-   */
+  /** Ask AI (ItemSql.askItems): the newest `limit` items in the range that pass the never-send filter and were posted after the first key. */
   fun askItems(from: Long, to: Long, pkgs: List<String>, since: Long, limit: Int, words: List<String> = emptyList(), sender: List<String> = emptyList()): List<AskItem> {
-    val where = StringBuilder("i.posted_at BETWEEN ? AND ? AND i.posted_at >= ? AND $NEVER_SEND_FILTER")
-    val args = mutableListOf<Any?>(from, to, since)
-    if (pkgs.isNotEmpty()) {
-      where.append(" AND i.pkg IN (${pkgs.joinToString(",") { "?" }})")
-      args.addAll(pkgs)
-    }
-    for (term in words) {
-      where.append(" AND $ASK_WORD")
-      args += term
-    }
-    for (term in sender) {
-      where.append(" AND $ASK_SENDER")
-      args += term
-    }
-    args += limit.toLong()
-    return query(
-      "SELECT i.app_label, COALESCE(n.name, i.sender), i.posted_at, r.summary, COALESCE(i.email_text, i.text) " +
-        "FROM items i LEFT JOIN sender_names n ON n.sender_key = i.sender_key LEFT JOIN ai_results r ON r.item_id = i.id " +
-        "WHERE $where ORDER BY i.posted_at DESC, i.id DESC LIMIT ?",
-      *args.toTypedArray(),
-    ).use { c -> buildList { while (c.moveToNext()) add(AskItem(c.getString(0), c.str(1), c.getLong(2), c.str(3), c.getString(4))) } }
+    val q = ItemSql.askItems(from, to, pkgs, since, limit, words, sender)
+    return query(q.sql, *q.array).use { c -> buildList { while (c.moveToNext()) add(AskItem(c.getString(0), c.str(1), c.getLong(2), c.str(3), c.getString(4))) } }
   }
 
   // Like Ask AI: nothing saved before the first AI key, and nothing at all before there is one.
   fun nexusAskItems(sinceId: Long, limit: Int): List<NexusAskItem> {
-    val from = enabledSince() ?: return emptyList()
-    return query(NEXUS_ASK_ITEMS_SQL, sinceId, from, limit.toLong())
+    val q = ItemSql.nexusAskItems(sinceId, enabledSince(), limit) ?: return emptyList()
+    return query(q.sql, *q.array)
       .use { c -> buildList { while (c.moveToNext()) add(NexusAskItem(c.getLong(0), c.getString(1), c.str(2), c.getString(3), c.getLong(4))) } }
   }
 
   fun nexusAskIds(sinceId: Long, limit: Int): List<Long> {
-    val from = enabledSince() ?: return emptyList()
-    return query(NEXUS_ASK_IDS_SQL, sinceId, from, limit.toLong()).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+    val q = ItemSql.nexusAskIds(sinceId, enabledSince(), limit) ?: return emptyList()
+    return query(q.sql, *q.array).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
   }
 
   fun setTodoDone(id: Long, done: Boolean) {
@@ -277,19 +253,14 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       before, now,
     ).use { c -> buildList { while (c.moveToNext()) add(OpenTodo(c.getLong(0), c.getString(1), c.getLong(2))) } }
 
-  /** OtpSweep's candidates: not yet marked, text holding an Urdu or Arabic digit (one bound instr per digit). */
-  fun otpSweepCandidates(): List<StoredText> =
-    query(
-      "SELECT id, pkg, text FROM items WHERE otp_expires_at IS NULL AND (${OtpSweep.DIGITS.joinToString(" OR ") { "instr(text, ?) > 0" }})",
-      *OtpSweep.DIGITS.toTypedArray(),
-    ).use { c -> buildList { while (c.moveToNext()) add(StoredText(c.getLong(0), c.getString(1), c.getString(2))) } }
+  /** OtpSweep's candidates (ItemSql.otpSweepCandidates). */
+  fun otpSweepCandidates(): List<StoredText> = stored(ItemSql.otpSweepCandidates())
 
-  /** OtpSweep's second sweep: not yet marked, the text (an email's full text when it has one) holding a code word (one bound instr each). */
-  fun otpStatedCandidates(): List<StoredText> =
-    query(
-      "SELECT id, pkg, COALESCE(email_text, text) FROM items WHERE otp_expires_at IS NULL AND (${OtpSweep.STATED_WORDS.joinToString(" OR ") { "instr(lower(COALESCE(email_text, text)), ?) > 0" }})",
-      *OtpSweep.STATED_WORDS.toTypedArray(),
-    ).use { c -> buildList { while (c.moveToNext()) add(StoredText(c.getLong(0), c.getString(1), c.getString(2))) } }
+  /** OtpSweep's second sweep (ItemSql.otpStatedCandidates). */
+  fun otpStatedCandidates(): List<StoredText> = stored(ItemSql.otpStatedCandidates())
+
+  private fun stored(q: Bound): List<StoredText> =
+    query(q.sql, *q.array).use { c -> buildList { while (c.moveToNext()) add(StoredText(c.getLong(0), c.getString(1), c.getString(2))) } }
 
   fun markOtp(id: Long, expiresAt: Long) {
     run("UPDATE items SET otp_expires_at = ? WHERE id = ? AND otp_expires_at IS NULL", expiresAt, id)
@@ -322,15 +293,15 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     ) > 0
 
   override fun purgeExpiredOtps(now: Long): Int = transaction {
-    forgetMedia("otp_expires_at IS NOT NULL AND otp_expires_at <= ?", now)
-    val expired = query("SELECT hash, text FROM items WHERE otp_expires_at IS NOT NULL AND otp_expires_at <= ?", now).use { c ->
+    forgetMedia(ItemSql.EXPIRED_OTP, now)
+    val expired = query("SELECT hash, text FROM items WHERE ${ItemSql.EXPIRED_OTP}", now).use { c ->
       buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) }
     }
     for ((hash, text) in expired) {
       run("INSERT OR IGNORE INTO tombstones(hash, at) VALUES (?, ?)", hash, now)
       run("INSERT OR IGNORE INTO tombstones(hash, at) VALUES (?, ?)", Sms.textHash(text), now)
     }
-    run("DELETE FROM items WHERE otp_expires_at IS NOT NULL AND otp_expires_at <= ?", now)
+    run("DELETE FROM items WHERE ${ItemSql.EXPIRED_OTP}", now)
   }
 
   override fun purgeOlder(pkg: String, cutoff: Long): Int = transaction {
@@ -366,15 +337,9 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     return run("DELETE FROM items WHERE $where", *args)
   }
 
-  // A transaction's never-send decision is read through its source item, which these deletions remove. Before the item goes, leave a
-  // tombstone for each source the owner kept from the AI (OTP, blocked app, sender or recording), so Ask AI still withholds the transaction.
-  // Keyed by item id: items is AUTOINCREMENT, so the id is never reused.
+  // ItemSql.keepNeverSent: a tombstone for each source the owner kept from the AI, before its item goes, so Ask AI still withholds the transaction.
   private fun keepNeverSent(where: String, vararg args: Any?) {
-    run(
-      "INSERT OR IGNORE INTO tombstones(hash, at) SELECT '$NEVER_SENT_PREFIX' || i.id, ? FROM items i " +
-        "WHERE i.id IN (SELECT id FROM items WHERE $where) AND i.id IN (SELECT item_id FROM txn_sources) AND NOT ($NEVER_SEND_FILTER)",
-      System.currentTimeMillis(), *args,
-    )
+    run(ItemSql.keepNeverSent(where), System.currentTimeMillis(), *args)
   }
 
   // The AI result, queue entry and to-dos go with their item.
@@ -661,15 +626,6 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       "i.conversation_key, i.title, i.text, i.posted_at, i.deleted_by_sender, i.email_text, r.kind, r.summary, r.importance, r.tags, " +
       "(SELECT COUNT(*) FROM media m WHERE m.item_id = i.id), i.sms_hash IS NOT NULL"
     private const val ITEM_FROM = "FROM items i LEFT JOIN sender_names n ON n.sender_key = i.sender_key LEFT JOIN ai_results r ON r.item_id = i.id"
-    // What may be sent to the AI (R29 and the global constraint): the app records, and neither the app nor the sender is blocked.
-    internal const val SENDABLE = "COALESCE((SELECT a.record FROM apps a WHERE a.pkg = i.pkg), 1) = 1 " +
-      "AND NOT EXISTS (SELECT 1 FROM ai_blocks b WHERE b.block_key = 'app:' || i.pkg) " +
-      "AND (i.sender_key IS NULL OR NOT EXISTS (SELECT 1 FROM ai_blocks b WHERE b.block_key = 'sender:' || i.sender_key))"
-    // R44: only SMS and email go to the AI. sms_hash/email_hash cover the default SMS app and Gmail whatever the package; the package list is AiChannels.PKGS.
-    private val SMS_OR_EMAIL_TERMS = "i.sms_hash IS NOT NULL OR i.email_hash IS NOT NULL OR i.pkg IN (${AiChannels.SQL_LIST})"
-    private val SMS_OR_EMAIL = "($SMS_OR_EMAIL_TERMS)"
-    internal const val NEVER_SENT_PREFIX = "nosend:"
-    internal val NEVER_SEND_FILTER = "i.otp_expires_at IS NULL AND $SMS_OR_EMAIL AND $SENDABLE"
     // P17: a search word matches the text saved at capture (sender, chat, title, message), the owner's name for the sender or the chat
     // (sender_names, read live so a rename counts at once) or the AI summary. Names and summary are folded in SQL as SearchText does for
     // case (ASCII) and its one-character folds (SearchText.SQL_PAIRS); harakat are not stripped there. SEARCH_WORD_ARGS ?s per word, all the same pattern.
@@ -677,22 +633,6 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     internal val SEARCH_WORD = "(i.search LIKE ? ESCAPE '\\' OR ${folded("n.name")} LIKE ? ESCAPE '\\' OR ${folded("r.summary")} LIKE ? ESCAPE '\\' " +
       "OR EXISTS (SELECT 1 FROM sender_names cn WHERE cn.sender_key = i.conversation_key AND ${folded("cn.name")} LIKE ? ESCAPE '\\'))"
     internal const val SEARCH_WORD_ARGS = 4
-    // Ask AI's words (in the normalised search text) and sender (the saved name or the sender as it arrived), one ? each.
-    internal const val ASK_WORD = "i.search LIKE ? ESCAPE '\\'"
-    internal const val ASK_SENDER = "(COALESCE(n.name, '') || ' ' || COALESCE(i.sender, '')) LIKE ? ESCAPE '\\'"
-    // Nexus's ask_items and ask_ids: Ask AI's filter (never the picked-chat exception), posted after the first AI key, never Strongroom or Inflow, paged by id (two ?: since-id, first-key time).
-    internal val NEXUS_ASK_WHERE = "i.id > ? AND i.posted_at >= ? AND i.pkg NOT IN (${AutopilotAccess.SQL_LIST}) AND $NEVER_SEND_FILTER"
-    internal val NEXUS_ASK_ITEMS_SQL = "SELECT i.id, i.app_label, COALESCE(n.name, i.sender), substr(COALESCE(i.email_text, i.text), 1, ${NexusShares.MAX_TEXT}), i.posted_at " +
-      "FROM items i LEFT JOIN sender_names n ON n.sender_key = i.sender_key WHERE $NEXUS_ASK_WHERE ORDER BY i.id LIMIT ?"
-    internal val NEXUS_ASK_IDS_SQL = "SELECT i.id FROM items i WHERE $NEXUS_ASK_WHERE ORDER BY i.id LIMIT ?"
-    // R44's one exception: NEVER_SEND_FILTER with the owner's picked conversations ("pkg|conversationKey") also eligible, bound as parameters (one ? each, after the posted_at one). Only the queue uses it.
-    internal fun queueFilter(picked: Int): String {
-      val pickedChat = if (picked == 0) "0" else "(i.pkg || '|' || i.conversation_key) IN (${List(picked) { "?" }.joinToString(",")})"
-      // NEVER_SHARE (Strongroom, Inflow) never reaches the AI or Deputy, picked or not; constants, so no bind order changes.
-      return "i.otp_expires_at IS NULL AND ($SMS_OR_EMAIL_TERMS OR $pickedChat) AND i.pkg NOT IN (${AutopilotAccess.SQL_LIST}) AND $SENDABLE"
-    }
-    private fun queueFrom(filter: String) = "FROM ai_queue q JOIN items i ON i.id = q.item_id LEFT JOIN sender_names n ON n.sender_key = i.sender_key " +
-      "WHERE i.posted_at >= ? AND $filter"
     private const val DAY_MS = 86_400_000L
     // item_id of a to-do the owner added by hand: no item has id 0 (AUTOINCREMENT starts at 1).
     private const val MANUAL_TODO = 0
@@ -780,131 +720,6 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
 
     internal const val SET_PROMOTION_SQL = "INSERT INTO sender_promo(sender_key, promo) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET promo = excluded.promo"
     private val lock = Any()
-
-    internal val SCHEMA_V1 = listOf(
-      "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, pkg TEXT NOT NULL, app_label TEXT NOT NULL, " +
-        "sender TEXT, sender_key TEXT, conversation TEXT, conversation_key TEXT, title TEXT, text TEXT NOT NULL, " +
-        "posted_at INTEGER NOT NULL, captured_at INTEGER NOT NULL, otp_expires_at INTEGER, " +
-        "deleted_by_sender INTEGER NOT NULL DEFAULT 0, search TEXT NOT NULL)",
-      "CREATE INDEX IF NOT EXISTS items_posted ON items(posted_at DESC)",
-      "CREATE INDEX IF NOT EXISTS items_pkg ON items(pkg, posted_at DESC)",
-      "CREATE INDEX IF NOT EXISTS items_conv ON items(conversation_key, posted_at DESC)",
-      "CREATE INDEX IF NOT EXISTS items_otp ON items(otp_expires_at) WHERE otp_expires_at IS NOT NULL",
-      "CREATE TABLE IF NOT EXISTS apps(pkg TEXT PRIMARY KEY, label TEXT NOT NULL, record INTEGER NOT NULL, keep_days INTEGER)",
-      "CREATE TABLE IF NOT EXISTS sender_names(sender_key TEXT PRIMARY KEY, sender TEXT NOT NULL, name TEXT NOT NULL)",
-      "CREATE TABLE IF NOT EXISTS tombstones(hash TEXT PRIMARY KEY, at INTEGER NOT NULL)",
-      "CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)",
-    )
-
-    // Not idempotent: ensureSchema runs it once, in the same transaction as the version bump.
-    // items is rebuilt with AUTOINCREMENT (ids kept) because txn_sources.item_id has no foreign key: a deleted item's id must never come back.
-    internal val SCHEMA_V2 = listOf(
-      "CREATE TABLE items_new(id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL UNIQUE, pkg TEXT NOT NULL, app_label TEXT NOT NULL, " +
-        "sender TEXT, sender_key TEXT, conversation TEXT, conversation_key TEXT, title TEXT, text TEXT NOT NULL, " +
-        "posted_at INTEGER NOT NULL, captured_at INTEGER NOT NULL, otp_expires_at INTEGER, " +
-        "deleted_by_sender INTEGER NOT NULL DEFAULT 0, search TEXT NOT NULL, sms_hash TEXT)",
-      "INSERT INTO items_new(id, hash, pkg, app_label, sender, sender_key, conversation, conversation_key, title, text, posted_at, " +
-        "captured_at, otp_expires_at, deleted_by_sender, search) SELECT id, hash, pkg, app_label, sender, sender_key, conversation, " +
-        "conversation_key, title, text, posted_at, captured_at, otp_expires_at, deleted_by_sender, search FROM items",
-      "DROP TABLE items",
-      "ALTER TABLE items_new RENAME TO items",
-      "CREATE INDEX items_posted ON items(posted_at DESC)",
-      "CREATE INDEX items_pkg ON items(pkg, posted_at DESC)",
-      "CREATE INDEX items_conv ON items(conversation_key, posted_at DESC)",
-      "CREATE INDEX items_otp ON items(otp_expires_at) WHERE otp_expires_at IS NOT NULL",
-      "CREATE UNIQUE INDEX items_sms ON items(sms_hash) WHERE sms_hash IS NOT NULL",
-      "CREATE TABLE txns(id INTEGER PRIMARY KEY, direction TEXT NOT NULL, amount_minor INTEGER NOT NULL, currency TEXT NOT NULL, " +
-        "account TEXT NOT NULL, counterparty TEXT, tx_id TEXT, at INTEGER NOT NULL, " +
-        "own INTEGER NOT NULL DEFAULT 0, own_set INTEGER NOT NULL DEFAULT 0, pair_id INTEGER)",
-      "CREATE INDEX txns_at ON txns(at DESC, id DESC)",
-      "CREATE INDEX txns_match ON txns(amount_minor, at)",
-      "CREATE INDEX txns_txid ON txns(tx_id) WHERE tx_id IS NOT NULL",
-      "CREATE TABLE txn_sources(txn_id INTEGER NOT NULL, item_id INTEGER NOT NULL UNIQUE, channel TEXT NOT NULL, tx_id TEXT, at INTEGER NOT NULL)",
-      "CREATE INDEX txn_sources_txn ON txn_sources(txn_id)",
-    )
-
-    // Not idempotent, like v2: ensureSchema runs it once. email_hash/email_text hold a Gmail message and the notification it merged with.
-    internal val SCHEMA_V3 = listOf(
-      "ALTER TABLE items ADD COLUMN email_hash TEXT",
-      "ALTER TABLE items ADD COLUMN email_text TEXT",
-      "CREATE UNIQUE INDEX items_email ON items(email_hash) WHERE email_hash IS NOT NULL",
-      "CREATE TABLE gmail_senders(query TEXT PRIMARY KEY, uid_validity INTEGER, last_uid INTEGER NOT NULL DEFAULT 0)",
-    )
-
-    // Not idempotent, like v2 and v3. ai_keys held the owner's API keys in this SQLCipher file (R23); nothing writes it since AI hub became Inflow's only AI, and AiSwitch deletes its rows after the first successful hub call.
-    internal val SCHEMA_V4 = listOf(
-      "CREATE TABLE ai_results(item_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, summary TEXT NOT NULL, importance TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)",
-      "CREATE TABLE ai_queue(item_id INTEGER PRIMARY KEY, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0)",
-      "CREATE TABLE ai_blocks(block_key TEXT PRIMARY KEY)",
-      "CREATE TABLE ai_keys(id INTEGER PRIMARY KEY AUTOINCREMENT, base_url TEXT NOT NULL, api_key TEXT NOT NULL)",
-      "CREATE TABLE ai_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL)",
-      "CREATE TABLE todos(id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, text TEXT NOT NULL, due_at INTEGER, done INTEGER NOT NULL DEFAULT 0)",
-      "CREATE INDEX todos_due ON todos(done, due_at)",
-      "ALTER TABLE txns ADD COLUMN category TEXT",
-      "ALTER TABLE txns ADD COLUMN label TEXT",
-      "ALTER TABLE txns ADD COLUMN by_ai INTEGER NOT NULL DEFAULT 0",
-    )
-
-    // Not idempotent, like the others. chat_map: chat id -> contact name (R36). media: one row per stored file (the same bytes under two items are two files), its bytes live encrypted in filesDir/media (K4).
-    internal val SCHEMA_V5 = listOf(
-      "CREATE TABLE chat_map(tag TEXT PRIMARY KEY, name TEXT NOT NULL)",
-      "CREATE TABLE media(id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL, " +
-        "size INTEGER NOT NULL, file TEXT NOT NULL, sha TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(item_id, sha))",
-      "CREATE INDEX media_item ON media(item_id)",
-    )
-
-    // Not idempotent, like the others. category_set: the owner chose the category (no AI path changes it). category_tries: how often the categoriser has tried this txn.
-    // reports: one row per period (a "so far" week is partial); json is the validated report, headline the notification line.
-    internal val SCHEMA_V6 = listOf(
-      "ALTER TABLE txns ADD COLUMN category_set INTEGER NOT NULL DEFAULT 0",
-      "ALTER TABLE txns ADD COLUMN category_tries INTEGER NOT NULL DEFAULT 0",
-      "CREATE TABLE reports(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, period_start INTEGER NOT NULL, period_end INTEGER NOT NULL, " +
-        "partial INTEGER NOT NULL, created_at INTEGER NOT NULL, status TEXT NOT NULL, message TEXT, tries INTEGER NOT NULL DEFAULT 0, headline TEXT, json TEXT)",
-      "CREATE UNIQUE INDEX reports_period ON reports(kind, period_start, partial)",
-    )
-
-    // Not idempotent, like the others. sender_promo: the owner's choice per sender key (1 = Move to Promotions, 0 = Keep in my list); it wins over the AI-based rule.
-    // items_sender serves the bank-name lookup of a short-code sender (an SMS notification merged by setSmsHash can have no conversation_key).
-    internal val SCHEMA_V7 = listOf(
-      "CREATE TABLE sender_promo(sender_key TEXT PRIMARY KEY, promo INTEGER NOT NULL)",
-      "CREATE INDEX items_sender ON items(sender_key)",
-    )
-
-    // Not idempotent, like the others. ai_queue.fast: Autopilot's fast path marks a row it wants sent soon (queued(fastOnly) reads it).
-    // suggestions: what Autopilot offers the owner. kind and state are enum names; no foreign key on item_id (retention deletes items, a suggestion outlives them until it expires).
-    internal val SCHEMA_V8 = listOf(
-      "ALTER TABLE ai_queue ADD COLUMN fast INTEGER NOT NULL DEFAULT 0",
-      "CREATE TABLE suggestions(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT NOT NULL, item_id INTEGER NOT NULL, due_at INTEGER, " +
-        "dedupe_key TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)",
-      "CREATE INDEX suggestions_state ON suggestions(state)",
-    )
-
-    // Not idempotent, like the others. health_daily: one row per local day of Health Connect numbers (NULL = no data for that metric), never raw samples; no other query reads it.
-    internal val SCHEMA_V9 = listOf(
-      "CREATE TABLE health_daily(day TEXT PRIMARY KEY, steps INTEGER, sleep_minutes INTEGER, hr_avg INTEGER, hr_low INTEGER, updated_at INTEGER NOT NULL)",
-    )
-
-    // Not idempotent, like the others. Medicines (times "HH:MM,...", days ISO weekdays "1,...,7"), their dose log (taken, skipped, missed) and the journal; no other query reads them.
-    internal val SCHEMA_V10 = listOf(
-      "CREATE TABLE medicines(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, dose TEXT NOT NULL, times TEXT NOT NULL, days TEXT NOT NULL, " +
-        "start_day TEXT NOT NULL, end_day TEXT, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)",
-      "CREATE TABLE dose_log(medicine_id INTEGER NOT NULL, due_at INTEGER NOT NULL, status TEXT NOT NULL, marked_at INTEGER NOT NULL, PRIMARY KEY(medicine_id, due_at))",
-      "CREATE TABLE journal(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, mood INTEGER NOT NULL, tags TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL)",
-      "CREATE INDEX journal_at ON journal(at)",
-    )
-
-    // Not idempotent, like the others. receipt_links: the Nexus receipt the owner linked to a payment (LINK_RECEIPT), one per transaction; only Nexus's opaque item id is kept.
-    // No foreign key, like txn_sources: SqlLedgerStore.deleteTxn deletes a transaction's link with it, because a txns id can come back (no AUTOINCREMENT).
-    internal val SCHEMA_V11 = listOf(
-      "CREATE TABLE receipt_links(txn_id INTEGER PRIMARY KEY, nexus_item TEXT NOT NULL, linked_at INTEGER NOT NULL)",
-    )
-
-    // Not a table change: SearchText folds more since 2026-12-02 (heh and yeh forms, native digits, soft hyphen), so every saved search
-    // text is folded again, in the background and resumable (SearchRefold, started from StoreHolder.backfill), from the first item.
-    // The key is SearchRefold.CURSOR_KEY (schema-upgrade.test.mjs checks they agree).
-    internal val SCHEMA_V12 = listOf(
-      "INSERT OR REPLACE INTO meta(k, v) VALUES ('searchRefoldCursor', '0')",
-    )
 
     // Runs after SCHEMA_V6, in its transaction: the old names become the new ones (money out), and a money-in txn holding a name that is not a money-in category is cleared to be categorised again.
     internal const val V6_RENAME = "UPDATE txns SET category = ? WHERE category = ? AND direction = 'OUT'"

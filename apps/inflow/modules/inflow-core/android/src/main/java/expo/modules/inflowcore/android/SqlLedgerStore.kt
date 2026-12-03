@@ -4,7 +4,7 @@ import android.database.Cursor
 import expo.modules.inflowcore.core.Channel
 import expo.modules.inflowcore.core.Direction
 import expo.modules.inflowcore.core.LedgerStore
-import expo.modules.inflowcore.core.NexusShares
+import expo.modules.inflowcore.android.LedgerSql.PUSH_SOURCE
 import expo.modules.inflowcore.core.Parsed
 import expo.modules.inflowcore.core.Payment
 import expo.modules.inflowcore.core.ReceiptLink
@@ -125,24 +125,13 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   override fun sourceBlocked(itemId: Long): Boolean =
     db.rawQuery("SELECT 1 FROM tombstones WHERE hash = ?", "$BLOCKED_PREFIX$itemId").use { it.moveToFirst() }
 
-  /**
-   * Ask AI (R35): the newest `limit` non-own transactions in the range, of any age (not only since the first key). One with a
-   * source that is an OTP, or belongs to an app, sender or recording the owner kept from the AI, is left out. R44 also reads the source's
-   * stored channel, which outlives a deleted item: a transaction with a push (NOTIFICATION) source is never sent, even once that item is gone.
-   */
-  fun askTxns(from: Long, to: Long, limit: Int): List<Txn> =
-    txns(
-      "t.own = 0 AND t.at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM txn_sources s JOIN items i ON i.id = s.item_id " +
-        "WHERE s.txn_id = t.id AND NOT (${SqlItemStore.NEVER_SEND_FILTER})) AND NOT EXISTS (SELECT 1 FROM txn_sources p WHERE p.txn_id = t.id AND $PUSH_SOURCE) " +
-        "AND NOT EXISTS (SELECT 1 FROM txn_sources k JOIN tombstones n ON n.hash = '${SqlItemStore.NEVER_SENT_PREFIX}' || k.item_id WHERE k.txn_id = t.id) " +
-        "ORDER BY t.at DESC, t.id DESC LIMIT ?",
-      from, to, limit.toLong(),
-    )
+  /** Ask AI (R35, LedgerSql.askTxns): non-own transactions in the range, of any age, none with a source kept from the AI or a push source. */
+  fun askTxns(from: Long, to: Long, limit: Int): List<Txn> = LedgerSql.askTxns(from, to, limit).let { txnsSql(it.sql, *it.array) }
 
   /** Every transaction (own ones too) with `from <= at < to`, oldest first: what a report is made from. */
   fun between(from: Long, to: Long): List<Txn> = txns("t.at >= ? AND t.at < ? ORDER BY t.at, t.id", from, to)
 
-  fun nexusDebits(sinceId: Long, from: Long, limit: Int): List<Txn> = txns(NEXUS_DEBITS_WHERE, sinceId, from, limit.toLong())
+  fun nexusDebits(sinceId: Long, from: Long, limit: Int): List<Txn> = LedgerSql.nexusDebits(sinceId, from, limit).let { txnsSql(it.sql, *it.array) }
 
   override fun undecided(): List<Txn> = txns("t.own_set = 0 AND t.pair_id IS NULL")
 
@@ -270,12 +259,10 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
     }
   }
 
-  private fun txns(where: String, vararg args: Any?): List<Txn> =
-    db.rawQuery(
-      "SELECT t.id, t.direction, t.amount_minor, t.currency, t.account, t.counterparty, t.tx_id, t.at, t.own, t.own_set, t.pair_id, " +
-        "(SELECT group_concat(channel) FROM txn_sources s WHERE s.txn_id = t.id), t.category, t.label, t.by_ai, t.category_set FROM txns t WHERE $where",
-      *args,
-    ).use { c ->
+  private fun txns(where: String, vararg args: Any?): List<Txn> = txnsSql(LedgerSql.txns(where), *args)
+
+  private fun txnsSql(sql: String, vararg args: Any?): List<Txn> =
+    db.rawQuery(sql, *args).use { c ->
       buildList {
         while (c.moveToNext()) {
           add(
@@ -325,9 +312,5 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
       "SUM(CASE direction WHEN 'IN' THEN amount_minor ELSE 0 END), SUM(CASE direction WHEN 'OUT' THEN amount_minor ELSE 0 END), COUNT(*), MAX(at) " +
       "FROM txns WHERE at >= ? AND at < ? GROUP BY own, CASE WHEN own = 1 THEN '' ELSE lower($PARTY) END, currency " +
       "ORDER BY SUM(amount_minor) DESC, 1"
-    // The channel column is a comma list; ',NOTIFICATION,' is a source that was a bare push (WhatsApp, a bank app), whatever became of its item.
-    private const val PUSH_SOURCE = "instr(',' || p.channel || ',', ',NOTIFICATION,') > 0"
-    // Nexus's debits: money out, own transfers left out, since a time; only the newest MAX_DEBITS by id can ever be paged through.
-    val NEXUS_DEBITS_WHERE = "t.id > ? AND t.id IN (SELECT id FROM txns WHERE direction = 'OUT' AND own = 0 AND at >= ? ORDER BY id DESC LIMIT ${NexusShares.MAX_DEBITS}) ORDER BY t.id LIMIT ?"
   }
 }

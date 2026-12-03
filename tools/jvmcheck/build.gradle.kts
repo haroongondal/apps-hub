@@ -15,6 +15,9 @@ dependencies {
   implementation("com.squareup.okhttp3:okhttp:4.9.2")
   testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
   testImplementation("junit:junit:4.13.2")
+  // Real SQLite for the SQL tests (Inflow's filters run as text against it): test runtime only, never on an app's build.
+  // The tests reach it through java.sql.DriverManager, so on the Mac, where the driver is absent, they use the sqlite3 command line instead.
+  testRuntimeOnly("org.xerial:sqlite-jdbc:3.46.1.3")
 }
 kotlin { jvmToolchain(21) }
 // A module that uses our own ai-hub-client also compiles that client's pure core sources.

@@ -10,13 +10,13 @@ import org.junit.Test
 class ReceiptLinkSqlTest {
   private val sqlite = listOf("/usr/bin/sqlite3", "/opt/homebrew/bin/sqlite3").firstOrNull { File(it).canExecute() }
   private val schema = listOf(
-    SqlItemStore.SCHEMA_V1, SqlItemStore.SCHEMA_V2, SqlItemStore.SCHEMA_V3, SqlItemStore.SCHEMA_V4, SqlItemStore.SCHEMA_V5, SqlItemStore.SCHEMA_V6,
-    SqlItemStore.SCHEMA_V7, SqlItemStore.SCHEMA_V8, SqlItemStore.SCHEMA_V9, SqlItemStore.SCHEMA_V10, SqlItemStore.SCHEMA_V11,
+    InflowSchema.SCHEMA_V1, InflowSchema.SCHEMA_V2, InflowSchema.SCHEMA_V3, InflowSchema.SCHEMA_V4, InflowSchema.SCHEMA_V5, InflowSchema.SCHEMA_V6,
+    InflowSchema.SCHEMA_V7, InflowSchema.SCHEMA_V8, InflowSchema.SCHEMA_V9, InflowSchema.SCHEMA_V10, InflowSchema.SCHEMA_V11,
   ).flatten().joinToString("") { "$it;\n" }
 
   private val v10 = listOf(
-    SqlItemStore.SCHEMA_V1, SqlItemStore.SCHEMA_V2, SqlItemStore.SCHEMA_V3, SqlItemStore.SCHEMA_V4, SqlItemStore.SCHEMA_V5, SqlItemStore.SCHEMA_V6,
-    SqlItemStore.SCHEMA_V7, SqlItemStore.SCHEMA_V8, SqlItemStore.SCHEMA_V9, SqlItemStore.SCHEMA_V10,
+    InflowSchema.SCHEMA_V1, InflowSchema.SCHEMA_V2, InflowSchema.SCHEMA_V3, InflowSchema.SCHEMA_V4, InflowSchema.SCHEMA_V5, InflowSchema.SCHEMA_V6,
+    InflowSchema.SCHEMA_V7, InflowSchema.SCHEMA_V8, InflowSchema.SCHEMA_V9, InflowSchema.SCHEMA_V10,
   ).flatten().joinToString("") { "$it;\n" }
 
   private fun bind(sql: String, vararg args: Any): String = args.fold(sql) { s, a -> s.replaceFirst("?", if (a is String) "'$a'" else a.toString()) }
@@ -34,7 +34,7 @@ class ReceiptLinkSqlTest {
   private val txn = "INSERT INTO txns(id, direction, amount_minor, currency, account, at) VALUES (5, 'OUT', 125000, 'PKR', 'Meezan 1234', 1);\n"
 
   @Test fun v11AddsOneTableKeyedByTheTransaction() {
-    assertEquals(listOf("CREATE TABLE receipt_links(txn_id INTEGER PRIMARY KEY, nexus_item TEXT NOT NULL, linked_at INTEGER NOT NULL)"), SqlItemStore.SCHEMA_V11)
+    assertEquals(listOf("CREATE TABLE receipt_links(txn_id INTEGER PRIMARY KEY, nexus_item TEXT NOT NULL, linked_at INTEGER NOT NULL)"), InflowSchema.SCHEMA_V11)
   }
 
   @Test fun aSecondLinkReplacesTheFirstAndRemoveDeletesIt() {
@@ -66,7 +66,7 @@ class ReceiptLinkSqlTest {
       "INSERT INTO txn_sources(txn_id, item_id, channel, at) VALUES (5, 1, 'SMS', 1);\n" +
       "INSERT INTO medicines(name, dose, times, days, start_day, created_at) VALUES ('m', '1', '08:00', '1', '2026-11-01', 1);\n" +
       "PRAGMA user_version = 10;\n"
-    val upgrade = SqlItemStore.SCHEMA_V11.joinToString("") { "$it;\n" } + "PRAGMA user_version = 11;\n"
+    val upgrade = InflowSchema.SCHEMA_V11.joinToString("") { "$it;\n" } + "PRAGMA user_version = 11;\n"
     val out = rows(
       rowsV10 + upgrade +
         "SELECT (SELECT COUNT(*) FROM items) || '|' || (SELECT COUNT(*) FROM txns) || '|' || (SELECT COUNT(*) FROM txn_sources) || '|' || (SELECT COUNT(*) FROM medicines) || '|' || (SELECT COUNT(*) FROM receipt_links);\n" +
