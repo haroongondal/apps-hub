@@ -80,4 +80,24 @@ class QueueTest {
     q.done(a)
     assertNull(q.next(0))
   }
+
+  @Test fun aHeldForegroundRequestDoesNotStopBackgroundWorkOnTheOtherServiceAndRunsFirstOnceTheHoldEnds() {
+    val q = Queue(limit = 1)
+    q.enqueue(item("bg-groq"))
+    q.enqueue(item("fg-gemini", Priority.FOREGROUND, "gemini"))
+    q.enqueue(item("bg-gemini", s = "gemini"))
+    q.onLimited("gemini", 30_000, 0)
+    assertEquals("bg-groq", q.next(0)?.id)
+    assertNull("both Gemini requests wait out the hold", q.next(29_999))
+    assertEquals("fg-gemini", q.next(30_000)?.id)
+  }
+
+  @Test fun aRequestCancelledWhileItsServiceIsHeldLeavesTheRestInOrder() {
+    val q = Queue(limit = 1)
+    listOf("a", "b", "c").forEach { q.enqueue(item(it)) }
+    q.onLimited("groq", 5_000, 0)
+    assertTrue(q.cancel("a"))
+    assertFalse("a second cancel finds nothing", q.cancel("a"))
+    assertEquals("b", q.next(5_000)?.id)
+  }
 }
