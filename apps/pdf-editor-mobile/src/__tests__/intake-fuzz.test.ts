@@ -13,6 +13,7 @@ import {
   MAX_TEXT,
   MAX_UPLOAD_BYTES,
   parseInbox,
+  type SharedFile,
   type Sniffed,
 } from '../nexus/share-intake.ts';
 import { isRealDay, MAX_MERCHANT, MAX_MINOR, parseReceiptReply } from '../nexus/receipt-parse.ts';
@@ -110,7 +111,7 @@ test('the share inbox manifest is read or dropped, and its classification keeps 
         assert.ok(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(e.text) && e.text.trim() !== '', `${label}: note text`);
         continue;
       }
-      const f = p.files[n - fromText];
+      const f: SharedFile = p.files[n - fromText];
       assert.equal(e.file, f.file, label);
       assert.ok(f && f.refused === null && f.size > 0 && f.size === e.size, `${label}: accepted file`);
       const said = f.mime.toLowerCase().split(';')[0].trim();
