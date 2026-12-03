@@ -442,7 +442,7 @@ Current apps:
   1:1 or 16:9 (1080 px on the short side); a live preview (`CompositionView`) before Make, and progress and Stop on the same screen.
   The reel is an optional `reel` block on the `compose` plan, built on Media3 only (no FFmpeg): face-aware pan and
   zoom, cross fades, slides, zooms and dips, a title card (the hero photo blurred and darkened into a picture in the app's
-  cache, `cacheDir/reel-title`, at most 4 kept; bundled Atkinson Hyperlegible Next; Cinematic uses the phone's serif), an
+  cache, `cacheDir/reel-title`, at most 4 kept; bundled Atkinson Hyperlegible Next; Cinematic uses the phone's serif, and no serif font file is added: owner decision 2026-12-03), an
   outro, a colour look and music fades; a reel whose overlays fail is made again with dips and the title's words baked
   into the title card (on a plain dark card when the hero photo cannot be read), so the retry lays nothing over the
   photos. The preview never bakes the card on the UI thread: it uses a cached card or bakes one in the background and
@@ -456,7 +456,7 @@ Current apps:
   the phone. "Make another version" makes the same photos in the next
   style; when the preview cannot play, the screen lists the reel shot by shot; Swap's suggestions put photos much like
   one the owner removed in this session last; each photo tile tells a screen reader why it was picked. No songs are
-  bundled. A song preview downloads, and Free
+  bundled (owner decision 2026-12-03: reels use the owner's Freesound picks, a song from the phone, or none). A song preview downloads, and Free
   songs' Play button streams it, only from `freesound.org` or a host under it (checked in TS and Kotlin), only on the
   owner's tap; Play stops when the panel closes or the app goes to the background. The key screen's Paste button reads
   the clipboard only on that tap and keeps it only when it looks like a key; "Open Freesound's key page" opens the
@@ -806,7 +806,7 @@ Current apps:
   before this change are deleted from `ai_keys` only after the first SUCCESSFUL hub chat (a real reply) on the
   phone, never on `available()` alone and never after a hub error; a stored marker (`aiHubWorked`) makes the
   cleanup run again at every start. A hub reply that names a model Inflow does not price counts at the
-  dearest known price toward the daily limit. Health text (owner to confirm): the
+  dearest known price toward the daily limit. Health text (owner decision 2026-12-03: confirmed): the
   Doctor summary (on the owner's tap, after the preview) and Ask AI with 'Include health in Ask AI' on go
   through the hub, so the text reaches Groq or Gemini, whichever AI hub uses for chat; both switches stay off
   by default with consent copy 'Your health text goes to Groq or Gemini, whichever AI hub uses for chat,
@@ -932,7 +932,7 @@ Current apps:
   turns it on in the hub, and a refused app is listed as pending (package and last time only, at
   most 20). Strongroom is always refused, and so is every `com.haroon.strongroom.*` package (test builds). The hub keeps per-app counts (calls, tokens, last used)
   and a per-call log of app, job, service and time (never prompt, reply or key; newest 200; the
-  owner can clear it; whether it stays is the owner's call). Apps use it through
+  owner can clear it; kept as it is, owner decision 2026-12-03). Apps use it through
   `packages/ai-hub-client` (Kotlin `AiHubClient` plus TS `aiHub`; the AIDL copy is checked byte
   for byte against the hub's) and never log prompts or replies. The client reports `hub-missing`,
   `not-allowed`, `version` and `no-key` as the kinds an app may fall back on. Nexus, Inflow and
