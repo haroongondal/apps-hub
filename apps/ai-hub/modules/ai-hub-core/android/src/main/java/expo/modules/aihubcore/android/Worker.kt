@@ -30,6 +30,7 @@ import expo.modules.aihubcore.core.Service
 import expo.modules.aihubcore.core.Settings
 import expo.modules.aihubcore.core.Usage
 import expo.modules.aihubcore.core.UsageDays
+import expo.modules.aihubcore.core.pauseUnless
 import expo.modules.aihubcore.core.readCapped
 import expo.modules.aihubcore.core.routeFor
 import expo.modules.aihubcore.core.withImage
@@ -205,7 +206,9 @@ class Worker(context: Context) {
     val r = p.request
     val chosen = models()
     val choice = chosen.getValue(r.job)
-    val provider = Provider(ring(), transport, onKey = ::noteKey)
+    // Once cancel() or shutdown() has answered the caller, a rate-limit wait ends and nothing more is sent.
+    val stop = { p.settled }
+    val provider = Provider(ring(), transport, sleep = { pauseUnless(it, stop) }, onKey = ::noteKey, stop = stop)
     return when (r.job) {
       Job.CHAT, Job.VISION -> {
         val messages = if (r.job == Job.VISION) withImage(r.messages, r.mime!!, Base64.encodeToString(read(p), Base64.NO_WRAP)) else r.messages
