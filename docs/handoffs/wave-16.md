@@ -46,3 +46,60 @@ Before every agent launch, every merge batch and every phase boundary, read this
   - Schedule `send_later` for `resetsAt` plus 5 minutes, with the message: "Usage limit reset: continue the current wave from its handoff".
 - The owner's hard stop is the claude.ai setting Settings > Usage, which turns usage credits off or caps them.
 - **Resume:** paused on 2026-12-03 at about 01:45 UTC. Resumed at the owner's word at about 01:55 UTC. The limit status was allowed, five_hour, resetting 04:30 UTC, with no overage.
+
+## Done (2026-12-03)
+
+**Wave 16 is DONE.** Merged: fz-net, fz-links, fz-inflow, fz-content and fz-secrets. The pause noted above is resolved. Docs are in 273033fd.
+
+Gates on wave-16:
+- `pnpm -r test`: 0 failures.
+- Typecheck: 0 errors.
+- Release tests: 117/0.
+- `gate.sh --all`: 28 projects, 0 errors.
+- Harness, 0 failures and stubcalls=0 in every module:
+
+| Module | Tests |
+|---|---|
+| inflow | 1068 |
+| strongroom | 733 |
+| deputy | 546 |
+| design | 333 |
+| halo | 292 |
+| ai-hub | 205 |
+| open-tunnel | 167 |
+| notch | 144 |
+| clipboard | 131 |
+| netlens | 121 |
+
+**Most important fixes:**
+- **PDF Black out leaks, now refused:**
+  - malformed operands;
+  - negative Tc;
+  - Tz or scaled spacing;
+  - q/Q inside BT;
+  - inline images;
+  - Type3.
+- **Inflow:**
+  - An OTP with a long amount and payee went to AI.
+  - A bank regex stalled Gmail sync.
+- **Strongroom:**
+  - Phone and extension host rules now match (6,000 shared vectors).
+  - Percent-decoding of non-ASCII hex.
+- **TunnelWall:**
+  - `remote` was read inside certificate blocks.
+  - Junk relay rows.
+- **Text sanitising:** about 10 places now drop lone surrogates and control, bidi or tag characters from cross-app rows and imports.
+
+**Owner to-do before releasing Strongroom:** paste the official Unicode License v3 text (https://www.unicode.org/license.txt) into strongroom-vault `src/main/resources/idna-uts46.txt`, where the TODO is. It couldn't be fetched here, so no copy was written from memory.
+
+## Next (for whoever resumes)
+1. Follow the usage-limit rule above before every launch.
+2. Wave 17 is the default under the owner's standing instruction: fuzz and property-test the remaining state machines. That covers:
+   - Deputy's agent loop and schedules;
+   - Nexus Meeting service state;
+   - the Store install queue;
+   - Inflow's Gmail sync state;
+   - the TunnelWall connect, kill switch and failover machine;
+   - the Electron main-process IPC (no Electron run).
+
+   Same method as Waves 14-16: worktrees `w17/<part>`, no git stash, gate.sh after any Kotlin change.
