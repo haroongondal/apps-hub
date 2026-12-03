@@ -75,7 +75,8 @@ export function meetingFlow<Item>(p: MeetingPorts<Item>) {
     const id = session.itemId;
     const item = await p.addMeeting(id, new Date(session.startedAt), () => {});
     // Only the folder that still holds this meeting: a meeting started since (from another screen) keeps its own.
-    if ((await readSession())?.itemId === id) p.discard();
+    // A failed read leaves the folder; the next check finds the item saved and clears it then.
+    if ((await readSession().catch(() => null))?.itemId === id) p.discard();
     return item;
   }
 
