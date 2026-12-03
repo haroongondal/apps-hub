@@ -23,10 +23,17 @@ export const OK_FADE_MS = 14 * 24 * 60 * 60 * 1000;
 export const FAIL_PENALTY = 10;
 export const FAIL_PENALTY_MAX_FAILS = 5;
 export const FAIL_FADE_MS = 3 * 24 * 60 * 60 * 1000;
+/** A stamp this far ahead of the clock is a small clock correction, not a clock that was set back. */
+export const FUTURE_STAMP_SLACK_MS = 60_000;
 
+// A stamp up to a minute ahead is a small clock correction and counts in full. One further ahead was written before the clock
+// was set back, so how long ago it happened is unknown: it counts for nothing (as listIsStale treats a list stamped in the
+// future), or it would keep its whole weight until the clock caught up, which can be months.
 const fade = (sinceMs: number, nowMs: number, spanMs: number): number => {
   const age = nowMs - sinceMs;
-  if (!Number.isFinite(age) || age < 0) return 1;
+  if (!Number.isFinite(age)) return 1;
+  if (age < -FUTURE_STAMP_SLACK_MS) return 0;
+  if (age < 0) return 1;
   return age >= spanMs ? 0 : 1 - age / spanMs;
 };
 
@@ -102,9 +109,6 @@ export interface RefreshInput {
   /** The owner pulled to refresh or tapped Refresh. */
   manual: boolean;
 }
-
-/** A stamp this far ahead of the clock is a small clock correction, not a clock that was set back. */
-export const FUTURE_STAMP_SLACK_MS = 60_000;
 
 /**
  * Whether the cached list is old enough to fetch again. Never fetched is stale, and so is a stamp more than a

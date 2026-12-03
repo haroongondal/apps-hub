@@ -11,6 +11,7 @@ import {
   recordRelayOk,
   rememberedIds,
   listIsStale,
+  FUTURE_STAMP_SLACK_MS,
   shouldRefreshList,
   type RelayHistoryEntry,
 } from '../relay-memory.ts';
@@ -126,4 +127,17 @@ test('refresh: a list stamped in the future (the clock was set back) counts as s
   assert.equal(listIsStale(NOW - HOUR + 1, NOW, HOUR), false);
   assert.equal(listIsStale(NOW - HOUR, NOW, HOUR), true);
   assert.equal(listIsStale(null, NOW, HOUR), true);
+});
+
+test('history stamped ahead of the clock (the clock was set back since) counts for nothing, like a list stamped in the future', () => {
+  const node = relay(1, 30);
+  const ahead = NOW + 400 * DAY;
+  assert.equal(adjustedScore(node, entry(node.id, { lastOkMs: ahead }), NOW), 30);
+  assert.equal(adjustedScore(node, entry(node.id, { fails: 5, lastFailMs: ahead }), NOW), 30);
+  // A relay that missed the probe does not count as answered on a success the clock has not reached.
+  const answered = { ...relay(2, 10), measuredRttMs: 40 };
+  const silent = { ...relay(3, 90), measuredRttMs: null };
+  assert.deepEqual(rankWithHistory([silent, answered], [entry(silent.id, { lastOkMs: ahead })], NOW).map((n) => n.hostName), ['r2', 'r3']);
+  // Up to a minute ahead is a small clock correction: the stamp counts in full.
+  assert.equal(adjustedScore(node, entry(node.id, { lastOkMs: NOW + FUTURE_STAMP_SLACK_MS }), NOW), 30 + 15);
 });
