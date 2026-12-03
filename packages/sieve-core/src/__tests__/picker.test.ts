@@ -223,3 +223,12 @@ test('parsePick refuses raw whitespace other than the space after an escape or a
   }
   assert.deepEqual(parsePick(pick('div.ad\\a0 '), PAGE), { host: 'www.example.com', selector: 'div.ad\\a0 ' });
 });
+
+// Edges a hand-run mutation pass (Wave 19) found untested.
+test('parsePick takes a selector of up to 1000 characters and a message host of up to 253', () => {
+  const sel = (n: number) => `#a${'b'.repeat(n - 2)}`;
+  assert.deepEqual(parsePick(pick(sel(1000)), PAGE), { host: 'www.example.com', selector: sel(1000) });
+  assert.equal(parsePick(pick(sel(1001)), PAGE), null);
+  assert.deepEqual(parsePick(pick('div.a', 'h'.repeat(253)), PAGE), { host: 'www.example.com', selector: 'div.a' });
+  assert.equal(parsePick(pick('div.a', 'h'.repeat(254)), PAGE), null);
+});

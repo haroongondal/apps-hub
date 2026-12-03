@@ -148,3 +148,22 @@ test('a manifest with the same app id twice is refused', () => {
   assert.equal(StoreManifestSchema.safeParse({ ...m, apps: [m.apps[0], { ...m.apps[0], id: 'store' }] }).success, true);
 });
 
+
+// Edges a hand-run mutation pass (Wave 19) found untested: each fails if its schema rule is loosened.
+test('an Android release with an empty package name, an empty APK path or a signer that is not hex is refused', () => {
+  const ok = release(2);
+  assert.equal(AndroidReleaseSchema.safeParse(ok).success, true);
+  const bad: [string, Partial<AndroidRelease>][] = [
+    ['empty package name', { packageName: '' }],
+    ['empty APK path', { apkPath: '' }],
+    ['signer in capitals', { signingCertSha256: SIGNING_CERT_SHA256.toUpperCase() }],
+    ['signer one char short', { signingCertSha256: SIGNING_CERT_SHA256.slice(1) }],
+    ['signer with a colon list', { signingCertSha256: SIGNING_CERT_SHA256.match(/../g)!.join(':') }],
+    ['signer empty', { signingCertSha256: '' }],
+  ];
+  for (const [what, change] of bad) {
+    assert.equal(AndroidReleaseSchema.safeParse({ ...ok, ...change }).success, false, what);
+    const manifest = { schemaVersion: 1, generatedAt: new Date(0).toISOString(), apps: [{ ...app, android: { ...ok, ...change } }] };
+    assert.equal(StoreManifestSchema.safeParse(manifest).success, false, `${what} in a manifest`);
+  }
+});
