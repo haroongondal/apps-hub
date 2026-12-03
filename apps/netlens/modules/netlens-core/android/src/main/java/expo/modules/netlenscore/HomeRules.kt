@@ -252,3 +252,43 @@ object DeputyProposal {
     else -> "refused"
   }
 }
+
+/** The decisions of HomeWatch's background checks without Android: HomeWatchWork.kt does the lookups, the fetch and the sweep. */
+object HomeChecks {
+  /** One network Android knows of, looked up locally (capabilities and link properties). */
+  data class Candidate<N>(val network: N, val wifi: Boolean, val vpn: Boolean, val gateway: String?, val localIp: String?)
+
+  data class Lan<N>(val network: N, val localIp: String)
+
+  /**
+   * The first Wi-Fi network (not a VPN) whose default gateway is the saved home gateway AND whose router answers with the
+   * pinned ID (HomeRouter); null otherwise. The router's description is fetched only from such a network's gateway.
+   */
+  inline fun <N> homeLan(home: HomeNetwork, candidates: List<Candidate<N>>, fetch: (Candidate<N>, HomeRouter.Target) -> String?): Lan<N>? {
+    val target = HomeRouter.target(home.routerUrl, home.gatewayIp) ?: return null
+    for (c in candidates) {
+      if (!c.wifi || c.vpn) continue
+      val localIp = c.localIp ?: continue
+      if (c.gateway != home.gatewayIp) continue
+      if (HomeRouter.matches(home, c.gateway, fetch(c, target))) return Lan(c.network, localIp)
+    }
+    return null
+  }
+
+  /** The tagged people's last addresses on the home /24: the only addresses "Tell me who is home" probes. */
+  fun whoIsHomeTargets(people: List<PersonWatch>, localIp: String): List<String> =
+    people.flatMap { it.ips }.filter { HomeSubnet.sameSlash24(it, localIp) }.distinct()
+
+  /** One who-is-home check's answer, unless the saved home changed while it ran. */
+  fun afterWhoIsHome(s: HomeWatchState, homeId: String, alive: Set<String>, now: Long): HomeWatchState =
+    if (s.settings.home?.networkId != homeId) s
+    else s.copy(people = s.people.map { p -> p.copy(state = Presence.next(p.state, p.ips.any { it in alive }, now)) })
+
+  /** One new-device check's answer and the devices to report, unless the home changed or the switch went off while it ran. */
+  fun afterNewDevices(s: HomeWatchState, home: HomeNetwork, localIp: String, ordered: List<NewDevices.Alive>, aliveIps: Set<String>, now: Long): Pair<HomeWatchState, List<NewDevices.Alert>> {
+    if (s.settings.home?.networkId != home.networkId || !s.settings.newDevices) return s to emptyList()
+    val fresh = NewDevices.find(ordered, s.known, s.alerts, localIp, home.gatewayIp, now)
+      .map { NewDevices.Alert(it.ip, now, NewDevices.guess(it.port), acknowledged = false) }
+    return s.copy(alerts = NewDevices.record(s.alerts, fresh, now), known = NewDevices.refreshKnown(s.known, aliveIps, now)) to fresh
+  }
+}

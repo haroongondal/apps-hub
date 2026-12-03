@@ -218,20 +218,23 @@ object HomeWatch {
   @Suppress("DEPRECATION") // allNetworks: a one-shot lookup from a worker, same as PlatformNetwork.lanNetwork
   suspend fun homeLan(context: Context, home: HomeNetwork): HomeLan? {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
-    val target = HomeRouter.target(home.routerUrl, home.gatewayIp) ?: return null
-    for (network in cm.allNetworks) {
-      val caps = cm.getNetworkCapabilities(network) ?: continue
-      if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
-      val link = cm.getLinkProperties(network) ?: continue
-      val gateway = link.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.hostAddress
-      val localIp = link.linkAddresses.map { it.address }.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
-      if (gateway != home.gatewayIp || localIp == null) continue
-      val description = NameProbes.tcpFetch(target.ip, target.port, HomeRouter.request(target), HomeRouter.TIMEOUT_MS, HomeRouter.MAX_BYTES) {
-        network.socketFactory.createSocket()
-      }
-      if (HomeRouter.matches(home, gateway, description)) return HomeLan(network, localIp)
+    val candidates = cm.allNetworks.mapNotNull { network ->
+      val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
+      val link = cm.getLinkProperties(network) ?: return@mapNotNull null
+      HomeChecks.Candidate(
+        network,
+        wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+        vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+        gateway = link.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.hostAddress,
+        localIp = link.linkAddresses.map { it.address }.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress,
+      )
     }
-    return null
+    val lan = HomeChecks.homeLan(home, candidates) { c, target ->
+      NameProbes.tcpFetch(target.ip, target.port, HomeRouter.request(target), HomeRouter.TIMEOUT_MS, HomeRouter.MAX_BYTES) {
+        c.network.socketFactory.createSocket()
+      }
+    } ?: return null
+    return HomeLan(lan.network, lan.localIp)
   }
 
   private suspend fun sweep(lan: HomeLan, ips: List<String>): Map<String, DiscoveredHostPayload> {
@@ -251,14 +254,11 @@ object HomeWatch {
     if (!state.settings.whoIsHome) return
     val started = System.currentTimeMillis()
     val lan = homeLan(context, home).also { recordHomeNow(context, home, it, started) } ?: return
-    val ips = state.people.flatMap { it.ips }.filter { HomeSubnet.sameSlash24(it, lan.localIp) }.distinct()
-    val alive = sweep(lan, ips)
+    val alive = sweep(lan, HomeChecks.whoIsHomeTargets(state.people, lan.localIp))
     val now = System.currentTimeMillis()
     var changed = false
     HomeWatchStore.update(context) { s ->
-      if (s.settings.home?.networkId != home.networkId) s
-      else s.copy(people = s.people.map { p -> p.copy(state = Presence.next(p.state, p.ips.any { it in alive }, now)) })
-        .also { changed = ChangedPing.presenceChanged(s.people, it.people) }
+      HomeChecks.afterWhoIsHome(s, home.networkId, alive.keys, now).also { changed = ChangedPing.presenceChanged(s.people, it.people) }
     }
     if (changed) ping(context, newDevice = false, presenceChanged = true)
   }
@@ -286,10 +286,9 @@ object HomeWatch {
     val ordered = HomeSubnet.sweepHosts(lan.localIp).mapNotNull { alive[it] }.map { NewDevices.Alive(it.ip, it.winningPort) }
     var fresh: List<NewDevices.Alert> = emptyList()
     HomeWatchStore.update(context) { s ->
-      if (s.settings.home?.networkId != home.networkId || !s.settings.newDevices) return@update s
-      fresh = NewDevices.find(ordered, s.known, s.alerts, lan.localIp, home.gatewayIp, now)
-        .map { NewDevices.Alert(it.ip, now, NewDevices.guess(it.port), acknowledged = false) }
-      s.copy(alerts = NewDevices.record(s.alerts, fresh, now), known = NewDevices.refreshKnown(s.known, alive.keys, now))
+      val (next, found) = HomeChecks.afterNewDevices(s, home, lan.localIp, ordered, alive.keys, now)
+      fresh = found
+      next
     }
     fresh.take(MAX_NOTIFICATIONS).forEach { notifyNewDevice(context, it) }
     if (fresh.isNotEmpty()) ping(context, newDevice = true, presenceChanged = false)

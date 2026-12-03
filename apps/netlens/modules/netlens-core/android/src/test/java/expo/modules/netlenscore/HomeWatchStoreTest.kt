@@ -25,6 +25,24 @@ class HomeWatchStoreTest {
     assertEquals(12, s.settings.newDeviceHours)
   }
 
+  @Test fun anAppSyncKeepsWhenACheckLastSawASavedDevice() {
+    val day = 86_400_000L
+    val t0 = 1_800_000_000_000L
+    val laptop = "192.168.1.30"
+    val snapshot = mapOf<String, Any?>("known" to listOf(mapOf("ip" to laptop, "lastSeenAt" to t0, "tagged" to false)))
+    var s = HomeWatchStore.applyFromApp(HomeWatchState(), on, snapshot)
+    val homeNet = s.settings.home!!
+    val alive = listOf(NewDevices.Alive(laptop, 445))
+    // A check sees the laptop 29 days after the app last did.
+    s = HomeChecks.afterNewDevices(s, homeNet, "192.168.1.50", alive, setOf(laptop), t0 + 29 * day).first
+    // The app opens two days later with the laptop off: its own list still says it saw the laptop at t0.
+    s = HomeWatchStore.applyFromApp(s, on, snapshot)
+    assertEquals(t0 + 29 * day, s.known.single().lastSeenAt)
+    // The laptop comes back on: seen by a check three days ago, so it is not new.
+    val (_, fresh) = HomeChecks.afterNewDevices(s, homeNet, "192.168.1.50", alive, setOf(laptop), t0 + 32 * day)
+    assertEquals(emptyList<NewDevices.Alert>(), fresh)
+  }
+
   @Test fun badSettingsFallBackToOffAndSixHours() {
     val s = HomeWatchStore.applyFromApp(
       HomeWatchState(),
