@@ -1,9 +1,10 @@
 import type { SongHit } from '@apps-hub/media-core';
 import { Button, Field, Group, Notice, Row, Text } from '@apps-hub/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { plainError } from './errors';
 import { downloadSong, loadToken, saveToken, searchSongs } from './songs';
+import { newestOnly } from '../timeline/latest';
 import { timeText } from './tools';
 
 export interface PickedSong { uri: string; name: string; durationS: number }
@@ -30,6 +31,10 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
     try { await job(); } catch (e) { setError(say(e)); } finally { setBusy(false); }
   }
 
+  // The keyboard's search key works while a search runs (the opening popular list, or More songs): only the newest
+  // search may fill the list, and page 2 adds to the list it was asked for.
+  const searches = useRef(newestOnly()).current;
+
   const saveKey = () => run(async () => {
     if (!keyDraft.trim()) throw new Error('Paste your Freesound key first.');
     await saveToken(keyDraft);
@@ -38,8 +43,10 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
   });
 
   const search = (next: number) => run(async () => {
+    const current = searches.take();
     const got = await searchSongs(query, token ?? '', next);
-    setHits(next === 1 ? got.hits : [...hits, ...got.hits]);
+    if (!current()) return;
+    setHits(prev => (next === 1 ? got.hits : [...prev, ...got.hits]));
     setPage(next);
     setHasMore(got.hasMore);
   });
