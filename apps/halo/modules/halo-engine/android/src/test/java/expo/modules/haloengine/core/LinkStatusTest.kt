@@ -92,6 +92,15 @@ class LinkStatusTest {
     assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 0, hiddenPrivate = true), LinkStatus.report(privateOnly, SettingsLinks(briefing = true), log, now).sources.single())
     assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 2), LinkStatus.report(privateOnly, SettingsLinks(briefing = true, briefingPrivate = true), log, now).sources.single())
     assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 0), LinkStatus.report(LinkSnapshot(), SettingsLinks(briefing = true), log, now).sources.single())
+    // Wave 28: Halo never shows Inflow's home line, so a briefing of only "Ali is home" is "no briefing yet" whatever the
+    // private switch says. It must not ask the owner to turn the switch on, which would only flip it to "no briefing yet".
+    val homeOnly = snap.copy(briefing = listOf(BriefingLine(5, LinkSurfaces.HOME_KIND, "Ali is home", null, true)))
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 0), LinkStatus.report(homeOnly, SettingsLinks(briefing = true), log, now).sources.single())
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 0), LinkStatus.report(homeOnly, SettingsLinks(briefing = true, briefingPrivate = true), log, now).sources.single())
+    // A home line beside a private line still hides only the private one.
+    val homeAndMedicine = snap.copy(briefing = listOf(BriefingLine(5, LinkSurfaces.HOME_KIND, "Ali is home", null, true), BriefingLine(3, "medicine", "Medicine at 9", null, true)))
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 0, hiddenPrivate = true), LinkStatus.report(homeAndMedicine, SettingsLinks(briefing = true), log, now).sources.single())
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 1), LinkStatus.report(homeAndMedicine, SettingsLinks(briefing = true, briefingPrivate = true), log, now).sources.single())
     val waitingOnly = LinkStatus.report(snap, SettingsLinks(waitingAod = true), log, now)
     assertEquals(listOf(LinkStatus.INFLOW_WAITING, LinkStatus.DEPUTY_WAITING), waitingOnly.sources.map { it.id })
     // Shields off in TunnelWall: no row, so a zero and no alert.
