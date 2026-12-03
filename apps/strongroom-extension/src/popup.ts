@@ -517,7 +517,7 @@ async function detailScreen(id: string, back: () => unknown = vaultScreen) {
   const del = button('Delete', () => guarded(msg, [del], async () => {
     if (!sure) {
       sure = true;
-      del.textContent = 'Tap again to delete';
+      del.textContent = 'Click again to delete';
       del.disabled = false;
       return;
     }
@@ -535,7 +535,7 @@ async function detailScreen(id: string, back: () => unknown = vaultScreen) {
   const removeCode = button('Remove code', () => guarded(msg, [removeCode], async () => {
     if (!removeSure) {
       removeSure = true;
-      removeCode.textContent = 'Tap again to remove';
+      removeCode.textContent = 'Click again to remove';
       removeCode.disabled = false;
       return;
     }

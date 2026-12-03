@@ -155,10 +155,23 @@ export function buildMedicine(id: number | null, f: MedicineForm): MedicineInput
 // Home's Health row (ux-audit I4): the next medicine time today, else today's steps, else what is inside. Only times and
 // counts, never a medicine name; Home is shown only while Inflow is unlocked.
 export function healthRowLine(doses: DoseRow[], stepsToday: number | null, now: number): string {
+  const next = nextMedicineLine(doses, now);
+  if (next !== null) return next;
+  if (stepsToday !== null && stepsToday > 0) return `${stepsToday.toLocaleString('en-US')} steps today`;
+  return 'Steps, sleep, medicines and journal';
+}
+
+// I5 (Wave 27): the "Coming up" row for a medicine still due today, opening Medicines. A time only, never a name or dose.
+export function nextMedicineLine(doses: DoseRow[], now: number): string | null {
   const next = doses
     .filter((d) => (d.status === 'pending' || d.status === 'upcoming') && d.windowEnd > now)
     .sort((a, b) => a.dueAt - b.dueAt)[0];
-  if (next !== undefined) return next.dueAt <= now ? `Medicine due now (${clockTime(next.dueAt)})` : `Next medicine ${clockTime(next.dueAt)}`;
-  if (stepsToday !== null && stepsToday > 0) return `${stepsToday.toLocaleString('en-US')} steps today`;
-  return 'Steps, sleep, medicines and journal';
+  if (next === undefined) return null;
+  return next.dueAt <= now ? `Medicine due now (${clockTime(next.dueAt)})` : `Next medicine ${clockTime(next.dueAt)}`;
+}
+
+/** Home's two health lines: the medicine row in Coming up, and the Health row, which then shows steps instead. */
+export function homeHealthLines(doses: DoseRow[], stepsToday: number | null, now: number): { medicine: string | null; health: string } {
+  const medicine = nextMedicineLine(doses, now);
+  return { medicine, health: healthRowLine(medicine === null ? doses : [], stepsToday, now) };
 }

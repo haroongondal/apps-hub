@@ -144,7 +144,18 @@ $('clipPreview').onclick = () => {
   if (!f) return;
   $('clipVideo').src = `mediain://${f.id}/`;
   $('clipVideo').hidden = false;
+  $('clipMarks').hidden = false;
 };
+
+// Wave 27 (E3): play to the moment you want, then set it, instead of typing m:ss.s by hand.
+function markClip(field) {
+  const t = Number($('clipVideo').currentTime);
+  if (!Number.isFinite(t) || t < 0) return;
+  $(field).value = fmt(t);
+  schedulePlan();
+}
+$('clipSetStart').onclick = () => markClip('clipStart');
+$('clipSetEnd').onclick = () => markClip('clipEnd');
 
 async function renderThumbs() {
   const box = $('thumbs');
@@ -152,6 +163,7 @@ async function renderThumbs() {
   box.replaceChildren();
   $('clipVideo').pause();
   $('clipVideo').hidden = true;
+  $('clipMarks').hidden = true;
   const f = selectedFiles()[0];
   if (state.tool !== 'clip' || !f || !f.tracks.some(t => t.kind === 'video')) return;
   const times = Array.from({ length: 10 }, (_, i) => f.durationS * (i + 0.5) / 10);

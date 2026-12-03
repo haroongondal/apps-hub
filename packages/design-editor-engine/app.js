@@ -336,32 +336,44 @@ function copySelection(e) {
 document.addEventListener('copy', copySelection);
 document.addEventListener('cut', e => copySelection(e) && del());
 
+// Personal templates (ux-audit D4, Wave 27): placeholder words the owner edits, in the fonts the app bundles.
+// The Urdu line is real Arabic script in ARABIC_FONT, right to left, like any text the owner types in Urdu.
 const TEMPLATES = [
-  { name: 'Sale', bg: '#ffd43b', items: () => [
-    new Circle({ left: W * 0.82, top: H * 0.18, radius: 220 * s(), fill: '#ff6b6b' }),
-    new Textbox('Summer sale', { left: W / 2, top: H * 0.42, width: W * 0.86, fontSize: 150 * s(), fontWeight: 'bold', fontFamily: 'Jost', fill: '#1d2433', textAlign: 'center', lineHeight: 0.95 }),
-    new Textbox('Up to 50% off everything in store', { left: W / 2, top: H * 0.62, width: W * 0.8, fontSize: 46 * s(), fontFamily: SANS, fill: '#1d2433', textAlign: 'center' }),
-    new Rect({ left: W / 2, top: H * 0.78, width: 420 * s(), height: 100 * s(), rx: 50 * s(), ry: 50 * s(), fill: '#1d2433' }),
-    new Textbox('Shop now', { left: W / 2, top: H * 0.78, width: 400 * s(), fontSize: 40 * s(), fontWeight: 'bold', fontFamily: SANS, fill: '#ffd43b', textAlign: 'center' }),
+  { name: 'For sale', bg: '#1d2433', items: () => [
+    new Rect({ left: W / 2, top: H * 0.2, width: W * 0.62, height: 150 * s(), rx: 24 * s(), ry: 24 * s(), fill: '#ffd43b' }),
+    new Textbox('For sale', { left: W / 2, top: H * 0.2, width: W * 0.6, fontSize: 110 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center' }),
+    new Textbox('Item name', { left: W / 2, top: H * 0.42, width: W * 0.84, fontSize: 88 * s(), fontFamily: SANS, fontWeight: 'bold', fill: '#ffffff', textAlign: 'center', lineHeight: 1.05 }),
+    new Textbox('Rs 25,000', { left: W / 2, top: H * 0.7, width: W * 0.8, fontSize: 96 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#ffd43b', textAlign: 'center' }),
+    new Textbox('Message me if you are interested', { left: W / 2, top: H * 0.84, width: W * 0.8, fontSize: 36 * s(), fontFamily: SANS, fill: '#ffffff', textAlign: 'center' }),
   ] },
-  { name: 'Quote', bg: '#1d2433', items: () => [
-    new Textbox('“', { left: W / 2, top: H * 0.26, width: W * 0.3, fontSize: 260 * s(), fontFamily: 'Playfair Display', fill: '#5c7cfa', textAlign: 'center' }),
-    new Textbox('Design is not just what it looks like. Design is how it works.', { left: W / 2, top: H * 0.5, width: W * 0.78, fontSize: 64 * s(), fontFamily: 'Playfair Display', fontStyle: 'italic', fill: '#ffffff', textAlign: 'center', lineHeight: 1.25 }),
-    new Textbox('Steve Jobs', { left: W / 2, top: H * 0.74, width: W * 0.6, fontSize: 34 * s(), fontFamily: SANS, fill: '#aab4c8', textAlign: 'center', charSpacing: 120 }),
+  { name: 'Thank you', bg: '#e7f5ff', items: () => [
+    new Textbox('Thank you', { left: W / 2, top: H * 0.4, width: W * 0.86, fontSize: 130 * s(), fontFamily: 'Dancing Script', fontWeight: 'bold', fill: '#1864ab', textAlign: 'center' }),
+    new Textbox('for being there when it mattered.', { left: W / 2, top: H * 0.58, width: W * 0.78, fontSize: 50 * s(), fontFamily: 'Playfair Display', fontStyle: 'italic', fill: '#1d2433', textAlign: 'center', lineHeight: 1.2 }),
+    new Textbox('Your name', { left: W / 2, top: H * 0.76, width: W * 0.6, fontSize: 40 * s(), fontFamily: SANS, fill: '#495057', textAlign: 'center' }),
   ] },
-  { name: 'Event', bg: '#edf2ff', items: () => [
-    new Rect({ left: W / 2, top: H * 0.12, width: W, height: H * 0.24, fill: '#2f54d8' }),
-    new Textbox('You’re invited', { left: W / 2, top: H * 0.12, width: W * 0.8, fontSize: 64 * s(), fontFamily: 'Dancing Script', fontWeight: '600', fill: '#ffffff', textAlign: 'center' }),
-    new Textbox('Studio open night', { left: W / 2, top: H * 0.45, width: W * 0.84, fontSize: 120 * s(), fontFamily: 'Playfair Display', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center', lineHeight: 1 }),
-    new Line([0, 0, W * 0.3, 0], { left: W / 2, top: H * 0.62, stroke: '#2f54d8', strokeWidth: 6 * s() }),
-    new Textbox('Friday 14 November, 7pm\n22 Market Street', { left: W / 2, top: H * 0.74, width: W * 0.8, fontSize: 44 * s(), fontFamily: SANS, fill: '#1d2433', textAlign: 'center', lineHeight: 1.3 }),
+  { name: 'Invitation', bg: '#fdf8ef', items: () => [
+    new Rect({ left: W / 2, top: H / 2, width: W * 0.88, height: H * 0.88, fill: 'transparent', stroke: '#b08d57', strokeWidth: 6 * s() }),
+    new Textbox('You’re invited', { left: W / 2, top: H * 0.22, width: W * 0.8, fontSize: 80 * s(), fontFamily: 'Dancing Script', fontWeight: 'bold', fill: '#b08d57', textAlign: 'center' }),
+    new Textbox('Dinner at our home', { left: W / 2, top: H * 0.42, width: W * 0.8, fontSize: 96 * s(), fontFamily: 'Playfair Display', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center', lineHeight: 1.05 }),
+    new Line([0, 0, W * 0.24, 0], { left: W / 2, top: H * 0.56, stroke: '#b08d57', strokeWidth: 4 * s() }),
+    new Textbox('Saturday 20 December, 8pm\nYour address\nPlease let us know if you can come', { left: W / 2, top: H * 0.72, width: W * 0.8, fontSize: 44 * s(), fontFamily: SANS, fill: '#1d2433', textAlign: 'center', lineHeight: 1.3 }),
   ] },
-  { name: 'Launch', bg: '#ffffff', items: () => [
-    new Rect({ left: W * 0.2, top: H / 2, width: W * 0.4, height: H, fill: '#12b886' }),
-    new Polygon(starPoints(130 * s()), { left: W * 0.2, top: H / 2, fill: '#ffffff' }),
-    new Textbox('New', { left: W * 0.7, top: H * 0.3, width: W * 0.5, fontSize: 48 * s(), fontFamily: SANS, fontWeight: '600', fill: '#12b886' }),
-    new Textbox('The everyday bag, rebuilt', { left: W * 0.7, top: H * 0.48, width: W * 0.5, fontSize: 84 * s(), fontFamily: SANS, fontWeight: 'bold', fill: '#1d2433', lineHeight: 1.05 }),
-    new Textbox('Lighter, tougher, and out today.', { left: W * 0.7, top: H * 0.7, width: W * 0.5, fontSize: 36 * s(), fontFamily: SANS, fill: '#5b6475' }),
+  { name: 'Eid Mubarak', bg: '#0b3d2e', items: () => [
+    new Circle({ left: W / 2, top: H * 0.2, radius: 92 * s(), fill: '#f2c94c' }),
+    new Circle({ left: W / 2 + 38 * s(), top: H * 0.2 - 20 * s(), radius: 82 * s(), fill: '#0b3d2e' }),
+    new Polygon(starPoints(24 * s()), { left: W / 2 + 96 * s(), top: H * 0.13, fill: '#f2c94c' }),
+    new Textbox('عید مبارک', { left: W / 2, top: H * 0.44, width: W * 0.86, fontSize: 150 * s(), fontFamily: ARABIC_FONT, fontWeight: 'bold', direction: 'rtl', fill: '#f2c94c', textAlign: 'center' }),
+    new Textbox('Eid Mubarak', { left: W / 2, top: H * 0.62, width: W * 0.8, fontSize: 72 * s(), fontFamily: 'Playfair Display', fill: '#ffffff', textAlign: 'center' }),
+    new Textbox('With love from Your name and family', { left: W / 2, top: H * 0.78, width: W * 0.8, fontSize: 38 * s(), fontFamily: SANS, fill: '#cfe8dc', textAlign: 'center' }),
+  ] },
+  { name: 'Birthday', bg: '#fff0f6', items: () => [
+    new Circle({ left: W * 0.14, top: H * 0.14, radius: 40 * s(), fill: '#f783ac' }),
+    new Circle({ left: W * 0.86, top: H * 0.2, radius: 28 * s(), fill: '#ffd43b' }),
+    new Circle({ left: W * 0.2, top: H * 0.86, radius: 30 * s(), fill: '#74c0fc' }),
+    new Polygon(starPoints(34 * s()), { left: W * 0.82, top: H * 0.82, fill: '#f783ac' }),
+    new Textbox('Happy birthday', { left: W / 2, top: H * 0.34, width: W * 0.86, fontSize: 110 * s(), fontFamily: 'Dancing Script', fontWeight: 'bold', fill: '#c2255c', textAlign: 'center' }),
+    new Textbox('Name', { left: W / 2, top: H * 0.52, width: W * 0.8, fontSize: 120 * s(), fontFamily: 'Playfair Display', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center' }),
+    new Textbox('Wishing you a wonderful year ahead', { left: W / 2, top: H * 0.68, width: W * 0.78, fontSize: 42 * s(), fontFamily: SANS, fill: '#5b6475', textAlign: 'center' }),
   ] },
 ];
 async function applyTemplate(t) {

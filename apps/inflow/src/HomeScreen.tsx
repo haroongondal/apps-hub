@@ -11,7 +11,7 @@ import { startOfToday, whenLabel } from './format.ts';
 import { ItemRow } from './ItemRow.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import { healthNotice } from './health.ts';
-import { healthRowLine, todayKey } from './medicines.ts';
+import { homeHealthLines, todayKey } from './medicines.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthOverview, monthRange } from './money.ts';
 import { ConversationMenu, ItemMenu, itemRenameTarget } from './RecordMenus.tsx';
@@ -30,6 +30,7 @@ export function HomeScreen({
   onOpenApps,
   onOpenTodos,
   onOpenHealth,
+  onOpenMedicines,
 }: {
   status: Status;
   refreshStatus: () => void;
@@ -39,6 +40,7 @@ export function HomeScreen({
   onOpenApps: () => void;
   onOpenTodos: () => void;
   onOpenHealth: () => void;
+  onOpenMedicines: () => void;
 }) {
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [money, setMoney] = useState<MoneySummary | null>(null);
@@ -51,6 +53,7 @@ export function HomeScreen({
   const [paid, setPaid] = useState<Map<number, PaidHint>>(new Map());
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [healthLine, setHealthLine] = useState<string | null>(null);
+  const [medicineLine, setMedicineLine] = useState<string | null>(null);
   const [showAutopilot, setShowAutopilot] = useState(false);
 
   const loadWaiting = useCallback(() => {
@@ -79,9 +82,12 @@ export function HomeScreen({
     try {
       const at = Date.now();
       const day = todayKey(at);
-      setHealthLine(healthRowLine(InflowCore.dosesBetween(day, day), InflowCore.healthDays(day, day)[0]?.steps ?? null, at));
+      const lines = homeHealthLines(InflowCore.dosesBetween(day, day), InflowCore.healthDays(day, day)[0]?.steps ?? null, at);
+      setHealthLine(lines.health);
+      setMedicineLine(lines.medicine);
     } catch {
       setHealthLine(null);
+      setMedicineLine(null);
     }
   }, []);
 
@@ -260,7 +266,8 @@ export function HomeScreen({
       )}
       {summary !== null && (
         <Group title="Coming up">
-          {summary.comingUp.length === 0 ? (
+          {medicineLine !== null && <Row title={medicineLine} onPress={onOpenMedicines} accessibilityHint="Opens Medicines" />}
+          {summary.comingUp.length === 0 && medicineLine === null ? (
             <Row title={<Text tone="muted">Nothing coming up.</Text>} />
           ) : (
             summary.comingUp.map((t) => (
