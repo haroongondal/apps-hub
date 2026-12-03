@@ -53,3 +53,15 @@ test('budget: the length a "too long" refusal names still plans when the encoder
     assert.equal(trimmed.ok, true, `correction ${correction}: trimmed to the ${refused.maxDurationS} s it named, it is still refused`);
   }
 });
+
+test('budget: with no sound, the length a "too long" refusal names still plans after the video rate is rounded', () => {
+  // the floor's rate is not a whole number, and the planner rounds the video rate: one bps of room keeps it on the floor
+  const info: MediaInfo = {
+    id: 'i', name: 'silent.mp4', bytes: 1e9, durationS: 20_000, container: 'mp4',
+    tracks: [{ index: 0, kind: 'video', codec: 'h264', width: 1920, height: 1080, fps: 30 }],
+  };
+  const refused = planSize(info, 50_000_000, 'x264');
+  assert.ok(!refused.ok && refused.reason === 'too-long');
+  if (refused.ok || refused.reason !== 'too-long') return;
+  assert.equal(planSize({ ...info, durationS: refused.maxDurationS }, 50_000_000, 'x264').ok, true, `${refused.maxDurationS} s`);
+});

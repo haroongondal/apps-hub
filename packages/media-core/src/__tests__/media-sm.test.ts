@@ -146,6 +146,12 @@ test('queue: under the runner protocol at most one job runs, none is lost, and t
       else if (op === 5 && running) q = reduce(q, { type: 'retry', id: running.id, plan });
       else if (op === 6 && running) q = reduce(q, r.chance(0.5) ? { type: 'done', id: running.id, outputs: [{ name: 'o.png', ref: 'o', bytes: 1 }], at: step } : { type: 'fail', id: running.id, error: 'x', at: step });
       else if (op === 7 && q.length) q = reduce(q, { type: 'cancel', id: r.chance(0.2) ? 'all' : r.pick(q).id });
+      else if (op === 10 && q.length) {
+        // a late progress line from an encoder that is being stopped: only a running job moves
+        const j = r.pick(q);
+        q = reduce(q, { type: 'progress', id: j.id, fraction: r.next() });
+        if (j.state !== 'running') assert.equal(q.find((x) => x.id === j.id)!.progress, j.progress, `seed ${seed}: a ${j.state} job moved`);
+      }
       else if (op === 8) q = reduce(q, r.chance(0.5) ? { type: 'pause', reason: 'time-limit' } : { type: 'interrupt' });
       else if (op === 9) q = reduce(q, { type: 'resume' });
       const label = `seed ${seed} step ${step}`;
