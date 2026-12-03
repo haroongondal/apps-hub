@@ -1,6 +1,5 @@
 package expo.modules.strongroomvault.core
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -46,21 +45,27 @@ data class Header(
 
   companion object {
     private const val MAX_JSON_CHARS = 4096
+    private val BASE64 = Regex("[A-Za-z0-9+/]*={0,2}")
+
+    /** Padded standard Base64 only, as the extension's fromBase64 reads it; Java's decoder alone would also take it unpadded. */
+    private fun base64(s: String): ByteArray {
+      require(s.length % 4 == 0 && BASE64.matches(s)) { "not padded standard Base64" }
+      return Base64.getDecoder().decode(s)
+    }
 
     fun fromJson(s: String): Header? = if (s.length > MAX_JSON_CHARS) null else try { // a real header is about 250 chars
-      val o = Json.parseToJsonElement(s).jsonObject
+      val o = StrictJson.parse(s).jsonObject
       val k = o.obj("kdf")
-      val b64 = Base64.getDecoder()
       val version = o.int("version")
-      val salt = b64.decode(o.string("salt"))
+      val salt = base64(o.string("salt"))
       val flagged = "accountKey" in o // only the boolean true: bool() throws on "true", 1 and null, false is refused here
       if (version != VaultFormat.VERSION || salt.size != VaultFormat.SALT_BYTES || (flagged && !o.bool("accountKey"))) null
       else Header(
         version,
         KdfParams(k.int("memoryKiB"), k.int("iterations"), k.int("parallelism")),
         salt,
-        b64.decode(o.string("passwordWrap")),
-        b64.decode(o.string("recoveryWrap")),
+        base64(o.string("passwordWrap")),
+        base64(o.string("recoveryWrap")),
         flagged,
       )
     } catch (e: IllegalArgumentException) {

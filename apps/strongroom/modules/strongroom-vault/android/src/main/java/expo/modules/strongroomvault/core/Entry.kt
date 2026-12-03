@@ -5,6 +5,7 @@ import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -146,8 +147,8 @@ object EntryJson {
   }.toString()
 
   fun decode(s: String): Entry? = try {
-    val o = Json.parseToJsonElement(s).jsonObject
-    val updatedAt = o.long("updatedAt")
+    val o = StrictJson.parse(s).jsonObject
+    val updatedAt = o.long("updatedAt").takeIf { it in -StrictJson.MAX_SAFE..StrictJson.MAX_SAFE } ?: malformed("updatedAt")
     when (o.string("type")) {
       "login" -> Entry.Login(
         name = o.string("name"),
@@ -197,6 +198,54 @@ internal fun JsonArrayBuilder.addAppLink(a: AppLink) =
 internal fun JsonObject.site() = Site(bool("https"), string("host"))
 
 internal fun JsonObject.appLink() = AppLink(AppId(string("pkg"), string("certSha256")), optString("domain"))
+
+/**
+ * The vault's JSON, read exactly as the extension's JSON.parse reads it: no raw control character inside a string, no bare word
+ * but true, false and null, and no number written with a fraction, an exponent or a leading zero (every number the vault stores
+ * is an integer), so "1.0" or "1e0" where an integer belongs is refused on both sides. The encoders never write any of these.
+ */
+internal object StrictJson {
+  /** 2^53 - 1: the largest integer the extension's numbers hold exactly. */
+  const val MAX_SAFE = 9_007_199_254_740_991L
+
+  fun parse(text: String): JsonElement {
+    check(text)
+    return Json.parseToJsonElement(text)
+  }
+
+  private fun check(text: String) {
+    var i = 0
+    var inString = false
+    while (i < text.length) {
+      val c = text[i]
+      if (inString) {
+        when {
+          c == '\\' -> i++
+          c == '"' -> inString = false
+          c < ' ' -> malformed("a control character in a string")
+        }
+        i++
+        continue
+      }
+      when {
+        c == '"' -> inString = true
+        c in " \t\n\r{}[]:," -> {}
+        else -> {
+          // A bare value: kotlinx alone would also take a leading zero or any unquoted word, which JSON.parse refuses.
+          var j = i
+          while (j < text.length && text[j] !in " \t\n\r{}[]:,\"") j++
+          val word = text.substring(i, j)
+          if (word != "true" && word != "false" && word != "null" && !INTEGER.matches(word)) malformed("a bare value that is not an integer, true, false or null")
+          i = j
+          continue
+        }
+      }
+      i++
+    }
+  }
+
+  private val INTEGER = Regex("-?(0|[1-9][0-9]*)")
+}
 
 private fun malformed(key: String): Nothing = throw IllegalArgumentException("malformed field $key")
 
