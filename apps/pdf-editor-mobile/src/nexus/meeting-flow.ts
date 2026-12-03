@@ -25,6 +25,7 @@ export interface MeetingPorts<Item> {
 /** The meeting's states and steps (meeting.ts). Nothing is saved without the owner, and one recording makes at most one item. */
 export function meetingFlow<Item>(p: MeetingPorts<Item>) {
   let starting = false; // until the recorder runs, a session with no sound is not a leftover to clean up
+  let begun = false; // a start is on its way: a second one (a double tap) must not clear the folder the first is recording into
   let saving: Promise<Item> | null = null;
 
   const readSession = async (): Promise<MeetingSession | null> => {
@@ -43,19 +44,25 @@ export function meetingFlow<Item>(p: MeetingPorts<Item>) {
   }
 
   async function start(): Promise<void> {
-    if ((await current()) !== 'none') throw new Error('Save or delete the last meeting first.');
-    if (!(await p.allowed())) throw new Error('Allow the microphone for Nexus in Android settings to record meetings.');
-    starting = true;
+    if (begun) throw new Error('The meeting is already starting.');
+    begun = true;
     try {
-      p.discard();
-      p.prepare();
-      p.writeSession(sessionText({ startedAt: p.now(), itemId: null }));
-      await p.startRecorder();
-    } catch (err) {
-      p.discard();
-      throw err;
+      if ((await current()) !== 'none') throw new Error('Save or delete the last meeting first.');
+      if (!(await p.allowed())) throw new Error('Allow the microphone for Nexus in Android settings to record meetings.');
+      starting = true;
+      try {
+        p.discard();
+        p.prepare();
+        p.writeSession(sessionText({ startedAt: p.now(), itemId: null }));
+        await p.startRecorder();
+      } catch (err) {
+        p.discard();
+        throw err;
+      } finally {
+        starting = false;
+      }
     } finally {
-      starting = false;
+      begun = false;
     }
   }
 
