@@ -126,7 +126,8 @@
         if (kids.refs.length) {
           d.set(N('First'), kids.refs[0]);
           d.set(N('Last'), kids.refs[kids.refs.length - 1]);
-          d.set(N('Count'), PDFNumber.of(it.open ? kids.visible : -it.children.length));
+          // open: the bookmarks showing under it; closed: minus those that would show once it is opened (PDF 12.3.3)
+          d.set(N('Count'), PDFNumber.of(it.open ? kids.visible : -kids.visible));
         }
         visible += 1 + (it.open ? kids.visible : 0);
         ctx.assign(refs[k], d);
@@ -245,7 +246,18 @@
     return { paint, free };
   }
 
-  const api = { paintPlan, copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder };
+  // Undo: the newest added item still on a page of the document (hist is [page, item] in the order they were added). Steps
+  // for items already deleted, or on a page the owner deleted, are dropped on the way, so one Undo always takes back
+  // something the owner can see, or nothing when there is nothing left.
+  function undoTarget(hist, pages) {
+    while (hist.length) {
+      const [pg, a] = hist.pop();
+      if (pages.includes(pg) && pg.annots.includes(a)) return [pg, a];
+    }
+    return null;
+  }
+
+  const api = { paintPlan, copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder, undoTarget };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

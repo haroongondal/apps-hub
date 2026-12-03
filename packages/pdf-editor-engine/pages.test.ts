@@ -411,6 +411,32 @@ test('a merged file keeps its own bookmarks, after the first file\'s, pointing a
   ]);
 });
 
+test('a closed bookmark counts every section that would show when it is opened, not only its own children', async () => {
+  // Part (closed) > Chapter (open) > Section A, Section B: opening Part shows three bookmarks, so its /Count is -3 (PDF 12.3.3)
+  const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>';
+  const src = makePdf([
+    '<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>',
+    '<< /Type /Pages /Kids [4 0 R] /Count 1 >>',
+    HELV,
+    page,
+    '<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>',
+    '<< /Title (Part) /Parent 5 0 R /Dest [4 0 R /Fit] /First 7 0 R /Last 7 0 R /Count -3 >>',
+    '<< /Title (Chapter) /Parent 6 0 R /Dest [4 0 R /Fit] /First 8 0 R /Last 10 0 R /Count 2 >>',
+    '<< /Title (Section A) /Parent 7 0 R /Next 10 0 R /Dest [4 0 R /Fit] >>',
+    stream('', 'BT /F1 12 Tf 72 700 Td (P1) Tj ET'),
+    '<< /Title (Section B) /Parent 7 0 R /Prev 8 0 R /Dest [4 0 R /Fit] >>',
+  ]);
+  const counts = async (bytes: Uint8Array) => {
+    const doc = await open(bytes);
+    try {
+      const [part] = await doc.getOutline();
+      return [part.count, part.items[0].count];
+    } finally { doc.destroy(); }
+  };
+  assert.deepEqual(await counts(src), [-3, 2]);
+  assert.deepEqual(await counts(await save([src], [{ src: 0, index: 0 }])), [-3, 2]);
+});
+
 test('with a Black out box the saved file has no bookmarks (the catalog never reaches it)', async () => {
   const out = await save([outlinePdf()], [0, 1, 2].map(index => ({ src: 0, index })), { blackout: true });
   assert.deepEqual(await bookmarks(out), []);
@@ -470,4 +496,23 @@ test('a page pdf-lib does not have is refused with a plain message, not a TypeEr
   assert.ok(err && !(err instanceof TypeError), String(err));
   assert.equal(err.pagesMismatch, true);
   assert.equal(require('./arabic-text.js').saveFailureMessage(err), "Save failed: this PDF's pages could not be read consistently. Save a copy of it in another app, then open the copy.");
+});
+
+// ---- Undo ----
+test('Undo takes back the newest item on a page still in the file, skipping items on a page the owner deleted', () => {
+  const p1 = { annots: [] as object[] }, p2 = { annots: [] as object[] };
+  const a = {}, b = {}, c = {};
+  p1.annots.push(a); p2.annots.push(b, c);
+  const hist: [typeof p1, object][] = [[p1, a], [p2, b], [p2, c]];
+  // the owner deletes page 2: the next Undo takes back the line on page 1, not an item no one can see
+  assert.deepEqual(RP.undoTarget(hist, [p1]), [p1, a]);
+  assert.equal(hist.length, 0);
+  assert.equal(RP.undoTarget(hist, [p1]), null);
+  // an item the owner already deleted is skipped too
+  const h2: [typeof p1, object][] = [[p1, a], [p1, {}]];
+  assert.deepEqual(RP.undoTarget(h2, [p1, p2]), [p1, a]);
+});
+
+test('core.js undoes through undoTarget', () => {
+  assert.match(read('./core.js'), /function undo\(\) \{\s*const step = RP\.undoTarget\(hist, pages\);/);
 });
