@@ -29,8 +29,15 @@ object CapturePolicy {
 
   fun paused(pausedUntil: Long, now: Long): Boolean = pausedUntil > now
 
+  /**
+   * Strongroom wipes its own copies after 30 s on purpose, so Clipboard never saves them by any path. It counts as always listed: the service
+   * does not read the clipboard for it and marks the copy refused, so the read when the app opens does not save it either (it did, as a hidden
+   * row, while Strongroom's copy was still on the clipboard).
+   */
+  const val STRONGROOM = "com.haroon.strongroom"
+
   /** A missing source (unknown app) is never on the list; the list only ever names packages. */
-  fun listed(source: String?, never: Set<String>): Boolean = source != null && source in never
+  fun listed(source: String?, never: Set<String>): Boolean = source != null && (source == STRONGROOM || source in never)
 
   /** True when a copy from [source] may be saved. Null source is allowed unless saving is paused. */
   fun allows(pausedUntil: Long, now: Long, source: String?, never: Set<String>): Boolean =

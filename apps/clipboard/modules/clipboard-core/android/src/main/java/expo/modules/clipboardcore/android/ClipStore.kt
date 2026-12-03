@@ -63,6 +63,8 @@ data class Clip(
 class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context, "clips.db", null, 2) {
   private val app: Context = context
   @Volatile private var lastFingerprint: Int? = null
+  /** A deleted hidden clip's fingerprint, in memory only (CaptureGate.forget). */
+  @Volatile private var dismissedHidden: Int? = null
   /** When the whole store was last swept in this process; null until the first save or read. */
   @Volatile private var lastFullPrune: Long? = null
   private val imageBusy = AtomicBoolean(false)
@@ -247,7 +249,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   private fun gateSkips(via: String, fingerprint: Int, claimed: Boolean = false): Boolean {
     val dismissed = if (prefs.contains(DISMISSED)) prefs.getInt(DISMISSED, 0) else null
-    return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed, claimed)
+    return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed, claimed, dismissedHidden)
   }
 
   /**
@@ -283,6 +285,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
       return 0L
     }
     prefs.edit().remove(DISMISSED).apply()
+    dismissedHidden = null
     return id
   }
 
@@ -306,7 +309,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     imageDir().deleteRecursively()
     tmpDir().deleteRecursively()
     thumbDir().deleteRecursively()
-    forget(newest?.second)
+    if (newest != null) forget(newest.second) else lastFingerprint = null
   }
 
   private fun newest(db: SQLiteDatabase): Pair<Long, String?>? =
@@ -315,8 +318,10 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     }
 
   private fun forget(text: String?) {
+    val forgotten = CaptureGate.forget(text, lastFingerprint)
     lastFingerprint = null
-    text?.let { prefs.edit().putInt(DISMISSED, it.hashCode()).apply() }
+    dismissedHidden = forgotten.memory
+    forgotten.disk?.let { prefs.edit().putInt(DISMISSED, it).apply() }
   }
 
   /** The bubble's list: the first [limit] text clips, pinned first, then newest. Reads only as many rows as it needs. */
@@ -497,14 +502,15 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     ).use { c ->
       buildList {
         while (c.moveToNext()) {
-          all.add(c.getLong(0))
-          val kind = ClipKind.effective(c.getString(1), c.getString(5))
+          val id = c.getLong(0)
+          all.add(id)
           val pinnedAt = if (c.isNull(4)) null else c.getLong(4)
-          if (Expiry.expired(kind, Expiry.savedAt(kind, c.getLong(2), pinnedAt), c.getInt(3) != 0, now, days)) {
-            add(c.getLong(0))
-          } else {
-            if (kind != c.getString(1)) toHide.add(c.getLong(0))
-            Expiry.clampColumns(kind, c.getLong(2), pinnedAt, c.getInt(3) != 0, now).takeIf { it.isNotEmpty() }?.let { clamps[c.getLong(0)] = it }
+          when (val fate = Expiry.sweep(c.getString(1), c.getString(5), c.getLong(2), c.getInt(3) != 0, pinnedAt, now, days)) {
+            Expiry.Sweep.Delete -> add(id)
+            is Expiry.Sweep.Keep -> {
+              if (fate.hide) toHide.add(id)
+              if (fate.clamps.isNotEmpty()) clamps[id] = fate.clamps
+            }
           }
         }
       }

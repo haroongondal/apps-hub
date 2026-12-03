@@ -39,15 +39,34 @@ object Expiry {
 
   /**
    * The times to write back for a clip dated in the future (the clock went back since it was saved): min(time, now), so it ages from when the
-   * store saw it and cannot outlive its window by more than the clock jump. Empty when nothing is ahead. Pinned clips keep their rule and are
-   * left alone; a future-dated code is deleted by [expired] instead.
+   * store saw it and cannot outlive its window by more than the clock jump. Empty when nothing is ahead. A pinned clip never expires, but its
+   * `at` is still the newest-clip key, so it is clamped too (left ahead, it stayed "newest" until the clock caught up: every app open in a new
+   * process saved the clipboard again, and deleting the real newest clip did not remember it); its pin time is left alone, since unpinning
+   * stamps it. A future-dated code is deleted by [expired] instead.
    */
   fun clampColumns(kind: String, at: Long, pinnedAt: Long?, pinned: Boolean, now: Long): Map<String, Long> {
-    if (pinned || kind == ClipKind.CODE.id) return emptyMap()
+    if (kind == ClipKind.CODE.id) return emptyMap()
     return buildMap {
       if (at > now) put("at", now)
-      if (pinnedAt != null && pinnedAt > now) put("pinned_at", now)
+      if (!pinned && pinnedAt != null && pinnedAt > now) put("pinned_at", now)
     }
+  }
+
+  /** What the whole-store sweep does with one row. */
+  sealed interface Sweep {
+    data object Delete : Sweep
+    /** [hide]: a text row that is only a code (an older build saved it so) becomes a code without text. [clamps]: times to write back. */
+    data class Keep(val hide: Boolean, val clamps: Map<String, Long>) : Sweep
+  }
+
+  /**
+   * The sweep's decision for one stored row. [recheckText] is the row's text when it is a short text row (an older build saved some codes as
+   * text; they follow the code rule), else null.
+   */
+  fun sweep(kind: String, recheckText: String?, at: Long, pinned: Boolean, pinnedAt: Long?, now: Long, days: Int): Sweep {
+    val effective = ClipKind.effective(kind, recheckText)
+    if (expired(effective, savedAt(effective, at, pinnedAt), pinned, now, days)) return Sweep.Delete
+    return Sweep.Keep(hide = effective != kind, clamps = clampColumns(effective, at, pinnedAt, pinned, now))
   }
 
   /**
