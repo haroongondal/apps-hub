@@ -851,7 +851,7 @@ Current apps:
   AccessibilityService (`CaptureService` in `modules/clipboard-core`) saves copies in the
   background; a draggable bubble, shown only while the keyboard is open, pastes a clip into the
   focused field; swipe deletes with Undo. Clips are kept 7, 30 (default) or 90 days or 1 year,
-  one-time codes 10 minutes (pinned or not, also after the clock was set back; a clip dated in the future goes at once), other pinned clips until deleted. A code counts in any script (Urdu, Arabic or full-width digits), wrapped in direction marks or no-break spaces, or split by a space, thin space or dash. Smart actions: a
+  one-time codes 10 minutes (pinned or not, also after the clock was set back; a clip dated in the future goes at once), other pinned clips until deleted. A code counts in any script (Urdu, Arabic or full-width digits), wrapped in direction marks or no-break spaces, or split by a space, thin space or dash. The screen opens on the status notices, Search and the clips; how long to keep, pausing, apps never saved from and the Nexus switch are in a Settings sheet. Smart actions: a
   text clip's row offers Open link (http/https), Call (dialer only, never places a call), Open
   map, Track parcel (the carrier's public page in the browser) and Copy IBAN (mod-97 checked),
   recognised on the phone only when the row is drawn, never for passwords, codes or clips marked
