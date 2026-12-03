@@ -739,9 +739,11 @@ function alignToPage(where) {
   o.setPositionByOrigin(new Point(x, y), 'center', 'center'); o.setCoords();
   canvas.requestRenderAll(); record();
 }
+// several items move one by one (fabric's stack takes only objects on the page, never the selection box)
 function arrange(how) {
-  const o = active(); if (!o) return;
-  ({ front: () => canvas.bringObjectToFront(o), back: () => canvas.sendObjectToBack(o), forward: () => canvas.bringObjectForward(o), backward: () => canvas.sendObjectBackwards(o) })[how]();
+  if (!active()) return;
+  const move = { front: 'bringObjectToFront', back: 'sendObjectToBack', forward: 'bringObjectForward', backward: 'sendObjectBackwards' }[how];
+  for (const x of arrangeOrder(how, canvas.getObjects(), canvas.getActiveObjects())) canvas[move](x);
   canvas.requestRenderAll(); record();
 }
 

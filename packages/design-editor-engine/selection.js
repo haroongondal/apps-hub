@@ -27,4 +27,11 @@ function groupPlace(objectsNow, selected) {
   return { members, at: top + 1 - members.length };
 }
 
-if (typeof module === 'object') module.exports = { idsToReselect, giveIds, groupPlace };
+// Layer buttons: the selected objects in the order to move them one at a time so they keep their own stacking.
+// To front and Backward start from the bottom one; To back and Forward from the top one.
+function arrangeOrder(how, objectsNow, selected) {
+  const members = objectsNow.filter(o => selected.includes(o));
+  return how === 'front' || how === 'backward' ? members : members.reverse();
+}
+
+if (typeof module === 'object') module.exports = { idsToReselect, giveIds, groupPlace, arrangeOrder };

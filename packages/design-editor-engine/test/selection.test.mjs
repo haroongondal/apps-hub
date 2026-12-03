@@ -65,3 +65,29 @@ test('group and ungroup put things back in the layer they were in, not on top', 
   assert.match(body('ungroup'), /canvas\.insertAt\(at, \.\.\.objs\)/);
   assert.doesNotMatch(body('ungroup'), /canvas\.add\(/);
 });
+
+// fabric's page stack moves only objects on the page: given the selection box itself, it pushed the box onto the page
+test('layer buttons on several items move each item and keep their own order', async () => {
+  const { arrangeOrder } = createRequire(import.meta.url)('../selection.js');
+  const ops = {
+    front: (s, x) => { s.splice(s.indexOf(x), 1); s.push(x); },
+    back: (s, x) => { s.splice(s.indexOf(x), 1); s.unshift(x); },
+    forward: (s, x) => { const i = s.indexOf(x); if (i < s.length - 1) { s.splice(i, 1); s.splice(i + 1, 0, x); } },
+    backward: (s, x) => { const i = s.indexOf(x); if (i > 0) { s.splice(i, 1); s.splice(i - 1, 0, x); } },
+  };
+  const run = (how, ids, picked) => {
+    const stack = ids.split('');
+    for (const x of arrangeOrder(how, stack, picked.split(''))) ops[how](stack, x);
+    return stack.join('');
+  };
+  assert.equal(run('front', 'abcd', 'ca'), 'bdac');
+  assert.equal(run('back', 'abcd', 'db'), 'bdac');
+  assert.equal(run('forward', 'abcd', 'ac'), 'badc');
+  assert.equal(run('backward', 'abcd', 'bd'), 'badc');
+  assert.equal(run('front', 'abcd', 'b'), 'acdb');
+  const fs = await import('node:fs');
+  const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const arrange = app.slice(app.indexOf('function arrange('), app.indexOf('\n}\n', app.indexOf('function arrange(')));
+  assert.match(arrange, /arrangeOrder\(how, canvas\.getObjects\(\), canvas\.getActiveObjects\(\)\)/);
+  assert.doesNotMatch(arrange, /canvas\.\w+\(o\)/, 'never the selection box itself');
+});
