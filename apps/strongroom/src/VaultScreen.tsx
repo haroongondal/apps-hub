@@ -8,7 +8,18 @@ import { pendingBanner } from './recovery-flow.ts';
 import { SyncFooter } from './SyncScreen.tsx';
 import { syncSettled } from './sync-flow.ts';
 import { useEmailRecovery } from './useEmailRecovery.ts';
-import { checkNotice, countsOf, dismissCheckNotice, isCheckNoticeDismissed, type CheckNotice } from './vault-hints.ts';
+import {
+  checkGeneration,
+  checkNotice,
+  countsOf,
+  dismissCheckNotice,
+  forgetSessionCheck,
+  isCheckNoticeDismissed,
+  keepSessionCheck,
+  sessionCheckCounts,
+  type CheckCounts,
+  type CheckNotice,
+} from './vault-hints.ts';
 
 export interface VaultView {
   kind: VaultRow['type'];
@@ -57,12 +68,27 @@ export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onO
 
   // S1: Password check runs in Kotlin on the unlocked vault; only its counts are kept here (countsOf), never the
   // report's ids or flags. A failure only means no notice: it is not logged and shows nothing.
+  // Wave 28: it runs once per unlock. Returning from an entry, an edit or Settings reuses the counts kept for this
+  // session; a lock or a change that can change a password forgets them (vault-hints.ts), and the check runs again.
   useEffect(() => {
     let live = true;
+    const show = (counts: CheckCounts) => {
+      const notice = checkNotice(counts);
+      if (live) setCheck(notice && !isCheckNoticeDismissed(notice.key) ? notice : null);
+    };
+    const kept = sessionCheckCounts();
+    if (kept) {
+      show(kept);
+      return () => {
+        live = false;
+      };
+    }
+    const started = checkGeneration();
     Vault.passwordCheck()
       .then((report) => {
-        const notice = checkNotice(countsOf(report));
-        if (live) setCheck(notice && !isCheckNoticeDismissed(notice.key) ? notice : null);
+        const counts = countsOf(report);
+        keepSessionCheck(counts, started);
+        show(counts);
       })
       .catch((e: unknown) => {
         if (live && isLocked(e)) refresh();
@@ -91,6 +117,7 @@ export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onO
     // A sync isn't the owner using the vault, so these re-reads don't push back the auto-lock.
     const sub = addSyncListener((s) => {
       if (!syncSettled(s)) return;
+      forgetSessionCheck(); // a sync can bring in changed passwords
       load(() => Vault.peekRows());
       refreshQuietly();
     });
@@ -121,6 +148,7 @@ export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onO
   const remove = (id: string) => {
     try {
       Vault.remove(id);
+      forgetSessionCheck();
       setRows(Vault.rows());
       refresh();
     } catch (e) {

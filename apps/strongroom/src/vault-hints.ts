@@ -41,6 +41,33 @@ export const dismissCheckNotice = (key: string): void => {
 };
 export const isCheckNoticeDismissed = (key: string): boolean => dismissed === key;
 
+// Wave 28: Password check runs once per unlock, not on every return to the vault screen. The four counts are kept in
+// memory for the unlocked session only (never ids, flags, names or passwords; nothing is stored). They are forgotten
+// when the vault locks and after any change that can change a password (a saved login, a delete, an import, a
+// restore, a sync), so the next vault screen runs the check again. A check that was already running when they were
+// forgotten is not kept: its counts may describe the vault before the change, or a session that has ended.
+let sessionCounts: CheckCounts | null = null;
+let generation = 0;
+
+/** The counts kept for this unlock, or null when the vault screen should run Password check. */
+export const sessionCheckCounts = (): CheckCounts | null => sessionCounts;
+
+/** Call before starting Password check; pass the result to keepSessionCheck. */
+export const checkGeneration = (): number => generation;
+
+/** Keeps the counts unless the vault locked or changed since `startedAt`. Returns whether they were kept. */
+export function keepSessionCheck(counts: CheckCounts, startedAt: number): boolean {
+  if (startedAt !== generation) return false;
+  sessionCounts = { checked: counts.checked, reused: counts.reused, weak: counts.weak, common: counts.common };
+  return true;
+}
+
+/** On lock, and after a change that can change a password: the next vault screen runs the check again. */
+export function forgetSessionCheck(): void {
+  sessionCounts = null;
+  generation += 1;
+}
+
 export const SLOW_UNLOCK_MS = 2000;
 
 // S2: the master-password unlock time shows only when it was slow, as a judgement with what to do.

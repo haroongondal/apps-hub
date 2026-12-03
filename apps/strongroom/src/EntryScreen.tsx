@@ -6,6 +6,7 @@ import { isLocked, messageOf } from './call.ts';
 import { PassView } from './PassView.tsx';
 import { groupCode, parseWifi, plural } from './forms.ts';
 import { BackButton, HIDE_FROM_ACCESSIBILITY } from './parts.tsx';
+import { forgetSessionCheck } from './vault-hints.ts';
 
 type Secret = 'password' | 'number' | 'cvc' | 'code';
 // A pass code is shown, never copied: the barcode is how it's used.
@@ -89,6 +90,7 @@ export function EntryScreen({ id, notice = null, onBack, onEdit, onLocked }: Pro
     setDeleting(false);
     try {
       Vault.remove(id);
+      forgetSessionCheck();
       onBack();
     } catch (e) {
       fail(e);
