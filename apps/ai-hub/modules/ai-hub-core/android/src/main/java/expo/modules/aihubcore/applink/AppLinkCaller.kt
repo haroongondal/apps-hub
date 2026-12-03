@@ -19,10 +19,13 @@ object AppLinkCaller {
   fun allowed(context: Context): Boolean = runCatching {
     val caller = Binder.getCallingUid()
     val me = Process.myUid()
-    AppLinkGuard.decide(
-      isSelf = caller == me,
-      holdsPermission = context.checkCallingPermission(AppLinkGuard.PERMISSION) == PackageManager.PERMISSION_GRANTED,
-      signatureMatches = context.packageManager.checkSignatures(caller, me) == PackageManager.SIGNATURE_MATCH,
-    ).allow
+    decideFrom(caller, me, context.checkCallingPermission(AppLinkGuard.PERMISSION), context.packageManager.checkSignatures(caller, me))
   }.getOrDefault(false)
+
+  /** What allowed() decides from Android's answers: the calling and own uid, checkCallingPermission and checkSignatures(caller, me). Pure, so JVM tests drive it. */
+  fun decideFrom(callerUid: Int, myUid: Int, permissionResult: Int, signatureResult: Int): Boolean = AppLinkGuard.decide(
+    isSelf = callerUid == myUid,
+    holdsPermission = permissionResult == PackageManager.PERMISSION_GRANTED,
+    signatureMatches = signatureResult == PackageManager.SIGNATURE_MATCH,
+  ).allow
 }

@@ -31,29 +31,38 @@ object AppLinkTarget {
   }.getOrDefault(false)
 
   fun trustedActivity(context: Context, intent: Intent, requireLinkPermission: Boolean = true): Boolean = runCatching {
-    val found = context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo }
-    val permissionOk = !requireLinkPermission || found.all { it.permission == LINK_PERMISSION }
-    permissionOk && resolvesInto(context, intent, found.map { it.packageName })
+    val found = context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).map { Found(it.activityInfo.packageName, it.activityInfo.permission) }
+    trustedTarget(context, intentTarget(intent.component?.packageName, intent.`package`, found, requireLinkPermission))
   }.getOrDefault(false)
 
   fun trustedReceiver(context: Context, intent: Intent): Boolean = runCatching {
-    val found = context.packageManager.queryBroadcastReceivers(intent, 0).map { it.activityInfo }
-    found.all { it.permission == LINK_PERMISSION } && resolvesInto(context, intent, found.map { it.packageName })
+    val found = context.packageManager.queryBroadcastReceivers(intent, 0).map { Found(it.activityInfo.packageName, it.activityInfo.permission) }
+    trustedTarget(context, intentTarget(intent.component?.packageName, intent.`package`, found, requireLinkPermission = true))
   }.getOrDefault(false)
 
-  private fun resolvesInto(context: Context, intent: Intent, packages: List<String>): Boolean {
-    val component = intent.component?.packageName
-    val pkg = intent.`package`
-    if (component != null && pkg != null && component != pkg) return false
-    val expected = component ?: pkg ?: return false
-    val resolved = packages.firstOrNull { it != expected } ?: packages.firstOrNull()
-    return trusted(context, expected, resolved)
+  /** An activity or receiver Android found for an intent: its package and the permission that guards it. */
+  data class Found(val packageName: String, val permission: String?)
+
+  /**
+   * The package an explicit intent names and the package Android would hand it to; a found package other than the named one is
+   * picked first, so a squatter that also answers is caught. Null when the intent names no package, names two different ones, or
+   * (when the link permission is required) anything found is not guarded by it. Pure, so JVM tests drive it.
+   */
+  fun intentTarget(component: String?, pkg: String?, found: List<Found>, requireLinkPermission: Boolean): Pair<String, String?>? {
+    if (requireLinkPermission && !found.all { it.permission == LINK_PERMISSION }) return null
+    if (component != null && pkg != null && component != pkg) return null
+    val expected = component ?: pkg ?: return null
+    return expected to (found.firstOrNull { it.packageName != expected } ?: found.firstOrNull())?.packageName
   }
 
-  private fun trusted(context: Context, expected: String, resolved: String?): Boolean {
-    val signaturesMatch = context.packageManager.checkSignatures(context.packageName, expected) == PackageManager.SIGNATURE_MATCH
-    return decide(expected, resolved, signaturesMatch) == Decision.Trusted
-  }
+  /** decide, from Android's checkSignatures(this app, expected) result: only SIGNATURE_MATCH counts as signed with our key. */
+  fun decideFor(expectedPackage: String, resolvedPackage: String?, signatureResult: Int): Decision =
+    decide(expectedPackage, resolvedPackage, signatureResult == PackageManager.SIGNATURE_MATCH)
+
+  private fun trustedTarget(context: Context, target: Pair<String, String?>?): Boolean = target != null && trusted(context, target.first, target.second)
+
+  private fun trusted(context: Context, expected: String, resolved: String?): Boolean =
+    decideFor(expected, resolved, context.packageManager.checkSignatures(context.packageName, expected)) == Decision.Trusted
 }
 
 object SiblingPackages {

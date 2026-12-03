@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,5 +25,16 @@ class AppLinkActivityCallerTest {
       val matches = r.getValue("signaturesMatch").jsonPrimitive.boolean
       assertEquals("$r", r.getValue("allow").jsonPrimitive.boolean, AppLinkActivityCaller.allowedActivityCaller(pkg, matches))
     }
+  }
+
+  // AppLinkActivityCaller.allowed reads Android's answers; allowedFrom is the whole decision over them.
+  @Test fun theActivityCallerCheckAsksForASignatureOnlyWithACallerAndTakesOnlyAMatch() {
+    val match = android.content.pm.PackageManager.SIGNATURE_MATCH
+    var asked = 0
+    assertFalse(AppLinkActivityCaller.allowedFrom(null) { asked++; match })
+    assertFalse(AppLinkActivityCaller.allowedFrom("") { asked++; match })
+    assertEquals(0, asked)
+    assertTrue(AppLinkActivityCaller.allowedFrom("com.haroon.deputy") { assertEquals("com.haroon.deputy", it); match })
+    for (r in listOf(1, -1, -2, -3, -4)) assertFalse("$r", AppLinkActivityCaller.allowedFrom("com.haroon.deputy") { r })
   }
 }

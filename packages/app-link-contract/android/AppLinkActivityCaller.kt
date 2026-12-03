@@ -10,9 +10,10 @@ object AppLinkActivityCaller {
     !callingPackage.isNullOrEmpty() && signaturesMatch
 
   fun allowed(activity: Activity): Boolean = runCatching {
-    val caller = activity.callingPackage
-    val signaturesMatch = !caller.isNullOrEmpty() &&
-      activity.packageManager.checkSignatures(caller, activity.packageName) == PackageManager.SIGNATURE_MATCH
-    allowedActivityCaller(caller, signaturesMatch)
+    allowedFrom(activity.callingPackage) { activity.packageManager.checkSignatures(it, activity.packageName) }
   }.getOrDefault(false)
+
+  /** What allowed() decides: the calling package and, only when there is one, checkSignatures(caller, this app). Pure, so JVM tests drive it. */
+  fun allowedFrom(callingPackage: String?, signatureResult: (String) -> Int): Boolean =
+    allowedActivityCaller(callingPackage, !callingPackage.isNullOrEmpty() && signatureResult(callingPackage) == PackageManager.SIGNATURE_MATCH)
 }
