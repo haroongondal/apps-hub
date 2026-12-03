@@ -73,3 +73,51 @@ test('a failed upgrade leaves version 1 and every clip', () => {
   assert.deepEqual(rows(db, 'PRAGMA user_version'), [{ user_version: 1 }]);
   assert.deepEqual(rows(db, 'SELECT COUNT(*) AS n FROM clips'), [{ n: 4 }]);
 });
+
+// Property: random version 1 stores (every kind, pinned or not, hidden kinds with no text, odd text), upgraded whole or
+// stopped after any statement and opened again. SQLiteOpenHelper runs the steps and the version bump in one transaction.
+test('random version 1 stores upgrade with every clip kept, and a stop at any step is finished by the next open', () => {
+  let s = 22;
+  const r = (n: number) => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) % n);
+  const KINDS = ['text', 'password', 'sensitive', 'code', 'image', 'file'];
+  const TEXTS = ['482913', 'PK36SCBL0000001123456702', 'میرا پتہ 🏠', "it's", '', 'https://example.com/?a=1'];
+  const make = (seed: number) => {
+    s = seed;
+    const db = new DatabaseSync(':memory:');
+    db.exec(V1);
+    for (let i = 0; i < r(40); i++) {
+      const kind = KINDS[r(KINDS.length)];
+      const hidden = kind === 'password' || kind === 'sensitive' || kind === 'code';
+      db.prepare('INSERT INTO clips (id, at, kind, text, mime, source, via, grab_ms, pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        1 + i * 2 + r(2), 1_763_900_000_000 + r(1_000_000), kind, hidden ? null : TEXTS[r(TEXTS.length)], r(2) ? 'text/plain' : null,
+        r(3) ? 'com.whatsapp' : null, r(2) ? 'a11y' : 'open', r(2) ? r(100) : null, r(2),
+      );
+    }
+    db.exec('PRAGMA user_version = 1');
+    return db;
+  };
+  const dump = (db: DatabaseSync) => JSON.stringify([rows(db, 'PRAGMA user_version'), rows(db, 'SELECT * FROM clips ORDER BY id'), rows(db, 'SELECT * FROM sqlite_sequence')]);
+  for (let seed = 1; seed <= 300; seed++) {
+    const before = rows(make(seed), 'SELECT * FROM clips ORDER BY id');
+    const clean = make(seed);
+    onUpgrade(clean, 1);
+    const after = rows(clean, 'SELECT * FROM clips ORDER BY id');
+    assert.equal(after.length, before.length, `seed ${seed}`);
+    after.forEach((a, i) => {
+      const { pinned_at: pinnedAt, ...rest } = a;
+      assert.deepEqual(rest, before[i], `seed ${seed}: clip ${a.id} changed`);
+      assert.equal(pinnedAt, a.pinned === 1 ? a.at : null, `seed ${seed}: clip ${a.id} pinned_at`);
+    });
+    // Stopped after k statements (inside the transaction): nothing changes; the next open ends as the whole one did.
+    for (let k = 0; k <= STEPS.length; k++) {
+      const db = make(seed);
+      const old = dump(db);
+      db.exec('BEGIN');
+      for (const sql of STEPS.slice(0, k)) db.exec(sql);
+      db.exec('ROLLBACK');
+      assert.equal(dump(db), old, `seed ${seed}: stopped after ${k}`);
+      onUpgrade(db, 1);
+      assert.equal(dump(db), dump(clean), `seed ${seed}: reopened after a stop at ${k}`);
+    }
+  }
+});
