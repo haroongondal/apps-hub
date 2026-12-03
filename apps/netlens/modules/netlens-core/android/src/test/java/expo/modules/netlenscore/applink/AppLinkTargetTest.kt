@@ -1,7 +1,9 @@
 package expo.modules.netlenscore.applink
 
+import android.content.pm.PackageManager
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,4 +48,37 @@ class AppLinkTargetTest {
   @Test fun siblingPackagesEqualTheSharedFixture() = assertEquals(flat(fixture("sibling-packages.json")), SiblingPackages.ALL)
 
   @Test fun thePermissionIsTheLinkPermission() = assertEquals("com.haroon.permission.AUTOPILOT", AppLinkTarget.LINK_PERMISSION)
+
+  private val link = AppLinkTarget.LINK_PERMISSION
+  private val halo = SiblingPackages.HALO
+  private fun found(vararg p: Pair<String, String?>) = p.map { AppLinkTarget.Found(it.first, it.second) }
+
+  @Test fun anIntentGoesToThePackageItNames() {
+    assertEquals(halo to halo, AppLinkTarget.intentTarget(halo, null, found(halo to link), true))
+    assertEquals(halo to halo, AppLinkTarget.intentTarget(null, halo, found(halo to link), true))
+    assertEquals(halo to halo, AppLinkTarget.intentTarget(halo, halo, found(halo to link), true))
+    assertEquals(halo to null, AppLinkTarget.intentTarget(halo, null, emptyList(), true))
+  }
+
+  @Test fun anIntentThatNamesNoPackageOrTwoIsRefused() {
+    assertNull(AppLinkTarget.intentTarget(null, null, found(halo to link), true))
+    assertNull(AppLinkTarget.intentTarget(halo, SiblingPackages.INFLOW, found(halo to link), true))
+  }
+
+  @Test fun aSquatterThatAlsoAnswersIsWhatTheIntentResolvesTo() {
+    assertEquals(halo to "com.evil", AppLinkTarget.intentTarget(halo, null, found(halo to link, "com.evil" to link), true))
+    assertEquals(halo to "com.evil", AppLinkTarget.intentTarget(halo, null, found("com.evil" to link, halo to link), true))
+  }
+
+  @Test fun anythingFoundWithoutTheLinkPermissionIsRefusedUnlessNotRequired() {
+    assertNull(AppLinkTarget.intentTarget(halo, null, found(halo to null), true))
+    assertNull(AppLinkTarget.intentTarget(halo, null, found(halo to link, halo to "other"), true))
+    assertEquals(halo to halo, AppLinkTarget.intentTarget(halo, null, found(halo to null), false))
+  }
+
+  @Test fun onlyASignatureMatchIsTrusted() {
+    assertEquals(AppLinkTarget.Decision.Trusted, AppLinkTarget.decideFor(halo, halo, PackageManager.SIGNATURE_MATCH))
+    for (r in listOf(PackageManager.SIGNATURE_NEITHER_SIGNED, PackageManager.SIGNATURE_FIRST_NOT_SIGNED, PackageManager.SIGNATURE_SECOND_NOT_SIGNED, PackageManager.SIGNATURE_NO_MATCH, PackageManager.SIGNATURE_UNKNOWN_PACKAGE))
+      assertEquals("$r", AppLinkTarget.Decision.Spoofed(AppLinkTarget.Reason.SIGNATURE_MISMATCH), AppLinkTarget.decideFor(halo, halo, r))
+  }
 }
