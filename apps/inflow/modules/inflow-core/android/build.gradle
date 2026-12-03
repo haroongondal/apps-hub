@@ -34,3 +34,8 @@ dependencies {
   implementation project(':ai-hub-client')
   testImplementation("junit:junit:4.13.2")
 }
+
+// SearchTextTest reads the fold vectors shared with Nexus (normalize.ts) and Clipboard (ClipSearch), so the three folds cannot drift.
+tasks.withType(Test).configureEach {
+  systemProperty 'search.vectors', file('../../../../clipboard/src/__tests__/search-vectors.json').absolutePath
+}
