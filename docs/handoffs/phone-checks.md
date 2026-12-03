@@ -738,3 +738,14 @@ Written 2026-12-03 for branch `wave-20`. Every check below is **NOT RUN**. The c
 2. NOT RUN: Design Editor, Make a reel, Send it with Deputy with a very long pasted caption (several pages of text): the screen stays responsive and Deputy's draft shows the caption cut with "…".
 3. NOT RUN: Nexus, Library, make a folder "École", then try to make "école" beside it: it says a folder with that name already exists here. Tag one item "Ödeme" and another "ödeme": both show the one tag.
 4. NOT RUN: TunnelWall, connect, set the phone's clock back a day, reopen the server list: relays are ranked as if they had no history, and the order settles once they are probed again.
+
+## Wave 21 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-21`. Every check below is **NOT RUN**. The code was not run on a phone in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: HomeNet, Router tab, run the diagnostics and turn Wi-Fi off halfway: the run finishes and shows loss for the hops it could not reach, instead of an error.
+2. NOT RUN: Nexus, add a long note (more than eight chunks), and while it is being indexed change Embeddings in AI hub to another model and back: the note pauses with a plain message and indexes again; Ask finds it.
+3. NOT RUN: Nexus, PDF editor, draw on page 1, then on page 2, delete page 2 and tap Undo: the drawing on page 1 goes.
+4. NOT RUN: Nexus, PDF editor, open a PDF whose bookmarks have a closed part holding an open chapter, move a page and Save: in another reader the part is closed and opens to show the chapter and its sections.
+5. NOT RUN: Design Editor, move a shape, tap Undo, move it again and tap Redo at once: the second move stays.
+6. NOT RUN: Design Editor, after a few Fit under a size jobs, pick a long video that is refused as too long: trim it to the minutes the message names and it plans.
