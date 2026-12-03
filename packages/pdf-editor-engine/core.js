@@ -8,6 +8,7 @@ window.pdfEditorShell = function (main) {
   const A = main;
   const AR = window.pdfEditorArabic;
   const RD = window.pdfEditorRedact;
+  const RP = window.pdfEditorPages;
   const S = 1.5, SVG = 'http://www.w3.org/2000/svg';
   const $ = s => document.querySelector(s);
   const sources = [];   // { bytes, doc, lib }
@@ -20,9 +21,9 @@ window.pdfEditorShell = function (main) {
     // PDF.js detaches the buffer it is given, so pass a copy and keep the original for saving
     // PDF.js 3.x font eval is exploitable (CVE-2024-4367); this is the upstream mitigation
     const doc = await pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
-    if (!append) { sources.length = 0; pages = []; hist.length = 0; sel = null; fileName = file.name.replace(/\.pdf$/i, ''); }
+    if (!append) { pages.forEach(unpaint); sources.length = 0; pages = []; hist.length = 0; sel = null; fileName = file.name.replace(/\.pdf$/i, ''); }
     const src = sources.push({ bytes, doc }) - 1;
-    // shortcut: renders every page up front; fine for normal docs, switch to lazy rendering for 300+ page files
+    // pages are drawn only near the screen (refreshPaint), so a long file does not hold a canvas per page
     for (let i = 0; i < doc.numPages; i++) {
       const p = await doc.getPage(i + 1);
       const pg = { src, index: i, rot: 0, vp: p.getViewport({ scale: 1 }), annots: [], pdfPage: p };
@@ -122,12 +123,43 @@ window.pdfEditorShell = function (main) {
     return e;
   }
 
+  // pg.painted resolves once the page is drawn; a freed page gets a new one for its next drawing.
+  function paint(pg) {
+    if (pg.task) return;
+    const dpr = devicePixelRatio || 1, c = pg.canvas;
+    c.width = pg.vp.width * S * dpr;
+    c.height = pg.vp.height * S * dpr;
+    const task = pg.pdfPage.render({ canvasContext: c.getContext('2d', { willReadFrequently: true }), viewport: pg.pdfPage.getViewport({ scale: S * dpr }) });
+    const done = pg.donePaint;
+    pg.task = task;
+    task.promise.then(() => { if (pg.task === task) done(); }, () => { if (pg.task === task) done(); });
+  }
+  function unpaint(pg) {
+    if (!pg.task) return;
+    pg.task.cancel();
+    pg.task = null;
+    pg.canvas.width = pg.canvas.height = 0;
+    pg.painted = new Promise(r => { pg.donePaint = r; });
+  }
+  function refreshPaint() {
+    const plan = RP.paintPlan(pages.map(pg => { const r = pg.frame.getBoundingClientRect(); return [r.top, r.bottom]; }), 0, innerHeight, new Set(pages.flatMap((pg, i) => (pg.task ? [i] : []))));
+    plan.free.forEach(i => unpaint(pages[i]));
+    plan.paint.forEach(i => paint(pages[i]));
+  }
+  let paintQueued = false;
+  const queuePaint = () => { if (!paintQueued) { paintQueued = true; requestAnimationFrame(() => { paintQueued = false; refreshPaint(); }); } };
+  // capture: the mobile shell scrolls #scroller, the desktop one the page
+  document.addEventListener('scroll', queuePaint, { capture: true, passive: true });
+  addEventListener('resize', queuePaint);
+
   function buildPage(pg, pdfPage) {
-    const W = pg.vp.width * S, H = pg.vp.height * S, dpr = devicePixelRatio || 1;
-    const canvas = Object.assign(document.createElement('canvas'), { width: W * dpr, height: H * dpr });
+    const W = pg.vp.width * S, H = pg.vp.height * S;
+    const canvas = Object.assign(document.createElement('canvas'), { width: 0, height: 0 });
     Object.assign(canvas.style, { width: W + 'px', height: H + 'px' });
     pg.canvas = canvas;
-    pg.painted = pdfPage.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport: pdfPage.getViewport({ scale: S * dpr }) }).promise.catch(() => {});
+    pg.pdfPage = pdfPage;
+    pg.task = null;
+    pg.painted = new Promise(r => { pg.donePaint = r; });
     pg.layer = Object.assign(document.createElement('div'), { className: 'layer' });
     pg.pageEl = Object.assign(document.createElement('div'), { className: 'page' });
     Object.assign(pg.pageEl.style, { width: W + 'px', height: H + 'px' });
@@ -171,7 +203,7 @@ window.pdfEditorShell = function (main) {
         btn('down', 'Move down', () => move(n, 1), n === pages.length - 1),
         btn('left', 'Rotate left', () => { pg.rot = (pg.rot + 270) % 360; layout(); }),
         btn('right', 'Rotate right', () => { pg.rot = (pg.rot + 90) % 360; layout(); }),
-        btn('trash', 'Delete page', async () => { if (await A.confirm(`Delete page ${n + 1}?`)) { pages.splice(n, 1); layout(); } }, pages.length === 1),
+        btn('trash', 'Delete page', async () => { if (await A.confirm(`Delete page ${n + 1}?`)) { unpaint(pages.splice(n, 1)[0]); layout(); } }, pages.length === 1),
       );
       renderAnnots(pg);
       return pg.slot;
@@ -179,6 +211,9 @@ window.pdfEditorShell = function (main) {
     spy.disconnect();
     pages.forEach(pg => spy.observe(pg.slot));
     if (!pages.length) $('#pages').innerHTML = '<p id="empty">Open a PDF to start.</p>';
+    refreshPaint();
+    // and again once the mobile shell's width-fit has scaled the pages
+    requestAnimationFrame(queuePaint);
   }
 
   function move(n, d) { [pages[n], pages[n + d]] = [pages[n + d], pages[n]]; layout(); }
@@ -352,24 +387,29 @@ window.pdfEditorShell = function (main) {
   const toRgb = h => PDFLib.rgb(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));
 
   async function buildPdf() {
-    const { PDFDocument, StandardFonts, degrees, LineCapStyle } = PDFLib;
+    const { PDFDocument, StandardFonts, LineCapStyle } = PDFLib;
     // any Black out box: the saved file carries no title, author, producer or other metadata
     const blackout = pages.some(pg => pg.annots.some(a => a.blackout));
     const out = await PDFDocument.create({ updateMetadata: !blackout });
     const checks = [];
-    const font = await out.embedFont(StandardFonts.Helvetica), fontCache = new Map();
+    const font = await out.embedFont(StandardFonts.Helvetica), fontCache = new Map(), png = RP.pngEmbedder(out);
+    const forms = [], outlines = [];
     const copied = await Promise.all(sources.map(async (s, src) => {
       const lib = await PDFDocument.load(s.bytes, { ignoreEncryption: true });
       // pdf-lib can't decrypt: pages copied from a protected file would save blank or broken
       if (lib.isEncrypted) throw Object.assign(new Error('encrypted'), { encrypted: true });
       const idx = pages.filter(p => p.src === src).map(p => p.index);
-      const cp = await out.copyPages(lib, idx);
+      // not out.copyPages: links to other pages must land on the copies in the page tree
+      // and the form and bookmarks come along, unless Black out keeps the whole catalog out of the file
+      const cp = await RP.copyPagesLinked(out, lib, idx, { form: !blackout, outline: !blackout });
+      forms[src] = cp.form;
+      outlines[src] = cp.outline;
       return new Map(idx.map((i, k) => [i, cp[k]]));
     }));
     for (const [n, pg] of pages.entries()) {
       const p = copied[pg.src].get(pg.index);
       out.addPage(p);
-      p.setRotation(degrees((p.getRotation().angle + pg.rot) % 360));
+      RP.turnPage(p, pg.rot);
       const boxes = pg.annots.filter(a => a.blackout && a.w > 0 && a.h > 0).map(a => [a.x, a.y, a.x + a.w, a.y + a.h]);
       let plan = null;
       if (boxes.length) {
@@ -391,23 +431,24 @@ window.pdfEditorShell = function (main) {
       const box = a => { const [x1, y1] = P(a.x, a.y), [x2, y2] = P(a.x + a.w, a.y + a.h); return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) }; };
       for (const a of pg.annots) {
         if (a.type === 'rect') p.drawRectangle({ ...box(a), color: a.blackout ? PDFLib.rgb(0, 0, 0) : toRgb(a.color), opacity: a.blackout ? 1 : a.opacity });
-        if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), box(a));
+        // pictures and text are drawn turned with the page's own /Rotate, so they show upright where the owner put them
+        if (a.type === 'image') p.drawImage(await png(a.data), { ...RP.upright(pg.vp, a.x, a.y + a.h), width: a.w, height: a.h });
         if (a.type === 'draw') for (let i = 1; i < a.pts.length; i++) {
           const [sx, sy] = P(...a.pts[i - 1]), [ex, ey] = P(...a.pts[i]);
           p.drawLine({ start: { x: sx, y: sy }, end: { x: ex, y: ey }, thickness: a.size, color: toRgb(a.color), lineCap: LineCapStyle.Round });
         }
-        // shortcut: Helvetica (WinAnsi) only, so text on pages with a built-in /Rotate is drawn unrotated; embed a TTF via fontkit if needed.
+        // shortcut: Helvetica (WinAnsi) only; embed a TTF via fontkit if needed.
         // Arabic-script boxes are drawn with the browser's shaping and embedded as a PNG (arabic-text.js): not selectable, not searchable.
         if (a.type === 'text' && AR.hasArabicScript(a.text)) {
           const { blob, width, height } = await AR.renderTextBox(a);
-          p.drawImage(await out.embedPng(await blob.arrayBuffer()), box({ x: a.x, y: a.y, w: width, h: height }));
+          p.drawImage(await out.embedPng(await blob.arrayBuffer()), { ...RP.upright(pg.vp, a.x, a.y + height), width, height });
         } else if (a.type === 'text') a.text.split('\n').forEach((line, i) => {
-          const [x, y] = P(a.x, a.y + a.size * (0.9 + 1.2 * i));
-          p.drawText(line, { x, y, size: a.size, font, color: toRgb(a.color) });
+          p.drawText(line, { ...RP.upright(pg.vp, a.x, a.y + a.size * (0.9 + 1.2 * i)), size: a.size, font, color: toRgb(a.color) });
         });
       }
     }
     if (blackout) RD.scrub(out);
+    else { RP.addForm(out, forms); RP.addOutline(out, outlines); }
     const bytes = await out.save();
     // read the file back: nothing is handed to the shell while a glyph is still under a box
     await RD.verify(bytes, checks);

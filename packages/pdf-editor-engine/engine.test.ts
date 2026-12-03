@@ -163,7 +163,7 @@ test('Black out is wired into both shells and Save', () => {
   assert.match(core, /bo \? '#000000' : '#ffffff'/);
   assert.match(core, /a\.blackout \? PDFLib\.rgb\(0, 0, 0\) : toRgb\(a\.color\), opacity: a\.blackout \? 1 : a\.opacity/);
   assert.match(core, /PDFDocument\.create\(\{ updateMetadata: !blackout \}\)/);
-  assert.match(core, /if \(blackout\) RD\.scrub\(out\);\s+const bytes = await out\.save\(\);\s+[^\n]*\n\s+await RD\.verify\(bytes, checks\);/);
+  assert.match(core, /if \(blackout\) RD\.scrub\(out\);\s+else \{ RP\.addForm\(out, forms\); RP\.addOutline\(out, outlines\); \}\s+const bytes = await out\.save\(\);\s+[^\n]*\n\s+await RD\.verify\(bytes, checks\);/);
 });
 
 test('every getDocument call in redact.js loads with eval off', () => {
