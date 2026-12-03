@@ -42,8 +42,14 @@ export function planSize(info: MediaInfo, targetBytes: number, encoder: Encoder,
   const videoBps = Math.round((totalBps - audio.bps) / (opts.correction ?? 1));
   const walk = walkLadder({ width: video.width, height: video.height, fps: fpsCap }, videoBps, encoder);
   if (!walk.fits && walk.bpp < FLOOR[encoder] / 2) {
-    const lowestFloorBps = FLOOR[encoder] * walk.width * walk.height * walk.rung.fps / 2 + 48_000;
-    const maxDurationS = Math.floor((targetBytes * margin - overheadBytes) * 8 / lowestFloorBps);
+    // The longest length that still plans: half the floor at the smallest picture, times the correction (the video rate
+    // is divided by it above), plus the sound that length would get. The sound's tier rises with the total rate, so it is
+    // settled first; a very wide source's floor alone can be over the 250 kbps where the tier goes above 48 kbps.
+    const floorBps = FLOOR[encoder] * walk.width * walk.height * walk.rung.fps / 2 * (opts.correction ?? 1);
+    let soundBps = audioFor(info.tracks, floorBps).bps;
+    for (let k = 0; k < 4; k++) soundBps = Math.max(soundBps, audioFor(info.tracks, floorBps + soundBps).bps);
+    // (+1 bps: the planner rounds the video rate, which must not drop it under the floor at exactly this length)
+    const maxDurationS = Math.floor((targetBytes * margin - overheadBytes) * 8 / (floorBps + soundBps + 1));
     return { ok: false, reason: 'too-long', maxDurationS };
   }
   const plannedVideoBytes = Math.round(videoBps * info.durationS / 8);
