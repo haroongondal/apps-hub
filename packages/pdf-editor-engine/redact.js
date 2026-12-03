@@ -326,6 +326,13 @@
     // under the box: such a run near the box is not modelled, and the page can't be redacted
     if (info.runs.some(r => unmodelled(r) && hitsAny(near(r), boxes))) throw new BlackOutError('unreadable', pageNumber);
     const ops = lexContent(info.content);
+    // PDF.js saves and restores the text position with q and Q inside a text object, which the text reader does not model
+    let inText = false;
+    for (const o of ops) {
+      if (inText && (o.op === 'q' || o.op === 'Q' || o.op === 'cm' || o.op === 'BT')) throw new BlackOutError('unreadable', pageNumber);
+      if (o.op === 'BT') inText = true;
+      else if (o.op === 'ET') inText = false;
+    }
     const resources = lib.getPage(index).node.Resources();
     const xobjs = resources && resources.lookupMaybe(N('XObject'), PDFLib.PDFDict);
     // a soft mask is drawn like a grouped drawing, anywhere on the page: text in it would stay

@@ -223,6 +223,10 @@ test('q, Q, cm or a second BT inside a text object makes the page unreadable', a
     // a text object left open by Q (this was read, and redacted, before)
     'q BT /F1 12 Tf 72 700 Td (Name: ) Tj Q q BT /F1 12 Tf 109.2 700 Td (Secret) Tj ET Q',
   ]) await assert.rejects(save(makePdf(onePage(c)), { boxes: { 0: [B] } }), refuses('unreadable'), c);
+  // only Black out refuses: an edit on such a page, and a save with no box, still go through
+  const qInText = makePdf(onePage('BT /F1 12 Tf 72 700 Td (Hello) Tj q Q ET BT /F1 12 Tf 72 650 Td (Keep) Tj ET'));
+  assert.match(await pageText(await save(qInText, { edits: [[0, 'Keep', 'Kept']] })), /Kept/);
+  assert.match(await pageText(await save(qInText)), /Hello/);
   // q, Q and cm outside the text object are fine
   await assertGone(await save(makePdf(onePage('q 1 0 0 1 0 0 cm BT /F1 12 Tf 72 700 Td (Secret) Tj ET Q')), { boxes: { 0: [B] } }), 'Secret');
 });
@@ -235,8 +239,10 @@ test('a page with an inline image anywhere is unreadable for Black out', async (
   await assert.rejects(save(makePdf(onePage(desync)), { boxes: { 0: [B] } }), refuses('unreadable'));
   // an inline image far from the box counts too
   await assert.rejects(save(makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`)), { boxes: { 0: [OVER_SECRET] } }), refuses('unreadable'));
-  // with no box, the page saves as before
-  assert.match(await pageText(await save(makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`)))), /Name: Secret/);
+  // with no box, the page saves as before, edits included
+  const withImage = makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`));
+  assert.match(await pageText(await save(withImage)), /Name: Secret/);
+  assert.match(await pageText(await save(withImage, { edits: [[0, 'Keep this line', 'Kept']] })), /Name: Secret.*Kept/);
 });
 
 // A Type3 glyph is drawn by its own procedure, which can paint anywhere: one drawn 5 em above its baseline landed under the
