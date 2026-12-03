@@ -82,10 +82,18 @@ export function displayName(raw: string | null | undefined, fallback = 'Shared f
 export const titleOf = (name: string, fallback: string) => name.replace(/\.[^.\s]{1,8}$/, '').trim() || fallback;
 
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"'`]+/gi;
-const TRAILING = /[.,;:!?)\]}'"]+$/;
+const TRAILING = new Set('.,;:!?)]}\'"');
 const HOST = /^[\p{L}\p{N}.-]+(:\d{1,5})?$/u;
 
-export const linksIn = (text: string): string[] => (text.match(URL_IN_TEXT) ?? []).map((u) => u.replace(TRAILING, ''));
+// Trailing punctuation is cut by a walk from the end: a pattern ending in +$ is tried from every
+// position, so a long run of dots inside a link took quadratic time.
+const trimTrailing = (u: string) => {
+  let end = u.length;
+  while (end > 0 && TRAILING.has(u[end - 1])) end--;
+  return u.slice(0, end);
+};
+
+export const linksIn = (text: string): string[] => (text.match(URL_IN_TEXT) ?? []).map(trimTrailing);
 
 export function isSafeLink(url: string): boolean {
   const m = /^https?:\/\/([^/?#]*)/i.exec(url);

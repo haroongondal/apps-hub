@@ -275,3 +275,16 @@ test('the share screen uses a payload only for the inbox it was read from', () =
   assert.equal(payloadFor(undefined, 'mi0abc12-abcd1234'), undefined);
   assert.equal(payloadFor({ id: 'mi0abc12-abcd1234', payload: null }, 'mi0abc12-abcd1234'), null);
 });
+
+// Shared text is another app's: a link ending in a long run of punctuation and one more letter took the
+// trailing-punctuation pattern quadratic time (9 s on a laptop for 99,000 dots, far longer on the phone).
+test('a link with a long run of punctuation inside is classified in linear time', () => {
+  const started = Date.now();
+  const [e] = classifyShared({ createdAt: 0, text: `http://a${'.'.repeat(99_000)}x`, subject: null, count: 0, files: [] });
+  assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+  assert.equal(e.ok, true);
+  // the trailing punctuation still goes
+  assert.deepEqual(classifyShared({ createdAt: 0, text: 'see https://example.com/a?b=1).,', subject: null, count: 0, files: [] })[0], {
+    ok: true, kind: 'link', label: 'Link', name: 'https://example.com/a?b=1', title: 'see', url: 'https://example.com/a?b=1', text: 'see\nhttps://example.com/a?b=1',
+  });
+});
