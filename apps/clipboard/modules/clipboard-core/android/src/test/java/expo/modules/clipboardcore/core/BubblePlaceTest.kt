@@ -65,4 +65,14 @@ class BubblePlaceTest {
     assertTrue(BubblePlace.panelStale(screenW, screenH, screenH, screenW))
     assertTrue(BubblePlace.panelStale(2400, 1080, 1080, 2400))
   }
+
+  @Test fun `the list shows the first text clips even when other kinds come first`() {
+    // 50 pinned images and passwords, then 60 text clips: the list still has 50 text clips to paste.
+    val rows = List(30) { "image" } + List(20) { "secret" } + List(60) { "text" } + listOf("code")
+    val picked = BubblePlace.panelRows(rows.withIndex().asSequence(), { it.value }, 50)
+    assertEquals(50, picked.size)
+    assertTrue(picked.all { it.value == "text" })
+    assertEquals(50, picked.first().index)
+    assertEquals(emptyList<String>(), BubblePlace.panelRows(sequenceOf("code", "image"), { it }, 50))
+  }
 }

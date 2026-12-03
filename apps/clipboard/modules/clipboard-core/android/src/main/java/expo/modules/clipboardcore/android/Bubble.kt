@@ -183,7 +183,7 @@ object Bubble {
     val px = { v: Int -> (v * dp).toInt() }
 
     val list = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL }
-    val clips = ClipStore.get(s).recent(PANEL_LIMIT).filter { it.kind == "text" }
+    val clips = ClipStore.get(s).recentText(PANEL_LIMIT)
     if (clips.isEmpty()) list.addView(label(s, "Nothing to paste yet. Copy something first.", 15f, c["muted"]).apply { setPadding(px(16), px(12), px(16), px(12)) })
     val now = System.currentTimeMillis()
     clips.forEachIndexed { i, clip ->

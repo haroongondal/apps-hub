@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
+import expo.modules.clipboardcore.core.BubblePlace
 import expo.modules.clipboardcore.core.CaptureGate
 import expo.modules.clipboardcore.core.CapturePolicy
 import expo.modules.clipboardcore.core.ClipLinks
@@ -309,6 +310,16 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   private fun forget(text: String?) {
     lastFingerprint = null
     text?.let { prefs.edit().putInt(DISMISSED, it.hashCode()).apply() }
+  }
+
+  /** The bubble's list: the first [limit] text clips, pinned first, then newest. Reads only as many rows as it needs. */
+  @Synchronized
+  fun recentText(limit: Int): List<Clip> {
+    val db = writableDatabase
+    prune(db)
+    return db.rawQuery("SELECT id, at, kind, text, mime, source, via, grab_ms, pinned FROM clips ORDER BY pinned DESC, at DESC, id DESC", null).use { c ->
+      BubblePlace.panelRows(generateSequence { if (c.moveToNext()) clipRow(c) else null }, { it.kind }, limit)
+    }
   }
 
   /** Pinned clips first, then newest first. Expired clips are deleted before reading. */
