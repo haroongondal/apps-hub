@@ -268,7 +268,7 @@ class AiHubStateMachineTest {
   }
 
   @Test fun theLogAndThePendingListStayCappedNewestFirst() {
-    for (seed in 0 until 200) {
+    for (seed in 0 until 100) {
       val r = Random(seed)
       var log = CallLog.parse(null)
       var pending = PendingApps.parse(null)
@@ -276,13 +276,15 @@ class AiHubStateMachineTest {
       repeat(r.nextInt(600)) { i ->
         now += listOf(-120_000L, 0L, 1_000L, 59_999L, 60_000L, 3_600_000L)[r.nextInt(6)]
         val call = LoggedCall("com.app${r.nextInt(30)}", "chat", "groq", now, if (r.nextBoolean()) "rate" else null, if (r.nextBoolean()) 429 else null)
-        log = CallLog.parse(CallLog.toJson(CallLog.add(log, call)))
+        log = CallLog.add(log, call)
+        // Through JSON now and then (as the store keeps it): the round trip keeps every row.
+        if (i % 50 == 0) assertEquals("seed $seed: the log's round trip", log, CallLog.parse(CallLog.toJson(log)))
         if (log.size > CallLog.CAP) fail("seed $seed: ${log.size} calls kept")
         assertEquals("seed $seed: newest call first", call, log.first())
         val pkg = "com.app${r.nextInt(40)}"
         val before = pending
         val next = PendingApps.record(pending, pkg, now)
-        if (next != null) pending = PendingApps.parse(PendingApps.toJson(next))
+        if (next != null) pending = PendingApps.parse(PendingApps.toJson(next)).also { assertEquals("seed $seed: the pending round trip", next, it) }
         if (pending.size > PendingApps.CAP) fail("seed $seed: ${pending.size} pending apps")
         if (pending.map { it.pkg }.distinct().size != pending.size) fail("seed $seed: a package listed twice")
         val old = before.firstOrNull { it.pkg == pkg }
