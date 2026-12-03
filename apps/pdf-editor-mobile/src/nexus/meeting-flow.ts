@@ -72,7 +72,11 @@ export function meetingFlow<Item>(p: MeetingPorts<Item>) {
       session.itemId = p.newId();
       p.writeSession(sessionText(session)); // before the row exists, so a kill mid-save cannot make a second copy
     }
-    return p.addMeeting(session.itemId, new Date(session.startedAt), () => p.discard());
+    const id = session.itemId;
+    const item = await p.addMeeting(id, new Date(session.startedAt), () => {});
+    // Only the folder that still holds this meeting: a meeting started since (from another screen) keeps its own.
+    if ((await readSession())?.itemId === id) p.discard();
+    return item;
   }
 
   return {
