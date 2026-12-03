@@ -11,9 +11,7 @@ object ShareOwners {
     "com.haroon.inflow.autopilot" to SiblingPackages.INFLOW,
   )
 
-  /** No owner, or the trust check says no: no query, no rows. */
-  fun read(share: ReadShare, trusted: (authority: String, owner: String) -> Boolean, query: (ReadShare) -> List<RawRow>): List<RawRow> {
-    val owner = OWNER[share.authority] ?: return emptyList()
-    return if (trusted(share.authority, owner)) query(share) else emptyList()
-  }
+  /** No owner, or the trust check says no: no query, no rows. The same decision as LinkStatus.read, without the outcome. */
+  fun read(share: ReadShare, trusted: (authority: String, owner: String) -> Boolean, query: (ReadShare) -> List<RawRow>): List<RawRow> =
+    LinkStatus.read(share, trusted) { query(it) }.rows
 }

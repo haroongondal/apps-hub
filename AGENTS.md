@@ -657,6 +657,14 @@ Current apps:
   switch. Exported only behind `BIND_QUICK_SETTINGS_TILE`; nothing leaves the phone.
   `BootReceiver` checks the action before it logs anything. One wiring test (`packages/app-link-contract/src/__tests__/wiring.test.ts`) covers every exported receiver in every app: it listens only to protected system broadcasts or holds a permission, takes SMS only behind `BROADCAST_SMS`, and its `onReceive` checks the action first.
   Charging means plugged in (`PowerState.charging`: a positive `EXTRA_PLUGGED`; a battery status alone does not count). A battery level Android cannot read shows no percentage, not 0%. A link pulse held back by a dark screen or quiet hours is checked again a whole period later, not at once.
+  Links status (Wave 26): under each Links group the in-app screen shows one line per source its switches read, from
+  Halo's own last read only (`core/LinkStatus.kt`, in memory): not installed (trustedProvider said no), did not answer
+  (refused, timed out or no cursor), or answered with Halo's own count and the read time ("3 waiting from Inflow, read
+  10:42"). It carries ids, counts, the TunnelWall alert flag and a time, never a title or line from another app, and it
+  is never on the lock screen. When nothing arrives it names the other app's switch in that app's own words and offers
+  "Open <app>": `openSibling` maps only Inflow, Deputy, TunnelWall and HomeNet to their packages, checks
+  `AppLinkTarget.trustedActivity` first and starts the launcher intent with no extras, on a tap only. Home shows
+  "Restart Halo" (stop then start) when the lights are on but Halo stopped, and each Home row says what its screen holds.
 - **strongroom-extension** (`apps/strongroom-extension`) — Strongroom for Chrome
   (Manifest V3, Mac and Windows, loaded unpacked). Its own local vault in the
   Android vault format (`packages/strongroom-core`, checked against the shared
@@ -915,7 +923,12 @@ Current apps:
   for byte against the hub's) and never log prompts or replies. The client reports `hub-missing`,
   `not-allowed`, `version` and `no-key` as the kinds an app may fall back on. Nexus, Inflow and
   Design Editor (phone) are hub-only (no key of their own, owner decision 2026-11-24);
-  Deputy uses the hub first and keeps its own key as the fallback. Callers today: those four. Request contract `apiVersion` 3:
+  Deputy uses the hub first and keeps its own key as the fallback. Callers today: those four. Screen (Wave 26):
+  "Get a free Gemini key" and "Get a free Groq key" open the provider's key page in the browser on a tap (the hub makes no
+  request for it; the free Gemini warning sits under the link); apps asking to use AI show at the top as "<App> wants to
+  use AI" with Allow (the same `setAppEnabled` as the Apps group; Strongroom and its test builds never show); Models opens
+  with one line saying which service does each job and that chat moves to the other service when its own is busy or has
+  no key. Request contract `apiVersion` 3:
   version 2 had embed `dimensions` and transcribe `segments`; version 3 adds, for chat and vision,
   `toolChoice` (auto, required, none), `reasoningEffort` (Groq only), a `service` pin (groq or
   gemini; a pinned request never falls back to the other service) and pictures inline in chat
