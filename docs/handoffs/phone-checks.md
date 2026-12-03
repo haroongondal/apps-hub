@@ -687,3 +687,10 @@ Written 2026-12-03 for branch `wave-15`. Every check below is **NOT RUN**. The c
 4. NOT RUN: Store, finish an install: the app's row shows the new version and no "Downloading" at once, and the Setup and health order is unchanged.
 5. NOT RUN: Nexus, open a big PDF (about 100 pages), scroll: it stays smooth. Reorder or delete a page, save, and open it again: the links and bookmarks still land on the right pages.
 6. NOT RUN: Sieve in Chrome, pick an element in an incognito window: it is hidden there. Close every incognito window and open a new one: the pick is gone, and it never shows in a normal window.
+
+## Wave 16 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-16`. Every check below is **NOT RUN**. The code was not run on a phone in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: Strongroom, autofill on a site with an international (IDN) host name: the saved login for that site is offered, and a look-alike host is not.
+2. TODO before release: paste the official Unicode License v3 text into strongroom-vault `idna-uts46.txt`.

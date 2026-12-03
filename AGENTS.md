@@ -86,7 +86,7 @@ Current apps:
   it will change and applies only on a tap.
   Scan results clean device names, mDNS service types (cut to 40 characters, at most 20) and port-forward descriptions and clients before they are shown.
 - **TunnelWall** (`apps/open_tunnel_vpn`, formerly OpenTunnel) — zero-registration VPN client
-  aggregating VPN Gate relays (OpenVPN; the app keeps no saved WireGuard nodes of its own). Migrated from Flutter to
+  aggregating VPN Gate relays (OpenVPN; the app keeps no saved WireGuard nodes of its own; a relay row needs an IP literal, and `remote` is read only from option lines, never from inside a certificate block). Trusted Wi-Fi names are cleaned of control and format characters for display. Migrated from Flutter to
   React Native (Expo SDK 54) on 2026-10-26 (Dart snapshot: commit `a8cf6e9`).
   Domain logic in `packages/open-tunnel-core`; phases in
   `apps/open_tunnel_vpn/.opencode/commands/`.
@@ -367,6 +367,9 @@ Current apps:
   reads the saved file back. It refuses the save when a picture, text in a form XObject, a Type3
   font or a tiling-pattern fill is under a box, or when any glyph is still under a box. It also
   refuses text in a soft mask's drawing or drawn with a pattern, and a font set by an ExtGState.
+  Black out also refuses a page, as unreadable, for malformed text operands, Tz other than 100,
+  spacing on scaled text, a negative font size, q, Q, cm or a second BT inside BT, an inline image
+  and Type3 text. These refusals apply to Black out only.
   Dropped notes and form fields are emptied, and a dropped field leaves its parent's list. Encrypted
   PDFs open but Save and Edit text refuse them. Lines in a right-to-left script are not offered for
   in-place editing.
@@ -393,7 +396,7 @@ Current apps:
   changed until the person opens a tool on the "Add to Design Editor" screen. Design with AI (the
   layout chat) runs through AI hub only (`com.haroon.aihub`): the phone app has no AI key, no key
   screen and no provider of its own, and the hub holds the Groq or Gemini keys. What leaves the
-  phone is the typed description and the page size, sent by the hub to Groq or Gemini,
+  phone is the typed description and the page size (each side 1 to 8000 px), sent by the hub to Groq or Gemini,
   whichever AI hub uses for chat; the app never sees a key. When the hub is not installed, the
   app says "AI needs AI hub" with a button that opens the Store ("AI hub needs an update" with
   "Update AI hub" when it is too old); when the owner has not allowed Design Editor there,
@@ -517,7 +520,9 @@ Current apps:
 - **strongroom** (`apps/strongroom`) — personal password manager, all own code
   (Kotlin owns the vault; RN only renders). Android only, private Store only
   (`com.haroon.strongroom`). Design: `docs/strongroom/DESIGN.md`; phases:
-  `docs/strongroom/PHASE-1-PLAN.md` and `docs/handoffs/strongroom.md`. Authenticator links: digits and period are ASCII numbers only on the phone and in the extension (shared `otp-vectors.json`). Scan from a picture decodes into a mutable software bitmap. Password check
+  `docs/strongroom/PHASE-1-PLAN.md` and `docs/handoffs/strongroom.md`. The phone follows the browser's URL host rules
+  (UTS-46 over vendored tr46 data; shared `host-vectors.json`). A name made only of format (Cf) characters is blank. Vault
+  JSON is read strictly on both sides. Card months are 1 to 12. otpauth names are shown without Cc and Cf characters. Authenticator links: digits and period are ASCII numbers only on the phone and in the extension (shared `otp-vectors.json`). Scan from a picture decodes into a mutable software bitmap. Password check
   (Settings): Kotlin reads the unlocked vault's logins and flags weak passwords (plain rules),
   reused ones (in-memory hashes, never stored or logged) and ones on the bundled SecLists 10k
   list (MIT); only entry ids, flag kinds and counts reach JS, and nothing leaves the vault
@@ -681,9 +686,11 @@ Current apps:
   permission screen is open; on return it judges the time away and locks if it was 2 minutes or
   more. Every runtime permission request runs inside that grace (`duringPermissionPrompt`), so the
   system dialog does not lock the app.
-  One-time codes: every Unicode digit (Arabic-Indic, Persian, fullwidth, Devanagari) is folded to ASCII, and any Unicode space, dash or invisible mark inside a code is folded away (`OtpDetector.fold`), before the check and amount parsing. A stated code ("code is", OTP) counts when split by a space or dash, written with Urdu or Arabic digits or words, or placed next to an amount and a money verb (bank patterns excepted). Arabic and Urdu code words count (رمز, کود, کوڈ, with و, ال, بال, لل, ل before and ک, کم after); one space or dash between every digit counts next to a code word; a code word glued to its code ("code482913", "کوڈ۴۸۲۹۱۳") counts; PIN-reset and device-registered texts stay codes. Such a code is never sent to AI or Nexus and never shared. A Gmail email with no code word in the subject is dropped when its body states a code and is not a bank pattern. A code in a picked WhatsApp chat is still shown but never queued for AI (owner ruling). `OtpSweep` re-checks messages saved earlier (once per marker, now `otpStatedSweep3`) and sets `KEEP_HIDDEN` on a code it finds: never sent anywhere, never purged, still shown in Inflow.
+  One-time codes: every Unicode digit (Arabic-Indic, Persian, fullwidth, Devanagari) is folded to ASCII, and any Unicode space, dash or invisible mark inside a code is folded away (`OtpDetector.fold`), before the check and amount parsing. A stated code ("code is", OTP; the gap up to the code is at most 120 characters) counts when split by a space or dash, written with Urdu or Arabic digits or words, or placed next to an amount and a money verb (bank patterns excepted). Arabic and Urdu code words count (رمز, کود, کوڈ, with و, ال, بال, لل, ل before and ک, کم after); one space or dash between every digit counts next to a code word; a code word glued to its code ("code482913", "کوڈ۴۸۲۹۱۳") counts; PIN-reset and device-registered texts stay codes. Such a code is never sent to AI or Nexus and never shared. A Gmail email with no code word in the subject is dropped when its body states a code and is not a bank pattern. A code in a picked WhatsApp chat is still shown but never queued for AI (owner ruling). `OtpSweep` re-checks messages saved earlier (once per marker, now `otpStatedSweep4`) and sets `KEEP_HIDDEN` on a code it finds: never sent anywhere, never purged, still shown in Inflow.
   Other rules: the "Looks like a scam" prize reason needs a prize pattern (BISP, 8171, Benazir Income Support, Jeeto and similar); a bare Inam, Benazir or "wasool" in a personal text does not count. Dose times stay on the local wall clock, but a time zone change never fires or logs a dose twice, and a long trip east does not hide the next dose. Raast gives both legs of an own transfer one Tx ID: the money out and the money in stay two transactions (the lookup takes the direction too), paired as the owner's own, and a late copy of the money in is not a third. Text cuts (titles, briefing lines) never split an emoji.
   Lock screen: VISIBILITY_PRIVATE alone does not hide text, because Android shows it unless the owner turned off "Show sensitive content" (on by default), and an app cannot force a channel's lock-screen visibility. So personal detail is never in a notification that can show on a secure lock screen (`LockScreenNotice`). Reply and money suggestions, reports with amounts and bill reminders whose title is not one built in code (`SuggestionTitle`) are `VISIBILITY_SECRET`; bill and meeting suggestions carry only a kind and a date. Channels are not renamed, so the owner's sound settings stay. Prompts: `PromptText.drawn` strips invisible format characters (tag characters U+E0000-U+E007F, direction marks, zero-width spaces) from other people's text before any model call, but keeps ZWNJ and ZWJ; stored items and search keep the text as it came. A Deputy reply run (`SuggestionTask`) cleans the sender and caps the other person's text at 4,000 characters. Intake: email HTML is turned into text in linear time (`HtmlText`), and multipart mail is read at most 8 levels deep.
+
+  HTML and email text is cleaned of control characters before it is kept. Rows other apps share and files the apps import drop lone surrogates and format characters.
 
   Links to the other apps (P2; nothing here adds a network flow from Inflow). The link provider
   `com.haroon.inflow.autopilot` runs `requireSibling()` first on every path (signature permission
@@ -1194,6 +1201,7 @@ pnpm --filter strongroom-extension build && pnpm --filter strongroom-extension t
 # Compile-only Android gate (no SDK needed): every module and every app's own android/app code against Robolectric's android-all (API 36),
 # real expo-modules-core and react-android, and signature-only androidx stand-ins (tools/jvmcheck/android-stubs). Catches compile errors, runs no tests.
 /home/user/jvmcheck/gate.sh --all <repo>      # or: gate.sh <module>/android … ; it prints GATE <name> errors=N per project
+# Each module has fuzz suites (`*FuzzTest.kt`) among its JVM tests.
 # Environment sanity:
 pnpm run doctor                 # expo-doctor in every app that ships it (plain `pnpm doctor` is pnpm's own check, not this script)
 ```
