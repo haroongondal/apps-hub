@@ -54,9 +54,26 @@ export const IosReleaseSchema = z.object({
   sha256: hex64,
 });
 
+/** Longest one-line description the Store shows under an app's name. */
+export const DESCRIPTION_MAX = 120;
+
+/**
+ * One plain-text line saying what an app does. Control and invisible format characters (line breaks, tabs, bidi
+ * overrides, zero-width marks) are refused before trimming, so a description is always one visible line; the trimmed
+ * text must be 1 to DESCRIPTION_MAX characters.
+ */
+export const DescriptionSchema = z
+  .string()
+  .refine((s) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s), 'a description is one line of plain text, with no control characters')
+  .trim()
+  .min(1, 'a description cannot be empty')
+  .max(DESCRIPTION_MAX, `a description is at most ${DESCRIPTION_MAX} characters`);
+
 export const StoreAppSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string().min(1),
+  /** What the app does, in one line. Absent on manifests written before Wave 29; an older Store drops it. */
+  description: DescriptionSchema.optional(),
   iconUrl: z.url().optional(),
   changelog: z.string(),
   android: AndroidReleaseSchema.optional(),
@@ -86,7 +103,7 @@ export function nextVersionCode(manifest: StoreManifest, appId: string): number 
 
 export function upsertAndroidRelease(
   manifest: StoreManifest,
-  app: { id: string; name: string; changelog: string },
+  app: { id: string; name: string; changelog: string; description?: string },
   android: AndroidRelease,
   now = new Date(),
 ): StoreManifest {

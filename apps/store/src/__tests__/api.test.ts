@@ -90,3 +90,16 @@ test('a request that fails for another reason keeps its own error', async () => 
   }) as typeof fetch;
   await assert.rejects(fetchManifest(creds), /^TypeError: Network request failed$/);
 });
+
+// ST3 (Wave 29): the manifest may carry a one-line description per app; one written before that still reads.
+test('a manifest with or without descriptions reads, and a bad description is refused like any bad field', async () => {
+  const described = upsertAndroidRelease(good, { id: 'netlens', name: 'HomeNet', changelog: '', description: 'Shows what is on your Wi-Fi network.' }, {
+    ...good.apps[0].android!, versionCode: 3,
+  });
+  serve(200, JSON.stringify(described));
+  assert.equal((await fetchManifest(creds)).apps[0].description, 'Shows what is on your Wi-Fi network.');
+  serve(200, JSON.stringify(good));
+  assert.equal('description' in (await fetchManifest(creds)).apps[0], false);
+  serve(200, JSON.stringify({ ...described, apps: [{ ...described.apps[0], description: 'Two\nlines' }] }));
+  await assert.rejects(fetchManifest(creds), /could not be read \(at apps\.0\.description\)/);
+});

@@ -57,7 +57,8 @@ function HealthLine({ line, app }: { line: Line; app: HealthApp }) {
   );
 }
 
-export function HealthScreen({ names, onBack, onOpenLinks }: { names: Record<string, string>; onBack: () => void; onOpenLinks: () => void }) {
+/** `about`: each app's one-line description from the manifest (ST3); an app without one shows no line. */
+export function HealthScreen({ names, about = {}, onBack, onOpenLinks }: { names: Record<string, string>; about?: Record<string, string>; onBack: () => void; onOpenLinks: () => void }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -118,6 +119,11 @@ export function HealthScreen({ names, onBack, onOpenLinks }: { names: Record<str
                   </View>
                 }
               >
+                {about[app.id] && (
+                  <Text variant="meta" tone="muted">
+                    {about[app.id]}
+                  </Text>
+                )}
                 {health.lines.map((line) => (
                   <HealthLine key={line.label} line={line} app={app} />
                 ))}

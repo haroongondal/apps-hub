@@ -25,7 +25,7 @@ import StoreInstaller, { type InstallProgress, type InstallStatusEvent } from 's
 import { fetchManifest, signUrl, type Credentials } from './src/api';
 import { freshActive } from './src/active-installs';
 import { formatSize, meteredAsk } from './src/download-size';
-import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
+import { descriptionLine, descriptions, downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
 import { appStatus, openablePackage, rowPackage, type Installed } from './src/status';
 import { needsLookIds, needsLookNotice } from './src/health';
 import { acceptResult, nextRequestId } from './src/read-order';
@@ -364,13 +364,14 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const plan = updatePlan(apps, statuses);
   const subtitle = manifest ? listSummary(statuses) : error ? undefined : 'Loading your apps';
   const names = Object.fromEntries(apps.map((a) => [a.id, a.name]));
+  const about = descriptions(apps);
   const lookIds = health ? needsLookIds(health.apps, health.settings, health.reports, names) : [];
   const lookOrdered = apps.filter((a) => lookIds.includes(a.id)).map((a) => a.id);
   const look = needsLookNotice(lookOrdered, names);
   const retry = <Button label="Try again" variant="secondary" size="sm" onPress={refresh} busy={refreshing} />;
 
   if (showHealth && showLinks) return <LinksScreen onBack={closeLinks} />;
-  if (showHealth) return <HealthScreen names={names} onBack={closeHealth} onOpenLinks={openLinks} />;
+  if (showHealth) return <HealthScreen names={names} about={about} onBack={closeHealth} onOpenLinks={openLinks} />;
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={refresh}>
@@ -421,6 +422,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
             const problem = pkg ? problems[pkg] : undefined;
             const lines = versionLines(item, installed[item.id] ?? null);
             const openPkg = openablePackage(item, status);
+            const description = descriptionLine(item);
             return (
               <Row
                 key={item.id}
@@ -433,6 +435,11 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
                   </View>
                 }
                 subtitle={[
+                  description ? (
+                    <Text key="about" variant="meta">
+                      {description}
+                    </Text>
+                  ) : null,
                   ...lines.map((l) => (
                   <Text key={l.label} variant="meta" tone="muted">
                     {`${l.label} `}

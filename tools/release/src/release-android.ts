@@ -110,6 +110,6 @@ export async function releaseAndroid(o: ReleaseAndroidOptions): Promise<StoreMan
       console.log(`  upload attempt ${attempt} failed (${(e as Error).message}), retrying`);
     }
   }
-  const change = (live: StoreManifest) => upsertAndroidRelease(live, { id, name: app.name, changelog: o.changelog }, android);
+  const change = (live: StoreManifest) => upsertAndroidRelease(live, { id, name: app.name, description: app.description, changelog: o.changelog }, android);
   return o.publish ? o.publish(change) : change(await o.fetchManifest());
 }

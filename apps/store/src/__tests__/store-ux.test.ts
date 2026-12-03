@@ -7,6 +7,7 @@ import { ANDROID_PACKAGES, SIGNING_CERT_SHA256, type StoreApp } from '@apps-hub/
 import type { HealthAppId } from '@apps-hub/app-link-contract';
 import { appHealth, needsLookIds, needsLookNotice, type HealthApp } from '../health.ts';
 import { STORE_PACKAGE, appStatus, openablePackage, type Installed } from '../status.ts';
+import { descriptionLine, descriptions } from '../present.ts';
 
 const NOW = Date.UTC(2026, 11, 3);
 const src = (f: string) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8');
@@ -77,4 +78,23 @@ test('ST2: Open goes through the native check and says what to do when it fails'
 // Wave 27 cross-app pass: an empty state that says what to do offers it.
 test('Setup and health with no apps installed offers Show the apps', () => {
   assert.match(src('src/HealthScreen.tsx'), /title="No apps installed yet"[^\n]*action=\{<Button label="Show the apps" variant="secondary" onPress=\{onBack\} \/>\}/);
+});
+
+// ST3 (Wave 29): the manifest's one-line description under each app's name, on the list and in Setup and health.
+test('ST3: an app with a description shows it; one from an older manifest shows no line', () => {
+  assert.equal(descriptionLine({ description: 'Installs your apps and keeps them up to date.' }), 'Installs your apps and keeps them up to date.');
+  assert.equal(descriptionLine({}), null);
+  assert.equal(descriptionLine({ description: undefined }), null);
+  assert.equal(descriptionLine({ description: '   ' }), null);
+  assert.deepEqual(descriptions([{ id: 'store', description: 'Installs your apps.' }, { id: 'halo' }, { id: 'deputy', description: '' }]), { store: 'Installs your apps.' });
+});
+
+test('ST3: the list row shows the description first, and Setup and health shows it under each app', () => {
+  const appSrc = src('App.tsx');
+  assert.match(appSrc, /const description = descriptionLine\(item\);/);
+  assert.match(appSrc, /subtitle=\{\[\s*description \? \(\s*<Text key="about" variant="meta">\s*\{description\}\s*<\/Text>\s*\) : null,/);
+  assert.match(appSrc, /<HealthScreen names=\{names\} about=\{about\}/);
+  const health = src('src/HealthScreen.tsx');
+  assert.match(health, /\{about\[app\.id\] && \(\s*<Text variant="meta" tone="muted">\s*\{about\[app\.id\]\}/);
+  for (const f of [appSrc, health]) assert.doesNotMatch(f, /from 'react-native'.*\bText\b/, 'Text comes from @apps-hub/ui');
 });

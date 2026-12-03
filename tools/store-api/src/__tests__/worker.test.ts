@@ -401,3 +401,21 @@ test('an APK upload stays an unconditional write', async () => {
   assert.equal((await handle(req('PUT', '/admin/apps/netlens/android/2-abc.apk', RELEASE, 'two'), e)).status, 204);
   assert.equal(new TextDecoder().decode(e.BUCKET.data.get('apps/netlens/android/2-abc.apk')!.bytes), 'two');
 });
+
+// ST3 (Wave 29): the Worker stores the manifest as the release tool wrote it and never reads its fields, so an app's new
+// one-line description is served byte for byte, as is a manifest without one.
+test('a manifest with an app description is served exactly as written', async () => {
+  const e = env();
+  const body = JSON.stringify({
+    schemaVersion: 1,
+    generatedAt: '2026-12-03T00:00:00.000Z',
+    apps: [
+      { id: 'store', name: 'Store', description: 'Installs your apps and keeps them up to date.', changelog: '' },
+      { id: 'halo', name: 'Halo', changelog: '' },
+    ],
+  });
+  assert.equal((await handle(req('PUT', '/admin/manifest.json', RELEASE, body, FIRST), e)).status, 204);
+  const res = await handle(req('GET', '/manifest.json', STORE), e);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), body);
+});
