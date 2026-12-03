@@ -102,7 +102,7 @@ function world(seed: number) {
       await pause(g);
       return items.has(id);
     },
-    addMeeting: async (id, _startedAt, saved) => {
+    addMeeting: async (id, _startedAt) => {
       await pause(g);
       if (!folder || audio === 0) throw new Error('There is no recording to save.');
       const copy = { id, epoch: audioEpoch!, bytes: audio };
@@ -112,7 +112,6 @@ function world(seed: number) {
       trace.push(`row ${id} for recording ${copy.epoch}`);
       rowJustSaved = id;
       await pause(g); // after the commit
-      saved();
       return copy;
     },
     newId: () => `m${(++ids).toString(36).padStart(15, '0')}`,

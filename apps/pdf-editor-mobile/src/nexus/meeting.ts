@@ -35,7 +35,7 @@ const flow = meetingFlow<Item>({
     return true;
   },
   itemSaved: async (id) => (await (await openLibrary()).allIds()).has(id),
-  addMeeting: (id, startedAt, saved) => addMeeting(recording().uri, id, startedAt, saved),
+  addMeeting: (id, startedAt) => addMeeting(recording().uri, id, startedAt),
   newId,
   now: Date.now,
 });

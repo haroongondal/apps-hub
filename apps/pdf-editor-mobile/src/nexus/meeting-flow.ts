@@ -16,8 +16,8 @@ export interface MeetingPorts<Item> {
   /** Asks for the microphone (and notifications); false when the owner said no. */
   allowed(): Promise<boolean>;
   itemSaved(id: string): Promise<boolean>;
-  /** Files first, row second (capture.ts): `saved` runs only after the row exists. */
-  addMeeting(id: string, startedAt: Date, saved: () => void): Promise<Item>;
+  /** Files first, row second (capture.ts). */
+  addMeeting(id: string, startedAt: Date): Promise<Item>;
   newId(): string;
   now(): number;
 }
@@ -73,7 +73,7 @@ export function meetingFlow<Item>(p: MeetingPorts<Item>) {
       p.writeSession(sessionText(session)); // before the row exists, so a kill mid-save cannot make a second copy
     }
     const id = session.itemId;
-    const item = await p.addMeeting(id, new Date(session.startedAt), () => {});
+    const item = await p.addMeeting(id, new Date(session.startedAt));
     // Only the folder that still holds this meeting: a meeting started since (from another screen) keeps its own.
     // A failed read leaves the folder; the next check finds the item saved and clears it then.
     if ((await readSession().catch(() => null))?.itemId === id) p.discard();
