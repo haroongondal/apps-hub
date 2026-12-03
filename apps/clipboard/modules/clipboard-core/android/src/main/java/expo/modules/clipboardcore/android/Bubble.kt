@@ -1,6 +1,7 @@
 package expo.modules.clipboardcore.android
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -52,6 +53,8 @@ object Bubble {
   private var bubbleParams: WindowManager.LayoutParams? = null
   private var panel: View? = null
   private var panelParams: WindowManager.LayoutParams? = null
+  /** The screen size the open list was laid out for. */
+  private var panelScreen = 0 to 0
   private var undo: View? = null
   private var pending: Clip? = null
   private val commitLater = Runnable { commit() }
@@ -60,7 +63,7 @@ object Bubble {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PALETTES, json).apply()
 
   fun update(s: AccessibilityService, keyboardTop: Int?) {
-    if (keyboardTop == null) return hide()
+    if (keyboardTop == null || !BubblePlace.shows(keyboardTop, locked(s))) return hide()
     val m = s.getSystemService(WindowManager::class.java)
     val dp = s.resources.displayMetrics.density
     service = s
@@ -73,6 +76,7 @@ object Bubble {
     spot(s, dp).let { (sx, sy) ->
       BubblePlace.clamped(sx, sy, screenW, above, screenH, size, statusTop(s)).let { (cx, cy) -> apply(cx, cy) }
     }
+    if (panel != null && BubblePlace.panelStale(panelScreen.first, panelScreen.second, screenW, screenH)) closePanel()
     val bp = bubbleParams
     if (bp != null) {
       panelParams?.let { move(panel, it, above + (8 * dp).toInt()) }
@@ -167,15 +171,19 @@ object Bubble {
     }
   }
 
+  /** True while the lock screen is up (a password keyboard on it included); no Keyguard service counts as locked. */
+  private fun locked(s: Context): Boolean = runCatching { s.getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked }.getOrDefault(true)
+
   private fun openPanel() {
     val s = service ?: return
+    if (locked(s)) return hide()
     val m = wm ?: return
     val c = colors(s)
     val dp = s.resources.displayMetrics.density
     val px = { v: Int -> (v * dp).toInt() }
 
     val list = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL }
-    val clips = ClipStore.get(s).recent(PANEL_LIMIT).filter { it.kind == "text" }
+    val clips = ClipStore.get(s).recentText(PANEL_LIMIT)
     if (clips.isEmpty()) list.addView(label(s, "Nothing to paste yet. Copy something first.", 15f, c["muted"]).apply { setPadding(px(16), px(12), px(16), px(12)) })
     val now = System.currentTimeMillis()
     clips.forEachIndexed { i, clip ->
@@ -223,6 +231,7 @@ object Bubble {
     if (runCatching { m.addView(root, lp) }.isSuccess) {
       panel = root
       panelParams = lp
+      panelScreen = m.currentWindowMetrics.bounds.let { it.width() to it.height() }
       undo = undoButton
     }
   }

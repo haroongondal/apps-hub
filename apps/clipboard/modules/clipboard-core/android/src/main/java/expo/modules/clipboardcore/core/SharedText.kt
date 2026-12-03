@@ -25,6 +25,27 @@ object SharedText {
     return text.substring(0, cut)
   }
 
+  /** What a tap on Save or Pin did. */
+  enum class Outcome { SAVED, PINNED, ALREADY, NOTHING }
+
+  /**
+   * [added]: a new row was made. [pinned]: the row was pinned. [stored]: the same clip is already in Clipboard (the newest clip, so a second
+   * row was not made); that is not a failure, so it does not say "Nothing was saved."
+   */
+  fun outcome(added: Boolean, pinned: Boolean, stored: Boolean): Outcome = when {
+    pinned -> Outcome.PINNED
+    added -> Outcome.SAVED
+    stored -> Outcome.ALREADY
+    else -> Outcome.NOTHING
+  }
+
+  fun toast(o: Outcome): String = when (o) {
+    Outcome.SAVED -> "Saved to Clipboard."
+    Outcome.PINNED -> "Pinned in Clipboard."
+    Outcome.ALREADY -> "Already saved in Clipboard."
+    Outcome.NOTHING -> "Nothing was saved."
+  }
+
   const val CODE_NOTICE = "This looks like a one-time code, so Clipboard keeps no text for it and drops it after 10 minutes."
 
   /** What the sheet shows: the whole capped text that would be saved, never a shorter slice, so nothing can hide past a cut. A code shows no text. */

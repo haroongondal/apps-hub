@@ -173,3 +173,41 @@ test('file clips holding a link, and pinned secrets, get no action', () => {
   assert.deepEqual(smartActions({ ...clip(null, 'secret'), pinned: true }), []);
   assert.deepEqual(smartActions({ ...clip('', 'text') }), []);
 });
+
+// Numbers as signatures and contact pages write them: the area code in brackets, the UK "(0)" trunk digit, and an extension after an x.
+test('phone numbers with brackets, a (0) trunk digit or an extension still open the dialer, without the extension', () => {
+  for (const [text, dial] of [
+    ['+1 (212) 555-0100', '+12125550100'],
+    ['Tel: +44 (0)20 7946 0958', '+442079460958'],
+    ['+92 (300) 1234567', '+923001234567'],
+    ['(0300) 1234567', '03001234567'],
+    ['+1 212-555-0100x123', '+12125550100'],
+    ['+1 212-555-0100 ext. 123', '+12125550100'],
+    ['0300-1234567 ext 12', '03001234567'],
+  ]) {
+    const a = one(text);
+    assert.deepEqual([a.kind, a.uri], ['phone', `tel:${dial}`], text);
+  }
+  for (const text of ['(2024) 1234567', 'see (1) and (2)', 'x1234567890', 'Order 12345678x2']) {
+    assert.ok(!kinds(text).includes('phone'), text);
+  }
+});
+
+// Countries that joined the IBAN registry later (Oman in 2024 among them, where many Pakistanis bank) are IBANs too.
+test('IBANs from every registry country are recognised, Oman included', () => {
+  for (const iban of [
+    'OM810180000001299123456', 'BI4210000100010000332045181', 'DJ2100010000000154000100186', 'FK88SC123456789012', 'MN121234123456789123',
+    'NI45BAPR00000013000003558124', 'RU0204452560040702810412345678901', 'SO211000001001000100141', 'YE15CBYE0001018861234567891234',
+  ]) {
+    assert.ok(isValidIban(iban), iban);
+    assert.equal(one(`IBAN ${formatIban(iban)}`).copy, formatIban(iban), iban);
+  }
+  assert.ok(!isValidIban('OM810180000001299123457'));
+});
+
+// Bank texts are often all capitals, and a reference such as FT24123ABC also starts with two letters and two digits.
+test('an IBAN after an upper-case reference in an all-caps message is still found', () => {
+  for (const text of ['FT24123ABC TO PK36SCBL0000001123456702', 'REF AB12 CD34 IBAN DE89 3704 0044 0532 0130 00', 'TRX TR12 GB82 WEST 1234 5698 7654 32']) {
+    assert.equal(one(text).kind, 'iban', text);
+  }
+});

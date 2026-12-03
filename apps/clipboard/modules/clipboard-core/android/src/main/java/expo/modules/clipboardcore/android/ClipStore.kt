@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
+import expo.modules.clipboardcore.core.BubblePlace
 import expo.modules.clipboardcore.core.CaptureGate
 import expo.modules.clipboardcore.core.CapturePolicy
 import expo.modules.clipboardcore.core.ClipLinks
@@ -62,6 +63,8 @@ data class Clip(
 class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context, "clips.db", null, 2) {
   private val app: Context = context
   @Volatile private var lastFingerprint: Int? = null
+  /** When the whole store was last swept in this process; null until the first save or read. */
+  @Volatile private var lastFullPrune: Long? = null
   private val imageBusy = AtomicBoolean(false)
   private val mainHandler = Handler(Looper.getMainLooper())
   private val prefs = context.getSharedPreferences("clip_store", Context.MODE_PRIVATE)
@@ -126,7 +129,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
         if (mime == null || timedOut.get() || !mayCapture(source)) {
           tmp.delete()
         } else {
-          val id = addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint) { id -> promoteImage(id, tmp) }
+          val id = addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint, claimed = true) { id -> promoteImage(id, tmp) }
           if (id > 0L) mainHandler.post { onAdded?.invoke() } else tmp.delete()
         }
       } catch (_: Throwable) {
@@ -213,39 +216,50 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   /**
    * Saves text the owner chose to hand over from the selection menu, after they tapped Save or Pin. Same kind rules as [capture]:
-   * a one-time code is stored without its text. Strongroom is never saved. True when a clip was added or pinned.
+   * a one-time code is stored without its text. Strongroom is never saved. The same text as the newest clip is not saved twice, and says so.
    */
   @Synchronized
-  fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): Boolean {
+  fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): SharedText.Outcome {
     // Limit: [source] is the activity's callingPackage, which is null when the host did not use startActivityForResult, so this refusal only works
     // when Android names the caller. Strongroom's own fields are covered because its text menu runs from an Activity.
-    if (source == STRONGROOM || !mayCapture(source)) return false
+    if (source == STRONGROOM || !mayCapture(source)) return SharedText.Outcome.NOTHING
     val added = add(prepared.kind, prepared.text, "text/plain", source, "menu", null, prepared.fingerprint)
-    if (!pin) return added
+    val id = storedId(prepared)
+    if (pin && id != null) setPinned(id, true)
+    return SharedText.outcome(added, pinned = pin && id != null, stored = id != null)
+  }
+
+  /** The newest row holding [prepared]; a code has no stored text, so only one this process saved last counts as the same code. */
+  private fun storedId(prepared: SharedText.Prepared): Long? {
     val db = writableDatabase
-    val id = (if (prepared.text == null)
+    return (if (prepared.text == null) {
+      if (lastFingerprint != prepared.fingerprint) return null
       db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text IS NULL ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id))
-    else
+    } else {
       db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text = ? ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id, prepared.text))
-      ).use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: return added
-    setPinned(id, true)
-    return true
+    }).use { c -> if (c.moveToFirst()) c.getLong(0) else null }
   }
 
   // Hidden clips dedupe on an in-memory fingerprint only: a hash stored on disk would leak them.
   @Synchronized
   private fun add(kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int): Boolean =
-    addId(kind, text, mime, source, via, grabMs, fingerprint, null) > 0L
+    addId(kind, text, mime, source, via, grabMs, fingerprint, afterInsert = null) > 0L
 
-  private fun gateSkips(via: String, fingerprint: Int): Boolean {
+  private fun gateSkips(via: String, fingerprint: Int, claimed: Boolean = false): Boolean {
     val dismissed = if (prefs.contains(DISMISSED)) prefs.getInt(DISMISSED, 0) else null
-    return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed)
+    return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed, claimed)
   }
 
-  /** Inserts the row and returns its id, or 0 when nothing was added. [afterInsert] stores the image bytes; when it fails the row is removed again. */
+  /**
+   * Inserts the row and returns its id, or 0 when nothing was added. [afterInsert] stores the image bytes; when it fails the row is removed again.
+   * [claimed]: [captureImage] already set [lastFingerprint] to this fingerprint before its read, so that is not a repeat.
+   */
   @Synchronized
-  private fun addId(kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int, afterInsert: ((Long) -> Boolean)?): Long {
-    if (gateSkips(via, fingerprint)) return 0L
+  private fun addId(
+    kind: ClipKind, text: String?, mime: String?, source: String?, via: String, grabMs: Long?, fingerprint: Int,
+    claimed: Boolean = false, afterInsert: ((Long) -> Boolean)?,
+  ): Long {
+    if (gateSkips(via, fingerprint, claimed)) return 0L
     lastFingerprint = fingerprint
     val db = writableDatabase
     prune(db)
@@ -303,6 +317,16 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   private fun forget(text: String?) {
     lastFingerprint = null
     text?.let { prefs.edit().putInt(DISMISSED, it.hashCode()).apply() }
+  }
+
+  /** The bubble's list: the first [limit] text clips, pinned first, then newest. Reads only as many rows as it needs. */
+  @Synchronized
+  fun recentText(limit: Int): List<Clip> {
+    val db = writableDatabase
+    prune(db)
+    return db.rawQuery("SELECT id, at, kind, text, mime, source, via, grab_ms, pinned FROM clips ORDER BY pinned DESC, at DESC, id DESC", null).use { c ->
+      BubblePlace.panelRows(generateSequence { if (c.moveToNext()) clipRow(c) else null }, { it.kind }, limit)
+    }
   }
 
   /** Pinned clips first, then newest first. Expired clips are deleted before reading. */
@@ -437,11 +461,32 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   @Synchronized
   fun setRetentionDays(days: Int) {
     prefs.edit().putInt(RETENTION, Expiry.days(days)).apply()
-    prune(writableDatabase)
+    pruneAll(writableDatabase)
   }
 
+  // The index the code delete below uses. Here, not in onCreate or onUpgrade, so the table's version is unchanged; onOpen runs after both.
+  override fun onOpen(db: SQLiteDatabase) {
+    super.onOpen(db)
+    if (!db.isReadOnly) runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS clips_kind_at ON clips (kind, at)") }
+  }
+
+  /**
+   * Runs before every save and read. The whole-store sweep reads every row, so it runs at most once an hour (and at the first use in a
+   * process, and after the clock went back); in between, only expired one-time codes are deleted, through the (kind, at) index, so a code
+   * still goes at exactly 10 minutes.
+   */
+  @Synchronized
   private fun prune(db: SQLiteDatabase) {
     val now = System.currentTimeMillis()
+    if (Expiry.fullPruneDue(lastFullPrune, now)) return pruneAll(db)
+    val (atOrBefore, after) = Expiry.codeGoneBounds(now)
+    db.delete("clips", "kind = ? AND (at <= ? OR at > ?)", arrayOf(ClipKind.CODE.id, atOrBefore.toString(), after.toString()))
+  }
+
+  @Synchronized
+  private fun pruneAll(db: SQLiteDatabase) {
+    val now = System.currentTimeMillis()
+    lastFullPrune = now
     val days = retentionDays()
     val all = mutableListOf<Long>()
     val clamps = mutableMapOf<Long, Map<String, Long>>()
