@@ -102,9 +102,11 @@ function readAt(repoDir: string, sha: string, source: SchemaSource, appDir: stri
     return { present: true, version: readVersion(run(repoDir, ['show', `${sha}:${source.file}`]), source) };
   } catch {
     // The file is not there: an older build may have kept the constant where it used to live.
-    for (const former of source.kind === 'const' ? (source.formerly ?? []) : []) {
-      if (!succeeds(repoDir, ['cat-file', '-e', `${sha}:${former.file}`])) continue;
-      return { present: true, version: readVersion(run(repoDir, ['show', `${sha}:${former.file}`]), { ...source, pattern: former.pattern }) };
+    if (source.kind === 'const') {
+      for (const former of source.formerly ?? []) {
+        if (!succeeds(repoDir, ['cat-file', '-e', `${sha}:${former.file}`])) continue;
+        return { present: true, version: readVersion(run(repoDir, ['show', `${sha}:${former.file}`]), { ...source, pattern: former.pattern }) };
+      }
     }
     return succeeds(repoDir, ['cat-file', '-e', `${sha}:${appDir}`]) ? { present: true, version: null, problem: 'missing' } : { present: false };
   }
