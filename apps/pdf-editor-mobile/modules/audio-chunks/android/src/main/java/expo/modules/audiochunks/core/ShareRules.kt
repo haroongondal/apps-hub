@@ -113,6 +113,17 @@ object ShareRules {
     else -> "too-big"
   }
 
+  /**
+   * Copies a share's items in order, each under its own cap: 100 MB, or what the files copied before it left of the share's
+   * 250 MB. A share of more than 10 items copies nothing (the screen says so from the count). `copy` gets the item's index
+   * and cap and returns what it wrote, and `sizeOf` reads the bytes kept from that: 0 for a refused item.
+   */
+  fun <T, R> copyEach(items: List<T>, sizeOf: (R) -> Long, copy: (index: Int, item: T, cap: Long) -> R): List<R> {
+    if (items.size > MAX_ITEMS) return emptyList()
+    var budget = MAX_SHARE_BYTES
+    return items.mapIndexed { i, item -> copy(i, item, itemCap(budget)).also { budget -= sizeOf(it) } }
+  }
+
   fun copyCapped(input: InputStream, output: OutputStream, cap: Long): Long {
     val buffer = ByteArray(64 * 1024)
     var total = 0L

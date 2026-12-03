@@ -89,4 +89,14 @@ class QuadStabilizerTest {
     assertEquals(StabilizerState.COOLDOWN, stab.state)
     assertFalse(stab.update(det(), true, true).fire)
   }
+
+  // Held still with auto-capture off, then switched on while the camera hunts focus or the frame is blurry: no shot until a frame is usable.
+  @Test fun switchingAutoCaptureOnDuringAFocusHuntOrABlurryFrameWaitsForAUsableFrame() {
+    assertEquals(0, run(1200, auto = false) { det() })
+    assertFalse(stab.update(det(), false, true).fire)
+    now += 33
+    assertFalse(stab.update(det(sharp = 20.0), true, true).fire)
+    now += 33
+    assertTrue(stab.update(det(), true, true).fire)
+  }
 }

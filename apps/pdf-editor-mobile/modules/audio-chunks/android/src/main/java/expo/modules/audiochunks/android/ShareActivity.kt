@@ -52,15 +52,9 @@ object ShareInbox {
     check(dir.mkdirs()) { "Could not make the inbox." }
     try {
       val files = JSONArray()
-      if (streams.size <= ShareRules.MAX_ITEMS) {
-        var budget = ShareRules.MAX_SHARE_BYTES
-        val own = OwnStorage(context)
-        streams.forEachIndexed { i, uri ->
-          val entry = copyOne(context, own, uri, dir, i.toString(), ShareRules.itemCap(budget))
-          budget -= entry.optLong("size", 0)
-          files.put(entry)
-        }
-      }
+      val own by lazy { OwnStorage(context) }
+      ShareRules.copyEach(streams, sizeOf = { it.optLong("size", 0) }) { i, uri, cap -> copyOne(context, own, uri, dir, i.toString(), cap) }
+        .forEach { files.put(it) }
       val manifest = JSONObject()
         .put("v", 1)
         .put("createdAt", System.currentTimeMillis())
