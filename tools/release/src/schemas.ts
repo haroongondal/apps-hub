@@ -6,7 +6,7 @@ export type Former = { file: string; pattern: RegExp };
 
 // Per app: where its on-device database version lives; schemas.test.ts keeps `version` and the file list honest.
 export type SchemaSource =
-  | { kind: 'const'; db: string; file: string; pattern: RegExp; version: number; formerly?: Former[] }
+  | { kind: 'const'; db: string; file: string; pattern: RegExp; version: number; formerly?: Former[]; openedIn?: string }
   | { kind: 'steps'; db: string; file: string; name: string; version: number }
   | { kind: 'unversioned'; db: string; file: string; why: string };
 
@@ -39,7 +39,9 @@ export const SCHEMAS: Record<string, SchemaSource[]> = {
     { kind: 'unversioned', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', why: 'opens the file; its version is InflowMigration.SCHEMA_VERSION above' },
   ],
   clipboard: [
-    { kind: 'const', db: 'clips.db', file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt', pattern: /"clips\.db", null, (\d+)\)/g, version: 2 },
+    { kind: 'const', db: 'clips.db', file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/core/ClipSchema.kt', pattern: /const val VERSION = (\d+)/g, version: 3,
+      openedIn: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt',
+      formerly: [{ file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt', pattern: /"clips\.db", null, (\d+)\)/g }] },
   ],
 };
 

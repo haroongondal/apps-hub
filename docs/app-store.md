@@ -163,7 +163,7 @@ changelog with `[branch build <short sha>]`. CI is not affected: it builds a pus
 - **Old code meets the newer database.** A rollback installs old code over the phone's newer on-device
   database. Android accepts the install because the `versionCode` is higher, but `SQLiteOpenHelper`'s default
   `onDowngrade` throws, so an app whose database schema version was raised after the target commit crashes on
-  start until a forward release ships (Clipboard `clips.db` 1 to 2 added `pinned_at`; Strongroom `Schema.VERSION`).
+  start until a forward release ships (Clipboard `clips.db` 1 to 2 added `pinned_at` and 2 to 3 `has_file`, now in `ClipSchema.VERSION`; Strongroom `Schema.VERSION`).
   Inflow and HomeNet do not crash on a newer database, and Nexus throws its own `too_new` error, but the older code
   still cannot be trusted with data in a newer format, so they are treated the same way. The release tool therefore
   checks while it plans: `tools/release/src/schemas.ts` says, per app, where each database version
