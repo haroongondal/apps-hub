@@ -411,6 +411,32 @@ test('a merged file keeps its own bookmarks, after the first file\'s, pointing a
   ]);
 });
 
+test('a closed bookmark counts every section that would show when it is opened, not only its own children', async () => {
+  // Part (closed) > Chapter (open) > Section A, Section B: opening Part shows three bookmarks, so its /Count is -3 (PDF 12.3.3)
+  const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>';
+  const src = makePdf([
+    '<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>',
+    '<< /Type /Pages /Kids [4 0 R] /Count 1 >>',
+    HELV,
+    page,
+    '<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>',
+    '<< /Title (Part) /Parent 5 0 R /Dest [4 0 R /Fit] /First 7 0 R /Last 7 0 R /Count -3 >>',
+    '<< /Title (Chapter) /Parent 6 0 R /Dest [4 0 R /Fit] /First 8 0 R /Last 10 0 R /Count 2 >>',
+    '<< /Title (Section A) /Parent 7 0 R /Next 10 0 R /Dest [4 0 R /Fit] >>',
+    stream('', 'BT /F1 12 Tf 72 700 Td (P1) Tj ET'),
+    '<< /Title (Section B) /Parent 7 0 R /Prev 8 0 R /Dest [4 0 R /Fit] >>',
+  ]);
+  const counts = async (bytes: Uint8Array) => {
+    const doc = await open(bytes);
+    try {
+      const [part] = await doc.getOutline();
+      return [part.count, part.items[0].count];
+    } finally { doc.destroy(); }
+  };
+  assert.deepEqual(await counts(src), [-3, 2]);
+  assert.deepEqual(await counts(await save([src], [{ src: 0, index: 0 }])), [-3, 2]);
+});
+
 test('with a Black out box the saved file has no bookmarks (the catalog never reaches it)', async () => {
   const out = await save([outlinePdf()], [0, 1, 2].map(index => ({ src: 0, index })), { blackout: true });
   assert.deepEqual(await bookmarks(out), []);

@@ -126,7 +126,8 @@
         if (kids.refs.length) {
           d.set(N('First'), kids.refs[0]);
           d.set(N('Last'), kids.refs[kids.refs.length - 1]);
-          d.set(N('Count'), PDFNumber.of(it.open ? kids.visible : -it.children.length));
+          // open: the bookmarks showing under it; closed: minus those that would show once it is opened (PDF 12.3.3)
+          d.set(N('Count'), PDFNumber.of(it.open ? kids.visible : -kids.visible));
         }
         visible += 1 + (it.open ? kids.visible : 0);
         ctx.assign(refs[k], d);
