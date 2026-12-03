@@ -105,7 +105,7 @@ object Briefing {
 
   // The cut never splits an emoji's surrogate pair: a lone half would reach Halo, the summary and the shares as a broken character.
   fun clean(text: String, max: Int): String =
-    text.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"), " ").replace(Regex("\\s+"), " ").trim()
+    text.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]"), " ").replace(Regex("\\s+"), " ").trim()
       .let { TextCut.take(it, max) }.trim()
 
   fun money(currency: String, minor: Long): String =

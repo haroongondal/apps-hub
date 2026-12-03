@@ -212,4 +212,10 @@ class BriefingTest {
     assertEquals("", Briefing.clean(face, 1))
     assertEquals("", Briefing.clean("abc", 0))
   }
+
+  // Wave 16: a lone surrogate (half an emoji from another app's bad cut) is no text either.
+  @Test fun cleanTakesOutLoneSurrogates() {
+    assertEquals("Ali x", Briefing.clean("Ali\uD800x\uDC00", 60))
+    assertEquals("\uD83D\uDE00 home", Briefing.clean("\uD83D\uDE00 home", 60))
+  }
 }
