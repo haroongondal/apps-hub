@@ -5,6 +5,7 @@ import { pageInjections, scriptletArgs, storedCosmetic } from '@apps-hub/sieve-c
 import { FEATURES, isHost, validateSettings, type Settings } from '@apps-hub/sieve-core/src/settings.ts';
 import type { BuildMeta } from '@apps-hub/sieve-core/src/plan.ts';
 import type { CosmeticSet } from '@apps-hub/sieve-core/src/compile.ts';
+import { PRIVATE_PICKS } from './pick-handler.ts';
 
 type Committed = chrome.webNavigation.WebNavigationTransitionCallbackDetails;
 
@@ -31,8 +32,9 @@ function load<T>(path: string, read: (r: Response) => Promise<T>): Promise<T> {
 const cosmetic = (f: string) => load(`cosmetic/${f}.json`, async (r) => ({ generic: [] as string[], ...((await r.json()) as Omit<CosmeticSet, 'generic'>) }));
 const genericSelectors = (f: string) => load(`cosmetic/${f}.generic.css`, async (r) => (await r.text()).split('\n').filter(Boolean).map((l) => l.slice(0, -RULE_END.length)));
 
-// The settings and My filters' hide data (`myCosmetic`, written when an item is picked), read once until either changes.
-let stored: Promise<{ settings: Settings; mine: CosmeticSet }> | undefined;
+// The settings and My filters' hide data (`myCosmetic`, written when an item is picked), read once until either changes,
+// and the picks made in private windows (session storage), which only private tabs get.
+let stored: Promise<{ settings: Settings; mine: CosmeticSet; privatePicks: CosmeticSet }> | undefined;
 export function forgetStored(): void {
   stored = undefined;
 }
@@ -67,10 +69,9 @@ export async function onCommitted(d: Committed): Promise<void> {
   // A document seen before (a back/forward cache restore) already has its CSS and scriptlets.
   if (tops.has(d.documentId)) return;
   try {
-    const [{ settings: s, mine }, meta, top] = await Promise.all([
-      (stored ??= chrome.storage.local
-        .get(['settings', 'myCosmetic'])
-        .then((r) => ({ settings: validateSettings(r.settings), mine: storedCosmetic(r.myCosmetic) }))
+    const [{ settings: s, mine, privatePicks }, meta, top] = await Promise.all([
+      (stored ??= Promise.all([chrome.storage.local.get(['settings', 'myCosmetic']), chrome.storage.session.get(PRIVATE_PICKS)])
+        .then(([r, session]) => ({ settings: validateSettings(r.settings), mine: storedCosmetic(r.myCosmetic), privatePicks: storedCosmetic(session[PRIVATE_PICKS]) }))
         .catch((e) => {
           stored = undefined;
           throw e;
@@ -88,8 +89,10 @@ export async function onCommitted(d: Committed): Promise<void> {
     const myExcept = Object.keys(mine.unhide).some((h) => candidates.has(h) && isHost(h));
     const excluded = features.map((f) => meta.features[f].hasGenericCss && (myExcept || meta.features[f].genericExcept.some((h) => candidates.has(h))));
     const sets = await Promise.all(features.map(async (f, i) => (excluded[i] ? { ...(await cosmetic(f)), generic: await genericSelectors(f) } : cosmetic(f))));
+    // Only a private tab gets the private picks, and the tab is looked up only when one is for this page.
+    const privateHere = Object.keys(privatePicks.hide).some((h) => candidates.has(h)) && (await chrome.tabs.get(d.tabId)).incognito;
     // My filters come last, after the lists. Their generic selectors have no registered CSS, so they always come per page.
-    const { css, scriptlets } = pageInjections(host, [...sets, mine], (i) => i === sets.length || excluded[i]);
+    const { css, scriptlets } = pageInjections(host, [...sets, mine, ...(privateHere ? [privatePicks] : [])], (i) => i >= sets.length || excluded[i]);
 
     const target = { tabId: d.tabId, documentIds: [d.documentId] };
     await Promise.all([

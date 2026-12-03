@@ -16,6 +16,22 @@ const store = ({ host, selector }: Pick): Promise<void> =>
     });
   });
 
+// A pick in a private window never reaches disk (as Downloads keeps private windows' links off its list): it lives in session
+// storage, is applied to private tabs only (inject.ts), and is dropped when the last private window closes.
+export const PRIVATE_PICKS = 'privateCosmetic';
+
+const storePrivate = ({ host, selector }: Pick): Promise<void> =>
+  withSettingsLock(async () => {
+    const mine = storedCosmetic((await chrome.storage.session.get(PRIVATE_PICKS))[PRIVATE_PICKS]);
+    const had = Object.hasOwn(mine.hide, host) ? mine.hide[host] : [];
+    await chrome.storage.session.set({ [PRIVATE_PICKS]: { ...mine, hide: { ...mine.hide, [host]: had.includes(selector) ? had : [...had, selector] } } });
+  });
+
+export async function onWindowRemoved(): Promise<void> {
+  const left = await chrome.windows.getAll();
+  if (!left.some((w) => w.incognito)) await chrome.storage.session.remove(PRIVATE_PICKS);
+}
+
 export function onMessage(message: unknown, sender: chrome.runtime.MessageSender, respond: (reply: { ok: boolean }) => void): boolean {
   if ((message as { type?: unknown } | null)?.type !== 'pick') return false;
   const pick = parsePick(message, sender.url);
@@ -25,7 +41,7 @@ export function onMessage(message: unknown, sender: chrome.runtime.MessageSender
   }
   const target = { tabId: sender.tab.id, documentIds: [sender.documentId] };
   // store() takes the settings lock, so two quick picks, or a pick during a save, never undo each other.
-  store(pick)
+  (sender.tab.incognito ? storePrivate(pick) : store(pick))
     .then(() => chrome.scripting.insertCSS({ target, css: `${pick.selector}{display:none!important}`, origin: 'USER' }))
     .then(
       () => respond({ ok: true }),

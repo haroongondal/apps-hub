@@ -22,7 +22,7 @@ const cosmetic = { hide: { 'example.com': ['.ad'] }, unhide: {}, generichide: []
 
 // A fresh copy of inject.ts per test (it caches files and settings at module level), run against an in-memory `chrome`.
 let n = 0;
-async function setup(fail: { fetch?: number; storage?: number }) {
+async function setup(fail: { fetch?: number; storage?: number }, privatePicks?: object, incognitoTabs: number[] = []) {
   const css: string[] = [];
   const logged: unknown[][] = [];
   let fetches = 0;
@@ -37,7 +37,9 @@ async function setup(fail: { fetch?: number; storage?: number }) {
           return { settings: DEFAULT_SETTINGS };
         },
       },
+      session: { get: async () => (privatePicks ? { privateCosmetic: privatePicks } : {}) },
     },
+    tabs: { get: async (tabId: number) => ({ id: tabId, incognito: incognitoTabs.includes(tabId) }) },
     scripting: { insertCSS: async (i: { css: string }) => void css.push(i.css), executeScript: async () => {} },
   };
   g.fetch = async (url: string) => {
@@ -46,7 +48,7 @@ async function setup(fail: { fetch?: number; storage?: number }) {
   };
   console.error = (...args: unknown[]) => void logged.push(args);
   const inject = (await import(`../inject.ts?fresh=${++n}`)) as typeof import('../inject.ts');
-  const commit = (doc: string) => inject.onCommitted({ tabId: 1, frameId: 0, documentId: doc, url: 'https://www.example.com/', parentDocumentId: undefined } as unknown as chrome.webNavigation.WebNavigationTransitionCallbackDetails);
+  const commit = (doc: string, tabId = 1) => inject.onCommitted({ tabId, frameId: 0, documentId: doc, url: 'https://www.example.com/', parentDocumentId: undefined } as unknown as chrome.webNavigation.WebNavigationTransitionCallbackDetails);
   return { css, logged, commit };
 }
 
@@ -75,4 +77,11 @@ test('settings that failed to load are read again for the next page', async () =
   } finally {
     console.error = error;
   }
+});
+
+test('a pick made in a private window is applied in private tabs only', async () => {
+  const t = await setup({}, { hide: { 'www.example.com': ['div.mine'] } }, [2]);
+  await t.commit('doc-1', 1);
+  await t.commit('doc-2', 2);
+  assert.deepEqual(t.css, ['.ad{display:none!important}', '.ad{display:none!important}\ndiv.mine{display:none!important}']);
 });
