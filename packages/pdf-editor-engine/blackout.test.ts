@@ -84,6 +84,13 @@ test('text at size 0 under the box is removed whole and Save goes through', asyn
   assert.deepEqual(RD.runHits({ locked: true, box: [0, 0, 0, 0], items: [], nBytes: 3 }, [[-1, -1, 1, 1]], (x: number, y: number) => [x, y]), [true]);
 });
 
+test('text at size 0 spread by character spacing under the box is removed', async () => {
+  // at size 0 the glyphs have no width, but Tc still moves each one 12 to the right: 100, 112, ... 160
+  const out = await save(makePdf(onePage('BT /F1 0 Tf 12 Tc 100 705 Td (Secret) Tj ET BT /F1 12 Tf 0 Tc 72 650 Td (Keep this line) Tj ET')), { boxes: { 0: [OVER_SECRET] } });
+  assert.equal(await pageText(out), 'Keep this line');
+  await assertGone(out, 'Secret');
+});
+
 test('a rotated page (/Rotate 90) is redacted where the owner drew the box', async () => {
   const objs = onePage(LINE, { page: '/Rotate 90' });
   const out = await save(makePdf(objs), { boxes: { 0: [OVER_SECRET] } });

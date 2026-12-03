@@ -195,7 +195,8 @@ async function analyzePageText(pdfPage, lib, index, vp) {
       fi.bpc = fi.bpc === undefined && Number.isInteger(bpc) ? bpc : fi.bpc === bpc ? bpc : null;
     }
     if (st.size) th += 1000 * (st.Tc * nG + st.Tw * nSp) / st.size;
-    const tx = th / 1000 * st.size * st.Th;
+    // at size 0 the glyphs have no width, but character and word spacing still move each one
+    const tx = st.size ? th / 1000 * st.size * st.Th : (st.Tc * nG + st.Tw * nSp) * st.Th;
     const M = mul(Tm, st.ctm);
     const lo = st.Ts - 0.25 * st.size, hi = st.Ts + 0.9 * st.size;
     const pts = [[0, lo], [tx, lo], [0, hi], [tx, hi]].map(([x, y]) => vp.convertToViewportPoint(...apply(M, x, y)));
