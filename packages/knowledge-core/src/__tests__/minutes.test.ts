@@ -325,3 +325,16 @@ test('only voice notes and meetings get minutes', async () => {
   const note = await add('Note', 'just a note with enough words to be more than a short line of text here');
   await assert.rejects(kn.makeMinutes(note.id, fakeChat(ok).chat, fast), /voice notes and meetings/);
 });
+
+// Two points with the same words are merged and their cites joined: the join kept every cite, past the
+// ten a point may carry.
+test('merging two points with the same words keeps at most ten cites', async () => {
+  const { chat } = fakeChat(reply({
+    summary: 'They agreed the budget.',
+    decisions: [{ text: 'Budget is 10k', cite: [0, 1, 2, 3, 4, 5] }, { text: 'budget is  10K', cite: [6, 7, 8, 9, 10, 11] }],
+    actions: [],
+  }));
+  const m = await composeMinutes(talk(12), chat, fast);
+  assert.equal(m.decisions.length, 1);
+  assert.deepEqual(m.decisions[0].cites.map((c) => c.segment), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
