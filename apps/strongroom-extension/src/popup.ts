@@ -1,6 +1,7 @@
 import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, PasswordCheck, Pending, Request, Row, Status, SyncStatus } from './service.ts';
 import { checkSections, checkSummary } from './password-check.ts';
-import { syncLines } from './sync-copy.ts';
+import { importCopy } from './import-copy.ts';
+import { syncLines, syncedAt } from './sync-copy.ts';
 
 type Child = Node | string | null | false | undefined;
 
@@ -266,7 +267,7 @@ function syncCard(sync: SyncStatus, refresh: () => unknown) {
     await refresh();
   }));
   const signIn = (text: string) => button(text, () => signInScreen(refresh), 'ui-btn--primary');
-  const lines = syncLines(sync, (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  const lines = syncLines(sync, (at) => syncedAt(at, Date.now()));
   const action = !sync.available ? null : sync.state === 'off' ? signIn('Sign in to sync') : sync.state === 'needsSignIn' ? signIn('Sign in again') : now;
   const card = h('div', { class: 'ui-group card', id: 'sync' }, h('p', { class: 'ui-caption' }, 'Sync'), ...lines.map((l) => h('p', {}, l)), action, msg);
   if (sync.state === 'syncing') void whenSyncDone(card, refresh);
@@ -547,13 +548,14 @@ async function detailScreen(id: string, back: () => unknown = vaultScreen) {
     const left = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
     codeLeft.textContent = secondsLeftText(left);
     if (Date.now() < deadline) return;
-    void call<Detail>({ type: 'get', id }).then((fresh) => {
+    void call<Detail>({ type: 'get', id, refresh: true }).then((fresh) => {
       if (!codeText.isConnected) return;
       currentCode = fresh.code?.code ?? '';
       deadline = fresh.code ? Date.now() + fresh.code.secondsLeft * 1000 : 0;
       codeText.textContent = currentCode ? groupedCode(currentCode) : 'None';
       codeLeft.textContent = fresh.code ? secondsLeftText(fresh.code.secondsLeft) : '';
-    }).catch(() => {});
+      // Locked meanwhile (auto-lock), or the login is gone: the password on this screen must not stay up.
+    }).catch(() => (codeText.isConnected ? route() : undefined));
   }, 1_000);
 
   screen(d.name, back,
@@ -597,13 +599,16 @@ function importScreen() {
   const file = h('input', { type: 'file', accept: '.csv,text/csv', class: 'ui-input' });
   const out = h('div', { class: 'stack' });
   file.addEventListener('change', () => guarded(msg, [], async () => {
-    const csv = await file.files![0].text();
-    const preview = await call<ImportPreview>({ type: 'import', csv, commit: false });
-    const go = button(`Import ${preview.added} logins`, () => guarded(msg, [go], async () => {
+    // Cancelling the picker after a first pick fires change with no file: the screen goes back to asking for one.
+    const picked = file.files?.[0];
+    if (!picked) return void out.replaceChildren();
+    const csv = await picked.text();
+    const copy = importCopy(await call<ImportPreview>({ type: 'import', csv, commit: false }));
+    const go: HTMLButtonElement | false = copy.button !== null && button(copy.button, () => guarded(msg, [go as HTMLButtonElement], async () => {
       await call({ type: 'import', csv, commit: true });
-      out.replaceChildren(h('p', {}, `Imported ${preview.added} logins.`), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
+      out.replaceChildren(h('p', {}, copy.done), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
     }), 'ui-btn--primary');
-    out.replaceChildren(h('p', {}, `${preview.added + preview.merged} logins found, ${preview.merged} duplicates merged${preview.flagged ? `, ${preview.flagged} need review` : ''}.`), go);
+    out.replaceChildren(h('p', {}, copy.found), ...(go ? [go] : []));
   }));
   screen('Import from Google', vaultScreen,
     h('p', { class: 'ui-muted' }, 'In Google Password Manager choose Settings, then Export passwords, and pick the file here. Import it once: importing twice adds every login again.'),

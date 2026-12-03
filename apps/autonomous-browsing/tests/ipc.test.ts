@@ -12,6 +12,7 @@ vi.mock('electron', () => ({
 
 const { registerIpcHandlers, trustSender } = await import('../src/main/ipc')
 const { IpcChannels } = await import('../src/shared/ipc')
+const { RoutineNameConflictError } = await import('../src/main/db/user-routines')
 
 const READ_ONLY = {
   id: 'r1',
@@ -32,6 +33,9 @@ const enqueue = vi.fn(() => Promise.resolve(undefined))
 const runRoutine = vi.fn((..._args: unknown[]) => Promise.resolve({ runId: 'x', extracted: {}, artifacts: [], repairs: [] }))
 const saveSchedule = vi.fn((input: unknown) => input)
 const setEnabled = vi.fn((id: string, enabled: boolean) => ({ id, enabled }))
+const saveRoutine = vi.fn((input: { name: string }): unknown => {
+  throw new RoutineNameConflictError(input.name)
+})
 let runner: { runScheduled(schedule: never): Promise<unknown> }
 
 beforeEach(() => {
@@ -44,7 +48,7 @@ beforeEach(() => {
   trustSender(trusted as never)
   runner = registerIpcHandlers({
     system: { get: () => ROUTINE },
-    user: { get: () => ROUTINE },
+    user: { get: () => ROUTINE, save: saveRoutine },
     automation: { runRoutine },
     schedules: {
       save: saveSchedule,
@@ -53,7 +57,7 @@ beforeEach(() => {
     },
     timeZone: () => 'UTC',
     runs: {
-      get: () => ({ source: 'routine', routineId: 'r1', routineKind: 'user', params: { q: 'cats' } })
+      get: () => ({ source: 'routine', routineId: 'r1', routineKind: 'user', params: { q: 'cats' }, routineName: 'find cats', recordedSteps: [{ kind: 'navigate', url: 'https://example.com' }] })
     },
     queue: { enqueue },
     broadcast: () => {}
@@ -137,5 +141,13 @@ describe('the schedule gate at the edge of the main process', () => {
     ROUTINE = CLICKS
     expect(() => runner.runScheduled({ routineKind: 'user', routineId: 'r1', params: { q: 'cats' } } as never)).toThrow(/click/)
     expect(runRoutine).not.toHaveBeenCalled()
+  })
+})
+
+describe('saving a chat run as an automation', () => {
+  it('says how to fix a name that is taken, since this screen has no way to replace', () => {
+    expect(() => call(IpcChannels.automationChatSave, trusted, { runId: 'x', name: 'Daily prices' })).toThrow(
+      'An automation called "Daily prices" already exists. Pick another name.'
+    )
   })
 })

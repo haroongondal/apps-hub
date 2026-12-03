@@ -47,7 +47,8 @@ export type Request =
   | { type: 'lock'; manual?: boolean }
   | { type: 'list' }
   | { type: 'passwordCheck' }
-  | { type: 'get'; id: string }
+  // refresh: the detail screen asking again at a code rollover by itself, not the owner opening the login.
+  | { type: 'get'; id: string; refresh?: boolean }
   | { type: 'save'; id: string | null; login: LoginInput }
   | { type: 'removeTotp'; id: string }
   | { type: 'remove'; id: string }
@@ -840,7 +841,7 @@ export function createService(deps: Deps) {
         case 'get': {
           const target = (await logins(await requireKey())).found.find((f) => f.id === req.id);
           if (!target) throw new UserError('That login no longer exists.');
-          deps.resetAutoLock();
+          if (req.refresh !== true) deps.resetAutoLock();
           const l = target.login;
           return {
             id: target.id, name: l.name, username: l.username, password: l.password, websites: l.sites.map(siteLine).join('\n'), note: l.note,

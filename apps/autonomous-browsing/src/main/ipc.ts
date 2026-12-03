@@ -40,7 +40,7 @@ import type { SessionControl } from './automation/session-control'
 import type { RunOpenMeta, RunStore } from './db/runs'
 import type { SystemRoutineStore } from './db/system-routines'
 import { asStepRepair, type RepairProposalStore } from './db/repair-proposals'
-import type { UserRoutineStore } from './db/user-routines'
+import { RoutineNameConflictError, type UserRoutineStore } from './db/user-routines'
 import type { SiteMemoryStore } from './db/site-landmarks'
 import type { ScheduleStore } from './db/schedules'
 
@@ -269,12 +269,19 @@ export function registerIpcHandlers(deps: IpcDeps): ScheduledRunner {
     const steps = run.recordedSteps ?? []
     if (steps.length === 0) throw new Error('nothing was recorded for this run yet')
 
-    const saved = deps.user.save({
-      name: name.trim(),
-      description: run.routineName,
-      definition: { steps },
-      source: 'chat'
-    })
+    let saved: unknown
+    try {
+      saved = deps.user.save({
+        name: name.trim(),
+        description: run.routineName,
+        definition: { steps },
+        source: 'chat'
+      })
+    } catch (error) {
+      // This screen cannot replace an automation, so the fix is another name.
+      if (error instanceof RoutineNameConflictError) throw new Error(`${error.message} Pick another name.`)
+      throw error
+    }
     deps.broadcast(IpcChannels.changed)
     return saved
   })
