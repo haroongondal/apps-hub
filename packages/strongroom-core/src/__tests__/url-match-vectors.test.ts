@@ -25,6 +25,10 @@ const HOSTS = [
   'xn--a.com', '😀.example', 'exa­mple.com', 'bank.com​', '',
 ];
 const PORTS = ['', '', '', ':443', ':80', ':8443', ':0', ':65535', ':65536', ':0443', ':', ':x'];
+// Hand-picked edges the random rows rarely reach: the 253-character limit on a whole name (each label at most 63), and
+// bracketed hosts that are not IPv6 addresses. Each is saved and visited as the same URL.
+const LONG = (n: number) => `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(n - 4 - 3 * 64)}.com`;
+const EDGES = [LONG(253), LONG(254), `${LONG(253)}.`, '[bank.com]', '[g::1]', '[::1]:8443', '[::1.2.3.4]', '[]', '[:]'];
 const TAILS = ['', '/', '/signin', '?a=@evil.com', '#@evil.com', '\\@evil.com', '/@evil.com', ' ', '\t', '\n/next'];
 const LEAD = ['', '', '', ' ', '\u001c', '﻿', '\t'];
 
@@ -60,13 +64,36 @@ function generate(): VectorRow[] {
   return rows;
 }
 
-test('URL match vectors: the extension reads and matches all 2,000 pairs as the shared file says', () => {
+function edges(): VectorRow[] {
+  return EDGES.map((host) => {
+    const url = `https://${host}/`;
+    const site = siteFromUrl(url);
+    return [url, url, show(site), show(site), site ? matches([site], site) : null];
+  });
+}
+
+test('URL match vectors: the extension reads and matches all 2,000 pairs and the edges as the shared file says', () => {
   const rows = generate();
-  if (process.env.WRITE_URL_VECTORS === '1') writeFileSync(file, `${JSON.stringify({ rows }, null, 0).replace(/\],\[/g, '],\n[')}\n`);
-  const stored = (JSON.parse(readFileSync(file, 'utf8')) as { rows: VectorRow[] }).rows;
-  assert.equal(stored.length, 2000);
-  const wrong = rows.filter((row, i) => JSON.stringify(row) !== JSON.stringify(stored[i]));
+  const edgeRows = edges();
+  if (process.env.WRITE_URL_VECTORS === '1') {
+    writeFileSync(file, `${JSON.stringify({ rows, edges: edgeRows }, null, 0).replace(/\],\[/g, '],\n[')}\n`);
+  }
+  const stored = JSON.parse(readFileSync(file, 'utf8')) as { rows: VectorRow[]; edges: VectorRow[] };
+  assert.equal(stored.rows.length, 2000);
+  const wrong = rows.filter((row, i) => JSON.stringify(row) !== JSON.stringify(stored.rows[i]));
   assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} disagreements`);
+  assert.deepEqual(edgeRows, stored.edges);
+});
+
+test('the edges: a name over 253 characters and a bracketed host that is not an IPv6 address read as no site', () => {
+  const [ok, tooLong, dotted, ...bracketed] = edges();
+  assert.equal(ok[2], `https ${LONG(253)}`);
+  assert.equal(LONG(253).length, 253);
+  assert.equal(tooLong[2], null);
+  assert.equal(dotted[2], `https ${LONG(253)}`, 'a trailing dot does not count toward the limit');
+  // Bracketed hosts are only checked for IPv6 characters, not canonicalised: '[::1.2.3.4]' and '[:]' read as written, which
+  // the browser never sends (it sends '[::102:304]' or refuses), so such a saved login matches no page: closed, not open.
+  assert.deepEqual(bracketed.map((r) => r[2]), [null, null, 'https [::1]:8443', 'https [::1.2.3.4]', null, 'https [:]']);
 });
 
 test('the URL vectors exercise both answers and refusals', () => {
