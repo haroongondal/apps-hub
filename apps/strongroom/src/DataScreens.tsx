@@ -5,6 +5,7 @@ import { isLocked, messageOf, whileDeriving } from './call.ts';
 import { entries, exportedNotice, importConfirm, importRow } from './forms.ts';
 import { BackButton } from './parts.tsx';
 import { AskPassword } from './SettingsFlows.tsx';
+import { forgetSessionCheck } from './vault-hints.ts';
 
 interface Flow {
   onBack: () => void;
@@ -42,6 +43,7 @@ export function DeleteAllScreen({ onBack, onDone, onLocked }: Flow) {
       wrong={WRONG}
       run={async (pw) => {
         const n = await whileDeriving(() => Vault.deleteAll(pw));
+        forgetSessionCheck();
         deleted.current = n ?? 0;
         return n !== null;
       }}
@@ -73,6 +75,7 @@ export function ImportsScreen({ onBack, onLocked }: Omit<Flow, 'onDone'>) {
     if (!batch) return;
     try {
       setNotice(`Deleted ${entries(Vault.deleteImport(batch.at))} from ${importRow(batch).title}.`);
+      forgetSessionCheck();
       setError(null);
     } catch (e) {
       fail(e);

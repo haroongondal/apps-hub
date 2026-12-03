@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createVpnNode } from 'open-tunnel-core';
 
-import { serversLabel } from '../format.ts';
+import { countryOptions, emptyServers, serversLabel } from '../format.ts';
 import { shieldTarget } from '../shield-state.ts';
 
 const read = (file: string) => readFileSync(path.join(import.meta.dirname, file), 'utf8');
@@ -66,4 +66,41 @@ test('T3: an empty server list offers Get the server list, which runs the same r
   assert.match(sheet, /label="Get the server list" busy=\{refreshing\} onPress=\{onRefresh\}/);
   assert.match(app, /onRefresh=\{\(\) => \{\s*if \(database !== null\) void refreshList\(database\);/);
   assert.doesNotMatch(sheet, /cached yet/);
+});
+
+// Wave 28 review fix: a chosen country with no relays after a refresh used to say "No servers yet / Get the server
+// list", and a refresh could never help while the country filter stayed on.
+test('an empty country asks for another country; "No servers yet" only for an empty list', () => {
+  const none = emptyServers(0, null);
+  assert.equal(none.noList, true);
+  assert.equal(none.title, 'No servers yet');
+  assert.equal(none.notice, 'TunnelWall has no servers yet. Tap Refresh to get the server list.');
+  assert.equal(emptyServers(0, 'JP · Japan').noList, true, 'no list at all: refresh is the fix whatever the country');
+
+  const country = emptyServers(87, 'JP · Japan');
+  assert.equal(country.noList, false);
+  assert.equal(country.title, 'No servers in Japan right now');
+  assert.equal(country.body, 'Pick another country.');
+  assert.equal(country.notice, 'No servers in Japan right now. Pick another country.');
+  assert.doesNotMatch(`${country.title} ${country.body} ${country.notice}`, /servers yet|Refresh|server list/);
+  assert.equal(emptyServers(5, 'DE').title, 'No servers in DE right now', 'a label without a long name is used as is');
+
+  // The case itself: Japan was picked, and the refreshed list has relays only in Germany.
+  const de = createVpnNode({ ...jp, hostName: 'relay-2', countryLong: 'Germany', countryShort: 'DE' });
+  assert.equal(countryOptions([de]).some((option) => option.code === 'JP'), false);
+});
+
+test('the shield and the server sheet judge "no servers yet" by the whole list, not the chosen country', () => {
+  const select = app.slice(app.indexOf('const autoSelect = useCallback'), app.indexOf('setScanning(true)', app.indexOf('const autoSelect = useCallback')));
+  assert.match(select, /emptyServers\(nodes\.length, countryName\)\.notice/);
+  assert.doesNotMatch(app, /'TunnelWall has no servers yet\./, 'the old text is no longer said for an empty country');
+  assert.match(app, /totalCount=\{nodes\.length\}/);
+  assert.match(app, /onPickCountry=\{\(\) => \{\s*setSheet\('none'\);\s*setCountryOpen\(true\);/);
+  // The sheet offers Get the server list only for an empty list, and Pick another country otherwise.
+  assert.match(sheet, /const empty = emptyServers\(totalCount, countryName\)/);
+  assert.match(sheet, /empty\.noList \? \(\s*<Button label="Get the server list"[\s\S]*?\) : \(\s*<Button label="Pick another country" onPress=\{onPickCountry\} \/>/);
+  assert.doesNotMatch(sheet, /title=\{nodes\.length === 0 \? 'No servers yet'/);
+  // The home screen's country list is the one the sheet opens.
+  assert.match(home, /onPress=\{\(\) => onCountryOpenChange\(!countryOpen\)\}/);
+  assert.match(home, /onSelectCountry\(option\.code, option\.label\)/);
 });

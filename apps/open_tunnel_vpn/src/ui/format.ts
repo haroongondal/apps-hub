@@ -78,3 +78,35 @@ export function fitnessLabel(node: VpnNode): string {
 export function serversLabel(count: number): string {
   return count === 1 ? '1 server' : `${count} servers`;
 }
+
+/** What an empty relay list says (Wave 28). "No servers yet" only when TunnelWall has no list at all; when the list
+ * has relays but none in the chosen country, it says so and offers another country, because a refresh cannot help
+ * while the country filter stays on. `countryName` is the picked option's label ("JP · Japan"), or null for any
+ * country. */
+export interface EmptyServers {
+  /** True when the whole list is empty: Refresh (Get the server list) is the fix. */
+  noList: boolean;
+  title: string;
+  body: string;
+  /** One line for the home screen's notice after the shield finds nothing to connect to. */
+  notice: string;
+}
+
+export function emptyServers(totalCount: number, countryName: string | null): EmptyServers {
+  if (totalCount === 0 || countryName === null) {
+    return {
+      noList: true,
+      title: 'No servers yet',
+      body: 'TunnelWall needs the VPN Gate server list before it can connect. Getting it takes a moment.',
+      notice: 'TunnelWall has no servers yet. Tap Refresh to get the server list.',
+    };
+  }
+  const parts = countryName.split(' · ');
+  const name = parts.length > 1 ? parts.slice(1).join(' · ') : countryName;
+  return {
+    noList: false,
+    title: `No servers in ${name} right now`,
+    body: 'Pick another country.',
+    notice: `No servers in ${name} right now. Pick another country.`,
+  };
+}

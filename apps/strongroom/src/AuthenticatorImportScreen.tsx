@@ -4,6 +4,7 @@ import Vault, { type AuthenticatorProgress, type AuthenticatorReview } from 'str
 import { hasCode, isLocked, messageOf } from './call.ts';
 import { EXPORT_SCREENSHOT_NOTICE, plural, type ScanSource } from './forms.ts';
 import { BackButton } from './parts.tsx';
+import { forgetSessionCheck } from './vault-hints.ts';
 
 const STEPS = [
   'In Google Authenticator, tap Transfer accounts, then Export accounts.',
@@ -77,6 +78,7 @@ export function AuthenticatorImportScreen({ onBack, onDone, onLocked }: Props) {
   const commit = () => {
     try {
       setImported(Vault.commitAuthenticatorImport());
+      forgetSessionCheck();
       setReview(null);
     } catch (e) {
       fail(e);

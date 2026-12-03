@@ -6,6 +6,7 @@ import { isLocked, messageOf } from './call.ts';
 import { editableWifi, normalisePassCode, savedTotpNotice, validateExpiry, validatePass, validateWifi, wifiCode, type ScanSource, type WifiSecurity } from './forms.ts';
 import { BackButton, SecretField } from './parts.tsx';
 import { singleFlight } from './single-flight.ts';
+import { forgetSessionCheck } from './vault-hints.ts';
 
 // What the Generate button makes: a length and whether it holds symbols (some sites refuse them).
 const GENERATE = [
@@ -147,6 +148,7 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
     if (typeof input === 'string') return setError(input);
     try {
       const saved = Vault.save(id, input);
+      forgetSessionCheck(); // the vault screen's Password check counts run again for the changed vault
       onSaved(saved, savedTotpNotice(kind === 'login' ? draft.totp : null, source));
     } catch (e) {
       fail(e);

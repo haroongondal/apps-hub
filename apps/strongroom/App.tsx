@@ -18,6 +18,7 @@ import { SetupScreen } from './src/SetupScreen.tsx';
 import { SyncScreen } from './src/SyncScreen.tsx';
 import { UnlockScreen } from './src/UnlockScreen.tsx';
 import { VaultScreen, type VaultView } from './src/VaultScreen.tsx';
+import { forgetSessionCheck } from './src/vault-hints.ts';
 
 type Tab = 'vault' | 'settings';
 type Route =
@@ -127,6 +128,7 @@ function Home() {
       setDiscarded(false);
       return;
     }
+    forgetSessionCheck(); // the next unlock runs Password check again
     setDiscarded(route.name === 'edit');
     setRoute(TABS_ROUTE);
     setTab('vault');

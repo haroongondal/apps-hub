@@ -96,7 +96,8 @@ object LinkStatus {
         // Private lines (medicine, steps) count only with 'Show private briefing lines', as the preview shows them.
         val shown = s.briefing.count { it.kind != LinkSurfaces.HOME_KIND && (!it.personal || links.briefingPrivate) }
         // Without this flag a briefing of private lines only read as "no briefing yet" and sent the owner to Inflow.
-        val hidden = !links.briefingPrivate && s.briefing.any { it.personal }
+        // Inflow's home line never shows in Halo (as `shown` and LinkSurfaces drop it), so it never counts as hidden.
+        val hidden = !links.briefingPrivate && s.briefing.any { it.personal && it.kind != LinkSurfaces.HOME_KIND }
         add(SourceStatus(INFLOW_BRIEFING, log.reach(LinkShares.BRIEFING.name), shown, hiddenPrivate = hidden))
       }
     }

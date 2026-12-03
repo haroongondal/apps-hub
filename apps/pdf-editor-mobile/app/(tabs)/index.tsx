@@ -26,7 +26,7 @@ import type { MeetingState } from '../../src/nexus/meeting-session';
 import { openCitation } from '../../src/nexus/open-citation';
 import { answerText } from '../../src/nexus/share-text';
 import { shortcutCapture } from '../../src/nexus/shortcuts';
-import { askExamples, takeAskWords } from '../../src/nexus/stream-ux';
+import { askExamples, fillIfBlank, runCaught, takeAskWords } from '../../src/nexus/stream-ux';
 import { TextActions } from '../../src/nexus/text-actions';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
@@ -161,6 +161,9 @@ export default function StreamScreen() {
   const { cards, ai, meeting, load } = useCards();
   const [mode, setMode] = useState<'capture' | 'ask'>('capture');
   const [text, setText] = useState('');
+  // Read by the focus effect below, which is created once: it must see what is in the box now, not on the first render.
+  const textRef = useRef(text);
+  textRef.current = text;
   const [busy, setBusy] = useState(false);
   const [thread, setThread] = useState<Exchange[]>([]);
   const recorder = useAudioRecorder(VOICE);
@@ -181,13 +184,15 @@ export default function StreamScreen() {
   }, [capture]);
 
   // Library's "Ask Nexus instead" hands its search words here in memory. They only fill the question box; nothing is
-  // asked until the owner taps Ask.
+  // asked until the owner taps Ask. Capture and Ask share the box and this screen stays mounted, so the words go in
+  // only while the box is blank: an unsaved thought or a typed question is kept, and the mode stays as it was.
   useFocusEffect(
     useCallback(() => {
       const words = takeAskWords();
-      if (!words) return;
+      const next = fillIfBlank(textRef.current, words);
+      if (next === null) return;
       setMode('ask');
-      setText(words);
+      setText(next);
       setTimeout(() => input.current?.focus(), 300);
     }, []),
   );
@@ -283,7 +288,8 @@ export default function StreamScreen() {
   // Built on the phone from the owner's own newest items; a chip only fills the question box.
   const examples = askExamples(cards.map((card) => ({ kind: card.item.kind, title: card.item.title, ready: card.job?.status === 'done', keptOut: card.keptOut })));
   const fill = (question: string) => {
-    setText(question);
+    const next = fillIfBlank(text, question); // a typed question is never replaced by a chip
+    if (next !== null) setText(next);
     input.current?.focus();
   };
   const empty = (
@@ -300,7 +306,7 @@ export default function StreamScreen() {
         mode === 'ask' && examples.length ? (
           <View style={{ gap: space.sm, alignItems: 'center' }}>
             {examples.map((q) => (
-              <Button key={q} label={q} size="sm" variant="secondary" onPress={() => fill(q)} accessibilityHint="Puts this question in the box. Tap Ask to send it." />
+              <Button key={q} label={q} size="sm" variant="secondary" onPress={() => fill(q)} accessibilityHint="Puts this question in the box when it is empty. Tap Ask to send it." />
             ))}
           </View>
         ) : undefined
@@ -392,7 +398,7 @@ export default function StreamScreen() {
                   <IconButton
                     icon="scan-outline"
                     label="Scan a document"
-                    onPress={() => void Promise.resolve(scanAction.run({ folderId: null, newFolder: () => undefined })).catch((err) => Alert.alert('Could not start the scan', errorMessage(err)))}
+                    onPress={() => void runCaught(() => scanAction.run({ folderId: null, newFolder: () => undefined }), (err) => Alert.alert('Could not start the scan', errorMessage(err)))}
                   />
                 ) : null}
                 <IconButton icon="image-outline" label="Add a photo" onPress={photo} />

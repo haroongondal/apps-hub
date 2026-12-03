@@ -5,6 +5,7 @@ import { messageOf, whileDeriving } from './call.ts';
 import { BACKUP_INTRO, BACKUP_WARNING, RESTORE_INTRO, RESTORE_SYNC_NOTE, WRONG_BACKUP_PASSWORD, restoreProblem, restoredNotice, savedNotice } from './backup-flow.ts';
 import { AskPassword } from './SettingsFlows.tsx';
 import { BackButton, SecretField } from './parts.tsx';
+import { forgetSessionCheck } from './vault-hints.ts';
 
 // Settings > Save a backup file. The master password is checked before the picker opens, as for Export all; the file goes only where the owner picks.
 export function SaveBackupScreen({ onBack, onDone, onLocked }: { onBack: () => void; onDone: (notice: string) => void; onLocked: () => void }) {
@@ -63,6 +64,7 @@ export function RestoreBackupScreen({ onBack, onRestored }: { onBack: () => void
     setBusy(true);
     try {
       const result = await whileDeriving(() => Vault.restoreBackup(password, picked?.needsAccountKey ? accountKey : undefined));
+      forgetSessionCheck();
       if (result) {
         setPassword('');
         setAccountKey('');
