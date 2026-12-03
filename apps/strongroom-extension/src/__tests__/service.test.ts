@@ -1546,6 +1546,18 @@ test('a page asking for codes never holds off the auto-lock', async () => {
   assert.equal(s.timer.resets, base);
 });
 
+// The detail screen asks again for the code at every rollover by itself: left open (the Import tab is a full tab), that must
+// not keep the vault unlocked for good, while opening a login is still the owner's action.
+test("the popup's code refresh never holds off the auto-lock, and opening a login still does", async () => {
+  const s = await unlocked();
+  const id = await addWithCode(s);
+  const base = s.timer.resets;
+  for (let i = 0; i < 3; i++) assert.ok((await s.call<Detail>({ type: 'get', id, refresh: true })).code);
+  assert.equal(s.timer.resets, base);
+  await s.call<Detail>({ type: 'get', id });
+  assert.equal(s.timer.resets, base + 1);
+});
+
 // The worker answers messages concurrently: two tabs signing in at once, or a save on one tab while another is forgotten, must each keep the other's capture.
 test('captures from two tabs at once are both kept, and forgetting one never drops another', async () => {
   const s = await unlocked();

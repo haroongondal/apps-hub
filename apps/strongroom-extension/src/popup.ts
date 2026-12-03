@@ -547,13 +547,14 @@ async function detailScreen(id: string, back: () => unknown = vaultScreen) {
     const left = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
     codeLeft.textContent = secondsLeftText(left);
     if (Date.now() < deadline) return;
-    void call<Detail>({ type: 'get', id }).then((fresh) => {
+    void call<Detail>({ type: 'get', id, refresh: true }).then((fresh) => {
       if (!codeText.isConnected) return;
       currentCode = fresh.code?.code ?? '';
       deadline = fresh.code ? Date.now() + fresh.code.secondsLeft * 1000 : 0;
       codeText.textContent = currentCode ? groupedCode(currentCode) : 'None';
       codeLeft.textContent = fresh.code ? secondsLeftText(fresh.code.secondsLeft) : '';
-    }).catch(() => {});
+      // Locked meanwhile (auto-lock), or the login is gone: the password on this screen must not stay up.
+    }).catch(() => (codeText.isConnected ? route() : undefined));
   }, 1_000);
 
   screen(d.name, back,
