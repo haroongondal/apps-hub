@@ -59,6 +59,19 @@ async function pickItem(): Promise<void> {
   }
 }
 
+// E1 (Wave 27): the hint comes with the reload itself. Only the tab this menu is about, only on the tap.
+async function reloadTab(): Promise<void> {
+  if (tab?.id === undefined) return;
+  try {
+    await chrome.tabs.reload(tab.id);
+    window.close();
+  } catch (e) {
+    console.error('Sieve could not reload the page', e);
+    pickError.textContent = "Sieve couldn't reload this page. Reload it from the browser's address bar.";
+    await render();
+  }
+}
+
 const countsText = (c: Counts) => `${count(c.ads, 'ad', 'ads')} and ${count(c.trackers, 'tracker', 'trackers')} blocked on this page`;
 
 function blockingView({ settings: s, error, counts }: State): Child[] {
@@ -108,6 +121,7 @@ function blockingView({ settings: s, error, counts }: State): Child[] {
         button('pick', 'Block an item on this page', pickItem, { disabled: !canAllowlist({ kind: 'site', host }) || s.blocking.paused || isAllowed(page, entries) }),
         button('page', pageEntry ? 'Resume on this page' : 'Pause on this page', pausePage, { disabled: !canAllowlist({ kind: 'page', url: page }) }),
         reloadHint && h('p', { class: 'ui-meta' }, 'Reload this page to see the change.'),
+        reloadHint && button('reload', 'Reload this page', reloadTab),
       ),
     );
   }
