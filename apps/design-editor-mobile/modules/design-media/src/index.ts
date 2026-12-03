@@ -27,6 +27,17 @@ export interface CleanupGroup { kind: CleanupKind; key: string; photos: CleanupP
 export interface CleanupResult {
   groups: CleanupGroup[]; blur: { min: number; max: number; default: number }; lookalike: { default: number; strict: number }; indexed: number;
 }
+// The reel picker's raw candidate (ReelCandidates.kt); toReelCandidate in the app turns vec and faces into ReelCandidate.
+export interface RawReelCandidate {
+  uri: string; takenAt: number; width: number; height: number; mime: string; folder: string; camera: boolean; screenSized: boolean;
+  sharpness: number | null;
+  pixels: { paper: number; colour: number; edges: number; rhythm: number; flat: number } | null;
+  kinds: { document: number; screen: number; graphic: number; people: number; place: number; event: number } | null;
+  relevance: number | null;
+  verdict: { blurry: boolean; dark: boolean; group: string | null; best: boolean } | null;
+  vec: string | null; // base64 of the 512 int8 CLIP values
+  faces: number[][] | null; // [x, y, w, h] shares of the displayed photo; null until looked for
+}
 export interface RemovedPhoto { uri: string; name: string; bytes: number; trashedAt: number; expiresAt: number }
 
 // Phase 3 additions (SPEC §14.3): the page's saveFile for reals — designs written through
@@ -62,6 +73,10 @@ export interface DesignMediaModule {
   similarPhotos(uri: string): Promise<string[]>; // photos that look like this one, not including it
   releasePhotoSearch(): Promise<void>; // frees the text model's memory
   photosTaken(fromMs: number, toMs: number, uris: string[] | null): Promise<{ uri: string; takenAt: number }[]>; // gallery photos taken in [fromMs, toMs), oldest first, at most 500 spread across the window; uris narrows to those
+  // The reel picker: photos in [fromMs, toMs) (or just uris), at most 500, newest kept, oldest first, each measured on the
+  // phone (cached in the app's folder); query scores relevance when the search tool is installed. Nothing leaves the phone.
+  reelCandidates(fromMs: number, toMs: number, uris: string[] | null, query: string | null): Promise<RawReelCandidate[]>;
+  reelFaces(uris: string[]): Promise<{ uri: string; faces: number[][] }[]>; // FaceDetector on a 512 px copy, at most 200 photos
   // Hand-offs: each opens a screen in the other app, where the owner decides. Deputy's answer is one of handed_over, cancelled, not_installed, refused, busy.
   proposeDeputyTask(task: string, apps: string[]): Promise<'handed_over' | 'cancelled' | 'not_installed' | 'refused' | 'busy'>;
   sendToNexus(uris: string[]): Promise<'sent' | 'not_installed'>; // 1 to 10 gallery photos, read-only grants, Nexus asks before it adds them
