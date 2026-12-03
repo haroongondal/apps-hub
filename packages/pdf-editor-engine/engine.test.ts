@@ -215,3 +215,21 @@ test('patternPaints measures a pattern-filled path of 300,000 points (a big map 
   for (let i = 0; i < 300000; i++) s += `${i % 500} ${i % 300} l `;
   assert.deepEqual(rd.patternPaints(te.lexContent(enc(s + 'f')), id), [{ name: 'P0', box: [0, 0, 499, 299] }]);
 });
+
+// A PDF that would not open: the page never shows the parser's message, and on the phone (whose app shows its own plain alert
+// from documentLoaded) it shows nothing more, so the owner does not get a raw toast behind the alert.
+test('a failed open shows plain words once, never the parser message', () => {
+  const core = read('./core.js');
+  const from = core.indexOf('const openFile =');
+  const open = core.slice(from, core.indexOf('if (A.supports.fileInputs)', from));
+  assert.doesNotMatch(open, /err\.message\)/, 'no alert built from the raw message');
+  assert.match(open, /if \(!A\.supports\.openFailureShown\) A\.alert\(AR\.openFailureMessage\(err\)\);/);
+  assert.match(read('./mobile.html'), /supports: \{[^}]*openFailureShown: true/);
+  assert.doesNotMatch(read('./desktop.html'), /openFailureShown/);
+  for (const raw of ['Invalid PDF structure.', 'bad XRef entry', '']) {
+    const m = arabic.openFailureMessage(new Error(raw));
+    assert.equal(m, "This file couldn't be opened as a PDF. It may be damaged: check that it opens in another app, then try again.");
+  }
+  assert.match(arabic.openFailureMessage(new Error('No password given')), /locked with a password/);
+  assert.match(arabic.openFailureMessage({ name: 'PasswordException' }), /couldn't be opened as a PDF/);
+});
