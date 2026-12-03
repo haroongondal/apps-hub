@@ -277,13 +277,12 @@ function runFfmpeg(jobId, args, durationS, [from, to]) {
   });
 }
 
-// .part: a half-copied file never takes the real name, even when the copy crosses volumes. A cancel before the move, or during
-// the copy, leaves nothing in the folder.
+// .part: a half-copied file never takes the real name, even when the copy crosses volumes. A cancel during the copy leaves
+// nothing in the folder; one before the move is caught by runJob's check just before this (no wait between the two).
 async function publish(job, out, m) {
   const name = outputName(m.inputName, m.label, extOf(job.plan), n => existsSync(path.join(m.folder, n)) || path.join(m.folder, n) === m.input);
   const dest = path.join(m.folder, name);
   if (path.dirname(path.resolve(dest)) !== path.resolve(m.folder)) throw new Error('Invalid output name');
-  if (cancelled.has(job.id)) throw new Error('Cancelled');
   try {
     await fs.rename(out, dest);
   } catch (err) {
