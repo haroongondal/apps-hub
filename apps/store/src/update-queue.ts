@@ -1,3 +1,4 @@
+import { SIGNING_CERT_SHA256, androidPackageFor, type StoreApp } from '@apps-hub/store-manifest';
 import type { InstallStatusName } from 'store-installer';
 import { installFailure } from './present.ts';
 
@@ -20,6 +21,19 @@ export function minimumForUpdateAll(): number {
 
 export function canUpdateAll(pending: readonly unknown[]): boolean {
   return pending.length >= minimumForUpdateAll();
+}
+
+/**
+ * What Update all installs: rows marked Update that Install would start, keyed by the package compiled in for the id.
+ * An id this Store does not know, or a release listed with another signing key, is left to its own row (which says why),
+ * so it cannot stop the queue before the apps after it, the Store last.
+ */
+export function updatePlan(apps: readonly StoreApp[], statuses: readonly { kind: string }[]): QueueItem[] {
+  return apps.flatMap((app, i) => {
+    const pkg = androidPackageFor(app.id);
+    if (statuses[i]?.kind !== 'update' || !pkg || app.android?.signingCertSha256 !== SIGNING_CERT_SHA256) return [];
+    return [{ id: app.id, name: app.name, packageName: pkg }];
+  });
 }
 
 export function orderQueue<T extends { id: string }>(pending: readonly T[]): T[] {
@@ -66,11 +80,19 @@ export interface StatusEvent {
   message: string | null;
 }
 
-/** Feed each install status event. Events for other apps and progress stages change nothing. */
+/**
+ * Feed each install status event. Progress stages change nothing. Of another app's events only a SUCCESS for a waiting one
+ * counts: the owner updated it from its own button, so the queue drops it rather than installing it a second time.
+ */
 export function onStatus(state: QueueState, e: StatusEvent): Step {
   const idle: Step = { state, start: null, message: null, finished: state.current === null };
   const cur = state.current;
-  if (!cur || e.packageName !== cur.packageName || isProgress(e.status)) return idle;
+  if (!cur || isProgress(e.status)) return idle;
+  if (e.packageName !== cur.packageName) {
+    const own = e.status === 'SUCCESS' ? state.waiting.find((w) => w.packageName === e.packageName) : undefined;
+    if (!own) return idle;
+    return { ...idle, state: { ...state, waiting: state.waiting.filter((w) => w !== own), done: [...state.done, own.name] } };
+  }
 
   if (e.status === 'SUCCESS') {
     const done = [...state.done, cur.name];

@@ -23,7 +23,12 @@ class StoreInstallerModule : Module() {
 
     Events(EVENT_INSTALL_STATUS, EVENT_INSTALL_PROGRESS)
 
-    OnCreate { instance = this@StoreInstallerModule }
+    OnCreate {
+      instance = this@StoreInstallerModule
+      val ctx = appContext.reactContext?.applicationContext
+      // Off the main thread: listing the install jobs waits on WorkManager.
+      if (ctx != null) Thread { runCatching { Installer.abandonStaleSessions(ctx) } }.start()
+    }
     OnDestroy { if (instance === this@StoreInstallerModule) instance = null }
 
     Function("getInstalledVersion") { packageName: String -> Packages.installed(context, packageName) }

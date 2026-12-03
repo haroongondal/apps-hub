@@ -26,7 +26,7 @@ import { fetchManifest, signUrl, type Credentials } from './src/api';
 import { formatSize, meteredAsk } from './src/download-size';
 import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
 import { appStatus, rowPackage, type Installed } from './src/status';
-import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, resumeQueue, startQueue, type QueueItem, type QueueState, type Step } from './src/update-queue';
+import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, resumeQueue, startQueue, updatePlan, type QueueState, type Step } from './src/update-queue';
 import { HealthScreen } from './src/HealthScreen';
 import { LinksScreen } from './src/LinksScreen';
 
@@ -207,6 +207,8 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
         void runStep(step);
         return;
       }
+      // Another app's result: a waiting app updated from its own button leaves the queue.
+      if (step) queueRef.current = step.state;
       const body = installFailure(e.status, e.message);
       if (body) report(pkg, { title: 'Install failed', body });
     });
@@ -254,8 +256,8 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
       if (paused.current && !progress[paused.current.packageName]) void runStep(resumeQueue(paused));
       return;
     }
-    const due = apps.filter((a, i) => statuses[i].kind === 'update' && a.android);
-    const pending: QueueItem[] = due.map((a) => ({ id: a.id, name: a.name, packageName: rowPackage(a)! }));
+    const pending = plan;
+    const due = apps.filter((a) => pending.some((p) => p.id === a.id));
     report('', null);
     if (!(await allowMetered(due))) return;
     void runStep(startQueue(pending));
@@ -319,6 +321,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
 
   const apps = manifest?.apps ?? [];
   const statuses = apps.map((a) => appStatus(a, installed[a.id] ?? null));
+  const plan = updatePlan(apps, statuses);
   const subtitle = manifest ? listSummary(statuses) : error ? undefined : 'Loading your apps';
   const retry = <Button label="Try again" variant="secondary" size="sm" onPress={refresh} busy={refreshing} />;
 
@@ -348,10 +351,10 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
         />
       )}
 
-      {canUpdateAll(statuses.filter((st) => st.kind === 'update')) && (
+      {canUpdateAll(plan) && (
         <Notice
           tone="accent"
-          title={`${statuses.filter((st) => st.kind === 'update').length} updates ready`}
+          title={`${plan.length} updates ready`}
           action={<Button label="Update all" size="sm" onPress={updateAll} busy={Object.keys(progress).length > 0} />}
         >
           {UPDATE_ALL_NOTE}

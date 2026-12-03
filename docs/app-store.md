@@ -329,6 +329,8 @@ go unseen and time out); it posts "ready to install" and waits for the user to t
   Worker deployed**: the signed `/f/` route answers Range (206 with `Content-Range`, 416 `bytes */size`,
   `Accept-Ranges`; multi-range or malformed gets the whole file) only after `pnpm run deploy` from
   `tools/store-api`. Against the old Worker every retry starts again from 0.
+- **Open sessions**: at start the Store abandons its own install sessions that a crash left uncommitted, unless that
+  app's install job is still running; committed ones (waiting for a tap) are kept (`SessionSweep`, `SessionSweepTest`).
 - **Update notices**: the background check notifies once per version (the last announced `versionCode` per package
   is remembered and the notification alerts only once). A rollback that lowers the available version does not
   re-announce; a higher one does.
@@ -372,10 +374,13 @@ The Store's main list shows **Update all** when two or more installed apps have 
 app at a time through the normal install path (`apps/store/src/update-queue.ts`, pure and tested; the queue
 lives in a ref in `App.tsx`).
 
+- **Plan**: only rows Install would start (`updatePlan`): an id this Store does not know, or a release listed with
+  another signing key, stays on its own row, which says why, and is not counted or queued.
 - **Order**: AI hub, Deputy, then the other apps in the list's own order, the Store last (the Store
   replaces itself and ends the list).
 - **Next app** starts only after the previous one reports `SUCCESS`. Progress stages (`PENDING_USER_ACTION`,
-  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing. A download that finished while the Store
+  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing, except a `SUCCESS` for a waiting app
+  (the owner updated it from its own button), which takes it off the queue so it is not installed twice. A download that finished while the Store
   was in the background (`DOWNLOADED`) waits for a tap: the app's own Update button or **Update all** installs it from
   the kept file, and the queue carries on (`resumeQueue`).
 - **Stops** on any failure or cancel (`FAILURE_ABORTED`), or when an install cannot start. The notice

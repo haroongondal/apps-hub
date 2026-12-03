@@ -124,6 +124,23 @@ object Installer {
     return ApkVerifier.hex(digest.digest())
   }
 
+  // At start: abandon our own sessions a crash left open before commit, keeping any an install job is using (SessionSweep).
+  fun abandonStaleSessions(context: Context) {
+    val installer = context.packageManager.packageInstaller
+    // Sessions first, then the jobs: a job that starts in between makes its session after this list, so it is never in it.
+    val mine = installer.mySessions.map {
+      SessionSweep.Info(it.sessionId, it.appPackageName, if (Build.VERSION.SDK_INT >= 29) it.isCommitted else null)
+    }
+    val busy = InstallWorker.active(context).mapNotNull { it["packageName"] as? String }.toSet()
+    SessionSweep.toAbandon(mine, busy).forEach { id ->
+      try {
+        installer.abandonSession(id)
+      } catch (e: SecurityException) {
+        // Already gone or no longer ours: nothing to clean.
+      }
+    }
+  }
+
   fun commit(context: Context, file: File, packageName: String, name: String): Int {
     val installer = context.packageManager.packageInstaller
     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
