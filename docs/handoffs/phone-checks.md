@@ -910,7 +910,7 @@ Deputy:
 8. NOT RUN (P3, P5): Settings shows Limits before Advanced; "For troubleshooting" sits at the very bottom and opens the
    dump; with a known model the prices are read-only until "Use my own prices", and "Use <model>'s prices" puts the
    published ones back.
-9. NOT RUN (P4): share text to Deputy and leave it: the main screen shows "1 draft is waiting" with Open, which opens
+9. NOT RUN (P4): share text to Deputy and leave it: the main screen shows "1 draft waiting" with the draft's title and Open, which opens
    the draft; nothing runs until Start.
 
 Halo:
