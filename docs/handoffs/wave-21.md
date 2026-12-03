@@ -63,3 +63,8 @@ The state-machine parts write deterministic, seeded, fast (under about 10 s) tes
 
 ## Current state
 - 2026-12-03: plan written; usage "allowed" (five_hour, no overage).
+
+Wave 20 review: the independent review found 7814e573, 208df5e4, d6841ec2, bbd4fcb5, 57212025 and 2d87e8e4 clean and sent two findings, both fixed on `w21/w20-review-fixes`, each with a test that fails without it:
+- dc627c36 (Nexus, `knowledge-core` `sources.ts`): 57645a72 finished a switch-off whose read mark failed to delete only on a run while the switch was still off. When the owner tapped On again first, `turnOn` only saved the switch and the next run read from the old mark, so older rows never came back. The wipe now deletes the marks before the copies, and `turnOn` clears a mark that has no copies while the switch reads Off. Tested with the mark delete failing, the item delete failing, and the state an older build left.
+- 80f8238f (Store Worker and release tool): Cloudflare may weaken the manifest's ETag to `W/"…"` when it compresses the reply; the tool sent that back as `If-Match`, the Worker refused it (400) and every release would have failed. The Worker also sends the version as `x-manifest-etag`, and the tool prefers it, else takes the ETag with one `W/` removed; anything that is not one quoted tag is still refused.
+- The installed types do not declare R2's `onlyIf`, and Cloudflare's docs describe `If-None-Match: *` for the S3 API but not for the Workers binding (a Miniflare issue reported `*` reversed), so the first manifest write is an owner check after the deploy (Next).
