@@ -49,7 +49,7 @@ function play(seed: number, steps: number): string | null {
   const id = IDS[int(IDS.length)];
   let listed = 1 + int(9);
   let app: StoreApp = release(id, listed, 1 + int(3e8));
-  let have: Installed | null = null;
+  let have = null as Installed | null;
   const trail: string[] = [];
   for (let i = 0; i < steps; i++) {
     const ev = int(7);
