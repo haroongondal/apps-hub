@@ -347,6 +347,9 @@
         if (left) throw new BlackOutError(left, pageNumber);
       }
     }
+    // This reader ends inline image data only at whitespace EI whitespace, while PDF.js ends AHx data at '>' and DCT data at
+    // FFD9, so text after an inline image could be hidden from it: a page with one anywhere is not redacted
+    if (ops.some(o => o.op === 'BI')) throw new BlackOutError('unreadable', pageNumber);
     if (patternPaints(ops, toVp).some(p => isTiling(resources, p.name) && hitsAny(p.box, boxes))) throw new BlackOutError('pattern', pageNumber);
     const paints = new Map(textPatterns(ops).map(t => [t.start, t]));
     for (const r of info.runs) {

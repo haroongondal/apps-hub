@@ -227,6 +227,18 @@ test('q, Q, cm or a second BT inside a text object makes the page unreadable', a
   await assertGone(await save(makePdf(onePage('q 1 0 0 1 0 0 cm BT /F1 12 Tf 72 700 Td (Secret) Tj ET Q')), { boxes: { 0: [B] } }), 'Secret');
 });
 
+// The reader ends inline image data only at whitespace EI whitespace, while PDF.js ends AHx data at '>' (and DCT data at
+// FFD9), so text after an inline image could be hidden from the model and saved under the box (security review probe)
+test('a page with an inline image anywhere is unreadable for Black out', async () => {
+  const B: Box = [60, 690, 160, 715];
+  const desync = 'BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 00>EI\nBT /F1 12 Tf 72 700 Td (Secret) Tj ET\nBI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 0 EI BT /F1 12 Tf 400 100 Td (Decoy!) Tj ET 0>\nEI';
+  await assert.rejects(save(makePdf(onePage(desync)), { boxes: { 0: [B] } }), refuses('unreadable'));
+  // an inline image far from the box counts too
+  await assert.rejects(save(makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`)), { boxes: { 0: [OVER_SECRET] } }), refuses('unreadable'));
+  // with no box, the page saves as before
+  assert.match(await pageText(await save(makePdf(onePage(`q 10 0 0 10 400 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q ${LINE}`)))), /Name: Secret/);
+});
+
 test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
   const within = <T,>(p: Promise<T>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
