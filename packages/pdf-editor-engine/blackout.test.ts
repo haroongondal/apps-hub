@@ -157,6 +157,23 @@ test('a soft mask whose drawing holds text stops Save', async () => {
   await assert.rejects(save(makePdf(onePage('q 1 0 0 1 100 690 cm /Fm0 Do Q', { res: '/XObject << /Fm0 6 0 R >>', extra: [form, mask('BT /F1 12 Tf 0 0 Td (MaskSecret) Tj ET')] })), { boxes: { 0: [OVER_SECRET] } }), refuses('grouped'));
 });
 
+// PDF.js skips an operator with too few operands and takes the last ones when there are more; read as
+// written, these placed "Secret" away from where it is drawn, and Save kept it under the box
+test('a text operator with too many, too few or the wrong operands makes the page unreadable instead of keeping the text', async () => {
+  for (const c of [
+    'BT /F1 12 Tf 5 5 72 700 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td 9 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td junk Td (Name: Secret) Tj ET',
+    'BT 7 /F1 12 Tf 72 700 Td (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 0 0 1 0 0 1 72 700 Tm (Name: Secret) Tj ET',
+    'q 2 1 0 0 1 0 0 cm BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET Q',
+    'BT /F1 12 Tf 72 700 Td /X Tc (Name: Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td (x) 5 Tc (Name: Secret) Tj ET',
+  ]) await assert.rejects(save(makePdf(onePage(c)), { boxes: { 0: [OVER_SECRET] } }), refuses('unreadable'), c);
+  // the same lines written properly are still redacted
+  await assertGone(await save(makePdf(onePage('q 1 0 0 1 0 0 cm BT /F1 12 Tf 1 0 0 1 0 0 Tm 72 700 Td 0 Tc (Name: Secret) Tj ET Q')), { boxes: { 0: [OVER_SECRET] } }), 'Secret');
+});
+
 test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
   const within = <T,>(p: Promise<T>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -2,6 +2,12 @@ const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2
 const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const fmt = x => String(+x.toFixed(3));
 const TEXT_OPS = new Set(['Tj', 'TJ', "'", '"']);
+// The operands of each operator that places or shows text: n a finite number, / a name, s a string, a an array.
+const OPERANDS = { cm: 'nnnnnn', Tc: 'n', Tw: 'n', Tz: 'n', TL: 'n', Ts: 'n', Tf: '/n', Td: 'nn', TD: 'nn', Tm: 'nnnnnn', Tj: 's', "'": 's', '"': 'nns', TJ: 'a' };
+const operandsFit = (want, args) => args.length === want.length && [...want].every((k, i) => {
+  const v = args[i];
+  return k === 'n' ? typeof v === 'number' && Number.isFinite(v) : k === '/' ? !!v?.name : k === 's' ? !!v?.str : Array.isArray(v);
+});
 // Hebrew, Arabic (Urdu, Persian), Syriac, Thaana, N'Ko and their presentation forms. A content stream holds
 // right-to-left text in drawing order and already shaped, so a line in these scripts would show back to front
 // in the edit box and save back to front and unjoined: such lines are not offered, and such text is never
@@ -123,6 +129,10 @@ async function analyzePageText(pdfPage, lib, index, vp) {
   for (const o of ops) {
     const d = o.op === 'gs' && gstates && o.args[0]?.name && gstates.lookup(PDFLib.PDFName.of(o.args[0].name));
     if (d instanceof PDFLib.PDFDict && d.has(PDFLib.PDFName.of('Font'))) throw new Error('a font is set through a graphics state');
+    // PDF.js skips an operator with too few operands and uses the last ones when there are more; this
+    // reader takes them as written, so it would place the text somewhere PDF.js does not draw it
+    const want = OPERANDS[o.op];
+    if (want !== undefined && !operandsFit(want, o.args)) throw new Error(`the operator ${o.op} has the wrong operands`);
   }
 
   const fonts = new Map();
