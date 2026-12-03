@@ -20,7 +20,7 @@ class ClipStoreWiringTest {
       listOf(
         "val id = c.getLong(0)",
         "all.add(id)",
-        "if (c.getString(1) == ClipKind.IMAGE.id) images.add(id)",
+        "if (c.getString(1) == ClipKind.IMAGE.id) images.add(ImageClip.Row(id, c.getInt(3) != 0, c.getInt(6) != 0))",
         "val pinnedAt = if (c.isNull(4)) null else c.getLong(4)",
         "when (val fate = Expiry.sweep(c.getString(1), c.getString(5), c.getLong(2), c.getInt(3) != 0, pinnedAt, now, days)) {",
         "Expiry.Sweep.Delete -> add(id)",
@@ -32,18 +32,23 @@ class ClipStoreWiringTest {
       ),
       code("while (c.moveToNext()) {\n          val id", "\n        }\n      }\n    }").let { listOf("val id = c.getLong(0)") + it.drop(1) },
     )
-    assertTrue(store.contains("\"SELECT id, kind, at, pinned, pinned_at, CASE WHEN kind = 'text' AND length(text) <= \$RECHECK_CHARS THEN text END FROM clips\""))
+    assertTrue(store.contains("ClipSchema.sweepSelect(RECHECK_CHARS), null,"))
   }
 
-  @Test fun theSweepAlsoDeletesImageRowsWhoseFileIsGoneButNotOnesStillBeingWritten() {
-    assertTrue(store.contains("val gone = expired + ImageClip.broken(images - expired.toSet(), imageDir().list()?.toList() ?: emptyList(), writing)"))
+  @Test fun theSweepAlsoDeletesImageRowsWhoseFileIsGoneButNeverPinnedOrLegacyOnes() {
+    assertTrue(store.contains("if (c.getString(1) == ClipKind.IMAGE.id) images.add(ImageClip.Row(id, c.getInt(3) != 0, c.getInt(6) != 0))"))
+    assertTrue(store.contains("val gone = expired + ImageClip.broken(images.filter { it.id !in expired }, imageDir().list()?.toList() ?: emptyList())"))
     assertTrue(store.contains("gone.forEach { db.delete(\"clips\", \"id = ?\", arrayOf(it.toString())) }"))
     assertTrue(store.contains("deleteImageFiles(gone)"))
     assertTrue(store.contains("sweepImages((all - gone.toSet()).toSet())"))
-    // The row is saved and marked under the store's lock (the sweep is @Synchronized), and unmarked once its file work ends.
-    assertTrue(store.contains("val id = synchronized(this) {"))
-    assertTrue(store.contains("}).also { if (it > 0L && afterInsert != null) writing.add(it) }"))
-    assertTrue(store.contains("val written = try { afterInsert(id) } finally { writing.remove(id) }"))
+    // An image row is saved with has_file, and the upgrade marks the rows whose file is already there.
+    assertTrue(store.contains("if (afterInsert != null) put(\"has_file\", 1)"))
+    assertTrue(store.contains("ClipSchema.upgrade(oldVersion, ImageClip.filed(imageDir().list()?.toList() ?: emptyList())).forEach { db.execSQL(it) }"))
+    assertTrue(store.contains("db.execSQL(ClipSchema.CREATE)"))
+    assertTrue(store.contains("SQLiteOpenHelper(context, \"clips.db\", null, ClipSchema.VERSION)"))
+    // The capture (row, then file) and the sweep hold the same lock, so the sweep never runs between them.
+    assertTrue(Regex("@Synchronized\\s+private fun addId\\(").containsMatchIn(store))
+    assertTrue(Regex("@Synchronized\\s+private fun pruneAll\\(").containsMatchIn(store))
     assertTrue(store.substringAfter("private fun pruneAll(db: SQLiteDatabase)").let { it.indexOf("ImageClip.broken") in 0 until it.indexOf("sweepImages(") })
   }
 
