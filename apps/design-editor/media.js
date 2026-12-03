@@ -195,8 +195,15 @@ async function runJob(job) {
       if (plan.tool === 'size' && plan.attempt === 1) await recordRatio(plan, bytes);
       const next = checkOutput(plan, bytes);
       if (!next.ok) throw new Error(refusalText(next));
+      // A cancel that landed after FFmpeg ended (between attempts, or before the move) stops here: no retry, no file.
+      if (cancelled.has(job.id)) throw new Error('Cancelled');
       if (next.plan === plan) {
         const output = await publish(job, out, m);
+        // A cancel that landed while the file was moved in: the owner asked for no file, so the one just made goes.
+        if (cancelled.has(job.id)) {
+          await fs.rm(output.ref, { force: true });
+          throw new Error('Cancelled');
+        }
         if (plan.tool === 'image') output.note = `${Math.round((1 - output.bytes / input.info.bytes) * 100)}% smaller`;
         dispatch({ type: 'done', id: job.id, outputs: [output], at: Date.now() });
         return;
@@ -237,8 +244,13 @@ async function encode(jobId, plan, input, out, tmp) {
   }
 }
 
+// A cancel with no FFmpeg running (before the first pass, between the two passes) is seen here, so no new child starts.
 function runFfmpeg(jobId, args, durationS, [from, to]) {
   return new Promise((resolve, reject) => {
+    if (cancelled.has(jobId)) {
+      reject(new Error('Cancelled'));
+      return;
+    }
     const child = spawn(FFMPEG, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     children.set(jobId, child);
     child.stdin.on('error', () => {});
@@ -265,17 +277,20 @@ function runFfmpeg(jobId, args, durationS, [from, to]) {
   });
 }
 
-// .part: a half-copied file never takes the real name, even when the copy crosses volumes.
+// .part: a half-copied file never takes the real name, even when the copy crosses volumes. A cancel before the move, or during
+// the copy, leaves nothing in the folder.
 async function publish(job, out, m) {
   const name = outputName(m.inputName, m.label, extOf(job.plan), n => existsSync(path.join(m.folder, n)) || path.join(m.folder, n) === m.input);
   const dest = path.join(m.folder, name);
   if (path.dirname(path.resolve(dest)) !== path.resolve(m.folder)) throw new Error('Invalid output name');
+  if (cancelled.has(job.id)) throw new Error('Cancelled');
   try {
     await fs.rename(out, dest);
   } catch (err) {
     if (err.code !== 'EXDEV') throw err;
     try {
       await fs.copyFile(out, `${dest}.part`);
+      if (cancelled.has(job.id)) throw new Error('Cancelled');
       await fs.rename(`${dest}.part`, dest);
     } catch (copyErr) {
       await fs.rm(`${dest}.part`, { force: true });
