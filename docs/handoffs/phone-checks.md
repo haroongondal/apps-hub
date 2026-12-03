@@ -758,3 +758,15 @@ Written 2026-12-03 for branch `wave-22`. Every check below is **NOT RUN**. The c
 2. NOT RUN: Nexus, share a PDF to Nexus and leave the "Add to Nexus?" screen without tapping Add; close Nexus and open it again the next day: the shared copy is gone from `files/shared-inbox/` (check with a debug build or the Files tab of Android Studio's Device Explorer).
 3. NOT RUN (Mac): Design Editor, Fit under a size on a long video with the output folder on another drive; tap Cancel while it says it is saving: no file with the output name appears, and the job reads Cancelled.
 4. NOT RUN (Mac): Design Editor, Fit under a size on a video that needs a second try; tap Cancel as the first try ends: Activity Monitor shows no `ffmpeg` left running and no second try starts.
+
+## Wave 23 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-23`. Every check below is **NOT RUN**. The code was not run on a phone, on the Mac or in a browser in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN (once a WireGuard node can be added; VPN Gate is OpenVPN only today): TunnelWall, kill switch on, connect to a WireGuard node, then stop the WireGuard server: the block goes up (no page loads, TunnelWall's own list still refreshes), and Disconnect lifts it.
+2. NOT RUN: TunnelWall, kill switch on, connect, then cut the relay (airplane mode on and off) so it drops and the app fails over while the list refreshes: no "couldn't save" message; after a restart, the relay that connected is still offered among the remembered relays when VPN Gate cannot be reached.
+3. NOT RUN: Clipboard, copy an image and force-stop Clipboard at once (Settings, Apps, Force stop); open it again and wait for the next sweep (or reopen the next day): no empty, broken image row is left.
+4. NOT RUN (Mac): Design Editor, Media tools, Volume, Normalize on a long video; tap Cancel while it measures: Activity Monitor shows no `ffmpeg` left running, and the next job in the queue starts.
+5. NOT RUN (Mac, VoiceOver on): Design Editor, the Media tools list reads the chosen tool as selected; in the editor, the rail reads the open panel as selected, and Bold reads as on for bold text and off otherwise.
+6. NOT RUN (TalkBack on): Design Editor on the phone, open a panel from the rail and tap Done: the rail tab reads as not selected.
+7. NOT RUN: Nexus, PDF editor, open a file that is not a PDF (a text file renamed to `.pdf`): the message says it couldn't be opened as a PDF and to check it in another app. A password-locked PDF says to remove the password first.

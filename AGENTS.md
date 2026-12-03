@@ -1081,6 +1081,12 @@ Strongroom in App info, then turn this on again." and opens App info after a per
   launcher icon). Light and dark follow the system.
 - Copy is sentence case, active voice; errors say what happened and how to fix
   it. No emoji icons, no ALL-CAPS labels.
+- `packages/ui/src/__tests__/screens-static.test.ts` reads every app screen and the Electron and
+  extension pages and fails on a control with no role, name or label, a fixed tap target under
+  44 dp without `hitSlop`, a page button that stays down without `aria-pressed`, a hand-written
+  colour or font, an emoji, ALL-CAPS text or an error that says nothing. Its reviewed exceptions
+  (QR code, Notch preview, PDF paper and ink, YouTube's page and others) each carry a reason.
+  Autonomous Browsing keeps its own design system and is checked for names and labels only.
 - Fonts: Atkinson Hyperlegible Next + Mono (OFL, vendored in `packages/ui/fonts`).
 
 - Right-to-left: dividers use `marginStart`, `Text` and `Field` raise line height and align
