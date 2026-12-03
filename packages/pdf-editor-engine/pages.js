@@ -117,7 +117,17 @@
     return { x: px, y: py, rotate: PDFLib.degrees(Math.round(Math.atan2(qy - py, qx - px) * 180 / Math.PI)) };
   }
 
-  const api = { copyPagesLinked, addForm, turnPage, upright };
+  // Embeds each picture once per Save: a signature put on every page of a contract is stored once and
+  // drawn from that one copy, not once per page.
+  function pngEmbedder(out) {
+    const done = new Map();
+    return data => {
+      if (!done.has(data)) done.set(data, fetch(data).then(r => r.arrayBuffer()).then(b => out.embedPng(b)));
+      return done.get(data);
+    };
+  }
+
+  const api = { copyPagesLinked, addForm, turnPage, upright, pngEmbedder };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

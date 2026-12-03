@@ -358,7 +358,7 @@ window.pdfEditorShell = function (main) {
     const blackout = pages.some(pg => pg.annots.some(a => a.blackout));
     const out = await PDFDocument.create({ updateMetadata: !blackout });
     const checks = [];
-    const font = await out.embedFont(StandardFonts.Helvetica), fontCache = new Map();
+    const font = await out.embedFont(StandardFonts.Helvetica), fontCache = new Map(), png = RP.pngEmbedder(out);
     const forms = [];
     const copied = await Promise.all(sources.map(async (s, src) => {
       const lib = await PDFDocument.load(s.bytes, { ignoreEncryption: true });
@@ -397,7 +397,7 @@ window.pdfEditorShell = function (main) {
       for (const a of pg.annots) {
         if (a.type === 'rect') p.drawRectangle({ ...box(a), color: a.blackout ? PDFLib.rgb(0, 0, 0) : toRgb(a.color), opacity: a.blackout ? 1 : a.opacity });
         // pictures and text are drawn turned with the page's own /Rotate, so they show upright where the owner put them
-        if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), { ...RP.upright(pg.vp, a.x, a.y + a.h), width: a.w, height: a.h });
+        if (a.type === 'image') p.drawImage(await png(a.data), { ...RP.upright(pg.vp, a.x, a.y + a.h), width: a.w, height: a.h });
         if (a.type === 'draw') for (let i = 1; i < a.pts.length; i++) {
           const [sx, sy] = P(...a.pts[i - 1]), [ex, ey] = P(...a.pts[i]);
           p.drawLine({ start: { x: sx, y: sy }, end: { x: ex, y: ey }, thickness: a.size, color: toRgb(a.color), lineCap: LineCapStyle.Round });

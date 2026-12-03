@@ -67,7 +67,7 @@ async function save(sources: Uint8Array[], order: Page[], { blackout = false } =
   const docs = await Promise.all(sources.map(b => pdfjsLib.getDocument({ data: b.slice(), isEvalSupported: false }).promise));
   try {
     const out = await PDFLib.PDFDocument.create();
-    const font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
+    const font = await out.embedFont(PDFLib.StandardFonts.Helvetica), png = RP.pngEmbedder(out);
     const forms: any[] = [];
     const copied = await Promise.all(sources.map(async (bytes, src) => {
       const lib = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
@@ -83,7 +83,7 @@ async function save(sources: Uint8Array[], order: Page[], { blackout = false } =
       const vp = (await docs[pg.src].getPage(pg.index + 1)).getViewport({ scale: 1 });
       const P = (x: number, y: number) => vp.convertToPdfPoint(x, y);
       for (const a of pg.annots || []) {
-        if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), { ...RP.upright(vp, a.x, a.y + a.h), width: a.w, height: a.h });
+        if (a.type === 'image') p.drawImage(await png(a.data), { ...RP.upright(vp, a.x, a.y + a.h), width: a.w, height: a.h });
         if (a.type === 'text') a.text.split('\n').forEach((line: string, i: number) => {
           p.drawText(line, { ...RP.upright(vp, a.x, a.y + a.size * (0.9 + 1.2 * i)), size: a.size, font, color: PDFLib.rgb(0, 0, 0) });
         });
@@ -243,7 +243,7 @@ test('a signature picture and a text box land upright where the owner put them, 
 
 test('core.js draws pictures, Arabic text pictures and text boxes through upright', () => {
   const core = read('./core.js');
-  assert.match(core, /if \(a\.type === 'image'\) p\.drawImage\([^\n]*\{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ a\.h\), width: a\.w, height: a\.h \}\)/);
+  assert.match(core, /if \(a\.type === 'image'\) p\.drawImage\([^\n]*?\{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ a\.h\), width: a\.w, height: a\.h \}\)/);
   assert.match(core, /\{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ height\), width, height \}/);
   assert.match(core, /p\.drawText\(line, \{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ a\.size \* \(0\.9 \+ 1\.2 \* i\)\), size: a\.size/);
 });
@@ -324,4 +324,24 @@ test('core.js carries the form only when no page has a Black out box', () => {
   const core = read('./core.js');
   assert.match(core, /RP\.copyPagesLinked\(out, lib, idx, \{ form: !blackout \}\)/);
   assert.match(core, /if \(blackout\) RD\.scrub\(out\);\s+else RP\.addForm\(out, forms\);/);
+});
+
+test('a signature put on every page is stored in the file once', async () => {
+  const src = pagesPdf(['One', 'Two', 'Three']);
+  const out = await save([src], [0, 1, 2].map(index => ({ src: 0, index, annots: [SIG, { ...SIG, y: 300 }] })));
+  const lib = await PDFLib.PDFDocument.load(out);
+  const images = [...lib.context.enumerateIndirectObjects()].filter(([, o]: any) => o instanceof PDFLib.PDFRawStream && o.dict.get(PDFLib.PDFName.of('Subtype')) === PDFLib.PDFName.of('Image'));
+  assert.equal(images.length, 1);
+  for (let n = 1; n <= 3; n++) {
+    const doc = await open(out);
+    const ol = await (await doc.getPage(n)).getOperatorList();
+    doc.destroy();
+    assert.equal(ol.fnArray.filter((f: number) => f === pdfjsLib.OPS.paintImageXObject).length, 2, `page ${n}`);
+  }
+});
+
+test('core.js embeds each picture once per Save', () => {
+  const core = read('./core.js');
+  assert.match(core, /, png = RP\.pngEmbedder\(out\);/);
+  assert.match(core, /if \(a\.type === 'image'\) p\.drawImage\(await png\(a\.data\), /);
 });
