@@ -81,9 +81,29 @@ test('Wave 25: the phone\'s beat grid is checked before the planner uses it, and
     { bpm: 128, beats: [500], downbeat: 0, confidence: 0.8, bestStartS: 0 }, { bpm: 128, beats: Array(601).fill(0).map((_, i) => i / 10), downbeat: 0, confidence: 0.8, bestStartS: 0 },
     { bpm: 128, beats, downbeat: 0.5, confidence: 0.8, bestStartS: 0 }, { bpm: 128, beats: ['1'], downbeat: 0, confidence: 0.8, bestStartS: 0 },
   ]) assert.equal(beatGridFrom(bad, 120), null, JSON.stringify(bad)?.slice(0, 80));
-  assert.equal(beatLine(null), null);
-  assert.equal(beatLine({ state: 'finding' }), 'Finding the beat…');
-  assert.equal(beatLine({ state: 'found', grid: ok! }), 'On the beat: 128 beats a minute. Photos change on the beat.');
-  assert.equal(beatLine({ state: 'found', grid: { ...ok!, confidence: 0.2 } }), 'This song has no steady beat, so photos change at an even pace.');
-  assert.equal(beatLine({ state: 'none' }), 'This song has no steady beat, so photos change at an even pace.');
+  assert.equal(beatLine(null, true), null);
+  assert.equal(beatLine({ state: 'finding' }, true), 'Finding the beat…');
+  assert.equal(beatLine({ state: 'found', grid: ok! }, true), 'On the beat: 128 beats a minute. Photos change on the beat.');
+  assert.equal(beatLine({ state: 'found', grid: { ...ok!, confidence: 0.2 } }, true), 'This song has no steady beat, so photos change at an even pace.');
+  assert.equal(beatLine({ state: 'none' }, true), 'This song has no steady beat, so photos change at an even pace.');
+});
+
+// W25 review 3: the line decided from the grid alone, while the plan fell back to an even pace when the beat did not fit.
+test('the beat line follows what the plan did, not only the grid', async () => {
+  const { beatLine } = await import('../reel-flow.ts');
+  const { planReel } = await import('../reel-plan.ts');
+  const photo = (i: number) => ({ uri: `content://p/${i}`, width: 4000, height: 3000, faces: [] });
+  // The reviewer's case: a 30 s song at 60 beats a minute, Calm, 15 s, no title.
+  const beats = Array.from({ length: 30 }, (_, i) => 0.31 + i);
+  const grid = { bpm: 60, beats, downbeat: 0, confidence: 0.8, bestStartS: 0 };
+  const planned = planReel(Array.from({ length: 6 }, (_, i) => photo(i)), { preset: 'calm', length: 15, title: null, song: { uri: 's', name: 'S', durationS: 30, grid } });
+  assert.ok(planned.ok);
+  assert.equal(planned.ok && planned.onBeat, false, 'the planner keeps an even pace here');
+  const line = beatLine({ state: 'found', grid }, planned.ok && planned.onBeat);
+  assert.doesNotMatch(line ?? '', /on the beat/i);
+  assert.equal(line, '60 beats a minute, but the beat does not fit these photos and this length, so photos change at an even pace.');
+  // And the screen passes the plan's answer in.
+  const fs = await import('node:fs');
+  const screen = fs.readFileSync(new URL('../../../../apps/design-editor-mobile/app/reel.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /beatLine\(beats, planned\?\.ok === true && planned\.onBeat\)/);
 });

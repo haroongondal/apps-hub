@@ -82,7 +82,9 @@ interface PingResult {
 }
 
 // `startFilter` 'phones' comes from Home's "Tag a phone".
-export default function ScannerScreen({ startFilter = 'all' }: { startFilter?: FilterKey } = {}) {
+// `filterSeq` changes with every request from App (a tab tap, the new-device notification, Tag a phone), so the filter follows
+// it even when the screen is already open and the asked filter equals the last one asked.
+export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { startFilter?: FilterKey; filterSeq?: number } = {}) {
   const { c } = useTheme();
   const {
     iface,
@@ -108,6 +110,7 @@ export default function ScannerScreen({ startFilter = 'all' }: { startFilter?: F
   } = useNetworkScan();
 
   const [filter, setFilter] = useState<FilterKey>(startFilter);
+  useEffect(() => setFilter(startFilter), [startFilter, filterSeq]);
   const [opened, setDetail] = useState<ReconciledDevice | null>(null);
   // The open sheet follows the latest row, so names that arrive while it is open show up.
   const detail = useMemo(
