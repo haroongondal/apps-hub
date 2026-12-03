@@ -14,7 +14,9 @@ class Node {
     Object.assign(this, { tag, value: '', textContent: '', hidden: false, disabled: false, checked: false, className: '', style: {}, children: [] });
     this.dataset = { ...attrs.dataset };
     this.classList = { toggle() {}, add() {}, remove() {} };
+    this.attrs = {};
   }
+  setAttribute(name, value) { this.attrs[name] = String(value); }
   append(...kids) { this.children.push(...kids); }
   replaceChildren() { this.children = []; }
   remove() {}
@@ -33,6 +35,7 @@ function fakePage() {
     querySelectorAll: sel => (sel === '.tools button' ? tools : sel === '.options section' ? sections : []),
     querySelector: sel => (sel === '.options' ? options : null),
     createElement: tag => new Node(tag),
+    tools,
   };
 }
 
@@ -73,4 +76,30 @@ test('every element media-ui.js wires at load is in media.html', () => {
   const wired = [...script.matchAll(/^\$\('([^']+)'\)\.\w+\s*=/gm)].map(m => m[1]);
   assert.ok(wired.includes('pickFolder') && wired.includes('start'));
   assert.deepEqual(wired.filter(id => !ids.has(id)), []);
+});
+
+test('a screen reader hears which tool is chosen: the chosen tool button is pressed and the others are not', async () => {
+  const media = {
+    status: async () => ({ ready: true, destinations: [{ id: 'discord', label: 'Discord', bytes: 10e6 }] }),
+    queue: async () => [],
+    onEvent() {},
+    plan: async () => ({ ok: false, reason: 'invalid', detail: 'not planned in this test' }),
+  };
+  const document = fakePage();
+  const context = vm.createContext({ window: { native: { media } }, document, localStorage: { getItem: () => null, setItem() {} }, setTimeout, clearTimeout });
+  vm.runInContext(script, context);
+  await settle();
+  const pressed = () => document.tools.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.dataset.tool);
+  const unset = () => document.tools.filter(b => b.attrs['aria-pressed'] !== 'true' && b.attrs['aria-pressed'] !== 'false').map(b => b.dataset.tool);
+  assert.deepEqual(pressed(), ['size']);
+  assert.deepEqual(unset(), []);
+  for (const b of document.tools) {
+    b.onclick();
+    assert.deepEqual(pressed(), [b.dataset.tool]);
+    assert.deepEqual(unset(), []);
+  }
+  // Before the script runs, the page itself says the same.
+  const marked = [...html.matchAll(/<button data-tool="([^"]+)"[^>]*aria-pressed="(true|false)"/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(marked.filter(([, v]) => v === 'true').map(([t]) => t), ['size']);
+  assert.equal(marked.length, document.tools.length);
 });
