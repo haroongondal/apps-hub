@@ -251,3 +251,17 @@ test('review W24-7: folder words count only as whole words, so Scandinavia and D
   assert.equal(hardExclude(photo({ folder: 'Pictures/old-receipt/' })), 'document');
   assert.equal(hardExclude(photo({ folder: 'Pictures/Stickers/' })), 'document');
 });
+
+test('review W24-5: chips count every photo per day, so a 30-photo weekend among thousands is offered with its count', async () => {
+  const { suggestReelsFromDays, dayCountsFrom } = await import('../reel-moments.ts');
+  const now = new Date(2026, 10, 25, 12); // a Wednesday
+  const days = [];
+  for (let d = 1; d <= 80; d++) days.push({ day: new Date(2026, 10, 25 - d).getTime(), count: 40 });
+  // Last weekend (Sat 21, Sun 22 Nov, as parseReelQuery reads it) holds 30 photos.
+  for (const d of days) if (d.day === new Date(2026, 10, 21).getTime() || d.day === new Date(2026, 10, 22).getTime()) d.count = 15;
+  const chips = suggestReelsFromDays(dayCountsFrom(days), now);
+  const weekend = chips.find(c => c.query === 'last weekend');
+  assert.equal(weekend?.count, 30);
+  assert.equal(chips.find(c => c.query === 'this month')?.count, 24 * 40 - 50);
+  assert.deepEqual(dayCountsFrom([{ day: Number.NaN, count: 2 }, { day: 5, count: -1 }, { day: 0, count: 1.5 }, 'x']), []);
+});

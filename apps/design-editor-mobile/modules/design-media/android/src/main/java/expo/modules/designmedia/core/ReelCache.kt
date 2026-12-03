@@ -69,6 +69,20 @@ object ReelCache {
     return FaceBox(x0 / bitmapW, y0 / bitmapH, (x1 - x0) / bitmapW, (y1 - y0) / bitmapH)
   }
 
+  // Lines another call wrote while this one worked (theirs) win, except where this call measured something new: a line it
+  // changed from what it first read (snapshot). Faces either side found are kept when the other side has none.
+  fun merge(
+    snapshot: Map<Long, Pair<Long, ReelMeasure>>, ours: Map<Long, Pair<Long, ReelMeasure>>, theirs: Map<Long, Pair<Long, ReelMeasure>>,
+  ): Map<Long, Pair<Long, ReelMeasure>> {
+    val out = HashMap(theirs)
+    for ((id, v) in ours) {
+      if (snapshot[id] == v && id in theirs) continue
+      val t = theirs[id]
+      out[id] = if (t != null && t.first == v.first && v.second.faces == null && t.second.faces != null) v.first to v.second.copy(faces = t.second.faces) else v
+    }
+    return out
+  }
+
   // A camera original: EXIF Make or Model is there (screenshots, downloads and app graphics have neither).
   fun cameraOriginal(make: String?, model: String?): Boolean = !make.isNullOrBlank() || !model.isNullOrBlank()
 }

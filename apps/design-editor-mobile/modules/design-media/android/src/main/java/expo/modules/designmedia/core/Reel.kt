@@ -30,6 +30,9 @@ data class ReelOutro(val durS: Double, val color: String)
 data class ReelBlock(
   val version: Int, val look: String, val shots: List<ReelShot>, val transitions: List<ReelTransition>,
   val title: ReelTitle?, val outro: ReelOutro?, val fadeInS: Double, val fadeOutS: Double,
+  // Set on the phone only, never read from a plan: `safe` is the retry with no overlays at all (Reel.safe), and
+  // `titleCard` says the first shot's photo is the baked title card (TitleCard.kt: blurred, darkened, words in it when safe).
+  val safe: Boolean = false, val titleCard: Boolean = false,
 )
 
 object Reel {
@@ -200,13 +203,61 @@ object Reel {
   data class OverlayPlace(val alpha: Float, val scale: Float, val anchorX: Float)
   fun overlayPlace(l: Layer) = OverlayPlace(l.alpha.toFloat(), l.scale.toFloat(), (2 * l.dx).toFloat())
 
-  // When overlays fail on a phone (the safe retry): every crossfade, slide or zoom becomes a dip to the ending's colour.
+  // When overlays fail on a phone (the safe retry): every crossfade, slide or zoom becomes a dip to the ending's colour,
+  // and the title's words are baked into the title card instead of laid over it, so the retry adds no overlay at all.
   fun safe(reel: ReelBlock): ReelBlock {
     val dip = if (reel.outro?.color == "white") "dip-white" else "dip-black"
-    return reel.copy(transitions = reel.transitions.map { if (it.kind in OVERLAY_KINDS) it.copy(kind = dip) else it })
+    return reel.copy(transitions = reel.transitions.map { if (it.kind in OVERLAY_KINDS) it.copy(kind = dip) else it }, safe = true)
   }
 
-  fun needsOverlays(reel: ReelBlock) = reel.transitions.any { it.kind in OVERLAY_KINDS && it.durS > 0 }
+  // Whether the reel lays anything over its photos (the next photo coming in, or the title's words), so a failure may be
+  // the GPU's overlays and worth one retry without them.
+  fun needsOverlays(reel: ReelBlock) = overlayShots(reel).isNotEmpty()
+
+  // The overlays shot i gets: "next" (its transition out) and "title" (the words on the first shot). None when safe.
+  fun overlays(reel: ReelBlock, i: Int): List<String> {
+    if (reel.safe) return emptyList()
+    val out = reel.transitions.getOrNull(i)
+    return listOfNotNull(
+      "next".takeIf { out != null && out.kind in OVERLAY_KINDS && out.durS > 0 },
+      "title".takeIf { reel.title != null && i == 0 },
+    )
+  }
+
+  private fun overlayShots(reel: ReelBlock) = reel.shots.indices.filter { overlays(reel, it).isNotEmpty() }
+
+  // The next photo's bitmap is held only from LEAD_S before its transition to the shot's end, so a 40-photo reel keeps
+  // one or two output-size bitmaps, not forty.
+  const val LEAD_S = 0.5
+  fun nextNeeded(plan: ComposePlan, reel: ReelBlock, i: Int, localS: Double): Boolean {
+    val out = reel.transitions.getOrNull(i) ?: return false
+    if ("next" !in overlays(reel, i)) return false
+    val dur = plan.clips[i].outS - plan.clips[i].inS
+    return localS >= dur - out.durS - LEAD_S
+  }
+
+  // ---- The title card ---------------------------------------------------------------------------------------------
+
+  const val TITLE_DARKEN = 0.6 // the title card's photo, blurred, so the words read
+
+  // How dark the shot's photo is drawn: the title shot is darkened in the colour matrix unless its card is baked dark.
+  fun darken(reel: ReelBlock, i: Int): Double = if (reel.shots[i].title && !reel.titleCard) TITLE_DARKEN else 1.0
+
+  // The plan with its title card in place: the first clip reads the baked card (already the crop at the output size, blurred
+  // and darkened), so the first shot's move is re-expressed inside that crop.
+  fun withTitleCard(plan: ComposePlan, reel: ReelBlock, cardUri: String): Pair<ComposePlan, ReelBlock> {
+    if (reel.title == null || reel.shots.isEmpty() || !reel.shots[0].title) return plan to reel
+    val s = reel.shots[0]
+    fun inside(r: ReelRect) = ReelRect((r.x - s.from.x) / s.from.w, (r.y - s.from.y) / s.from.h, r.w / s.from.w, r.h / s.from.h)
+    val full = ReelRect(0.0, 0.0, 1.0, 1.0)
+    var to = inside(s.to)
+    // Rounding can push the move a hair outside the card; keep it inside.
+    to = ReelRect(to.x.coerceIn(0.0, 1 - to.w.coerceAtMost(1.0)), to.y.coerceIn(0.0, 1 - to.h.coerceAtMost(1.0)), to.w.coerceAtMost(1.0), to.h.coerceAtMost(1.0))
+    val clips = plan.clips.toMutableList().also { it[0] = it[0].copy(uri = cardUri) }
+    val shots = reel.shots.toMutableList().also { it[0] = s.copy(from = full, to = to) }
+    val next = reel.copy(shots = shots, titleCard = true)
+    return plan.copy(clips = clips, reel = next) to next
+  }
 
   // ---- The trust boundary (reelProblem in reel-plan.ts) --------------------------------------------------------------
 

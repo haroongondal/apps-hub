@@ -25,3 +25,10 @@ test('the screen draws its picks group from reelSections, not from the picks alo
   assert.match(src, /reelSections\(/);
   assert.doesNotMatch(src, /\{picked && picks\.length \? \(/);
 });
+
+test('review W24-5: the suggestions come from every photo counted per day, not a 500-photo sample', () => {
+  const src = readFileSync(new URL('../../app/reel.tsx', import.meta.url), 'utf8');
+  assert.match(src, /DesignMedia\.photoDayCounts\(/);
+  assert.match(src, /suggestReelsFromDays\(dayCountsFrom\(/);
+  assert.doesNotMatch(src, /photosTaken\(/);
+});

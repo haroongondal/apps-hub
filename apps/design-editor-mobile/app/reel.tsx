@@ -1,7 +1,7 @@
 import {
   audioSourceFrom, cleanupLinks, defaultTitle, folderName, folderOf, fromRaw, leftOutSummary, leftOutText, lookKind, mergeOrder, movePick, needFaces,
-  neverFolder, neverKind, neverLike, parseReelQuery, pickFor, planReel, PRESETS, REASON_TEXT, reelPhotos, rulesOf, suggestReels,
-  swapChoices, swapPick, windowText, withFaces, EMPTY_PREFS,
+  neverFolder, neverKind, neverLike, parseReelQuery, pickFor, planReel, PRESETS, REASON_TEXT, reelPhotos, rulesOf,
+  swapChoices, swapPick, windowText, withFaces, EMPTY_PREFS, dayCountsFrom, suggestReelsFromDays,
   type AudioSource, type MediaInfo, type NeverKind, type ReelCandidate, type ReelChip, type ReelLength, type ReelPreset, type ReelPrefs,
   type ReelSize,
 } from '@apps-hub/media-core';
@@ -9,7 +9,7 @@ import { Button, Field, Group, Header, Notice, Pill, Progress, Row, Screen, Segm
 import DesignMedia, { CompositionView } from 'design-media';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { plainError } from '../src/media/errors';
 import { FreeSongs } from '../src/media/FreeSongs';
@@ -103,8 +103,10 @@ export default function MakeAReel() {
   useEffect(() => {
     void loadReelPrefs().then(setPrefs);
     const now = Date.now();
-    DesignMedia.photosTaken(now - 90 * DAY, now + DAY, null)
-      .then(t => setChips(suggestReels(t.map(p => p.takenAt), new Date())))
+    // Every photo counted per day (a sample of photo times got the counts wrong); Android only.
+    if (Platform.OS !== 'android') return setChips([]);
+    DesignMedia.photoDayCounts(now - 91 * DAY, now + DAY)
+      .then(days => setChips(suggestReelsFromDays(dayCountsFrom(days), new Date())))
       .catch(() => setChips([]));
   }, []);
 

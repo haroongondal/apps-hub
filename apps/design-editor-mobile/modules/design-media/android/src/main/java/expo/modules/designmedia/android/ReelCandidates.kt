@@ -36,7 +36,9 @@ object ReelCandidates {
   private val IMAGES = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
   private val lock = Any()
 
-  private fun cacheFile(ctx: Context) = File(ctx.filesDir, "reel-signals.txt")
+  // Version 2 (Wave 25): sharpness is Clean up's Laplacian on the 512 px copy, as the index measures it; version 1 lines
+  // (256 px, which reads sharper) are measured again, and the old file is removed.
+  private fun cacheFile(ctx: Context) = File(ctx.filesDir, "reel-signals-2.txt").also { File(ctx.filesDir, "reel-signals.txt").delete() }
   private fun promptFile(ctx: Context) = File(ctx.filesDir, "reel-prompts.bin")
 
   private class Meta(val id: Long, val takenAt: Long, val modified: Long, val w: Int, val h: Int, val mime: String, val folder: String)
@@ -74,7 +76,8 @@ object ReelCandidates {
   fun faces(ctx: Context, uris: List<String>): List<Map<String, Any?>> {
     val ids = uris.mapNotNull { idOf(it) }.distinct().take(200)
     val metas = gallery(ctx, Long.MIN_VALUE, Long.MAX_VALUE, ids.map(::uriOf))
-    val cache = synchronized(lock) { ReelCache.decode(AtomicFile(cacheFile(ctx)).read()) }.toMutableMap()
+    val snapshot = synchronized(lock) { ReelCache.decode(AtomicFile(cacheFile(ctx)).read()) }
+    val cache = snapshot.toMutableMap()
     var changed = false
     val out = metas.map { m ->
       val hit = cache[m.id]?.takeIf { it.first == m.modified }?.second
@@ -83,19 +86,20 @@ object ReelCandidates {
       }
       mapOf("uri" to uriOf(m.id), "faces" to boxes(faces))
     }
-    if (changed) synchronized(lock) { AtomicFile(cacheFile(ctx)).write(ReelCache.encode(mergeLatest(ctx, cache))) }
+    if (changed) synchronized(lock) { AtomicFile(cacheFile(ctx)).write(ReelCache.encode(mergeLatest(ctx, snapshot, cache))) }
     return out
   }
 
   // Each face as [x, y, width, height]; the TS adapter turns them into boxes.
   private fun boxes(fs: List<FaceBox>) = fs.map { listOf(it.x, it.y, it.w, it.h) }
 
-  // Another call may have written lines meanwhile: keep theirs and ours.
-  private fun mergeLatest(ctx: Context, ours: Map<Long, Pair<Long, ReelMeasure>>): Map<Long, Pair<Long, ReelMeasure>> =
-    ReelCache.decode(AtomicFile(cacheFile(ctx)).read()) + ours
+  // Another call may have written lines meanwhile: theirs win unless this call measured something newer (ReelCache.merge).
+  private fun mergeLatest(ctx: Context, snapshot: Map<Long, Pair<Long, ReelMeasure>>, ours: Map<Long, Pair<Long, ReelMeasure>>) =
+    ReelCache.merge(snapshot, ours, ReelCache.decode(AtomicFile(cacheFile(ctx)).read()))
 
   private fun measure(ctx: Context, metas: List<Meta>): Map<Long, ReelMeasure> {
-    val cache = synchronized(lock) { ReelCache.decode(AtomicFile(cacheFile(ctx)).read()) }.toMutableMap()
+    val snapshot = synchronized(lock) { ReelCache.decode(AtomicFile(cacheFile(ctx)).read()) }
+    val cache = snapshot.toMutableMap()
     val out = HashMap<Long, ReelMeasure>()
     var changed = false
     for (m in metas) {
@@ -106,7 +110,7 @@ object ReelCandidates {
       cache[m.id] = m.modified to fresh
       changed = true
     }
-    if (changed) synchronized(lock) { AtomicFile(cacheFile(ctx)).write(ReelCache.encode(mergeLatest(ctx, cache))) }
+    if (changed) synchronized(lock) { AtomicFile(cacheFile(ctx)).write(ReelCache.encode(mergeLatest(ctx, snapshot, cache))) }
     return out
   }
 
@@ -120,10 +124,11 @@ object ReelCandidates {
     val px = IntArray(bmp.width * bmp.height)
     bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
     val signals = ReelSignals.of(px, bmp.width, bmp.height)
-    val luma = DoubleArray(px.size) { val p = px[it]; (0.2126 * ((p shr 16) and 0xff) + 0.7152 * ((p shr 8) and 0xff) + 0.0722 * (p and 0xff)) / 255 }
-    val sharp = ReelSignals.laplacian(luma, bmp.width, bmp.height)
     if (bmp !== thumb) bmp.recycle()
     thumb.recycle()
+    // Sharpness on the same 512 px copy and the same Laplacian as the photo index (Gallery.scores), so a photo the index
+    // has not reached yet is not ranked sharper for being measured smaller.
+    val sharp = Gallery.scores(ctx, m.id)?.laplacian?.toDouble() ?: 0.0
     return ReelMeasure(camera, sharp, signals)
   }
 
@@ -184,8 +189,8 @@ object ReelCandidates {
         times += id to taken
       }
     }
-    val inside = if (only != null) times.map { it.first } else PhotoTimes.within(times, fromMs, toMs, null).map { it.first }
-    return inside.mapNotNull { all[it] }.sortedByDescending { it.takenAt }.take(MAX).sortedBy { it.takenAt }
+    // At most MAX, spread evenly across the window (or across the search's matches), oldest first: never just the newest.
+    return PhotoTimes.forReel(times, fromMs, toMs, only).mapNotNull { all[it] }
   }
 
   private fun screen(ctx: Context): Pair<Int, Int> {

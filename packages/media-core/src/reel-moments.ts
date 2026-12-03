@@ -47,7 +47,10 @@ export function dayCounts(times: number[]): DayCount[] {
 
 // Busy days: at least twice the median of the days that have photos, and at least BUSY_MIN_PHOTOS.
 export function busyDays(times: number[]): DayCount[] {
-  const days = dayCounts(times);
+  return busyDaysOf(dayCounts(times));
+}
+
+export function busyDaysOf(days: DayCount[]): DayCount[] {
   const m = median(days.map(d => d.count));
   return days.filter(d => d.count >= Math.max(BUSY_MIN_PHOTOS, BUSY_FACTOR * m));
 }
@@ -56,7 +59,11 @@ export interface Trip { fromMs: number; toMs: number; count: number }
 
 // Two or more busy days in a row.
 export function trips(times: number[]): Trip[] {
-  const busy = busyDays(times);
+  return tripsOf(dayCounts(times));
+}
+
+export function tripsOf(days: DayCount[]): Trip[] {
+  const busy = busyDaysOf(days);
   const out: Trip[] = [];
   let run: DayCount[] = [];
   const flush = () => { if (run.length >= 2) out.push({ fromMs: run[0].day, toMs: addDays(run[run.length - 1].day, 1), count: run.reduce((s, d) => s + d.count, 0) }); run = []; };
@@ -73,7 +80,7 @@ export interface ReelChip { label: string; query: string; count: number }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const iso = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const dayMonth = (t: number) => { const d = new Date(t); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
-const countIn = (times: number[], from: number, to: number) => times.reduce((n, t) => n + (t >= from && t < to ? 1 : 0), 0);
+const countIn = (days: DayCount[], from: number, to: number) => days.reduce((n, d) => n + (d.day >= dayStart(from) && d.day < to ? d.count : 0), 0);
 const photos = (n: number) => `${n} photo${n === 1 ? '' : 's'}`;
 
 // The same weekend parseReelQuery calls "last weekend" (reel.ts): the one before the coming or current Saturday.
@@ -85,16 +92,34 @@ function lastWeekend(now: Date): [number, number] {
   return [from, addDays(from, 2)];
 }
 
+// Photos per day from the phone, checked: whole positive counts on finite days, one entry per day.
+export function dayCountsFrom(raw: unknown): DayCount[] {
+  if (!Array.isArray(raw)) return [];
+  const by = new Map<number, number>();
+  for (const r of raw) {
+    const day = (r as DayCount)?.day, count = (r as DayCount)?.count;
+    if (typeof day !== 'number' || !Number.isFinite(day) || typeof count !== 'number' || !Number.isInteger(count) || count <= 0) continue;
+    const d = dayStart(day);
+    by.set(d, (by.get(d) ?? 0) + count);
+  }
+  return [...by].map(([day, count]) => ({ day, count })).sort((a, b) => a.day - b.day);
+}
+
 /**
  * Up to four suggested reels from the photo times of the last 90 days (any order): the latest trip, the latest Eid with photos,
  * last weekend and this month's best. Each chip's query is text parseReelQuery understands. A chip needs CHIP_MIN_PHOTOS photos.
  */
 export function suggestReels(times: number[], now: Date): ReelChip[] {
+  return suggestReelsFromDays(dayCounts(times), now);
+}
+
+// The same chips from photos per day (design-media's photoDayCounts counts every photo, where photo times are a sample).
+export function suggestReelsFromDays(allDays: DayCount[], now: Date): ReelChip[] {
   const end = addDays(now.getTime(), 1);
   const since = addDays(dayStart(now.getTime()), -SUGGEST_DAYS);
-  const recent = times.filter(t => t >= since && t < end);
+  const recent = allDays.filter(d => d.day >= since && d.day < end && d.count > 0);
   const chips: ReelChip[] = [];
-  const trip = trips(recent).pop();
+  const trip = tripsOf(recent).pop();
   if (trip) {
     const last = addDays(trip.toMs, -1);
     chips.push({ label: `Trip, ${dayMonth(trip.fromMs)} to ${dayMonth(last)} · ${photos(trip.count)}`, query: `${iso(trip.fromMs)} to ${iso(last)}`, count: trip.count });

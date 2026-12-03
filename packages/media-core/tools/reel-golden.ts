@@ -11,9 +11,9 @@ const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
 
 export function golden() {
   const photos: ReelPhoto[] = samplePhotos();
-  const cases = (['calm', 'upbeat', 'cinematic'] as ReelPreset[]).flatMap(preset => [false, true].map(safe => {
+  const cases = (['calm', 'upbeat', 'cinematic'] as ReelPreset[]).map(preset => {
     const r = planReel(photos, {
-      preset, length: 30, title: { text: 'Lahore trip', sub: 'November' }, seed: 7, safe,
+      preset, length: 30, title: { text: 'Lahore trip', sub: 'November' }, seed: 7,
       song: { uri: 'content://song', name: 'Song', durationS: 120, grid: preset === 'calm' ? null : beatGrid(preset === 'upbeat' ? 128 : 92, 120) },
     });
     if (!r.ok) throw new Error(r.reason);
@@ -32,8 +32,8 @@ export function golden() {
         title: f.title ? { alpha: r6(f.title.alpha), rise: r6(f.title.rise) } : null };
     });
     const gains = Array.from({ length: 21 }, (_, k) => { const t = r6((k / 20) * total); return { t, gain: r6(musicGainAt(plan, t)) }; });
-    return { name: `${preset}${safe ? '-safe' : ''}`, plan, starts: starts.map(r6), problem: reelProblem(plan), rects, frames, gains };
-  }));
+    return { name: preset, plan, starts: starts.map(r6), problem: reelProblem(plan), rects, frames, gains };
+  });
   return { note: 'Written by packages/media-core/tools/reel-golden.ts; do not edit by hand.', looks: LOOKS, cases };
 }
 

@@ -72,6 +72,7 @@ export interface DesignMediaModule {
   searchPhotos(query: string): Promise<string[]>; // content URIs, best first, at most 60
   similarPhotos(uri: string): Promise<string[]>; // photos that look like this one, not including it
   releasePhotoSearch(): Promise<void>; // frees the text model's memory
+  photoDayCounts(fromMs: number, toMs: number): Promise<{ day: number; count: number }[]>; // photos per local day (day: local midnight in ms) in [fromMs, toMs), every photo counted; Android only (the screen asks only there)
   photosTaken(fromMs: number, toMs: number, uris: string[] | null): Promise<{ uri: string; takenAt: number }[]>; // gallery photos taken in [fromMs, toMs), oldest first, at most 500 spread across the window; uris narrows to those
   // The reel picker: photos in [fromMs, toMs) (or just uris), at most 500, newest kept, oldest first, each measured on the
   // phone (cached in the app's folder); query scores relevance when the search tool is installed. Nothing leaves the phone.
