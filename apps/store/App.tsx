@@ -23,6 +23,7 @@ import {
 import { SIGNING_CERT_SHA256, androidPackageFor, type StoreApp, type StoreManifest } from '@apps-hub/store-manifest';
 import StoreInstaller, { type InstallProgress, type InstallStatusEvent } from 'store-installer';
 import { fetchManifest, signUrl, type Credentials } from './src/api';
+import { freshActive } from './src/active-installs';
 import { formatSize, meteredAsk } from './src/download-size';
 import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
 import { appStatus, rowPackage, type Installed } from './src/status';
@@ -183,17 +184,36 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     return () => sub.remove();
   }, [manifest, readInstalled]);
 
+  // Packages heard from since the active installs read started: their events are newer than that read.
+  const heardSinceRead = useRef<Set<string> | null>(null);
+
   useEffect(() => {
+    let live = true;
     const downloading = (e: InstallProgress) =>
       setBusy(e.packageName, { label: downloadLabel(e.bytes, e.total), value: e.total > 0 ? e.bytes / e.total : null });
-    StoreInstaller.getActiveInstalls().then((list) => list.forEach(downloading));
-    const sub = StoreInstaller.addListener('onInstallProgress', downloading);
-    return () => sub.remove();
+    const heard = new Set<string>();
+    heardSinceRead.current = heard;
+    StoreInstaller.getActiveInstalls().then(
+      (list) => {
+        if (heardSinceRead.current === heard) heardSinceRead.current = null;
+        if (live) freshActive(list, heard).forEach(downloading);
+      },
+      () => undefined,
+    );
+    const sub = StoreInstaller.addListener('onInstallProgress', (e: InstallProgress) => {
+      heardSinceRead.current?.add(e.packageName);
+      downloading(e);
+    });
+    return () => {
+      live = false;
+      sub.remove();
+    };
   }, []);
 
   useEffect(() => {
     const sub = StoreInstaller.addListener('onInstallStatus', (e: InstallStatusEvent) => {
       const pkg = e.packageName ?? '';
+      heardSinceRead.current?.add(pkg);
       if (e.status === 'PENDING_USER_ACTION' || e.status === 'INSTALLING') {
         setBusy(pkg, { label: e.status === 'INSTALLING' ? 'Installing' : 'Waiting for you to confirm', value: null });
         return;
