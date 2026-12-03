@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +41,18 @@ class ExpiryLinkProviderShareTest {
       assertEquals(ExpiryLink.ROW_COLUMNS.size, row.size)
       assertEquals(listOf(s.text("kind"), s.text("label"), s.text("expires_on"), s.getValue("days_left").jsonPrimitive.long), row.toList())
     }
+  }
+
+  @Test fun theProviderAnswersAtMostTheListLimitOfRows() {
+    val today = LocalDate.of(2026, 11, 23)
+    val items = (1..ExpiryLink.LIST_LIMIT + 5).map { ExpiryItem("card", "Card", today.plusMonths(it.toLong())) }
+    assertEquals(ExpiryLink.LIST_LIMIT, ExpiryLink.answer(listOf(ExpiryLink.PATH), { null }, { items }, today).rows.size)
+  }
+
+  @Test fun anyOtherPathIsRefused() {
+    val today = LocalDate.of(2026, 11, 23)
+    for (path in listOf(emptyList(), listOf("other"), listOf(ExpiryLink.PATH, ExpiryLink.HEALTH_PATH), listOf(ExpiryLink.HEALTH_PATH, "1"), listOf(ExpiryLink.PATH, "1")))
+      assertThrows(IllegalArgumentException::class.java) { ExpiryLink.answer(path, { 1L }, { listOf(ExpiryItem("card", "Card", today)) }, today) }
   }
 
   private fun JsonObject.text(k: String) = getValue(k).jsonPrimitive.content
