@@ -90,10 +90,15 @@ pnpm release --all -m "Rebuild everything"
 The `-m` text becomes the app's `changelog` in the manifest, which the Store shows under an available update.
 Each release also writes the app's one-line `description` (what the app does) from its entry in `tools/release/src/apps.ts`;
 the Store shows it under the app's name on the list and in Setup and health. The manifest's `DescriptionSchema`
-(`packages/store-manifest`) trims it and refuses an empty one, one over 120 characters, and any control or invisible format
-character (line breaks, tabs, bidi overrides), so it is always one plain line. The field is optional: a manifest written
-before it still parses and its rows show no line, an older Store drops it, and a release keeps the published description
-unless it brings one. The Worker stores the manifest as written and does not read its fields. The
+(`packages/store-manifest`) trims it and refuses an empty one, one over 120 characters, any control, format, surrogate,
+private-use, unassigned or default-ignorable character (line breaks, tabs, bidi overrides, zero-width marks, Hangul
+fillers, variation selectors), the blank braille pattern, and more than three combining marks in a row, so it is always
+one plain line. The field is optional: a manifest written before it still parses and its rows show no line, an older
+Store ignores it, and a release keeps the published description unless it brings one. The Worker stores the manifest as
+written and does not read its fields. The manifest schemas are loose: the release tool keeps any field it does not know
+(at the top, on an app or in its Android entry) when it publishes, and still checks every field it knows.
+**Release only from current `main`.** A release tool from before Wave 29 drops fields it does not know, so publishing
+with it would wipe every app's description (and the release guard already refuses a HEAD that is not on `origin/main`). The
 2.0.0 notes are in `docs/release-notes/2.0.0/<id>.md` (Store ids, plus `sieve`, `strongroom-extension`,
 `autonomous-browsing`, `pdf-editor-desktop` and `design-editor-mac`); pass one with
 `pnpm release netlens -m "$(cat docs/release-notes/2.0.0/netlens.md)"`. `tools/release/src/__tests__/release-notes.test.ts`

@@ -81,6 +81,25 @@ describe('publishManifest', () => {
     assert.deepEqual(codes(w.stored()), { netlens: 8, deputy: 5, halo: 2 });
   });
 
+  it('a field this tool does not know survives a publish', async () => {
+    const w = worker();
+    await publishManifest(w.api, releaseOf('netlens', 'app.netlens', 2));
+    // A later tool wrote fields this one does not know: at the top, on an app and in its Android entry. Publishing another
+    // app must keep them all (a tool that dropped unknown keys would wipe, say, every description).
+    const later = w.stored() as unknown as Record<string, unknown> & { apps: Record<string, unknown>[] };
+    const first = later.apps[0]!;
+    const seeded = { ...later, futureTop: 'top', apps: [{ ...first, futureApp: [1, 2], android: { ...(first.android as object), futureAndroid: true } }] };
+    const { etag } = await w.api.read();
+    assert.equal(await w.api.write(seeded as unknown as StoreManifest, etag), 'ok');
+    await publishManifest(w.api, releaseOf('halo', 'com.haroon.halo', 2));
+    const after = w.stored() as unknown as Record<string, unknown> & { apps: (Record<string, unknown> & { android: Record<string, unknown> })[] };
+    assert.equal(after.futureTop, 'top');
+    const netlens = after.apps.find((a) => a.id === 'netlens')!;
+    assert.deepEqual(netlens.futureApp, [1, 2]);
+    assert.equal(netlens.android.futureAndroid, true);
+    assert.deepEqual(codes(after as unknown as StoreManifest), { netlens: 2, halo: 2 });
+  });
+
   it('writes the first manifest only while there is none', async () => {
     const w = worker();
     const a = await w.api.read();
