@@ -18,6 +18,18 @@ object Expiry {
     return age >= days * DAY_MS
   }
 
+  /** How often the whole store is swept; between sweeps only expired codes are deleted, by an indexed query. */
+  const val FULL_PRUNE_MS = 60 * 60_000L
+
+  /** A full sweep is due on the first read or save in this process (an app open), an hour after the last one, or when the clock went back. */
+  fun fullPruneDue(lastFull: Long?, now: Long): Boolean = lastFull == null || now < lastFull || now - lastFull >= FULL_PRUNE_MS
+
+  /**
+   * The cheap delete run on every save and read: a code row whose time is at or before the first bound, or after the second (the clock went
+   * back), is gone. Exactly the codes [expired] deletes, so the 10 minutes stay exact between full sweeps.
+   */
+  fun codeGoneBounds(now: Long): Pair<Long, Long> = (now - CODE_MS) to now
+
   /**
    * The time an unpinned clip's age counts from. Unpinning stamps pinned_at, so an old clip is not deleted the moment it is
    * unpinned. A code always ages from when it was copied.

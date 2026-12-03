@@ -32,7 +32,10 @@ clip from anywhere.
   time is a setting on the home screen (7 days, 30 days, 90 days, 1 year;
   default 30), pin/unpin from a clip's menu, pinned clips listed first (app
   and bubble). Expired clips are deleted when a clip is saved or the list is
-  read (`core/Expiry.kt`, JVM-tested); there is no background job.
+  read (`core/Expiry.kt`, JVM-tested); there is no background job. The whole
+  store is swept at the first save or read in a process, then at most once an
+  hour (and after the clock went back); in between, only expired codes are
+  deleted, by an indexed query, so the 10 minutes stay exact (Wave 14).
 - **Smart actions** (2026-11-23): a text clip's row shows one button per kind
   of thing found in it: a link ("Open link", http/https only), a phone number
   ("Call", E.164 or Pakistani 03xx-xxxxxxx / +92; opens the dialer with

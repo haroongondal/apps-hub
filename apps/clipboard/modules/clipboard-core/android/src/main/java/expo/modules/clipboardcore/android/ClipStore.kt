@@ -63,6 +63,8 @@ data class Clip(
 class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context, "clips.db", null, 2) {
   private val app: Context = context
   @Volatile private var lastFingerprint: Int? = null
+  /** When the whole store was last swept in this process; null until the first save or read. */
+  @Volatile private var lastFullPrune: Long? = null
   private val imageBusy = AtomicBoolean(false)
   private val mainHandler = Handler(Looper.getMainLooper())
   private val prefs = context.getSharedPreferences("clip_store", Context.MODE_PRIVATE)
@@ -459,11 +461,32 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   @Synchronized
   fun setRetentionDays(days: Int) {
     prefs.edit().putInt(RETENTION, Expiry.days(days)).apply()
-    prune(writableDatabase)
+    pruneAll(writableDatabase)
   }
 
+  // The index the code delete below uses. Here, not in onCreate or onUpgrade, so the table's version is unchanged; onOpen runs after both.
+  override fun onOpen(db: SQLiteDatabase) {
+    super.onOpen(db)
+    if (!db.isReadOnly) runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS clips_kind_at ON clips (kind, at)") }
+  }
+
+  /**
+   * Runs before every save and read. The whole-store sweep reads every row, so it runs at most once an hour (and at the first use in a
+   * process, and after the clock went back); in between, only expired one-time codes are deleted, through the (kind, at) index, so a code
+   * still goes at exactly 10 minutes.
+   */
+  @Synchronized
   private fun prune(db: SQLiteDatabase) {
     val now = System.currentTimeMillis()
+    if (Expiry.fullPruneDue(lastFullPrune, now)) return pruneAll(db)
+    val (atOrBefore, after) = Expiry.codeGoneBounds(now)
+    db.delete("clips", "kind = ? AND (at <= ? OR at > ?)", arrayOf(ClipKind.CODE.id, atOrBefore.toString(), after.toString()))
+  }
+
+  @Synchronized
+  private fun pruneAll(db: SQLiteDatabase) {
+    val now = System.currentTimeMillis()
+    lastFullPrune = now
     val days = retentionDays()
     val all = mutableListOf<Long>()
     val clamps = mutableMapOf<Long, Map<String, Long>>()

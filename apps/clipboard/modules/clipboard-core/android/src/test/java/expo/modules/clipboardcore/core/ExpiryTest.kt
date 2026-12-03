@@ -121,4 +121,21 @@ class ExpiryTest {
     assertEquals(now - 5, Expiry.savedAt("text", now - 5, null))
     assertEquals(now - 5, Expiry.savedAt("text", now - 5, now - 10))
   }
+
+  @Test fun `the whole store is swept at most once an hour, at start and after the clock went back`() {
+    assertTrue(Expiry.fullPruneDue(null, now))
+    assertFalse(Expiry.fullPruneDue(now, now))
+    assertFalse(Expiry.fullPruneDue(now - Expiry.FULL_PRUNE_MS + 1, now))
+    assertTrue(Expiry.fullPruneDue(now - Expiry.FULL_PRUNE_MS, now))
+    assertTrue(Expiry.fullPruneDue(now + 1, now))
+  }
+
+  @Test fun `between sweeps the indexed code delete takes exactly the codes the full sweep would`() {
+    val (atOrBefore, after) = Expiry.codeGoneBounds(now)
+    for (at in listOf(0L, now - Expiry.CODE_MS - 1, now - Expiry.CODE_MS, now - Expiry.CODE_MS + 1, now - 1, now, now + 1, now + day)) {
+      for (pinned in listOf(true, false)) {
+        assertEquals("at=$at pinned=$pinned", Expiry.expired("code", at, pinned, now, 30), at <= atOrBefore || at > after)
+      }
+    }
+  }
 }
