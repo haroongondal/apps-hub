@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 
 import { listCvs } from '../../src/cv/store';
+import { addActions } from '../../src/library/add-actions';
 import { addPdf } from '../../src/library/files';
 import { IconButton } from '../../src/library/icon-button';
 import { openItem } from '../../src/library/open-item';
@@ -25,6 +26,7 @@ import type { MeetingState } from '../../src/nexus/meeting-session';
 import { openCitation } from '../../src/nexus/open-citation';
 import { answerText } from '../../src/nexus/share-text';
 import { shortcutCapture } from '../../src/nexus/shortcuts';
+import { askExamples, takeAskWords } from '../../src/nexus/stream-ux';
 import { TextActions } from '../../src/nexus/text-actions';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
@@ -178,6 +180,18 @@ export default function StreamScreen() {
     router.setParams({ capture: undefined });
   }, [capture]);
 
+  // Library's "Ask Nexus instead" hands its search words here in memory. They only fill the question box; nothing is
+  // asked until the owner taps Ask.
+  useFocusEffect(
+    useCallback(() => {
+      const words = takeAskWords();
+      if (!words) return;
+      setMode('ask');
+      setText(words);
+      setTimeout(() => input.current?.focus(), 300);
+    }, []),
+  );
+
   const guard = async (title: string, work: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -266,16 +280,34 @@ export default function StreamScreen() {
     });
 
   const seconds = Math.floor(recording.durationMillis / 1000);
+  // Built on the phone from the owner's own newest items; a chip only fills the question box.
+  const examples = askExamples(cards.map((card) => ({ kind: card.item.kind, title: card.item.title, ready: card.job?.status === 'done', keptOut: card.keptOut })));
+  const fill = (question: string) => {
+    setText(question);
+    input.current?.focus();
+  };
   const empty = (
     <Empty
       title={mode === 'capture' ? 'Nothing captured yet' : 'Ask your library'}
       body={
         mode === 'capture'
-          ? 'Type a thought, record a voice note, or add a photo or PDF. Nexus files it and finds the ideas in it.'
-          : 'Ask about anything you saved. Answers cite the page or the moment in a recording.'
+          ? 'Type a thought, record a voice note, scan a document, or add a photo or PDF. Nexus files it and finds the ideas in it.'
+          : examples.length
+            ? 'Ask about anything you saved, or start from one of these. Answers cite the page or the moment in a recording.'
+            : 'Ask about anything you saved. Answers cite the page or the moment in a recording.'
+      }
+      action={
+        mode === 'ask' && examples.length ? (
+          <View style={{ gap: space.sm, alignItems: 'center' }}>
+            {examples.map((q) => (
+              <Button key={q} label={q} size="sm" variant="secondary" onPress={() => fill(q)} accessibilityHint="Puts this question in the box. Tap Ask to send it." />
+            ))}
+          </View>
+        ) : undefined
       }
     />
   );
+  const scanAction = addActions.find((a) => a.key === 'scan');
 
   return (
     <Screen>
@@ -356,6 +388,13 @@ export default function StreamScreen() {
             {recording.isRecording ? null : (
               <>
                 {meetingSupported ? <IconButton icon="people-outline" label="Record a meeting" onPress={() => router.push('/meeting')} /> : null}
+                {scanAction ? (
+                  <IconButton
+                    icon="scan-outline"
+                    label="Scan a document"
+                    onPress={() => void Promise.resolve(scanAction.run({ folderId: null, newFolder: () => undefined })).catch((err) => Alert.alert('Could not start the scan', errorMessage(err)))}
+                  />
+                ) : null}
                 <IconButton icon="image-outline" label="Add a photo" onPress={photo} />
                 <IconButton icon="document-outline" label="Add a PDF" onPress={() => void pdf()} />
               </>

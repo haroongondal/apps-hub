@@ -19,6 +19,7 @@ import { FolderRow, ItemRow } from '../../src/library/rows';
 import { useTidying } from '../../src/library/tidy';
 import { AddSheet, FolderPickerSheet, NameSheet, TagFilterSheet, TagManageSheet, TagsSheet } from '../../src/library/sheets';
 import { errorMessage, useDebounced, useLibraryData } from '../../src/library/use-library';
+import { handAskWords } from '../../src/nexus/stream-ux';
 import { refreshTodayShare } from '../../src/nexus/today-share';
 import { keepOut, takeBack } from '../../src/nexus/worker';
 import { discardSession, loadSession } from '../../src/scan/session';
@@ -257,7 +258,22 @@ export default function LibraryScreen() {
   let empty = null;
   if (!data.loading && !data.error) {
     empty = filtering ? (
-      <Empty title="Nothing found" body="Try different words, or clear the tag and type filters." />
+      <Empty
+        title="Nothing found"
+        body={query.trim() ? 'Library search matches words. Ask Nexus finds things by meaning, or try different words and clear the filters.' : 'Try different words, or clear the tag and type filters.'}
+        action={
+          query.trim() ? (
+            <Button
+              label="Ask Nexus instead"
+              variant="secondary"
+              onPress={() => {
+                if (handAskWords(query)) router.navigate('/');
+              }}
+              accessibilityHint="Opens Ask Nexus with these words. Nothing is asked until you tap Ask."
+            />
+          ) : undefined
+        }
+      />
     ) : current ? (
       <Empty title="This folder is empty" body="Open a PDF here, or move items into it." />
     ) : (

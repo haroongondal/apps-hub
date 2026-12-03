@@ -290,7 +290,8 @@ Current apps:
   failed delete is retried on the next run or tap); turning the other app's switch off removes
   Nexus's copies the next time Nexus opens. Embeddings already sent cannot be recalled.
   Action items: 'Add to Inflow' (ADD_TODO) and 'Do with Deputy' (PROPOSE_TASK) appear on each
-  Minutes action item and on the owner's own notes (not on items read from other apps). Per item,
+  Minutes action item, on the owner's own notes and on each idea Nexus found in the owner's own items (not on items
+  read from other apps). Per item,
   on a tap only, from an Activity via `startActivityForResult` with an explicit intent checked by
   `AppLinkTarget.trustedActivity`; never from a notification or a service. The other app shows
   its own screen first. ADD_TODO carries the item text (title at most 200, note at most 500,
