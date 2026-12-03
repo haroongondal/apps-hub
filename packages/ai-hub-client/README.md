@@ -45,7 +45,7 @@ try {
 | `aiHub.available(need = 1)` | nothing, asks the hub's version | `{ ok: true, version }` or `{ ok: false, kind, message }` |
 | `aiHub.chat({ messages, tools?, maxTokens?, toolChoice?, reasoningEffort?, service?, wantRaw?, priority?, requestId? })` | OpenAI-style messages; a message may hold `image_url` parts (`data:image/...` URLs only) | `{ text, toolCalls, usage, model, raw?, service? }` |
 | `aiHub.vision({ ...chat, image, mime })` | `image`: path or `file://` uri of a picture | same as chat |
-| `aiHub.embed({ texts, dimensions?, priority? })` | split into batches of 8, sent one after another | `{ vectors: Float32Array[], dims, model }` in input order |
+| `aiHub.embed({ texts, dimensions?, priority? })` | split into batches of 8, sent one after another | `{ vectors: Float32Array[], dims, model }` in input order; `provider-error` if the batches came back from different models |
 | `aiHub.transcribe({ file, fileName, mime, segments?, language?, priority?, requestId? })` | `file`: path or `file://` uri of the audio | `{ text, segments? }`, each segment `{ start, end, text }` in seconds |
 | `aiHub.cancel(requestId)` | | the request's promise rejects with `cancelled` |
 
