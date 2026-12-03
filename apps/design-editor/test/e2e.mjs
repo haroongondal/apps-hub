@@ -258,7 +258,7 @@ const fontFiles = pdf.context.enumerateIndirectObjects().filter(([, o]) => o ins
 assert.ok(fontFiles.some(([, o]) => String(o.get(PDFName.of('FontName'))).startsWith('/Jost-Bold-')), 'a subset of the Jost font file is embedded');
 const pdfText = await getDocument({ data: new Uint8Array(pdfBytes) }).promise;
 const textOf = async n => (await (await pdfText.getPage(n)).getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
-const headings = [['Summer sale', 'Add a heading'], ['Design is not just what it looks like. Design is how it works.'], ['Studio open night', 'You’re invited']];
+const headings = [['For sale', 'Add a heading'], ['Thank you', 'for being there when it mattered.'], ['Dinner at our home', 'You’re invited']];
 for (const [i, want] of headings.entries()) {
   const got = await textOf(i + 1);
   for (const h of want) assert.ok(got.includes(h), `PDF page ${i + 1} has the text "${h}", got "${got}"`);
