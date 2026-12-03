@@ -5,17 +5,20 @@
 // or after the Worker acts; the stored manifest is sometimes damaged (bad JSON, a foreign signing key, another package, a wrong
 // hash, a missing file). After every step: nothing installs unless its bytes are a build of that app's compiled package with the
 // release key and match the manifest's hash; a manifest a release wrote always points at the bytes it lists; the Store token can
-// read and sign only. Prints the seed.
+// read and sign only; a release reported as published stays in the manifest until a later release of the same app replaces it
+// (two releases of different apps at once both keep their entries: the manifest write is conditional on the version read).
+// Prints the seed.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { ANDROID_PACKAGES, MANIFEST_PATH, SIGNING_CERT_SHA256, StoreManifestSchema, androidPackageFor, emptyManifest, nextVersionCode, type StoreManifest } from '@apps-hub/store-manifest';
+import { ANDROID_PACKAGES, MANIFEST_PATH, SIGNING_CERT_SHA256, androidPackageFor, emptyManifest, nextVersionCode, type StoreManifest } from '@apps-hub/store-manifest';
 import { handle, SIGNED_URL_TTL_S, type Bucket, type Env } from '../../../store-api/src/index.ts';
 import { fetchManifest as storeFetchManifest, signUrl } from '../../../../apps/store/src/api.ts';
 import { APPS } from '../apps.ts';
+import { makeManifestApi, publishManifest, type Fetch } from '../publish.ts';
 import { releaseAndroid } from '../release-android.ts';
 import { makeUploader, type Send } from '../upload.ts';
 
@@ -39,6 +42,7 @@ type Rng = ReturnType<typeof rng>;
 const IDS = ['netlens', 'deputy', 'halo'] as const;
 const FOREIGN_CERT = 'f'.repeat(64);
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+const etagOf = (b: Uint8Array) => `"${createHash('md5').update(b).digest('hex')}"`;
 
 // A fake APK: what Android would read from it (package, signer) and some payload.
 const apkBytes = (pkg: string, cert: string, payload: string) => Buffer.from(`APK|${pkg}|${cert}|${payload}`);
@@ -77,14 +81,21 @@ function memoryBucket(): Bucket & { data: Map<string, Uint8Array> } {
       const o = data.get(key);
       if (!o) return null;
       const r = options?.range;
-      return { body: new Blob([r ? o.slice(r.offset, r.offset + r.length) : o]).stream(), size: o.length };
+      return { body: new Blob([r ? o.slice(r.offset, r.offset + r.length) : o]).stream(), size: o.length, httpEtag: etagOf(o) };
     },
     async head(key) {
       const o = data.get(key);
       return o ? { size: o.length } : null;
     },
-    async put(key, value) {
-      data.set(key, await bytesOf(value));
+    // As R2: the ETag is the MD5 of the bytes, and a put whose If-Match / If-None-Match: * fails stores nothing (null).
+    async put(key, value, options) {
+      const bytes = await bytesOf(value);
+      const current = data.get(key);
+      const ifMatch = options?.onlyIf?.get('if-match');
+      if (ifMatch != null && (!current || etagOf(current) !== ifMatch)) return null;
+      if (options?.onlyIf?.get('if-none-match') === '*' && current) return null;
+      data.set(key, bytes);
+      return { httpEtag: etagOf(bytes) };
     },
   };
 }
@@ -152,17 +163,39 @@ async function run(seed: number, steps: number) {
     return { status: res.status, text: await res.text() };
   };
   const upload = makeUploader('https://store.example', RELEASE, send, 96);
-  // As main.ts: a missing manifest is an empty one, anything else must parse.
-  const fetchManifest = async (): Promise<StoreManifest> => {
+  // As main.ts: the manifest is read with its version and written only over it, through the same faulty network.
+  const fetchFn: Fetch = async (url, init) => {
     await sched.wait();
-    const res = await serve(new Request(`https://store.example/${MANIFEST_PATH}`, { headers: { authorization: `Bearer ${RELEASE}` } }));
-    if (res.status === 404) return emptyManifest();
-    if (!res.ok) throw new Error(`GET manifest: ${res.status}`);
-    return StoreManifestSchema.parse(await res.json());
+    const fault = r.chance(0.04) ? r.pick(['before', 'after', '500'] as const) : null;
+    if (fault === 'before') throw new Error('socket hang up');
+    if (fault === '500') return new Response('unavailable', { status: 503 });
+    const res = await serve(new Request(url, init));
+    if (fault === 'after') throw new Error('socket hang up after the request was sent');
+    return res;
   };
+  const manifestApi = makeManifestApi('https://store.example', RELEASE, fetchFn);
+  const fetchManifest = async (): Promise<StoreManifest> => (await manifestApi.read()).manifest;
+  const publish = (change: (live: StoreManifest) => StoreManifest) => publishManifest(manifestApi, change);
+  // What each app's latest release reported as published; dropped when something other than a release edits the manifest.
+  const expected = new Map<string, string>();
+  const expectedCode = new Map<string, number>();
+  let epoch = 0; // bumped by every damage or repair
+  function checkPublished() {
+    const raw = env.BUCKET.data.get(MANIFEST_PATH);
+    if (unreadable || !raw || expected.size === 0) return;
+    const m = JSON.parse(Buffer.from(raw).toString()) as StoreManifest;
+    for (const [id, entry] of expected) {
+      const live = m.apps.find((a) => a.id === id)?.android;
+      if (!live) return fail(`${id}'s published release is missing from the manifest`);
+      if (live.versionCode < expectedCode.get(id)! || (live.versionCode === expectedCode.get(id) && canon(live) !== entry)) {
+        fail(`${id}'s published release v${expectedCode.get(id)} was replaced by v${live.versionCode} that is not newer`);
+      }
+    }
+  }
 
   async function release(id: (typeof IDS)[number]) {
     const n = ++builds;
+    const startEpoch = epoch;
     const pkg = APPS[id]!.android.packageName;
     const start = await fetchManifest();
     const versionCode = nextVersionCode(start, id);
@@ -176,15 +209,22 @@ async function run(seed: number, steps: number) {
       inspectApk: () => ({ packageName: pkg, versionCode, versionName: '1.0.0', minSdk: 24, signers: [SIGNING_CERT_SHA256] }),
       sha256File: async (p: string) => sha(readFileSync(p)),
     };
-    const manifest = await releaseAndroid({ root, id, fetchManifest, versionCode, changelog: '', commit: 'a'.repeat(40), build, upload });
-    released.add(canon(manifest.apps.find((a) => a.id === id)!.android!));
-    await upload(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'application/json');
+    const manifest = await releaseAndroid({ root, id, fetchManifest, versionCode, changelog: '', commit: 'a'.repeat(40), build, upload, publish });
+    const entry = manifest.apps.find((a) => a.id === id)!.android!;
+    released.add(canon(entry));
+    if (epoch === startEpoch && !(expectedCode.get(id)! > entry.versionCode)) {
+      expected.set(id, canon(entry));
+      expectedCode.set(id, entry.versionCode);
+    }
     log.push(`release ${n}: ${id} v${versionCode} published`);
     counts.published++;
   }
 
   // Something other than a release changes the stored manifest (a bad hand edit, a damaged object).
   function damage() {
+    epoch++;
+    expected.clear();
+    expectedCode.clear();
     const raw = env.BUCKET.data.get(MANIFEST_PATH);
     if (unreadable && r.chance(0.5)) {
       // The owner puts back the manifest from before it broke.
@@ -312,7 +352,7 @@ async function run(seed: number, steps: number) {
     if (k < 3 && sched.live < 2) {
       const p: Promise<void> = sched.spawn(() => release(r.pick(IDS))).catch((e: Error) => {
         // A failed release: the network gave up, or another release took its versionCode, or it could not read the manifest.
-        if (!/socket hang up|unavailable|503|another release|must exceed|GET manifest|Expected|Invalid|JSON|listed twice/i.test(e.message)) fail(`a release failed oddly: ${e.message}`);
+        if (!/socket hang up|unavailable|503|another release|must exceed|GET manifest|kept changing|Expected|Invalid|JSON|listed twice/i.test(e.message)) fail(`a release failed oddly: ${e.message}`);
         log.push(`release failed: ${e.message.split('\n')[0]}`);
         counts.refused++;
       });
@@ -327,10 +367,12 @@ async function run(seed: number, steps: number) {
     } else {
       await storeTokenLimits();
     }
+    checkPublished();
   }
   while (sched.live > 0) await sched.tick();
   await Promise.all(running);
   await storeInstalls();
+  checkPublished();
   return counts;
 }
 

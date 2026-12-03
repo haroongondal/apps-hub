@@ -103,6 +103,12 @@ For each app, the CLI:
 4. Uploads `apps/<id>/android/<versionCode>-<first 16 hex of its SHA-256>.apk` (its own key, so two releases racing for
    one versionCode never overwrite each other's APK), then rewrites `manifest.json` (zod-validated, versionCode must
    strictly increase). The manifest is published after each app, so a later failure never leaves an upload half done.
+   The write is conditional: the tool sends `If-Match` with the ETag the Worker gave when it read the manifest
+   (`If-None-Match: *` while there is none), and the Worker answers 412 when another release wrote it meanwhile; the
+   tool then reads it again and re-applies its own entry (up to 5 tries), so two releases of different apps at once
+   both keep their entries. The Worker refuses a manifest write with no condition (428) or in parts, and the tool
+   refuses to release through a Worker that sends no ETag, so deploy `tools/store-api` before the first release
+   that uses this.
    Cloudflare caps one request body near 100 MB (a 109 MB APK got `413 Payload Too Large`), so a file over 32 MB goes up
    in 32 MB parts through the Worker's multipart routes under `/admin/` (`POST ?uploads`, `PUT ?uploadId&part=N`,
    `POST ?uploadId` with `{parts}`). Deploy the Worker before the first release that needs it.
@@ -214,7 +220,8 @@ pnpm release netlens --rollback --to 1a2b3c4              # the plan for an expl
   app ids only (lowercase letters, digits and dashes, none starting with a dash); anything else fails the run, so a flag
   such as `--rollback` or `--from-branch` cannot be passed through.
 
-Releases run one at a time (`concurrency`), since each one rewrites `manifest.json`. Repository secrets
+Releases run one at a time (`concurrency`), so CI never has two releases rewriting `manifest.json` at once (the
+conditional write above also covers a release from the Mac at the same time). Repository secrets
 (Settings → Secrets and variables → Actions), copied from this Mac's files:
 
 | Secret | Source |

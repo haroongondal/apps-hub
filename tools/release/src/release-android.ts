@@ -57,6 +57,11 @@ export interface ReleaseAndroidOptions {
   /** Replaceable in tests; the real build tools by default. */
   build?: { assembleRelease: typeof assembleRelease; inspectApk: typeof inspectApk; sha256File: typeof sha256File };
   upload: (key: string, body: Buffer | string, contentType: string) => Promise<void>;
+  /**
+   * Writes the manifest `change` makes from the live one, only if nobody wrote in between (`publishManifest`), and
+   * returns what it wrote. Without it the changed manifest is returned and nothing is written.
+   */
+  publish?: (change: (live: StoreManifest) => StoreManifest) => Promise<StoreManifest>;
 }
 
 export async function releaseAndroid(o: ReleaseAndroidOptions): Promise<StoreManifest> {
@@ -105,5 +110,6 @@ export async function releaseAndroid(o: ReleaseAndroidOptions): Promise<StoreMan
       console.log(`  upload attempt ${attempt} failed (${(e as Error).message}), retrying`);
     }
   }
-  return upsertAndroidRelease(await o.fetchManifest(), { id, name: app.name, changelog: o.changelog }, android);
+  const change = (live: StoreManifest) => upsertAndroidRelease(live, { id, name: app.name, changelog: o.changelog }, android);
+  return o.publish ? o.publish(change) : change(await o.fetchManifest());
 }

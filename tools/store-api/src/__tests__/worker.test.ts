@@ -1,8 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handle, parseRange, SIGNED_URL_TTL_S, type Bucket, type Env } from '../index.ts';
+import { createHash } from 'node:crypto';
+import { handle, parseRange, SIGNED_URL_TTL_S, type Bucket, type Env, type PutOptions } from '../index.ts';
 
-type Stored = { bytes: ArrayBuffer; type?: string };
+type Stored = { bytes: ArrayBuffer; type?: string; etag: string };
+
+// As R2: the ETag is the MD5 of the bytes (quoted in httpEtag), and onlyIf's If-Match / If-None-Match: * decide the put.
+const etagOf = (bytes: ArrayBuffer) => `"${createHash('md5').update(new Uint8Array(bytes)).digest('hex')}"`;
+function conditionHolds(current: { etag: string } | undefined, onlyIf?: Headers): boolean {
+  const ifMatch = onlyIf?.get('if-match');
+  const ifNoneMatch = onlyIf?.get('if-none-match');
+  if (ifMatch != null && current?.etag !== ifMatch) return false;
+  if (ifNoneMatch === '*' && current) return false;
+  return true;
+}
 
 function fakeBucket(): Bucket & { data: Map<string, Stored> } {
   const data = new Map<string, Stored>();
@@ -15,7 +26,8 @@ function fakeBucket(): Bucket & { data: Map<string, Stored> } {
     async complete(parts: { partNumber: number; etag: string }[]) {
       const up = uploads.get(id)!;
       const chunks = parts.map((p) => new Uint8Array(up.parts.get(p.partNumber)!));
-      data.set(key, { bytes: await new Blob(chunks).arrayBuffer(), type: up.type });
+      const bytes = await new Blob(chunks).arrayBuffer();
+      data.set(key, { bytes, type: up.type, etag: etagOf(bytes) });
     },
   });
   return {
@@ -31,14 +43,18 @@ function fakeBucket(): Bucket & { data: Map<string, Stored> } {
       if (!o) return null;
       const r = options?.range;
       const bytes = r ? o.bytes.slice(r.offset, r.offset + r.length) : o.bytes;
-      return { body: new Blob([bytes]).stream(), size: o.bytes.byteLength, httpMetadata: { contentType: o.type } };
+      return { body: new Blob([bytes]).stream(), size: o.bytes.byteLength, httpMetadata: { contentType: o.type }, httpEtag: o.etag };
     },
     async head(key: string) {
       const o = data.get(key);
       return o ? { size: o.bytes.byteLength } : null;
     },
-    async put(key: string, value: ReadableStream, options?: { httpMetadata?: { contentType?: string } }) {
-      data.set(key, { bytes: await new Response(value).arrayBuffer(), type: options?.httpMetadata?.contentType });
+    async put(key: string, value: ReadableStream, options?: PutOptions) {
+      const bytes = await new Response(value).arrayBuffer();
+      if (!conditionHolds(data.get(key), options?.onlyIf)) return null;
+      const etag = etagOf(bytes);
+      data.set(key, { bytes, type: options?.httpMetadata?.contentType, etag });
+      return { httpEtag: etag };
     },
   };
 }
@@ -51,23 +67,25 @@ const env = (): Env & { BUCKET: ReturnType<typeof fakeBucket> } => ({
   RELEASE_TOKEN: RELEASE,
   SIGNING_KEY: 'k'.repeat(40),
 });
-const req = (method: string, path: string, token?: string, body?: BodyInit) =>
+const req = (method: string, path: string, token?: string, body?: BodyInit, headers: Record<string, string> = {}) =>
   new Request(`https://store.example${path}`, {
     method,
     body,
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+    headers: token ? { authorization: `Bearer ${token}`, ...headers } : headers,
   });
+// The first manifest: written only while there is none.
+const FIRST = { 'if-none-match': '*' };
 
 test('upload needs the release token; store token is rejected', async () => {
   const e = env();
-  assert.equal((await handle(req('PUT', '/admin/manifest.json', STORE, '{}'), e)).status, 401);
-  assert.equal((await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"a":1}'), e)).status, 204);
+  assert.equal((await handle(req('PUT', '/admin/manifest.json', STORE, '{}', FIRST), e)).status, 401);
+  assert.equal((await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"a":1}', FIRST), e)).status, 204);
   assert.equal((await handle(req('PUT', '/admin/../x', RELEASE, 'x'), e)).status, 404);
 });
 
 test('manifest is readable with either token, not without', async () => {
   const e = env();
-  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"a":1}'), e);
+  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"a":1}', FIRST), e);
   assert.equal((await handle(req('GET', '/manifest.json'), e)).status, 401);
   assert.equal((await handle(req('GET', '/manifest.json', 'wrong'), e)).status, 401);
   const res = await handle(req('GET', '/manifest.json', STORE), e);
@@ -269,7 +287,7 @@ test('a Range request still needs a valid signature and a real file', async () =
 test('a signed URL is bound to its exact key; encoded, dotted or doubled paths never reach another file', async () => {
   const e = env();
   await handle(req('PUT', '/admin/apps/netlens/android/2.apk', RELEASE, 'APK'), e);
-  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"secret":1}'), e);
+  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"secret":1}', FIRST), e);
   const now = 1_800_000_000_000;
   const signed = await handle(req('POST', '/sign', STORE, JSON.stringify({ path: 'apps/netlens/android/2.apk' })), e, now);
   const u = new URL(((await signed.json()) as { url: string }).url);
@@ -294,7 +312,7 @@ test('a signed URL is bound to its exact key; encoded, dotted or doubled paths n
 
 test('only a Bearer token of the right kind opens the manifest; a raw or near-miss token does not', async () => {
   const e = env();
-  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"a":1}'), e);
+  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"a":1}', FIRST), e);
   const raw = (h: string) => new Request('https://store.example/manifest.json', { headers: { authorization: h } });
   for (const h of [`Bearer ${STORE}x`, `Bearer ${STORE.slice(1)}`, `Basic ${STORE}`, `Bearer  ${STORE}`, 'Bearer ']) {
     assert.equal((await handle(raw(h), e)).status, 401, h);
@@ -314,4 +332,67 @@ test('an empty uploadId is refused, never written as the whole file', async () =
   assert.equal((await handle(req('PUT', '/admin/apps/x/android/3.apk?uploadId=&part=1', RELEASE, 'PART'), e)).status, 400);
   assert.equal((await handle(req('POST', '/admin/apps/x/android/3.apk?uploadId=', RELEASE, JSON.stringify({ parts: [{ partNumber: 1, etag: 'e1' }] })), e)).status, 400);
   assert.equal(new TextDecoder().decode(e.BUCKET.data.get('apps/x/android/3.apk')!.bytes), 'WHOLE');
+});
+
+// Two releases of different apps both read the manifest, change it and write it back. Without a condition the slower
+// write dropped the faster one's entry; now a write must name the version it read.
+test('the manifest is written only over the version the release read', async () => {
+  const e = env();
+  const put = (body: string, headers: Record<string, string>) => handle(req('PUT', '/admin/manifest.json', RELEASE, body, headers), e);
+  const read = async () => {
+    const res = await handle(req('GET', '/manifest.json', RELEASE), e);
+    return { etag: res.headers.get('etag'), body: await res.text() };
+  };
+
+  // No manifest yet: only If-None-Match: * writes it, and only once.
+  assert.equal((await put('{"v":0}', { 'if-match': '"abc"' })).status, 412);
+  const first = await put('{"v":1}', FIRST);
+  assert.equal(first.status, 204);
+  assert.equal((await put('{"v":"again"}', FIRST)).status, 412);
+  const v1 = await read();
+  assert.equal(v1.body, '{"v":1}');
+  assert.match(v1.etag ?? '', /^"[0-9a-f]{32}"$/);
+  assert.equal(first.headers.get('etag'), v1.etag);
+
+  // Release A and release B both read v1; A writes first; B's write over v1 is refused and changes nothing.
+  assert.equal((await put('{"v":"A"}', { 'if-match': v1.etag! })).status, 204);
+  const b = await put('{"v":"B"}', { 'if-match': v1.etag! });
+  assert.equal(b.status, 412);
+  const v2 = await read();
+  assert.equal(v2.body, '{"v":"A"}');
+  // B reads again and writes over what A wrote.
+  assert.equal((await put('{"v":"A+B"}', { 'if-match': v2.etag! })).status, 204);
+  assert.equal((await read()).body, '{"v":"A+B"}');
+});
+
+test('a manifest write without exactly one condition, or in parts, is refused and changes nothing', async () => {
+  const e = env();
+  await handle(req('PUT', '/admin/manifest.json', RELEASE, '{"keep":1}', FIRST), e);
+  const { etag } = { etag: (await handle(req('GET', '/manifest.json', RELEASE), e)).headers.get('etag')! };
+  const cases: [string, string, Record<string, string>, number][] = [
+    ['PUT', '/admin/manifest.json', {}, 428],
+    ['PUT', '/admin/manifest.json', { 'if-match': etag, 'if-none-match': '*' }, 428],
+    ['PUT', '/admin/manifest.json', { 'if-match': '*' }, 400],
+    ['PUT', '/admin/manifest.json', { 'if-match': `W/${etag}` }, 400],
+    ['PUT', '/admin/manifest.json', { 'if-match': `${etag}, "x"` }, 400],
+    ['PUT', '/admin/manifest.json', { 'if-none-match': etag }, 400],
+    ['POST', '/admin/manifest.json?uploads', { 'if-match': etag }, 400],
+    ['PUT', '/admin/manifest.json?uploadId=u1&part=1', { 'if-match': etag }, 400],
+    ['POST', '/admin/manifest.json?uploadId=u1', { 'if-match': etag }, 400],
+    ['PUT', '/admin/manifest.json?x=1', { 'if-match': etag }, 400],
+  ];
+  for (const [method, path, headers, code] of cases) {
+    const res = await handle(req(method, path, RELEASE, method === 'PUT' || method === 'POST' ? '{"lost":1}' : undefined, headers), e);
+    assert.equal(res.status, code, `${method} ${path} ${JSON.stringify(headers)}`);
+  }
+  assert.equal(new TextDecoder().decode(e.BUCKET.data.get('manifest.json')!.bytes), '{"keep":1}');
+  // The Store token still cannot write it, even with the right version.
+  assert.equal((await handle(req('PUT', '/admin/manifest.json', STORE, '{}', { 'if-match': etag }), e)).status, 401);
+});
+
+test('an APK upload stays an unconditional write', async () => {
+  const e = env();
+  assert.equal((await handle(req('PUT', '/admin/apps/netlens/android/2-abc.apk', RELEASE, 'one'), e)).status, 204);
+  assert.equal((await handle(req('PUT', '/admin/apps/netlens/android/2-abc.apk', RELEASE, 'two'), e)).status, 204);
+  assert.equal(new TextDecoder().decode(e.BUCKET.data.get('apps/netlens/android/2-abc.apk')!.bytes), 'two');
 });
