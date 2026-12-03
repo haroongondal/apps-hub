@@ -21,6 +21,9 @@ test('folder names are validated', async () => {
     await assert.rejects(lib.createFolder(name, null), code('invalid_name'), JSON.stringify(name));
   }
   await lib.createFolder('x'.repeat(100), null);
+  // The limit counts characters, not UTF-16 units: 100 emoji fit, 101 do not.
+  await lib.createFolder('\u{1F4C1}'.repeat(100), null);
+  await assert.rejects(lib.createFolder('\u{1F4C2}'.repeat(101), null), code('invalid_name'));
 });
 
 test('a name is unique within its parent, ignoring case', async () => {
@@ -32,6 +35,20 @@ test('a name is unique within its parent, ignoring case', async () => {
   await lib.createFolder('Taxes', work.id);
   await lib.createFolder('Taxes', null);
   await assert.rejects(lib.createFolder('taxes', work.id), code('duplicate_name'));
+});
+
+test('a name is unique within its parent ignoring the case of accented and non-Latin letters too', async () => {
+  const { lib } = await openLibrary();
+  const school = await lib.createFolder('École', null);
+  await assert.rejects(lib.createFolder('école', null), code('duplicate_name'));
+  const other = await lib.createFolder('Ärzte', null);
+  await assert.rejects(lib.renameFolder(other.id, 'ÉCOLE'), code('duplicate_name'));
+  const inner = await lib.createFolder('ärzte', school.id);
+  await assert.rejects(lib.moveFolder(inner.id, null), code('duplicate_name'));
+  // Deleting École would move "ärzte" up next to "Ärzte".
+  await assert.rejects(lib.deleteFolder(school.id), code('duplicate_name'));
+  await lib.renameFolder(other.id, 'ärzte'); // a change of case only is a rename
+  assert.deepEqual(names(await lib.listFolders(null)).sort(), ['ärzte', 'École'].sort());
 });
 
 test('createFolder under a missing parent is not_found', async () => {
