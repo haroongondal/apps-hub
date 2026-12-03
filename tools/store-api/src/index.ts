@@ -124,7 +124,8 @@ async function serve(env: Env, key: string, rangeHeader: string | null = null, c
       'content-length': String(obj.size),
       'accept-ranges': 'bytes',
       'cache-control': cacheControl,
-      ...(withEtag && obj.httpEtag ? { etag: obj.httpEtag } : {}),
+      // The version again in a header of our own: a proxy that compresses the reply may weaken the ETag (W/"…").
+      ...(withEtag && obj.httpEtag ? { etag: obj.httpEtag, 'x-manifest-etag': obj.httpEtag } : {}),
     },
   });
 }
@@ -147,7 +148,7 @@ async function putManifest(req: Request, env: Env): Promise<Response> {
     onlyIf: new Headers(ifMatch !== null ? { 'if-match': ifMatch } : { 'if-none-match': '*' }),
   });
   if (!stored) return status(412, 'the manifest changed since you read it');
-  return new Response(null, { status: 204, headers: stored.httpEtag ? { etag: stored.httpEtag } : {} });
+  return new Response(null, { status: 204, headers: stored.httpEtag ? { etag: stored.httpEtag, 'x-manifest-etag': stored.httpEtag } : {} });
 }
 
 // Models are public and cached for a year, so the type is fixed (never the uploader's) and sniffing is off.
