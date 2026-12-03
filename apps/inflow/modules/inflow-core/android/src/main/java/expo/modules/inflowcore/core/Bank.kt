@@ -38,13 +38,15 @@ object BankParser {
   )
   // Bank emails (HtmlText output or the raw text): "PKR." and no gap are allowed after the currency.
   private const val EMAIL_AMT = "PKR\\.?\\s*([\\d,]+(?:\\.\\d+)?)"
+  // Each part is atomic ("(?>…)"): the first "via Raast", "Account Details:" and masked number after the one before is the one, so a long
+  // email repeating the start with no "Transaction ID" is not retried with every later part (that took minutes and stalled the sync).
   private val UBL_RAAST_OUT = Regex(
-    "You\\s+paid\\s+$EMAIL_AMT\\s+to\\s+(.+?)\\s+via\\s+Raast.*?Account\\s+Details:.*?-\\s*(\\d*\\*+\\d{1,4})(?![\\d*]).*?Transaction\\s+ID:\\s*(\\d+)",
+    "You\\s+paid\\s+$EMAIL_AMT\\s+to\\s+(?>(.+?)\\s+via\\s+Raast)(?>.*?Account\\s+Details:)(?>.*?-\\s*(\\d*\\*+\\d{1,4})(?![\\d*])).*?Transaction\\s+ID:\\s*(\\d+)",
     FLAGS,
   )
-  // Only POS is known (R18); Tax/Charges also shows "PKR 0.0000/-", so the amount must follow the Amount label.
+  // Only POS is known (R18); Tax/Charges also shows "PKR 0.0000/-", so the amount must follow the Amount label. The first POS line is atomic, as above.
   private val ALFALAH_POS = Regex(
-    "Account/IBAN\\s+[\\d*]*?(\\d{4})(?![\\d*]).*?Transaction\\s+Type\\s+POS\\b.*?\\bAmount\\s+$EMAIL_AMT\\s*/-",
+    "Account/IBAN\\s+[\\d*]*?(\\d{4})(?![\\d*])(?>.*?Transaction\\s+Type\\s+POS\\b).*?\\bAmount\\s+$EMAIL_AMT\\s*/-",
     FLAGS,
   )
   // Alfalah SMS (stage 4b): "BAF"/"BAFL" before A/C is optional; UBL stays with UBL_RAAST.
