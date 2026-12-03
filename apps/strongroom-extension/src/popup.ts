@@ -1,5 +1,6 @@
 import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, PasswordCheck, Pending, Request, Row, Status, SyncStatus } from './service.ts';
 import { checkSections, checkSummary } from './password-check.ts';
+import { importCopy } from './import-copy.ts';
 import { syncLines, syncedAt } from './sync-copy.ts';
 
 type Child = Node | string | null | false | undefined;
@@ -598,13 +599,16 @@ function importScreen() {
   const file = h('input', { type: 'file', accept: '.csv,text/csv', class: 'ui-input' });
   const out = h('div', { class: 'stack' });
   file.addEventListener('change', () => guarded(msg, [], async () => {
-    const csv = await file.files![0].text();
-    const preview = await call<ImportPreview>({ type: 'import', csv, commit: false });
-    const go = button(`Import ${preview.added} logins`, () => guarded(msg, [go], async () => {
+    // Cancelling the picker after a first pick fires change with no file: the screen goes back to asking for one.
+    const picked = file.files?.[0];
+    if (!picked) return void out.replaceChildren();
+    const csv = await picked.text();
+    const copy = importCopy(await call<ImportPreview>({ type: 'import', csv, commit: false }));
+    const go: HTMLButtonElement | false = copy.button !== null && button(copy.button, () => guarded(msg, [go as HTMLButtonElement], async () => {
       await call({ type: 'import', csv, commit: true });
-      out.replaceChildren(h('p', {}, `Imported ${preview.added} logins.`), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
+      out.replaceChildren(h('p', {}, copy.done), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
     }), 'ui-btn--primary');
-    out.replaceChildren(h('p', {}, `${preview.added + preview.merged} logins found, ${preview.merged} duplicates merged${preview.flagged ? `, ${preview.flagged} need review` : ''}.`), go);
+    out.replaceChildren(h('p', {}, copy.found), ...(go ? [go] : []));
   }));
   screen('Import from Google', vaultScreen,
     h('p', { class: 'ui-muted' }, 'In Google Password Manager choose Settings, then Export passwords, and pick the file here. Import it once: importing twice adds every login again.'),
