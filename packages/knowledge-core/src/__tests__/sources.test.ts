@@ -466,6 +466,16 @@ test('rows that are not usable are dropped without stopping the run', async () =
   assert.equal(cut.length, MAX_SOURCE_TEXT - 1); // never half an emoji
 });
 
+test('cleanRow: a lone surrogate never reaches the text or sender, a sender cut keeps whole emoji, and a time past any date is refused', () => {
+  const row = cleanRow({ id: 1, text: 'a\uD800b\uDC00', at: 0, from: `x\uDEE2${'😀'.repeat(40)}` })!;
+  assert.equal(row.text, 'a b');
+  assert.equal(row.from, `x ${'😀'.repeat(29)}`);
+  assert.ok(!/\p{Cs}/u.test(row.text + row.from));
+  assert.equal(cleanRow({ id: 1, text: 'x', at: 8.64e15 })?.at, 8.64e15);
+  assert.equal(cleanRow({ id: 1, text: 'x', at: 8.64e15 + 1 }), null);
+  assert.equal(cleanRow({ id: 1, text: 'x', at: Number.MAX_SAFE_INTEGER }), null);
+});
+
 test('one-time codes are never kept, even if an app sends them', async () => {
   for (const code of [
     'Your OTP is 482913',
