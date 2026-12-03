@@ -249,8 +249,9 @@ test('wake: three packets to the subnet broadcast on port 9, then probes for at 
     const localIp = `192.168.${g.int(256)}.${1 + g.int(254)}`;
     let clock = 0;
     const controller = new AbortController();
-    const cancelAt = g.chance(0.3) ? g.int(70_000) : Infinity;
+    const cancelAt = g.chance(0.4) ? g.pick([g.int(700), g.int(70_000)]) : Infinity;
     let probes = 0;
+    let atAbort: { sends: number; probes: number } | null = null;
     const answerAt = g.chance(0.5) ? g.int(80_000) : Infinity;
     native.handshake = async () => {
       probes++;
@@ -265,7 +266,10 @@ test('wake: three packets to the subnet broadcast on port 9, then probes for at 
       now: () => clock,
       sleep: async (ms) => {
         clock += ms;
-        if (clock >= cancelAt) controller.abort();
+        if (clock >= cancelAt && !controller.signal.aborted) {
+          controller.abort();
+          atAbort = { sends: native.broadcasts.length, probes };
+        }
       },
     });
     const ip = parseIpv4(localIp)!;
@@ -280,5 +284,10 @@ test('wake: three packets to the subnet broadcast on port 9, then probes for at 
     if (result === 'awake') assert.ok(clock >= answerAt);
     if (result === 'no-answer') assert.ok(answerAt > WAKE_WATCH_MS - 3000 || answerAt > clock);
     assert.ok(probes <= Math.ceil(WAKE_WATCH_MS / 3000) * 7);
+    // Nothing is sent or probed once the owner cancels, and the answer says so.
+    if (atAbort) {
+      assert.equal(result, 'cancelled', `seed ${seed}`);
+      assert.deepEqual({ sends: native.broadcasts.length, probes }, atAbort, `seed ${seed}`);
+    }
   }
 });
