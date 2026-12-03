@@ -222,9 +222,10 @@ class Provider(
       // Gemini's OpenAI endpoint may leave `index` out; then the items are in input order already.
       val indexes = items.map { (it["index"] as? JsonPrimitive)?.intOrNull }
       val data = if (indexes.all { it != null }) items.sortedBy { (it["index"] as JsonPrimitive).int } else items
-      // The reply to the app names one size for every vector, so an empty or uneven one is unreadable, not a result.
+      // The reply to the app names one size for every vector, so an empty or uneven one is unreadable, not a result,
+      // and so is a number past float range or NaN, which would poison every similarity the app works out.
       data.map { d -> d["embedding"]!!.jsonArray.map { it.jsonPrimitive.float }.toFloatArray() }
-        .also { v -> require(v[0].isNotEmpty() && v.all { it.size == v[0].size }) }
+        .also { v -> require(v[0].isNotEmpty() && v.all { it.size == v[0].size && it.all(Float::isFinite) }) }
     }
   }
 

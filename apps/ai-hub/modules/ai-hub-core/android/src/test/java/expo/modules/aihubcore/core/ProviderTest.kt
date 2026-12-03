@@ -400,6 +400,14 @@ class ProviderTest {
     }
   }
 
+  // A number past float range reads as Infinity (and "NaN" as NaN): such a vector poisons every similarity the app works out.
+  @Test fun anEmbeddingWithANumberThatIsNotFiniteIsAnUnreadableReply() {
+    for (v in listOf("1e39", "-1e999", "\"NaN\"", "\"Infinity\"")) {
+      val e = failure { provider(Fake(HttpReply(200, """{"data":[{"index":0,"embedding":[0.1,$v]}]}""")), m1).embed(Job.EMBED.default, listOf("a")) }
+      assertEquals(v, AiError.Kind.SERVER, e.kind)
+    }
+  }
+
   @Test fun transcribeUploadsAMultipartForm() {
     val http = Fake(HttpReply(200, """{"text":"hi there"}"""))
     val audio = byteArrayOf(0, 1, 2, -1)
