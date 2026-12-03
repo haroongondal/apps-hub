@@ -59,6 +59,25 @@ export function takeAskWords(): string | null {
   return value;
 }
 
+// Wave 28: Capture and Ask share one text box, and the Stream stays mounted while the owner is in Library. Handed words
+// and example chips fill the box only while it is blank, so an unsaved thought or a typed question is never thrown
+// away. Returns the text to put in the box, or null to leave the box (and the mode) as it is.
+export function fillIfBlank(current: string, words: string | null | undefined): string | null {
+  if (!words || !words.trim()) return null;
+  return current.trim() ? null : words;
+}
+
+// Wave 28: run a button's action so that both a synchronous throw and a rejected promise reach onError.
+// `Promise.resolve(run())` misses a synchronous throw, because run() throws before Promise.resolve is reached.
+export function runCaught(run: () => unknown, onError: (err: unknown) => void): Promise<void> {
+  return Promise.resolve()
+    .then(run)
+    .then(
+      () => undefined,
+      (err: unknown) => onError(err),
+    );
+}
+
 // N4: an idea on the owner's own item offers the same two buttons as a Minutes action item. An item read from another
 // app (Inflow, Clipboard, Deputy) never offers them, the same rule as its note text.
 export function ideaLinks(idea: string, itemTitle: string, fromOtherApp: boolean) {

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { ADD_TODO, PROPOSE_TASK, validateExtras } from '../../../../packages/app-link-contract/src/index.ts';
 import { DEPUTY_TASK } from '../nexus/action-links.ts';
-import { askExamples, handAskWords, ideaLinks, takeAskWords, type ExampleSource } from '../nexus/stream-ux.ts';
+import { askExamples, fillIfBlank, handAskWords, ideaLinks, runCaught, takeAskWords, type ExampleSource } from '../nexus/stream-ux.ts';
 
 const app = (file: string) => readFileSync(path.join(import.meta.dirname, '../../app', file), 'utf8');
 const item = (kind: ExampleSource['kind'], title: string, extra: Partial<ExampleSource> = {}): ExampleSource => ({ kind, title, ready: true, keptOut: false, ...extra });
@@ -92,4 +92,57 @@ test('an item read from another app never offers Add to Inflow or Do with Deputy
   assert.equal(ideaLinks('   ', 'Mine', false), null);
   const screen = app('item.tsx');
   assert.match(screen, /ideaLinks\(idea\.text, item\.title, data\.source !== null\)/);
+});
+
+// Wave 28 review fixes
+test('handed words and example chips fill only a blank box, never over typed text', () => {
+  assert.equal(fillIfBlank('', 'electricity bill'), 'electricity bill');
+  assert.equal(fillIfBlank('  \n ', 'electricity bill'), 'electricity bill', 'only spaces count as blank');
+  assert.equal(fillIfBlank('Call the plumber about the leak', 'electricity bill'), null, 'an unsaved thought is kept');
+  assert.equal(fillIfBlank('What did Sara say?', 'Summarise “Lease agreement”'), null, 'a typed question is kept');
+  assert.equal(fillIfBlank('', null), null);
+  assert.equal(fillIfBlank('', '   '), null);
+});
+
+test('Stream fills the box from Library or a chip only through fillIfBlank', () => {
+  const stream = app('(tabs)/index.tsx');
+  const start = stream.indexOf('const words = takeAskWords()');
+  const receiver = stream.slice(start, stream.indexOf('}, []),', start));
+  assert.match(receiver, /fillIfBlank\(/);
+  assert.doesNotMatch(receiver, /setText\(words\)/, 'the handed words never overwrite the box directly');
+  // The mode only changes when the words are actually put in the box, so a Capture thought never becomes a question.
+  assert.ok(receiver.indexOf("setMode('ask')") > receiver.indexOf('fillIfBlank('), 'Ask mode only after the blank check');
+  const fill = stream.slice(stream.indexOf('const fill ='), stream.indexOf('const empty ='));
+  assert.match(fill, /fillIfBlank\(/);
+  assert.doesNotMatch(fill, /setText\(question\)/);
+  // The box text must be read fresh, not from a stale closure of the first render.
+  assert.match(stream, /textRef\.current = text/);
+});
+
+test('runCaught reports a synchronous throw and a rejection alike', async () => {
+  const seen: unknown[] = [];
+  await runCaught(
+    () => {
+      throw new Error('storage full');
+    },
+    (err) => seen.push((err as Error).message),
+  );
+  await runCaught(() => Promise.reject(new Error('camera busy')), (err) => seen.push((err as Error).message));
+  let ran = false;
+  await runCaught(() => {
+    ran = true;
+  }, (err) => seen.push(err));
+  assert.deepEqual(seen, ['storage full', 'camera busy']);
+  assert.equal(ran, true);
+  // The old shape let a synchronous throw escape before any catch was attached.
+  const sync = () => {
+    throw new Error('storage full');
+  };
+  assert.throws(() => void Promise.resolve(sync()).catch(() => undefined), /storage full/);
+});
+
+test('Scan a document in the Stream catches a synchronous throw from the scan action', () => {
+  const stream = app('(tabs)/index.tsx');
+  assert.doesNotMatch(stream, /Promise\.resolve\(scanAction\.run\(/);
+  assert.match(stream, /runCaught\(\s*\(\) => scanAction\.run\(\{ folderId: null/);
 });
