@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Field, Group, Notice, Row, confirmAction, space } from '@apps-hub/ui';
 import { addKey, clearKeys, keys, removeKey, testKey, type KeyInfo } from 'ai-hub-core';
 import { keyHealthText, keysUnreadable, plainError } from './format.ts';
+import { acceptResult, nextRequestId } from './read-order.ts';
+import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
 
 export function KeysGroup() {
   const [list, setList] = useState<KeyInfo[]>([]);
@@ -10,10 +12,20 @@ export function KeysGroup() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(() => keys().then(setList).catch((e) => setError(plainError(e))), []);
+  const reads = useRef(0);
+  // Only the newest read lands, so a read from coming back cannot put a removed key back.
+  const refresh = useCallback(() => {
+    const id = nextRequestId(reads);
+    return keys().then(
+      (next) => acceptResult(reads.current, id) && setList(next),
+      (e) => acceptResult(reads.current, id) && setError(plainError(e)),
+    );
+  }, []);
   useEffect(() => {
     refresh();
   }, [refresh]);
+  // Other apps' requests mark a key limited or refused while the hub is in the back.
+  useRefreshOnForeground(refresh);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);

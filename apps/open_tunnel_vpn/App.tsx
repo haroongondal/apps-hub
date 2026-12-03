@@ -40,6 +40,7 @@ import {
   type TunnelClient,
   type TunnelSnapshot,
 } from './src/tunnel/tunnel-client.ts';
+import { oneAtATime } from './src/ui/one-at-a-time.ts';
 import { countryCode, countryOptions } from './src/ui/format.ts';
 import { HomeScreen } from './src/ui/home-screen.tsx';
 import { ServerSheet } from './src/ui/server-sheet.tsx';
@@ -306,17 +307,20 @@ function OpenTunnelApp() {
     [client, database, settings, refreshList],
   );
 
-  // A tap on a relay: the same start, with any failure shown instead of thrown.
+  // A tap on a relay: the same start, with any failure shown instead of thrown. One at a time: the state reads
+  // disconnected until the start returns, so a second tap in that moment would start a second tunnel.
+  const connecting = useRef(false);
   const connect = useCallback(
-    async (node: VpnNode) => {
-      try {
-        await startRelay(node);
-      } catch (error) {
-        // Typed pre-start failures (invalid config, payload mismatch) —
-        // surfaced verbatim next to the native error surface.
-        setActionError(describeLocalError(error));
-      }
-    },
+    (node: VpnNode) =>
+      oneAtATime(connecting, async () => {
+        try {
+          await startRelay(node);
+        } catch (error) {
+          // Typed pre-start failures (invalid config, payload mismatch) —
+          // surfaced verbatim next to the native error surface.
+          setActionError(describeLocalError(error));
+        }
+      }),
     [startRelay],
   );
 

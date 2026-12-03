@@ -1,15 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Group, Notice, Row, Segmented, Text, space } from '@apps-hub/ui';
 import { apps, setAppEnabled, type AppInfo } from 'ai-hub-core';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
+import { acceptResult, nextRequestId } from './read-order.ts';
 import { BLOCKED_TEXT, PENDING_TEXT, STRONGROOM, lastUsedText, periodText, plainError, usageText } from './format.ts';
 
 export function AppsGroup() {
   const [list, setList] = useState<AppInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = () => apps().then(setList).catch((e) => setError(plainError(e)));
+  const reads = useRef(0);
+  // Only the newest read lands: one started on coming back must not undo a toggle made after it.
+  const refresh = () => {
+    const id = nextRequestId(reads);
+    return apps().then(
+      (next) => acceptResult(reads.current, id) && setList(next),
+      (e) => acceptResult(reads.current, id) && setError(plainError(e)),
+    );
+  };
   useEffect(() => {
     refresh();
   }, []);

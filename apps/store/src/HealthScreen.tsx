@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, View } from 'react-native';
 import { Button, Empty, Group, Header, Notice, Pill, Row, Screen, Text, space } from '@apps-hub/ui';
 import { appHealthShare, type AppHealthRow } from '@apps-hub/app-link-contract';
 import StoreInstaller from 'store-installer';
+import { acceptResult, nextRequestId } from './read-order.ts';
 import { AUTOSTART_STEPS, SERVICES, appHealth, healthApps, needsAutostart, parseHealthRow, type Fix, type HealthApp, type Line } from './health.ts';
 
 interface Snapshot {
@@ -59,19 +60,26 @@ export function HealthScreen({ names, onBack, onOpenLinks }: { names: Record<str
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const reads = useRef(0);
+  // Only the newest read lands: one started before the owner changed a setting must not replace the read made on return.
   const load = useCallback(async () => {
+    const id = nextRequestId(reads);
     setLoading(true);
     try {
-      setSnap(await readHealth());
+      const next = await readHealth();
+      if (acceptResult(reads.current, id)) setSnap(next);
     } finally {
-      setLoading(false);
+      if (acceptResult(reads.current, id)) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && load());
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      nextRequestId(reads); // a read still on its way after Back lands nowhere
+    };
   }, [load]);
 
   useEffect(() => {

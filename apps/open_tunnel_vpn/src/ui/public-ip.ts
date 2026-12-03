@@ -9,10 +9,13 @@ const PUBLIC_IP_ECHO_URL = 'https://checkip.amazonaws.com';
 const PUBLIC_IP_TIMEOUT_MS = 8000;
 
 let cachedAddress: string | null = null;
+// Bumped with each forget: a check that started on the old route must not fill the cache for the new one.
+let route = 0;
 
 /** Drops the in-memory cache (called by the UI on tunnel-state changes). */
 export function forgetPublicIp(): void {
   cachedAddress = null;
+  route += 1;
 }
 
 /** Minimal sanity check: an IP-looking token, nothing else. */
@@ -22,6 +25,7 @@ function isAddressText(text: string): boolean {
 
 export async function fetchPublicIp(signal: AbortSignal): Promise<string> {
   if (cachedAddress !== null) return cachedAddress;
+  const startedOn = route;
   const response = await fetch(PUBLIC_IP_ECHO_URL, { signal });
   if (!response.ok) {
     throw new Error(`the address check failed (HTTP ${response.status})`);
@@ -30,6 +34,6 @@ export async function fetchPublicIp(signal: AbortSignal): Promise<string> {
   if (!isAddressText(text)) {
     throw new Error('the address check returned an unexpected response');
   }
-  cachedAddress = text;
+  if (startedOn === route) cachedAddress = text;
   return text;
 }

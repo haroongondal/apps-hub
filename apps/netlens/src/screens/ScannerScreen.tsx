@@ -47,6 +47,7 @@ import { DeviceControls } from '../components/DeviceControls';
 import { WakeDevice } from '../components/WakeDevice';
 import { NewDevices } from '../components/NewDevices';
 import { useNetworkScan } from '../scan/ScanProvider';
+import { forDevice } from './sheet-result';
 
 type FilterKey = 'all' | 'new' | 'untrusted';
 
@@ -274,6 +275,9 @@ export default function ScannerScreen() {
       setPingTargetBusy(false);
     }
   }, [bindingProxy, detail, pingTargetBusy]);
+
+  // A ping still running when the sheet moved to another device lands on the old device only.
+  const shownPing = forDevice(pingResult, detail?.lastIp ?? null);
 
   const portsBusy = portCheck !== null && portCheck.open === null;
   const runPortCheck = useCallback(async (): Promise<void> => {
@@ -599,8 +603,8 @@ export default function ScannerScreen() {
                 title="Response time"
                 footer={`Times ${PING_SAMPLE_COUNT} connections to port ${detailPort(detail)}.`}
               >
-                {pingResult !== null && pingResult.rtts.length > 0 ? (
-                  <Row title={<PingReadouts rtts={pingResult.rtts} />} />
+                {shownPing !== null && shownPing.rtts.length > 0 ? (
+                  <Row title={<PingReadouts rtts={shownPing.rtts} />} />
                 ) : (
                   <Row
                     title={pingTargetBusy ? 'Measuring' : 'Not measured yet'}
@@ -608,8 +612,8 @@ export default function ScannerScreen() {
                   />
                 )}
               </Group>
-              {pingResult !== null && pingResult.rtts.length === 0 ? (
-                <Notice tone="warn" title={`No reply from ${pingResult.ip}:${pingResult.port}`}>
+              {shownPing !== null && shownPing.rtts.length === 0 ? (
+                <Notice tone="warn" title={`No reply from ${shownPing.ip}:${shownPing.port}`}>
                   The device may be asleep or blocking this port. Try again in a moment.
                 </Notice>
               ) : null}

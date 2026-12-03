@@ -277,6 +277,9 @@ function PublicIpRow({ tunnelState }: { tunnelState: TunnelSnapshot['state'] }) 
   // The in-memory cache is dropped whenever the tunnel state changes, so a
   // connect or disconnect always re-measures on the next tap.
   useEffect(() => {
+    // A check still running was made on the old route: drop it, or it would show under the new route's label.
+    abortRef.current?.abort();
+    abortRef.current = null;
     forgetPublicIp();
     setBadge({ checking: false, value: null, error: null });
   }, [tunnelState]);
