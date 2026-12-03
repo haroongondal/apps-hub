@@ -10,6 +10,7 @@ import { test } from 'node:test';
 // logic (LegacyRepair, covered by LegacyRepairTest) and is not run here.
 const core = join(import.meta.dirname, '..', '..', 'modules', 'inflow-core', 'android', 'src', 'main', 'java', 'expo', 'modules', 'inflowcore');
 const store = readFileSync(join(core, 'android', 'SqlItemStore.kt'), 'utf8');
+const migration = readFileSync(join(core, 'android', 'InflowMigration.kt'), 'utf8');
 const schemaFile = readFileSync(join(core, 'android', 'InflowSchema.kt'), 'utf8');
 const categories = readFileSync(join(core, 'core', 'Categories.kt'), 'utf8');
 
@@ -51,24 +52,27 @@ const list = (src, name) => {
   return kotlinStrings(src, m.index + m[0].length);
 };
 
-const VERSION = Number(/private const val SCHEMA_VERSION = (\d+)/.exec(store)[1]);
+const VERSION = Number(/const val SCHEMA_VERSION = (\d+)/.exec(migration)[1]);
 const SCHEMA = Object.fromEntries(Array.from({ length: VERSION }, (_, i) => [i + 1, list(schemaFile, `SCHEMA_V${i + 1}`)]));
 const IN = list(categories, 'IN');
 const RENAMED = list(categories, 'RENAMED'); // each entry is the pair joined; RENAMED_PAIRS splits them
 const RENAMED_PAIRS = [...categories.matchAll(/"([^"]+)" to "([^"]+)"/g)].map((m) => [m[1], m[2]]);
-const V6_RENAME = /internal const val V6_RENAME = "([^"]+)"/.exec(store)[1];
-const V6_CLEAR_IN = /internal val V6_CLEAR_IN = "([^"]+)\$\{Categories\.IN\.joinToString \{ "\?" \}\}\)"/.exec(store)[1] + `${IN.map(() => '?').join(', ')})`;
+const V6_RENAME = /internal const val V6_RENAME = "([^"]+)"/.exec(migration)[1];
+const V6_CLEAR_IN = /internal val V6_CLEAR_IN = "([^"]+)\$\{Categories\.IN\.joinToString \{ "\?" \}\}\)"/.exec(migration)[1] + `${IN.map(() => '?').join(', ')})`;
 
 test('the reader sees every schema list and ensureSchema runs each once, in order, inside one transaction', () => {
   assert.equal(VERSION, 12);
   assert.equal(RENAMED.length, 3);
   for (let v = 1; v <= VERSION; v++) assert.ok(SCHEMA[v].length > 0, `SCHEMA_V${v}`);
-  const body = store.slice(store.indexOf('private fun ensureSchema'));
-  const steps = [...body.matchAll(/if \(db\.version < (\d+)\)[^\n]*\n?\s*(?:\{\s*)?SCHEMA_V(\d+)\.forEach\(db::execSQL\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  const body = migration.slice(migration.indexOf('fun upgrade('));
+  const steps = [...body.matchAll(/if \(db\.version < (\d+)\)[^\n]*\n?\s*(?:\{\s*)?InflowSchema\.SCHEMA_V(\d+)\.forEach \{ db\.exec\(it\) \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
   assert.deepEqual(steps, Array.from({ length: VERSION }, (_, i) => [i + 1, i + 1]));
-  const tx = body.indexOf('db.beginTransaction()');
-  assert.ok(tx > 0 && tx < body.indexOf('SCHEMA_V1.forEach') && body.indexOf('db.setTransactionSuccessful()') > body.indexOf('db.version = SCHEMA_VERSION'));
-  assert.match(body, /if \(db\.version < 6\) \{\s*SCHEMA_V6\.forEach\(db::execSQL\)\s*migrateCategories\(db\)/);
+  assert.ok(body.indexOf('db.version = SCHEMA_VERSION') > body.indexOf('SCHEMA_V12.forEach'));
+  assert.match(body, /if \(db\.version < 6\) \{\s*InflowSchema\.SCHEMA_V6\.forEach \{ db\.exec\(it\) \}\s*migrateCategories\(db\)/);
+  // ensureSchema holds the one transaction around the whole upgrade.
+  const ensure = store.slice(store.indexOf('private fun ensureSchema'));
+  const tx = ensure.indexOf('db.beginTransaction()');
+  assert.ok(tx > 0 && tx < ensure.indexOf('InflowMigration.upgrade(') && ensure.indexOf('db.setTransactionSuccessful()') > ensure.indexOf('InflowMigration.upgrade('));
 });
 
 /** What ensureSchema does to a database at `from`: every later list in one transaction, the v6 renames after SCHEMA_V6. */
