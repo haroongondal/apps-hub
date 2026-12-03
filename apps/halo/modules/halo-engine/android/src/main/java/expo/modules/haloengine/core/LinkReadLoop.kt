@@ -11,11 +11,24 @@ object LinkReads {
     deputy = if (l.readsWaiting) LinkShares.deputyWaiting(query(LinkShares.DEPUTY_WAITING)) else emptyList(),
     briefing = if (l.briefing) LinkShares.briefing(query(LinkShares.BRIEFING)) else emptyList(),
   )
+
+  /** Only what the switches on now allow: a share whose switch is off holds nothing, even rows read while it was on. */
+  fun keep(s: LinkSnapshot, l: SettingsLinks): LinkSnapshot = LinkSnapshot(
+    shield = s.shield.takeIf { l.shieldPulse },
+    tunnelSeenAt = s.tunnelSeenAt.takeIf { l.shieldPulse },
+    newDevices = if (l.shieldPulse) s.newDevices else emptyList(),
+    home = if (l.briefing && l.briefingPrivate) s.home else emptyList(),
+    suggestions = if (l.readsWaiting) s.suggestions else emptyList(),
+    deputy = if (l.readsWaiting) s.deputy else emptyList(),
+    briefing = if (l.briefing) s.briefing else emptyList(),
+  )
 }
 
 /**
  * The read side of Links without Android. `read` is what the posted re-read runs (on the main thread): it reads the shares
- * the switches need through `background` and brings the snapshot back through `main`. All switches off clears everything.
+ * the switches need through `background` and brings the snapshot back through `main`. All switches off clears everything, a
+ * switch turned off drops its share's rows at once, and a read that lands keeps only what the switches on at that moment allow
+ * (a read in flight when the switches went off must not bring their rows back).
  */
 class LinkReadLoop(
   private val links: () -> SettingsLinks,
@@ -47,7 +60,10 @@ class LinkReadLoop(
   }
 
   fun settingsChanged() {
-    if (!links().any) clear() else slot.opened()
+    val l = links()
+    if (!l.any) return clear()
+    snapshot = LinkReads.keep(snapshot, l)
+    slot.opened()
   }
 
   fun stop() = slot.cancel()
@@ -59,8 +75,8 @@ class LinkReadLoop(
     background {
       val s = LinkReads.snapshot(l, query)
       main {
-        snapshot = s
-        landed(s)
+        snapshot = LinkReads.keep(s, links())
+        landed(snapshot)
       }
     }
   }
