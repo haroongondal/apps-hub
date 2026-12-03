@@ -11,6 +11,13 @@ data class ImportResult(val logins: List<Entry.Login>, val merged: Int, val flag
 
 class ImportError(message: String) : Exception(message)
 
+/**
+ * Blank as both importers read a name or note: only whitespace (Kotlin's) and invisible format characters (\p{Cf}: a byte-order
+ * mark, a bidi or zero-width mark), so a cell holding only U+FEFF is blank on the phone and in the extension alike.
+ */
+internal fun isBlankText(s: String): Boolean =
+  s.codePoints().allMatch { Character.isWhitespace(it) || Character.isSpaceChar(it) || Character.getType(it) == Character.FORMAT.toInt() }
+
 object GoogleImport {
   private const val NOT_GOOGLE = "This file isn't a Google Passwords export. Export again from Google Password Manager and pick that file."
   private const val DAMAGED = "This file is damaged: a quoted field never ends. Export again from Google Password Manager."
@@ -19,6 +26,7 @@ object GoogleImport {
   private const val FLAG_PREFIX = "Imported twice with different passwords. Delete the wrong one.\n"
   private const val ANDROID = "android://"
   private val PACKAGE = Regex("[A-Za-z0-9_.]+")
+  private val MONTH = Regex("[0-9]{1,2}")
 
   // place: what the login is for. A linked login uses its sites and apps; an unlinked one its raw URL (else its name), so unrelated ones never pool.
   private class Row(val place: List<Any>, val importedFrom: String?, val login: Entry.Login)
@@ -60,8 +68,12 @@ object GoogleImport {
       fun col(name: String) = cell(header.indexOf(name))
       when (col("type")) {
         "card" -> {
+          // An empty month is no month; anything else must be a month, or the card would fill forms with "13".
+          val monthText = col("exp_month").trim()
+          val month = if (monthText.isEmpty()) null else monthText.takeIf { MONTH.matches(it) }?.toIntOrNull()?.takeIf { it in 1..12 }
+            ?: throw ImportError("Row ${n + 1} of this file has a card expiry month that isn't 1 to 12. Fix it in the file and import again.")
           cardsAndNotes += Entry.Card(
-            cell(nameAt), col("holder"), col("number"), col("exp_month").trim().toIntOrNull(), col("exp_year").trim().toIntOrNull(), col("cvc"), cell(noteAt), now,
+            cell(nameAt), col("holder"), col("number"), month, col("exp_year").trim().toIntOrNull(), col("cvc"), cell(noteAt), now,
           )
           return@mapIndexedNotNull null
         }
@@ -85,11 +97,11 @@ object GoogleImport {
         place = when {
           !unlinked -> listOf(listOfNotNull(site), listOfNotNull(app))
           url.isNotEmpty() -> listOf("url", url)
-          else -> listOf("name", name.trim())
+          else -> listOf("name", if (isBlankText(name)) "" else name.trim())
         },
         importedFrom = url.takeIf { unlinked && it.isNotEmpty() },
         login = Entry.Login(
-          name = name.ifBlank { site?.let { Matching.registrableDomain(it.host) ?: it.host } ?: android?.second ?: "" },
+          name = if (!isBlankText(name)) name else { site?.let { Matching.registrableDomain(it.host) ?: it.host } ?: android?.second ?: "" },
           username = cell(userAt),
           password = cell(passAt),
           sites = listOfNotNull(site),
@@ -108,7 +120,7 @@ object GoogleImport {
       val first = group.first()
       val isFlagged = (first.place to first.login.username) in shared
       if (isFlagged) flagged++
-      val lines = group.map { it.login.note }.filter { it.isNotBlank() }.distinct() + listOfNotNull(first.importedFrom?.let { "Imported from $it" })
+      val lines = group.map { it.login.note }.filterNot(::isBlankText).distinct() + listOfNotNull(first.importedFrom?.let { "Imported from $it" })
       first.login.copy(note = (if (isFlagged) FLAG_PREFIX else "") + lines.joinToString("\n"))
     }
     return ImportResult(logins, merged = rows.size - groups.size, flagged = flagged, cardsAndNotes = cardsAndNotes)

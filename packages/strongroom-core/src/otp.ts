@@ -19,9 +19,9 @@ export type TotpUri = {
   algorithm: Digest;
   digits: number;
   period: number;
-  /** From the `issuer` parameter, else the label's prefix. */
+  /** From the `issuer` parameter, else the label's prefix; control and format characters dropped (`raw` keeps them). */
   issuer: string | null;
-  /** The label's account part, if any. */
+  /** The label's account part, if any; control and format characters dropped (`raw` keeps them). */
   account: string | null;
 };
 
@@ -104,7 +104,11 @@ const WS = '\\t\\n\\x0B\\f\\r\\x1C-\\x1F \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u
 const LEFT_WS = new RegExp(`^[${WS}]+`);
 const RIGHT_WS = new RegExp(`[${WS}]+$`);
 const WS_GLOBAL = new RegExp(`[${WS}]`, 'g');
-const trim = (s: string): string => s.replace(LEFT_WS, '').replace(RIGHT_WS, '');
+/** Kotlin's String.trim(): what the phone trims, so the extension trims the same characters. */
+export const trim = (s: string): string => s.replace(LEFT_WS, '').replace(RIGHT_WS, '');
+const BLANK = new RegExp(`^[${WS}\\p{Cf}]*$`, 'u');
+/** Blank as both importers read a name or note: only (Kotlin's) whitespace and invisible format characters (\p{Cf}, such as U+FEFF). */
+export const isBlankText = (s: string): boolean => BLANK.test(s);
 
 // Kotlin String.toIntOrNull: an optional sign, then decimal digits, inside Int's range.
 const intOrNull = (text: string): number | null => {
@@ -112,6 +116,10 @@ const intOrNull = (text: string): number | null => {
   const n = Number(text);
   return Number.isSafeInteger(n) && n >= -2147483648 && n <= 2147483647 ? n : null;
 };
+
+/** A name as the screens show it: control (Cc) and format (Cf) characters, such as a NUL or a U+202E bidi override, dropped,
+ * then trimmed; the stored URI keeps them. Mirrors Kotlin. */
+const shown = (text: string): string | null => trim(text.replace(/[\p{Cc}\p{Cf}]/gu, '')) || null;
 
 function checked(uri: string): TotpUri {
   const trimmed = trim(uri);
@@ -164,7 +172,7 @@ function checked(uri: string): TotpUri {
         }
         break;
       case 'issuer':
-        if (issuerParam === null) issuerParam = trim(value) || null;
+        if (issuerParam === null) issuerParam = shown(value);
         break;
       default:
         break; // unknown parameters are ignored (§15.1)
@@ -172,7 +180,7 @@ function checked(uri: string): TotpUri {
   }
   const label = trim(percentDecode(body.slice(0, queryStart)));
   let issuer = issuerParam;
-  if (issuer === null && label.includes(':')) issuer = trim(label.slice(0, label.indexOf(':'))) || null;
+  if (issuer === null && label.includes(':')) issuer = shown(label.slice(0, label.indexOf(':')));
 
   const secret = decodeBase32(secretText ?? bad('The QR holds no secret key')) ?? bad("The QR's secret is not valid base32");
   if (secret.length < MIN_SECRET_BYTES) bad('The secret is too short (needs at least 80 bits)');
@@ -183,7 +191,7 @@ function checked(uri: string): TotpUri {
   if (periodSeconds < MIN_PERIOD || periodSeconds > MAX_PERIOD) bad(`The period must be ${MIN_PERIOD}–${MAX_PERIOD} seconds`);
 
   const colon = label.indexOf(':');
-  const account = trim(colon < 0 ? label : label.slice(colon + 1)) || null;
+  const account = shown(colon < 0 ? label : label.slice(colon + 1));
   return { raw: uri, secret, algorithm: algorithm ?? 'SHA1', digits: digitCount, period: periodSeconds, issuer, account };
 }
 

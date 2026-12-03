@@ -1,7 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { KDF_DEFAULT, KDF_FLOOR, argon2id, hkdf, kdfInRange, kdfWeaker, open, randomBytes, seal, utf8 } from './crypto.ts';
 import type { KdfParams } from './crypto.ts';
-import { decodeEntry, encodeEntry } from './entry.ts';
+import { decodeEntry, encodeEntry, isInt32, parseStrictJson } from './entry.ts';
 import type { Entry } from './entry.ts';
 import { generateRecoveryKey } from './recovery-key.ts';
 
@@ -68,7 +68,7 @@ export const headerToJson = (h: Header): string =>
 export function headerFromJson(text: string): Header | null {
   if (text.length > MAX_HEADER_CHARS) return null;
   try {
-    const o = JSON.parse(text);
+    const o = parseStrictJson(text) as any;
     const { memoryKiB, iterations, parallelism } = o.kdf;
     const h: Header = {
       version: o.version,
@@ -79,7 +79,7 @@ export function headerFromJson(text: string): Header | null {
     };
     if (o.accountKey === true) h.accountKey = true;
     else if (o.accountKey !== undefined) return null;
-    const ints = [h.version, memoryKiB, iterations, parallelism].every(Number.isInteger);
+    const ints = [h.version, memoryKiB, iterations, parallelism].every(isInt32);
     return ints && h.version === VERSION && h.salt.length === SALT_BYTES ? h : null;
   } catch {
     return null; // a SyntaxError, a missing field or a bad type all mean "not a header"
