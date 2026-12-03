@@ -16,7 +16,7 @@ import org.junit.Test
 class ParseFuzzTest {
   private val pieces = listOf("{", "}", "[", "]", "\"", ",", ":", "\\", "\\u0000", "\\ud83d", "null", "true", "-1", "1e999", "0.5", "9999999999",
     "\"data:image/png;base64,AA\"", "\"http://x/a.png\"", "\"image_url\"", "\"text\"", "\"user\"", "\"tool\"", "\"chat\"", "\"vision\"", "\"embed\"",
-    "\"transcribe\"", "\"groq\"", "\"gemini\"", "\"auto\"", "3", "2", "\"ur\"", "[[[[[[[[", "]]]]]]]]", "😀", "‮")
+    "\"transcribe\"", "\"groq\"", "\"gemini\"", "\"auto\"", "3", "2", "\"ur\"", "[[[[[[[[", "]]]]]]]]", "😀", "\u202e")
 
   private fun mutate(s: String, other: String, r: Random): String {
     var out = s

@@ -23,7 +23,7 @@ type R = () => number;
 const at = (r: R, n: number) => Math.floor(r() * n);
 const pick = <T,>(r: R, xs: readonly T[]) => xs[at(r, xs.length)];
 
-const PIECES = ['{', '}', '[', ']', '"', ',', ':', '\\', '\\u0000', '\\ud83d', 'null', 'true', '-0', '1e999', '1.5', '"cite"', '"text"', '"summary"', '"‮"', 'ﷺ', '😀', '٣', ' '];
+const PIECES = ['{', '}', '[', ']', '"', ',', ':', '\\', '\\u0000', '\\ud83d', 'null', 'true', '-0', '1e999', '1.5', '"cite"', '"text"', '"summary"', '"\u202e"', 'ﷺ', '😀', '٣', ' '];
 function mutate(s: string, other: string, r: R): string {
   let out = s;
   for (let k = 0, n = 1 + at(r, 3); k < n; k++) {
@@ -38,7 +38,7 @@ function mutate(s: string, other: string, r: R): string {
   }
   return out;
 }
-const word = (r: R) => pick(r, ['', ' ', 'budget', 'Sam', 'ميزانية', 'بجٹ', '😀', '\u0000', '\n', 'x'.repeat(400), '  padded  ', '‮exe.jpg']);
+const word = (r: R) => pick(r, ['', ' ', 'budget', 'Sam', 'ميزانية', 'بجٹ', '😀', '\u0000', '\n', 'x'.repeat(400), '  padded  ', '\u202eexe.jpg']);
 const value = (r: R, depth = 0): unknown => {
   switch (at(r, depth > 2 ? 6 : 9)) {
     case 0: return null;
