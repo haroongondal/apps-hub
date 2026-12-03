@@ -214,6 +214,14 @@ test('sanitizer: any config comes out allowlisted, idempotent and with the ident
   }
 });
 
+test('remote: the port read is the one on the first remote line OpenVPN reads', () => {
+  const g = gen(0x6a08);
+  for (let i = 0; i < 3000; i++) {
+    const out = sanitizeOpenVpnConfig(randomConfig(g));
+    assert.equal(timed('extractRemote', () => extractRemote(out)).port, expectedRemotePort(out), JSON.stringify(out));
+  }
+});
+
 test('CSV rows: any mutated row is dropped or gives a usable relay', () => {
   const g = gen(0x6a09);
   const rows = [

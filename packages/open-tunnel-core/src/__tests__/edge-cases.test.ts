@@ -186,3 +186,12 @@ test('a remote port too big to count exactly is still a port, never mistaken for
   assert.equal(extractRemote('remote 1.2.3.4 0443\n').port, 443);
   assert.equal(extractRemote('proto udp\n').port, null);
 });
+
+test('a remote or proto line inside a certificate block, or split over two lines, is not the endpoint', () => {
+  const inBlock = 'client\nproto udp\n<ca>\nremote 9.9.9.9 443 tcp\nproto tcp\n</ca>\nremote 1.2.3.4 1194\n';
+  assert.deepEqual(extractRemote(sanitizeOpenVpnConfig(inBlock)), { port: 1194, transport: 'udp' });
+  const unclosed = 'client\n<tls-crypt>\nremote 9.9.9.9 443\n';
+  assert.equal(extractRemote(sanitizeOpenVpnConfig(unclosed)).port, null);
+  const split = 'client\nremote\nnobind 8443\n';
+  assert.equal(extractRemote(sanitizeOpenVpnConfig(split)).port, null);
+});

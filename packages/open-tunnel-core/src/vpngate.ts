@@ -21,7 +21,8 @@ export const VPN_GATE_CONNECT_TIMEOUT_MS = 15_000;
 export const VPN_GATE_RECEIVE_TIMEOUT_MS = 120_000;
 
 // OpenVPN's `remote <host> <port> [proto]`: a protocol named on the line wins over the `proto` directive.
-const REMOTE_LINE = /^\s*remote\s+\S+\s+(\d+)(?:\s+(tcp4?|tcp6|tcp-client|tcp|udp4?|udp6|udp))?\s*$/im;
+// One line only (spaces and tabs, never a line break), and read from optionLines so a certificate cannot hold it.
+const REMOTE_LINE = /^[ \t]*remote[ \t]+\S+[ \t]+(\d+)(?:[ \t]+(tcp4?|tcp6|tcp-client|tcp|udp4?|udp6|udp))?[ \t]*$/im;
 const PROTO_LINE = /^\s*proto\s+(tcp4?|tcp6|tcp|udp4?|udp6|udp)\b/im;
 
 /** The only directives a relay's row may carry; ics-openvpn passes any other option to OpenVPN
@@ -228,14 +229,32 @@ function readTransport(configText: string): VpnTransport {
 
 /** Extracts `remote <host> <port>` and the transport from the sanitized text. */
 export function extractRemote(configText: string): RemoteEndpoint {
-  const match = REMOTE_LINE.exec(configText);
+  const options = optionLines(configText);
+  const match = REMOTE_LINE.exec(options);
   if (match === null) {
-    return { port: null, transport: readTransport(configText) };
+    return { port: null, transport: readTransport(options) };
   }
   const onLine = match[2]?.toLowerCase();
-  const transport: VpnTransport = onLine === undefined ? readTransport(configText) : onLine.startsWith('tcp') ? 'tcp' : 'udp';
+  const transport: VpnTransport = onLine === undefined ? readTransport(options) : onLine.startsWith('tcp') ? 'tcp' : 'udp';
   // Digits only (the regex), so this is a number; one past the safe range stays a number for the caller to refuse.
   return { port: Number(match[1]!), transport };
+}
+
+/** The lines OpenVPN reads as options: inline block content (a certificate or key, to the end for an unclosed
+ * block) is data, so a `remote` or `proto` line inside it is not the endpoint. */
+function optionLines(configText: string): string {
+  const kept: string[] = [];
+  let block: string | null = null;
+  for (const line of configText.split(/\r\n|\r|\n/)) {
+    if (block !== null) {
+      if (javaTrim(line) === `</${block}>`) block = null;
+      continue;
+    }
+    const open = INLINE_OPEN.exec(line);
+    if (open !== null) block = open[1]!;
+    else kept.push(line);
+  }
+  return kept.join('\n');
 }
 
 /** Base64 with whitespace normalization, URL-safe alphabet tolerance, and
