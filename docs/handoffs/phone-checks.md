@@ -770,3 +770,47 @@ Written 2026-12-03 for branch `wave-23`. Every check below is **NOT RUN**. The c
 5. NOT RUN (Mac, VoiceOver on): Design Editor, the Media tools list reads the chosen tool as selected; in the editor, the rail reads the open panel as selected, and Bold reads as on for bold text and off otherwise.
 6. NOT RUN (TalkBack on): Design Editor on the phone, open a panel from the rail and tap Done: the rail tab reads as not selected.
 7. NOT RUN: Nexus, PDF editor, open a file that is not a PDF (a text file renamed to `.pdf`): the message says it couldn't be opened as a PDF and to check it in another app. A password-locked PDF says to remove the password first.
+
+## Wave 24 (NOT RUN)
+
+Written 2026-12-03 for branch `wave-24` (the reel redesign, `docs/design-editor/reel-redesign.md`, and the UX audit's
+Design Editor items D2, D3, D5, D6, D7). Every check below is **NOT RUN**. Nothing was run on a phone in the cloud run;
+the reel maths was checked in TS and Kotlin and as rendered PNG frames only. Claim the phone first
+(`coord claim device:<serial>`), and install a Store-signed or debug build of Design Editor 2.0.0 or later.
+
+1. NOT RUN (spec P1-6): Design Editor, Make a reel from my photos, for "last weekend", "this month", "Eid ul Adha 2026",
+   one trip and "family": across all five sets of picks at most 1 receipt, document, screenshot or meme appears; the
+   "Left out" line's counts match the Show left out list.
+2. NOT RUN (spec P1-7): the preview plays within 2 s of reaching Style; Make, then Stop while it runs: it ends within
+   2 s, says "Making your reel stopped. Nothing was saved.", and no new reel file appears in the gallery.
+3. NOT RUN (spec P1-8): with the search tool not downloaded (Photos shows "Get the search tool once"), the Photos tab
+   shows the "Make a reel from my photos" row with "Works with dates now. Words need the search tool."; a date-only
+   reel ("last month") still leaves out Screenshots-folder and screen-sized images; a words-only search says words need
+   the search tool.
+4. NOT RUN (spec P2-4): a 30 s Calm reel and a 30 s Upbeat reel (60 fps) render without error and play in the gallery
+   and in WhatsApp; no black bars; the title card is readable on a light photo and a dark one and uses Atkinson
+   Hyperlegible Next (Cinematic: the phone's serif); faces are not cut on the title card or in pan and zoom.
+5. NOT RUN (spec P2-5): a 30 s reel at 1080x1920 renders in at most 60 s at 30 fps and 120 s at 60 fps, and the phone
+   does not reach thermal "severe".
+6. NOT RUN (spec P2-6): the preview and the export look the same on a cross fade, a slide and a dip; each moves at the
+   same time in both (Media3 hands effects composition time in one and the item's own time in the other; `Reel.localUs`
+   handles both, unproven on a phone).
+7. NOT RUN: colours: a Cinematic reel's look is a gentle teal and orange grade, not washed out or neon (RgbMatrix
+   colour space); Calm is a little warmer; the outro fades to white for Calm and to black for Upbeat and Cinematic, never to grey.
+8. NOT RUN: the safe retry: force a failure of the overlay path (a debug build with overlays made to throw): the reel
+   is made again with dips in place of overlay transitions, and the queue shows one finished job.
+9. NOT RUN: music: a reel with a phone song fades in over the first 0.4 s and out over the last 1.5 s (less on a short reel); Stop then Play in
+   the preview after seeking to the middle starts at full volume, not from silence.
+10. NOT RUN: the picks screen: Swap, Earlier, Later, Remove, Pick others, Use it anyway and "Never pick screenshots" each
+    change the picks at once; "Photos you never pick" lists the choice and Forget clears it; after the app restarts the
+    never-pick choices are still there.
+11. NOT RUN (D2): Media, Make a video, Sound, Free songs with a key saved: Play on a song plays it within a few seconds
+    and the row says "Playing"; Play on another stops the first; Stop, closing the panel, or sending the app to the
+    background stops it; Add still adds the song at the line.
+12. NOT RUN (D3): with no key saved: "Open Freesound's key page" opens freesound.org in the browser; copy the key there,
+    come back and tap Paste: the songs appear; with a sentence or a link copied instead, Paste says it doesn't look like
+    a key and saves nothing. Android 12+ shows its own "pasted from your clipboard" notice only on that tap.
+13. NOT RUN (D6): in a reel with screenshots left out, Show left out lists "N screenshots, Clean them up in Photos";
+    the row opens Clean up's Screenshots review, which deletes nothing until the owner ticks and confirms.
+14. NOT RUN (D7): after any media job finishes, the Media tab shows "Last made" with its name, Play (or Open) and Share,
+    and both work; after Remove from list in Queue, the next newest finished file shows instead.

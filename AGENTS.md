@@ -420,10 +420,27 @@ Current apps:
   "Send to Nexus" shares 1 to 10 gallery photos (`ACTION_SEND_MULTIPLE`, read grants,
   `setPackage("com.haroon.pdfeditor")`, gallery image addresses only) to Nexus's share screen,
   which asks before it adds them. "Make a reel from my photos" searches, picks and renders on the
-  phone; no photo leaves the phone through Design Editor itself. A song preview downloads only from `freesound.org` or a host under it. A shared audio-only MP4 (M4A, M4B, M4P, F4A, F4B) is refused, not taken for a video. Free songs (the reel screen and
+  phone; no photo leaves the phone through Design Editor itself. Since Wave 24 (spec
+  `docs/design-editor/reel-redesign.md`) the picker scores each photo on the phone: MediaStore fields, EXIF Make and
+  Model only (never location), a 256 px thumbnail's pixel signals, CLIP prompt kinds and relevance from the photo-search
+  models when present, Clean up's blur verdict and FaceDetector on a 512 px copy, cached in `files/reel-signals.txt`
+  (logic in `packages/media-core` `reel-score`, `reel-moments`, `reel-pick`, `reel-plan`, `reel-flow`). It leaves out
+  receipts, documents, screenshots, memes, small, blurry, dark and repeat photos and Design Editor's own output, prefers
+  people, busy days and trips, and shows each left-out photo with Use it anyway and a link to the matching Clean up
+  group. The owner can Swap, Move, Remove, Pick others and say never pick a kind, a folder or photos like one (kept only
+  in `files/reel-prefs.json`). Presets Calm, Upbeat (60 fps) and Cinematic; 15, 30 or 60 s or all photos; 9:16, 4:5,
+  1:1 or 16:9 (1080 px on the short side); a live preview (`CompositionView`) before Make, and progress and Stop on the same screen.
+  The reel is an optional `reel` block on the `compose` plan, built on Media3 only (no FFmpeg): face-aware pan and
+  zoom, cross fades, slides, zooms and dips, a title card (bundled Atkinson Hyperlegible Next; Cinematic uses the
+  phone's serif), an outro, a colour look and music fades; a reel whose overlays fail is made again with dips. Beats
+  are not detected yet (Wave 25): reels are evenly timed, and no songs are bundled. A song preview downloads, and Free
+  songs' Play button streams it, only from `freesound.org` or a host under it (checked in TS and Kotlin), only on the
+  owner's tap; Play stops when the panel closes or the app goes to the background. The key screen's Paste button reads
+  the clipboard only on that tap and keeps it only when it looks like a key; "Open Freesound's key page" opens the
+  browser. The Media tab's "Last made" row shows the newest finished job's file (Play or Open, and Share). A shared audio-only MP4 (M4A, M4B, M4P, F4A, F4B) is refused, not taken for a video. Free songs (the reel screen and
   the Video screen's Sound section) use Freesound over the network when the owner opens the
   panel: the search words and the owner's own Freesound key, kept in the app's private folder,
-  go to freesound.org, and a chosen preview is downloaded.
+  go to freesound.org, and a chosen preview is downloaded (or streamed on Play).
   The phone's photo search and the reel words work offline in Urdu, Arabic
   and Roman Urdu (`packages/media-core/src/query-words.ts`, no AI, nothing sent); unknown Latin
   words pass through, unknown Urdu or Arabic words are dropped with "Try another word, or
