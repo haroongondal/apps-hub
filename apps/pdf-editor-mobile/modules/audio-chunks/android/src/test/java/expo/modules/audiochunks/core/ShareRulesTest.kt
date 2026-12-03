@@ -245,4 +245,18 @@ class ShareRulesTest {
     assertEquals("ab", ShareRules.truncate("ab", 3))
     assertEquals(null, ShareRules.truncate(null, 3))
   }
+
+  // A provider can list its authorities as "a; b", so each is matched trimmed.
+  @Test fun anOwnAuthorityListedWithSpacesIsStillOwn() =
+    assertFalse(ShareRules.sourceAllowed("content", own, own, listOf(" $own "), "com.haroon.pdfeditor", "com.other", null, ownDirs))
+
+  // The own dirs are compared normalised, like the path: a dir given with ".." still covers what it names.
+  @Test fun anOwnDirGivenWithDotsStillCoversItsFiles() =
+    assertFalse(ShareRules.sourceAllowed("content", "com.other.files", "com.other.files", ownAuthorities, "com.haroon.pdfeditor", "com.other",
+      "/data/user/0/com.haroon.pdfeditor/cache/a.pdf", listOf("/data/user/0/com.haroon.pdfeditor/files/../cache")))
+
+  // A bare "/" in the list would refuse every share; it is ignored, the real dirs still decide.
+  @Test fun aRootDirInTheListRefusesNothingByItself() =
+    assertTrue(ShareRules.sourceAllowed("content", "com.other.files", "com.other.files", ownAuthorities, "com.haroon.pdfeditor", "com.other",
+      "/storage/emulated/0/Download/a.pdf", listOf("/")))
 }
