@@ -97,9 +97,12 @@ class ExpiryTest {
     assertEquals(emptyMap<String, Long>(), Expiry.clampColumns("text", now - day, null, false, now))
   }
 
-  @Test fun `pinned clips and codes are never clamped`() {
+  // `at` is the newest-clip key: a pinned clip left dated a year ahead stayed the newest, so dedupe and "forget the deleted newest clip"
+  // compared against it instead of the clip really copied last.
+  @Test fun `a pinned clip's newest-clip time is clamped, its pin time is not, and codes are never clamped`() {
     for (kind in listOf("text", "secret", "image")) {
-      assertEquals(kind, emptyMap<String, Long>(), Expiry.clampColumns(kind, now + day, now + day, true, now))
+      assertEquals(kind, mapOf("at" to now), Expiry.clampColumns(kind, now + day, now + day, true, now))
+      assertEquals(kind, emptyMap<String, Long>(), Expiry.clampColumns(kind, now, now + day, true, now))
       assertFalse(kind, Expiry.expired(kind, now + day, true, now, 7))
     }
     // A future-dated code is deleted instead (see above), so it is never rewritten.
