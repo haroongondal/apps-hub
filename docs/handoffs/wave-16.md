@@ -36,3 +36,13 @@ Every failure found becomes a minimal fixed regression test plus a fix. Keep the
 - Not merged: w16/fz-secrets (ends at 34cc178b, plus d9f8bc6e). Its security review of the phone host normalisation was stopped before it finished. On resume, re-run that review first, then merge.
 - Then: full gates on wave-16, docs pass, close this handoff, bundle.
 - Do not start new waves until the owner says so.
+
+## Usage-limit rule (owner, 2026-12-03; applies to every wave from now on)
+Before every agent launch, every merge batch and every phase boundary, read this session's limit status: `get_session` with no id, field `external_metadata.rate_limit_info`.
+- **Continue** only while `status` is "allowed" and `isUsingOverage` is false.
+- **Pause** on `status` "allowed_warning" or "rejected", or on `isUsingOverage` true. That covers both the five_hour and the seven_day limit, whichever applies.
+  - Launch nothing new, and stop running agents.
+  - Record the exact state here.
+  - Schedule `send_later` for `resetsAt` plus 5 minutes, with the message: "Usage limit reset: continue the current wave from its handoff".
+- The owner's hard stop is the claude.ai setting Settings > Usage, which turns usage credits off or caps them.
+- **Resume:** paused on 2026-12-03 at about 01:45 UTC. Resumed at the owner's word at about 01:55 UTC. The limit status was allowed, five_hour, resetting 04:30 UTC, with no overage.
