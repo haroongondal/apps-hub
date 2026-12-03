@@ -3,7 +3,9 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import fs from 'node:fs';
 
-export const fakeProcess = { probe: new Map(), spawned: [] };
+// `onSpawn(args, finish)`, when set, decides when the child ends: finish(code, bytes) writes `bytes` (or a short file) at the
+// output and closes it. Like FFmpeg, a 'q' on stdin ends a running child (exit 255).
+export const fakeProcess = { probe: new Map(), spawned: [], onSpawn: null };
 
 export function execFile(file, args, options, callback) {
   const input = args.at(-1);
@@ -19,6 +21,22 @@ export function spawn(file, args) {
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
   child.kill = () => {};
+  if (fakeProcess.onSpawn) {
+    let closed = false;
+    const finish = (code, bytes) => {
+      if (closed) return;
+      closed = true;
+      const out = args.at(-1);
+      if (code === 0 && out !== '/dev/null') {
+        fs.writeFileSync(out, 'encoded');
+        if (bytes) fs.truncateSync(out, bytes);
+      }
+      child.emit('close', code);
+    };
+    child.stdin.on('data', d => { if (String(d).includes('q')) setImmediate(() => finish(255)); });
+    fakeProcess.onSpawn(args, finish);
+    return child;
+  }
   setImmediate(() => {
     fs.writeFileSync(args.at(-1), 'encoded');
     child.emit('close', 0);
