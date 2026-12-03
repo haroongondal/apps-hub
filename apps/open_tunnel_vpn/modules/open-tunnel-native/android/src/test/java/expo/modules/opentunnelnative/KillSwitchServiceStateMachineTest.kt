@@ -196,13 +196,13 @@ class KillSwitchServiceStateMachineTest {
         }
         is Msg.Release -> {
           create()
-          if (ServiceContracts.isStaleRelease(engine?.id, m.session)) return
+          val nextArmed = KillSwitch.onRelease(armed, killSwitchEnabled, engine?.id, m.session, m.revoked) ?: return
           if (m.revoked) wantBlock = false
           val ended = engine
           engine = null
           drain(ended, cleared = true)
           stopEngine(ended)
-          setArmed(KillSwitch.next(armed, killSwitchEnabled, if (m.revoked) KillSwitchEvent.ENGINE_REVOKED else KillSwitchEvent.ENGINE_ENDED))
+          setArmed(nextArmed)
           if (armed && holdBlock()) return
           endService()
         }

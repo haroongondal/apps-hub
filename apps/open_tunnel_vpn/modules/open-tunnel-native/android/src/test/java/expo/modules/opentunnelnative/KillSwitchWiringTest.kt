@@ -49,6 +49,35 @@ class KillSwitchWiringTest {
     assertFalse(ServiceContracts.stopRunOwnsEngine(5, 4))
   }
 
+  @Test fun aReleaseAsksTheDecisionThenStopsTheEngineAndHoldsTheBlockWhileArmed() {
+    val body = service.substringAfter("ServiceContracts.ACTION_RELEASE -> {").substringBefore("setServerActive(false)")
+    val code = body.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("//") }
+    assertEquals(
+      listOf(
+        "val current = engine?.let { (it as? OpenVpnEngine)?.session ?: 0L }",
+        "val revoked = intent?.getBooleanExtra(ServiceContracts.EXTRA_REVOKED, false) == true",
+        "val sender = intent?.getLongExtra(ServiceContracts.EXTRA_ENGINE, 0L) ?: 0L",
+        "val nextArmed = KillSwitch.onRelease(armed, killSwitchEnabled, current, sender, revoked)",
+        "if (nextArmed == null) {",
+        "Log.i(TAG, \"ignored a release from a replaced engine\")",
+        "return START_NOT_STICKY",
+        "}",
+        "engine?.let { runCatching { it.stop() } }",
+        "engine = null",
+        "TrafficTicker.stop()",
+        "setArmed(nextArmed)",
+        "if (armed && holdBlock()) return START_NOT_STICKY",
+      ),
+      code,
+    )
+    // Stale: another engine runs. Not stale: the sender itself, or no engine at all.
+    assertNull(KillSwitch.onRelease(armed = true, enabled = true, currentSession = 5, sender = 4, revoked = false))
+    assertEquals(true, KillSwitch.onRelease(armed = true, enabled = true, currentSession = 4, sender = 4, revoked = false))
+    assertEquals(true, KillSwitch.onRelease(armed = true, enabled = true, currentSession = null, sender = 4, revoked = false))
+    assertEquals(false, KillSwitch.onRelease(armed = true, enabled = true, currentSession = 4, sender = 4, revoked = true))
+    assertEquals(false, KillSwitch.onRelease(armed = false, enabled = true, currentSession = 4, sender = 4, revoked = false))
+  }
+
   @Test fun aStatusPostedWhileTheServiceHadNoEngineNeverTouchesTheSwitch() {
     for (state in TunnelStatus.ALL) {
       assertNull(KillSwitch.onEngineStatus(armed = false, enabled = true, postedBy = null, current = null, state = state))

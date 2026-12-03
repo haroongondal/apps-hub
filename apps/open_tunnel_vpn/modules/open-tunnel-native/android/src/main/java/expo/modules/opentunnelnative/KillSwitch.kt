@@ -28,6 +28,14 @@ object KillSwitch {
     return StatusStep(next, !holdsBlock(next, state))
   }
 
+  // OpenTunnelVpnService's RELEASE handler calls this with the session of the engine it runs (null for none) and the sender's.
+  // Null: the RELEASE comes from an engine a relay switch already replaced, and changes nothing. Else the new armed state; the
+  // service then stops the engine and holds the block while armed.
+  fun onRelease(armed: Boolean, enabled: Boolean, currentSession: Long?, sender: Long, revoked: Boolean): Boolean? {
+    if (ServiceContracts.isStaleRelease(currentSession, sender)) return null
+    return next(armed, enabled, if (revoked) KillSwitchEvent.ENGINE_REVOKED else KillSwitchEvent.ENGINE_ENDED)
+  }
+
   // ics-openvpn keeps its interface while reasserting (tun reopen is NOACTION or OPEN_BEFORE_CLOSE); a block would replace it.
   fun holdsBlock(armed: Boolean, status: String): Boolean =
     armed && status != TunnelStatus.CONNECTED && status != TunnelStatus.REASSERTING
