@@ -725,6 +725,22 @@ class AgentLoopTest {
     }
   }
 
+  @Test fun anApprovedTapOnAnUnlabelledSpotIsVoidIfAnotherAppIsInFrontMeanwhile() = runTest {
+    val here = screen("com.chat", "Chat", n("Ali", "com.chat"))
+    val other = screen("com.notes", "Notes", n("Shopping", "com.notes"))
+    val device = FakeDevice(here)
+    val script = Script(call("tap_at", """{"x":360,"y":200}"""), call("finish", """{"status":"failed","summary":"x"}"""))
+    val r = run(device, script)
+    launch { r.loop.run("t") }
+    runCurrent()
+    assertEquals("Tap a spot with no label", r.gates.pending()?.action)
+    device.current = other
+    r.gates.resolve(r.gates.pending()!!.id, approve = true, text = null)
+    advanceUntilIdle()
+    assertTrue(device.performed.isEmpty())
+    assertTrue(script.seen[1].contains("stale_screen"))
+  }
+
   private fun Screen.shifted(dy: Int, edit: (NodeRef) -> NodeRef = { it }) =
     copy(nodes = nodes.map { edit(it).copy(bounds = it.bounds.copy(top = it.bounds.top + dy, bottom = it.bounds.bottom + dy)) })
 
