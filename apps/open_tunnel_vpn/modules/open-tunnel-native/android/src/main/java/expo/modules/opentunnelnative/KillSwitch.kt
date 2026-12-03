@@ -12,6 +12,10 @@ object KillSwitch {
       KillSwitchEvent.ENGINE_REVOKED, KillSwitchEvent.USER_STOP, KillSwitchEvent.BLOCK_REVOKED -> false
     }
 
+  // A status the engine posted before a relay switch reaches the main thread after the new engine started: it speaks for an engine that
+  // is gone, so it must neither arm the switch nor lift the block held while the new engine connects.
+  fun fromCurrentEngine(postedBy: Any?, current: Any?): Boolean = postedBy === current
+
   // ics-openvpn keeps its interface while reasserting (tun reopen is NOACTION or OPEN_BEFORE_CLOSE); a block would replace it.
   fun holdsBlock(armed: Boolean, status: String): Boolean =
     armed && status != TunnelStatus.CONNECTED && status != TunnelStatus.REASSERTING
