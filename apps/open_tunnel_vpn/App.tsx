@@ -41,7 +41,7 @@ import {
   type TunnelSnapshot,
 } from './src/tunnel/tunnel-client.ts';
 import { oneAtATime } from './src/ui/one-at-a-time.ts';
-import { countryCode, countryOptions } from './src/ui/format.ts';
+import { countryCode, countryOptions, emptyServers } from './src/ui/format.ts';
 import { HomeScreen } from './src/ui/home-screen.tsx';
 import { ServerSheet } from './src/ui/server-sheet.tsx';
 import { shieldTarget } from './src/ui/shield-state.ts';
@@ -79,6 +79,10 @@ function OpenTunnelApp() {
   const [nodes, setNodes] = useState<readonly VpnNode[]>([]);
   const [activeNode, setActiveNode] = useState<VpnNode | null>(null);
   const [country, setCountry] = useState<string | null>(null);
+  // The picked country's label, kept so an empty country can still be named after a refresh drops all its relays.
+  const [countryName, setCountryName] = useState<string | null>(null);
+  // The home screen's country list; the server sheet opens it when the chosen country has no relays.
+  const [countryOpen, setCountryOpen] = useState(false);
   const [tunnel, setTunnel] = useState<TunnelSnapshot>({
     state: 'disconnected',
     message: null,
@@ -327,7 +331,8 @@ function OpenTunnelApp() {
 
   const autoSelect = useCallback(async (refetch = false) => {
     if (busy || scanning || shown.length === 0) {
-      if (shown.length === 0) setActionError('TunnelWall has no servers yet. Tap Refresh to get the server list.');
+      // "No servers yet" only when the whole list is empty; a country with no relays asks for another country.
+      if (shown.length === 0) setActionError(emptyServers(nodes.length, countryName).notice);
       return;
     }
     setActionError(null);
@@ -372,7 +377,7 @@ function OpenTunnelApp() {
     } finally {
       if (mountedRef.current) setScanning(false);
     }
-  }, [busy, scanning, startRelay, shown, client, database, refreshList, inCountry, rankByHistory]);
+  }, [busy, scanning, startRelay, shown, nodes.length, countryName, client, database, refreshList, inCountry, rankByHistory]);
 
   const lastState = useRef(tunnel.state);
   useEffect(() => {
@@ -565,8 +570,10 @@ function OpenTunnelApp() {
   );
 
   const selectCountry = useCallback(
-    (code: string | null) => {
+    (code: string | null, label?: string) => {
       setCountry(code);
+      setCountryName(code === null ? null : (label ?? code));
+      setActionError(null);
       // The connect button retries the last relay; it must not jump back to another country.
       if (!live && code !== null && activeNode !== null && countryCode(activeNode) !== code) setActiveNode(null);
     },
@@ -683,6 +690,8 @@ function OpenTunnelApp() {
             countries={countryOptions(nodes)}
             country={country}
             onSelectCountry={selectCountry}
+            countryOpen={countryOpen}
+            onCountryOpenChange={setCountryOpen}
             refreshing={refreshing}
             onRefreshList={() => {
               if (database !== null) void refreshList(database);
@@ -723,6 +732,12 @@ function OpenTunnelApp() {
         visible={sheet === 'servers'}
         onClose={() => setSheet('none')}
         nodes={shown}
+        totalCount={nodes.length}
+        countryName={countryName}
+        onPickCountry={() => {
+          setSheet('none');
+          setCountryOpen(true);
+        }}
         activeId={activeId}
         live={live}
         tunnel={tunnel}

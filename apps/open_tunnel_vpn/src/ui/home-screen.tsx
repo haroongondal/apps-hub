@@ -38,7 +38,10 @@ export interface HomeScreenProps {
   countries: readonly CountryOption[];
   /** Selected country code, or null for any country. */
   country: string | null;
-  onSelectCountry(code: string | null): void;
+  onSelectCountry(code: string | null, label: string): void;
+  /** The country list is open (App owns it, so the server sheet can open it when a country has no relays). */
+  countryOpen: boolean;
+  onCountryOpenChange(open: boolean): void;
   /** Relay-list refresh in progress (manual, pull-to-refresh, or auto). */
   refreshing: boolean;
   onRefreshList(): void;
@@ -59,6 +62,8 @@ export function HomeScreen({
   countries,
   country,
   onSelectCountry,
+  countryOpen,
+  onCountryOpenChange,
   refreshing,
   onRefreshList,
   loadError,
@@ -71,7 +76,6 @@ export function HomeScreen({
   const busy = tunnel.state === 'connecting' || tunnel.state === 'disconnecting';
   const live = tunnel.state === 'connected' || tunnel.state === 'reasserting' || busy;
   const { ring } = useTrafficRing(live ? tunnel.traffic : null);
-  const [countryOpen, setCountryOpen] = useState(false);
   const countryName = country === null ? 'Any country' : countries.find((option) => option.code === country)?.label ?? country;
   const countryChoices: readonly { code: string | null; label: string; count: number }[] = [
     { code: null, label: 'Any country', count: countries.reduce((sum, option) => sum + option.count, 0) },
@@ -124,7 +128,7 @@ export function HomeScreen({
           title="Country"
           subtitle={countryName}
           trailing={<Text variant="meta" tone="accent">{countryOpen ? 'Close' : 'Change'}</Text>}
-          onPress={() => setCountryOpen((open) => !open)}
+          onPress={() => onCountryOpenChange(!countryOpen)}
           accessibilityLabel={`Country, ${countryName}, ${countryOpen ? 'expanded' : 'collapsed'}`}
           accessibilityHint="Lists the countries that have relays"
         />
@@ -141,8 +145,8 @@ export function HomeScreen({
                 )
               }
               onPress={() => {
-                onSelectCountry(option.code);
-                setCountryOpen(false);
+                onSelectCountry(option.code, option.label);
+                onCountryOpenChange(false);
               }}
               accessibilityLabel={`${option.label}, ${option.count} relays`}
             />
