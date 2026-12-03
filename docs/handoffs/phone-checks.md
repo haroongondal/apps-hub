@@ -694,3 +694,14 @@ Written 2026-12-03 for branch `wave-16`. Every check below is **NOT RUN**. The c
 
 1. NOT RUN: Strongroom, autofill on a site with an international (IDN) host name: the saved login for that site is offered, and a look-alike host is not.
 2. TODO before release: paste the official Unicode License v3 text into strongroom-vault `idna-uts46.txt`.
+
+## Wave 17 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-17`. Every check below is **NOT RUN**. The code was not run on a phone in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: TunnelWall, kill switch on, connect to a relay, let it drop so the app moves to the next relay: while the next relay connects, other apps have no internet, and the switch is not armed late by the old relay.
+2. NOT RUN: TunnelWall, kill switch off, a first connect that fails: no block is left and other apps keep their internet.
+3. NOT RUN: Inflow, weekly reports on, let a weekly report be made, then change the phone's time zone (for example Karachi to London) and open the app: the same week is not made or announced again.
+4. NOT RUN: Nexus, Meeting, tap Start twice quickly: one recording runs, and Stop offers "Save the meeting you were recording?" with the sound recorded.
+5. NOT RUN: Nexus, Meeting, save a meeting and start a new one at once: the new meeting keeps recording and is offered when stopped.
+6. NOT RUN: Deputy, Repeating tab, a task whose last history line is older than 30 days and that has not run since: the old lines are gone from its history.

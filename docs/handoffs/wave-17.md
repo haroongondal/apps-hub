@@ -6,7 +6,7 @@ This wave continues the owner's standing instruction of 2026-12-02:
 - hand off before context runs out;
 - pause at usage limits.
 
-Branch `wave-17` was cut from `wave-16` at f9ad09a2. Nothing has been built yet. This file is the plan and the resume point.
+Branch `wave-17` was cut from `wave-16` at f9ad09a2. All six parts are built and merged; see "Done" below.
 
 ## Start here (a fresh session)
 1. If the repo is not already present, attach `apps-hub-waves.bundle` and run `git fetch <bundle> 'refs/heads/*:refs/heads/*'`. Then create worktree `wave-17` with `git worktree add /home/user/apps-hub-wt/wave-17 wave-17`.
@@ -59,10 +59,74 @@ Each builder writes deterministic, seeded, fast (under about 10 s) state-machine
   - Never launch Electron.
 
 ## Current state
-- 2026-12-03: plan written. No builders started. The last usage check was "allowed", five_hour, resetting 04:30 UTC, with no overage.
+- 2026-12-03: **Wave 17 is DONE.** All six parts are merged into `wave-17`, the last merge is db360eb7, and every end-of-wave gate passes. The usage check was "allowed" (five_hour, no overage) at every launch, merge and phase change; no pause was needed.
+
+## Done (2026-12-03)
+
+Merged, each `--no-ff`: sm-deputy (213ae92e), sm-nexus (b86812e6), sm-store (17fc782b), sm-inflow (4763ff47), sm-tunnelwall (b1b0b991) and sm-desktop (db360eb7).
+
+Every suite is seeded and runs in under about 4 s. Each oracle was checked by mutating the code under test and seeing the suite fail.
+
+| Part | Tests added | Bugs fixed (each with its own commit and test) |
+|---|---|---|
+| sm-deputy | AgentLoopStateMachineTest (400 seeds: nothing sends, pays, deletes or posts without the gate), ScheduleStateMachineTest (300 seeds: zones, DST, clock changes, lock, phone off) | Repeating-task history kept lines past 30 days when nothing new was written (221a9da9) |
+| sm-nexus | MeetingStateMachineTest, meeting-flow-sm (meeting flow moved into pure `meeting-flow.ts`), library-refold-sm (kills at any statement, VACUUM once) | A double tap on Start deleted the recording the first tap started (76b07d09); a save in flight cleared a meeting started since (a875a107); a session read failing after the row was saved failed the save (b19768f5) |
+| sm-store | InstallStateMachineTest (hash, signer and package checked before every commit, one commit per job), update notices, update-queue-sm (Update all) | None |
+| sm-inflow | MedicineRemindersStateMachineTest, AiRunStateMachineTest, ReportScheduleStateMachineTest, GmailSyncStateMachineTest | A week or month already reported was made and announced again after a time zone change (3921fd96) |
+| sm-tunnelwall | KillSwitchServiceStateMachineTest (3000 seeds over a model of Android VPN interfaces), auto-select-sm | A status from the replaced engine armed the switch or lifted the block held for the next relay (84225c82) |
+| sm-desktop | Autonomous Browsing `scheduler-sm.test.ts` (vitest, fake timers), Design Editor `ipc-sm.test.mjs` (fake Electron) | None |
+
+Gates on wave-17 (db360eb7 plus this docs commit):
+- `pnpm -r --workspace-concurrency=2 --no-bail test`: exit 0; node tests 4517 pass, 0 fail; Autonomous Browsing vitest 661 pass in 34 files.
+- `pnpm typecheck`: exit 0.
+- Release tests: 117/0.
+- `gate.sh --all`: 28 projects, 0 errors.
+- Harness, run one module at a time: 17 modules, 4002 tests, 0 failures, 0 errors, stubcalls=0 in every module:
+
+| Module | Tests |
+|---|---|
+| inflow-core | 1073 |
+| strongroom-vault | 733 |
+| deputy-agent | 549 |
+| design-media | 333 |
+| halo-engine | 292 |
+| ai-hub-core | 205 |
+| open-tunnel-native | 168 |
+| notch-island | 144 |
+| clipboard-core | 131 |
+| netlens-core | 121 |
+| nexus-links | 80 |
+| pdf-scan | 59 |
+| store-installer | 56 |
+| audio-chunks | 38 |
+| ai-hub-client | 14 |
+| place-reminders | 6 |
+| text-ocr | 0 |
+
+Phone checks: "Wave 17 (NOT RUN, after a release)" in `phone-checks.md`. AGENTS.md is unchanged: the fixes make the code do what it already says.
+
+## Decisions taken
+1. This phase-lead session had no Agent tool. The lead built each part itself, one at a time, and every review was a self-review (security review for the Deputy gate and the kill switch, code review for the rest).
+2. Deputy:
+   - After a time zone change, a new-zone time that falls earlier than the stale queued slot is not run that day and is not logged as a skip. This keeps one run per local day.
+   - Setting the clock back by hand and editing the task within the hour re-queues the same run time. It is rare and would need a stored last-due time, so it is left as is.
+   - A phone-off period gets at most one late skip.
+3. Nexus: if the app is killed between the VACUUM and its marker, VACUUM may run once more. This is harmless.
+4. Inflow:
+   - Neighbouring weeks or months around a time zone change may share or miss a few hours of transactions. Only a report covering more than half of a period stops that period from being made again.
+   - The Gmail state machine mirrors `GmailSync.syncSender` around the real `GmailRetry`, because the real sync needs a live IMAP folder.
+5. TunnelWall, noted and not fixed:
+   - The WireGuard engine going down on its own posts DISCONNECTED with no RELEASE, so no block is raised. WireGuard nodes cannot be added today (VPN Gate is OpenVPN only), so this is not reachable. Fix it before WireGuard nodes ship.
+   - A few milliseconds pass between an OpenVPN tunnel closing on a drop and the RELEASE that blocks again. This is inherent to the two-step hand-off.
+6. Desktop: PDF Editor desktop's `main.js` has no IPC handlers to model. In the scheduler, arming the hold timer for any run would behave the same, because the timer checks the active run.
+
+## Next (for whoever resumes)
+1. Follow the usage-limit rule above before every launch.
+2. Under the owner's standing instruction, pick the next wave from `docs/handoffs/` and the Autopilot "Later ideas", write its plan here first, and cut its branch from `wave-17`.
+3. Before WireGuard nodes ship: raise the block when the WireGuard engine goes down on its own (Decision 5).
 
 ## Owner to-dos carried forward
 - Before releasing Strongroom, paste the official Unicode License v3 text into `apps/strongroom/modules/strongroom-vault/android/src/main/resources/idna-uts46.txt`, at the TODO.
 - On the Mac, run the Gradle gates and `pnpm run doctor`.
-- Run the phone checks in `docs/handoffs/phone-checks.md`, Waves 4-16.
+- Run the phone checks in `docs/handoffs/phone-checks.md`, Waves 4-17.
 - Release each app when you choose, at version 2.0.0, passing the notes in docs/release-notes/2.0.0.
