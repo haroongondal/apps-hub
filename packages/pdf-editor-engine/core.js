@@ -352,10 +352,8 @@ window.pdfEditorShell = function (main) {
 
   function deleteSelected() { const pg = pages.find(p => p.annots.includes(sel)); if (pg) remove(pg, sel); }
   function undo() {
-    while (hist.length) {
-      const [pg, a] = hist.pop();
-      if (pg.annots.includes(a)) return remove(pg, a);
-    }
+    const step = RP.undoTarget(hist, pages);
+    if (step) remove(...step);
   }
   $('#del').onclick = deleteSelected;
   $('#undo').onclick = undo;

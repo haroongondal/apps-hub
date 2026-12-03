@@ -497,3 +497,22 @@ test('a page pdf-lib does not have is refused with a plain message, not a TypeEr
   assert.equal(err.pagesMismatch, true);
   assert.equal(require('./arabic-text.js').saveFailureMessage(err), "Save failed: this PDF's pages could not be read consistently. Save a copy of it in another app, then open the copy.");
 });
+
+// ---- Undo ----
+test('Undo takes back the newest item on a page still in the file, skipping items on a page the owner deleted', () => {
+  const p1 = { annots: [] as object[] }, p2 = { annots: [] as object[] };
+  const a = {}, b = {}, c = {};
+  p1.annots.push(a); p2.annots.push(b, c);
+  const hist: [typeof p1, object][] = [[p1, a], [p2, b], [p2, c]];
+  // the owner deletes page 2: the next Undo takes back the line on page 1, not an item no one can see
+  assert.deepEqual(RP.undoTarget(hist, [p1]), [p1, a]);
+  assert.equal(hist.length, 0);
+  assert.equal(RP.undoTarget(hist, [p1]), null);
+  // an item the owner already deleted is skipped too
+  const h2: [typeof p1, object][] = [[p1, a], [p1, {}]];
+  assert.deepEqual(RP.undoTarget(h2, [p1, p2]), [p1, a]);
+});
+
+test('core.js undoes through undoTarget', () => {
+  assert.match(read('./core.js'), /function undo\(\) \{\s*const step = RP\.undoTarget\(hist, pages\);/);
+});
