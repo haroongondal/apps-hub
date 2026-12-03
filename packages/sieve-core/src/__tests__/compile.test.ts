@@ -287,3 +287,20 @@ test('a block filter whose address is only | * and ^ is too general too: ^ match
   for (const e of out.errors) assert.match(e.reason, /too general: add an address/);
   assert.deepEqual(Object.values(out.sources), ['^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image']);
 });
+
+// Edges a hand-run mutation pass (Wave 19) found untested.
+test('with no regexLimit, Chrome\'s own cap of 1000 regex rules applies', async () => {
+  const lines = Array.from({ length: 1001 }, (_, i) => `/ban${i}er[0-9]/`).join('\n');
+  const out = await compileFilters(lines, { firstId: 1 });
+  assert.deepEqual(out.errors, []);
+  assert.equal(out.rules.filter((r) => r.condition.regexFilter).length, 1000);
+  assert.deepEqual(out.dropped, { 'regex-limit': 1 });
+});
+
+test('a rule that matches every address is still allowed when $to= limits where the request goes', async () => {
+  for (const line of ['||*^$to=example.com', '*$to=example.com', '$to=example.com']) {
+    const out = await compileFilters(line, { firstId: 1 });
+    assert.deepEqual(out.errors, [], line);
+    assert.equal(out.rules.length, 1, line);
+  }
+});
