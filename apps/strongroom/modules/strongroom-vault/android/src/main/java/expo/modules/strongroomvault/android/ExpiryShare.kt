@@ -4,6 +4,7 @@ import android.content.Context
 import expo.modules.strongroomvault.core.Entry
 import expo.modules.strongroomvault.core.ExpiryIndex
 import expo.modules.strongroomvault.core.ExpiryItem
+import expo.modules.strongroomvault.core.ExpiryShareLock
 
 // The expiry share's only data: kind, label and date per card, sealed with the device key so a sibling app can read it while
 // the vault is locked. Off by default; turning it off deletes the file.
@@ -11,7 +12,6 @@ internal object ExpiryShare {
   internal const val ON = "expiryShare"
   internal const val NAMES = "expiryShareNames"
   private const val FILE = "expiry.bin"
-  private val lock = Any()
 
   fun enabled(context: Context) = VaultHolder.prefs(context).getBoolean(ON, false)
 
@@ -30,17 +30,15 @@ internal object ExpiryShare {
     }
   }
 
-  // The switch is checked again under the lock: a sync thread that passed the check above can otherwise write after set(false) deleted the file.
-  internal fun writeIfStillOn(stillOn: () -> Boolean, write: () -> Unit, discard: () -> Unit) = synchronized(lock) {
-    if (stillOn()) try { write() } catch (e: Exception) { discard() }
-  }
+  // The switch is checked again under the lock (ExpiryShareLock): a sync thread that passed the check above can otherwise write after set(false).
+  internal fun writeIfStillOn(stillOn: () -> Boolean, write: () -> Unit, discard: () -> Unit) = ExpiryShareLock.writeIfStillOn(stillOn, write, discard)
 
-  fun delete(context: Context) = synchronized(lock) { VaultHolder.file(context, FILE).delete() }
+  fun delete(context: Context) = ExpiryShareLock.locked { VaultHolder.file(context, FILE).delete() }
 
   fun read(context: Context): List<ExpiryItem> = readIf(enabled(context)) {
-    val sealed = synchronized(lock) { with(VaultHolder) { file(context, FILE).readOrNull() } } ?: return@readIf emptyList()
+    val sealed = ExpiryShareLock.locked { with(VaultHolder) { file(context, FILE).readOrNull() } } ?: return@readIf emptyList()
     ExpiryIndex.decode(DeviceKey.open(sealed))
   }
 
-  internal fun readIf(enabled: Boolean, load: () -> List<ExpiryItem>): List<ExpiryItem> = if (enabled) load() else emptyList()
+  internal fun readIf(enabled: Boolean, load: () -> List<ExpiryItem>): List<ExpiryItem> = ExpiryShareLock.readIf(enabled, load)
 }
