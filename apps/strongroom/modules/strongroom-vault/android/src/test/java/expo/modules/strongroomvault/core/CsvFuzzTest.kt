@@ -47,7 +47,7 @@ class CsvFuzzTest {
     listOf(
       CsvExport.HEADER,
       listOf("Site", "https://example.org", "me", "pw", "", "login", "", "", "", "", "", "", "otpauth://totp/Site:me?secret=" + "A".repeat(32)),
-      listOf("Card", "", "", "", "n", "card", "Ana", "4111111111111111", "13", "-5", "123", "", ""),
+      listOf("Card", "", "", "", "n", "card", "Ana", "4111111111111111", "12", "-5", "123", "", ""),
       listOf("Note", "", "", "", "text", "note", "", "", "", "", "", "", ""),
     ),
   )
@@ -91,7 +91,7 @@ class CsvFuzzTest {
         val name = "n$round-$i " + f.junk(6)
         val note = if (f.chance(0.3)) "" else "x" + f.junk(10)
         when (f.int(3)) {
-          0 -> Entry.Card(name, f.junk(6), f.junk(6), f.pick(listOf(null, 1, 12, 13)), f.pick(listOf(null, 2030, 31)), f.junk(4), note, 1)
+          0 -> Entry.Card(name, f.junk(6), f.junk(6), f.pick(listOf(null, 1, 12)), f.pick(listOf(null, 2030, 31)), f.junk(4), note, 1)
           1 -> Entry.Note(name, note, 1)
           // Unique usernames too: two logins for one site and user with different passwords are flagged on purpose.
           else -> Entry.Login(

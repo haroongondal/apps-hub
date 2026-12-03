@@ -260,4 +260,16 @@ class GoogleImportTest {
     assertTrue(r.logins[6].note.startsWith(flagPrefix) && r.logins[7].note.startsWith(flagPrefix))
     assertTrue(r.logins.all { it.password.startsWith("pw") })
   }
+
+  @Test fun aCardExpiryMonthOutsideOneToTwelveRefusesTheImportWithAPlainLine() {
+    val head = CsvExport.HEADER.joinToString(",") + "\n"
+    fun card(month: String) = head + "Visa,,,,,card,Ana,4111111111111111,$month,2030,123,,\n"
+    for (bad in listOf("0", "13", "-1", "99", "1.5", "jan", "\u0661", "001")) {
+      val e = importError(card(bad))
+      assertEquals(bad, "Row 1 of this file has a card expiry month that isn't 1 to 12. Fix it in the file and import again.", e.message)
+    }
+    for ((text, month) in listOf("" to null, " 1 " to 1, "01" to 1, "12" to 12)) {
+      assertEquals(text, month, (GoogleImport.parse(card(text), 0L).cardsAndNotes.single() as Entry.Card).expMonth)
+    }
+  }
 }

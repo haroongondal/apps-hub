@@ -26,6 +26,7 @@ object GoogleImport {
   private const val FLAG_PREFIX = "Imported twice with different passwords. Delete the wrong one.\n"
   private const val ANDROID = "android://"
   private val PACKAGE = Regex("[A-Za-z0-9_.]+")
+  private val MONTH = Regex("[0-9]{1,2}")
 
   // place: what the login is for. A linked login uses its sites and apps; an unlinked one its raw URL (else its name), so unrelated ones never pool.
   private class Row(val place: List<Any>, val importedFrom: String?, val login: Entry.Login)
@@ -67,8 +68,12 @@ object GoogleImport {
       fun col(name: String) = cell(header.indexOf(name))
       when (col("type")) {
         "card" -> {
+          // An empty month is no month; anything else must be a month, or the card would fill forms with "13".
+          val monthText = col("exp_month").trim()
+          val month = if (monthText.isEmpty()) null else monthText.takeIf { MONTH.matches(it) }?.toIntOrNull()?.takeIf { it in 1..12 }
+            ?: throw ImportError("Row ${n + 1} of this file has a card expiry month that isn't 1 to 12. Fix it in the file and import again.")
           cardsAndNotes += Entry.Card(
-            cell(nameAt), col("holder"), col("number"), col("exp_month").trim().toIntOrNull(), col("exp_year").trim().toIntOrNull(), col("cvc"), cell(noteAt), now,
+            cell(nameAt), col("holder"), col("number"), month, col("exp_year").trim().toIntOrNull(), col("cvc"), cell(noteAt), now,
           )
           return@mapIndexedNotNull null
         }
