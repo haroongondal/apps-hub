@@ -5,7 +5,7 @@
 // or the cross-volume copy). After all jobs settle: a cancelled job is 'cancelled', put no file (nor .part) in the folder and
 // started no FFmpeg after the cancel; every other job is 'done' with exactly one file; and the queue always moves on.
 import { register } from 'node:module';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +20,11 @@ registerMedia();
 
 const MB = 1024 * 1024;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'de-cancel-'));
+// Every output the jobs wrote (0.4 to 0.9 GB a run) and the fake userData folder go when the file ends (temp-cleanup.test.mjs).
+after(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(fake.userData, { recursive: true, force: true });
+});
 const video = path.join(root, 'holiday.mp4');
 fs.writeFileSync(video, 'not really a video');
 fakeProcess.probe.set(video, {
