@@ -21,6 +21,9 @@ test('folder names are validated', async () => {
     await assert.rejects(lib.createFolder(name, null), code('invalid_name'), JSON.stringify(name));
   }
   await lib.createFolder('x'.repeat(100), null);
+  // The limit counts characters, not UTF-16 units: 100 emoji fit, 101 do not.
+  await lib.createFolder('\u{1F4C1}'.repeat(100), null);
+  await assert.rejects(lib.createFolder('\u{1F4C2}'.repeat(101), null), code('invalid_name'));
 });
 
 test('a name is unique within its parent, ignoring case', async () => {
