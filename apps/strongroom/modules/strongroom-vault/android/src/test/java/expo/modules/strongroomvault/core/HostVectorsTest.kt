@@ -16,8 +16,16 @@ import org.junit.Test
  * (WHATWG, UTS #46 non-transitional with CheckBidi and CheckJoiners). The phone must agree on every one.
  */
 class HostVectorsTest {
-  private val rows = Json.parseToJsonElement(javaClass.classLoader!!.getResource("host-vectors.json")!!.readText()).jsonObject["rows"]!!.jsonArray
-    .map { r -> r.jsonArray.map { it.jsonPrimitive.contentOrNull } }
+  private val file = Json.parseToJsonElement(javaClass.classLoader!!.getResource("host-vectors.json")!!.readText()).jsonObject
+  private fun section(key: String) = file[key]!!.jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.contentOrNull } }
+  private val rows = section("rows")
+
+  @Test fun pinnedRowsMatchToo() {
+    // xn--paypal- decodes to plain ASCII, which UTS #46 refuses; the phone fails safe there (Node 22 takes it).
+    val pinned = section("pinned")
+    assertEquals(listOf("xn--paypal-.com", null, null, "xn--paypal-.com", "xn--paypal-.com"), pinned.single())
+    for ((host, n, d) in pinned) assertEquals(host, listOf(n, d), listOf(Matching.normalizeHost(host!!), Matching.registrableDomain(host)))
+  }
 
   @Test fun theFuzzComparisonWithTheBrowserRulesHasNoDisagreements() {
     assertEquals(6000, rows.size)

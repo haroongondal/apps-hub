@@ -11,9 +11,9 @@ class TotpUri internal constructor(
   val algorithm: Otp.Digest,
   val digits: Int,
   val period: Int,
-  /** From the `issuer` parameter, else the label's prefix; control characters dropped (the [raw] URI keeps them). */
+  /** From the `issuer` parameter, else the label's prefix; control and format characters dropped (the [raw] URI keeps them). */
   val issuer: String?,
-  /** The label's account part, if any; control characters dropped (the [raw] URI keeps them). */
+  /** The label's account part, if any; control and format characters dropped (the [raw] URI keeps them). */
   val account: String?,
 ) {
   override fun toString() = "TotpUri(issuer=$issuer, account=$account, algorithm=$algorithm, digits=$digits, period=$period, secret=***)"
@@ -46,9 +46,16 @@ object Otp {
 
   private val ASCII_HEX = Regex("[+-]?[0-9a-fA-F]+")
 
-  /** A name as the screens show it: control characters (Cc) dropped, then trimmed; the stored URI keeps them. */
-  private fun shown(text: String): String? =
-    text.filterNot { Character.getType(it) == Character.CONTROL.toInt() }.trim().ifEmpty { null }
+  /**
+   * A name as the screens show it: control (Cc) and format (Cf) characters dropped, so neither a NUL nor a bidi override such as
+   * U+202E reaches a screen, then trimmed; the stored URI keeps them.
+   */
+  private fun shown(text: String): String? = buildString {
+    text.codePoints().forEach { cp ->
+      val type = Character.getType(cp)
+      if (type != Character.CONTROL.toInt() && type != Character.FORMAT.toInt()) appendCodePoint(cp)
+    }
+  }.trim().ifEmpty { null }
 
   private fun asciiInt(text: String): Int? = if (ASCII_INT.matches(text)) text.toIntOrNull() else null
 

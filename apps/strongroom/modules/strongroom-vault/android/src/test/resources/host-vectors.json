@@ -1,4 +1,7 @@
-{"note":"Seeded hosts as [host, normalizeHost, registrableDomain] under the WHATWG URL host rules (UTS #46 non-transitional with CheckBidi and CheckJoiners), what browsers apply; the phone (Matching) must match every row. A row with two more values is one where Node 22's own URL parser (Ada 2.9.2) skips RFC 5893 for a label and accepts the host: those values are what the extension's test, run on Node, gets there. Made by a seeded generator from the extension's normalizeHost with tr46 5.1.1 as the URL parser's domain to ASCII.",
+{"note":"Seeded hosts as [host, normalizeHost, registrableDomain] under the WHATWG URL host rules (UTS #46 non-transitional with CheckBidi and CheckJoiners), what browsers apply; the phone (Matching) must match every row. A row with two more values is one where Node 22's own URL parser (Ada 2.9.2) accepts a host the browser rules refuse (it skips RFC 5893 for a label, or takes a punycode label that decodes to plain ASCII such as xn--paypal-): those values are what the extension's test, run on Node, gets there. pinned: rows kept apart from the 6,000 seeded ones. Made by a seeded generator from the extension's normalizeHost with tr46 5.1.1 as the URL parser's domain to ASCII.",
+"pinned":[
+["xn--paypal-.com",null,null,"xn--paypal-.com","xn--paypal-.com"]
+],
 "rows":[
 ["😀\u001f","xn--e28h",null],
 ["BÜCHER","xn--bcher-kva",null],

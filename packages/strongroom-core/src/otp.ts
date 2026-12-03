@@ -19,9 +19,9 @@ export type TotpUri = {
   algorithm: Digest;
   digits: number;
   period: number;
-  /** From the `issuer` parameter, else the label's prefix; control characters dropped (`raw` keeps them). */
+  /** From the `issuer` parameter, else the label's prefix; control and format characters dropped (`raw` keeps them). */
   issuer: string | null;
-  /** The label's account part, if any; control characters dropped (`raw` keeps them). */
+  /** The label's account part, if any; control and format characters dropped (`raw` keeps them). */
   account: string | null;
 };
 
@@ -117,8 +117,9 @@ const intOrNull = (text: string): number | null => {
   return Number.isSafeInteger(n) && n >= -2147483648 && n <= 2147483647 ? n : null;
 };
 
-/** A name as the screens show it: control characters (Cc) dropped, then trimmed; the stored URI keeps them. Mirrors Kotlin. */
-const shown = (text: string): string | null => trim(text.replace(/\p{Cc}/gu, '')) || null;
+/** A name as the screens show it: control (Cc) and format (Cf) characters, such as a NUL or a U+202E bidi override, dropped,
+ * then trimmed; the stored URI keeps them. Mirrors Kotlin. */
+const shown = (text: string): string | null => trim(text.replace(/[\p{Cc}\p{Cf}]/gu, '')) || null;
 
 function checked(uri: string): TotpUri {
   const trimmed = trim(uri);

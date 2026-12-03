@@ -136,8 +136,10 @@ class MigrationImportFuzzTest {
       if (listOfNotNull(issuer, name).any { s -> !Charsets.UTF_8.newEncoder().canEncode(s) }) return@repeat
       val n = name?.trim()?.takeIf { it.isNotEmpty() }
       val account = if (n != null && n.length > i.length + 1 && n.startsWith(i, ignoreCase = true) && n[i.length] == ':') n.substring(i.length + 1) else n
-      // The names shown drop control characters (the stored URI keeps them).
-      fun shown(s: String?) = s?.filterNot { Character.getType(it) == Character.CONTROL.toInt() }?.trim()?.takeIf { it.isNotEmpty() }
+      // The names shown drop control and format characters (the stored URI keeps them).
+      fun shown(s: String?) = s?.let { t ->
+        buildString { t.codePoints().forEach { if (Character.getType(it) != Character.CONTROL.toInt() && Character.getType(it) != Character.FORMAT.toInt()) appendCodePoint(it) } }
+      }?.trim()?.takeIf { it.isNotEmpty() }
       assertEquals(uri, shown(i), t!!.issuer)
       assertEquals(uri, shown(account), t.account)
     }
