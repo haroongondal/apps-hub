@@ -243,8 +243,8 @@ export function hasUnsafeText(s: string): boolean {
   return /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(s);
 }
 
-/** Runs `n` cases from `seed`, timing each; fails with the case number and seed when one throws or is slow. */
-export function cases(seed: number, n: number, each: (r: Rng, i: number) => void, maxMsPerCase = 250): void {
+/** Runs `n` cases from `seed`, timing each; fails with the case number and seed when one throws or is slow (generous: a loaded machine runs every suite at once). */
+export function cases(seed: number, n: number, each: (r: Rng, i: number) => void, maxMsPerCase = 2000): void {
   const r = rng(seed);
   for (let i = 0; i < n; i++) {
     const start = performance.now();

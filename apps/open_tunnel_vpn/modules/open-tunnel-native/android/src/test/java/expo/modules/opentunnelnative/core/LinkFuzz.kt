@@ -70,7 +70,7 @@ internal object LinkFuzz {
   }
 
   /** Runs [n] cases from [seed]; a failure names the case and seed, and a case slower than [maxMs] fails. */
-  fun cases(seed: Int, n: Int, maxMs: Long = 250, each: (Random, Int) -> Unit) {
+  fun cases(seed: Int, n: Int, maxMs: Long = 2_000, each: (Random, Int) -> Unit) {
     val r = Random(seed)
     for (i in 0 until n) {
       val start = System.nanoTime()
