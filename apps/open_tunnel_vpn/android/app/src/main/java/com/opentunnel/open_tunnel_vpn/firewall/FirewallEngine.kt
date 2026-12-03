@@ -87,7 +87,7 @@ class FirewallEngine(
   fun start(tunFd: ParcelFileDescriptor, systemDns: String): Boolean {
     if (tunnel != null) return true
     return try {
-      rules = store.rules()
+      rules = currentRules()
       labels.clear()
       unmatchedPostflows.set(0)
       untrackedFlows.set(0)
@@ -156,7 +156,7 @@ class FirewallEngine(
 
   fun reload() {
     val before = rules
-    val after = store.rules()
+    val after = currentRules()
     rules = after
     val changed = (before.keys + after.keys).filter { ruleOf(before, it) != ruleOf(after, it) }.toSet()
     closeBlocked(changed)
@@ -189,6 +189,9 @@ class FirewallEngine(
     running.closeConns(ids.joinToString(","))
     Log.i(TAG, "closed ${ids.size} open flows")
   }
+
+  /** A rule whose UID now belongs to another app (the first was uninstalled) is left out. */
+  private fun currentRules(): Map<Int, FirewallRule> = service.packageManager.let { pm -> store.rules { pm.getPackagesForUid(it) } }
 
   private fun ruleOf(all: Map<Int, FirewallRule>, uid: Int): FirewallRule = all[uid] ?: FirewallRule.ALLOW
 

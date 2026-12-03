@@ -64,4 +64,38 @@ class FirewallContractTest {
     assertTrue(FirewallContract.serverHoldsSlot(TunnelStatus.DISCONNECTING))
     assertTrue(FirewallContract.serverHoldsSlot(TunnelStatus.REASSERTING))
   }
+
+  private fun packages(vararg byUid: Pair<Int, Array<String>>): (Int) -> Array<String>? {
+    val map = byUid.toMap()
+    return { map[it] }
+  }
+
+  @Test
+  fun aRuleFollowsTheAppItWasSetForNotAReusedUid() {
+    // Shop was blocked and uninstalled; Android gave its UID to Bank, which must not inherit the block.
+    val rows = listOf(Triple(10_123, "com.shop", "BLOCK_ALWAYS"), Triple(10_124, "com.game", "BLOCK_ON_MOBILE"))
+    val live = FirewallContract.liveRules(rows, packages(10_123 to arrayOf("com.bank"), 10_124 to arrayOf("com.game")))
+    assertEquals(mapOf(10_124 to FirewallRule.BLOCK_ON_MOBILE), live)
+  }
+
+  @Test
+  fun aSharedUidKeepsItsRuleWhileThePackageIsAnyOfItsPackages() {
+    val rows = listOf(Triple(1_000, "com.android.settings", "BLOCK_ALWAYS"))
+    val live = FirewallContract.liveRules(rows, packages(1_000 to arrayOf("android", "com.android.settings")))
+    assertEquals(mapOf(1_000 to FirewallRule.BLOCK_ALWAYS), live)
+  }
+
+  @Test
+  fun aUidNoAppHoldsNowKeepsItsRuleSoABlockNeverFailsOpen() {
+    val rows = listOf(Triple(10_200, "com.gone", "BLOCK_ALWAYS"), Triple(10_201, null, "BLOCK_ALWAYS"))
+    val live = FirewallContract.liveRules(rows, packages(10_201 to emptyArray()))
+    assertEquals(mapOf(10_200 to FirewallRule.BLOCK_ALWAYS, 10_201 to FirewallRule.BLOCK_ALWAYS), live)
+  }
+
+  @Test
+  fun aRowWithAnUnknownRuleIsSkippedNotFatal() {
+    val rows = listOf(Triple(10_300, "com.a", "block_always"), Triple(10_301, "com.b", null), Triple(10_302, "com.c", "ALLOW"))
+    val live = FirewallContract.liveRules(rows, packages(10_300 to arrayOf("com.a"), 10_301 to arrayOf("com.b"), 10_302 to arrayOf("com.c")))
+    assertEquals(mapOf(10_302 to FirewallRule.ALLOW), live)
+  }
 }

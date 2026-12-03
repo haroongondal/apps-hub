@@ -56,9 +56,13 @@ class FirewallStore(context: Context) {
     db.insertWithOnConflict("rules", null, values, SQLiteDatabase.CONFLICT_REPLACE)
   }
 
-  fun rules(): Map<Int, FirewallRule> =
-    db.rawQuery("SELECT uid, rule FROM rules", null).use { c ->
-      buildMap { while (c.moveToNext()) put(c.getInt(0), FirewallRule.valueOf(c.getString(1))) }
+  /** The rules that apply now ([FirewallContract.liveRules]): a rule set for an app whose UID went to another app is left out. */
+  fun rules(packagesForUid: (Int) -> Array<String>?): Map<Int, FirewallRule> =
+    db.rawQuery("SELECT uid, pkg, rule FROM rules", null).use { c ->
+      val rows = buildList {
+        while (c.moveToNext()) add(Triple(c.getInt(0), if (c.isNull(1)) null else c.getString(1), if (c.isNull(2)) null else c.getString(2)))
+      }
+      FirewallContract.liveRules(rows, packagesForUid)
     }
 
   /** One transaction for the whole batch, never one write per entry. */

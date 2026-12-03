@@ -515,7 +515,8 @@ class OpenTunnelNativeModule : Module() {
     /** Every installed app that can use the network, one entry per UID, with its rule (allow when it has none). */
     AsyncFunction("getAppRules") { promise: Promise ->
       firewall(promise) { context ->
-        promise.resolve(installedAppRules(context, firewallStore(context).rules()))
+        val pm = context.packageManager
+        promise.resolve(installedAppRules(context, firewallStore(context).rules { pm.getPackagesForUid(it) }))
       }
     }
 
