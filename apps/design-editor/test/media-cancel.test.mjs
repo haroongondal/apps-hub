@@ -96,3 +96,54 @@ test('a job cancelled while its output is moved into the folder leaves no file t
     reset();
   }
 });
+
+test('a cancel between two size attempts starts no further attempt', async () => {
+  const dir = fs.mkdtempSync(path.join(root, 'retry-'));
+  const [input] = await pick('media-pick', video);
+  const folder = await pick('media-pick-folder', dir);
+  let id = null;
+  const spawned = [];
+  // Every attempt comes out too big, so the runner would try again; the owner cancels as the first attempt's size is read.
+  fakeProcess.onSpawn = (args, finish) => {
+    spawned.push(args.at(-1));
+    setImmediate(() => finish(0, 40 * MB));
+  };
+  fakeFs.stat = async (file, real) => {
+    if (/attempt-1\./.test(file)) await fake.invoke('media-cancel', id);
+    return real(file);
+  };
+  try {
+    [id] = await fake.invoke('media-enqueue', [{ folderId: folder.id, spec: { tool: 'size', inputId: input.id, targetBytes: 20 * MB, encoder: 'hw-hevc' } }]);
+    const [job] = await settled([id]);
+    assert.equal(job.state, 'cancelled');
+    assert.deepEqual(spawned.filter(o => /attempt-2/.test(o)), [], 'a second attempt started after the cancel');
+    assert.equal(job.attempt, 1);
+    assert.deepEqual(files(dir), []);
+  } finally {
+    reset();
+  }
+});
+
+test('a cancel between the two passes of an x264 attempt starts no second pass', async () => {
+  const dir = fs.mkdtempSync(path.join(root, 'pass-'));
+  const [input] = await pick('media-pick', video);
+  const folder = await pick('media-pick-folder', dir);
+  let id = null;
+  const passes = [];
+  fakeProcess.onSpawn = (args, finish) => {
+    const pass = args.includes('1') && args.at(-1) === '/dev/null' ? 1 : 2;
+    passes.push(pass);
+    // Pass one ends cleanly, and the cancel lands before pass two can start.
+    if (pass === 1) setImmediate(() => { finish(0); void fake.invoke('media-cancel', id); });
+    else setImmediate(() => finish(0, 5 * MB));
+  };
+  try {
+    [id] = await fake.invoke('media-enqueue', [{ folderId: folder.id, spec: { tool: 'size', inputId: input.id, targetBytes: 20 * MB, encoder: 'x264' } }]);
+    const [job] = await settled([id]);
+    assert.equal(job.state, 'cancelled');
+    assert.deepEqual(passes, [1], 'pass two started after the cancel');
+    assert.deepEqual(files(dir), []);
+  } finally {
+    reset();
+  }
+});

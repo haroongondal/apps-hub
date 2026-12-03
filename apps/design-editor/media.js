@@ -195,6 +195,8 @@ async function runJob(job) {
       if (plan.tool === 'size' && plan.attempt === 1) await recordRatio(plan, bytes);
       const next = checkOutput(plan, bytes);
       if (!next.ok) throw new Error(refusalText(next));
+      // A cancel that landed after FFmpeg ended (between attempts, or before the move) stops here: no retry, no file.
+      if (cancelled.has(job.id)) throw new Error('Cancelled');
       if (next.plan === plan) {
         const output = await publish(job, out, m);
         // A cancel that landed while the file was moved in: the owner asked for no file, so the one just made goes.
@@ -242,8 +244,13 @@ async function encode(jobId, plan, input, out, tmp) {
   }
 }
 
+// A cancel with no FFmpeg running (before the first pass, between the two passes) is seen here, so no new child starts.
 function runFfmpeg(jobId, args, durationS, [from, to]) {
   return new Promise((resolve, reject) => {
+    if (cancelled.has(jobId)) {
+      reject(new Error('Cancelled'));
+      return;
+    }
     const child = spawn(FFMPEG, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     children.set(jobId, child);
     child.stdin.on('error', () => {});
