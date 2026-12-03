@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Group, Notice, Pill, RecordMenu, Row, Sheet, Text, confirmAction, space, type Tone } from '@apps-hub/ui';
 import DeputyAgent, { type RunSummary, type ServiceState } from 'deputy-agent';
-import { StepRow } from './RunPanel';
+import { DetailsRow, StepRow } from './RunPanel';
+import { costText, runSubtitle } from './runText';
 import { ScheduleSheet } from './ScheduleSheet';
 import { TaskSheet } from './SavedTasks';
 
@@ -67,7 +68,7 @@ export function History({ state, refresh }: { state: ServiceState; refresh: () =
           <Row
             key={r.runId}
             title={r.task}
-            subtitle={`${new Date(r.startedAt).toLocaleString()}, ${r.steps} ${r.steps === 1 ? 'step' : 'steps'}, $${r.costUsd.toFixed(4)}`}
+            subtitle={runSubtitle(r, new Date(r.startedAt).toLocaleString())}
             trailing={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                 <Pill {...STATUS[r.status]} />
@@ -104,13 +105,18 @@ export function History({ state, refresh }: { state: ServiceState; refresh: () =
 
 export function RunSheet({ run, onClose, onSave, onRepeat }: { run: RunSummary; onClose: () => void; onSave?: () => void; onRepeat?: () => void }) {
   const [events] = useState(() => DeputyAgent.getRunLog(run.runId));
+  const [details, setDetails] = useState(false);
+  const steps = events.filter((e) => e.type === 'step');
   return (
     <Sheet visible onClose={onClose} title="Past task">
       <Text>{run.task}</Text>
       <Notice tone={STATUS[run.status].tone} title={STATUS[run.status].label}>
-        {run.summary ?? `${run.steps} steps, $${run.costUsd.toFixed(4)}`}
+        {run.summary ?? `${run.steps} ${run.steps === 1 ? 'step' : 'steps'}, ${costText(run.costUsd)}`}
       </Notice>
-      <Group>{events.map((e, i) => (e.type === 'step' ? <StepRow key={i} step={e} /> : null))}</Group>
+      <Group>
+        {steps.map((e, i) => (e.type === 'step' ? <StepRow key={i} step={e} details={details} /> : null))}
+        {steps.length > 0 && <DetailsRow open={details} onToggle={() => setDetails((d) => !d)} />}
+      </Group>
       {onSave && <Button label="Save as task" variant="secondary" onPress={onSave} block />}
       {onRepeat && run.status !== 'running' && <Button label="Repeat this task" variant="secondary" onPress={onRepeat} block />}
     </Sheet>

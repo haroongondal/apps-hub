@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { Button, Field, Group, Notice, Pill, Readout, Row, Text, space, type Tone } from '@apps-hub/ui';
 import DeputyAgent, { type Gate, type RunEvent, type RunSnapshot, type RunStatus, type ServiceState } from 'deputy-agent';
+import { ENDING_LABELS, costLabel, endingActions, stepDetails, stepLine, type EndingAction } from './runText';
 import { canRun } from './setup';
 import { SpeakTask } from './SpeakTask';
 import { UntrustedWifiLine } from './UntrustedWifiLine';
@@ -23,10 +24,15 @@ const ENDINGS: Record<RunStatus, { title: string; tone: Tone }> = {
   interrupted: { title: 'The task was cut off', tone: 'warn' },
 };
 
-export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () => void }) {
+// The run the Task field started and its exact text: only that one gets Try again (see endingActions). Kept outside the
+// component so it outlives a tab switch, and only in memory: it is gone when Deputy's process ends.
+const own: { last: { runId: string; task: string } | null } = { last: null };
+
+export function RunPanel({ state, refresh, onRaiseLimit }: { state: ServiceState; refresh: () => void; onRaiseLimit: () => void }) {
   const [task, setTask] = useState('');
   const [run, setRun] = useState<RunSnapshot>(() => DeputyAgent.getRun());
   const [error, setError] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
 
   useEffect(() => setRun(DeputyAgent.getRun()), [state]);
   useEffect(() => {
@@ -35,7 +41,8 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
   }, []);
 
   const start = (text: string) => {
-    const { error } = DeputyAgent.startRun(text.trim());
+    const { runId, error } = DeputyAgent.startRun(text.trim());
+    if (runId) own.last = { runId, task: text.trim() };
     setError(error);
     setRun(DeputyAgent.getRun());
     refresh();
@@ -44,6 +51,15 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
   const steps = run.events.filter((e) => e.type === 'step');
   const end = run.events.find((e) => e.type === 'finished');
   const cost = run.events.reduce((usd, e) => ('costUsd' in e ? e.costUsd : usd), 0);
+  const ownStart = own.last !== null && own.last.runId === run.runId;
+  // The text of the last run, for Change the task: this field's own, else History's record of it.
+  const lastText = () => (ownStart ? own.last?.task : DeputyAgent.listRuns(5).find((r) => r.runId === run.runId)?.task) ?? '';
+  const act = (a: EndingAction) => {
+    if (a === 'retry') start(own.last?.task ?? '');
+    else if (a === 'edit') setTask(lastText());
+    else onRaiseLimit();
+  };
+  const actions = end?.type === 'finished' && !run.active ? endingActions(end.status, ownStart) : [];
 
   return (
     <>
@@ -71,20 +87,47 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
                 {end.summary ?? ''}
               </Notice>
             )}
-            <Readout value={`$${cost.toFixed(4)}`} label={run.active ? 'Cost so far' : 'Cost'} />
+            {actions.length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                {actions.map((a, i) => (
+                  <Button
+                    key={a}
+                    label={ENDING_LABELS[a]}
+                    variant={i === 0 ? 'primary' : 'secondary'}
+                    onPress={() => act(a)}
+                    disabled={a === 'retry' && (!canRun(state) || state.runActive)}
+                  />
+                ))}
+              </View>
+            )}
+            <Readout value={costLabel(cost)} label={run.active ? 'Cost so far' : 'Cost'} />
             {run.active && <Button label="Stop" variant="danger" onPress={() => DeputyAgent.stopRun()} block />}
           </View>
-          {steps.map((s, i) => (s.type === 'step' ? <StepRow key={i} step={s} /> : null))}
+          {steps.map((s, i) => (s.type === 'step' ? <StepRow key={i} step={s} details={details} /> : null))}
+          {steps.length > 0 && <DetailsRow open={details} onToggle={() => setDetails((d) => !d)} />}
         </Group>
       )}
     </>
   );
 }
 
-export function StepRow({ step: s }: { step: Extract<RunEvent, { type: 'step' }> }) {
-  const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-  const timing = s.modelMs > 0 ? ` (model ${secs(s.modelMs)}, action ${secs(s.actMs)})` : '';
-  return <Row title={`${s.n}. ${s.action}`} subtitle={`${s.app}: ${s.result}${timing}`} trailing={<Pill {...VERDICTS[s.verdict]} />} />;
+/** A step as the owner reads it: the action and its result. With Details open, how long it took as a second line. */
+export function StepRow({ step: s, details = false }: { step: Extract<RunEvent, { type: 'step' }>; details?: boolean }) {
+  const timing = details ? stepDetails(s) : '';
+  return <Row title={`${s.n}. ${s.action}`} subtitle={timing ? `${stepLine(s)}\n${timing}` : stepLine(s)} trailing={<Pill {...VERDICTS[s.verdict]} />} />;
+}
+
+/** The one row that shows or hides the step timings (P2: developer numbers stay out of the owner's first view). */
+export function DetailsRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <Row
+      title={open ? 'Hide details' : 'Details'}
+      subtitle={open ? undefined : 'How long each step took'}
+      onPress={onToggle}
+      accessibilityState={{ expanded: open }}
+      accessibilityHint={open ? 'Hides the step timings' : 'Shows how long Deputy thought and acted at each step'}
+    />
+  );
 }
 
 function GateCard({ gate, onAnswered }: { gate: Gate; onAnswered: () => void }) {
