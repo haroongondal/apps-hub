@@ -62,6 +62,7 @@ class StoreInstallerModule : Module() {
     Function("getServiceSettings") { Health.settings(context) }
     AsyncFunction("queryHealth") Coroutine { authority: String, appId: String -> Health.report(context, authority, appId) }
     Function("openAppSettings") { packageName: String -> Health.openAppSettings(context, packageName) }
+    Function("openApp") { packageName: String -> Opener.open(context, packageName) }
     Function("openAccessibilitySettings") { Health.openAccessibilitySettings(context) }
     Function("openListenerSettings") { packageName: String, className: String? -> Health.openListenerSettings(context, packageName, className) }
   }

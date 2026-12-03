@@ -59,6 +59,8 @@ interface StoreInstallerApi {
   /** Rows of `content://<authority>/health` (at most 2, unvalidated), or null on any failure, after 3 s, or when the provider is not the sibling that `appId` (a release app id) names in the native sibling table, signed with the Store's key. */
   queryHealth(authority: string, appId: string): Promise<unknown[] | null>;
   openAppSettings(packageName: string): void;
+  /** Opens one of the owner's apps (Store's own table, signer checked natively). False when it could not. */
+  openApp(packageName: string): boolean;
   openAccessibilitySettings(): void;
   openListenerSettings(packageName: string, className: string | null): void;
   addListener(event: 'onInstallStatus', listener: (e: InstallStatusEvent) => void): { remove(): void };

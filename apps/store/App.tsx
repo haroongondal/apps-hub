@@ -26,9 +26,11 @@ import { fetchManifest, signUrl, type Credentials } from './src/api';
 import { freshActive } from './src/active-installs';
 import { formatSize, meteredAsk } from './src/download-size';
 import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
-import { appStatus, rowPackage, type Installed } from './src/status';
+import { appStatus, openablePackage, rowPackage, type Installed } from './src/status';
+import { needsLookIds, needsLookNotice } from './src/health';
+import { acceptResult, nextRequestId } from './src/read-order';
 import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, resumeQueue, startQueue, updatePlan, type QueueState, type Step } from './src/update-queue';
-import { HealthScreen } from './src/HealthScreen';
+import { HealthScreen, readHealth, type Snapshot } from './src/HealthScreen';
 import { LinksScreen } from './src/LinksScreen';
 
 const CHECK_INTERVALS = [
@@ -144,6 +146,16 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const [showHealth, setShowHealth] = useState(false);
   const closeHealth = useCallback(() => setShowHealth(false), []);
   const [showLinks, setShowLinks] = useState(false);
+  // ST1: the same health read as Setup and health, so a row can say "Needs a look" without opening that screen.
+  const [health, setHealth] = useState<Snapshot | null>(null);
+  const healthReads = useRef(0);
+  const checkHealth = useCallback(() => {
+    const id = nextRequestId(healthReads);
+    readHealth().then(
+      (next) => acceptResult(healthReads.current, id) && setHealth(next),
+      () => undefined,
+    );
+  }, []);
   const closeLinks = useCallback(() => setShowLinks(false), []);
   const openLinks = useCallback(() => setShowLinks(true), []);
 
@@ -183,6 +195,14 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     const sub = AppState.addEventListener('change', (s) => s === 'active' && readInstalled(manifest));
     return () => sub.remove();
   }, [manifest, readInstalled]);
+
+  // Read again on coming back to the list (from Setup and health or another app) and whenever installs change.
+  useEffect(() => {
+    if (showHealth) return;
+    checkHealth();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && checkHealth());
+    return () => sub.remove();
+  }, [showHealth, installed, checkHealth]);
 
   // Packages heard from since the active installs read started: their events are newer than that read.
   const heardSinceRead = useRef<Set<string> | null>(null);
@@ -343,10 +363,14 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const statuses = apps.map((a) => appStatus(a, installed[a.id] ?? null));
   const plan = updatePlan(apps, statuses);
   const subtitle = manifest ? listSummary(statuses) : error ? undefined : 'Loading your apps';
+  const names = Object.fromEntries(apps.map((a) => [a.id, a.name]));
+  const lookIds = health ? needsLookIds(health.apps, health.settings, health.reports, names) : [];
+  const lookOrdered = apps.filter((a) => lookIds.includes(a.id)).map((a) => a.id);
+  const look = needsLookNotice(lookOrdered, names);
   const retry = <Button label="Try again" variant="secondary" size="sm" onPress={refresh} busy={refreshing} />;
 
   if (showHealth && showLinks) return <LinksScreen onBack={closeLinks} />;
-  if (showHealth) return <HealthScreen names={Object.fromEntries(apps.map((a) => [a.id, a.name]))} onBack={closeHealth} onOpenLinks={openLinks} />;
+  if (showHealth) return <HealthScreen names={names} onBack={closeHealth} onOpenLinks={openLinks} />;
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={refresh}>
@@ -360,6 +384,12 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
       {problems[''] && (
         <Notice tone="danger" title={problems[''].title} action={<Button label="Dismiss" variant="ghost" size="sm" onPress={() => report('', null)} />}>
           {problems[''].body}
+        </Notice>
+      )}
+
+      {look && (
+        <Notice tone="warn" title={look.title} action={<Button label="Open" size="sm" variant="secondary" onPress={() => setShowHealth(true)} accessibilityHint="Opens Setup and health" />}>
+          {look.body}
         </Notice>
       )}
 
@@ -390,6 +420,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
             const busy = pkg ? progress[pkg] : undefined;
             const problem = pkg ? problems[pkg] : undefined;
             const lines = versionLines(item, installed[item.id] ?? null);
+            const openPkg = openablePackage(item, status);
             return (
               <Row
                 key={item.id}
@@ -398,6 +429,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
                   <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm }}>
                     <Text variant="bodyStrong">{item.name}</Text>
                     <Pill label={pill.label} tone={pill.tone} />
+                    {lookIds.includes(item.id) && <Pill label="Needs a look" tone="warn" />}
                   </View>
                 }
                 subtitle={[
@@ -426,6 +458,16 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
                       variant={status.action === 'Reinstall' ? 'secondary' : 'primary'}
                       onPress={() => install(item)}
                       accessibilityHint={`${status.action}s ${item.name}`}
+                    />
+                  ) : !busy && openPkg ? (
+                    <Button
+                      label="Open"
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => {
+                        if (!StoreInstaller.openApp(openPkg)) report(openPkg, { title: 'Could not open', body: `${item.name} did not open. Open it from your home screen.` });
+                      }}
+                      accessibilityHint={`Opens ${item.name}`}
                     />
                   ) : undefined
                 }
