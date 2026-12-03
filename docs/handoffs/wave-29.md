@@ -88,6 +88,34 @@ stay true. Every usage check this wave read "allowed" (five_hour, not overage), 
 - Authors `wave-28..wave-29`: all Haroon Mukhtar <51625372+haroongondal@users.noreply.github.com>; no Co-Authored-By or
   "Generated with" lines.
 
+## Review fixes
+An independent review of Wave 29 found four minor issues (nothing blocking). They were fixed on `w29/w29-review-fixes`
+(`/home/user/apps-hub-wt/w29-w29-review-fixes`, commit 6801424e, merged `--no-ff` as 76d1953a), each with a test
+that fails before the fix:
+1. **Deputy: nothing pinned that only Run now sets `byOwner`.** `Schedules` needs Android, so the JVM harness cannot
+   reach it; `repeat.test.ts` now pins its source: exactly one `byOwner = true` (in `runNow`), the
+   `private fun start(..., byOwner: Boolean = false)` signature, and `fire` calling `start(c, s, dueAt)` with no
+   `byOwner`. Both edits the review named (fire passing `byOwner = true`, the default flipped to true) fail it. No Kotlin
+   changed.
+2. **Descriptions let invisible characters through.** `DescriptionSchema` now also refuses surrogates, private-use and
+   unassigned code points, every `Default_Ignorable_Code_Point` (U+3164, U+034F, variation selectors), U+2800 and
+   U+3164 by name, and more than three combining marks in a row (Urdu and Arabic vowel marks still pass). The bad list
+   in `manifest.test.ts` has these inputs (100 stacked U+0301 included); the test file now writes every invisible
+   character as an escape.
+3. **A release with an undefined description erased the published one.** `upsertAndroidRelease` uses
+   `app.description ?? existing?.description` and writes no key when neither has one. Test: "a release whose
+   description is undefined keeps the published one".
+4. **A publish dropped fields the tool does not know.** The manifest, app, Android and iOS schemas are now
+   `z.looseObject`: unknown fields survive the release tool's read, upsert and write, and every known field is checked
+   as strictly as before. Test in `publish.test.ts`: "a field this tool does not know survives a publish" (top level,
+   app and Android entry). Two older store-manifest tests that expected unknown fields to be dropped now expect them
+   kept. `docs/app-store.md` says to release only from current `main` (an older tool would wipe the descriptions).
+
+Gates on `wave-29` after the merge (actual output): `pnpm test` rc 0, 4,824 TS tests passed, 0 failed (4,819 plus 5
+new), autonomous-browsing vitest 36 files, 666 tests passed; `pnpm typecheck` rc 0, no errors; release tool tests 131
+passed, 0 failed; store-api worker tests 24 passed, 0 failed. No Kotlin changed, so no JVM run was needed.
+`git diff wave-28 wave-29 -- pnpm-lock.yaml` is empty; every commit is by Haroon Mukhtar with no trailers.
+
 ## Phone checks
 Under "Wave 29 (NOT RUN)" in `phone-checks.md`: Deputy (payment-like repeating task skipped with Run now, Run now
 starts it and still meets the gate, plain tasks still start) and Store (descriptions after the next releases; an old
