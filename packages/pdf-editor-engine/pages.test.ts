@@ -77,7 +77,7 @@ async function save(sources: Uint8Array[], order: Page[]) {
     for (const pg of order) {
       const p = copied[pg.src].get(pg.index);
       out.addPage(p);
-      p.setRotation(PDFLib.degrees((p.getRotation().angle + (pg.rot || 0)) % 360));
+      RP.turnPage(p, pg.rot || 0);
       const vp = (await docs[pg.src].getPage(pg.index + 1)).getViewport({ scale: 1 });
       const P = (x: number, y: number) => vp.convertToPdfPoint(x, y);
       for (const a of pg.annots || []) {
@@ -172,4 +172,24 @@ test('core.js copies pages through copyPagesLinked, and both shells load pages.j
     assert.ok(at('pages.js') > 0 && at('pages.js') < at('core.js'), page);
   }
   assert.match(read('./build.mjs'), /'pages\.js'/);
+});
+
+// ---- turning pages ----
+test('a page whose own /Rotate is not a multiple of 90 still saves, turned as PDF.js shows it', async () => {
+  const src = pagesPdf(['Odd', 'Negative', 'Past a turn'], { page: { 0: '/Rotate 45', 1: '/Rotate -90', 2: '/Rotate 450' } });
+  const doc = await open(src);
+  const shown = await Promise.all([1, 2, 3].map(async n => (await doc.getPage(n)).rotate));
+  doc.destroy();
+  assert.deepEqual(shown, [0, 270, 90]);
+  const angles = async (b: Uint8Array) => { const d = await open(b); try { return await Promise.all([1, 2, 3].map(async n => (await d.getPage(n)).rotate)); } finally { d.destroy(); } };
+  assert.deepEqual(await angles(await save([src], [0, 1, 2].map(index => ({ src: 0, index })))), [0, 270, 90]);
+  // the owner turns each page right once
+  const out = await save([src], [0, 1, 2].map(index => ({ src: 0, index, rot: 90 })));
+  assert.deepEqual(await angles(out), [90, 0, 180]);
+  assert.deepEqual(await texts(out), ['Odd', 'Negative', 'Past a turn']);
+});
+
+test('core.js turns pages through turnPage', () => {
+  assert.match(read('./core.js'), /RP\.turnPage\(p, pg\.rot\);/);
+  assert.doesNotMatch(read('./core.js'), /setRotation/);
 });

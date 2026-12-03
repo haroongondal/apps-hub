@@ -353,7 +353,7 @@ window.pdfEditorShell = function (main) {
   const toRgb = h => PDFLib.rgb(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));
 
   async function buildPdf() {
-    const { PDFDocument, StandardFonts, degrees, LineCapStyle } = PDFLib;
+    const { PDFDocument, StandardFonts, LineCapStyle } = PDFLib;
     // any Black out box: the saved file carries no title, author, producer or other metadata
     const blackout = pages.some(pg => pg.annots.some(a => a.blackout));
     const out = await PDFDocument.create({ updateMetadata: !blackout });
@@ -371,7 +371,7 @@ window.pdfEditorShell = function (main) {
     for (const [n, pg] of pages.entries()) {
       const p = copied[pg.src].get(pg.index);
       out.addPage(p);
-      p.setRotation(degrees((p.getRotation().angle + pg.rot) % 360));
+      RP.turnPage(p, pg.rot);
       const boxes = pg.annots.filter(a => a.blackout && a.w > 0 && a.h > 0).map(a => [a.x, a.y, a.x + a.w, a.y + a.h]);
       let plan = null;
       if (boxes.length) {

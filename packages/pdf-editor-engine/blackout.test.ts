@@ -124,7 +124,7 @@ async function save(src: Uint8Array, { boxes = {}, edits = [], rot = {} }: Plan 
     for (const [n, pg] of pages.entries()) {
       const p = cp[n];
       out.addPage(p);
-      p.setRotation(PDFLib.degrees((p.getRotation().angle + pg.rot) % 360));
+      RP.turnPage(p, pg.rot);
       const bx = pg.annots.filter((a: any) => a.blackout && a.w > 0 && a.h > 0).map((a: any) => [a.x, a.y, a.x + a.w, a.y + a.h]);
       let plan = null;
       if (bx.length) {
