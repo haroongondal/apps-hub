@@ -23,7 +23,9 @@ import expo.modules.haloengine.android.ProbeLog
 import expo.modules.haloengine.android.RuleInputs
 import expo.modules.haloengine.android.SettingsStore
 import expo.modules.haloengine.android.ThemeFiles
+import expo.modules.haloengine.applink.AppLinkTarget
 import expo.modules.haloengine.core.Faces
+import expo.modules.haloengine.core.LinkStatus
 import expo.modules.haloengine.core.Patterns
 import expo.modules.haloengine.core.SettingsFile
 import expo.modules.haloengine.core.SettingsFileData
@@ -116,6 +118,19 @@ class HaloEngineModule : Module() {
           else -> throw IllegalArgumentException("Unknown permission kind: $kind")
         },
       )
+    }
+
+    // A1: Halo's own last read per switch that is on: ids, reach, counts and a time; no text from another app.
+    Function("linkStatus") { Links.status(context) }
+
+    // A1: "Open Inflow" and the like on the Links screen. Only the four apps Halo reads from, by Halo's own table; the
+    // launcher is not a link action, so it need not require the link permission, but package and signature are checked
+    // first (the waiting bubble's rule). The intent carries nothing. False means not installed: nothing is started.
+    Function("openSibling") { app: String ->
+      val pkg = LinkStatus.SIBLINGS[app] ?: return@Function false
+      val i = context.packageManager.getLaunchIntentForPackage(pkg) ?: return@Function false
+      if (!AppLinkTarget.trustedActivity(context, i, requireLinkPermission = false)) return@Function false
+      runCatching { appContext.currentActivity?.startActivity(i) ?: open(i) }.isSuccess
     }
 
     Function("probeLog") { ProbeLog.read(context) }
