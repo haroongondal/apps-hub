@@ -27,7 +27,8 @@ const LINK = /\bhttps?:\/\/\S+/gi;
 // Closing punctuation after a link, Latin, Urdu and Arabic (۔ ، ؛ ؟), quotes and brackets; only ever cut from the end, never inside the host.
 const LINK_TAIL = /[.,;:!?)\]}'"<>«»“”‘’۔،؛؟]+$/;
 const WEB = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]*)?$/;
-const PHONE = /(?<![\w+])\+?\d[\d -]{6,17}\d(?![\w])/g;
+// Brackets for an area code or the UK "(0)" trunk digit; an extension may follow straight after the number ("x123", "ext12").
+const PHONE = /(?<![\w+])\+?\(?\d[\d ()-]{6,19}\d(?:(?=(?:x|ext\.?)\d)|(?!\w))/gi;
 const E164 = /^\+[1-9]\d{7,14}$/;
 const PK_MOBILE = /^03\d{9}$/;
 
@@ -91,7 +92,7 @@ function findPhone(text: string) {
     for (let i = 0; i < tokens.length; i++) {
       for (let j = tokens.length; j > i; j--) {
         const raw = tokens.slice(i, j).join(' ');
-        const dial = raw.replace(/[ -]/g, '');
+        const dial = raw.replace(/^(\+\d{1,3}) ?\(0\)/, '$1').replace(/[ ()-]/g, '');
         if (E164.test(dial) || PK_MOBILE.test(dial)) return { found: { kind: 'phone' as const, value: dial }, raw };
       }
     }

@@ -173,3 +173,22 @@ test('file clips holding a link, and pinned secrets, get no action', () => {
   assert.deepEqual(smartActions({ ...clip(null, 'secret'), pinned: true }), []);
   assert.deepEqual(smartActions({ ...clip('', 'text') }), []);
 });
+
+// Numbers as signatures and contact pages write them: the area code in brackets, the UK "(0)" trunk digit, and an extension after an x.
+test('phone numbers with brackets, a (0) trunk digit or an extension still open the dialer, without the extension', () => {
+  for (const [text, dial] of [
+    ['+1 (212) 555-0100', '+12125550100'],
+    ['Tel: +44 (0)20 7946 0958', '+442079460958'],
+    ['+92 (300) 1234567', '+923001234567'],
+    ['(0300) 1234567', '03001234567'],
+    ['+1 212-555-0100x123', '+12125550100'],
+    ['+1 212-555-0100 ext. 123', '+12125550100'],
+    ['0300-1234567 ext 12', '03001234567'],
+  ]) {
+    const a = one(text);
+    assert.deepEqual([a.kind, a.uri], ['phone', `tel:${dial}`], text);
+  }
+  for (const text of ['(2024) 1234567', 'see (1) and (2)', 'x1234567890', 'Order 12345678x2']) {
+    assert.ok(!kinds(text).includes('phone'), text);
+  }
+});
