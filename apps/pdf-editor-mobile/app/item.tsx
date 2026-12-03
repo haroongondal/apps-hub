@@ -24,6 +24,7 @@ import { audioFile, languageFile } from '../src/nexus/content';
 import { jobLabel, minutesDetail, actionError, seekTo, sourceText } from '../src/nexus/labels';
 import { isMakingMinutes, makeMinutes } from '../src/nexus/minutes';
 import { SendButtons } from '../src/nexus/send-buttons';
+import { ideaLinks } from '../src/nexus/stream-ux';
 import { minutesText, transcriptText } from '../src/nexus/share-text';
 import { TextActions } from '../src/nexus/text-actions';
 import { dueFor, dueText, type QuickPick } from '../src/nexus/today';
@@ -475,9 +476,19 @@ export default function ItemScreen() {
 
       {data.ideas.length ? (
         <Group title="Ideas">
-          {data.ideas.map((idea, i) => (
-            <Row key={i} title={<Text>{idea.text}</Text>} subtitle={idea.locator ? locatorLabel(idea.locator) : undefined} />
-          ))}
+          {data.ideas.map((idea, i) => {
+            const links = ideaLinks(idea.text, item.title, data.source !== null);
+            return (
+              <View key={i}>
+                <Row title={<Text>{idea.text}</Text>} subtitle={idea.locator ? locatorLabel(idea.locator) : undefined} />
+                {links ? (
+                  <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+                    <SendButtons inflow={links.inflow} deputy={links.deputy} />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
         </Group>
       ) : null}
       {data.related.length ? (
