@@ -1,0 +1,84 @@
+// The glue between the phone's measures and the reel screen (apps/design-editor-mobile/app/reel.tsx): candidates from
+// the native module, the default title, which photos still need faces, and the photos and options the planner gets.
+import { windowText, type ReelQuery } from './reel.ts';
+import { pickReel, type Picked } from './reel-pick.ts';
+import { PRESETS, reelPhotoCount, TITLE_MAX, type ReelLength, type ReelPhoto, type ReelPreset } from './reel-plan.ts';
+import { vecFromBase64, type Box, type NeverRules, type ReelCandidate } from './reel-score.ts';
+
+// What design-media's reelCandidates returns (RawReelCandidate in modules/design-media/src/index.ts).
+export interface RawCandidate {
+  uri: string; takenAt: number; width: number; height: number; mime: string; folder: string; camera: boolean; screenSized: boolean;
+  sharpness: number | null;
+  pixels: ReelCandidate['pixels'];
+  kinds: ReelCandidate['kinds'];
+  relevance: number | null;
+  verdict: ReelCandidate['verdict'];
+  vec: string | null;
+  faces: number[][] | null;
+}
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+// A face array from the phone; anything that is not four numbers inside the photo is dropped.
+export function boxesOf(raw: unknown): Box[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.flatMap(b => {
+    if (!Array.isArray(b) || b.length !== 4 || !b.every(finite)) return [];
+    const [x, y, w, h] = b as number[];
+    return w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 1.0001 && y + h <= 1.0001 ? [{ x, y, w, h }] : [];
+  });
+}
+
+export function fromRaw(r: RawCandidate): ReelCandidate {
+  return {
+    uri: r.uri, takenAt: r.takenAt, width: r.width, height: r.height, mime: r.mime ?? '', folder: r.folder ?? '',
+    camera: !!r.camera, screenSized: !!r.screenSized,
+    sharpness: finite(r.sharpness) ? r.sharpness : null,
+    pixels: r.pixels ?? null, kinds: r.kinds ?? null, relevance: finite(r.relevance) ? r.relevance : null, verdict: r.verdict ?? null,
+    vec: r.vec ? vecFromBase64(r.vec) : null,
+    faces: boxesOf(r.faces),
+  };
+}
+
+// The words, or the dates, as a title: "Beach trip", "Last weekend", "1 Nov to 15 Nov".
+export function defaultTitle(text: string, q: ReelQuery): string {
+  const said = text.replace(/\s+/g, ' ').trim();
+  const base = said || (q.window ? windowText(q.window) : '');
+  const t = base.charAt(0).toUpperCase() + base.slice(1);
+  return t.slice(0, TITLE_MAX);
+}
+
+// Which picked photos have not been looked at for faces yet (the phone looks at these before planning).
+export const needFaces = (cands: ReelCandidate[], uris: string[]): string[] => {
+  const by = new Map(cands.map(c => [c.uri, c]));
+  return uris.filter(u => by.get(u) && by.get(u)!.faces == null);
+};
+
+// Faces the phone found, put on the candidates.
+export function withFaces(cands: ReelCandidate[], found: { uri: string; faces: number[][] }[]): ReelCandidate[] {
+  const by = new Map(found.map(f => [f.uri, boxesOf(f.faces) ?? []]));
+  return cands.map(c => (by.has(c.uri) ? { ...c, faces: by.get(c.uri)! } : c));
+}
+
+export const reelPhotos = (cands: ReelCandidate[], picks: string[]): ReelPhoto[] => {
+  const by = new Map(cands.map(c => [c.uri, c]));
+  return picks.flatMap(u => { const c = by.get(u); return c ? [{ uri: c.uri, width: c.width, height: c.height, faces: c.faces ?? [] }] : []; });
+};
+
+// The picks for a preset and length: as many as the reel wants, at least 6 when there are 6.
+export function pickFor(cands: ReelCandidate[], preset: ReelPreset, length: ReelLength, o: { rules?: NeverRules; removed?: string[]; forced?: string[]; seed?: number }): Picked {
+  const count = reelPhotoCount(preset, length, cands.length);
+  return pickReel(cands, { count, rules: o.rules, removed: o.removed, forced: o.forced, seed: o.seed ?? 0 });
+}
+
+// The fps the owner sees first: the preset's own (Upbeat 60).
+export const presetFps = (p: ReelPreset) => PRESETS[p].fps;
+
+// The owner's own order (after Move or Swap) laid over the picker's current picks: picks that left drop out, new ones
+// join at the end, and the rest keep the owner's places.
+export function mergeOrder(order: string[] | null, picks: string[]): string[] {
+  if (!order) return picks;
+  const now = new Set(picks);
+  const kept = order.filter(u => now.has(u));
+  return [...kept, ...picks.filter(u => !kept.includes(u))];
+}
