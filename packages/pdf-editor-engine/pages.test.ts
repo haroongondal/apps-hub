@@ -81,12 +81,9 @@ async function save(sources: Uint8Array[], order: Page[]) {
       const vp = (await docs[pg.src].getPage(pg.index + 1)).getViewport({ scale: 1 });
       const P = (x: number, y: number) => vp.convertToPdfPoint(x, y);
       for (const a of pg.annots || []) {
-        const [x1, y1] = P(a.x, a.y), [x2, y2] = P(a.x + a.w, a.y + a.h);
-        const box = { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
-        if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), box);
+        if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), { ...RP.upright(vp, a.x, a.y + a.h), width: a.w, height: a.h });
         if (a.type === 'text') a.text.split('\n').forEach((line: string, i: number) => {
-          const [x, y] = P(a.x, a.y + a.size * (0.9 + 1.2 * i));
-          p.drawText(line, { x, y, size: a.size, font, color: PDFLib.rgb(0, 0, 0) });
+          p.drawText(line, { ...RP.upright(vp, a.x, a.y + a.size * (0.9 + 1.2 * i)), size: a.size, font, color: PDFLib.rgb(0, 0, 0) });
         });
         if (a.type === 'draw') for (let i = 1; i < a.pts.length; i++) {
           const [sx, sy] = P(...(a.pts[i - 1] as [number, number])), [ex, ey] = P(...(a.pts[i] as [number, number]));
@@ -192,4 +189,58 @@ test('a page whose own /Rotate is not a multiple of 90 still saves, turned as PD
 test('core.js turns pages through turnPage', () => {
   assert.match(read('./core.js'), /RP\.turnPage\(p, pg\.rot\);/);
   assert.doesNotMatch(read('./core.js'), /setRotation/);
+});
+
+// ---- pictures (signatures) and text the owner adds ----
+// Where each drawn picture's corners land in the viewport: [bottom-left, bottom-right, top-left] of the image.
+async function imageCorners(bytes: Uint8Array) {
+  const lib = await PDFLib.PDFDocument.load(bytes);
+  const c = lib.getPage(0).node.Contents();
+  const refs = c instanceof PDFLib.PDFArray ? c.asArray() : [c];
+  const content = Buffer.concat(refs.flatMap((r: any) => [Buffer.from(PDFLib.decodePDFRawStream(lib.context.lookup(r)).decode()), L('\n')]));
+  const doc = await open(bytes);
+  const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
+  doc.destroy();
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const stack: number[][] = [], found: number[][][] = [];
+  for (const o of te.lexContent(new Uint8Array(content))) {
+    if (o.op === 'q') stack.push(ctm);
+    if (o.op === 'Q') ctm = stack.pop() ?? ctm;
+    if (o.op === 'cm') ctm = te.mul(o.args, ctm);
+    if (o.op === 'Do') found.push([[0, 0], [1, 0], [0, 1]].map(([x, y]) => vp.convertToViewportPoint(...te.apply(ctm, x, y)).map((v: number) => Math.round(v))));
+  }
+  return found;
+}
+async function addedText(bytes: Uint8Array, str: string) {
+  const doc = await open(bytes);
+  try {
+    const page = await doc.getPage(1), vp = page.getViewport({ scale: 1 });
+    const item = (await page.getTextContent()).items.find((t: any) => t.str === str);
+    assert.ok(item, `no "${str}" on the page`);
+    return pdfjsLib.Util.transform(vp.transform, item.transform).map((v: number) => Math.round(v) + 0);
+  } finally { doc.destroy(); }
+}
+const SIG = { type: 'image', x: 100, y: 50, w: 80, h: 40, data: PNG_URL };
+const NOTE = { type: 'text', x: 100, y: 200, size: 20, text: 'Signed' };
+
+test('a signature picture and a text box land upright where the owner put them, on a page with its own /Rotate', async () => {
+  for (const rotate of [0, 90, 180, 270]) {
+    const src = pagesPdf(['Scanned'], { page: { 0: `/Rotate ${rotate}` } });
+    const out = await save([src], [{ src: 0, index: 0, annots: [SIG, NOTE] }]);
+    // bottom-left at (100, 90), bottom-right at (180, 90), top-left at (100, 50): upright, not stretched
+    assert.deepEqual(await imageCorners(out), [[[100, 90], [180, 90], [100, 50]]], `/Rotate ${rotate}`);
+    // the text reads left to right at its size, its baseline 0.9 em under the box top
+    assert.deepEqual(await addedText(out, 'Signed'), [20, 0, 0, -20, 100, 218], `/Rotate ${rotate}`);
+    // and the owner's own turn moves them with the page, as on screen
+    const turned = await save([src], [{ src: 0, index: 0, rot: 90, annots: [SIG] }]);
+    const lib = await PDFLib.PDFDocument.load(turned);
+    assert.equal(lib.getPage(0).getRotation().angle, (rotate + 90) % 360);
+  }
+});
+
+test('core.js draws pictures, Arabic text pictures and text boxes through upright', () => {
+  const core = read('./core.js');
+  assert.match(core, /if \(a\.type === 'image'\) p\.drawImage\([^\n]*\{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ a\.h\), width: a\.w, height: a\.h \}\)/);
+  assert.match(core, /\{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ height\), width, height \}/);
+  assert.match(core, /p\.drawText\(line, \{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ a\.size \* \(0\.9 \+ 1\.2 \* i\)\), size: a\.size/);
 });

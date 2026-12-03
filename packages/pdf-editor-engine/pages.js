@@ -33,7 +33,15 @@
     page.setRotation(PDFLib.degrees((base + turns) % 360));
   }
 
-  const api = { copyPagesLinked, turnPage };
+  // Where to draw something whose bottom-left corner (a picture) or baseline start (a line of text)
+  // the owner put at viewport point (x, y), so it shows upright on a page with its own /Rotate.
+  // vp is the page's viewport at scale 1.
+  function upright(vp, x, y) {
+    const [px, py] = vp.convertToPdfPoint(x, y), [qx, qy] = vp.convertToPdfPoint(x + 1, y);
+    return { x: px, y: py, rotate: PDFLib.degrees(Math.round(Math.atan2(qy - py, qx - px) * 180 / Math.PI)) };
+  }
+
+  const api = { copyPagesLinked, turnPage, upright };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

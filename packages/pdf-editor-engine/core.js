@@ -393,19 +393,19 @@ window.pdfEditorShell = function (main) {
       const box = a => { const [x1, y1] = P(a.x, a.y), [x2, y2] = P(a.x + a.w, a.y + a.h); return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) }; };
       for (const a of pg.annots) {
         if (a.type === 'rect') p.drawRectangle({ ...box(a), color: a.blackout ? PDFLib.rgb(0, 0, 0) : toRgb(a.color), opacity: a.blackout ? 1 : a.opacity });
-        if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), box(a));
+        // pictures and text are drawn turned with the page's own /Rotate, so they show upright where the owner put them
+        if (a.type === 'image') p.drawImage(await out.embedPng(await (await fetch(a.data)).arrayBuffer()), { ...RP.upright(pg.vp, a.x, a.y + a.h), width: a.w, height: a.h });
         if (a.type === 'draw') for (let i = 1; i < a.pts.length; i++) {
           const [sx, sy] = P(...a.pts[i - 1]), [ex, ey] = P(...a.pts[i]);
           p.drawLine({ start: { x: sx, y: sy }, end: { x: ex, y: ey }, thickness: a.size, color: toRgb(a.color), lineCap: LineCapStyle.Round });
         }
-        // shortcut: Helvetica (WinAnsi) only, so text on pages with a built-in /Rotate is drawn unrotated; embed a TTF via fontkit if needed.
+        // shortcut: Helvetica (WinAnsi) only; embed a TTF via fontkit if needed.
         // Arabic-script boxes are drawn with the browser's shaping and embedded as a PNG (arabic-text.js): not selectable, not searchable.
         if (a.type === 'text' && AR.hasArabicScript(a.text)) {
           const { blob, width, height } = await AR.renderTextBox(a);
-          p.drawImage(await out.embedPng(await blob.arrayBuffer()), box({ x: a.x, y: a.y, w: width, h: height }));
+          p.drawImage(await out.embedPng(await blob.arrayBuffer()), { ...RP.upright(pg.vp, a.x, a.y + height), width, height });
         } else if (a.type === 'text') a.text.split('\n').forEach((line, i) => {
-          const [x, y] = P(a.x, a.y + a.size * (0.9 + 1.2 * i));
-          p.drawText(line, { x, y, size: a.size, font, color: toRgb(a.color) });
+          p.drawText(line, { ...RP.upright(pg.vp, a.x, a.y + a.size * (0.9 + 1.2 * i)), size: a.size, font, color: toRgb(a.color) });
         });
       }
     }
