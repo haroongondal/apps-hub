@@ -42,8 +42,9 @@ object Reel {
   const val TITLE_MAX = 40
   const val SUB_MAX = 40
   val EASES = setOf("linear", "out", "inout")
-  val TRANSITIONS = setOf("cut", "dip-black", "dip-white", "crossfade", "slide", "zoom")
-  val OVERLAY_KINDS = setOf("crossfade", "slide", "zoom")
+  val TRANSITIONS = setOf("cut", "dip-black", "dip-white", "crossfade", "slide", "zoom", "whip")
+  val OVERLAY_KINDS = setOf("crossfade", "slide", "zoom", "whip")
+  const val WHIP_LIFT = 0.25
   val FONTS = setOf("atkinson", "atkinson-bold", "playfair")
   val COLORS = setOf("black", "white")
 
@@ -83,7 +84,8 @@ object Reel {
 
   // ---- What a frame shows (reelFrameAt) ----------------------------------------------------------------------------
 
-  data class Layer(val shot: Int, val rect: ReelRect, val alpha: Double, val dx: Double, val scale: Double)
+  // blur 1: the next photo's motion-blurred copy (the middle of a whip).
+  data class Layer(val shot: Int, val rect: ReelRect, val alpha: Double, val dx: Double, val scale: Double, val blur: Double = 0.0)
   data class Tint(val color: String, val amount: Double)
   data class TitleState(val alpha: Double, val rise: Double)
   data class Frame(val base: Layer, val over: Layer?, val tint: Tint?, val title: TitleState?)
@@ -106,6 +108,10 @@ object Reel {
         "zoom" -> {
           over = next.copy(alpha = ease("inout", u), scale = 1.3 - 0.3 * ease("out", u))
           base = base.copy(scale = 1 + 0.25 * ease("inout", u))
+        }
+        "whip" -> {
+          over = next.copy(dx = 1 - ease("inout", u), blur = if (u > 0.15 && u < 0.85) 1.0 else 0.0)
+          if (kotlin.math.abs(local - (dur - out.durS / 2)) < 1.0 / plan.fps) tint = Tint("white", WHIP_LIFT)
         }
         "dip-black", "dip-white" -> tint = Tint(if (out.kind == "dip-white") "white" else "black", min(1.0, 2 * u))
       }

@@ -152,7 +152,7 @@ export const WEIGHTS = {
 } as const;
 
 // 0..1: where v falls among the values (ties count half).
-function percentile(values: number[], v: number): number {
+export function percentile(values: number[], v: number): number {
   if (values.length < 2) return 0.5;
   let below = 0, same = 0;
   for (const x of values) { if (x < v) below++; else if (x === v) same++; }

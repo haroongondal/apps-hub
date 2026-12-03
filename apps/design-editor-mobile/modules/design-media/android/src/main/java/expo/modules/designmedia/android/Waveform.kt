@@ -18,16 +18,32 @@ object Waveform {
 
   // Peak 0..1 per slice of the first sound track, or an empty list when the file has none.
   fun peaks(context: Context, uri: Uri, buckets: Int): List<Float> {
+    var result: PeakBuckets? = null
+    val found = decode(context, uri, { format -> result = PeakBuckets(durationUs(context, uri, format), buckets) }) { pts, pcm, channels, rate ->
+      result!!.add(pts, pcm, channels, rate)
+      true
+    }
+    return if (found) result!!.result() else emptyList()
+  }
+
+  // The first sound track as 16-bit PCM, piece by piece, until `take` returns false or the track ends. Returns false when
+  // the file has no sound track. Read-only, like peaks.
+  fun pcm(context: Context, uri: Uri, take: (pcm: ShortArray, channels: Int, rate: Int) -> Boolean): Boolean =
+    decode(context, uri, {}) { _, pcm, channels, rate -> take(pcm, channels, rate) }
+
+  private fun decode(
+    context: Context, uri: Uri, start: (MediaFormat) -> Unit, take: (ptsUs: Long, pcm: ShortArray, channels: Int, rate: Int) -> Boolean,
+  ): Boolean {
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
     try {
       extractor.setDataSource(context, uri, null)
       val track = (0 until extractor.trackCount).firstOrNull {
         extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")
-      } ?: return emptyList()
+      } ?: return false
       val format = extractor.getTrackFormat(track)
       extractor.selectTrack(track)
-      val result = PeakBuckets(durationUs(context, uri, format), buckets)
+      start(format)
       val decoder = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
       codec = decoder
       decoder.configure(format, null, null, 0)
@@ -66,7 +82,8 @@ object Waveform {
             buffer.position(info.offset)
             buffer.limit(info.offset + info.size)
             buffer.order(ByteOrder.nativeOrder())
-            result.add(info.presentationTimeUs, pcm16(buffer, info.size, encoding), channels, sampleRate)
+            val more = take(info.presentationTimeUs, pcm16(buffer, info.size, encoding), channels, sampleRate)
+            if (!more) { decoder.releaseOutputBuffer(o, false); break }
           }
           decoder.releaseOutputBuffer(o, false)
           if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -74,7 +91,7 @@ object Waveform {
           throw IllegalStateException("The sound stopped decoding.")
         }
       }
-      return result.result()
+      return true
     } finally {
       try {
         codec?.release()

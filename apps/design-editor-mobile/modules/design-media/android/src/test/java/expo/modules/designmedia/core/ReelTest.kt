@@ -72,6 +72,7 @@ class ReelTest {
           near(g.alpha, o.getValue("alpha").jsonPrimitive.double, "$at alpha")
           near(g.dx, o.getValue("dx").jsonPrimitive.double, "$at dx")
           near(g.scale, o.getValue("scale").jsonPrimitive.double, "$at scale")
+          near(g.blur, o.getValue("blur").jsonPrimitive.double, "$at blur")
         }
         val tint = f["tint"]
         if (tint == null || tint is JsonNull) assertNull(at, got.tint) else {
@@ -166,7 +167,7 @@ class ReelTest {
       "rect outside" to withReel(shot0("from", JsonArray(listOf(0.7, 0.0, 0.42, 1.0).map { JsonPrimitive(it) }))),
       "ease" to withReel(shot0("ease", JsonPrimitive("bounce"))),
       "lengths" to withReel { it["transitions"] = JsonArray(it.getValue("transitions").jsonArray.drop(1)) },
-      "transition" to withReel { r -> r["transitions"] = JsonArray(r.getValue("transitions").jsonArray.map { JsonObject(it.jsonObject.toMutableMap().also { m -> m["kind"] = JsonPrimitive("whip") }) }) },
+      "transition" to withReel { r -> r["transitions"] = JsonArray(r.getValue("transitions").jsonArray.map { JsonObject(it.jsonObject.toMutableMap().also { m -> m["kind"] = JsonPrimitive("spin") }) }) },
       "transition too long" to withReel { r -> r["transitions"] = JsonArray(r.getValue("transitions").jsonArray.map { JsonObject(it.jsonObject.toMutableMap().also { m -> m["durS"] = JsonPrimitive(9.0) }) }) },
       "title" to withReel { r -> r["title"] = JsonObject(r.getValue("title").jsonObject.toMutableMap().also { it["text"] = JsonPrimitive("a\nb") }) },
       "fades" to withReel { it["fadeInS"] = JsonPrimitive(500.0) },

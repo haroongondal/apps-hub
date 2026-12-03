@@ -75,8 +75,30 @@ function sample(img: Img, sx: number, sy: number): [number, number, number] {
   return [0, 1, 2].map(c => (at(x0, y0, c) * (1 - ax) + at(x0 + 1, y0, c) * ax) * (1 - ay) + (at(x0, y0 + 1, c) * (1 - ax) + at(x0 + 1, y0 + 1, c) * ax) * ay) as [number, number, number];
 }
 
-// One frame of the plan at time t, at w x h.
-export function renderFrame(plan: ComposePlan, images: Img[], t: number, w: number, h: number): Img {
+// A box blur (three passes look like the phone's title card; one wide horizontal pass like a whip's motion blur).
+export function blurImg(img: Img, rx: number, ry: number, passes: number): Img {
+  let cur = Float32Array.from(img.px);
+  const pass = (src: Float32Array, r: number, horizontal: boolean) => {
+    const out = new Float32Array(src.length);
+    const len = horizontal ? img.w : img.h, count = horizontal ? img.h : img.w;
+    for (let k = 0; k < count; k++) for (let i = 0; i < len; i++) for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let d = -r; d <= r; d++) {
+        const j = Math.min(len - 1, Math.max(0, i + d));
+        sum += src[((horizontal ? k * img.w + j : j * img.w + k) * 3) + c];
+      }
+      out[((horizontal ? k * img.w + i : i * img.w + k) * 3) + c] = sum / (2 * r + 1);
+    }
+    return out;
+  };
+  for (let p = 0; p < passes; p++) { if (rx) cur = pass(cur, rx, true); if (ry) cur = pass(cur, ry, false); }
+  return { w: img.w, h: img.h, px: cur };
+}
+
+export const TITLE_DARKEN = 0.6; // core/Reel.kt TITLE_DARKEN: the title card is blurred and darkened on the phone (TitleCard.kt)
+
+// One frame of the plan at time t, at w x h. `soft` and `streak` are the blurred copies of each photo (title card, whip).
+export function renderFrame(plan: ComposePlan, images: Img[], t: number, w: number, h: number, soft?: Img[], streak?: Img[]): Img {
   const photoIx = (uri: string) => Number(uri.slice(1)); // the sample photos are p0..p7
   const f = reelFrameAt(plan, t);
   const reel = plan.reel!;
@@ -85,8 +107,11 @@ export function renderFrame(plan: ComposePlan, images: Img[], t: number, w: numb
   const layerAt = (l: NonNullable<typeof f.over>, u: number, v: number): [number, number, number] | null => {
     const lu = 0.5 + (u - l.dx - 0.5) / l.scale, lv = 0.5 + (v - 0.5) / l.scale;
     if (lu < 0 || lu > 1 || lv < 0 || lv > 1) return null;
-    let c = sample(images[photoIx(plan.clips[l.shot].uri)], l.rect.x + lu * l.rect.w, l.rect.y + lv * l.rect.h);
-    if (titleOn && l.shot === 0) c = c.map(x => x * 0.45) as typeof c; // the title card's photo, darkened (blurred on the phone)
+    const ix = photoIx(plan.clips[l.shot].uri);
+    const titleCard = !!reel.title && l.shot === 0;
+    const src = titleCard && soft ? soft[ix] : l.blur > 0 && streak ? streak[ix] : images[ix];
+    let c = sample(src, l.rect.x + lu * l.rect.w, l.rect.y + lv * l.rect.h);
+    if (titleCard) c = c.map(x => x * TITLE_DARKEN) as typeof c;
     return lookRgb(reel.look, c);
   };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -144,6 +169,9 @@ function main(out: string) {
   mkdirSync(out, { recursive: true });
   const photos = samplePhotos();
   const images = photos.map((p, i) => photoImage(i, p));
+  const soft = images.map(im => blurImg(im, Math.max(2, Math.round(im.w / 40)), Math.max(2, Math.round(im.w / 40)), 3));
+  const streak = images.map(im => blurImg(im, Math.max(2, Math.round(im.w / 25)), 0, 2));
+  const draw = (plan: ComposePlan, t: number, W: number, H: number) => renderFrame(plan, images, t, W, H, soft, streak);
   const written: string[] = [];
   for (const preset of ['calm', 'upbeat', 'cinematic'] as ReelPreset[]) {
     const r = planReel(photos, {
@@ -156,7 +184,7 @@ function main(out: string) {
     const total = starts.at(-1)! + plan.clips.at(-1)!.outS;
     const W = 216, H = 384;
     // Each shot at its start, middle and end: the pan and zoom.
-    const motion = plan.clips.flatMap((c, i) => [0.02, 0.5, 0.98].map(a => renderFrame(plan, images, starts[i] + a * c.outS * (i < plan.clips.length - 1 ? 0.7 : 0.5), W, H)));
+    const motion = plan.clips.flatMap((c, i) => [0.02, 0.5, 0.98].map(a => draw(plan, starts[i] + a * c.outS * (i < plan.clips.length - 1 ? 0.7 : 0.5), W, H)));
     const a = join(out, `${preset}-motion.png`);
     writeFileSync(a, png(sheet(motion, 9)));
     // The first transition of each kind, in six steps, and the ending.
@@ -166,9 +194,9 @@ function main(out: string) {
       if (t.durS <= 0 || seen.has(t.kind)) return;
       seen.add(t.kind);
       const end = starts[i + 1];
-      for (let k = 0; k < 6; k++) strips.push(renderFrame(plan, images, end - t.durS + (k + 0.5) * t.durS / 6, W, H));
+      for (let k = 0; k < 6; k++) strips.push(draw(plan, end - t.durS + (k + 0.5) * t.durS / 6, W, H));
     });
-    for (let k = 0; k < 6; k++) strips.push(renderFrame(plan, images, total - plan.reel!.outro!.durS + (k + 0.5) * plan.reel!.outro!.durS / 6, W, H));
+    for (let k = 0; k < 6; k++) strips.push(draw(plan, total - plan.reel!.outro!.durS + (k + 0.5) * plan.reel!.outro!.durS / 6, W, H));
     const b = join(out, `${preset}-transitions.png`);
     writeFileSync(b, png(sheet(strips, 6)));
     written.push(`${a} (${plan.clips.length} shots, ${total.toFixed(2)} s, ${plan.fps} fps, ${r.onBeat ? 'on the beat' : 'even'}: ${plan.reel!.transitions.map(t => t.kind).join(', ')})`, b);

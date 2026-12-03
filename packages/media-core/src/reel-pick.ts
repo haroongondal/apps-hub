@@ -174,18 +174,30 @@ export function reelOrder(picked: ReelCandidate[], scores: Map<string, number>):
   return closer ? [hero, ...middle, closer] : [hero, ...middle];
 }
 
-// The next best photos from the same moment as `uri` that are not in the reel or left out, for Swap.
-export function swapChoices(cands: ReelCandidate[], result: Picked, uri: string, limit = SWAP_CHOICES): string[] {
+// The next best photos from the same moment as `uri` that are not in the reel or left out, for Swap. Photos much like one
+// the owner took out of this reel earlier in the session (the same Clean up group, or a CLIP cosine of NEAR_COSINE or more)
+// go last: the owner already said no to that picture.
+export function swapChoices(cands: ReelCandidate[], result: Picked, uri: string, limit = SWAP_CHOICES, removed: string[] = []): string[] {
   const m = result.momentOf.get(uri);
   const inReel = new Set(result.picks);
   const by = new Map(cands.map(c => [c.uri, c]));
   const base = by.get(uri);
+  const gone = removed.filter(u => u !== uri).map(u => by.get(u)).filter((c): c is ReelCandidate => !!c);
+  const turnedDown = (u: string): boolean => {
+    const c = by.get(u);
+    return !!c && gone.some(r => (c.vec && r.vec ? cosine(c.vec, r.vec) >= NEAR_COSINE : !!c.verdict?.group && c.verdict.group === r.verdict?.group));
+  };
   const others = [...result.momentOf.entries()].filter(([u, mm]) => !inReel.has(u) && (m === undefined || mm === m)).map(([u]) => u);
+  const fresh = others.filter(u => !turnedDown(u));
   // Too few in the moment: the nearest in time from anywhere.
-  const pool = others.length >= limit || m === undefined ? others
+  const pool = fresh.length >= limit || m === undefined ? others
     : [...others, ...[...result.momentOf.keys()].filter(u => !inReel.has(u) && !others.includes(u))
       .sort((a, b) => Math.abs(by.get(a)!.takenAt - (base?.takenAt ?? 0)) - Math.abs(by.get(b)!.takenAt - (base?.takenAt ?? 0)))];
-  return pool.sort((a, b) => (others.includes(b) ? 1 : 0) - (others.includes(a) ? 1 : 0) || (result.scores.get(b) ?? 0) - (result.scores.get(a) ?? 0)).slice(0, limit);
+  const down = new Set(pool.filter(turnedDown));
+  const mine = new Set(others);
+  return pool.sort((a, b) => (down.has(a) ? 1 : 0) - (down.has(b) ? 1 : 0)
+    || (mine.has(b) ? 1 : 0) - (mine.has(a) ? 1 : 0)
+    || (result.scores.get(b) ?? 0) - (result.scores.get(a) ?? 0)).slice(0, limit);
 }
 
 // Moves a pick one place earlier (-1) or later (+1) in the reel order; the ends stay put when there is nowhere to go.

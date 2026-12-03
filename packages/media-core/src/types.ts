@@ -57,7 +57,7 @@ export interface ComposePlan { tool: 'compose'; clips: ComposeClip[]; music: Com
 // clip i + 1. Rectangles are [x, y, w, h] as shares of the photo's displayed size: the part of the photo the frame shows.
 export type ReelEase = 'inout' | 'out' | 'linear';
 export type ReelLook = 'natural' | 'warm' | 'vivid' | 'film' | 'mono';
-export type ReelTransitionKind = 'cut' | 'dip-black' | 'dip-white' | 'crossfade' | 'slide' | 'zoom';
+export type ReelTransitionKind = 'cut' | 'dip-black' | 'dip-white' | 'crossfade' | 'slide' | 'zoom' | 'whip';
 export interface ReelShot { from: number[]; to: number[]; ease: ReelEase; title?: true }
 export interface ReelBlock {
   version: 1; look: ReelLook; shots: ReelShot[]; transitions: { kind: ReelTransitionKind; durS: number }[];

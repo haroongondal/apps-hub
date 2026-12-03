@@ -25,6 +25,7 @@ import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.effect.TextureOverlay
+import expo.modules.designmedia.core.Blur
 import expo.modules.designmedia.core.ComposePlan
 import expo.modules.designmedia.core.OneSlot
 import expo.modules.designmedia.core.Reel
@@ -65,7 +66,9 @@ object ReelEffects {
       // Decoded only from just before the transition, and dropped when another shot's transition needs the slot.
       val next = { t: Long ->
         if (!Reel.nextNeeded(plan, reel, i, localS(t))) EMPTY
-        else bitmaps.next(i) { photoLayer(ctx, Uri.parse(plan.clips[i + 1].uri), reel.shots[i + 1].from, plan.width, plan.height, reel.look) }
+        else bitmaps.next(i, blurred = (frameOf(t).over?.blur ?: 0.0) > 0) {
+          photoLayer(ctx, Uri.parse(plan.clips[i + 1].uri), reel.shots[i + 1].from, plan.width, plan.height, reel.look)
+        }
       }
       overlays += FrameOverlay(next) { t ->
         val l = frameOf(t).over
@@ -157,12 +160,23 @@ object ReelEffects {
 // and the title's words, which are let go once a later shot's transition starts. Without this every shot kept its own
 // 8 MB bitmap for the whole composition.
 class ReelBitmaps {
-  private val nextSlot = OneSlot<Int, Bitmap>()
+  private class Next(val sharp: Bitmap) { var blurred: Bitmap? = null }
+  private val nextSlot = OneSlot<Int, Next>()
   private val wordsSlot = OneSlot<Int, Bitmap>()
 
-  fun next(shot: Int, make: () -> Bitmap): Bitmap {
+  // The next photo, or its copy blurred sideways for a whip's middle frames (made once, from the sharp one).
+  fun next(shot: Int, blurred: Boolean = false, make: () -> Bitmap): Bitmap {
     if (shot > 0) wordsSlot.clear()
-    return nextSlot.get(shot, make)
+    val n = nextSlot.get(shot) { Next(make()) }
+    if (!blurred) return n.sharp
+    return synchronized(n) {
+      n.blurred ?: run {
+        val w = n.sharp.width
+        val h = n.sharp.height
+        val px = IntArray(w * h).also { n.sharp.getPixels(it, 0, w, 0, 0, w, h) }
+        Bitmap.createBitmap(Blur.box(px, w, h, kotlin.math.max(2, w / 25), 0, passes = 2), w, h, Bitmap.Config.ARGB_8888).also { n.blurred = it }
+      }
+    }
   }
 
   fun words(make: () -> Bitmap): Bitmap = wordsSlot.get(0, make)

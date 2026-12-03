@@ -24,10 +24,13 @@ export function golden() {
       const q = rectAt(plan, i, a * c.outS);
       return { shot: i, localS: r6(a * c.outS), rect: [q.x, q.y, q.w, q.h].map(r6) };
     }));
-    const frames = Array.from({ length: 41 }, (_, k) => {
-      const t = r6((k / 40) * total);
+    // Even samples over the whole reel, then three inside every transition (so every kind, the whip included, is checked).
+    const times = [...Array.from({ length: 41 }, (_, k) => (k / 40) * total),
+      ...plan.reel!.transitions.flatMap((tr, i) => (tr.durS > 0 ? [0.1, 0.5, 0.9].map(u => starts[i + 1] - tr.durS + u * tr.durS) : []))];
+    const frames = times.map(tt => {
+      const t = r6(tt);
       const f = reelFrameAt(plan, t);
-      return { t, shot: f.base.shot, over: f.over ? { shot: f.over.shot, alpha: r6(f.over.alpha), dx: r6(f.over.dx), scale: r6(f.over.scale) } : null,
+      return { t, shot: f.base.shot, over: f.over ? { shot: f.over.shot, alpha: r6(f.over.alpha), dx: r6(f.over.dx), scale: r6(f.over.scale), blur: f.over.blur } : null,
         baseScale: r6(f.base.scale), tint: f.tint ? { color: f.tint.color, amount: r6(f.tint.amount) } : null,
         title: f.title ? { alpha: r6(f.title.alpha), rise: r6(f.title.rise) } : null };
     });

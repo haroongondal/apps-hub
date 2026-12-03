@@ -77,6 +77,9 @@ export interface DesignMediaModule {
   // The reel picker: photos in [fromMs, toMs) (or just uris), at most 500, newest kept, oldest first, each measured on the
   // phone (cached in the app's folder); query scores relevance when the search tool is installed. Nothing leaves the phone.
   reelCandidates(fromMs: number, toMs: number, uris: string[] | null, query: string | null): Promise<RawReelCandidate[]>;
+  // The song's beats, found on the phone from its first 180 s and cached in the app's folder (core/Beats.kt); null when the
+  // file has no sound or is under 8 s. media-core's beatGridFrom checks the numbers before the planner uses them.
+  reelBeats(uri: string): Promise<{ bpm: number; beats: number[]; downbeat: number; confidence: number; bestStartS: number } | null>;
   reelFaces(uris: string[]): Promise<{ uri: string; faces: number[][] }[]>; // FaceDetector on a 512 px copy, at most 200 photos
   // Hand-offs: each opens a screen in the other app, where the owner decides. Deputy's answer is one of handed_over, cancelled, not_installed, refused, busy.
   proposeDeputyTask(task: string, apps: string[]): Promise<'handed_over' | 'cancelled' | 'not_installed' | 'refused' | 'busy'>;

@@ -17,6 +17,7 @@ import expo.modules.designmedia.android.MediaJobService
 import expo.modules.designmedia.android.PhotoSearch
 import expo.modules.designmedia.android.Probe
 import expo.modules.designmedia.android.Shares
+import expo.modules.designmedia.android.SongBeats
 import expo.modules.designmedia.android.SongPreview
 import expo.modules.designmedia.android.Thumbs
 import expo.modules.designmedia.android.Waveform
@@ -182,6 +183,9 @@ class DesignMediaModule : Module() {
     AsyncFunction("reelCandidates") { fromMs: Double, toMs: Double, uris: List<String>?, query: String? ->
       ReelCandidates.list(context, fromMs.toLong(), toMs.toLong(), uris, query)
     }.runOnQueue(readScope)
+
+    // The reel's song: its beats, found and cached on the phone (SongBeats); null when it has no sound or is too short.
+    AsyncFunction("reelBeats") { uri: String -> SongBeats.find(context, uri) }.runOnQueue(readScope)
 
     AsyncFunction("reelFaces") { uris: List<String> -> ReelCandidates.faces(context, uris) }.runOnQueue(readScope)
 

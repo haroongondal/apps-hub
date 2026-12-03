@@ -423,7 +423,7 @@ Current apps:
   phone; no photo leaves the phone through Design Editor itself. Since Wave 24 (spec
   `docs/design-editor/reel-redesign.md`) the picker scores each photo on the phone: MediaStore fields, EXIF Make and
   Model only (never location), a 256 px thumbnail's pixel signals, CLIP prompt kinds and relevance from the photo-search
-  models when present, Clean up's blur verdict and FaceDetector on a 512 px copy, cached in `files/reel-signals.txt`
+  models when present, Clean up's blur verdict and FaceDetector on a 512 px copy, cached in `files/reel-signals-2.txt`
   (logic in `packages/media-core` `reel-score`, `reel-moments`, `reel-pick`, `reel-plan`, `reel-flow`). It leaves out
   receipts, documents, screenshots, memes, small, blurry, dark and repeat photos and Design Editor's own output, prefers
   people, busy days and trips, and shows each left-out photo with Use it anyway and a link to the matching Clean up
@@ -435,8 +435,15 @@ Current apps:
   cache, `cacheDir/reel-title`, at most 4 kept; bundled Atkinson Hyperlegible Next; Cinematic uses the phone's serif), an
   outro, a colour look and music fades; a reel whose overlays fail is made again with dips and the title's words baked
   into the title card, so the retry lays nothing over the photos. Suggested reels count every photo per day
-  (`photoDayCounts`, counts only). Beats
-  are not detected yet (Wave 25): reels are evenly timed, and no songs are bundled. A song preview downloads, and Free
+  (`photoDayCounts`, counts only). Since Wave 25 the chosen song's beats are found on the phone (`reelBeats`: Media3
+  decodes at most 180 s to 11,025 Hz mono, an FFT onset curve, tempo and a beat tracker in `core/Beats.kt`, no library),
+  cached by a hash of the song's address, size and date in `files/reel-beats.txt` (40 songs, times and tempo only);
+  with a steady beat, shots change on beats and the reel ends on a bar, Upbeat adds a whip pan on the beat, and the owner
+  picks where the music starts (the loudest part or the start); a song with no steady beat keeps an even pace and the
+  screen says so. Nothing about the song leaves the phone. "Make another version" makes the same photos in the next
+  style; when the preview cannot play, the screen lists the reel shot by shot; Swap's suggestions put photos much like
+  one the owner removed in this session last; each photo tile tells a screen reader why it was picked. No songs are
+  bundled. A song preview downloads, and Free
   songs' Play button streams it, only from `freesound.org` or a host under it (checked in TS and Kotlin), only on the
   owner's tap; Play stops when the panel closes or the app goes to the background. The key screen's Paste button reads
   the clipboard only on that tap and keeps it only when it looks like a key; "Open Freesound's key page" opens the
