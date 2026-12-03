@@ -32,6 +32,23 @@ class KillSwitchWiringTest {
     assertFalse(service.contains("KillSwitchEvent.CONNECTED"))
   }
 
+  @Test fun aStopRunTakesTheEngineOnlyWhileNoStartClaimedTheTunnelSince() {
+    val run = service.substringAfter("stopExecutor.execute {").substringBefore("runCatching { active?.stop() }")
+    val code = run.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("//") }
+    assertEquals(
+      listOf(
+        "var converged = false",
+        "try {",
+        "val active = synchronized(stateLock) {",
+        "if (ServiceContracts.stopRunOwnsEngine(startGeneration.get(), requestGeneration)) engine.also { engine = null } else null",
+        "}",
+      ),
+      code,
+    )
+    assertTrue(ServiceContracts.stopRunOwnsEngine(4, 4))
+    assertFalse(ServiceContracts.stopRunOwnsEngine(5, 4))
+  }
+
   @Test fun aStatusPostedWhileTheServiceHadNoEngineNeverTouchesTheSwitch() {
     for (state in TunnelStatus.ALL) {
       assertNull(KillSwitch.onEngineStatus(armed = false, enabled = true, postedBy = null, current = null, state = state))

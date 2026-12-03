@@ -75,7 +75,7 @@ class KillSwitchServiceStateMachineTest {
     var sinceConnected = false
     // Statuses an engine decided to post that have not yet read the service's `engine`.
     val pending = ArrayList<Pair<Session, String>>()
-    // The stop executor: runs accepted by StopPolicy, each with the start generation it was asked for.
+    // The stop executor: runs accepted by StopPolicy, each with the start generation it was asked for and the engine it stops.
     val stopRuns = ArrayDeque<Long>()
     var startGeneration = 0L
     var stopRunGeneration: Long? = null
@@ -137,13 +137,13 @@ class KillSwitchServiceStateMachineTest {
       if (armed && holdBlock()) return
       endService()
     }
-    // OpenTunnelVpnService.stopTunnel's executor run: it clears and stops whatever engine the service has when it runs, then
-    // reports `disconnected` and ends the service unless a start claimed the tunnel since it was asked for.
+    // OpenTunnelVpnService.stopTunnel's executor run: unless a start claimed the tunnel since the stop was asked for, it clears
+    // and stops the engine, reports `disconnected` and ends the service.
     fun runStop() {
       val gen = stopRuns.removeFirstOrNull() ?: return
       trace += "  stop run for generation $gen"
-      val active = engine
-      engine = null
+      // A start since has stopped this run's engine itself; `engine` is then the new one.
+      val active = if (ServiceContracts.stopRunOwnsEngine(startGeneration, gen)) engine.also { engine = null } else null
       drain(active, cleared = false)
       stopEngine(active)
       if (startGeneration == gen) {
@@ -192,7 +192,6 @@ class KillSwitchServiceStateMachineTest {
             stopRunGeneration = startGeneration
             servicePost(TunnelStatus.DISCONNECTING)
             stopRuns += startGeneration
-            runStop()
           }
         }
         is Msg.Release -> {
@@ -290,7 +289,7 @@ class KillSwitchServiceStateMachineTest {
     }
 
     repeat(200) {
-      when (r.nextInt(15)) {
+      when (r.nextInt(16)) {
         0, 1 -> { val on = r.nextInt(4) != 0; trace += "owner connects (switch $on)"; queue += Msg.Start(on) }
         2 -> { trace += "owner disconnects"; queue += Msg.Stop }
         in 3..6 -> engineStep()
@@ -322,6 +321,7 @@ class KillSwitchServiceStateMachineTest {
         }
         10 -> if (r.nextInt(5) == 0) alwaysOn = !alwaysOn
         11 -> if (pending.isNotEmpty()) land(r.nextInt(pending.size))
+        12 -> runStop() // the executor may lag: a run waits up to 3 s for the engine before it, and the main thread goes on
         else -> {
           // The main thread runs what is queued, then is idle.
           while (queue.isNotEmpty()) handle(queue.removeFirst())

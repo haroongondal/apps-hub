@@ -336,8 +336,13 @@ class OpenTunnelVpnService : VpnService() {
     stopExecutor.execute {
       var converged = false
       try {
-        val active = engine
-        engine = null
+        // A run can wait behind an earlier one (each engine stop waits up to
+        // 3 s). If a start claimed the tunnel meanwhile, it has stopped the
+        // engine this stop was for and `engine` is its new one: never stop
+        // that. Under the lock, so a start that claims next finds no engine.
+        val active = synchronized(stateLock) {
+          if (ServiceContracts.stopRunOwnsEngine(startGeneration.get(), requestGeneration)) engine.also { engine = null } else null
+        }
         // A stop that throws (engine still starting) must not skip the final
         // state: `disconnected` is posted either way.
         runCatching { active?.stop() }
@@ -345,13 +350,13 @@ class OpenTunnelVpnService : VpnService() {
             Log.w(TAG, "engine stop failed: ${it.javaClass.simpleName}: ${it.message?.take(200)}")
           }
 
-        TrafficTicker.stop()
         synchronized(stateLock) {
           // A start that raced this stop owns the state machine from here on
           // (it already posted `connecting` and set the server flag): the
           // tail must not report `disconnected` over it, clear the flag, or
           // end the service under the new engine.
           if (startGeneration.get() != requestGeneration) return@synchronized
+          TrafficTicker.stop()
           TunnelStateRegistry.setStatus(TunnelStatus.DISCONNECTED)
           TunnelEventBus.postStatus(TunnelStatus.DISCONNECTED, null)
           setServerActive(false)

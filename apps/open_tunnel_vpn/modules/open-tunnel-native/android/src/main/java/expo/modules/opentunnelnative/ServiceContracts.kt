@@ -19,4 +19,8 @@ object ServiceContracts {
 
   // A relay switch replaces the engine before the old one's RELEASE may arrive; that RELEASE must not end the new one.
   fun isStaleRelease(currentEngine: Long?, sender: Long): Boolean = currentEngine != null && currentEngine != sender
+
+  // A Disconnect's stop run may wait behind an earlier one; once a start has claimed the tunnel since, that start stopped the
+  // engine the run was for and the service's engine is the new one, which the run must not stop.
+  fun stopRunOwnsEngine(startGeneration: Long, requestGeneration: Long): Boolean = startGeneration == requestGeneration
 }
