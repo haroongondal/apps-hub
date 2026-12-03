@@ -814,3 +814,68 @@ the reel maths was checked in TS and Kotlin and as rendered PNG frames only. Cla
     the row opens Clean up's Screenshots review, which deletes nothing until the owner ticks and confirms.
 14. NOT RUN (D7): after any media job finishes, the Media tab shows "Last made" with its name, Play (or Open) and Share,
     and both work; after Remove from list in Queue, the next newest finished file shows instead.
+
+## Wave 25 (NOT RUN)
+
+Written 2026-12-03 for branch `wave-25` (reel beat sync and polish, the Wave 24 review fixes, and the UX audit's Inflow
+I1, I2, I3, I4, I6, HomeNet H1, H2, H3 and Clipboard C1, C2). Every check below is **NOT RUN**: the cloud run had no
+phone. The beat finder was checked on drum loops made in code (JVM), the reel maths in TS and Kotlin against
+`reel-golden.json`, and the frames as rendered PNGs only. Claim the phone first (`coord claim device:<serial>`).
+
+Design Editor (2.0.0 or later):
+1. NOT RUN (spec P3-4): make 3 Upbeat reels with 3 different songs (one pop, one with a slow intro, one fast): the screen
+   says "Finding the beat…", then "On the beat: N beats a minute. Photos change on the beat."; the owner watches each and
+   says the cuts and the whip pans feel on the beat, and each reel ends on a bar, not mid-phrase.
+2. NOT RUN (spec P3-4): add a spoken-word recording or a podcast clip as the song: the screen says "This song has no
+   steady beat, so photos change at an even pace." and the reel is evenly timed; Music starts is not shown.
+3. NOT RUN: Music starts: with a song that has a quiet intro, "Best part" starts the music at the loud part and "From
+   the start" at 0:00; the preview and the made reel agree.
+4. NOT RUN: time `reelBeats` for a 3-minute MP3 and a 3-minute M4A: the line changes from "Finding the beat…" within
+   about 3 s; choosing the same song again answers at once (`files/reel-beats.txt` holds it); a song file that is
+   replaced with another of the same name is analysed again.
+5. NOT RUN: the title card: on a light photo and a dark photo the first shot is the hero photo blurred and darkened with
+   the words readable; it bakes in under 1 s on the phone (it runs before the composition is built, so time Make from
+   tap to progress); `cacheDir/reel-title` holds at most 4 pictures after 6 reels.
+6. NOT RUN: the whip pan (Upbeat): the frames around the middle are streaked sideways and a little brighter, with no
+   visible seam; the preview and the made reel look the same.
+7. NOT RUN (review W24-3): force the overlay path to fail (debug build): the safe retry makes the reel with dips, the
+   title's words are baked into the card, and nothing is laid over the photos.
+8. NOT RUN (review W24-8): make a 60 s Upbeat reel at 60 fps and watch memory in Android Studio: the overlay bitmaps
+   stay at about one next photo and the title words, not one per transition.
+9. NOT RUN (review W24-4, W24-5): on a phone with more than 500 photos in the last 90 days, the suggested chips name the
+   busiest days and trips by their real photo counts, and "this year" picks photos from across the year, not only the
+   newest month.
+10. NOT RUN (Phase 4): after a reel is made, "Make another version: Upbeat" (or the next style) makes the same photos
+    in that style; Swap after removing one photo puts its near-copies last; TalkBack reads each tile as "Photo 3 of
+    12. Picked because it has people in it and it is sharp."; with the preview made to fail, the screen lists the reel
+    shot by shot with each photo, its times and how it hands over.
+11. NOT RUN (Phase 4 timing): Find photos to picks shown on a 3,000-photo month takes at most 4 s once the signals are
+    cached and at most 25 s the first time.
+
+Inflow:
+12. NOT RUN (I1): with AI off, Ask AI shows "Turn on AI", which opens Settings scrolled to Use AI; with AI on, the four
+    example questions each ask at once; earlier answers stay on screen after switching to Home and back; locking
+    Inflow (background past the grace) and unlocking shows an empty Ask AI.
+13. NOT RUN (I2): a waiting reply suggestion reads "Reply to <name>, WhatsApp, 10:42" and "Run will: draft a reply in
+    Deputy…"; a bill reads "Bill from <sender>, due Fri"; nothing of the message text shows in the row.
+14. NOT RUN (I3): with Deputy uninstalled mid-run or the store made to throw (debug), a failed Run shows the notice with
+    Try again, and Try again repeats the same action.
+15. NOT RUN (I4): Home shows Health as one row at the end of Coming up with "Next medicine 21:00" (or today's steps),
+    and All apps as one row at the end of Inbox; neither is a group of its own.
+16. NOT RUN (I6): with no to-dos, "Add a to-do" opens the add sheet; with no suggestions, "Choose what Inflow suggests"
+    opens Autopilot settings from Settings and from Home's See all.
+
+HomeNet:
+17. NOT RUN (H1): a phone with a private MAC and no hostname shows "Probably an iPhone or iPad" (or "Unknown device")
+    with its address underneath and a "Name it" button that opens the device sheet; after naming it, the button goes.
+18. NOT RUN (H2, Android): with the router's internet cable pulled, Checks shows "No internet server answered" with
+    "Restart the router", which opens the Router tab scrolled to "Restart the router with Deputy"; on iOS the button is
+    not there.
+19. NOT RUN (H3): with nobody tagged, Home's "Tag a phone" opens Devices on the Phones filter, listing the iPhones and
+    Android phones on the network; a tab tap afterwards shows All again.
+
+Clipboard:
+20. NOT RUN (C1): the app opens on the notices, Search and the clips; Settings opens a sheet with Keep clips for, Pause
+    saving, Never save from these apps (the app picker scrolls inside the sheet) and Let Nexus read my pinned clips;
+    each still saves.
+21. NOT RUN (C2): a search with no match shows "Clear search", which empties the box and shows every clip again.
