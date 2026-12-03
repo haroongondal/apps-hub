@@ -59,7 +59,7 @@ class AiFilterTest {
     assertTrue(sql.substringAfter("object LedgerSql").substringAfter("val ASK_TXNS_WHERE").contains("NEVER_SEND_FILTER"))
     // The stores run these builders, not their own copies of the text.
     val store = File(dir, "android/SqlItemStore.kt").readText()
-    for (b in listOf("queuePrune(since, picked)", "queued(since, picked, limit, fastOnly)", "queuedCount(enabledSince(), ", "autopilotItem(id, now, ", "askItems(from, to, pkgs, since, limit, words, sender)", "nexusAskItems(sinceId, enabledSince(), limit)", "nexusAskIds(sinceId, enabledSince(), limit)")) assertTrue(b, store.contains("ItemSql.$b"))
+    for (b in listOf("queuePrune(since, picked)", "queued(since, picked, limit, fastOnly)", "queuedCount(enabledSince(), ", "autopilotItem(id, now, ", "askItems(from, to, pkgs, since, limit, words, sender)", "nexusAskItems(sinceId, enabledSince(), limit)", "nexusAskIds(sinceId, enabledSince(), limit)", "billPayee(itemId)", "keepNeverSent(where)", "otpSweepCandidates()", "otpStatedCandidates()")) assertTrue(b, store.contains("ItemSql.$b"))
     val ledger = File(dir, "android/SqlLedgerStore.kt").readText()
     assertTrue(ledger.contains("LedgerSql.askTxns(from, to, limit)") && ledger.contains("LedgerSql.nexusDebits(sinceId, from, limit)"))
   }
