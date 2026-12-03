@@ -110,7 +110,8 @@ object Tools {
       "set_timer" -> Call.Act(Action.SetTimer(a.int("seconds").coerceIn(1, 86_400), a.opt("label")), flag)
       "make_video" -> Call.Act(Action.MakeVideo(a.names("photos"), a["seconds_each"]?.takeUnless { it is JsonNull }?.let { a.int("seconds_each").coerceIn(1, 10) } ?: 3), flag)
       "open_chat" -> Call.Act(Action.OpenLink(chatLink(a.choice("app", listOf("whatsapp", "sms")), a.str("phone"), a.str("text"))), flag)
-      "ask_user" -> Call.Ask(a.str("question"), (a["options"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.take(3))
+      // Each option is a button: a JSON null (whose content is the word "null") or a blank one is dropped.
+      "ask_user" -> Call.Ask(a.str("question"), (a["options"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeUnless { p -> p is JsonNull }?.content?.trim()?.ifEmpty { null } }.take(3))
       "finish" -> Call.Finish(a.choice("status", listOf("done", "failed")) == "done", a.str("summary"))
       else -> Call.Invalid("Unknown tool ${call.name}. Use one of: ${all.joinToString { it.name }}.")
     }

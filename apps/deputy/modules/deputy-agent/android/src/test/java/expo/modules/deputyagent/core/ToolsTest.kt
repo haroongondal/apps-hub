@@ -72,6 +72,12 @@ class ToolsTest {
     ).forEach { assertTrue(it.toString(), it is Call.Invalid) }
   }
 
+  // An option is a button on the question card and the notification: a JSON null read as text was a button saying "null",
+  // and an empty one a blank button.
+  @Test fun askUserDropsOptionsThatAreNullOrBlank() {
+    assertEquals(Call.Ask("Which?", listOf("A", "2", "B")), parse("ask_user", """{"question":"Which?","options":[null,"A",""," ",2,"  B  "]}"""))
+  }
+
   @Test fun everyAdvertisedToolIsUnderstood() = Tools.specs(images = true).forEach {
     val parsed = parse(it.name)
     assertTrue("${it.name}: $parsed", parsed !is Call.Invalid || !(parsed as Call.Invalid).error.startsWith("Unknown tool"))
