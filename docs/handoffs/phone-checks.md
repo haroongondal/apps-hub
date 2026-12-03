@@ -676,3 +676,14 @@ Written 2026-12-03 for branch `wave-14`. Every check below is **NOT RUN**. The A
 6. NOT RUN: Inflow, Settings, Gmail: after a sender's email fails to download (for example a very large one), Settings shows how many emails could not be read after the 3 retries. A normal sync after that shows no new count.
 7. NOT RUN: TunnelWall, Firewall tab: the list has no row that can block TunnelWall itself, and the VPN Gate list still refreshes with the firewall on.
 8. NOT RUN: Store, with two or more updates ready and one app updated from its own row while the queue waits: "Update all" does not install that app a second time, and skips a row that says to uninstall a copy with another key.
+
+## Wave 15 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-15`. Every check below is **NOT RUN**. The code was not run on a phone or in Chrome in the cloud run. Claim the phone first (`coord claim device:<serial>`) for the Android checks; item 6 is a Chrome check.
+
+1. NOT RUN: Nexus, open an item and tap "Make minutes" (or switch between items quickly while one loads): the Minutes shown stay those of the open item and do not flip back to another item's.
+2. NOT RUN: Inflow, with the lock on, start a step that asks for a permission (Setup's SMS step, then a receipt from photos): the system dialog opens, and after answering it the app is still unlocked on the same screen.
+3. NOT RUN: TunnelWall, double tap a relay or Connect quickly: one tunnel starts, and the relay the screen names is the relay the tunnel runs on.
+4. NOT RUN: Store, finish an install: the app's row shows the new version and no "Downloading" at once, and the Setup and health order is unchanged.
+5. NOT RUN: Nexus, open a big PDF (about 100 pages), scroll: it stays smooth. Reorder or delete a page, save, and open it again: the links and bookmarks still land on the right pages.
+6. NOT RUN: Sieve in Chrome, pick an element in an incognito window: it is hidden there. Close every incognito window and open a new one: the pick is gone, and it never shows in a normal window.

@@ -109,7 +109,8 @@ Current apps:
   or has not yet reported (for example after the process died); a FROZEN process (HyperOS) still
   serves its last row until it thaws. No Wi-Fi name, access point or address leaves the phone;
   when the red-pulse state flips it sends Halo the data-free `com.haroon.autopilot.CHANGED` ping.
-  Shares: `packages/open-tunnel-core/src/shield-share.ts`. Relay ranking (`relay-memory.ts`, `fitness.ts`): relays that answered the TCP probe stay ahead of silent ones whatever their history or listed ping; a relay that connected within the last fade window still counts as answered, so one missed probe does not sink it; a negative uptime does not make fitness NaN. VPN Gate rows with no address or a remote port outside 1 to 65535 are not listed, and a remote line that names its protocol keeps its port. Auto-select counts a relay that cannot start as failed and moves on to the next.
+  Shares: `packages/open-tunnel-core/src/shield-share.ts`. One connect runs at a time: a second tap
+  on a relay before the first start returns is dropped (`oneAtATime`). Relay ranking (`relay-memory.ts`, `fitness.ts`): relays that answered the TCP probe stay ahead of silent ones whatever their history or listed ping; a relay that connected within the last fade window still counts as answered, so one missed probe does not sink it; a negative uptime does not make fitness NaN. VPN Gate rows with no address or a remote port outside 1 to 65535 are not listed, and a remote line that names its protocol keeps its port. Auto-select counts a relay that cannot start as failed and moves on to the next.
   On iOS, stopping clears the App Group hand-off unless it is a usable kill-switch one, so no stale
   config text (a WireGuard PrivateKey included) stays behind.
   VPN Gate download caps (`lines.ts`): at most 64 KB per line and 16 MB per body; past either, the download is aborted (`VpnGateBodyTooLargeError`), that source fails and the cached list stays.
@@ -333,7 +334,10 @@ Current apps:
   shared PDF engine, a text box added with Arabic-script characters is saved as a shaped image
   (`packages/pdf-editor-engine/arabic-text.js`; rendered in the page's browser, not selectable
   text, Latin in the same box included; Latin-only boxes stay real text), and a failed save shows
-  a plain message instead of the raw pdf-lib error.
+  a plain message instead of the raw pdf-lib error. Save keeps links, bookmarks and form fields
+  through reorder, delete and merge (`pages.js`); a merged form field whose name clashes gets a
+  number; pages are drawn only near the view while scrolling; an odd `/Rotate` is handled; an
+  encrypted PDF is still refused.
   Ask finds exact words as well as meaning: Library full-text hits (top 8
   items, up to 2 word-holding chunks each) are merged with vector hits by rank fusion (k=60) over one
   eligibility query (kept-out items excluded, switched-off sources respected, items with chunks
@@ -620,7 +624,8 @@ Current apps:
   side of sync). Handoffs:
   `docs/handoffs/strongroom-extension.md`, `docs/handoffs/strongroom-sync.md`.
   Its Settings > Password check is the phone's rules ported to `packages/strongroom-core` (see strongroom).
-  Code requests from a page (`totpCode` previews) do not extend the auto-lock.
+  Code requests from a page (`totpCode` previews) and the detail screen's own code refresh at a
+  rollover (`get` with `refresh`) do not extend the auto-lock.
   A password change form saves the new password only when the owner typed it (not script-filled);
   with no username on the page it updates the site's one login only when the current password typed
   there matches the saved one. A saved username matches exactly first, then the single
@@ -674,7 +679,8 @@ Current apps:
   (Apache-2.0, no Play Services) adds guava, protobuf-lite and coroutines-guava. A short lock
   grace (2 minutes, `src/lockGrace.ts`) keeps the app unlocked only while a system picker or
   permission screen is open; on return it judges the time away and locks if it was 2 minutes or
-  more.
+  more. Every runtime permission request runs inside that grace (`duringPermissionPrompt`), so the
+  system dialog does not lock the app.
   One-time codes: every Unicode digit (Arabic-Indic, Persian, fullwidth, Devanagari) is folded to ASCII, and any Unicode space, dash or invisible mark inside a code is folded away (`OtpDetector.fold`), before the check and amount parsing. A stated code ("code is", OTP) counts when split by a space or dash, written with Urdu or Arabic digits or words, or placed next to an amount and a money verb (bank patterns excepted). Arabic and Urdu code words count (رمز, کود, کوڈ, with و, ال, بال, لل, ل before and ک, کم after); one space or dash between every digit counts next to a code word; a code word glued to its code ("code482913", "کوڈ۴۸۲۹۱۳") counts; PIN-reset and device-registered texts stay codes. Such a code is never sent to AI or Nexus and never shared. A Gmail email with no code word in the subject is dropped when its body states a code and is not a bank pattern. A code in a picked WhatsApp chat is still shown but never queued for AI (owner ruling). `OtpSweep` re-checks messages saved earlier (once per marker, now `otpStatedSweep3`) and sets `KEEP_HIDDEN` on a code it finds: never sent anywhere, never purged, still shown in Inflow.
   Other rules: the "Looks like a scam" prize reason needs a prize pattern (BISP, 8171, Benazir Income Support, Jeeto and similar); a bare Inam, Benazir or "wasool" in a personal text does not count. Dose times stay on the local wall clock, but a time zone change never fires or logs a dose twice, and a long trip east does not hide the next dose. Raast gives both legs of an own transfer one Tx ID: the money out and the money in stay two transactions (the lookup takes the direction too), paired as the owner's own, and a late copy of the money in is not a third. Text cuts (titles, briefing lines) never split an emoji.
   Lock screen: VISIBILITY_PRIVATE alone does not hide text, because Android shows it unless the owner turned off "Show sensitive content" (on by default), and an app cannot force a channel's lock-screen visibility. So personal detail is never in a notification that can show on a secure lock screen (`LockScreenNotice`). Reply and money suggestions, reports with amounts and bill reminders whose title is not one built in code (`SuggestionTitle`) are `VISIBILITY_SECRET`; bill and meeting suggestions carry only a kind and a date. Channels are not renamed, so the owner's sound settings stay. Prompts: `PromptText.drawn` strips invisible format characters (tag characters U+E0000-U+E007F, direction marks, zero-width spaces) from other people's text before any model call, but keeps ZWNJ and ZWJ; stored items and search keep the text as it came. A Deputy reply run (`SuggestionTask`) cleans the sender and caps the other person's text at 4,000 characters. Intake: email HTML is turned into text in linear time (`HtmlText`), and multipart mail is read at most 8 levels deep.
@@ -903,7 +909,9 @@ Current apps:
   direction marks) and refuse `~` and Windows device names (`con`, `nul.txt`). `||*^` counts as too
   general. `build.mjs` warns when the lists on by default together pass Chrome's 1,000 regex rules.
   Backup is version 2 (it adds the Downloads settings). A notice says when the filter lists are
-  old.
+  old. An element picked in an incognito window is kept only for the private session (session
+  storage, applied to private tabs only) and is never written to disk; it is dropped when the last
+  private window closes.
 - **autonomous-browsing** (`apps/autonomous-browsing`) — Electron desktop app for
   chat-authored browser automation routines, copied in from
   `~/Documents/browser-automation` on 2026-11-17 (tracked files only, no git
@@ -918,7 +926,8 @@ Current apps:
   existing `snapshot()`. The report (`report.md` plus `step-N.jpg`) is written to
   `userData/dry-runs/`. It leaves out typed text, chosen values and URL queries, makes no model
   call, and nothing leaves the machine. `navigate` is skipped, so the start page must already be
-  open. Tests: `tests/dry-run.test.ts` (vitest, no Electron).
+  open. Tests: `tests/dry-run.test.ts` (vitest, no Electron). A goal run's `submit` presses Enter only
+  when the model's value is the boolean true; the text "false" does not.
   The AI Gateway key is no longer in the installer (`.env` removed from
   `extraResources`; updates kept). A packaged build uses only the key saved in Settings (TopBar >
   Settings), sealed with `safeStorage` into `userData/ai-key.bin` (0600; Linux `basic_text` refuses to
