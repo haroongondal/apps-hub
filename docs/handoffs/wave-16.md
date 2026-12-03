@@ -1,0 +1,32 @@
+# Wave 16: handoff (fuzzing every parser that reads outside data)
+
+This continues the owner's standing instruction of 2026-12-02. The branch is `wave-16`, cut from `wave-15` at 672addc8.
+
+## Method
+For each parser, write a deterministic fuzz test:
+- use a fixed seed and a small, dependency-free random generator in the test;
+- generate a few thousand inputs by mutating real fixtures (flip, cut, repeat or insert bytes, splice two fixtures) and by generating from the grammar;
+- assert that it never crashes with anything but its documented error;
+- assert that it never takes more than a bounded time per input (count steps, or use a generous wall-clock limit);
+- assert that its output keeps its invariants (lengths and caps, no NUL or control characters where text is shown, ids in range).
+
+Every failure found becomes a minimal fixed regression test plus a fix. Keep the fuzz tests fast: they must stay under about 10 s per suite in `pnpm test` and the JVM harness. Run gate.sh after any Kotlin change.
+
+## Parts (one builder each)
+- **fz-inflow:** bank SMS and email parsers; Amounts; OtpDetector; ScamCheck; HtmlText and Email (MIME); the Gmail IMAP response parsing that is pure; Recurring.
+- **fz-secrets:** Strongroom otpauth and migration protobuf; the CSV import; the vault format (TS and Kotlin); and the vault-api request bodies.
+- **fz-net:** TunnelWall VPN Gate CSV, OpenVPN configs, base64 and lines; HomeNet mDNS, SSDP, UPnP XML and SOAP; the PTR name rules.
+- **fz-content:**
+  - PDF engine: the parse and save paths using hand-made PDFs, and redaction.
+  - Nexus share intake classification and the Minutes, graph and receipt reply parsers.
+  - AI hub Request parse and the Groq and Gemini reply parsing.
+  - Deputy model tool-call parsing.
+- **fz-links:** every app-link share row parser (the readers in Halo, Inflow, Nexus, Deputy and the Store's parseHealthRow); settings and backup imports (Deputy, HomeNet, Halo, TunnelWall, Sieve); Design Editor design files.
+
+## Rulings
+- The same rules as Waves 7-15.
+- Never use `git stash`.
+
+## Current state
+- Started 2026-12-03.
+- Ledger: `w16-ledger.md` in the scratchpad.
