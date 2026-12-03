@@ -274,9 +274,14 @@ export function parseEmbed(json: string, expected: number): EmbedReply {
   return { vectors, dims, model: o.model };
 }
 
+// One reply, one model: if the hub's Embeddings model changed between two batches of one request, the vectors cannot be
+// compared and the merged reply could name only one of the models, so the request fails and the caller tries again.
 export function mergeEmbeds(parts: EmbedReply[]): EmbedReply {
   const first = parts[0];
   if (!first || parts.some((p) => p.dims !== first.dims)) throw unreadable();
+  if (parts.some((p) => p.model !== first.model)) {
+    throw new AiHubError('provider-error', 'The embedding model in AI hub changed during this request. Try again.');
+  }
   return { vectors: parts.flatMap((p) => p.vectors), dims: first.dims, model: first.model };
 }
 

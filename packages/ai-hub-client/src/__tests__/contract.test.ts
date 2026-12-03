@@ -145,6 +145,16 @@ test('a reply that does not match the contract is a provider error, never a sile
   bad(() => mergeEmbeds([{ vectors: [], dims: 2, model: 'm' }, { vectors: [], dims: 3, model: 'm' }]));
 });
 
+test('embed batches from two models never merge: vectors from different models cannot be compared', () => {
+  // A request of more than 8 texts goes out in batches; if the owner changes the Embeddings model in AI hub between two
+  // batches (same dimensions), the reply would say only the first model and Nexus's model check would store both kinds.
+  const a = { vectors: [new Float32Array(2)], dims: 2, model: 'gemini-embedding-001' };
+  const b = { vectors: [new Float32Array(2)], dims: 2, model: 'text-embedding-004' };
+  assert.throws(() => mergeEmbeds([a, b]), (e: unknown) => e instanceof AiHubError && e.kind === 'provider-error');
+  assert.throws(() => mergeEmbeds([a, a, b]), AiHubError);
+  assert.equal(mergeEmbeds([a, a]).model, 'gemini-embedding-001');
+});
+
 test('embed batches merge in order', () => {
   const a = { vectors: [decodeVector(fixture.replies.embed.vectorsB64[0])], dims: 2, model: 'm' };
   const b = { vectors: [decodeVector(fixture.replies.embed.vectorsB64[1])], dims: 2, model: 'm' };
