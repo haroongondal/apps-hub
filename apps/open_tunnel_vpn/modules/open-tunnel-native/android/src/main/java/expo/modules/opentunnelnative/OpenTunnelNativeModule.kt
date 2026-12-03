@@ -515,15 +515,16 @@ class OpenTunnelNativeModule : Module() {
     /** Every installed app that can use the network, one entry per UID, with its rule (allow when it has none). */
     AsyncFunction("getAppRules") { promise: Promise ->
       firewall(promise) { context ->
-        promise.resolve(installedAppRules(context, firewallStore(context).rules()))
+        val pm = context.packageManager
+        promise.resolve(installedAppRules(context, firewallStore(context).rules(android.os.Process.myUid()) { pm.getPackagesForUid(it) }))
       }
     }
 
     AsyncFunction("setAppRule") { uid: Int, rule: String, promise: Promise ->
       firewall(promise) { context ->
         val parsed = FirewallContract.parseRule(rule)
-        if (uid < 0 || parsed == null) {
-          promise.reject(ERR_INVALID_PARAMS, "uid must be 0 or more and rule must be a firewall rule name", null)
+        if (!FirewallContract.canSetRule(uid, android.os.Process.myUid()) || parsed == null) {
+          promise.reject(ERR_INVALID_PARAMS, "uid must be another app's and rule must be a firewall rule name", null)
           return@firewall
         }
         val store = firewallStore(context)

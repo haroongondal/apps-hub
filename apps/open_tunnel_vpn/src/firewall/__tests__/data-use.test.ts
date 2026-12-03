@@ -78,3 +78,17 @@ test('dataUseSince is local midnight today, or the first of this month', () => {
   assert.equal(dataUseSince('today', now), new Date(2026, 10, 3).getTime());
   assert.equal(dataUseSince('month', now), new Date(2026, 10, 1).getTime());
 });
+
+test("TunnelWall's own row is locked to allow, whatever was stored", async () => {
+  const { OWN_PACKAGE } = await import('../../tunnel/own-package.ts');
+  const { ruleLocked } = await import('../data-use.ts');
+  const apps: AppRule[] = [
+    { uid: 10_100, pkg: OWN_PACKAGE, label: 'TunnelWall', rule: 'block_always' },
+    { uid: 10_101, pkg: 'com.shop', label: 'Shop', rule: 'block_always' },
+  ];
+  const joined = joinAppUse(apps, []);
+  assert.equal(joined.find((row) => row.pkg === OWN_PACKAGE)?.rule, 'allow');
+  assert.equal(joined.find((row) => row.pkg === 'com.shop')?.rule, 'block_always');
+  assert.equal(ruleLocked({ pkg: OWN_PACKAGE }), true);
+  assert.equal(ruleLocked({ pkg: 'com.shop' }), false);
+});

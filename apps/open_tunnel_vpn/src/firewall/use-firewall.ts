@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import type { ActivityEntry, FirewallApi, FirewallRuleKind, FirewallStatus } from 'open-tunnel-native';
 
 import { dataUseSince, joinAppUse, type AppUseRow, type DataPeriod } from './data-use.ts';
+import { acceptResult, nextRequestId } from './read-order.ts';
 
 export const STATUS_POLL_MS = 2000;
 export const APPS_POLL_MS = 30_000;
@@ -34,32 +35,35 @@ export function useFirewall(api: FirewallApi, view: ActivityView, period: DataPe
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
   const latest = useRef(0);
+  // The apps list's own ids: a slow read for an earlier period, or one that started before a rule change, is dropped.
+  const latestApps = useRef(0);
 
   const readLive = useCallback(async () => {
-    const mine = ++latest.current;
+    const mine = nextRequestId(latest);
     try {
       const [next, entries] = await Promise.all([
         api.getFirewallStatus(),
         api.getActivityLog({ uid: view.uid, blockedOnly: view.blockedOnly, limit: ACTIVITY_LIMIT }),
       ]);
-      if (!mounted.current || mine !== latest.current) return;
+      if (!mounted.current || !acceptResult(latest.current, mine)) return;
       setStatus((current) => (current !== null && sameStatus(current, next) ? current : next));
       setActivity(entries);
       setReadError(null);
     } catch (error) {
-      if (mounted.current && mine === latest.current) setReadError(message(error));
+      if (mounted.current && acceptResult(latest.current, mine)) setReadError(message(error));
     }
   }, [api, view.uid, view.blockedOnly]);
 
   const readApps = useCallback(async () => {
+    const mine = nextRequestId(latestApps);
     try {
       const [rules, use] = await Promise.all([api.getAppRules(), api.getDataUse(dataUseSince(period, new Date(), cycleDay))]);
-      if (!mounted.current) return;
+      if (!mounted.current || !acceptResult(latestApps.current, mine)) return;
       setApps(joinAppUse(rules, use));
       setAppsError(null);
     } catch (error) {
       // Its own error: the 2 s live read must not clear it while apps is still null.
-      if (mounted.current) setAppsError(message(error));
+      if (mounted.current && acceptResult(latestApps.current, mine)) setAppsError(message(error));
     }
   }, [api, period, cycleDay]);
 
@@ -113,6 +117,8 @@ export function useFirewall(api: FirewallApi, view: ActivityView, period: DataPe
     (uid: number, rule: FirewallRuleKind) =>
       act(async () => {
         await api.setAppRule(uid, rule);
+        // A read that started before the rule was saved would put the old rule back: drop it.
+        nextRequestId(latestApps);
         setApps((current) => current && current.map((app) => (app.uid === uid ? { ...app, rule } : app)));
       }),
     [api, act],

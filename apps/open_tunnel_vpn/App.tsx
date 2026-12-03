@@ -16,6 +16,7 @@ import {
   VpnGateService,
   connectRankedRelay,
   homeTrusted,
+  listIsStale,
   rankWithHistory,
   shouldRefreshList,
   type RelayAttempt,
@@ -347,7 +348,7 @@ function OpenTunnelApp() {
       // Every relay already failed: a stale cache is the likely cause (relays churn within hours), so refresh once.
       if (result.outcome === 'none-left' && database !== null) {
         const lastFetchedAt = await database.nodes.lastFetchedAtMs();
-        if (lastFetchedAt !== null && Date.now() - lastFetchedAt >= AUTO_REFRESH_AFTER_MS) {
+        if (lastFetchedAt !== null && listIsStale(lastFetchedAt, Date.now(), AUTO_REFRESH_AFTER_MS)) {
           const refreshed = await refreshList(database, false);
           if (refreshed !== null) {
             const reRanked = inCountry(refreshed);

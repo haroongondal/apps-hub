@@ -103,9 +103,23 @@ export interface RefreshInput {
   manual: boolean;
 }
 
+/** A stamp this far ahead of the clock is a small clock correction, not a clock that was set back. */
+export const FUTURE_STAMP_SLACK_MS = 60_000;
+
+/**
+ * Whether the cached list is old enough to fetch again. Never fetched is stale, and so is a stamp more than a
+ * minute in the future: it was written while the clock ran ahead, and would otherwise look fresh until the
+ * clock caught up.
+ */
+export function listIsStale(lastFetchedAtMs: number | null, nowMs: number, staleAfterMs: number): boolean {
+  if (lastFetchedAtMs === null) return true;
+  const age = nowMs - lastFetchedAtMs;
+  return age >= staleAfterMs || age < -FUTURE_STAMP_SLACK_MS;
+}
+
 /** Whether to fetch the VPN Gate list now. A manual refresh always goes; an automatic one never goes on a metered network. */
 export function shouldRefreshList(input: RefreshInput): boolean {
   if (input.manual) return true;
   if (input.metered === true) return false;
-  return input.lastFetchedAtMs === null || input.nowMs - input.lastFetchedAtMs >= input.staleAfterMs;
+  return listIsStale(input.lastFetchedAtMs, input.nowMs, input.staleAfterMs);
 }
