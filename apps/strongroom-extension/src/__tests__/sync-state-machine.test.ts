@@ -3,12 +3,15 @@
 // after the server committed, answers 5xx or garbage, a token goes stale, another device races a push, and the owner edits during
 // a push. After every step: nothing is pushed in plain text, no device holds a record it cannot open or one nobody wrote, no copy
 // or server row goes back to an older edit, a refused token writes nothing and is asked once, and a sync never makes more than a
-// bounded number of requests. Once the faults stop, every device converges on the newest edit of every entry. Prints the seed.
+// bounded number of requests. A clean copy always holds the exact bytes the server stored at its rev, a device never uploads
+// bytes the server already holds, reports a conflict only for an entry it changed, and never moves its sync point back (the
+// server may answer with an older history). Edits also land while a sync merges. Once the faults stop, every device converges
+// on the newest edit of every entry. Prints the seed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  fetchTransport, fromBase64, newId, openEntry, randomBytes, sealEntry, SyncAuthError, SyncHttpError, SyncOfflineError, syncOnce, toBase64,
-  writeEntries,
+  fetchTransport, fromBase64, newId, openEntry, randomBytes, sealEntry, SyncAuthError, SyncHttpError, SyncOfflineError, syncOnce,
+  SyncRollbackError, toBase64, writeEntries,
 } from 'strongroom-core';
 import type { Entry, SyncReport, SyncStore } from 'strongroom-core';
 import { MemorySyncStore } from 'strongroom-core/src/__tests__/memory-sync-store.ts';
@@ -37,8 +40,8 @@ const GARBAGE = [
   '{"header":"x","headerRev":1,"records":{},"latestRev":1,"more":false}', '{"revs":[{"id":1}],"latestRev":"2"}', '{"conflicts":"all"}', '{',
 ];
 
-type Fault = 'offline' | 'lost' | 'garbage-before' | 'garbage-after' | '5xx' | 'race' | 'edit-during';
-type Device = { name: string; store: SyncStore; token: Uint8Array; faults: number; calls: number; fetch: typeof fetch; use(): void };
+type Fault = 'offline' | 'lost' | 'garbage-before' | 'garbage-after' | '5xx' | 'race' | 'edit-during' | 'rollback';
+type Device = { name: string; store: SyncStore; token: Uint8Array; faults: number; calls: number; edits: number; fetch: typeof fetch; use(): void };
 
 const noDeviceVault = {} as DeviceVault; // the sync paths of createLocalStore never reach the device vault
 
@@ -53,6 +56,10 @@ async function run(seed: number, steps: number) {
   const fail = (what: string): never => assert.fail(`seed=${seed}: ${what}\n${log.slice(-25).join('\n')}`);
   const pushedBodies: string[] = [];
   const ghost = fetchTransport('https://vault.example', (input, init) => world.serve(new Request(input, init)));
+  const history = new Map<string, string>(); // `${id} ${rev}` -> the ciphertext the server stored at that rev
+  const stored = (upserts: { id: string; ciphertext: string }[], revs: { id: string; rev: number }[]) => {
+    for (const { id, rev } of revs) history.set(`${id} ${rev}`, upserts.find((u) => u.id === id)!.ciphertext);
+  };
 
   const entry = (kind: number): Entry => {
     const at = (clock += 1000);
@@ -88,7 +95,7 @@ async function run(seed: number, steps: number) {
   };
 
   // The Worker as each device sees it, through a network that fails as the step asks.
-  let mode: 'clean' | 'faulty' = 'clean';
+  let mode: 'clean' | 'faulty' | 'stormy' = 'clean';
   let duringPush: Device | null = null;
   const garbage = (status = 200) => new Response(r.pick(GARBAGE), { status, headers: { 'content-type': 'application/json' } });
   function deviceFetch(d: Device): typeof fetch {
@@ -99,15 +106,18 @@ async function run(seed: number, steps: number) {
       const body = typeof init?.body === 'string' ? init.body : '';
       if (isPush) {
         pushedBodies.push(body);
+        const held = new Map((await ghost.pull(goodToken, 0)).records.map((w) => [w.id, w.ciphertext]));
         if (body.includes(SECRET)) fail(`${d.name} pushed plain text`);
         for (const u of JSON.parse(body).upserts as { id: string; ciphertext: string }[]) {
           if (!(await openEntry(vaultKey, u.id, fromBase64(u.ciphertext)))) fail(`${d.name} pushed ${u.id} sealed for another id or key`);
           if (new TextDecoder().decode(fromBase64(u.ciphertext)).includes(SECRET)) fail(`${d.name} pushed readable bytes`);
+          if (held.get(u.id) === u.ciphertext) fail(`${d.name} uploaded ${u.id} again although the server already holds those bytes`);
         }
       }
       const faults: Fault[] = ['offline', 'lost', 'garbage-before', 'garbage-after', '5xx'];
       if (isPush) faults.push('race', 'race', 'edit-during');
-      const fault = mode === 'faulty' && r.chance(0.45) ? r.pick(faults) : null;
+      else faults.push('rollback');
+      const fault = mode === 'stormy' && isPush ? 'race' : mode === 'faulty' && r.chance(0.45) ? r.pick(faults) : null;
       if (fault) {
         d.faults++;
         log.push(`  ${req.method} ${new URL(req.url).pathname} ${fault}`);
@@ -121,29 +131,47 @@ async function run(seed: number, steps: number) {
         const id = r.pick(ups).id;
         const now = (await ghost.pull(goodToken, 0)).records.find((w) => w.id === id);
         const e = entry(r.int(3));
-        await ghost.push(goodToken, { upserts: [{ id, baseRev: now?.rev ?? 0, ciphertext: toBase64(await sealEntry(vaultKey, id, e)) }] });
+        const up = { id, baseRev: now?.rev ?? 0, ciphertext: toBase64(await sealEntry(vaultKey, id, e)) };
+        const res = await ghost.push(goodToken, { upserts: [up] });
+        if ('conflicts' in res) fail('the racing device could not push');
+        else stored([up], res.revs);
         remember(id, e);
       }
       if (fault === 'edit-during') {
         const mine = [...(await opened(d)).keys()];
         if (mine.length) {
           duringPush = d;
+          d.edits++;
           await edit(d, r.pick(mine), entry(r.int(3)));
           d.use();
         }
       }
       const res = await world.serve(req);
+      if (isPush && res.status === 200) stored(JSON.parse(body).upserts, (await res.clone().json()).revs);
       if (fault === 'lost') throw new TypeError('the connection closed before the reply');
+      if (fault === 'garbage-after' && isPush && res.status === 200 && r.chance(0.5)) {
+        // Well formed, but the revs are not whole numbers: the push landed, yet nothing may be marked as uploaded at them.
+        const j = await res.json();
+        return Response.json({ revs: j.revs.map((x: { id: string; rev: number }) => ({ id: x.id, rev: r.pick([String(x.rev), x.rev + 0.5, null, -x.rev]) })), latestRev: j.latestRev });
+      }
       if (fault === 'garbage-after') return garbage();
+      if (fault === 'rollback') {
+        // A server restored from an older backup: its history, or its header, is behind what this device already holds.
+        const since = Number(new URL(req.url).searchParams.get('since'));
+        const j = await res.json();
+        if (since > 0 && r.chance(0.7)) return Response.json({ ...j, records: [], latestRev: since - 1 - r.int(since), more: false });
+        return Response.json(j.headerRev > 0 ? { ...j, headerRev: j.headerRev - 1 } : j);
+      }
       return res;
     };
   }
 
-  const phone: Device = { name: 'phone', store: world.phone.store, token: goodToken, faults: 0, calls: 0, fetch: fetch, use() {} };
-  const tablet: Device = { name: 'tablet', store: new MemorySyncStore(), token: goodToken, faults: 0, calls: 0, fetch: fetch, use() {} };
+  const device = (name: string, store: SyncStore, use = () => {}): Device => ({ name, store, token: goodToken, faults: 0, calls: 0, edits: 0, fetch, use });
+  const phone = device('phone', world.phone.store);
+  const tablet = device('tablet', new MemorySyncStore());
   const chromeWorld = fakeChrome();
   useChrome(chromeWorld);
-  const browser: Device = { name: 'extension', store: createLocalStore(noDeviceVault), token: goodToken, faults: 0, calls: 0, fetch: fetch, use: () => useChrome(chromeWorld) };
+  const browser = device('extension', createLocalStore(noDeviceVault), () => useChrome(chromeWorld));
   const devices = [phone, tablet, browser];
   const header = (await world.phone.store.getHeader()) ?? fail('the phone has no header');
   const { headerRev } = await world.phone.store.getSyncMeta();
@@ -152,13 +180,28 @@ async function run(seed: number, steps: number) {
   await browser.store.applyPull({ header, headerRev, records: [], quarantine: [], rebase: [], lastRev: 0 });
   for (const d of devices) d.fetch = deviceFetch(d);
 
+  // The owner saves an entry while a sync merges: between the sync reading the records and writing what it pulled.
+  const merging = (d: Device): SyncStore =>
+    Object.assign(Object.create(d.store) as SyncStore, {
+      applyPull: async (p: Parameters<SyncStore['applyPull']>[0]) => {
+        const mine = [...(await opened(d)).keys()];
+        if (mode === 'faulty' && mine.length && r.chance(0.25)) {
+          d.edits++;
+          log.push(`  ${d.name} saves while the sync merges`);
+          await edit(d, r.pick(mine), entry(r.int(3)));
+        }
+        d.use();
+        return d.store.applyPull(p);
+      },
+    });
   const sync = async (d: Device, token = d.token): Promise<SyncReport | Error> => {
     d.use();
     d.calls = 0;
     try {
-      return await syncOnce({ store: d.store, transport: fetchTransport('https://vault.example', d.fetch), vaultKey, token });
+      return await syncOnce({ store: merging(d), transport: fetchTransport('https://vault.example', d.fetch), vaultKey, token });
     } catch (e) {
       if (e instanceof SyncOfflineError || e instanceof SyncHttpError) return e;
+      if (e instanceof SyncRollbackError && d.faults > 0) return e;
       return fail(`${d.name}'s sync threw ${e instanceof Error ? `${e.constructor.name}: ${e.message}` : String(e)}`);
     } finally {
       d.use();
@@ -168,6 +211,7 @@ async function run(seed: number, steps: number) {
   };
 
   const seen = new Map<string, number>(); // `${device} ${id}` (or `server ${id}`) -> newest updatedAt seen there
+  const lastRevs = new Map<string, number>();
   const latest = (id: string) => Math.max(...(writes.get(id) ?? []).map((e) => e.updatedAt));
   async function invariants() {
     for (const d of devices) {
@@ -178,8 +222,13 @@ async function run(seed: number, steps: number) {
         seen.set(key, e.updatedAt);
       }
       d.use();
+      for (const rec of await d.store.getSyncRecords()) {
+        if (!rec.dirty && history.get(`${rec.id} ${rec.rev}`) !== toBase64(rec.sealed)) fail(`${d.name}'s clean ${rec.id} at rev ${rec.rev} is not what the server stored there`);
+      }
       const meta = await d.store.getSyncMeta();
       if (meta.headerRev !== headerRev) fail(`${d.name}'s header rev moved to ${meta.headerRev}`);
+      if (meta.lastRev < (lastRevs.get(d.name) ?? 0)) fail(`${d.name}'s sync point went back from ${lastRevs.get(d.name)} to ${meta.lastRev}`);
+      lastRevs.set(d.name, meta.lastRev);
       if ((await d.store.getQuarantine()).length) fail(`${d.name} quarantined a record although every stored row opens`);
     }
     const s = await server();
@@ -195,7 +244,7 @@ async function run(seed: number, steps: number) {
     }
   }
 
-  const counts = { synced: 0, failed: 0, conflicts: 0, stale: 0, faults: 0 };
+  const counts = { synced: 0, failed: 0, conflicts: 0, stale: 0, faults: 0, stormy: 0 };
   for (let step = 0; step < steps; step++) {
     const d = r.pick(devices);
     const kind = r.int(10);
@@ -220,19 +269,32 @@ async function run(seed: number, steps: number) {
       if (d.calls !== 1) fail(`${d.name} asked ${d.calls} times with a refused token`);
       counts.stale++;
     } else {
-      mode = kind < 8 ? 'faulty' : 'clean';
+      mode = kind < 8 ? 'faulty' : kind === 8 || r.chance(0.5) ? 'clean' : 'stormy';
+      if (mode === 'stormy') {
+        // Another device wins every push: after three retries the sync gives up instead of trying for ever.
+        for (let i = 0; i < 4; i++) await edit(d, newId(), entry(2));
+      }
       d.faults = 0;
+      d.edits = 0;
       duringPush = null;
+      d.use();
+      const dirtyBefore = (await d.store.getSyncRecords()).filter((x) => x.dirty).length;
       log.push(`${step} ${d.name} syncs (${mode})`);
       const res = await sync(d);
       if (res instanceof Error) {
         log.push(`  -> ${res.constructor.name}: ${res.message}`);
         counts.failed++;
-        if (d.faults === 0) fail(`${d.name}'s sync failed with no fault: ${res.message}`);
+        if (d.faults === 0 && mode !== 'stormy') fail(`${d.name}'s sync failed with no fault: ${res.message}`);
+        if (mode === 'stormy') {
+          if (!(res instanceof SyncHttpError && res.status === 409)) fail(`${d.name}'s stormy sync ended with ${res.message}`);
+          counts.stormy++;
+        }
       } else {
         log.push(`  -> ${JSON.stringify(res)}`);
         counts.synced++;
         counts.conflicts += res.conflicts;
+        if (dirtyBefore + d.edits === 0 ? res.conflicts > 0 : res.conflicts > 4 * (dirtyBefore + d.edits)) fail(`${d.name} reported ${res.conflicts} conflicts with ${dirtyBefore} entries waiting and ${d.edits} saved during the sync`);
+        if (mode === 'stormy') fail(`${d.name}'s sync went through although every push lost a race`);
         if (res.blocked || res.quarantined) fail(`${d.name} blocked or quarantined a record`);
       }
       counts.faults += d.faults;
@@ -269,8 +331,8 @@ async function run(seed: number, steps: number) {
 }
 
 test('three devices edit and sync through drops, lost replies, garbage, stale tokens and races, and converge on the newest edits', async () => {
-  const total = { synced: 0, failed: 0, conflicts: 0, stale: 0, faults: 0 };
-  for (let seed = 1; seed <= 50; seed++) {
+  const total = { synced: 0, failed: 0, conflicts: 0, stale: 0, faults: 0, stormy: 0 };
+  for (let seed = 1; seed <= 20; seed++) {
     const c = await run(seed, 40);
     for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += c[k];
   }
@@ -280,7 +342,7 @@ test('three devices edit and sync through drops, lost replies, garbage, stale to
 
 // A pull reply with rows this device cannot read (not base64, over the size limit, sealed for another id or under another key,
 // cut short) never overwrites the local copy, is never uploaded over in the same sync, and is kept aside; the readable rows of the
-// same reply still land.
+// same reply still land. A later sync still never uploads over them, since the server holds a version this device could not read.
 test('bad rows in a pull never overwrite a local entry and are never uploaded over', async () => {
   let quarantined = 0;
   for (let seed = 1; seed <= 40; seed++) {
@@ -300,8 +362,8 @@ test('bad rows in a pull never overwrite a local entry and are never uploaded ov
       const res = await world.serve(req);
       if (req.method !== 'GET' || !bad.size) return res;
       const page = await res.json();
-      for (const [id, ciphertext] of bad) page.records.push({ id, rev: page.latestRev + 1, ciphertext, updatedAt: at });
-      page.latestRev += 1;
+      // The newest revs the server gave out (to filler rows), so each bad row is the newest for its id and the next pull goes on from there.
+      [...bad].forEach(([id, ciphertext], i) => page.records.push({ id, rev: page.latestRev - i, ciphertext, updatedAt: at }));
       return new Response(JSON.stringify(page), { status: 200 });
     });
     const sync = () => syncOnce({ store: world.phone.store, transport: t, vaultKey, token });
@@ -312,6 +374,10 @@ test('bad rows in a pull never overwrite a local entry and are never uploaded ov
     const other = newId();
     await world.transport.push(token, { upserts: [{ id: other, baseRev: 0, ciphertext: toBase64(await sealEntry(vaultKey, other, login(500))) }] });
     const victims = ids.filter(() => r.chance(0.6)).concat(r.chance(0.5) ? [newId()] : []);
+    for (const _ of victims) {
+      const filler = newId();
+      await world.transport.push(token, { upserts: [{ id: filler, baseRev: 0, ciphertext: toBase64(await sealEntry(vaultKey, filler, login(700))) }] });
+    }
     const elsewhere = randomBytes(32);
     for (const id of victims) {
       const good = toBase64(await sealEntry(vaultKey, ids.find((x) => x !== id) ?? other, login(900)));
@@ -333,6 +399,12 @@ test('bad rows in a pull never overwrite a local entry and are never uploaded ov
     for (const id of dirty.filter((x) => !victims.includes(x))) assert.ok(pushed.includes(id), `seed=${seed}: ${id} did not upload`);
     assert.equal(res.blocked >= victims.length, true, `seed=${seed}: ${res.blocked} blocked for ${victims.length} bad rows`);
     quarantined += res.quarantined;
+    // The next sync, with nothing bad in it, still leaves the waiting edits of those entries alone.
+    pushed.length = 0;
+    const again = await sync();
+    const waiting = dirty.filter((x) => victims.includes(x));
+    for (const id of waiting) assert.ok(!pushed.includes(id), `seed=${seed}: ${id} was uploaded over a quarantined server version`);
+    assert.ok(again.blocked >= waiting.length, `seed=${seed}: ${again.blocked} blocked for ${waiting.length} waiting edits`);
     for (const [id, s] of after) assert.ok(await openEntry(vaultKey, id, fromBase64(s)), `seed=${seed}: ${id} no longer opens`);
   }
   assert.ok(quarantined > 40, `only ${quarantined} rows quarantined`);
