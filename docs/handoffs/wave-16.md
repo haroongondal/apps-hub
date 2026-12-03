@@ -30,3 +30,9 @@ Every failure found becomes a minimal fixed regression test plus a fix. Keep the
 ## Current state
 - Started 2026-12-03.
 - Ledger: `w16-ledger.md` in the scratchpad.
+
+## PAUSED (2026-12-03, by the owner, usage limit)
+- Merged into wave-16: fz-net, fz-links, fz-inflow, fz-content (all Black out fixes).
+- Not merged: w16/fz-secrets (ends at 34cc178b, plus d9f8bc6e). Its security review of the phone host normalisation was stopped before it finished. On resume, re-run that review first, then merge.
+- Then: full gates on wave-16, docs pass, close this handoff, bundle.
+- Do not start new waves until the owner says so.
