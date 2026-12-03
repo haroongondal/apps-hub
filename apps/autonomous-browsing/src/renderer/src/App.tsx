@@ -166,7 +166,22 @@ function paneLabel(view: View): string {
   return 'Run detail'
 }
 
-function FilesBlank({ problem, savedTo }: { problem: string | null; savedTo: string | null }): ReactNode {
+// Wave 27 (E4): the empty pane says how to export (each automation's Export button in the list, since an export
+// needs an automation) and offers Import here, instead of a bare "Nothing to show".
+function FilesBlank({
+  problem,
+  savedTo,
+  onImport
+}: {
+  problem: string | null
+  savedTo: string | null
+  onImport: () => void
+}): ReactNode {
+  const importButton = (
+    <Button variant="secondary" size="sm" onClick={onImport}>
+      Import from a file
+    </Button>
+  )
   if (problem) {
     return (
       <div className={topbar.notice} role="alert">
@@ -174,12 +189,14 @@ function FilesBlank({ problem, savedTo }: { problem: string | null; savedTo: str
           <span className={topbar.noticeTitle}>That file could not be used</span>
           {problem}
         </p>
+        {importButton}
       </div>
     )
   }
   return (
-    <EmptyState title={savedTo ? 'Saved' : 'Nothing to show'}>
-      {savedTo ?? 'Pick an automation to export, or import one from a file.'}
+    <EmptyState title={savedTo ? 'Saved' : 'Export or import an automation'}>
+      {savedTo ?? 'To export, choose Export on an automation in the list. To import, pick a file someone shared with you.'}
+      {importButton}
     </EmptyState>
   )
 }
@@ -274,7 +291,7 @@ function DetailPane({
     }
     return (
       <div className={shell.detailBody}>
-        <FilesBlank problem={files.problem} savedTo={files.savedTo} />
+        <FilesBlank problem={files.problem} savedTo={files.savedTo} onImport={() => void files.beginImport()} />
       </div>
     )
   }
