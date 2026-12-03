@@ -56,4 +56,21 @@ class ClipStoreWiringTest {
       ),
     )
   }
+
+  @Test fun deletingTheNewestClipForgetsItThroughCaptureGate() {
+    assertEquals(
+      listOf(
+        "val forgotten = CaptureGate.forget(text, lastFingerprint)",
+        "lastFingerprint = null",
+        "dismissedHidden = forgotten.memory",
+        "forgotten.disk?.let { prefs.edit().putInt(DISMISSED, it).apply() }",
+        "}",
+      ),
+      code("private fun forget(text: String?) {", "\n  /**"),
+    )
+    assertTrue(store.contains("return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed, claimed, dismissedHidden)"))
+    assertTrue(store.contains("prefs.edit().remove(DISMISSED).apply()\n    dismissedHidden = null\n    return id"))
+    assertTrue(store.contains("if (newest?.first != id) return\n    forget(newest.second)"))
+    assertTrue(store.contains("if (newest != null) forget(newest.second) else lastFingerprint = null"))
+  }
 }
