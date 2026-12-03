@@ -175,7 +175,9 @@ async function convertNetwork(
       withSourceMap: true,
       maxNumberOfRegexpRules: opts.regexLimit ?? 1000,
     });
-    const byText = new Map(network.map((n) => [n.text, n]));
+    // A list can repeat a line: each copy is its own line to report.
+    const byText = new Map<string, { line: number; text: string }[]>();
+    for (const n of network) byText.set(n.text, [...(byText.get(n.text) ?? []), n]);
     const notAscii = new Set<number>();
     let id = opts.firstId;
     for (const rule of await result.ruleset.getDeclarativeRules()) {

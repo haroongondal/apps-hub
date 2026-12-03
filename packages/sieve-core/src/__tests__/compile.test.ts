@@ -281,6 +281,12 @@ test('a $removeparam name that is not ASCII is an error on its line, since Chrom
   assert.equal(out.sources[2], '||x.com^$removeparam=ref');
 });
 
+test('a repeated filter Chrome would refuse is an error on each of its lines, not only the last', async () => {
+  const out = await compileFilters('||x.example^$removeparam=über\n||ok.example^\n||x.example^$removeparam=über', { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [1, 3]);
+  assert.equal(out.rules.length, 1);
+});
+
 test('a block filter whose address is only | * and ^ is too general too: ^ matches the end of every address', async () => {
   const out = await compileFilters(['||*^', '*^$script', '||*^*$third-party', '|*^|$image', '^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image'].join('\n'), { firstId: 1 });
   assert.deepEqual(out.errors.map((e) => e.line), [1, 2, 3, 4]);
