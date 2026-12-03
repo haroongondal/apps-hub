@@ -63,14 +63,42 @@ Parts 1-5 write deterministic, seeded, fast (under about 10 s) state-machine and
 - **w17-review-fixes** (only if an independent review of Wave 17's six fixes sends findings): fix confirmed ones on `w18/w17-review-fixes`, each with a failing test.
 
 ## Current state
-- 2026-12-03: plan written; parts not started.
+- 2026-12-03 04:25 UTC: paused for the usage limit (five-hour window at `allowed_warning`; resets 04:30 UTC, resume scheduled
+  for 04:35 UTC).
+- Merged into wave-18 (`--no-ff`): w18/w17-review-fixes (1dbe0653), w18/sm-halo (5523080c), w18/sm-homenet (f209be4d),
+  w18/sm-clipboard (c4849839).
+- Built and gated, NOT merged yet: w18/sm-aihub at 18da25f9 (harness ai-hub-core 210/0, gate ai-hub-core 0, app-ai-hub 0;
+  mutation pass done). Merge it first when resuming.
+- Not started: sm-strongroom, mut-guards, end-of-wave gates and docs.
+
+### Bugs fixed so far (each with a test that fails without it)
+- Review of Wave 17 (w18/w17-review-fixes): TunnelWall 8b9efe4d (a status with no engine re-armed the kill switch after
+  Disconnect; the decision is now `KillSwitch.onEngineStatus`, called by the service), Nexus dd02b948 (a plain Error after the
+  meeting row is saved), nit 2af7b62b (no-op `saved` callback removed). Also TunnelWall 718ddce9 (new): a stale Disconnect's stop
+  run stopped the engine a later Connect started; the stop run now takes the engine only when it still owns it
+  (`ServiceContracts.stopRunOwnsEngine`).
+- Halo d04d25a5: a read in flight brought rows back after every switch went off, and a switch turned off kept its rows.
+- HomeNet 71f08b23: an app sync overwrote a background check's last-seen time, so a saved device was reported as new.
+- Clipboard 50fa003e: a Strongroom copy was saved as a hidden row by the app-open read (Strongroom now counts as always listed).
+- Clipboard f91378ff: a deleted one-time code or password was saved again at the next app open (kept in memory now).
+- Clipboard dc8f796b: a pinned clip dated ahead after the clock went back stayed the "newest" clip (its `at` is clamped now).
+- AI hub 9667ccee: a rejected request's text could keep the tail of a key that starts with another key (masked longest first).
 
 ## Decisions taken
-(none yet)
+- TunnelWall: the traffic ticker now stops only on a stop run that converges; a new engine restarts it on CONNECTED, or
+  failStart stops it.
+- Clipboard: Strongroom is treated as an always-listed app (no grab, refused-copy mark set), the recommended fix over a
+  separate check in the app-open path.
+- Clipboard: a deleted hidden clip is remembered in memory only (no hash on disk, by the existing rule); after a process
+  restart it can come back once. Recorded as a limit.
+- Clipboard (known limit, not fixed): a small backward clock jump that stays after the last full sweep leaves clips stamped
+  since then dated ahead until the next hourly sweep; within that hour "newest" can be wrong.
+- AI hub: a surviving mutant (a 5xx no longer moves the key in use) is a behaviour detail, not a safety rule; no test added.
 
 ## Next (for whoever resumes)
-1. Follow the usage-limit rule above before every launch.
-2. Build the parts in the order above, one at a time.
+1. Follow the usage-limit rule above before every launch and merge.
+2. Merge w18/sm-aihub (`--no-ff`), then build sm-strongroom, then mut-guards, then the end-of-wave gates and docs
+   (scratch ledger: `w18-ledger.md`).
 
 ## Owner to-dos carried forward
 - Before releasing Strongroom, paste the official Unicode License v3 text into `apps/strongroom/modules/strongroom-vault/android/src/main/resources/idna-uts46.txt`, at the TODO.
