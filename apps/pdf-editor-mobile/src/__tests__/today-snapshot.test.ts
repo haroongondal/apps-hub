@@ -63,6 +63,15 @@ test('the file never passes 64 KB, even with the widest characters', () => {
   assert.ok(parse(text).items.length > 80);
 });
 
+test('the 64 KB cap counts bytes, not characters, when half emojis are written out as escapes', () => {
+  // A lone half of an emoji is written as a six-byte escape; with three-byte characters beside it the text is under 64 K characters but over 64 KB.
+  const rows = Array.from({ length: 100 }, (_, i) => ({ title: (i < 34 ? '\udc00' : '中').repeat(200), dueAt: at(24, 0) + i * 1000 }));
+  const text = buildTodaySnapshot(rows, true, NOW);
+  assert.ok(Buffer.byteLength(text) <= TODAY_MAX_BYTES, String(Buffer.byteLength(text)));
+  assert.ok(text.length < Buffer.byteLength(text));
+  assert.ok(parse(text).items.length > 40);
+});
+
 test('quick picks end the chosen local day', () => {
   assert.equal(dueFor('today', NOW), new Date(2026, 10, 24, 23, 59, 59, 999).getTime());
   assert.equal(dueFor('tomorrow', NOW), new Date(2026, 10, 25, 23, 59, 59, 999).getTime());
