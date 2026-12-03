@@ -80,6 +80,34 @@ test('a job cancelled during its final copy into the folder leaves no file there
   }
 });
 
+// Mutation pass (Wave 22): the copy must stop at its .part. Removing the file afterwards is not enough, because for a moment
+// the real name would be in the folder, where Finder, a sync client or another app can already pick it up.
+test('a job cancelled during the cross-volume copy never gives the file its real name', async () => {
+  const dir = fs.mkdtempSync(path.join(root, 'name-'));
+  const [input] = await pick('media-pick', video);
+  const folder = await pick('media-pick-folder', dir);
+  let id = null;
+  const named = [];
+  fakeFs.rename = async (from, to, real) => {
+    if (to.startsWith(dir) && !from.startsWith(dir)) throw exdev();
+    if (to.startsWith(dir)) named.push(path.basename(to));
+    return real(from, to);
+  };
+  fakeFs.copyFile = async (from, to, real) => {
+    await fake.invoke('media-cancel', id);
+    return real(from, to);
+  };
+  try {
+    [id] = await fake.invoke('media-enqueue', [{ folderId: folder.id, spec: { tool: 'volume', inputId: input.id, mode: 'gain', gainDb: 3 } }]);
+    const [job] = await settled([id]);
+    assert.equal(job.state, 'cancelled');
+    assert.deepEqual(named, [], 'the cancelled copy took its real name');
+    assert.deepEqual(files(dir), []);
+  } finally {
+    reset();
+  }
+});
+
 test('a job cancelled while its output is moved into the folder leaves no file there', async () => {
   const dir = fs.mkdtempSync(path.join(root, 'move-'));
   const [input] = await pick('media-pick', video);
