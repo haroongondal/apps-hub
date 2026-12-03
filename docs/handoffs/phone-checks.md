@@ -705,3 +705,17 @@ Written 2026-12-03 for branch `wave-17`. Every check below is **NOT RUN**. The c
 4. NOT RUN: Nexus, Meeting, tap Start twice quickly: one recording runs, and Stop offers "Save the meeting you were recording?" with the sound recorded.
 5. NOT RUN: Nexus, Meeting, save a meeting and start a new one at once: the new meeting keeps recording and is offered when stopped.
 6. NOT RUN: Deputy, Repeating tab, a task whose last history line is older than 30 days and that has not run since: the old lines are gone from its history.
+
+## Wave 18 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-18`. Every check below is **NOT RUN**. The code was not run on a phone in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: TunnelWall, kill switch on, connect, then tap Disconnect while the relay is still reporting: other apps get their internet back and the block does not come back a moment later.
+2. NOT RUN: TunnelWall, tap Disconnect and then Connect again at once: the new connection comes up and stays up (the old stop does not end it).
+3. NOT RUN: Halo, Home > Your other apps, turn every switch off while Halo is reading: the edge pulse, the always-on Waiting row and the bubble show nothing from the other apps, and a switch turned off clears its rows.
+4. NOT RUN: HomeNet, "Tell me when a new device joins" on, open the app on home Wi-Fi with a saved device that is at home: no "new device" notice is raised for it after the next background check.
+5. NOT RUN: Clipboard, copy a password in Strongroom, then open Clipboard: the copy is not in the list.
+6. NOT RUN: Clipboard, delete a one-time code or a password clip, then leave and reopen Clipboard (without copying anything else): it does not come back.
+7. NOT RUN: Clipboard, pin a clip, set the phone's clock a day back, copy something new: the new copy is at the top and nothing is listed twice after reopening.
+8. NOT RUN: AI hub, two Groq keys where one starts with the other, send a request the service rejects from Inflow: the message Inflow shows holds neither key nor any part of one.
+9. NOT RUN: Any app that reads or starts a sibling (Inflow's Pay with Deputy, Halo's reads, Nexus's Ask my life): works as before with Store-signed builds of both apps (the app-link checks were restructured, not changed).
