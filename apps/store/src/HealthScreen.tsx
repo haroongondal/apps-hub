@@ -6,7 +6,7 @@ import StoreInstaller from 'store-installer';
 import { acceptResult, nextRequestId } from './read-order.ts';
 import { AUTOSTART_STEPS, SERVICES, appHealth, healthApps, needsAutostart, parseHealthRow, type Fix, type HealthApp, type Line } from './health.ts';
 
-interface Snapshot {
+export interface Snapshot {
   apps: HealthApp[];
   settings: { accessibility: string | null; listeners: string | null };
   reports: (AppHealthRow | null)[];
@@ -14,7 +14,8 @@ interface Snapshot {
 
 const TEXT_TONE = { ok: 'ok', warn: 'warn', neutral: 'muted' } as const;
 
-async function readHealth(): Promise<Snapshot> {
+/** One read of every installed app's health; the Store list (ST1) and this screen use the same read. */
+export async function readHealth(): Promise<Snapshot> {
   const apps = healthApps((pkg) => StoreInstaller.getInstalledVersion(pkg) !== null);
   const settings = StoreInstaller.getServiceSettings();
   const now = Date.now();

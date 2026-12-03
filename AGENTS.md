@@ -167,7 +167,10 @@ Current apps:
   from, and the HyperOS Autostart steps. The background update check announces only apps whose installed copy is signed with the pinned key; a copy with another key gets no "Update available" and no "Build from commit" or rollback lines (its row says to uninstall it once). Downloads in progress and kept APKs are marked busy, so another app's download or install does not clean them up as idle. The Store holds `com.haroon.permission.AUTOPILOT`
   (signature) only to read those rows; no personal data crosses. An app's row also shows
   "Build from commit <7 hex>" when the release recorded its commit (`android.commit` in the
-  manifest), and hides the line when there is none. "Update all" (two or more updates) installs one
+  manifest), and hides the line when there is none. The app list (Wave 26) runs the same health read: a row whose
+  health needs a look shows a "Needs a look" pill, and a notice at the top ("2 apps need a setting") opens Setup and
+  health. An up-to-date app signed with the Store key shows "Open": `openApp` starts only a package in Store's own sibling
+  table (never Store itself), checks `AppLinkTarget.trustedActivity` first and starts its launcher screen with no extras. "Update all" (two or more updates) installs one
   app at a time in a fixed order (AI hub, Deputy, the rest, Store last), starts the next only after
   the last one succeeded, and stops on any failure or cancel, naming the app and how many were not
   started (`apps/store/src/update-queue.ts`). The Autostart card lists Deputy, Clipboard, Halo, Inflow,

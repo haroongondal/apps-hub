@@ -58,3 +58,14 @@ export function appStatus(app: StoreApp, installed: Installed | null): AppStatus
   const reinstall = foreign && installed.versionCode === release.versionCode;
   return { kind: 'installed', label: `Installed ${current}`, action: reinstall ? 'Reinstall' : null, warning: foreign };
 }
+
+/**
+ * ST2 (Wave 26): the package an "Open" button may start, or null. Only an up-to-date copy signed with the Store key, of an
+ * app this Store knows by id, and never Store itself. The native side checks the signature again before it starts anything.
+ */
+export function openablePackage(app: StoreApp, status: AppStatus): string | null {
+  const pkg = androidPackageFor(app.id);
+  if (!pkg || pkg === STORE_PACKAGE) return null;
+  if (status.kind !== 'installed' || status.action !== null || status.differentKey) return null;
+  return pkg;
+}
