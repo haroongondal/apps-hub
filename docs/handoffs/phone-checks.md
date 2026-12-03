@@ -729,3 +729,12 @@ Written 2026-12-03 for branch `wave-19`. Every check below is **NOT RUN**. The c
 3. NOT RUN: Store, install or update an app released by this branch's release tool: the download works and the install passes the hash and signer checks (the APK now sits under `apps/<id>/android/<versionCode>-<16 hex>.apk`).
 4. NOT RUN: Strongroom, edit a login on the phone, sync, then edit it in the Chrome extension and sync both: both end with the newest edit and neither shows a conflict that never clears.
 5. NOT RUN: Nexus, share 11 files to Nexus: it says you can add up to 10; share three files of about 100 MB: the third is left out with the "shared together" message.
+
+## Wave 20 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-20`. Every check below is **NOT RUN**. The code was not run on a phone in the cloud run. Claim the phone first (`coord claim device:<serial>`). Deploy `tools/store-api` before releasing from this branch: the release tool refuses a Worker that sends no ETag.
+
+1. NOT RUN: Store, after two releases of different apps from this branch: both appear in the Store and install, with the hash and signer checks passing.
+2. NOT RUN: Design Editor, Make a reel, Send it with Deputy with a very long pasted caption (several pages of text): the screen stays responsive and Deputy's draft shows the caption cut with "…".
+3. NOT RUN: Nexus, Library, make a folder "École", then try to make "école" beside it: it says a folder with that name already exists here. Tag one item "Ödeme" and another "ödeme": both show the one tag.
+4. NOT RUN: TunnelWall, connect, set the phone's clock back a day, reopen the server list: relays are ranked as if they had no history, and the order settles once they are probed again.
