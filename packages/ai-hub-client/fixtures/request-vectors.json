@@ -1,0 +1,2104 @@
+{
+ "requests": [
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v0\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-182112214\"}],\"maxTokens\":3856,\"reasoningEffort\":\"low\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v0",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v1\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-734938158\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v1",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v2\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v2",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v3\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-319557652\"}],\"maxTokens\":478}",
+   "attachment": null,
+   "requestId": "v3",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v4\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-605157194\"}],\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v4",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v5\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-453813211\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v5",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v6\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-96297812\"}],\"maxTokens\":2440,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v6",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v7\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v7",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v8\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-326202293\"}]}],\"maxTokens\":3319,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v8",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v9\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-373678618\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v9",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v10\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v10",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v11\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-659640907\"}],\"toolChoice\":\"none\",\"service\":\"gemini\"}",
+   "attachment": null,
+   "requestId": "v11",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v12\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v12",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v13\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v13",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v14\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-967933705\"}],\"maxTokens\":1444,\"reasoningEffort\":\"high\"}",
+   "attachment": null,
+   "requestId": "v14",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v15\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-314099272\"}],\"toolChoice\":\"none\",\"reasoningEffort\":\"medium\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v15",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v16\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-708112963\"}],\"maxTokens\":2913}",
+   "attachment": null,
+   "requestId": "v16",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v17\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v17",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v18\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-421238394\"}]}],\"toolChoice\":\"required\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v18",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v19\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v19",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v20\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-65453563\"}],\"maxTokens\":1881}",
+   "attachment": null,
+   "requestId": "v20",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v21\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-446065504\"}],\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v21",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v22\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v22",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v23\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v23",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v24\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v24",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v25\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-150284717\"}],\"reasoningEffort\":\"low\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v25",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v26\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-412862183\"}]}",
+   "attachment": null,
+   "requestId": "v26",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v27\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ur\"}",
+   "attachment": 1000,
+   "requestId": "v27",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v28\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-804123300\"}],\"reasoningEffort\":\"medium\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v28",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v29\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v29",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v30\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-356926899\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v30",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v31\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v31",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v32\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-156185076\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v32",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v33\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-175321418\"}],\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v33",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v34\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-433535266\"}]}],\"maxTokens\":2812}",
+   "attachment": null,
+   "requestId": "v34",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v35\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-483536312\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v35",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v36\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-76989178\"}],\"maxTokens\":607}",
+   "attachment": null,
+   "requestId": "v36",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v37\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-250688947\"}],\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v37",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v38\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"]}",
+   "attachment": null,
+   "requestId": "v38",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v39\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v39",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v40\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-628817232\"}]}",
+   "attachment": null,
+   "requestId": "v40",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v41\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-628051413\"}],\"service\":\"gemini\"}",
+   "attachment": null,
+   "requestId": "v41",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v42\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-158579494\"}]}",
+   "attachment": null,
+   "requestId": "v42",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v43\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ur\"}",
+   "attachment": 1000,
+   "requestId": "v43",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v44\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-994824275\"}],\"toolChoice\":\"none\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v44",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v45\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-786612377\"}]}",
+   "attachment": null,
+   "requestId": "v45",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v46\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-902529285\"}],\"maxTokens\":1388}",
+   "attachment": null,
+   "requestId": "v46",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v47\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"]}",
+   "attachment": null,
+   "requestId": "v47",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v48\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-961486802\"}]}]}",
+   "attachment": null,
+   "requestId": "v48",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v49\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v49",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v50\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v50",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v51\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-433769224\"}],\"maxTokens\":2409,\"toolChoice\":\"required\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v51",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v52\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"]}",
+   "attachment": null,
+   "requestId": "v52",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v53\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"]}",
+   "attachment": null,
+   "requestId": "v53",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v54\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-178941783\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v54",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v55\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v55",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v56\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v56",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v57\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-135394245\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v57",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v58\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v58",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v59\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v59",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v60\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-688437822\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v60",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v61\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-677011107\"}],\"maxTokens\":470}",
+   "attachment": null,
+   "requestId": "v61",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v62\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-467767917\"}],\"maxTokens\":2695}",
+   "attachment": null,
+   "requestId": "v62",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v63\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v63",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v64\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-125046377\"}],\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v64",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v65\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v65",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v66\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-980693801\"}]}",
+   "attachment": null,
+   "requestId": "v66",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v67\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-198091255\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v67",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v68\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-799138746\"}],\"service\":\"gemini\"}",
+   "attachment": null,
+   "requestId": "v68",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v69\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-537421209\"}],\"toolChoice\":\"auto\"}",
+   "attachment": null,
+   "requestId": "v69",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v70\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v70",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v71\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"]}",
+   "attachment": null,
+   "requestId": "v71",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v72\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v72",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v73\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-829413583\"}]}",
+   "attachment": null,
+   "requestId": "v73",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v74\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v74",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v75\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v75",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v76\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-567751596\"}]}",
+   "attachment": null,
+   "requestId": "v76",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v77\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v77",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v78\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-804234042\"}]}]}",
+   "attachment": null,
+   "requestId": "v78",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v79\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-783975189\"}],\"toolChoice\":\"none\",\"service\":\"gemini\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v79",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v80\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-792333293\"}],\"maxTokens\":3420,\"toolChoice\":\"required\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v80",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v81\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v81",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v82\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v82",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v83\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-681545881\"}],\"toolChoice\":\"required\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v83",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v84\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-690187361\"}]}],\"toolChoice\":\"auto\",\"reasoningEffort\":\"low\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v84",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v85\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v85",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v86\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v86",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v87\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-807315057\"}],\"maxTokens\":947,\"reasoningEffort\":\"medium\",\"service\":\"groq\"}",
+   "attachment": null,
+   "requestId": "v87",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v88\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"en\"}",
+   "attachment": 1000,
+   "requestId": "v88",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v89\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v89",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v90\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-612254802\"}],\"maxTokens\":3726,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v90",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v91\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-60042087\"}]}",
+   "attachment": null,
+   "requestId": "v91",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v92\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-66774045\"}]}",
+   "attachment": null,
+   "requestId": "v92",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v93\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-836293114\"}]}",
+   "attachment": null,
+   "requestId": "v93",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v94\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v94",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v95\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-545005814\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v95",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v96\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"language\":\"en\"}",
+   "attachment": 1000,
+   "requestId": "v96",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v97\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v97",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v98\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v98",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v99\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v99",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v100\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-422626286\"}],\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v100",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v101\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v101",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v102\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v102",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v103\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-708013128\"}],\"reasoningEffort\":\"low\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v103",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v104\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"language\":\"ur\"}",
+   "attachment": 1000,
+   "requestId": "v104",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v105\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"]}",
+   "attachment": null,
+   "requestId": "v105",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v106\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v106",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v107\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-753756909\"}]}",
+   "attachment": null,
+   "requestId": "v107",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v108\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-767154607\"}]}",
+   "attachment": null,
+   "requestId": "v108",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v109\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-684706974\"}]}],\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v109",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v110\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-268525470\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v110",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v111\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-651120789\"}]}],\"maxTokens\":696}",
+   "attachment": null,
+   "requestId": "v111",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v112\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-100228599\"}],\"toolChoice\":\"none\",\"reasoningEffort\":\"low\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v112",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v113\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-505842351\"}],\"maxTokens\":1603,\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v113",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v114\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v114",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v115\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-649892122\"}],\"reasoningEffort\":\"medium\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v115",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v116\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"]}",
+   "attachment": null,
+   "requestId": "v116",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v117\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v117",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v118\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"]}",
+   "attachment": null,
+   "requestId": "v118",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v119\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-184480013\"}],\"toolChoice\":\"none\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v119",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v120\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"]}",
+   "attachment": null,
+   "requestId": "v120",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v121\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-498241339\"}]}],\"maxTokens\":1670,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v121",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v122\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v122",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v123\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-504224430\"}],\"toolChoice\":\"auto\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v123",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v124\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-119002640\"}]}",
+   "attachment": null,
+   "requestId": "v124",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v125\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v125",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v126\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-343100853\"}],\"maxTokens\":596,\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v126",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v127\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v127",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v128\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-582019720\"}],\"maxTokens\":1101,\"toolChoice\":\"none\",\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v128",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v129\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"]}",
+   "attachment": null,
+   "requestId": "v129",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v130\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-110113548\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v130",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v131\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"en\"}",
+   "attachment": 1000,
+   "requestId": "v131",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v132\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v132",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v133\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-134332018\"}]}],\"maxTokens\":767,\"reasoningEffort\":\"high\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v133",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v134\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v134",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v135\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v135",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v136\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-453719012\"}],\"maxTokens\":3748}",
+   "attachment": null,
+   "requestId": "v136",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v137\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v137",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v138\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-261502241\"}],\"reasoningEffort\":\"low\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v138",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v139\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v139",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v140\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-270268089\"}],\"maxTokens\":3320,\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v140",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v141\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-742687332\"}],\"service\":\"gemini\"}",
+   "attachment": null,
+   "requestId": "v141",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v142\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"]}",
+   "attachment": null,
+   "requestId": "v142",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v143\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-555818647\"}]}],\"maxTokens\":1547,\"toolChoice\":\"required\",\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v143",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v144\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v144",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v145\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-715244313\"}],\"maxTokens\":786,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v145",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v146\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v146",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v147\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v147",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v148\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-382500837\"}],\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v148",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v149\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v149",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v150\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-253979339\"}],\"toolChoice\":\"none\",\"reasoningEffort\":\"high\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v150",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v151\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-293046200\"}],\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v151",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v152\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-370578841\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v152",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v153\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-305724195\"}],\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v153",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v154\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-39070515\"}]}",
+   "attachment": null,
+   "requestId": "v154",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v155\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"]}",
+   "attachment": null,
+   "requestId": "v155",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v156\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v156",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v157\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-32940912\"}]}",
+   "attachment": null,
+   "requestId": "v157",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v158\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-29073991\"}]}",
+   "attachment": null,
+   "requestId": "v158",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v159\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v159",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v160\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-23470206\"}]}],\"service\":\"gemini\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v160",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v161\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-198609017\"}],\"toolChoice\":\"required\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v161",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v162\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"]}",
+   "attachment": null,
+   "requestId": "v162",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v163\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-916905631\"}]}],\"toolChoice\":\"auto\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v163",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v164\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v164",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v165\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-217034116\"}],\"maxTokens\":441,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v165",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v166\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-267934865\"}],\"maxTokens\":2621,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v166",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v167\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-425026294\"}],\"toolChoice\":\"auto\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v167",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v168\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v168",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v169\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"]}",
+   "attachment": null,
+   "requestId": "v169",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v170\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-747035146\"}]}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v170",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v171\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-130956124\"}],\"toolChoice\":\"auto\",\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v171",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v172\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-855046426\"}],\"toolChoice\":\"none\",\"service\":\"gemini\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v172",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v173\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v173",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v174\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v174",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v175\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v175",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v176\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v176",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v177\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-113289087\"}]}],\"maxTokens\":3774,\"toolChoice\":\"none\"}",
+   "attachment": null,
+   "requestId": "v177",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v178\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v178",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v179\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-473735531\"}],\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v179",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v180\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-172191341\"}],\"reasoningEffort\":\"medium\"}",
+   "attachment": null,
+   "requestId": "v180",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v181\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-945725417\"}],\"maxTokens\":2987,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v181",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v182\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-461198474\"}]}],\"toolChoice\":\"required\",\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v182",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v183\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v183",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v184\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v184",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v185\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v185",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v186\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ur\"}",
+   "attachment": 1000,
+   "requestId": "v186",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v187\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"]}",
+   "attachment": null,
+   "requestId": "v187",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v188\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v188",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v189\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v189",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v190\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v190",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v191\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"]}",
+   "attachment": null,
+   "requestId": "v191",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v192\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"]}",
+   "attachment": null,
+   "requestId": "v192",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v193\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-290121534\"}]}]}",
+   "attachment": null,
+   "requestId": "v193",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v194\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"]}",
+   "attachment": null,
+   "requestId": "v194",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v195\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-217294286\"}],\"toolChoice\":\"auto\",\"reasoningEffort\":\"medium\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v195",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v196\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v196",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v197\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-474542679\"}],\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v197",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v198\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"]}",
+   "attachment": null,
+   "requestId": "v198",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v199\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"]}",
+   "attachment": null,
+   "requestId": "v199",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v200\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ur\"}",
+   "attachment": 1000,
+   "requestId": "v200",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v201\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v201",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v202\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-380340754\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v202",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v203\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-488876404\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v203",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v204\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\"]}",
+   "attachment": null,
+   "requestId": "v204",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v205\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"]}",
+   "attachment": null,
+   "requestId": "v205",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v206\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v206",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v207\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v207",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v208\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v208",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v209\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v209",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v210\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"]}",
+   "attachment": null,
+   "requestId": "v210",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v211\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-52166125\"}],\"toolChoice\":\"required\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v211",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v212\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-400252638\"}],\"reasoningEffort\":\"high\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v212",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v213\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v213",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v214\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v214",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v215\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v215",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v216\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-459909670\"}],\"toolChoice\":\"auto\"}",
+   "attachment": null,
+   "requestId": "v216",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v217\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"]}",
+   "attachment": null,
+   "requestId": "v217",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v218\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v218",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v219\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-824852521\"}],\"reasoningEffort\":\"high\",\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v219",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v220\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v220",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v221\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v221",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v222\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"]}",
+   "attachment": null,
+   "requestId": "v222",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v223\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-54398822\"}]}],\"reasoningEffort\":\"medium\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v223",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v224\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-10567318\"}],\"maxTokens\":3993,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v224",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v225\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-684648307\"}]}],\"toolChoice\":\"required\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v225",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v226\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v226",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v227\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-771079130\"}]}],\"maxTokens\":1323,\"toolChoice\":\"auto\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v227",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v228\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-152920713\"}],\"maxTokens\":2454,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v228",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v229\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-956299133\"}],\"maxTokens\":638}",
+   "attachment": null,
+   "requestId": "v229",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v230\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-937476473\"}],\"toolChoice\":\"none\",\"reasoningEffort\":\"high\"}",
+   "attachment": null,
+   "requestId": "v230",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v231\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v231",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v232\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-451641033\"}]}",
+   "attachment": null,
+   "requestId": "v232",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v233\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"language\":\"ur\"}",
+   "attachment": 1000,
+   "requestId": "v233",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v234\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"en\"}",
+   "attachment": 1000,
+   "requestId": "v234",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v235\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v235",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v236\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v236",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v237\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-415765373\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v237",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v238\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v238",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v239\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v239",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v240\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-417857042\"}],\"maxTokens\":1084,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v240",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v241\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-396055608\"}],\"service\":\"gemini\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v241",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v242\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-314253682\"}],\"maxTokens\":1534,\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v242",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v243\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-209331293\"}],\"reasoningEffort\":\"high\"}",
+   "attachment": null,
+   "requestId": "v243",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v244\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-500979820\"}],\"service\":\"gemini\"}",
+   "attachment": null,
+   "requestId": "v244",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v245\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v245",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v246\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v246",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v247\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v247",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v248\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v248",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v249\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v249",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v250\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v250",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v251\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-746425785\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v251",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v252\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v252",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v253\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-131357341\"}],\"reasoningEffort\":\"medium\"}",
+   "attachment": null,
+   "requestId": "v253",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v254\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-471770856\"}]}],\"toolChoice\":\"none\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v254",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v255\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v255",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v256\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-615730294\"}]}],\"toolChoice\":\"auto\"}",
+   "attachment": null,
+   "requestId": "v256",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v257\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-285388127\"}],\"maxTokens\":2870,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v257",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v258\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-582074516\"}],\"maxTokens\":189,\"service\":\"gemini\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v258",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v259\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"]}",
+   "attachment": null,
+   "requestId": "v259",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v260\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-135621177\"}]}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v260",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v261\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-775293172\"}],\"maxTokens\":2608}",
+   "attachment": null,
+   "requestId": "v261",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v262\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-745181594\"}],\"reasoningEffort\":\"high\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v262",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v263\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v263",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v264\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-589187199\"}],\"reasoningEffort\":\"high\",\"service\":\"groq\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v264",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v265\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-118007978\"}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v265",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v266\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-289342120\"}],\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v266",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v267\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v267",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v268\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-593460866\"}],\"reasoningEffort\":\"medium\"}",
+   "attachment": null,
+   "requestId": "v268",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v269\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-127513080\"}]}",
+   "attachment": null,
+   "requestId": "v269",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v270\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v270",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v271\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v271",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v272\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-750213928\"}]}],\"reasoningEffort\":\"low\",\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v272",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v273\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v273",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v274\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v274",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v275\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-198712874\"}]}],\"maxTokens\":1226,\"service\":\"groq\"}",
+   "attachment": null,
+   "requestId": "v275",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v276\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-977751119\"}]}",
+   "attachment": null,
+   "requestId": "v276",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v277\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v277",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v278\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v278",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v279\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-565979344\"}],\"reasoningEffort\":\"low\"}",
+   "attachment": null,
+   "requestId": "v279",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v280\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v280",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v281\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v281",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v282\",\"job\":\"vision\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-910524226\"}]}],\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v282",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v283\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-480608581\"}],\"maxTokens\":2677,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v283",
+   "apiVersion": 1,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v284\",\"job\":\"vision\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-859991803\"}],\"maxTokens\":2136,\"mime\":\"image/jpeg\"}",
+   "attachment": 1000,
+   "requestId": "v284",
+   "apiVersion": 3,
+   "job": "vision"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v285\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v285",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v286\",\"job\":\"chat\",\"priority\":\"background\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-497656451\"}],\"maxTokens\":3368}",
+   "attachment": null,
+   "requestId": "v286",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v287\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\"]}",
+   "attachment": null,
+   "requestId": "v287",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v288\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\"],\"dimensions\":512}",
+   "attachment": null,
+   "requestId": "v288",
+   "apiVersion": 2,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v289\",\"job\":\"embed\",\"priority\":\"background\",\"texts\":[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\"]}",
+   "attachment": null,
+   "requestId": "v289",
+   "apiVersion": 1,
+   "job": "embed"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v290\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v290",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v291\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v291",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v292\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-564046462\"}],\"toolChoice\":\"required\"}",
+   "attachment": null,
+   "requestId": "v292",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v293\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v293",
+   "apiVersion": 1,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v294\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"ar\"}",
+   "attachment": 1000,
+   "requestId": "v294",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":2,\"requestId\":\"v295\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true}",
+   "attachment": 1000,
+   "requestId": "v295",
+   "apiVersion": 2,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v296\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\",\"segments\":true,\"language\":\"en\"}",
+   "attachment": 1000,
+   "requestId": "v296",
+   "apiVersion": 3,
+   "job": "transcribe"
+  },
+  {
+   "json": "{\"apiVersion\":3,\"requestId\":\"v297\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AA\"}},{\"type\":\"text\",\"text\":\"SECRET-85018846\"}]}],\"maxTokens\":1374,\"reasoningEffort\":\"medium\",\"service\":\"groq\"}",
+   "attachment": null,
+   "requestId": "v297",
+   "apiVersion": 3,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v298\",\"job\":\"chat\",\"priority\":\"foreground\",\"messages\":[{\"role\":\"user\",\"content\":\"SECRET-932253086\"}]}",
+   "attachment": null,
+   "requestId": "v298",
+   "apiVersion": 1,
+   "job": "chat"
+  },
+  {
+   "json": "{\"apiVersion\":1,\"requestId\":\"v299\",\"job\":\"transcribe\",\"priority\":\"foreground\",\"fileName\":\"a.m4a\",\"mime\":\"audio/mp4\"}",
+   "attachment": 1000,
+   "requestId": "v299",
+   "apiVersion": 1,
+   "job": "transcribe"
+  }
+ ]
+}
