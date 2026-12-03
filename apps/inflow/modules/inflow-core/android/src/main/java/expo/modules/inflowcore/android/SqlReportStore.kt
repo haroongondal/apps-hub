@@ -58,6 +58,9 @@ class SqlReportStore(private val db: SQLiteDatabase) : ReportStore {
     run("DELETE FROM reports WHERE kind = ? AND partial = 1 AND id != ?", kind.name, keepId)
   }
 
+  override fun overlapping(kind: ReportKind, from: Long, to: Long): List<ReportRow> =
+    rows("kind = ? AND partial = 0 AND period_start < ? AND period_end > ?", kind.name, to, from)
+
   fun get(id: Long): ReportRow? = rows("id = ?", id).firstOrNull()
 
   /** Newest period first (a week so far sorts above the week before it). */

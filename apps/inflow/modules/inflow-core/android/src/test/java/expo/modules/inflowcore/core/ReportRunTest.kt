@@ -87,6 +87,27 @@ class ReportRunTest {
     assertEquals(listOf(soFar.start), store.rows.filter { it.partial }.map { it.periodStart })
   }
 
+  // The owner flies from Karachi to London after the week's report: in London the same week ends five hours later, and it is not
+  // made or announced again.
+  @Test fun aWeekAlreadyReportedIsNotReportedAgainAfterATimeZoneChange() {
+    addTxn("2025-11-12T12:00:00")
+    run().runDue()
+    assertEquals(1, notified.size)
+    clock = at("2025-11-17T02:30:00")   // 16 Nov 21:30 in London
+    val london = ZoneId.of("Europe/London")
+    val inLondon = ReportSchedule.lastWeek(clock, london)
+    assertTrue(inLondon.start != week1.start)
+    ReportRun(store, { provider }, { spent++ }, { cap }, { clock }, london) { id, headline -> allNotified += id to headline }.runDue()
+    assertNull(store.row(inLondon))
+    assertEquals(1, store.rows.count { it.kind == ReportKind.WEEKLY })
+    assertEquals(1, notified.size)
+    // The week after is made in London as usual.
+    addTxn("2025-11-20T12:00:00")
+    clock = at("2025-11-24T02:30:00")
+    ReportRun(store, { provider }, { spent++ }, { cap }, { clock }, london) { id, headline -> allNotified += id to headline }.runDue()
+    assertEquals(2, notified.size)
+  }
+
   // ---- Review Focus 1
 
   @Test fun phoneOffAcrossTwoSundaysMakesOnlyTheLastWeekOnce() {
