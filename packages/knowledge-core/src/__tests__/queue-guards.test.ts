@@ -120,3 +120,28 @@ test('a sync that started before a switch-off and on again deletes none of what 
   assert.equal((await stale).status, 'disabled');
   assert.deepEqual((await w.lib.listSourceIds('inflow')).map((s) => s.sourceId), [1, 2, 3, 4]);
 });
+
+test('a run whose page held only one-time codes leaves no read mark behind a switch-off', async () => {
+  const w = await setup();
+  const on = new Set<SourceApp>(['inflow']);
+  const sw: SwitchStore = { get: async (app) => on.has(app), set: async (app, v) => void (v ? on.add(app) : on.delete(app)) };
+  const rows = [1, 2, 3].map((id) => ({ id, text: `Your OTP is 48291${id}`, at: 1_800_000_000_000, from: 'Bank' }));
+  let held: (() => void) | null = null;
+  let asked = 0;
+  const inflow: PagedSource = {
+    status: async (): Promise<SourceStatus> => 'ready',
+    // The page was asked for before the switch-off and answers after it.
+    items: (since, limit) => {
+      const page = rows.filter((r) => r.id > since).slice(0, limit);
+      return asked++ ? Promise.resolve(page) : new Promise((ok) => (held = () => ok(page)));
+    },
+    liveIds: async (since) => rows.map((r) => r.id).filter((id) => id > since),
+  };
+  const sync = new SourceSync(w.kn, { inflow }, sw);
+  const stale = sync.run('inflow');
+  while (!held) await tick();
+  await sync.turnOff('inflow');
+  (held as unknown as () => void)();
+  await stale;
+  assert.deepEqual(await w.db.all("SELECT key FROM kn_meta WHERE key LIKE 'source_%'"), []);
+});
