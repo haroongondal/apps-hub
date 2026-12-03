@@ -49,7 +49,9 @@ async function settled(ids) {
   }
   throw new Error(`jobs never settled: ${JSON.stringify((await queue()).filter(j => ids.includes(j.id)).map(j => j.state))}`);
 }
-const jobOf = args => /[\\/]([0-9a-f-]{36})[\\/]/.exec(args.find(a => /attempt-\d|x264/.test(a)) ?? '')?.[1] ?? null;
+// The job a child belongs to: its output (attempt-N) and its two-pass log both sit in the job's own temp folder.
+const JOB_DIR = /[\\/]design-editor-media[\\/]([0-9a-f-]{36})[\\/]/;
+const jobOf = args => args.map(a => JOB_DIR.exec(a)?.[1]).find(Boolean) ?? null;
 const reset = () => {
   fakeProcess.onSpawn = null;
   fakeFs.rename = fakeFs.copyFile = fakeFs.stat = null;
@@ -106,7 +108,7 @@ test('a cancel between two size attempts starts no further attempt', async () =>
   // Every attempt comes out too big, so the runner would try again; the owner cancels as the first attempt's size is read.
   fakeProcess.onSpawn = (args, finish) => {
     spawned.push(args.at(-1));
-    setImmediate(() => finish(0, 40 * MB));
+    setImmediate(() => finish(0, 22 * MB));
   };
   fakeFs.stat = async (file, real) => {
     if (/attempt-1\./.test(file)) await fake.invoke('media-cancel', id);
@@ -135,7 +137,7 @@ test('a cancel between the two passes of an x264 attempt starts no second pass',
     passes.push(pass);
     // Pass one ends cleanly, and the cancel lands before pass two can start.
     if (pass === 1) setImmediate(() => { finish(0); void fake.invoke('media-cancel', id); });
-    else setImmediate(() => finish(0, 5 * MB));
+    else setImmediate(() => finish(0, 15 * MB));
   };
   try {
     [id] = await fake.invoke('media-enqueue', [{ folderId: folder.id, spec: { tool: 'size', inputId: input.id, targetBytes: 20 * MB, encoder: 'x264' } }]);
@@ -146,4 +148,115 @@ test('a cancel between the two passes of an x264 attempt starts no second pass',
   } finally {
     reset();
   }
+});
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const MOMENTS = ['none', 'none', 'queued', 'pass', 'between-passes', 'between-attempts', 'move', 'copy'];
+
+async function play(seed) {
+  const rnd = mulberry32(seed);
+  const int = n => Math.floor(rnd() * n);
+  const dir = fs.mkdtempSync(path.join(root, `sm-${seed}-`));
+  const [input] = await pick('media-pick', video);
+  const folder = await pick('media-pick-folder', dir);
+  const crossVolume = int(2) === 0;
+  const specs = Array.from({ length: 1 + int(3) }, () => [
+    { tool: 'size', inputId: input.id, targetBytes: 20 * MB, encoder: 'x264' },
+    { tool: 'size', inputId: input.id, targetBytes: 20 * MB, encoder: 'hw-hevc' },
+    { tool: 'volume', inputId: input.id, mode: 'gain', gainDb: 2 },
+  ][int(3)]);
+  const plan = specs.map(spec => ({ spec, moment: MOMENTS[int(MOMENTS.length)], tooBig: int(4) }));
+  const ids = [];
+  const byId = new Map();
+  const cancelAt = new Map();      // job id -> spawn count when the cancel landed
+  const spawnsOf = new Map();      // job id -> spawns so far
+  const cancel = id => {
+    if (cancelAt.has(id)) return;
+    cancelAt.set(id, spawnsOf.get(id) ?? 0);
+    void fake.invoke('media-cancel', id);
+  };
+  const want = id => byId.get(id);
+  fakeProcess.onSpawn = (args, finish) => {
+    const id = jobOf(args);
+    const p = want(id);
+    const n = (spawnsOf.get(id) ?? 0) + 1;
+    spawnsOf.set(id, n);
+    if (p && cancelAt.has(id) && n > cancelAt.get(id)) p.lateSpawn = true;
+    const out = args.at(-1);
+    const attempt = Number(/attempt-(\d)/.exec(out)?.[1] ?? 0);
+    // Near what the plan asked for (the runner learns its size correction from attempt one, so the fake must not drift it).
+    const rate = flag => Number(args[args.indexOf(flag) + 1]) || 0;
+    const planned = Math.round((rate('-b:v') + rate('-b:a')) * 60 / 8) || 15 * MB;
+    const bytes = p && p.spec.tool === 'size' && attempt > 0 && attempt <= p.tooBig ? Math.max(Math.round(planned * 1.1), 21 * MB) : Math.round(planned * 0.95);
+    if (p?.moment === 'pass' && !cancelAt.has(id)) {
+      // The owner cancels while FFmpeg runs: the child ends only through the runner's 'q'.
+      setImmediate(() => cancel(id));
+      return;
+    }
+    setImmediate(() => {
+      finish(0, bytes);
+      if (p?.moment === 'between-passes' && out === '/dev/null') cancel(id);
+    });
+  };
+  fakeFs.stat = async (file, real) => {
+    const id = /([0-9a-f-]{36})[\\/]attempt-/.exec(file)?.[1];
+    if (id && want(id)?.moment === 'between-attempts') cancel(id);
+    return real(file);
+  };
+  fakeFs.rename = async (from, to, real) => {
+    const id = /([0-9a-f-]{36})[\\/]attempt-/.exec(from)?.[1];
+    if (id && to.startsWith(dir) && want(id)?.moment === 'move') cancel(id);
+    if (crossVolume && to.startsWith(dir) && !from.startsWith(dir)) throw exdev();
+    return real(from, to);
+  };
+  fakeFs.copyFile = async (from, to, real) => {
+    const id = /([0-9a-f-]{36})[\\/]attempt-/.exec(from)?.[1];
+    if (id && want(id)?.moment === 'copy') cancel(id);
+    return real(from, to);
+  };
+  try {
+    const made = await fake.invoke('media-enqueue', plan.map(p => ({ folderId: folder.id, spec: p.spec })));
+    made.forEach((id, i) => { ids.push(id); byId.set(id, plan[i]); });
+    for (const id of ids) if (want(id).moment === 'queued') cancel(id);
+    const jobs = await settled(ids);
+    const trace = `seed ${seed} (${crossVolume ? 'across volumes' : 'same volume'}): ${plan.map(p => `${p.spec.tool}/${p.spec.encoder ?? ''} ${p.moment} big×${p.tooBig}`).join(', ')}`;
+    const outputs = files(dir);
+    for (const job of jobs) {
+      const p = want(job.id);
+      const cancelled = cancelAt.has(job.id);
+      // A moment the job never reached (a move on the same volume never copies) means no cancel was sent.
+      if (cancelled) {
+        assert.equal(job.state, 'cancelled', `${trace}: ${job.id.slice(0, 8)} ${p.moment} ended ${job.state}`);
+        assert.ok(!p.lateSpawn, `${trace}: FFmpeg started for ${p.moment} after the cancel`);
+      } else if (p.spec.tool === 'size' && p.tooBig >= 3) {
+        assert.equal(job.state, 'failed', `${trace}: three attempts too big ended ${job.state}`);
+      } else {
+        assert.equal(job.state, 'done', `${trace}: ${job.state} ${job.error ?? ''}`);
+        assert.equal(job.outputs.length, 1);
+        assert.ok(outputs.includes(path.basename(job.outputs[0].ref)), `${trace}: the file is not in the folder`);
+      }
+    }
+    const done = jobs.filter(j => j.state === 'done').length;
+    assert.equal(outputs.length, done, `${trace}: files ${outputs.join(', ')} for ${done} done jobs`);
+    assert.ok(!outputs.some(n => n.endsWith('.part')), `${trace}: a .part was left`);
+    return jobs.map(j => j.state);
+  } finally {
+    reset();
+  }
+}
+
+test('the media runner: 150 seeded queues cancelled at random moments', async () => {
+  const seen = { cancelled: 0, done: 0, failed: 0 };
+  for (let seed = 1; seed <= 150; seed++) for (const state of await play(seed)) seen[state]++;
+  assert.ok(seen.cancelled > 50 && seen.done > 50 && seen.failed > 5, JSON.stringify(seen));
 });
