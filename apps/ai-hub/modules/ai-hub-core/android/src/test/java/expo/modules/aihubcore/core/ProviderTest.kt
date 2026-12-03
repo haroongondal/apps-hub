@@ -3,6 +3,7 @@ package expo.modules.aihubcore.core
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -212,6 +213,50 @@ class ProviderTest {
     val e = failure { provider(http, m1).embed(Job.EMBED.default, listOf("a")) }
     assertEquals(AiError.Kind.RATE, e.kind)
     assertEquals(30_000L, e.retryAfterMs)
+  }
+
+  @Test fun aRateLimitNamesTheServicesThatAnswered429NotTheOneTheChatWasSetTo() {
+    // Chat is set to Groq, but the phone has only a Gemini key: Gemini is the service at its limit.
+    val geminiOnly = failure { provider(Fake(*Array(3) { HttpReply(429, "") }), m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.RATE, geminiOnly.kind)
+    assertEquals(setOf(Service.GEMINI), geminiOnly.limited)
+    val both = failure { provider(Fake(*Array(6) { HttpReply(429, "") }), g1, m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(setOf(Service.GROQ, Service.GEMINI), both.limited)
+    val refusedThenLimited = Fake(HttpReply(401, ""), HttpReply(429, ""), HttpReply(429, ""), HttpReply(429, ""))
+    val e = failure { provider(refusedThenLimited, g1, m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals("a refused Groq key is no reason to hold Groq", setOf(Service.GEMINI), e.limited)
+    assertEquals(setOf(Service.GEMINI), failure { provider(Fake(*Array(3) { HttpReply(429, "") }), m1).embed(Job.EMBED.default, listOf("a")) }.limited)
+  }
+
+  @Test fun aCancelledRequestIsNotSentAgainAfterARateLimitWaitOrAConnectRetry() {
+    for (first in listOf<Any>(HttpReply(429, "", retryAfterMs = 30_000), ConnectException("Connection refused"))) {
+      var cancelled = false
+      val http = Fake(first, ok)
+      val p = Provider(KeyRing(listOf(g1)), http.transport, sleep = { http.sleeps += it; cancelled = true }, stop = { cancelled })
+      try {
+        p.chat(groqChat, history, maxTokens = 100)
+        fail("a cancelled request must not return a reply")
+      } catch (e: CancellationException) {
+        assertEquals("only the first send went out", 1, http.calls.size)
+      }
+    }
+    val never = Fake(ok)
+    try {
+      Provider(KeyRing(listOf(g1)), never.transport, stop = { true }).chat(groqChat, history, maxTokens = 100)
+      fail("a request cancelled before it started must not be sent")
+    } catch (e: CancellationException) {
+      assertTrue(never.calls.isEmpty())
+    }
+  }
+
+  @Test fun aWaitEndsEarlyOnceTheRequestIsCancelled() {
+    val slept = mutableListOf<Long>()
+    var stop = false
+    pauseUnless(60_000, { stop }) { slept += it; if (slept.size == 3) stop = true }
+    assertEquals(listOf(250L, 250L, 250L), slept)
+    val whole = mutableListOf<Long>()
+    pauseUnless(600, { false }) { whole += it }
+    assertEquals(listOf(250L, 250L, 100L), whole)
   }
 
   @Test fun aToolCallGroqCouldNotParseIsRetriedOnce() {

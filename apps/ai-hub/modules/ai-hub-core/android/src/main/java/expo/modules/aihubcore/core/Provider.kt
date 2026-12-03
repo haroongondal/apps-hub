@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -155,12 +156,24 @@ object ProviderJson {
   private val MIME = Regex("[\\w.+-]+/[\\w.+-]+")
 }
 
+// Sleeps `ms` in steps of at most `step`, ending early once `stop` is true, so a cancelled request does not keep its queue place through a long wait.
+fun pauseUnless(ms: Long, stop: () -> Boolean, step: Long = 250, sleep: (Long) -> Unit = Thread::sleep) {
+  var left = ms
+  while (left > 0 && !stop()) {
+    val s = minOf(step, left)
+    sleep(s)
+    left -= s
+  }
+}
+
 class Provider(
   private val ring: KeyRing,
   private val transport: Transport,
   private val sleep: (Long) -> Unit = Thread::sleep,
   // Told the result for a key by its label only ("Groq key ending 1a2b"), never the key, the request or the reply.
   private val onKey: (label: String, event: KeyEvent) -> Unit = { _, _ -> },
+  // True once the caller has been answered (cancelled, or the hub is closing): nothing more is sent, so a cancelled request is never billed again.
+  private val stop: () -> Boolean = { false },
 ) {
   // The smallest valid call: one token of chat, to the chat model that service already uses, with only this key.
   // Returns what the call showed about the key, or null when it showed nothing (the service failed or the request was refused for another reason). Throws AiError when the service could not be reached.
@@ -242,6 +255,7 @@ class Provider(
     val names = usable.joinToString(" and ") { it.service.label }
     var waits = 0
     var refusedCode = 0
+    val limited = LinkedHashSet<Service>()
     val refused = mutableSetOf<String>()
     while (true) {
       var wait: Long? = null
@@ -261,6 +275,7 @@ class Provider(
               val w = waitFor(reply)
               onKey(labelOf(key), KeyEvent(KeyStatus.LIMITED, reply.code, w))
               wait = minOf(wait ?: Long.MAX_VALUE, w)
+              limited += choice.service
             } else {
               onKey(labelOf(key), KeyEvent(KeyStatus.REFUSED, reply.code))
               refused += key
@@ -277,7 +292,7 @@ class Provider(
         throw AiError(AiError.Kind.AUTH, "$names refused every key (HTTP $refusedCode). Check your $names keys in AI hub.", service = usable.last().service, httpCode = refusedCode, fellBack = usable.size > 1)
       }
       if (waits++ == MAX_RATE_WAITS) {
-        throw AiError(AiError.Kind.RATE, "Every $names key is at its rate limit. Wait a minute and try again, or add another key in AI hub.", wait, usable.last().service, 429, usable.size > 1)
+        throw AiError(AiError.Kind.RATE, "Every $names key is at its rate limit. Wait a minute and try again, or add another key in AI hub.", wait, usable.last().service, 429, usable.size > 1, limited = limited)
       }
       sleep(wait!!)
     }
@@ -288,6 +303,7 @@ class Provider(
     var attempt = 0
     var redone = false
     while (true) {
+      if (stop()) throw CancellationException("The request was cancelled.")
       val reply = try {
         transport.post(service.baseUrl + path, headers, body, contentType)
       } catch (e: SocketTimeoutException) {
