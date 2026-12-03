@@ -8,6 +8,7 @@ import { pendingBanner } from './recovery-flow.ts';
 import { SyncFooter } from './SyncScreen.tsx';
 import { syncSettled } from './sync-flow.ts';
 import { useEmailRecovery } from './useEmailRecovery.ts';
+import { checkNotice, countsOf, dismissCheckNotice, isCheckNoticeDismissed, type CheckNotice } from './vault-hints.ts';
 
 export interface VaultView {
   kind: VaultRow['type'];
@@ -42,15 +43,39 @@ interface Props {
   onEdit: (id: string) => void;
   onAdd: () => void;
   onOpenSync: () => void;
+  onOpenCheck: () => void;
 }
 
-export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onOpen, onEdit, onAdd, onOpenSync }: Props) {
+export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onOpen, onEdit, onAdd, onOpenSync, onOpenCheck }: Props) {
   const { c } = useTheme();
   const [rows, setRows] = useState<VaultRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const recovery = useEmailRecovery();
   const [cancelling, setCancelling] = useState(false);
   const banner = pendingBanner(recovery.status, recovery.now);
+  const [check, setCheck] = useState<CheckNotice | null>(null);
+
+  // S1: Password check runs in Kotlin on the unlocked vault; only its counts are kept here (countsOf), never the
+  // report's ids or flags. A failure only means no notice: it is not logged and shows nothing.
+  useEffect(() => {
+    let live = true;
+    Vault.passwordCheck()
+      .then((report) => {
+        const notice = checkNotice(countsOf(report));
+        if (live) setCheck(notice && !isCheckNoticeDismissed(notice.key) ? notice : null);
+      })
+      .catch((e: unknown) => {
+        if (live && isLocked(e)) refresh();
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const dismissCheck = () => {
+    if (check) dismissCheckNotice(check.key);
+    setCheck(null);
+  };
 
   useEffect(() => {
     const load = (read: () => VaultRow[]) => {
@@ -132,6 +157,20 @@ export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onO
         </Notice>
       )}
       {error && <Notice tone="danger">{error}</Notice>}
+      {check && !searching && (
+        <Notice
+          tone="warn"
+          title={check.title}
+          action={
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <Button label="Review" size="sm" onPress={onOpenCheck} accessibilityHint="Opens Password check" />
+              <Button label="Dismiss" size="sm" variant="ghost" onPress={dismissCheck} />
+            </View>
+          }
+        >
+          {check.body}
+        </Notice>
+      )}
       <Field label="Search" placeholder="Search logins, cards, notes, passes" value={view.query} onChangeText={(query) => onView({ ...view, query })} autoCapitalize="none" autoCorrect={false} />
       {!searching && <Segmented options={KINDS} value={view.kind} onChange={(kind) => onView({ ...view, kind })} accessibilityLabel="Entry type" />}
       {shown && shown.length === 0 && (

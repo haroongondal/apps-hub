@@ -6,6 +6,7 @@ import { isLocked, messageOf } from './call.ts';
 import { emailRecoveryView } from './recovery-flow.ts';
 import { SyncSettingsRow } from './SyncScreen.tsx';
 import { useEmailRecovery } from './useEmailRecovery.ts';
+import { unlockHint } from './vault-hints.ts';
 
 const MINUTES = [
   { key: '1', label: '1 minute' },
@@ -43,6 +44,8 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
   const [checks, setChecks] = useState<Diagnostics | null>(null);
   const email = useEmailRecovery().status;
   const emailTitle = email ? emailRecoveryView(email).title : undefined;
+
+  const slowUnlock = checks ? unlockHint(checks.lastUnlockMs, status.biometricEnabled) : null;
 
   const fail = (e: unknown) => (isLocked(e) ? refresh() : setError(messageOf(e)));
 
@@ -147,6 +150,7 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
           }
         />
       </Group>
+      {slowUnlock && <Notice tone="warn" title="Unlock is slow">{slowUnlock}</Notice>}
       <Group title="Autofill keep-alive" footer="Keeps Strongroom ready to fill while other apps use password fields. Turning it off removes the ongoing status icon.">
         <Row
           title="Keep autofill ready"
@@ -203,12 +207,15 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
       </Group>
       <Group title="Your passwords">
         <Row title="Password check" subtitle="Find passwords that are reused, easy to guess or well known." onPress={() => onOpen('check')} />
+      </Group>
+      <Group title="Move passwords in">
         <Row title="Import from Google" subtitle="Move your saved passwords out of Google Password Manager." onPress={() => onOpen('import')} />
         <Row title="Import from Google Authenticator" subtitle="Move your authenticator codes into Strongroom." onPress={() => onOpen('authenticator')} />
         <Row title="Imported files" subtitle="Delete what one import brought in." onPress={() => onOpen('imports')} />
+      </Group>
+      <Group title="Back up and export">
         <Row title="Save a backup file" subtitle="A sealed copy of your whole vault, saved where you choose." onPress={() => onOpen('backup')} />
         <Row title="Export all" subtitle="Save every login, card and note to a file." onPress={() => onOpen('export')} />
-        <Row title="Delete all passwords" subtitle="Empty the vault." onPress={() => onOpen('deleteAll')} />
       </Group>
       <Group
         title="Your other apps"
@@ -245,12 +252,9 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
         )}
       </Group>
       <Button label="Lock now" variant="secondary" onPress={lockNow} block />
-      <Group title="Checks" footer="Autofill fills a browser only when Strongroom recognises it.">
-        <Row
-          title="Last unlock"
-          subtitle={checks ? (checks.lastUnlockMs === null ? 'Not timed yet' : `Took ${(checks.lastUnlockMs / 1000).toFixed(1)} seconds`) : undefined}
-        />
-        {checks?.browsers
+      {checks?.browsers.some((b) => b.installed) && (
+      <Group title="Autofill in browsers" footer="Autofill fills a browser only when Strongroom recognises it.">
+        {checks.browsers
           .filter((b) => b.installed)
           .map((b) => {
             const name = BROWSERS[b.pkg] ?? b.pkg;
@@ -263,6 +267,10 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
               />
             );
           })}
+      </Group>
+      )}
+      <Group footer="Deletes every login, card, note and pass. With sync on, they go from your other devices too.">
+        <Row title="Delete all passwords" subtitle="Empty the vault." onPress={() => onOpen('deleteAll')} />
       </Group>
     </Screen>
   );

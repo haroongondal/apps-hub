@@ -222,6 +222,7 @@ function Home() {
             onEdit={(id) => setRoute({ name: 'edit', id })}
             onAdd={() => setRoute({ name: 'edit', id: null })}
             onOpenSync={() => openFlow('sync')}
+            onOpenCheck={() => openFlow('check')}
           />
         ) : (
           <SettingsScreen status={status} refresh={refresh} notice={notice} onOpen={openFlow} />
