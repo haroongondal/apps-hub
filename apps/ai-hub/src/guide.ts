@@ -13,9 +13,11 @@ export const KEY_PAGES = [
 export const GEMINI_FREE_WARNING =
   'With a free Gemini key, Google may use what your apps send to improve its products. Turning on billing for the key avoids that.';
 
-/** AI2: the apps asking to use AI, newest first. Strongroom never shows: it is always refused. */
+const isStrongroom = (pkg: string) => pkg === STRONGROOM || pkg.startsWith(`${STRONGROOM}.`);
+
+/** AI2: the apps asking to use AI, newest first. Strongroom (and its test builds) never shows: it is always refused. */
 export function pendingApps(list: readonly AppInfo[]): AppInfo[] {
-  return list.filter((a) => a.pending && !a.enabled && a.packageName !== STRONGROOM).sort((a, b) => b.lastUsed - a.lastUsed);
+  return list.filter((a) => a.pending && !a.enabled && !isStrongroom(a.packageName)).sort((a, b) => b.lastUsed - a.lastUsed);
 }
 
 /** At most this many "<App> wants to use AI" notices at the top; the rest are in Apps below. */

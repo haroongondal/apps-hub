@@ -923,7 +923,12 @@ Current apps:
   for byte against the hub's) and never log prompts or replies. The client reports `hub-missing`,
   `not-allowed`, `version` and `no-key` as the kinds an app may fall back on. Nexus, Inflow and
   Design Editor (phone) are hub-only (no key of their own, owner decision 2026-11-24);
-  Deputy uses the hub first and keeps its own key as the fallback. Callers today: those four. Request contract `apiVersion` 3:
+  Deputy uses the hub first and keeps its own key as the fallback. Callers today: those four. Screen (Wave 26):
+  "Get a free Gemini key" and "Get a free Groq key" open the provider's key page in the browser on a tap (the hub makes no
+  request for it; the free Gemini warning sits under the link); apps asking to use AI show at the top as "<App> wants to
+  use AI" with Allow (the same `setAppEnabled` as the Apps group; Strongroom and its test builds never show); Models opens
+  with one line saying which service does each job and that chat moves to the other service when its own is busy or has
+  no key. Request contract `apiVersion` 3:
   version 2 had embed `dimensions` and transcribe `segments`; version 3 adds, for chat and vision,
   `toolChoice` (auto, required, none), `reasoningEffort` (Groq only), a `service` pin (groq or
   gemini; a pinned request never falls back to the other service) and pictures inline in chat

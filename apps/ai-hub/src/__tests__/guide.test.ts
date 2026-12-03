@@ -37,6 +37,7 @@ test('AI2: apps asking show at the top, newest first; Strongroom and decided app
     app('com.haroon.pdfeditor', 'Nexus', { lastUsed: 10 }),
     app('com.haroon.inflow', 'Inflow', { lastUsed: 30 }),
     app('com.haroon.strongroom', 'Strongroom', { lastUsed: 50 }),
+    app('com.haroon.strongroom.debug', 'Strongroom test', { lastUsed: 60 }),
     app('com.haroon.designeditor', 'Design Editor', { pending: false }),
     app('com.haroon.deputy', 'Deputy', { enabled: true }),
   ];
