@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, FlatList, Image, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme } from '@apps-hub/ui';
+import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Sheet, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme } from '@apps-hub/ui';
 import ClipboardCore, { type Clip } from 'clipboard-core';
 import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel, uncopiedNotice } from './src/rows';
 import { clipTodo, inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
@@ -33,6 +33,8 @@ function Home() {
   const [pausedUntil, setPausedUntil] = useState(() => ClipboardCore.getPausedUntil());
   const [never, setNever] = useState(() => ClipboardCore.getNeverSaveApps());
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Settings sit in a sheet, so the status notices, Search and the clips come first (ux-audit C1).
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [apps, setApps] = useState<{ pkg: string; label: string }[]>([]);
   const [appQuery, setAppQuery] = useState('');
   const [pending, setPending] = useState<Clip | null>(null);
@@ -187,7 +189,11 @@ function Home() {
   const shown = (searching ? found : clips).filter((clip) => clip.id !== pending?.id);
   const header = (
     <View style={{ paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.xl }}>
-      <Header title="Clipboard" subtitle={`Everything you copy, kept for ${keepLabel(keep)}`} />
+      <Header
+        title="Clipboard"
+        subtitle={`Everything you copy, kept for ${keepLabel(keep)}`}
+        trailing={<Button label="Settings" variant="secondary" size="sm" onPress={() => setSettingsOpen(true)} accessibilityHint="How long clips are kept, pausing, apps never saved from, and Nexus" />}
+      />
       {!service.enabled ? (
         <Notice
           tone="warn"
@@ -217,72 +223,6 @@ function Home() {
       ) : notice ? (
         <Notice tone={notice.tone}>{notice.text}</Notice>
       ) : null}
-      <View style={{ gap: space.sm }}>
-        <Text variant="caption" tone="muted" accessibilityRole="header">
-          Keep clips for
-        </Text>
-        <Segmented
-          options={KEEP_CHOICES.map((d) => ({ key: String(d), label: keepLabel(d) }))}
-          value={String(keep)}
-          onChange={changeKeep}
-          accessibilityLabel="Keep clips for"
-        />
-        <Text variant="meta" tone="muted">
-          Pinned clips stay until you delete them, except a one-time code, which goes after 10 minutes.
-        </Text>
-      </View>
-      <Group title="Saving">
-        {isPaused(pausedUntil, now) ? null : (
-          <Row title="Pause saving" subtitle="Nothing you copy is saved while it is paused. The bubble still pastes your saved clips.">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingTop: space.sm }}>
-              {PAUSE_CHOICES.map((p) => (
-                <Button key={p.key} label={p.label} variant="secondary" size="sm" onPress={() => pause(p.key)} />
-              ))}
-            </View>
-          </Row>
-        )}
-        <Row
-          title="Never save from these apps"
-          subtitle={never.length === 0 ? 'No apps chosen.' : `${never.length} ${never.length === 1 ? 'app' : 'apps'} chosen. Copies from them are not saved.`}
-          trailing={<Button label={pickerOpen ? 'Done' : 'Choose'} variant="secondary" size="sm" onPress={togglePicker} />}
-        />
-        {pickerOpen ? (
-          <View style={{ padding: space.md, gap: space.sm }}>
-            <Field label="Find an app" value={appQuery} onChangeText={setAppQuery} placeholder="App name" autoCorrect={false} autoCapitalize="none" />
-            {pickerRows(apps, never, appQuery).map((a) => (
-              <Row
-                key={a.pkg}
-                title={a.label}
-                subtitle={a.pkg}
-                trailing={
-                  <Switch
-                    value={never.includes(a.pkg)}
-                    onValueChange={(on) => changeNever(a.pkg, on)}
-                    accessibilityLabel={`Never save from ${a.label}`}
-                    trackColor={{ false: c.line, true: c.accent }}
-                    thumbColor={never.includes(a.pkg) ? c.surface : c.muted}
-                  />
-                }
-              />
-            ))}
-          </View>
-        ) : null}
-      </Group>
-      <Group title="Other apps">
-        <Row
-          title="Let Nexus read my pinned clips"
-          subtitle="Nexus can read the clips you pinned, and may send them to AI when you turn on Ask my life. Clips that apps mark as passwords, one-time codes and pictures never go. Don't pin a password."
-          trailing={
-            <Switch
-              value={nexusPinned}
-              onValueChange={changeNexusPinned}
-              accessibilityLabel="Let Nexus read my pinned clips"
-              trackColor={{ false: c.line, true: c.accent }}
-              thumbColor={nexusPinned ? c.surface : c.muted}
-            />
-          }
-        />
-      </Group>
       <Field
         label="Search clips"
         value={query}
@@ -310,7 +250,11 @@ function Home() {
         ListHeaderComponent={header}
         ListEmptyComponent={
           searching ? (
-            <Empty title="No clips match" body="Passwords and one-time codes are never searchable. Try fewer words." />
+            <Empty
+              title="No clips match"
+              body="Passwords and one-time codes are never searchable. Try fewer words."
+              action={<Button label="Clear search" variant="secondary" onPress={() => setQuery('')} />}
+            />
           ) : (
             <Empty title="Nothing saved yet" body="Copy something in any app and it appears here." />
           )
@@ -396,6 +340,74 @@ function Home() {
           );
         }}
       />
+      <Sheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} title="Settings">
+        <View style={{ gap: space.sm }}>
+          <Text variant="caption" tone="muted" accessibilityRole="header">
+            Keep clips for
+          </Text>
+          <Segmented
+            options={KEEP_CHOICES.map((d) => ({ key: String(d), label: keepLabel(d) }))}
+            value={String(keep)}
+            onChange={changeKeep}
+            accessibilityLabel="Keep clips for"
+          />
+          <Text variant="meta" tone="muted">
+            Pinned clips stay until you delete them, except a one-time code, which goes after 10 minutes.
+          </Text>
+        </View>
+        <Group title="Saving">
+          {isPaused(pausedUntil, now) ? null : (
+            <Row title="Pause saving" subtitle="Nothing you copy is saved while it is paused. The bubble still pastes your saved clips.">
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingTop: space.sm }}>
+                {PAUSE_CHOICES.map((p) => (
+                  <Button key={p.key} label={p.label} variant="secondary" size="sm" onPress={() => pause(p.key)} />
+                ))}
+              </View>
+            </Row>
+          )}
+          <Row
+            title="Never save from these apps"
+            subtitle={never.length === 0 ? 'No apps chosen.' : `${never.length} ${never.length === 1 ? 'app' : 'apps'} chosen. Copies from them are not saved.`}
+            trailing={<Button label={pickerOpen ? 'Done' : 'Choose'} variant="secondary" size="sm" onPress={togglePicker} />}
+          />
+          {pickerOpen ? (
+            <View style={{ padding: space.md, gap: space.sm }}>
+              <Field label="Find an app" value={appQuery} onChangeText={setAppQuery} placeholder="App name" autoCorrect={false} autoCapitalize="none" />
+              {pickerRows(apps, never, appQuery).map((a) => (
+                <Row
+                  key={a.pkg}
+                  title={a.label}
+                  subtitle={a.pkg}
+                  trailing={
+                    <Switch
+                      value={never.includes(a.pkg)}
+                      onValueChange={(on) => changeNever(a.pkg, on)}
+                      accessibilityLabel={`Never save from ${a.label}`}
+                      trackColor={{ false: c.line, true: c.accent }}
+                      thumbColor={never.includes(a.pkg) ? c.surface : c.muted}
+                    />
+                  }
+                />
+              ))}
+            </View>
+          ) : null}
+        </Group>
+        <Group title="Other apps">
+          <Row
+            title="Let Nexus read my pinned clips"
+            subtitle="Nexus can read the clips you pinned, and may send them to AI when you turn on Ask my life. Clips that apps mark as passwords, one-time codes and pictures never go. Don't pin a password."
+            trailing={
+              <Switch
+                value={nexusPinned}
+                onValueChange={changeNexusPinned}
+                accessibilityLabel="Let Nexus read my pinned clips"
+                trackColor={{ false: c.line, true: c.accent }}
+                thumbColor={nexusPinned ? c.surface : c.muted}
+              />
+            }
+          />
+        </Group>
+      </Sheet>
     </Screen>
   );
 }
