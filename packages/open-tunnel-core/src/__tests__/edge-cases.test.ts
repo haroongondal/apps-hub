@@ -8,7 +8,7 @@ import { decodeBase64Tolerant, utf8DecodeTolerant } from '../base64.ts';
 import { pickRelayCandidates } from '../best-relay.ts';
 import { computeFitnessScore } from '../fitness.ts';
 import { LatencyProber } from '../latency-prober.ts';
-import { linesFromByteArray } from '../lines.ts';
+import { linesFromByteArray, linesFromBytes } from '../lines.ts';
 import { rankWithHistory } from '../relay-memory.ts';
 import { decodeConfigBase64, extractRemote, parseVpnGateCsvRow, sanitizeOpenVpnConfig } from '../vpngate.ts';
 import { withProbe, type VpnNode } from '../vpn-node.ts';
@@ -50,6 +50,18 @@ test('lines: CRLF, lone CR and LF all split once, and a multibyte character is n
   const body = new Uint8Array(Buffer.from('a\r\nب\rc\nd', 'utf8'));
   assert.deepEqual(linesFromByteArray(body), ['a', 'ب', 'c', 'd']);
   assert.deepEqual(linesFromByteArray(new Uint8Array(Buffer.from('\r\n\r\n', 'utf8'))), ['', '']);
+});
+
+test('lines: a CRLF cut between two chunks is still one break', async () => {
+  async function* chunks(): AsyncIterable<Uint8Array> {
+    yield new Uint8Array(Buffer.from('a\r', 'utf8'));
+    yield new Uint8Array(Buffer.from('\nb\r', 'utf8'));
+    yield new Uint8Array(0);
+    yield new Uint8Array(Buffer.from('\n\nc', 'utf8'));
+  }
+  const lines: string[] = [];
+  for await (const line of linesFromBytes(chunks())) lines.push(line);
+  assert.deepEqual(lines, ['a', 'b', '', 'c']);
 });
 
 test('a row whose message has commas, Urdu and emoji keeps its address, port and config', () => {

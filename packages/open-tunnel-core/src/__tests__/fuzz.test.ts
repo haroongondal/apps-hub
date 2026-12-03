@@ -94,6 +94,16 @@ async function collect(lines: AsyncIterable<string>): Promise<string[]> {
   return out;
 }
 
+test('lines: how the body is cut into chunks never changes the lines', async () => {
+  const g = gen(0x6a05);
+  const seed = encodeUtf8('*vpn_servers\r\n#HostName,IP\r\na,1.2.3.4,ہوم\r\n\r\nb\rc\n*\r\n');
+  for (let i = 0; i < 1500; i++) {
+    const bytes = mutateBytes(g, seed, [encodeUtf8('\r\n'), encodeUtf8('😀\r')]);
+    const whole = linesFromByteArray(bytes);
+    assert.deepEqual(await collect(linesFromBytes(chunked(g, bytes))), whole, `bytes ${Array.from(bytes).join(',')}`);
+  }
+});
+
 test('lines: the caps hold for any input, and only the documented error is thrown', async () => {
   const g = gen(0x6a06);
   for (let i = 0; i < 400; i++) {

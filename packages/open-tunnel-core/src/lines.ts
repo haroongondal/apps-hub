@@ -27,10 +27,14 @@ export async function* linesFromBytes(
   const maxBody = limits.maxBodyBytes ?? MAX_BODY_BYTES;
   let pending: Uint8Array = new Uint8Array(0);
   let total = 0;
+  // A \r that ended the previous chunk: a \n starting this one belongs to the same break.
+  let afterCr = false;
 
-  for await (const chunk of chunks) {
-    total += chunk.length;
+  for await (const raw of chunks) {
+    total += raw.length;
     if (total > maxBody) throw new VpnGateBodyTooLargeError('body', maxBody);
+    const chunk = afterCr && raw[0] === 0x0a ? raw.subarray(1) : raw;
+    if (raw.length > 0) afterCr = false;
     if (pending.length === 0) {
       pending = chunk;
     } else {
@@ -51,6 +55,8 @@ export async function* linesFromBytes(
       if (b === 0x0d && start < pending.length && pending[start] === 0x0a) {
         i++;
         start++;
+      } else if (b === 0x0d && start === pending.length) {
+        afterCr = true;
       }
       yield decodeLine(lineBytes);
     }
