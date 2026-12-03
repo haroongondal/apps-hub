@@ -175,4 +175,11 @@ class BankParserTest {
     assertEquals(BankParser.parse(ublEmail), BankParser.parse("Account Details: x - 28*44 Transaction Type POS\n" + ublEmail + ublEmail))
     assertEquals(BankParser.parse(alfalahEmail), BankParser.parse(alfalahEmail.replace("Amount\n\nPKR 1,700.00/-", "Amount\n\nPKR 1,700.00/-\nTransaction Type\nPOS")))
   }
+
+  // Wave 16 fuzz: the UBL patterns kept a name of only spaces as the counterparty " ".
+  @Test fun aUblNameOfOnlySpacesIsNoName() {
+    assertNull(BankParser.parse("PKR 5 received from   in your UBL A/C *1733 on 01-OCT-2026")!!.counterparty)
+    assertNull(BankParser.parse("You paid PKR. 5 to   via Raast. Account Details: x - 28*33 Transaction ID: 1")!!.counterparty)
+    assertEquals("HAROON MUKHTAR*", BankParser.parse("PKR 5 received from  HAROON  MUKHTAR*  in your UBL A/C *1733")!!.counterparty)
+  }
 }
