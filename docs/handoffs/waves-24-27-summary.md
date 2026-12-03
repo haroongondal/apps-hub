@@ -106,3 +106,17 @@ Nothing has been tried on the phone, the Mac or in Chrome yet. Everything was ch
    Groq or Gemini. Both are off until you turn them on. Please confirm this is what you want.
 5. **AI hub's call log.** It lists app, job, service and time, never what was asked. Keep it or remove it?
 6. **Store one-line descriptions.** Each app needs one in the release manifest before the Store can show them.
+
+## Wave 28 review fixes
+An independent review of Wave 27 found five things, and Wave 28 fixed them (details in `wave-28.md`):
+- **Nexus** no longer throws away what you typed. "Ask Nexus instead" and the example questions fill the box only when
+  it is empty.
+- **Nexus**: if "Scan a document" fails at once (for example, storage is full), you now see an alert instead of nothing.
+- **TunnelWall**: when your chosen country has no servers after a refresh, it now says "No servers in <country> right
+  now. Pick another country." with a button to pick one. Before, it said "No servers yet" and Refresh never helped.
+- **Halo** no longer asks you to turn on "Show private briefing lines" when the only line is who is at home, which
+  Halo never shows.
+- **Strongroom** checks your passwords once each time you unlock, and again after you change something, instead of
+  every time you go back to the vault list.
+
+Nothing new leaves your phone. The new phone checks are under "Wave 28 (NOT RUN)" in `phone-checks.md`.

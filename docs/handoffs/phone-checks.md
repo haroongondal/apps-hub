@@ -1011,3 +1011,39 @@ Mac and Chrome (no phone; run on the Mac):
     headings were updated, not run).
 25. NOT RUN (E4, Autonomous browsing): Import and export with nothing open says "Export or import an automation", with
     "Import from a file"; Export is on each automation in the list.
+
+## Wave 28 (NOT RUN)
+
+Written 2026-12-03 for branch `wave-28` (the fixes from the independent review of Wave 27). Every check below is
+**NOT RUN**: the cloud run had no phone. Logic was checked with `node --test` and JVM tests only. Claim the phone first
+(`coord claim device:<serial>`).
+
+Nexus:
+1. NOT RUN: in the Stream, type a thought in Capture and do not save it. Go to Library, search for words that find
+   nothing and tap "Ask Nexus instead". Back in the Stream, the thought is still in the box and the mode is still
+   Capture; the search words were not put in.
+2. NOT RUN: with the box empty, "Ask Nexus instead" still opens Ask mode with the words in the box, not yet asked.
+3. NOT RUN: in Ask mode with no questions yet, type a question, then tap an example chip: your question stays in the
+   box. With an empty box, the chip fills it.
+4. NOT RUN: with the phone's storage nearly full, tap "Scan a document" in the Stream composer: an alert "Could not
+   start the scan" explains what happened, and Nexus does not crash.
+
+TunnelWall:
+5. NOT RUN: pick a country with few relays, then Refresh the server list until that country has none (or pick one,
+   then refresh on a network where the list comes back without it). Tap the shield: the notice says "No servers in
+   <country> right now. Pick another country." and never "has no servers yet". Open Choose a server: it says the same,
+   with "Pick another country", which closes the sheet and opens the Country list on the home screen. Picking another
+   country clears the notice.
+6. NOT RUN: on a fresh install with no server list, the sheet still says "No servers yet" with "Get the server list",
+   and the shield's notice says "TunnelWall has no servers yet. Tap Refresh to get the server list."
+
+Halo:
+7. NOT RUN: with Inflow's briefing holding only a people-at-home line (HomeNet's "Ali is home") and "Show private
+   briefing lines" off, Home > Your other apps shows the briefing line as having no briefing yet, not "Only private
+   lines arrived ... Turn on". Turning the switch on does not change it.
+
+Strongroom:
+8. NOT RUN: unlock a vault with reused passwords: "Passwords to change" shows. Open an entry and go back, open Settings
+   and go back: the notice comes back at once with the same counts (the check does not run again).
+9. NOT RUN: edit a reused login to a new unique password and save, then go back to the vault: the counts are
+   checked again and match the change. Lock and unlock: the check runs again.
