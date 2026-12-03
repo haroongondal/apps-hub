@@ -53,7 +53,9 @@ clip from anywhere.
   link, number, tracking number or address to the browser, dialer or map app.
   Clipboard itself has no INTERNET permission in release.
 - **Floating bubble** (owner, refined 2026-11-01): shown **only while the
-  keyboard is open**, by default at the right edge 72 dp above the keyboard's
+  keyboard is open** and never while the phone is locked (the lock screen's
+  password keyboard would otherwise show the clip list to anyone holding the
+  phone; Wave 14), by default at the right edge 72 dp above the keyboard's
   top (`TYPE_WINDOWS_CHANGED` + the `TYPE_INPUT_METHOD` window's bounds). It
   is draggable: a drag moves it anywhere on screen (on screen, under the
   status bar, never under the keyboard) and the spot persists for the next
@@ -64,7 +66,8 @@ clip from anywhere.
   `ACTION_PASTE` on `findFocus(FOCUS_INPUT)`; if that fails the clip stays on
   the clipboard with a toast). Both windows are `FLAG_NOT_FOCUSABLE` so the
   field keeps focus; an outside tap closes the panel. Rows swipe to delete with
-  Undo, as in the app. Colours: the app sends `{light, dark}` palettes, kept in
+  Undo, as in the app. The open panel closes when the screen size changes (a
+  turn), since it is laid out for the screen it opened on. Colours: the app sends `{light, dark}` palettes, kept in
   prefs. Shortcut: text clips only until images and hidden clips can be pasted.
 - Gboard stays the keyboard (owner chose the bubble over a keyboard of our own).
 - The app screen shows the full history (search, pin, delete, copy) and setup.
