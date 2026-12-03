@@ -227,3 +227,27 @@ test('P1-4: reel-prefs.json is read as untrusted input; the newest 200 look-alik
   const long = JSON.stringify({ version: 1, folders: [], kinds: [], like: Array.from({ length: 260 }, (_, i) => vecToBase64(new Int8Array(512).fill(i % 100))) });
   assert.equal(parseReelPrefs(long).like.length, MAX_LIKE);
 });
+
+test('review W24-1: two forced photos from one repeat group are both in the reel; neither is left out as a repeat', () => {
+  const g = { blurry: false, dark: false, group: 'g1', best: false };
+  const cands = [1, 2, 3, 4].map(i => photo({ uri: `u${i}`, takenAt: i * 3_600_000, sharpness: 100 * i, verdict: { ...g, best: i === 4 } }));
+  const r = pickReel(cands, { count: 6, forced: ['u3', 'u2'] });
+  assert.ok(r.picks.includes('u2') && r.picks.includes('u3'), JSON.stringify(r.picks));
+  assert.ok(!r.leftOut.some(l => l.uri === 'u2' || l.uri === 'u3'), JSON.stringify(r.leftOut));
+  // The forced copies stand for their group: its other copies are repeats.
+  assert.deepEqual(r.leftOut.filter(l => l.reason === 'repeat').map(l => l.uri), ['u1', 'u4']);
+  // One forced copy in a group with no other forced copy works the same way.
+  const one = pickReel(cands, { count: 6, forced: ['u2'] });
+  assert.ok(one.picks.includes('u2'));
+  assert.deepEqual(one.leftOut.map(l => l.uri), ['u1', 'u3', 'u4']);
+});
+
+test('review W24-7: folder words count only as whole words, so Scandinavia and Documentary photos stay in', () => {
+  assert.equal(hardExclude(photo({ folder: 'Pictures/Scandinavia 2024/' })), null);
+  assert.equal(hardExclude(photo({ folder: 'DCIM/Documentary shoot/' })), null);
+  assert.equal(hardExclude(photo({ folder: 'Pictures/Stickerbook party/' })), null);
+  assert.equal(hardExclude(photo({ folder: 'Pictures/My Scans/' })), 'document');
+  assert.equal(hardExclude(photo({ folder: 'Pictures/Invoices 2024/' })), 'document');
+  assert.equal(hardExclude(photo({ folder: 'Pictures/old-receipt/' })), 'document');
+  assert.equal(hardExclude(photo({ folder: 'Pictures/Stickers/' })), 'document');
+});
