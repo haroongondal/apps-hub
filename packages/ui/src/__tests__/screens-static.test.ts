@@ -48,6 +48,8 @@ const STYLES = [
   ...walk('apps/sieve/src', (f) => f.endsWith('.css')),
   ...walk('apps/strongroom-extension/src', (f) => f.endsWith('.css')),
 ];
+// Pages nobody sees: Sieve's offscreen document and its devtools page, which only registers the panel (panel.html).
+const NO_UI = new Set(['apps/sieve/src/offscreen/offscreen.html', 'apps/sieve/src/devtools.html']);
 // The scripts that draw state on those pages' buttons.
 const PAGE_SCRIPTS = ['apps/design-editor/media-ui.js', 'packages/design-editor-engine/app.js', 'packages/design-editor-engine/touch.js', 'packages/design-editor-engine/shell-mobile.js', 'packages/pdf-editor-engine/core.js'];
 
@@ -167,9 +169,7 @@ test('the Electron and extension pages name every button and label every field',
       const inLabel = before.lastIndexOf('<label') > before.lastIndexOf('</label>');
       if (!inLabel && !/aria-label(ledby)?=/.test(m[2]!) && !(id && forIds.has(id))) bad.push(`${f}:${lineOf(src, m.index)} a ${m[1]} with no label`);
     }
-    if (/<(button|input|select|textarea)\b/.test(src)) {
-      if (!/tokens\.css/.test(src) || !/<html[^>]*data-brand="/.test(src)) bad.push(`${f} has controls but does not load the @apps-hub/ui tokens with a data-brand`);
-    }
+    if (!NO_UI.has(f) && (!/tokens\.css/.test(src) || !/<html[^>]*data-brand="/.test(src))) bad.push(`${f} does not load the @apps-hub/ui tokens with a data-brand`);
   }
   for (const f of DOM_JSX) {
     const src = read(f);
