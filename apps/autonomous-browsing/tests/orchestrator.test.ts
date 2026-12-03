@@ -104,6 +104,15 @@ describe('toActionStep', () => {
     expect(odd({ action: 'scroll', selector: {} })).toEqual({ kind: 'scroll', to: 'bottom', intent: 'x' })
   })
 
+  it('presses Enter only when the model sends submit as true, not a string such as "false"', () => {
+    const typed = (submit: unknown) =>
+      toActionStep({ action: 'type', selector: '#q', text: 'cats', submit, step_description: 'x' } as unknown as AgentAction)
+    expect(typed('false')).toEqual({ kind: 'type', selector: '#q', text: 'cats', intent: 'x' })
+    expect(typed(1)).toEqual({ kind: 'type', selector: '#q', text: 'cats', intent: 'x' })
+    expect(typed(false)).toEqual({ kind: 'type', selector: '#q', text: 'cats', intent: 'x' })
+    expect(typed(true)).toEqual({ kind: 'type', selector: '#q', text: 'cats', submit: true, intent: 'x' })
+  })
+
   it('makes steps a saved automation accepts, whatever the model sends', () => {
     const hostile: Array<Record<string, unknown>> = [
       { action: 'wait', ms: 1e12, step_description: 'x' },

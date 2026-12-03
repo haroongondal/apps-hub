@@ -1083,7 +1083,7 @@ export function toActionStep(decision: AgentAction): ActionStep {
         kind: 'type',
         selector,
         text,
-        ...(decision.submit ? { submit: true } : {}),
+        ...(decision.submit === true ? { submit: true } : {}),
         ...intent,
       };
     case 'navigate':
