@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.random.Random
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
@@ -166,5 +167,21 @@ class AiRunStateMachineTest {
 
   @Test fun theRunNeverPassesTheLimitNeverSendsTwiceAndDropsOnlyAfterTwoFailures() {
     for (seed in 1..600) play(seed)
+  }
+
+  // AI never turned on (no aiSince): a run sends nothing, even with rows queued (an old queue, or a store that does not filter by it).
+  @Test fun aRunWithAiNeverOnSendsNothing() {
+    val store = Store { throw AssertionError(it) }
+    store.since = null
+    store.inputs[1L] = AiInput(1L, "Messages", "Ali", null, "hello", 0L)
+    store.queue[1L] = 0
+    var calls = 0
+    val provider = object : TextAi {
+      override fun complete(system: String, user: String, maxTokens: Int): AiReply { calls++; throw AiError(AiError.Kind.SERVER, "down") }
+    }
+    val r = AiRun(store, Ledger(MemoryLedgerStore(), { null }), { provider }, { null }, { emptyList() }, { Channel.SMS }, { 0L }, zone).run()
+    assertEquals(0, calls)
+    assertEquals(AiRunResult(0, 0, false, null), r)
+    assertEquals(mapOf(1L to 0), store.queue.toMap())
   }
 }
