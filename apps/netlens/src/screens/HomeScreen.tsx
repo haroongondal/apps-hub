@@ -26,7 +26,7 @@ export function lastSeenText(lastSeenAt: number, now: number): string {
   return `Last seen ${Math.floor(hours / 24)} d ago`;
 }
 
-export default function HomeScreen() {
+export default function HomeScreen({ onTagPhone }: { onTagPhone?: () => void } = {}) {
   const { phase, devices, errorNote, store, runScan, binding, homeWatch, tagReasons, tagSuggestions, moveTag } = useNetworkScan();
   const [override, setOverride] = useState<ReadonlySet<string>>(new Set());
   const [probing, setProbing] = useState(false);
@@ -131,8 +131,14 @@ export default function HomeScreen() {
 
       {people.length === 0 ? (
         <View style={{ gap: space.md }}>
-          <Notice>
-            {"Tag a phone to see who's home. Open a device on the Devices tab and fill in Whose phone is this?. Tip: reserve that phone's IP address in your router so HomeNet always recognises it."}
+          <Notice
+            action={
+              onTagPhone ? (
+                <Button label="Tag a phone" variant="secondary" size="sm" onPress={onTagPhone} accessibilityHint="Opens the Devices tab, showing the devices that look like phones" />
+              ) : undefined
+            }
+          >
+            {"Tag a phone to see who's home: pick it on the Devices tab and fill in Whose phone is this?. Tip: reserve that phone's IP address in your router so HomeNet always recognises it."}
           </Notice>
           {devices.length === 0 ? (
             <Text variant="meta" tone="muted">

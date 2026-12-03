@@ -6,6 +6,7 @@
  */
 import type { StoredDevice } from './device-repository.ts';
 import { parseIpv4 } from './ipv4.ts';
+import { deviceGuess } from './new-devices.ts';
 
 export interface DeviceNames {
   hostname: string | null;
@@ -112,4 +113,23 @@ export function applyDeviceNames(
     netbiosName: names.netbiosName ?? device.netbiosName,
     mac: device.mac ?? names.mac,
   };
+}
+
+/** The ports a device answered on, from its stored list ("62078" or "80,443"). */
+export function portsOf(csv: string): number[] {
+  return csv.split(',').map((p) => Number(p.trim())).filter((p) => Number.isInteger(p) && p > 0 && p < 65536);
+}
+
+/**
+ * The name a device row shows (ux-audit H1). A device with no name of any kind is not shown by its address, which says
+ * nothing to the owner, but by the same plain guess the new-device notice uses ("Probably an iPhone or iPad"); the row
+ * keeps the address in its subtitle, and `named` false offers "Name it".
+ */
+export function listNameFor(device: StoredDevice): { name: string; named: boolean } {
+  const shown = displayNameFor(device);
+  if (shown !== device.lastIp || device.customName === device.lastIp) return { name: shown, named: true };
+  const ports = portsOf(device.openPortsCsv);
+  const guess = deviceGuess(ports.includes(62078) ? 62078 : ports.includes(445) ? 445 : null);
+  const name = guess === 'iPhone or iPad' ? 'Probably an iPhone or iPad' : guess === 'Computer' ? 'Probably a computer' : 'Unknown device';
+  return { name, named: false };
 }

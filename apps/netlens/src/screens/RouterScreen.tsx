@@ -5,7 +5,7 @@
  * here talks to the network directly. States: finding, no-wifi, no-upnp, ready.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Switch, View } from 'react-native';
+import { Linking, Platform, Switch, View, type ScrollView } from 'react-native';
 import {
   Button,
   Empty,
@@ -238,7 +238,15 @@ function GuestWifiCard() {
   );
 }
 
-export default function RouterScreen() {
+// at 'deputy' scrolls to the Deputy card once it shows (Checks' "Restart the router"); onAt says it got there.
+export default function RouterScreen({ at = null, onAt }: { at?: 'deputy' | null; onAt?: () => void } = {}) {
+  const scroller = useRef<ScrollView>(null);
+  const [deputyY, setDeputyY] = useState<number | null>(null);
+  useEffect(() => {
+    if (at !== 'deputy' || deputyY === null) return;
+    scroller.current?.scrollTo({ y: Math.max(0, deputyY - 16), animated: true });
+    onAt?.();
+  }, [at, deputyY, onAt]);
   const bindingProxy = useRef(createNetLensNativeBinding()).current;
   // Bumped on every load and on unmount; results from an older run see a mismatch and do nothing.
   const generation = useRef(0);
@@ -411,7 +419,7 @@ export default function RouterScreen() {
   const retry = <Button label="Try again" variant="secondary" size="sm" onPress={() => void load()} />;
 
   return (
-    <Screen scroll>
+    <Screen scroll scrollRef={scroller}>
       <Header title="Router" subtitle="What your router says about your internet connection." />
 
       {phase === 'finding' ? (
@@ -528,7 +536,11 @@ export default function RouterScreen() {
         </>
       ) : null}
 
-      {phase !== 'finding' && Platform.OS === 'android' ? <DeputyRestartCard /> : null}
+      {phase !== 'finding' && Platform.OS === 'android' ? (
+        <View onLayout={(e) => setDeputyY(e.nativeEvent.layout.y)}>
+          <DeputyRestartCard />
+        </View>
+      ) : null}
 
       <GuestWifiCard />
 

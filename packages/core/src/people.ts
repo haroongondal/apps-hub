@@ -186,3 +186,23 @@ export async function probeHome(
   }
   return false;
 }
+
+// Brand and type words that mark a phone or tablet in a hostname or Bonjour name (including makers sold in Pakistan).
+const PHONE_WORDS = new Set([
+  'iphone', 'ipad', 'android', 'galaxy', 'pixel', 'redmi', 'poco', 'oneplus', 'xiaomi', 'huawei', 'honor', 'samsung',
+  'oppo', 'vivo', 'realme', 'tecno', 'infinix', 'nokia', 'motorola', 'moto', 'phone', 'tablet',
+]);
+
+/**
+ * A likely phone for "Tag a phone" on the Home tab (ux-audit H3): it answered on Apple's sync port 62078, or a name it
+ * gives (hostname, Bonjour or UPnP) has a phone word ("Galaxy-A54", "Saras-iPhone") or reads "<person>'s …", the same
+ * name rule the tag suggestions use.
+ */
+export function isLikelyPhone(d: Pick<ReconciledDevice, 'openPortsCsv' | 'hostname' | 'mdnsName' | 'friendlyName'>): boolean {
+  if (d.openPortsCsv.split(',').some((p) => p.trim() === '62078')) return true;
+  return [d.hostname, d.mdnsName, d.friendlyName].some((n) => {
+    if (!n) return false;
+    if (ownerOfName(n) !== null) return true;
+    return n.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((t) => PHONE_WORDS.has(t) || PHONE_WORDS.has(/^(\p{L}+)\d{1,4}$/u.exec(t)?.[1] ?? ''));
+  });
+}
