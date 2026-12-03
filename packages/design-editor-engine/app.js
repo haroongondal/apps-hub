@@ -168,8 +168,12 @@ async function undo() {
   const u = undoStack.pop(); redoStack.push(u);
   await restoreKeep(undoStack.at(-1).s, u.page); docChanged(undoStack.at(-1).s);
 }
+// an edit still waiting for its commit is committed first, as Undo does: it clears what Redo would bring back, so Redo can't
+// throw it away
 async function redo() {
-  if (loading || !redoStack.length) return;
+  if (loading) return;
+  commit();
+  if (!redoStack.length) return;
   const r = redoStack.pop(); undoStack.push(r);
   await restoreKeep(r.s, r.page); docChanged(r.s);
 }
