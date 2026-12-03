@@ -60,4 +60,13 @@ class SharedTextTest {
     assertEquals(SharedText.CODE_NOTICE, SharedText.preview(code))
     assertTrue(!SharedText.preview(code).contains("123456"))
   }
+
+  @Test fun `saving the newest clip again says it is already saved, not that nothing was saved`() {
+    val o = SharedText.outcome(added = false, pinned = false, stored = true)
+    assertEquals(SharedText.Outcome.ALREADY, o)
+    assertEquals("Already saved in Clipboard.", SharedText.toast(o))
+    assertEquals("Nothing was saved.", SharedText.toast(SharedText.outcome(added = false, pinned = false, stored = false)))
+    assertEquals("Saved to Clipboard.", SharedText.toast(SharedText.outcome(added = true, pinned = false, stored = true)))
+    assertEquals("Pinned in Clipboard.", SharedText.toast(SharedText.outcome(added = false, pinned = true, stored = true)))
+  }
 }

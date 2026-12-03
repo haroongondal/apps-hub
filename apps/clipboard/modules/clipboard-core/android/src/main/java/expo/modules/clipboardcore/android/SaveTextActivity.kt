@@ -33,9 +33,9 @@ class SaveTextActivity : Activity() {
       return
     }
     fun save(pin: Boolean) {
-      val done = runCatching { store.saveShared(prepared, source, pin) }.getOrDefault(false)
-      if (done) ClipStore.onAdded?.invoke()
-      Toast.makeText(this, if (!done) "Nothing was saved." else if (pin) "Pinned in Clipboard." else "Saved to Clipboard.", Toast.LENGTH_SHORT).show()
+      val done = runCatching { store.saveShared(prepared, source, pin) }.getOrDefault(SharedText.Outcome.NOTHING)
+      if (done == SharedText.Outcome.SAVED || done == SharedText.Outcome.PINNED) ClipStore.onAdded?.invoke()
+      Toast.makeText(this, SharedText.toast(done), Toast.LENGTH_SHORT).show()
       finish()
     }
     // The whole capped text, scrollable: what the owner reads is exactly what a tap saves.

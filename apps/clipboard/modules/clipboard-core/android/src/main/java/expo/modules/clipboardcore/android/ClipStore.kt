@@ -214,23 +214,28 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   /**
    * Saves text the owner chose to hand over from the selection menu, after they tapped Save or Pin. Same kind rules as [capture]:
-   * a one-time code is stored without its text. Strongroom is never saved. True when a clip was added or pinned.
+   * a one-time code is stored without its text. Strongroom is never saved. The same text as the newest clip is not saved twice, and says so.
    */
   @Synchronized
-  fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): Boolean {
+  fun saveShared(prepared: SharedText.Prepared, source: String?, pin: Boolean): SharedText.Outcome {
     // Limit: [source] is the activity's callingPackage, which is null when the host did not use startActivityForResult, so this refusal only works
     // when Android names the caller. Strongroom's own fields are covered because its text menu runs from an Activity.
-    if (source == STRONGROOM || !mayCapture(source)) return false
+    if (source == STRONGROOM || !mayCapture(source)) return SharedText.Outcome.NOTHING
     val added = add(prepared.kind, prepared.text, "text/plain", source, "menu", null, prepared.fingerprint)
-    if (!pin) return added
+    val id = storedId(prepared)
+    if (pin && id != null) setPinned(id, true)
+    return SharedText.outcome(added, pinned = pin && id != null, stored = id != null)
+  }
+
+  /** The newest row holding [prepared]; a code has no stored text, so only one this process saved last counts as the same code. */
+  private fun storedId(prepared: SharedText.Prepared): Long? {
     val db = writableDatabase
-    val id = (if (prepared.text == null)
+    return (if (prepared.text == null) {
+      if (lastFingerprint != prepared.fingerprint) return null
       db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text IS NULL ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id))
-    else
+    } else {
       db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text = ? ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id, prepared.text))
-      ).use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: return added
-    setPinned(id, true)
-    return true
+    }).use { c -> if (c.moveToFirst()) c.getLong(0) else null }
   }
 
   // Hidden clips dedupe on an in-memory fingerprint only: a hash stored on disk would leak them.
