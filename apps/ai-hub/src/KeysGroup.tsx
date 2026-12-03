@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { Button, Field, Group, Notice, Row, confirmAction, space } from '@apps-hub/ui';
 import { addKey, clearKeys, keys, removeKey, testKey, type KeyInfo } from 'ai-hub-core';
 import { keyHealthText, keysUnreadable, plainError } from './format.ts';
 import { acceptResult, nextRequestId } from './read-order.ts';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
+import { GEMINI_FREE_WARNING, KEY_PAGES } from './guide.ts';
 
 export function KeysGroup() {
   const [list, setList] = useState<KeyInfo[]>([]);
@@ -90,6 +91,15 @@ export function KeysGroup() {
           />
           <Button label="Add key" onPress={add} busy={busy} disabled={draft.trim().length === 0} />
         </Row>
+        {KEY_PAGES.map((page) => (
+          <Row
+            key={page.service}
+            title={page.label}
+            subtitle={page.service === 'gemini' ? `Opens Google AI Studio in your browser. ${GEMINI_FREE_WARNING}` : 'Opens the Groq console in your browser.'}
+            accessibilityHint="Opens in your browser"
+            onPress={() => void Linking.openURL(page.url).catch(() => setError('No browser could open the page. Install or turn on a browser, then try again.'))}
+          />
+        ))}
       </Group>
       {list.length === 0 && !error && <Notice>Add a Gemini or Groq key to start.</Notice>}
       {error && (
