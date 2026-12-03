@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, PermissionsAndroid } from 'react-native';
-import { Group, Header, Pill, Row, Screen } from '@apps-hub/ui';
+import { Button, Group, Header, Pill, Row, Screen } from '@apps-hub/ui';
 import HaloEngine, { type Settings, type Status } from 'halo-engine';
+import { rowHints, statusLine } from './homeStatus.ts';
 import { ready, setupRows, type SetupRow } from './setup.ts';
 import { SwitchRow } from './Stepper.tsx';
 import type { UpdateSettings } from './useSettings.ts';
@@ -10,15 +11,6 @@ const RUNTIME = {
   audio: PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
   notifications: PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
 } as const;
-
-function statusLine(s: Status, enabled: boolean, setupDone: boolean): string {
-  if (!enabled) return 'The lights are off.';
-  if (!setupDone) return 'Finish setting up below to see the lights.';
-  if (!s.running) return 'Halo is not running. Turn the lights off and on again.';
-  if (s.audio === 'blocked') return 'Another visualizer app is using the audio. Close it to see the lights.';
-  if (s.playingApp !== null || s.audio === 'ok') return 'Music is playing.';
-  return 'Waiting for music.';
-}
 
 export default function HomeScreen({ settings, update, onOpen }: { settings: Settings; update: UpdateSettings; onOpen: (to: 'edges' | 'diagnostics' | 'rules' | 'links' | 'backup') => void }) {
   const [status, setStatus] = useState<Status>(() => HaloEngine.getStatus());
@@ -46,10 +38,22 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
 
   const rows = setupRows(status, settings);
   const setupDone = ready(rows);
+  const line = statusLine(status, settings.enabled, setupDone);
+  const hints = rowHints(settings);
+  // A2: the off and on the owner used to do by hand. Start is the same call the Diagnostics button makes.
+  const restart = () => {
+    HaloEngine.stop();
+    HaloEngine.start();
+    setTimeout(refresh, 1_000);
+  };
 
   return (
     <Screen scroll>
-      <Header title="Halo" subtitle={statusLine(status, settings.enabled, setupDone)} />
+      <Header
+        title="Halo"
+        subtitle={line.text}
+        trailing={line.restart ? <Button label="Restart Halo" size="sm" onPress={restart} accessibilityHint="Stops Halo and starts it again" /> : undefined}
+      />
       <Group>
         <SwitchRow title="Edge lights" subtitle="Light up the screen edges to the music." value={settings.enabled} onChange={(enabled) => update({ enabled })} />
       </Group>
@@ -64,9 +68,9 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
         ))}
       </Group>
       <Group>
-        <Row title="Screen edges" subtitle="Fit the lights to the corners of your screen." onPress={() => onOpen('edges')} />
-        <Row title="When to hide the lights" subtitle="Full screen, calls, battery saver and chosen apps." onPress={() => onOpen('rules')} />
-        <Row title="Your other apps" subtitle="Pulses and always-on rows from TunnelWall, HomeNet, Inflow and Deputy." onPress={() => onOpen('links')} />
+        <Row title="Screen edges" subtitle={`${hints.edges}. Fit the lights to the corners of your screen.`} onPress={() => onOpen('edges')} />
+        <Row title="When to hide the lights" subtitle={`${hints.rules}.`} onPress={() => onOpen('rules')} />
+        <Row title="Your other apps" subtitle={`${hints.links}. Pulses and always-on rows from TunnelWall, HomeNet, Inflow and Deputy.`} onPress={() => onOpen('links')} />
         <Row title="Settings file" subtitle="Save your settings and themes, or load them on another phone." onPress={() => onOpen('backup')} />
         <Row title="Diagnostics" subtitle="Setup check and the event log." onPress={() => onOpen('diagnostics')} />
       </Group>

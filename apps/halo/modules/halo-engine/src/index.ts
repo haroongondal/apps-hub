@@ -1,7 +1,9 @@
 import { requireNativeModule } from 'expo';
 import { normalize, type FaceOptions, type Settings } from './settings.ts';
+import { parseLinkStatus, type LinkStatus, type SiblingApp } from './linkStatus.ts';
 
 export * from './settings.ts';
+export * from './linkStatus.ts';
 
 export type PermissionKind = 'overlay' | 'listener' | 'battery' | 'appDetails' | 'usage';
 
@@ -76,6 +78,8 @@ interface NativeApi {
   pickImport(): Promise<{ token: string; changes: string[] } | null>;
   applyImport(token: string): Promise<void>;
   cancelImport(): void;
+  linkStatus(): unknown;
+  openSibling(app: SiblingApp): boolean;
   addListener(event: 'onStatus', listener: (s: Status) => void): Subscription;
 }
 
@@ -117,6 +121,10 @@ export interface HaloEngineApi {
   /** Applies the import that pickImport showed. The phone's own link switches stay as they are. Rejects with NO_IMPORT or CHANGED. */
   applyImport(token: string): Promise<void>;
   cancelImport(): void;
+  /** A1: what Halo's own last read found per switch that is on: counts and ids only. Reads nothing new. */
+  linkStatus(): LinkStatus;
+  /** A1: opens one of the four apps Halo reads from, after the package and signature check; false when it is not installed. */
+  openSibling(app: SiblingApp): boolean;
   addStatusListener(cb: (s: Status) => void): Subscription;
 }
 
@@ -148,6 +156,8 @@ const HaloEngine: HaloEngineApi = {
   },
   applyImport: (token) => native.applyImport(token),
   cancelImport: () => native.cancelImport(),
+  linkStatus: () => parseLinkStatus(native.linkStatus()),
+  openSibling: (app) => native.openSibling(app) === true,
   addStatusListener: (cb) => native.addListener('onStatus', cb),
 };
 

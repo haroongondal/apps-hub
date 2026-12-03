@@ -57,6 +57,14 @@ object LinkStatus {
   const val TUNNELWALL_SHIELD = "tunnelwall_shield"
   const val HOMENET_DEVICES = "homenet_devices"
 
+  /** The apps the Links screen may open, by Halo's own table: only the four whose shares Halo reads (ShareOwners). */
+  val SIBLINGS: Map<String, String> = mapOf(
+    "inflow" to SiblingPackages.INFLOW,
+    "deputy" to SiblingPackages.DEPUTY,
+    "tunnelwall" to SiblingPackages.TUNNELWALL,
+    "homenet" to SiblingPackages.HOMENET,
+  )
+
   /** Which share a reader asked, and its outcome. A share with no owner or a refused trust check is never queried. */
   fun read(share: ReadShare, trusted: (authority: String, owner: String) -> Boolean, query: (ReadShare) -> List<RawRow>?): ShareResult {
     val owner = ShareOwners.OWNER[share.authority] ?: return ShareResult(Reach.NOT_INSTALLED, emptyList())
