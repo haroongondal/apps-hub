@@ -11,6 +11,7 @@ import { IconButton } from '../src/library/icon-button';
 import { openItem } from '../src/library/open-item';
 import { openLibrary } from '../src/library/open-library';
 import { itemFile } from '../src/library/paths';
+import { acceptResult, nextRequestId } from '../src/library/read-order';
 import { errorMessage, useDebounced } from '../src/library/use-library';
 import { addTodoExtras, proposeTaskExtras } from '../src/nexus/action-links';
 import { addMedicineExtras } from '../src/nexus/medicine';
@@ -272,32 +273,50 @@ export default function ItemScreen() {
   const [missing, setMissing] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
 
+  // The queue changes many times a second while Nexus works, so several loads can be in flight: only the newest may show.
+  const latest = useRef(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const kn = await openKnowledge();
-    const item = await kn.lib.getItem(params.id);
-    if (!item) return setMissing(true);
-    const job = await kn.job(item.id);
-    const source = await kn.lib.sourceOf(item.id);
-    setData({
-      item,
-      job,
-      found: await kn.summary(item.id),
-      ideas: await kn.ideas(item.id),
-      segments: item.kind === 'note' && !source ? [] : await kn.segmentsOf(item.id),
-      related: (await kn.related(item.id)).map((r) => r.item),
-      ai: await hubState(),
-      places: await kn.lib.listReminders(item.id),
-      keptOut: await kn.isExcluded(item.id),
-      minutes: item.kind === 'audio' ? await kn.minutes(item.id) : null,
-      makingMinutes: isMakingMinutes(item.id),
-      source,
-      due: source ? null : await kn.lib.getDue(item.id),
-      language: item.kind === 'audio' ? await readLanguage(languageFile(item.id)) : 'auto',
-    });
+    const mine = nextRequestId(latest);
+    try {
+      const kn = await openKnowledge();
+      const item = await kn.lib.getItem(params.id);
+      if (!item) {
+        if (acceptResult(latest.current, mine)) setMissing(true);
+        return;
+      }
+      const job = await kn.job(item.id);
+      const source = await kn.lib.sourceOf(item.id);
+      const next: Loaded = {
+        item,
+        job,
+        found: await kn.summary(item.id),
+        ideas: await kn.ideas(item.id),
+        segments: item.kind === 'note' && !source ? [] : await kn.segmentsOf(item.id),
+        related: (await kn.related(item.id)).map((r) => r.item),
+        ai: await hubState(),
+        places: await kn.lib.listReminders(item.id),
+        keptOut: await kn.isExcluded(item.id),
+        minutes: item.kind === 'audio' ? await kn.minutes(item.id) : null,
+        makingMinutes: isMakingMinutes(item.id),
+        source,
+        due: source ? null : await kn.lib.getDue(item.id),
+        language: item.kind === 'audio' ? await readLanguage(languageFile(item.id)) : 'auto',
+      };
+      if (!acceptResult(latest.current, mine)) return;
+      setData(next);
+      setLoadError(null);
+    } catch (err) {
+      if (acceptResult(latest.current, mine)) setLoadError(errorMessage(err));
+    }
   }, [params.id]);
   useEffect(() => {
     void load();
-    return onQueueChange(() => void load());
+    const stop = onQueueChange(() => void load());
+    return () => {
+      stop();
+      nextRequestId(latest); // nothing still in flight lands after leaving
+    };
   }, [load]);
 
   const close = <IconButton icon="close" label="Close" onPress={() => router.back()} />;
@@ -309,7 +328,17 @@ export default function ItemScreen() {
       </Screen>
     );
   }
-  if (!data) return <Screen>{null}</Screen>;
+  if (!data) {
+    return loadError === null ? (
+      <Screen>{null}</Screen>
+    ) : (
+      <Screen scroll>
+        <Header title="Couldn't open this item" trailing={close} />
+        <Notice tone="danger">{loadError}</Notice>
+        <Button label="Try again" onPress={() => void load()} />
+      </Screen>
+    );
+  }
   const { item, job } = data;
   const status = jobLabel(job, item.kind, data.ai, data.found, data.keptOut);
   const retry = async () => {

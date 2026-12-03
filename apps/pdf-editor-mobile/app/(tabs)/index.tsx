@@ -12,6 +12,7 @@ import { listCvs } from '../../src/cv/store';
 import { addPdf } from '../../src/library/files';
 import { IconButton } from '../../src/library/icon-button';
 import { openItem } from '../../src/library/open-item';
+import { acceptResult, nextRequestId } from '../../src/library/read-order';
 import { errorMessage } from '../../src/library/use-library';
 import { askContext, NAME_NUDGE } from '../../src/nexus/about-you';
 import { hubState } from '../../src/nexus/ai';
@@ -49,7 +50,10 @@ function useCards() {
   const [cards, setCards] = useState<Card[]>([]);
   const [ai, setAi] = useState<HubState>('ready');
   const [meeting, setMeeting] = useState<MeetingState>('none');
+  // Every queue change reloads, so loads overlap: only the newest may show, or a card's status could step back.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = nextRequestId(latest);
     currentMeeting()
       .then(setMeeting)
       .catch((err) => console.warn('Could not check the meeting recording', err));
@@ -68,8 +72,10 @@ function useCards() {
           keptOut: keptOut.has(item.id),
         });
       }
+      const hub = await hubState();
+      if (!acceptResult(latest.current, mine)) return;
       setCards(next);
-      setAi(await hubState());
+      setAi(hub);
     } catch (err) {
       console.warn('Stream did not load', err);
     }
@@ -79,7 +85,13 @@ function useCards() {
       void load();
     }, [load]),
   );
-  useEffect(() => onQueueChange(() => void load()), [load]);
+  useEffect(() => {
+    const stop = onQueueChange(() => void load());
+    return () => {
+      stop();
+      nextRequestId(latest);
+    };
+  }, [load]);
   return { cards, ai, meeting, load };
 }
 
