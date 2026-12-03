@@ -109,7 +109,10 @@ export const content: ContentPort = {
       const { file, ext } = audioFile(item.id);
       if (!file.exists) throw new Error('The recording is missing from this device.');
       const language = await readLanguage(languageFile(item.id));
-      if (file.size <= MAX_UPLOAD) return upload(file, ext, language);
+      if (file.size <= MAX_UPLOAD) {
+        await check?.(); // kept out while the language was read: the recording must not go
+        return upload(file, ext, language);
+      }
       if (ext !== 'm4a') throw new Error('This recording is over 25 MB and only M4A recordings can be cut into pieces.');
       return transcribeFiles(item.id, [{ file, offsetMs: 0 }], check, language);
     }

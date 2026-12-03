@@ -179,10 +179,12 @@ export class SourceSync {
     return report;
   }
 
-  // A switch reads Off but copies are still here: an earlier turnOff saved the switch and then failed to delete.
+  // A switch reads Off but copies or the read marks are still here: an earlier turnOff saved the switch and then failed
+  // to delete. A mark left alone would make the next switch-on skip every row below it.
   private async wipeLeftovers(app: SourceApp, report: SyncReport): Promise<SyncReport> {
     try {
-      if (!(await this.kn.lib.listSourceIds(app)).length) return report;
+      const marks = await this.kn.lib.db.first('SELECT 1 FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
+      if (!(await this.kn.lib.listSourceIds(app)).length && !marks) return report;
       return { ...report, removed: await this.wipe(app) };
     } catch (e) {
       return { ...report, status: 'failed', error: e instanceof Error ? e.message : String(e) };
