@@ -1,0 +1,59 @@
+package expo.modules.clipboardcore.core
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * ClipStore (SQLite, needs Android) makes its decisions through the pure rules the state machine drives. These pin the calls, so a change in
+ * ClipStore that stops asking them fails here.
+ */
+class ClipStoreWiringTest {
+  private val store = File("src/main/java/expo/modules/clipboardcore/android/ClipStore.kt").readText()
+
+  private fun code(from: String, to: String): List<String> =
+    store.substringAfter(from).substringBefore(to).lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("//") }
+
+  @Test fun theSweepAsksExpirySweepForEveryRowAndDoesOnlyWhatItSays() {
+    assertEquals(
+      listOf(
+        "val id = c.getLong(0)",
+        "all.add(id)",
+        "val pinnedAt = if (c.isNull(4)) null else c.getLong(4)",
+        "when (val fate = Expiry.sweep(c.getString(1), c.getString(5), c.getLong(2), c.getInt(3) != 0, pinnedAt, now, days)) {",
+        "Expiry.Sweep.Delete -> add(id)",
+        "is Expiry.Sweep.Keep -> {",
+        "if (fate.hide) toHide.add(id)",
+        "if (fate.clamps.isNotEmpty()) clamps[id] = fate.clamps",
+        "}",
+        "}",
+      ),
+      code("while (c.moveToNext()) {\n          val id", "\n        }\n      }\n    }").let { listOf("val id = c.getLong(0)") + it.drop(1) },
+    )
+    assertTrue(store.contains("\"SELECT id, kind, at, pinned, pinned_at, CASE WHEN kind = 'text' AND length(text) <= \$RECHECK_CHARS THEN text END FROM clips\""))
+  }
+
+  @Test fun betweenSweepsOnlyCodesOutsideTheirBoundsGo() {
+    assertEquals(
+      listOf(
+        "val now = System.currentTimeMillis()",
+        "if (Expiry.fullPruneDue(lastFullPrune, now)) return pruneAll(db)",
+        "val (atOrBefore, after) = Expiry.codeGoneBounds(now)",
+        "db.delete(\"clips\", \"kind = ? AND (at <= ? OR at > ?)\", arrayOf(ClipKind.CODE.id, atOrBefore.toString(), after.toString()))",
+        "}",
+      ),
+      code("private fun prune(db: SQLiteDatabase) {", "@Synchronized"),
+    )
+  }
+
+  @Test fun theShareReadsOnlyPinnedTextRowsAndPagesThroughClipLinks() {
+    assertTrue(store.contains("fun pinnedRows(sinceId: Long): List<Array<Any?>> = ClipLinks.pinnedPage(sinceId) { since, limit ->"))
+    assertTrue(
+      store.contains(
+        "\"SELECT id, kind, text, pinned, COALESCE(pinned_at, at), source FROM clips \" +\n" +
+          "        \"WHERE pinned = 1 AND kind = 'text' AND text IS NOT NULL AND id > ? ORDER BY id ASC LIMIT ?\"",
+      ),
+    )
+  }
+}

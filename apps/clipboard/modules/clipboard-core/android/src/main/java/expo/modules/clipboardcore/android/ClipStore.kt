@@ -497,14 +497,15 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     ).use { c ->
       buildList {
         while (c.moveToNext()) {
-          all.add(c.getLong(0))
-          val kind = ClipKind.effective(c.getString(1), c.getString(5))
+          val id = c.getLong(0)
+          all.add(id)
           val pinnedAt = if (c.isNull(4)) null else c.getLong(4)
-          if (Expiry.expired(kind, Expiry.savedAt(kind, c.getLong(2), pinnedAt), c.getInt(3) != 0, now, days)) {
-            add(c.getLong(0))
-          } else {
-            if (kind != c.getString(1)) toHide.add(c.getLong(0))
-            Expiry.clampColumns(kind, c.getLong(2), pinnedAt, c.getInt(3) != 0, now).takeIf { it.isNotEmpty() }?.let { clamps[c.getLong(0)] = it }
+          when (val fate = Expiry.sweep(c.getString(1), c.getString(5), c.getLong(2), c.getInt(3) != 0, pinnedAt, now, days)) {
+            Expiry.Sweep.Delete -> add(id)
+            is Expiry.Sweep.Keep -> {
+              if (fate.hide) toHide.add(id)
+              if (fate.clamps.isNotEmpty()) clamps[id] = fate.clamps
+            }
           }
         }
       }

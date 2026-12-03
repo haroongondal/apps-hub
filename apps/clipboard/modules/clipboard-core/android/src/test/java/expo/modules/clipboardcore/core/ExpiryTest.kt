@@ -139,3 +139,17 @@ class ExpiryTest {
     }
   }
 }
+
+class ExpirySweepTest {
+  private val day = 86_400_000L
+  private val now = 1_000 * day
+
+  @Test fun `the sweep deletes what expired, hides an old text code and clamps a future clip`() {
+    assertEquals(Expiry.Sweep.Delete, Expiry.sweep("text", "hello", now - 30 * day, false, null, now, 30))
+    assertEquals(Expiry.Sweep.Keep(false, emptyMap()), Expiry.sweep("text", "hello", now - 29 * day, false, null, now, 30))
+    assertEquals(Expiry.Sweep.Keep(true, emptyMap()), Expiry.sweep("text", "482913", now - 60_000L, true, now, now, 30))
+    assertEquals(Expiry.Sweep.Delete, Expiry.sweep("text", "482913", now - Expiry.CODE_MS, true, now, now, 30))
+    assertEquals(Expiry.Sweep.Keep(false, mapOf("at" to now)), Expiry.sweep("file", null, now + day, false, null, now, 30))
+    assertEquals(Expiry.Sweep.Delete, Expiry.sweep("code", null, now + 1, false, null, now, 30))
+  }
+}
