@@ -4,6 +4,7 @@ import { Button, Header, Notice, Screen, TabBar, ThemeProvider } from '@apps-hub
 import InflowCore, { type ItemFilter, type PartyTotal, type ReportRow, type Status } from 'inflow-core';
 import { AppsScreen } from './src/AppsScreen.tsx';
 import { AskScreen } from './src/AskScreen.tsx';
+import type { Asked } from './src/ask.ts';
 import { ContactsScreen } from './src/ContactsScreen.tsx';
 import { DoctorScreen } from './src/DoctorScreen.tsx';
 import { HealthScreen } from './src/HealthScreen.tsx';
@@ -69,6 +70,8 @@ function Root() {
   const [tab, setTab] = useState<Tab>('home');
   const [stack, setStack] = useState<Route[]>([]);
   const [todosOpen, setTodosOpen] = useState(false);
+  const [asked, setAsked] = useState<Asked[]>([]);
+  const [settingsAt, setSettingsAt] = useState<'ai' | null>(null);
 
   const lockedRef = useRef(true);
   lockedRef.current = locked;
@@ -104,6 +107,10 @@ function Root() {
     });
     return () => sub.remove();
   }, [refresh, openTappedReport]);
+  // Ask AI's answers are kept only while Inflow is unlocked.
+  useEffect(() => {
+    if (locked) setAsked([]);
+  }, [locked]);
   useEffect(() => {
     if (status && !complete) setInSetup(true);
   }, [status, complete]);
@@ -177,12 +184,12 @@ function Root() {
         ) : tab === 'money' ? (
           <MoneyScreen status={status} onOpenParty={openParty} onOpenReport={openReport} />
         ) : tab === 'ask' ? (
-          <AskScreen />
+          <AskScreen asked={asked} setAsked={setAsked} onTurnOnAi={() => { setSettingsAt('ai'); setTab('settings'); }} />
         ) : (
-          <SettingsScreen status={status} refreshStatus={refresh} />
+          <SettingsScreen status={status} refreshStatus={refresh} at={settingsAt} onAt={() => setSettingsAt(null)} />
         )}
       </View>
-      <TabBar tabs={TABS} value={tab} onChange={setTab} />
+      <TabBar tabs={TABS} value={tab} onChange={(t) => { setSettingsAt(null); setTab(t); }} />
     </>
   );
 }

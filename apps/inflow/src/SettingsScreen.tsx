@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Sheet, Text, confirmAction } from '@apps-hub/ui';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, type ScrollView } from 'react-native';
+import { Button, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Sheet, Text, confirmAction, space } from '@apps-hub/ui';
 import InflowCore, { type AppSetting, type SenderName, type Status } from 'inflow-core';
 import { AiSettings } from './AiSettings.tsx';
 import { AutopilotSettings } from './AutopilotSettings.tsx';
@@ -33,7 +34,10 @@ function blockTitle(key: string, apps: AppSetting[], names: SenderName[]): strin
   return names.find((n) => n.senderKey === id)?.name ?? id;
 }
 
-export function SettingsScreen({ status, refreshStatus }: { status: Status; refreshStatus: () => void }) {
+// `at` 'ai' scrolls to the Use AI row (Ask AI's "Turn on AI"); onAt says it got there.
+export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { status: Status; refreshStatus: () => void; at?: 'ai' | null; onAt?: () => void }) {
+  const scroller = useRef<ScrollView>(null);
+  const [aiY, setAiY] = useState<number | null>(null);
   const [apps, setApps] = useState<AppSetting[]>([]);
   const [names, setNames] = useState<SenderName[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,11 @@ export function SettingsScreen({ status, refreshStatus }: { status: Status; refr
     }
   }, []);
   useEffect(load, [load]);
+  useEffect(() => {
+    if (at !== 'ai' || aiY === null) return;
+    scroller.current?.scrollTo({ y: Math.max(0, aiY - 16), animated: true });
+    onAt?.();
+  }, [at, aiY, onAt]);
 
   const change = (apply: () => void) => {
     try {
@@ -89,10 +98,10 @@ export function SettingsScreen({ status, refreshStatus }: { status: Status; refr
   };
 
   if (sub === 'autopilot') return <AutopilotSettings onBack={() => setSub(null)} />;
-  if (sub === 'suggestions') return <SuggestionsScreen onBack={() => setSub(null)} />;
+  if (sub === 'suggestions') return <SuggestionsScreen onBack={() => setSub(null)} onOpenAutopilot={() => setSub('autopilot')} />;
 
   return (
-    <Screen scroll>
+    <Screen scroll scrollRef={scroller}>
       <Header title="Settings" />
       {error !== null && <Notice tone="danger">{error}</Notice>}
       <Group title="Setup">
@@ -113,7 +122,9 @@ export function SettingsScreen({ status, refreshStatus }: { status: Status; refr
         <Row title="Suggestions" subtitle="What is waiting and what you ran or skipped" onPress={() => setSub('suggestions')} />
       </Group>
       <GmailSettings />
-      <AiSettings />
+      <View style={{ gap: space.xl }} onLayout={(e) => setAiY(e.nativeEvent.layout.y)}>
+        <AiSettings />
+      </View>
       <Group title="Health in Ask AI" footer={HEALTH_IN_ASK_NOTE}>
         <Row title="Include health in Ask AI">
           <Segmented accessibilityLabel="Include health in Ask AI" options={RECORD_OPTIONS} value={healthAsk ? 'on' : 'off'} onChange={(k) => change(() => InflowCore.setHealthInAsk(k === 'on'))} />
