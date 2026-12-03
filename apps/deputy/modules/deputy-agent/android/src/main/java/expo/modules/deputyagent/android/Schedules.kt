@@ -36,6 +36,10 @@ object Schedules {
 
   fun list(c: Context): List<Schedule> = prefs(c).getString("schedules", null)?.let(Schedule::fromJson).orEmpty()
 
+  /**
+   * Saves a typed repeating task. One that reads like a payment is saved too, with `notice` set: it never starts by itself
+   * (ScheduledRun.begin skips its times with the Run now notification), so it runs only from the owner's Run now tap.
+   */
   @Synchronized
   fun save(c: Context, input: Map<String, Any?>): Map<String, String?> {
     val list = list(c)
@@ -52,22 +56,21 @@ object Schedules {
         list.firstOrNull { it.id == id }?.createdAt ?: System.currentTimeMillis(),
       )
     } catch (e: IllegalArgumentException) {
-      return mapOf("id" to null, "error" to e.message)
+      return mapOf("id" to null, "error" to e.message, "notice" to null)
     }
-    ScheduledRun.paymentRefusal(s.task)?.let { return mapOf("id" to null, "error" to it) }
     write(c, if (list.any { it.id == s.id }) list.map { if (it.id == s.id) s else it } else list + s)
     enqueue(c, s, ExistingWorkPolicy.REPLACE)
-    return mapOf("id" to s.id, "error" to null)
+    return mapOf("id" to s.id, "error" to null, "notice" to ScheduledRun.paymentNotice(s.task))
   }
 
   /**
    * Adds the repeating tasks of an import the owner confirmed, always switched off, so nothing starts until the owner turns it on.
-   * A task that reads like a payment is left out, as when typed, but only while ScheduledRun.PAYMENTS_ALLOWED is false. Returns how many were added.
+   * A task that reads like a payment is added as when typed: it never starts by itself, only from the owner's Run now tap. Returns how many were added.
    */
   @Synchronized
   fun addImported(c: Context, added: List<TaskExport.ScheduleEntry>): Int {
     val have = list(c)
-    val fresh = added.filter { a -> have.none { it.task.trim() == a.task.trim() } && ScheduledRun.paymentRefusal(a.task) == null }
+    val fresh = added.filter { a -> have.none { it.task.trim() == a.task.trim() } }
     val made = fresh.map { Schedule(UUID.randomUUID().toString().take(8), it.name, it.task, it.hour, it.minute, it.days, false, System.currentTimeMillis()) }
     if (made.isNotEmpty()) write(c, have + made)
     return made.size
@@ -107,11 +110,12 @@ object Schedules {
     }
   }
 
+  /** Only the owner's Run now tap (the skipped notification's action, which needs an unlocked phone) calls this. */
   fun runNow(c: Context, id: String) {
-    list(c).firstOrNull { it.id == id }?.let { start(c, it, System.currentTimeMillis()) }
+    list(c).firstOrNull { it.id == id }?.let { start(c, it, System.currentTimeMillis(), byOwner = true) }
   }
 
-  private fun start(c: Context, s: Schedule, dueAt: Long) {
+  private fun start(c: Context, s: Schedule, dueAt: Long, byOwner: Boolean = false) {
     AgentRuntime.init(c)
     val log = log(c)
     val unlocked = !c.getSystemService(KeyguardManager::class.java).isKeyguardLocked && c.getSystemService(PowerManager::class.java).isInteractive
@@ -121,7 +125,7 @@ object Schedules {
       busy = AgentRuntime.active,
       unlocked = unlocked,
     )
-    val begin = ScheduledRun.begin(s, dueAt, System.currentTimeMillis(), ZoneId.systemDefault(), blocker) { task, apps, untrusted ->
+    val begin = ScheduledRun.begin(s, dueAt, System.currentTimeMillis(), ZoneId.systemDefault(), blocker, byOwner = byOwner) { task, apps, untrusted ->
       AgentRuntime.start(c, task, apps, untrusted, TRIGGER) { runId, result -> if (list(c).any { it.id == s.id }) log.ended(s.id, runId, result) }
     }
     when (begin) {

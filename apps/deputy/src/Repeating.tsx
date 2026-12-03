@@ -24,12 +24,21 @@ export function Repeating({ state }: { state: ServiceState }) {
   const [open, setOpen] = useState<Schedule | null>(null);
   const [run, setRun] = useState<RunSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A saved task that reads like a payment: Deputy says once that it waits for Run now instead of starting by itself.
+  const [notice, setNotice] = useState<string | null>(null);
 
   const reload = useCallback(() => setList(DeputyAgent.listSchedules()), []);
   useEffect(reload, [state, reload]);
 
   const toggle = (s: Schedule, enabled: boolean) => {
-    setError(DeputyAgent.saveSchedule({ ...s, enabled }).error);
+    const r = DeputyAgent.saveSchedule({ ...s, enabled });
+    setError(r.error);
+    setNotice(enabled ? r.notice : null);
+    reload();
+  };
+
+  const saved = (next: string | null) => {
+    setNotice(next);
     reload();
   };
 
@@ -40,7 +49,7 @@ export function Repeating({ state }: { state: ServiceState }) {
 
   return (
     <Screen scroll>
-      <Header title="Repeating tasks" subtitle="Deputy starts these by itself at the time you pick, and asks you before it pays or sends anything." />
+      <Header title="Repeating tasks" subtitle="Deputy starts these by itself at the time you pick and asks you before it sends anything. A task that pays waits for you to tap Run now." />
       {!state.notificationsAllowed && (
         <Notice tone="warn" title="Notifications are off">
           Turn them on in Setup. Without them Deputy can't ask for your OK or tell you when it skips a task.
@@ -83,12 +92,17 @@ export function Repeating({ state }: { state: ServiceState }) {
           />
         ))}
       </Group>
+      {notice && (
+        <Notice tone="warn" title="Runs only when you tap Run now" action={<Button label="OK" variant="ghost" size="sm" onPress={() => setNotice(null)} />}>
+          {notice}
+        </Notice>
+      )}
       {error && (
         <Notice tone="danger" title="Not changed">
           {error}
         </Notice>
       )}
-      {editing && <ScheduleSheet schedule={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={reload} />}
+      {editing && <ScheduleSheet schedule={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />}
       {open && (
         <PastRuns
           schedule={open}

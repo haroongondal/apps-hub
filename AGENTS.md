@@ -512,8 +512,13 @@ Current apps:
   Stored settings: only a part that no longer validates resets to its default and the rest is kept; a cost
   limit that falls back never rises above what the owner stored.
   Schedules live in `deputy-settings`, and their history (last 30, up to 30 days) in
-  `filesDir/deputy/schedules/`. `ScheduledRun.PAYMENTS_ALLOWED` is an open owner decision: it is
-  `true` on the branch, so a repeating task that reads like a payment still runs up to the gate.
+  `filesDir/deputy/schedules/`. Repeating payments (owner decision 2026-12-03):
+  `ScheduledRun.PAYMENTS_ALLOWED` is `false`, so a repeating task whose text reads like a payment
+  (`ScheduledRun.readsLikePayment`: its money words plus `PaymentGate.readsLikePayment`) never
+  starts on its schedule. It is still saved (and imported, switched off), the Repeating tab says
+  so in one sentence on save, and each of its times is skipped with the "Run now" notification;
+  it runs only when the owner taps Run now (unlock required), through the unchanged confirmation
+  gate (`ScheduledPaymentTest`).
   Lock screen (`LockScreenNotice`): the run notification says only "Deputy is working on a task"; the gate (OK request), finished and skipped notices are `VISIBILITY_SECRET`, so approving needs an unlocked phone. Prompt wrappers: the `<screen>`, `<notification>` and `<memory>` tags carry a per-run SecureRandom code (`TagFence`, 128 bits; no prompt is built without one); invisible format characters (tag characters, direction marks, zero-width spaces) are stripped from screen text, shared text and the other person's text, with ZWNJ and ZWJ kept.
   AI hub first, own key second (hub apiVersion 3, through `ai-hub-client`): each step goes to AI hub
   pinned to Gemini with `toolChoice` required; the screenshot rides as the `vision` picture file (not

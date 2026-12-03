@@ -123,6 +123,7 @@ class ScheduleTest {
     val pay = s(8, 0, task = "Pay my electricity bill in the bank app")
     assertEquals(Begin.Started("r1"), begin(pay, allowPayments = true))
     assertEquals(Begin.Failed(ScheduledRun.NO_PAYMENTS), begin(pay, allowPayments = false))
+    assertEquals(Begin.Failed(ScheduledRun.NO_PAYMENTS), ScheduledRun.begin(pay, due, due, utc, null) { _, _, _ -> error("started a payment on its schedule") })
     assertNull(ScheduledRun.paymentRefusal("Tell me my bank balance", allowed = false))
     assertEquals(ScheduledRun.NO_PAYMENTS, ScheduledRun.paymentRefusal("Top up my phone", allowed = false))
     assertEquals(1, starts.size)

@@ -787,8 +787,10 @@ the per-rule app lists, and the prompt only supports them.
     schedule's history and a "Deputy skipped <name>" notification offers Run now
     (unlock required). It never waits, queues behind a run, or catches up a backlog.
   - A run may start while the owner is using the phone; the Stop chip is there.
-  - `ScheduledRun.PAYMENTS_ALLOWED` (true) is the owner's pending decision: false
-    refuses saving a task that reads like a payment and skips one saved earlier.
+  - `ScheduledRun.PAYMENTS_ALLOWED` is false (owner decision 2026-12-03): a task that
+    reads like a payment is saved, with one sentence on the Repeating tab, but never
+    starts on its schedule. Each time is skipped with the Run now notification, and only
+    the owner's Run now tap starts it (`begin(byOwner = true)`), through the same gate.
   - Exact-alarm access isn't requested.
 - **Notification rule:** `DeputyAccessibilityService` receives
   `TYPE_NOTIFICATION_STATE_CHANGED`. A rule matches on package plus an optional

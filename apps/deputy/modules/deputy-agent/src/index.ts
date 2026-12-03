@@ -260,8 +260,11 @@ interface DeputyAgentApi {
   getLinkShares(): LinkShares;
   setLinkShare(name: keyof LinkShares, on: boolean): void;
   listSchedules(): Schedule[];
-  /** Copy for the screen when a value isn't valid, or null error once saved; saving also sets the next start. */
-  saveSchedule(schedule: Omit<Schedule, 'id' | 'createdAt' | 'nextRunAt'> & { id: string | null }): { id: string | null; error: string | null };
+  /**
+   * Copy for the screen when a value isn't valid, or null error once saved; saving also sets the next start. `notice` is one
+   * sentence for the Repeating tab when the task reads like a payment: Deputy never starts it by itself, only on Run now.
+   */
+  saveSchedule(schedule: Omit<Schedule, 'id' | 'createdAt' | 'nextRunAt'> & { id: string | null }): { id: string | null; error: string | null; notice: string | null };
   deleteSchedule(id: string): void;
   /**
    * Opens the system "save as" picker, then writes one JSON file of the saved tasks and repeating tasks (text, apps, time, days, on/off).

@@ -87,6 +87,7 @@ class ScheduleStateMachineTest {
       when (val b = ScheduledRun.begin(s, due.toEpochMilli(), wall.toEpochMilli(), zone, blocker) { _, _, _ -> "run${++runs}" }) {
         is Begin.Started -> {
           if (blocker != null) fail("started while blocked: $blocker")
+          if (ScheduledRun.readsLikePayment(s.task)) fail("a payment-like task started on its schedule")
           val late = Duration.between(due, wall)
           if (late.isNegative || late.toMillis() > ScheduledRun.LATE_MS) fail("started ${late.toMinutes()} min after its time")
           if (started.any { it == s.id to due }) fail("${s.id}'s $due run started twice")
@@ -160,7 +161,9 @@ class ScheduleStateMachineTest {
         }
         10 -> schedules.values.randomOrNull(r)?.let { s -> // Run now: not a scheduled run, so not counted against run times
           val blocker = ScheduledRun.blocker(serviceOn, keySet, busy, !locked)
-          ScheduledRun.begin(s, wall.toEpochMilli(), wall.toEpochMilli(), zone, blocker) { _, _, _ -> "run${++runs}" }
+          val b = ScheduledRun.begin(s, wall.toEpochMilli(), wall.toEpochMilli(), zone, blocker, byOwner = true) { _, _, _ -> "run${++runs}" }
+          // The owner's tap starts any task, a payment-like one too, once nothing is in the way.
+          if ((b is Begin.Started) != (blocker == null)) fail("Run now with blocker $blocker gave $b")
         }
         11 -> { schedules.keys.randomOrNull(r)?.let { schedules.remove(it); queue.remove(it); log.delete(it) } }
         else -> advance(Duration.ofMinutes(r.nextLong(1, if (r.nextBoolean()) 120 else 3 * 1440)))
