@@ -4,6 +4,8 @@ const $ = s => document.querySelector(s);
 const PHONE = document.body.classList.contains('embedded'); // the phone page: shell-mobile.js sets the class first
 let selectMany = false;
 const $$ = s => [...document.querySelectorAll(s)];
+// A button that stays down shows it by colour (class on) and tells a screen reader by aria-pressed.
+const pressed = on => `class="${on ? 'on' : ''}" aria-pressed="${!!on}"`;
 
 // fabric leaves these out of toObject, so locks would vanish on undo and save; id lets undo reselect the same object
 const PROPS = ['lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls', 'name', 'id'];
@@ -801,10 +803,10 @@ function inspect() {
       <h3>Font</h3>
       <select id="ff" aria-label="Font" style="width:100%">${fontOptions(o.fontFamily)}</select>
       <div class="row" style="margin-top:6px"><input type="number" id="fs" min="4" max="2000" value="${Math.round(o.fontSize)}" style="width:72px" aria-label="Font size">
-        <button id="fb" class="${['bold', '600', '700', '800', '900'].includes(String(o.fontWeight)) ? 'on' : ''}" aria-label="Bold"><b>B</b></button>
-        <button id="fi" class="${o.fontStyle === 'italic' ? 'on' : ''}" aria-label="Italic"><i>I</i></button>
-        <button id="fu" class="${o.underline ? 'on' : ''}" aria-label="Underline"><u>U</u></button></div>
-      <div class="grid3">${['left', 'center', 'right'].map(a => `<button data-ta="${a}" class="${o.textAlign === a ? 'on' : ''}">${a[0].toUpperCase() + a.slice(1)}</button>`).join('')}</div>
+        <button id="fb" ${pressed(['bold', '600', '700', '800', '900'].includes(String(o.fontWeight)))} aria-label="Bold"><b>B</b></button>
+        <button id="fi" ${pressed(o.fontStyle === 'italic')} aria-label="Italic"><i>I</i></button>
+        <button id="fu" ${pressed(o.underline)} aria-label="Underline"><u>U</u></button></div>
+      <div class="grid3">${['left', 'center', 'right'].map(a => `<button data-ta="${a}" ${pressed(o.textAlign === a)}>${a[0].toUpperCase() + a.slice(1)}</button>`).join('')}</div>
       <div class="row" style="margin-top:6px"><label for="lh">Line spacing</label><input type="number" id="lh" min="0.5" max="4" step="0.05" value="${+o.lineHeight}" style="width:72px"></div>
       ${o.direction === 'rtl' ? '' : `<div class="row"><label for="cs">Letter spacing</label><input type="number" id="cs" min="-200" max="2000" step="10" value="${+o.charSpacing}" style="width:72px"></div>`}` : ''}
     ${isImg ? `
@@ -1081,8 +1083,16 @@ const MENU = {
 };
 native.onMenu(cmd => MENU[cmd]?.());
 
+// The open panel's rail tab is drawn on and pressed; touch.js calls this too when Done closes a sheet.
+function markRail(isOn) {
+  for (const b of document.querySelectorAll('nav.rail button[data-tab]')) {
+    const on = !!isOn(b.dataset.tab);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
 $$('nav.rail button[data-tab]').forEach(b => b.onclick = () => {
-  $$('nav.rail button[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  markRail(t => t === b.dataset.tab);
   $$('.drawer section').forEach(p => p.classList.toggle('on', p.dataset.panel === b.dataset.tab));
 });
 $('#openMedia').onclick = () => native.media.openWindow();

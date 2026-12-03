@@ -76,7 +76,12 @@ function describe(f) {
 
 function selectTool(tool) {
   state.tool = tool;
-  $$('.tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
+  // The colour shows the chosen tool; aria-pressed tells a screen reader the same.
+  $$('.tools button').forEach(b => {
+    const on = b.dataset.tool === tool;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
   $$('.options section').forEach(s => { s.hidden = s.dataset.tool !== tool; });
   renderTracks();
   renderThumbs();
