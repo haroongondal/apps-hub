@@ -18,7 +18,6 @@ import com.opentunnel.open_tunnel_vpn.firewall.FirewallService
 import com.opentunnel.open_tunnel_vpn.engines.EngineAdapter
 import com.opentunnel.open_tunnel_vpn.engines.EngineConfig
 import com.opentunnel.open_tunnel_vpn.engines.EngineUnavailableException
-import com.opentunnel.open_tunnel_vpn.engines.OpenVpnEngine
 import com.opentunnel.open_tunnel_vpn.engines.TunnelEngine
 import expo.modules.opentunnelnative.KillSwitch
 import expo.modules.opentunnelnative.KillSwitchEvent
@@ -153,8 +152,8 @@ class OpenTunnelVpnService : VpnService() {
       ServiceContracts.ACTION_STOP -> stopTunnel(startId)
       // The engine already ended on its own and reported the final state.
       ServiceContracts.ACTION_RELEASE -> {
-        // Only OpenVpnEngine sends RELEASE (sessions start at 1); any other running engine is never the sender.
-        val current = engine?.let { (it as? OpenVpnEngine)?.session ?: 0L }
+        // Both engines send RELEASE when their tunnel ends by itself; sessions start at 1 and are shared, so a replaced one is stale.
+        val current = engine?.session
         val revoked = intent?.getBooleanExtra(ServiceContracts.EXTRA_REVOKED, false) == true
         val sender = intent?.getLongExtra(ServiceContracts.EXTRA_ENGINE, 0L) ?: 0L
         val nextArmed = KillSwitch.onRelease(armed, killSwitchEnabled, current, sender, revoked)

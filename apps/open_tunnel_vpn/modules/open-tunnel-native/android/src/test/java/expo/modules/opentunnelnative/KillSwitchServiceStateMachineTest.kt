@@ -10,7 +10,10 @@ import org.junit.Test
  * stopped engine closes its own, another VPN app takes the slot with a revoke, and process death closes everything.
  *
  * The OpenVPN engine starts, establishes its tunnel later, connects, reasserts, drops, is refused or times out, and reports
- * through main-thread posts and RELEASE intents that may come late (after a relay switch). A status the engine decided to post
+ * through main-thread posts and RELEASE intents that may come late (after a relay switch). The WireGuard engine comes up inside
+ * start() (or start() fails), and its tunnel can go down by itself (GoBackend's own VpnService ended) or be taken by another
+ * VPN; GoBackend reports DOWN for those and for every stop the service asks for, and the real KillSwitch.onWireGuardDown decides
+ * which of them send a RELEASE. A status the engine decided to post
  * reads the service's `engine` only when it reaches TunnelEventBus, which may be after a relay switch or a Disconnect cleared
  * it, and a posted status still runs on the main thread after the service ended (it holds the instance and may write its
  * prefs). Disconnect stops the engine on the stop executor. Each status goes through the real KillSwitch.onEngineStatus, the
@@ -32,9 +35,10 @@ class KillSwitchServiceStateMachineTest {
 
   private enum class Phase { STARTING, ESTABLISHED, CONNECTED, REASSERTING, DEAD }
 
-  private class Session(val id: Long) {
+  private class Session(val id: Long, val wireGuard: Boolean) {
     var phase = Phase.STARTING
     var revoked = false
+    var wasUp = false
   }
 
   private sealed class Msg {
@@ -125,10 +129,28 @@ class KillSwitchServiceStateMachineTest {
       closeFd(held)
       publish(false)
     }
+    // A stop the service asked for. GoBackend answers it with DOWN, which the engine posts while the service has already cleared
+    // `engine` (every caller clears it first), and asks onWireGuardDown whether to send a RELEASE.
     fun stopEngine(s: Session?) {
       if (s == null) return
+      val wasRunning = s.phase != Phase.DEAD
       if (s.phase != Phase.DEAD) s.phase = Phase.DEAD
       if (live == Iface.Engine(s.id)) live = null
+      if (s.wireGuard && wasRunning) {
+        queue += Msg.Status(TunnelStatus.DISCONNECTED, null, s)
+        KillSwitch.onWireGuardDown(s.wasUp, stopping = true, consentLost = false)?.let { queue += Msg.Release(s.id, it.revoked) }
+        s.wasUp = false
+      }
+    }
+    // GoBackend's own VpnService ended without the service asking: the system stopped it, or another VPN took the slot.
+    fun wireGuardDown(s: Session, consentLost: Boolean) {
+      val wasUp = s.wasUp
+      s.phase = Phase.DEAD
+      s.wasUp = false
+      if (live == Iface.Engine(s.id)) live = null
+      trace += "  WireGuard ${s.id} went down by itself${if (consentLost) " (slot taken)" else ""}"
+      pending += s to TunnelStatus.DISCONNECTED
+      KillSwitch.onWireGuardDown(wasUp, stopping = false, consentLost = consentLost)?.let { queue += Msg.Release(s.id, it.revoked) }
     }
     fun endService() { running = false; releaseBlock(); stopEngine(engine); engine = null }
     fun failStart() {
@@ -155,8 +177,17 @@ class KillSwitchServiceStateMachineTest {
     fun startEngine() {
       if (blockFd != null) engineStartedSinceBlock = true
       if (r.nextInt(8) == 0) { trace += "  config refused"; failStart(); return }
-      val s = Session(++sessions)
+      val s = Session(++sessions, wireGuard = r.nextInt(3) == 0)
       engine = s
+      if (!s.wireGuard) return
+      // WireGuardEngine.start: GoBackend brings the tunnel up inside setState(UP) and reports UP from this thread, after the
+      // service set `engine`; or it stays DOWN and start() throws.
+      if (r.nextInt(6) == 0) { trace += "  WireGuard ${s.id} stayed down"; failStart(); return }
+      establish(Iface.Engine(s.id))
+      s.phase = Phase.CONNECTED
+      s.wasUp = true
+      trace += "  WireGuard ${s.id} up"
+      queue += Msg.Status(TunnelStatus.CONNECTED, s, s)
     }
     fun create() {
       if (running) return
@@ -255,6 +286,13 @@ class KillSwitchServiceStateMachineTest {
     // The engine's own life, off the main thread: it posts status and sends RELEASE.
     fun engineStep() {
       val s = engine ?: return
+      if (s.wireGuard) {
+        if (s.phase == Phase.CONNECTED && r.nextInt(3) == 0) {
+          wireGuardDown(s, consentLost = false)
+          if (r.nextBoolean()) sinceConnected = true
+        }
+        return
+      }
       val wasUp = s.phase == Phase.CONNECTED || s.phase == Phase.REASSERTING
       when (s.phase) {
         Phase.STARTING -> when (r.nextInt(4)) {
@@ -305,8 +343,11 @@ class KillSwitchServiceStateMachineTest {
           when (was) {
             is Iface.Block -> queue += Msg.Revoke
             is Iface.Engine -> engine?.takeIf { it.id == was.session && it.phase != Phase.DEAD }?.let { s ->
-              s.phase = Phase.DEAD; s.revoked = true
-              pending += s to TunnelStatus.DISCONNECTED; queue += Msg.Release(s.id, true)
+              s.revoked = true
+              if (s.wireGuard) wireGuardDown(s, consentLost = true) else {
+                s.phase = Phase.DEAD
+                pending += s to TunnelStatus.DISCONNECTED; queue += Msg.Release(s.id, true)
+              }
             }
             else -> Unit
           }
@@ -332,6 +373,6 @@ class KillSwitchServiceStateMachineTest {
   }
 
   @Test fun whileArmedTheBlockHoldsTheTrafficWheneverNoTunnelIsUp() {
-    for (seed in 1..3000) play(seed)
+    for (seed in 1..4000) play(seed)
   }
 }

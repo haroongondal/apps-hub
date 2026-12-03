@@ -93,7 +93,10 @@ Current apps:
   Kill switch ("Block internet while the VPN is off", default on): once a tunnel has connected
   with it on, `OpenTunnelVpnService` holds its own all-routes interface that it never reads, so
   traffic is dropped while no engine interface is up (through a relay switch, after a drop or
-  failed failover, and at an Always-on start after the process died). The app's own package stays
+  failed failover, and at an Always-on start after the process died). A drop is either engine's
+  tunnel ending by itself: OpenVPN's, or WireGuard's when GoBackend's own VpnService ends (a stop
+  TunnelWall asked for is not a drop); a WireGuard slot taken by another VPN or by Disconnect in
+  the system settings lifts it, as for OpenVPN. The app's own package stays
   outside the block so it can reach VPN Gate. Disconnect, Stop blocking, or any revoke lifts it.
   The app never calls `allowBypass()` and cannot set Android's Block connections without VPN; it
   reads `isAlwaysOn`/`isLockdownEnabled` and links to the VPN settings. Process death without
