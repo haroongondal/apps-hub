@@ -938,3 +938,76 @@ Store:
     needs a setting" at the top; Open goes to Setup and health; turn it back on and come back: both go.
 18. NOT RUN (ST2): an up-to-date app shows "Open", which opens that app; an app with an update shows Update instead;
     Store's own row never shows Open; a debug build of a sibling (other key) shows no Open.
+
+## Wave 27 (NOT RUN)
+
+Written 2026-12-03 for branch `wave-27` (the Wave 26 review fixes, the UX audit's Nexus N1 to N4, Strongroom S1 to S3,
+TunnelWall T1 to T3, Inflow I5 and I7, Design Editor D4, the desktop and extension findings E1 to E4, and the cross-app
+pass). Every check below is **NOT RUN**: the cloud run had no phone and launched no Electron or Chrome. Logic was
+checked with `node --test`, vitest and JVM tests only. Claim the phone first (`coord claim device:<serial>`).
+
+Wave 26 review fixes:
+1. NOT RUN (Deputy): share two texts to Deputy a minute apart: "2 drafts waiting" names the newer one and Open opens
+   the newer one; nothing runs until Start.
+2. NOT RUN (Halo): with Halo stopped, tap "Restart Halo" several times quickly: Halo comes back once and does not
+   crash.
+3. NOT RUN (Halo): with only medicine or steps lines in Inflow's briefing and "Show private briefing lines" off, the
+   Links line says "Only private lines arrived, read HH:MM. Turn on Show private briefing lines ..." with no Open
+   button.
+4. NOT RUN (AI hub): two apps refused at different times: the pending list shows the newest first.
+5. NOT RUN (Design Editor): make two reels with titles one after the other: each title card is right, never mixed.
+
+Nexus:
+6. NOT RUN (N1): in Ask mode with an empty box, up to three example questions name your own newest ready items (one
+   per kind); a kept-out item is never named; tapping one fills the box and asks nothing until Ask.
+7. NOT RUN (N2): the Stream composer's "Scan a document" opens the same scan as Library > Add > Scan.
+8. NOT RUN (N3): search Library for words that find nothing: "Ask Nexus instead" opens the Stream in Ask mode with the
+   words in the box, not yet asked. A `pdfeditor://` link cannot fill the box.
+9. NOT RUN (N4): on your own item with ideas, each idea offers Add to Inflow (Inflow's Add screen, note "An idea from
+   <title>") and Do with Deputy (a draft, nothing runs until Start). An item read from Inflow, Clipboard or Deputy shows
+   neither.
+
+Strongroom:
+10. NOT RUN (S1): unlock a vault with reused or weak passwords: "Passwords to change: 3 reused, 2 easy to guess" shows
+    with Review (opens Password check) and Dismiss; Dismiss hides it until the counts change or Strongroom restarts; it
+    hides while searching; nothing shows on the lock screen or in a notification.
+11. NOT RUN (S2): on a slow phone (master-password unlock over 2 s), Settings shows "Unlock is slow" with what to do; no
+    millisecond number shows anywhere.
+12. NOT RUN (S3): Settings groups read Your passwords, Move passwords in, Back up and export, Autofill in browsers
+    (only with a browser installed), and Delete all passwords alone at the bottom.
+13. NOT RUN (cross-app): a vault search with no match offers "Clear search".
+
+TunnelWall:
+14. NOT RUN (T1): Home has one connect control, the shield; pick a country while disconnected: the shield then
+    connects to the best relay in that country. The kill switch and Trusted Wi-Fi behave as before.
+15. NOT RUN (T2): the pill says "N servers"; "Refresh the server list" is neutral; Settings is a header button.
+16. NOT RUN (T3): on a fresh install, Choose a server shows "No servers yet" with "Get the server list", which fills it.
+
+Inflow:
+17. NOT RUN (I5): with a medicine due later today, Home > Coming up starts with the next medicine time; tapping it opens
+    Medicines. The Health row then shows steps.
+18. NOT RUN (I7): Settings opens on four rows (Setup, AI and Autopilot, Your other apps, Saved data), each a page with
+    Back and the hardware back; every switch and its words are as before.
+19. NOT RUN (cross-app): put the phone in a state where Home cannot load (or force it in a debug build): the notice
+    has Try again, which loads again. The same on Suggestions, and on Steps, sleep and heart rate after a failed Health
+    Connect read. A failed Doctor summary preview or send offers "Review again", which goes back to the preview; nothing
+    is sent until Send.
+
+Design Editor (phone):
+20. NOT RUN (D4): Templates lists For sale, Thank you, Invitation, Eid Mubarak (Arabic line right to left) and Birthday;
+    each opens with its text editable.
+
+Store:
+21. NOT RUN (cross-app): on a phone with no Store apps installed, Setup and health shows "No apps installed yet" with
+    "Show the apps", which goes back to the list.
+
+Mac and Chrome (no phone; run on the Mac):
+22. NOT RUN (E1, Sieve): after changing a setting that needs a reload, the popup shows "Reload this page", which reloads
+    the tab and closes the popup.
+23. NOT RUN (E2, Strongroom for Chrome): delete and remove buttons say "Click again to delete" and "Click again to
+    remove" on the first click. Run `pnpm --filter strongroom-extension test:e2e` (its expectation was updated, not run).
+24. NOT RUN (E3, Design Editor for the Mac): Clip > Preview in player, play to a moment, "Set start here" and "Set end
+    here" fill the fields in m:ss.s and the plan updates. Run `pnpm --filter design-editor test:e2e` (the template
+    headings were updated, not run).
+25. NOT RUN (E4, Autonomous browsing): Import and export with nothing open says "Export or import an automation", with
+    "Import from a file"; Export is on each automation in the list.
