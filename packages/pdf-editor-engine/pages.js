@@ -6,11 +6,14 @@
   // annotation's /P on a copied page points at it: the link then lands on a page no reader shows,
   // and a page the owner deleted stays in the saved file. So every page of the source is mapped
   // first: a kept page to its own copy, a page left out to null.
-  async function copyPagesLinked(out, lib, indices) {
+  // With `form`, the result also carries the source's form fields that still have a widget on a
+  // kept page (result.form), for addForm; lib must be a load of its own, as its field tree is cut.
+  async function copyPagesLinked(out, lib, indices, { form = false } = {}) {
     const { PDFObjectCopier, PDFPage, PDFNull } = PDFLib;
     await lib.flush();
     const copier = PDFObjectCopier.for(lib.context, out.context);
     const all = lib.getPages(), kept = new Set(indices);
+    const fields = form ? keptFields(lib, indices.map(i => all[i])) : null;
     let gone = null;
     all.forEach((p, i) => { if (!kept.has(i)) copier.traversedObjects.set(p.ref, gone ??= out.context.register(PDFNull)); });
     const refs = indices.map(i => {
@@ -18,11 +21,84 @@
       copier.traversedObjects.set(all[i].ref, ref);
       return ref;
     });
-    return indices.map((i, k) => {
+    const pages = indices.map((i, k) => {
       const node = copier.copy(all[i].node);
       out.context.assign(refs[k], node);
       return PDFPage.of(node, refs[k], out);
     });
+    if (fields && fields.top.length) {
+      const acro = fields.acro, N = PDFLib.PDFName.of;
+      pages.form = {
+        fields: fields.top.map(f => copier.copy(f)),
+        da: acro.get(N('DA')) && copier.copy(acro.get(N('DA'))),
+        dr: acro.get(N('DR')) && copier.copy(acro.get(N('DR'))),
+        needAppearances: acro.lookup(N('NeedAppearances')) === PDFLib.PDFBool.True,
+      };
+    }
+    return pages;
+  }
+
+  // The source's top-level form fields that have a widget on one of the kept pages. Each field's
+  // /Kids loses the widgets and fields that don't, so their values are not copied.
+  function keptFields(lib, keptPages) {
+    const { PDFDict, PDFArray, PDFName } = PDFLib, N = PDFName.of;
+    const acro = lib.catalog.lookupMaybe(N('AcroForm'), PDFDict);
+    const list = acro && acro.lookupMaybe(N('Fields'), PDFArray);
+    if (!list) return null;
+    const widgets = new Set();
+    for (const p of keptPages) {
+      const annots = p.node.Annots();
+      if (annots) for (let k = 0; k < annots.size(); k++) widgets.add(annots.lookup(k));
+    }
+    const seen = new Set();
+    const keep = entry => {
+      const d = lib.context.lookup(entry);
+      if (!(d instanceof PDFDict) || seen.has(d)) return false;
+      seen.add(d);
+      const kids = d.lookup(N('Kids'));
+      if (kids instanceof PDFArray) for (let k = kids.size() - 1; k >= 0; k--) if (!keep(kids.get(k))) kids.remove(k);
+      return widgets.has(d) || (kids instanceof PDFArray && kids.size() > 0);
+    };
+    return { acro, top: list.asArray().filter(keep) };
+  }
+
+  // Puts the kept fields of every source (copyPagesLinked's result.form) in the saved file's form. A
+  // top-level name an earlier file already uses gets a number ("Name 2"), so the merged copies of the
+  // same form keep their own values instead of becoming one field.
+  function addForm(out, forms) {
+    const { PDFDict, PDFHexString, PDFBool, PDFName } = PDFLib, N = PDFName.of, ctx = out.context;
+    const fields = [], taken = new Set();
+    let da, dr, need = false;
+    for (const f of forms) {
+      if (!f) continue;
+      const renamed = new Map(), mine = new Set();
+      for (const ref of f.fields) {
+        const d = ctx.lookup(ref), t = d instanceof PDFDict ? d.lookup(N('T')) : null;
+        const name = t && typeof t.decodeText === 'function' ? t.decodeText() : null;
+        if (name !== null) {
+          if (!renamed.has(name)) {
+            let n = name;
+            for (let k = 2; taken.has(n); k++) n = `${name} ${k}`;
+            renamed.set(name, n);
+          }
+          const n = renamed.get(name);
+          if (n !== name) d.set(N('T'), PDFHexString.fromText(n));
+          mine.add(n);
+        }
+        fields.push(ref);
+      }
+      for (const n of mine) taken.add(n);
+      da ??= f.da;
+      dr ??= f.dr;
+      need ||= f.needAppearances;
+    }
+    if (!fields.length) return;
+    const acro = ctx.obj({});
+    acro.set(N('Fields'), ctx.obj(fields));
+    if (da) acro.set(N('DA'), da);
+    if (dr) acro.set(N('DR'), dr);
+    if (need) acro.set(N('NeedAppearances'), PDFBool.True);
+    out.catalog.set(N('AcroForm'), ctx.register(acro));
   }
 
   // The page's own /Rotate as PDF.js shows it (anything not a multiple of 90 counts as 0), plus the
@@ -41,7 +117,7 @@
     return { x: px, y: py, rotate: PDFLib.degrees(Math.round(Math.atan2(qy - py, qx - px) * 180 / Math.PI)) };
   }
 
-  const api = { copyPagesLinked, turnPage, upright };
+  const api = { copyPagesLinked, addForm, turnPage, upright };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

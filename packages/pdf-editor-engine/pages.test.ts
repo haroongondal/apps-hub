@@ -63,15 +63,17 @@ const PNG_URL = 'data:image/png;base64,' + png().toString('base64');
 
 // ---- the Save path of core.js (buildPdf): pages in the owner's order, from one or more sources ----
 type Page = { src: number; index: number; rot?: number; annots?: any[] };
-async function save(sources: Uint8Array[], order: Page[]) {
+async function save(sources: Uint8Array[], order: Page[], { blackout = false } = {}) {
   const docs = await Promise.all(sources.map(b => pdfjsLib.getDocument({ data: b.slice(), isEvalSupported: false }).promise));
   try {
     const out = await PDFLib.PDFDocument.create();
     const font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
+    const forms: any[] = [];
     const copied = await Promise.all(sources.map(async (bytes, src) => {
       const lib = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
       const idx = order.filter(p => p.src === src).map(p => p.index);
-      const cp = await RP.copyPagesLinked(out, lib, idx);
+      const cp = await RP.copyPagesLinked(out, lib, idx, { form: !blackout });
+      forms[src] = cp.form;
       return new Map(idx.map((i: number, k: number) => [i, cp[k]]));
     }));
     for (const pg of order) {
@@ -91,6 +93,7 @@ async function save(sources: Uint8Array[], order: Page[]) {
         }
       }
     }
+    if (!blackout) RP.addForm(out, forms);
     return (await out.save()) as Uint8Array;
   } finally { for (const d of docs) d.destroy(); }
 }
@@ -162,7 +165,7 @@ test('merged files keep their own links, whichever order their pages end up in',
 
 test('core.js copies pages through copyPagesLinked, and both shells load pages.js before core.js', () => {
   const core = read('./core.js');
-  assert.match(core, /const cp = await RP\.copyPagesLinked\(out, lib, idx\);/);
+  assert.match(core, /const cp = await RP\.copyPagesLinked\(out, lib, idx/);
   assert.doesNotMatch(core, /\.copyPages\(/);
   for (const page of ['./desktop.html', './mobile.html']) {
     const h = read(page), at = (s: string) => h.indexOf(`<script src="${s}">`);
@@ -243,4 +246,82 @@ test('core.js draws pictures, Arabic text pictures and text boxes through uprigh
   assert.match(core, /if \(a\.type === 'image'\) p\.drawImage\([^\n]*\{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ a\.h\), width: a\.w, height: a\.h \}\)/);
   assert.match(core, /\{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ height\), width, height \}/);
   assert.match(core, /p\.drawText\(line, \{ \.\.\.RP\.upright\(pg\.vp, a\.x, a\.y \+ a\.size \* \(0\.9 \+ 1\.2 \* i\)\), size: a\.size/);
+});
+
+// ---- form fields ----
+// Page 1: a text field filled with no appearance of its own (the reader draws it, NeedAppearances) and a
+// checkbox; a radio group with one button on each page; page 2: a text field.
+function formPdf(name = 'Filled value', other = 'Second page value') {
+  return makePdf([
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 7 0 R 8 0 R 11 0 R] /NeedAppearances true /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 3 0 R >> >> >> >>',
+    '<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>',
+    HELV,
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [6 0 R 7 0 R 9 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [10 0 R 11 0 R] >>',
+    `<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) /V (${name}) /Rect [72 700 300 720] /F 4 /P 4 0 R >>`,
+    '<< /Type /Annot /Subtype /Widget /FT /Btn /T (Agree) /V /Yes /AS /Yes /Rect [72 650 90 668] /F 4 /AP << /N << /Yes 12 0 R /Off 13 0 R >> >> >>',
+    '<< /FT /Btn /Ff 49152 /T (Choice) /V /B /Kids [9 0 R 10 0 R] >>',
+    '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /AS /Off /Rect [72 600 90 618] /F 4 /AP << /N << /A 12 0 R /Off 13 0 R >> >> >>',
+    '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /AS /B /Rect [72 600 90 618] /F 4 /AP << /N << /B 12 0 R /Off 13 0 R >> >> >>',
+    `<< /Type /Annot /Subtype /Widget /FT /Tx /T (Other) /V (${other}) /Rect [72 700 300 720] /F 4 >>`,
+    stream('/Type /XObject /Subtype /Form /BBox [0 0 18 18]', '0 0 18 18 re f'),
+    stream('/Type /XObject /Subtype /Form /BBox [0 0 18 18]', ''),
+  ]);
+}
+async function formFields(bytes: Uint8Array) {
+  const doc = await open(bytes);
+  try {
+    const fo = (await doc.getFieldObjects()) || {};
+    return Object.fromEntries(Object.entries(fo).map(([k, v]: [string, any]) => [k, v.filter((w: any) => w.type !== '' || w.value !== undefined).map((w: any) => `${w.page + 1}:${w.value}`).join(',')]));
+  } finally { doc.destroy(); }
+}
+async function drawnText(bytes: Uint8Array, n = 1) {
+  const doc = await open(bytes);
+  try {
+    const ol = await (await doc.getPage(n)).getOperatorList({ annotationMode: pdfjsLib.AnnotationMode.ENABLE });
+    return ol.fnArray.filter((f: number) => f === pdfjsLib.OPS.showText).length;
+  } finally { doc.destroy(); }
+}
+
+test('a filled form stays a form after Save, and a value with no appearance of its own still shows', async () => {
+  const src = formPdf();
+  const before = await formFields(src);
+  assert.equal(await drawnText(src), 1);
+  const out = await save([src], [{ src: 0, index: 0, rot: 90 }, { src: 0, index: 1 }]);
+  assert.deepEqual(await formFields(out), before);
+  assert.equal(await drawnText(out), 1);
+});
+
+test('fields on a deleted page leave the form and the file; a radio group keeps its button on a kept page', async () => {
+  const out = await save([formPdf()], [{ src: 0, index: 0 }]);
+  const fields = await formFields(out);
+  assert.deepEqual(Object.keys(fields).sort(), ['Agree', 'Choice', 'Name']);
+  assert.match(fields.Name, /^1:Filled value/);
+  const lib = await PDFLib.PDFDocument.load(out);
+  const choice = lib.getForm().getRadioGroup('Choice');
+  assert.equal(choice.acroField.getWidgets().length, 1);
+  assert.doesNotMatch(Buffer.from(out).toString('latin1'), /Second page value/);
+});
+
+test('merging two copies of the same form keeps both sets of values apart', async () => {
+  const a = formPdf('Alice', 'A2'), b = formPdf('Bob', 'B2');
+  const out = await save([a, b], [{ src: 0, index: 0 }, { src: 1, index: 0 }, { src: 1, index: 1 }]);
+  const fields = await formFields(out);
+  assert.match(fields.Name, /^1:Alice/);
+  assert.match(fields['Name 2'], /^2:Bob/);
+  // the first file's "Other" was on a page left out, so the second file's keeps its name
+  assert.match(fields.Other, /^3:B2/);
+  assert.equal(fields['Other 2'], undefined);
+  assert.doesNotMatch(Buffer.from(out).toString('latin1'), /A2/);
+});
+
+test('with a Black out box the saved file still carries no form (the catalog never reaches it)', async () => {
+  const out = await save([formPdf()], [{ src: 0, index: 0 }, { src: 0, index: 1 }], { blackout: true });
+  assert.equal((await PDFLib.PDFDocument.load(out)).catalog.get(PDFLib.PDFName.of('AcroForm')), undefined);
+});
+
+test('core.js carries the form only when no page has a Black out box', () => {
+  const core = read('./core.js');
+  assert.match(core, /RP\.copyPagesLinked\(out, lib, idx, \{ form: !blackout \}\)/);
+  assert.match(core, /if \(blackout\) RD\.scrub\(out\);\s+else RP\.addForm\(out, forms\);/);
 });
