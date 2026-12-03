@@ -28,7 +28,7 @@ import { OWN_PACKAGE } from '../tunnel/own-package.ts';
 import { filterPickable, labelFor, pickableApps, type PickableApp } from './app-picker.ts';
 import { SettingsFilePanel } from './settings-file-panel.tsx';
 import { lockdownHint } from '../tunnel/kill-switch.ts';
-import { describeNetwork, isTrusted, trustNetwork } from '../tunnel/trusted-wifi.ts';
+import { describeNetwork, isTrusted, ssidLabel, trustNetwork } from '../tunnel/trusted-wifi.ts';
 
 export interface SettingsSheetProps {
   visible: boolean;
@@ -301,7 +301,7 @@ export function SettingsSheet({
           {settings.trustedNetworks.map((entry) => (
             <Row
               key={entry.ssid}
-              title={entry.ssid}
+              title={ssidLabel(entry.ssid)}
               subtitle={entry.bssids.length === 1 ? 'Trusted on 1 access point' : `Trusted on ${entry.bssids.length} access points`}
               trailing={<Button label="Forget" variant="danger" size="sm" onPress={() => onForgetNetwork(entry.ssid)} />}
             />

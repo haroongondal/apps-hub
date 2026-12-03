@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { NetworkInfo } from 'open-tunnel-native';
+
+import { sanitizeName } from '../../../../../packages/core/src/device-names.ts';
 import {
   autoConnectDecision,
+  cleanSsid,
   describeNetwork,
   forgetNetwork,
   isTrusted,
   parseTrustedNetworks,
   trustNetwork,
+  ssidLabel,
   untrustedNow,
   waitsForHome,
   type AutoConnectInput,
@@ -152,4 +156,31 @@ test('without location, going from home Wi-Fi straight to another Wi-Fi is a new
   assert.equal(next.connect, true);
   assert.equal(untrustedNow(cafe, [], false), true, 'Shields warns on the café once HomeNet has not said yes for it');
   assert.deepEqual(autoConnectDecision(home.key, input(HIDDEN, { trusted: [], home: false })), { key: home.key, connect: false }, 'the same connection is still decided once');
+});
+
+test('an SSID with bidi, control or invisible characters is cleaned for display, and matched and stored raw', () => {
+  const spoof = 'Home\u202e\u0000 \u2066Wi-Fi\u0007';
+  const net: NetworkInfo = { ...HOME, ssid: spoof };
+  const trusted = trustNetwork(net, [])!;
+  assert.equal(trusted[0]!.ssid, spoof);
+  assert.equal(isTrusted(net, trusted), true);
+  assert.equal(isTrusted(HOME, trusted), false);
+  assert.equal(ssidLabel(spoof), 'Home Wi-Fi');
+  assert.equal(describeNetwork(net, trusted), 'Home Wi-Fi, trusted');
+  assert.equal(describeNetwork({ ...net, bssid: 'ee:ee:ee:ee:ee:ee' }, trusted), 'Home Wi-Fi, not trusted');
+  assert.equal(ssidLabel('\u3164\u200b '), 'Wi-Fi with a blank name');
+});
+
+test('the SSID cleaner is the same as HomeNet\'s name cleaner on fuzzed text', () => {
+  const pieces = ['Home', ' ', '\t', '\n', '\u0000', '\u0085', '\u00a0', '\u200b', '\u200f', '\u202e', '\u2066', '\u3164', '\u2800',
+    '\ufeff', '\ufe0f', 'ہوم', '😀', 'x'.repeat(40)];
+  let seed = 0x5510;
+  const next = (n: number): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed >>> 8) % n;
+  };
+  for (let i = 0; i < 3000; i++) {
+    const raw = Array.from({ length: next(12) }, () => pieces[next(pieces.length)]).join('');
+    assert.equal(cleanSsid(raw), sanitizeName(raw), JSON.stringify(raw));
+  }
 });

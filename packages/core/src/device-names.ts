@@ -23,8 +23,9 @@ const NAME_MAX = 64;
 // ZWJ, ZWNJ, LRM and RLM stay: real names need them.
 const CONTROLS =
   /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
-// A name with none of these left is blank to the eye, so it counts as no name.
-const VISIBLE = /[^\s\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/;
+// A name with none of these left is blank to the eye, so it counts as no name: spaces, format characters, the
+// Hangul and braille fillers (they draw nothing), the Mongolian vowel separator, CGJ and variation selectors.
+const VISIBLE = /[^\s\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2060-\u2064\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0]/;
 
 /** Trim, strip control characters, collapse whitespace, cap at 64 characters. */
 export function sanitizeName(raw: string | null | undefined): string | null {

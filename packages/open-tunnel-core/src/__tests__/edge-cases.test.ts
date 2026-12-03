@@ -8,7 +8,7 @@ import { decodeBase64Tolerant, utf8DecodeTolerant } from '../base64.ts';
 import { pickRelayCandidates } from '../best-relay.ts';
 import { computeFitnessScore } from '../fitness.ts';
 import { LatencyProber } from '../latency-prober.ts';
-import { linesFromByteArray } from '../lines.ts';
+import { linesFromByteArray, linesFromBytes } from '../lines.ts';
 import { rankWithHistory } from '../relay-memory.ts';
 import { decodeConfigBase64, extractRemote, parseVpnGateCsvRow, sanitizeOpenVpnConfig } from '../vpngate.ts';
 import { withProbe, type VpnNode } from '../vpn-node.ts';
@@ -50,6 +50,18 @@ test('lines: CRLF, lone CR and LF all split once, and a multibyte character is n
   const body = new Uint8Array(Buffer.from('a\r\nب\rc\nd', 'utf8'));
   assert.deepEqual(linesFromByteArray(body), ['a', 'ب', 'c', 'd']);
   assert.deepEqual(linesFromByteArray(new Uint8Array(Buffer.from('\r\n\r\n', 'utf8'))), ['', '']);
+});
+
+test('lines: a CRLF cut between two chunks is still one break', async () => {
+  async function* chunks(): AsyncIterable<Uint8Array> {
+    yield new Uint8Array(Buffer.from('a\r', 'utf8'));
+    yield new Uint8Array(Buffer.from('\nb\r', 'utf8'));
+    yield new Uint8Array(0);
+    yield new Uint8Array(Buffer.from('\n\nc', 'utf8'));
+  }
+  const lines: string[] = [];
+  for await (const line of linesFromBytes(chunks())) lines.push(line);
+  assert.deepEqual(lines, ['a', 'b', '', 'c']);
 });
 
 test('a row whose message has commas, Urdu and emoji keeps its address, port and config', () => {
@@ -173,4 +185,22 @@ test('a remote port too big to count exactly is still a port, never mistaken for
   assert.equal(extractRemote('remote 1.2.3.4 99999999999999999999\n').port! > 65_535, true);
   assert.equal(extractRemote('remote 1.2.3.4 0443\n').port, 443);
   assert.equal(extractRemote('proto udp\n').port, null);
+});
+
+test('a remote or proto line inside a certificate block, or split over two lines, is not the endpoint', () => {
+  const inBlock = 'client\nproto udp\n<ca>\nremote 9.9.9.9 443 tcp\nproto tcp\n</ca>\nremote 1.2.3.4 1194\n';
+  assert.deepEqual(extractRemote(sanitizeOpenVpnConfig(inBlock)), { port: 1194, transport: 'udp' });
+  const unclosed = 'client\n<tls-crypt>\nremote 9.9.9.9 443\n';
+  assert.equal(extractRemote(sanitizeOpenVpnConfig(unclosed)).port, null);
+  const split = 'client\nremote\nnobind 8443\n';
+  assert.equal(extractRemote(sanitizeOpenVpnConfig(split)).port, null);
+});
+
+test('a row whose address is not an IP literal is dropped: a host name would be looked up outside the tunnel', () => {
+  for (const ip of ['219.100.37.1104', 'vpn.example.com', '1.2.3', '1.2.3.4 x', '::1::2', '1:2:3:4:5:6:7:8:9', 'fe80::1%wlan0', '\u0662\u0661\u0669.1.1.1']) {
+    assert.equal(parseVpnGateCsvRow(csvRow({ ip, ovpnConfig: ovpnConfig() })), null, ip);
+  }
+  for (const ip of ['219.100.37.110', '2001:db8::7', '::1', '::ffff:1.2.3.4', '1:2:3:4:5:6:7:8', '2001:DB8::']) {
+    assert.equal(parseVpnGateCsvRow(csvRow({ ip, ovpnConfig: ovpnConfig() }))?.ip, ip);
+  }
 });
