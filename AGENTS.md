@@ -47,6 +47,10 @@ Current apps:
   `startActivityForResult` from the screen, carrying only HomeNet's fixed task text (no context,
   apps, address or credentials); Deputy starts nothing until the owner taps Start, and its
   confirmation gate is unchanged. iOS answers `{ supported: false }` and hides the button.
+  On Android, a Checks result where no internet server answered offers "Restart the router", which opens the Router
+  tab at that Deputy card. A device with no name of any kind shows the plain guess ("Probably an iPhone or iPad",
+  `listNameFor`) with its address in the subtitle and a "Name it" button; with nobody tagged, Home's "Tag a phone" opens
+  Devices on the Phones filter (`isLikelyPhone`: port 62078, a phone word or a "<person>'s" name). All on the phone.
   `startTcpScan` takes `timeoutMs` as optional: missing means 350 ms, otherwise it is clamped to 50 to
   2000 ms, on Android and iOS alike (`TcpProbe.sweepTimeoutMs`, Swift `sweepTimeoutMs`). iOS also
   refuses more than 256 addresses, as Android does, and an address that does not parse as dotted IPv4

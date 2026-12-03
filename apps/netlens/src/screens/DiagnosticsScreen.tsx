@@ -80,7 +80,8 @@ function Readouts({ children }: { children: React.ReactNode }) {
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xl }}>{children}</View>;
 }
 
-export default function DiagnosticsScreen() {
+// onRestartRouter opens the Router tab at the Deputy card (Android only; Deputy has no iOS build).
+export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter?: () => void } = {}) {
   const bindingProxy = useRef(createNetLensNativeBinding()).current;
   const [phase, setPhase] = useState<Phase>('idle');
   const [output, setOutput] = useState<RunOutput | null>(null);
@@ -294,7 +295,21 @@ export default function DiagnosticsScreen() {
             footer="Speed is judged on the faster server, loss on the worse one."
           >
             {unreachable(wan) ? (
-              <Row title="No internet server answered" subtitle="Your router may be offline. Restart it and run again." />
+              <Row
+                title="No internet server answered"
+                subtitle="Your router may be offline. Restart it and run again."
+                trailing={
+                  Platform.OS === 'android' && onRestartRouter ? (
+                    <Button
+                      label="Restart the router"
+                      variant="secondary"
+                      size="sm"
+                      onPress={onRestartRouter}
+                      accessibilityHint="Opens the Router tab at Restart the router with Deputy"
+                    />
+                  ) : undefined
+                }
+              />
             ) : (
               <Row title={
                 <Readouts>
