@@ -66,7 +66,11 @@ class LinkStatusTest {
         SuggestionRow(2, "bill", "Pay K-Electric", null, "waiting", now - hour, now - 1),
       ),
       deputy = listOf(DeputyWaitingRow(3, "Send the card", null, "draft")),
-      briefing = listOf(BriefingLine(1, "bill", "Bill due Fri", null, false), BriefingLine(2, LinkSurfaces.HOME_KIND, "2 at home", null, true)),
+      briefing = listOf(
+        BriefingLine(1, "bill", "Bill due Fri", null, false),
+        BriefingLine(2, LinkSurfaces.HOME_KIND, "2 at home", null, true),
+        BriefingLine(3, "medicine", "Medicine at 9", null, true),
+      ),
     )
     assertEquals(LinkStatusReport(now, emptyList()), LinkStatus.report(snap, SettingsLinks(), log, now))
     val all = LinkStatus.report(snap, SettingsLinks(shieldPulse = true, bubble = true, briefing = true), log, now)
@@ -80,6 +84,9 @@ class LinkStatusTest {
       ),
       all.sources,
     )
+    // A private line is counted only while 'Show private briefing lines' is on, as Halo's preview shows it.
+    val withPrivate = LinkStatus.report(snap, SettingsLinks(briefing = true, briefingPrivate = true), log, now)
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 2), withPrivate.sources.single())
     val waitingOnly = LinkStatus.report(snap, SettingsLinks(waitingAod = true), log, now)
     assertEquals(listOf(LinkStatus.INFLOW_WAITING, LinkStatus.DEPUTY_WAITING), waitingOnly.sources.map { it.id })
     // Shields off in TunnelWall: no row, so a zero and no alert.

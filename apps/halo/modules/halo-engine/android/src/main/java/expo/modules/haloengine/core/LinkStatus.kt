@@ -75,7 +75,8 @@ object LinkStatus {
 
   /**
    * The sources the switches on now read, each with the count Halo shows for it. Counts are what Halo itself uses: waiting items
-   * as the pulse and bubble count them, Inflow's briefing lines without its who-is-home line, HomeNet's new devices that are not
+   * as the pulse and bubble count them, Inflow's briefing lines Halo shows (no who-is-home line, private lines only with
+   * their switch), HomeNet's new devices that are not
    * acknowledged and from the last day. A source whose switch is off is left out, so nothing read under an old switch shows.
    */
   fun report(s: LinkSnapshot, links: SettingsLinks, log: LinkReadLog, now: Long): LinkStatusReport {
@@ -91,7 +92,9 @@ object LinkStatus {
         add(SourceStatus(DEPUTY_WAITING, log.reach(LinkShares.DEPUTY_WAITING.name), items.count { it.from == WaitingFrom.DEPUTY }))
       }
       if (links.briefing) {
-        add(SourceStatus(INFLOW_BRIEFING, log.reach(LinkShares.BRIEFING.name), s.briefing.count { it.kind != LinkSurfaces.HOME_KIND }))
+        // Private lines (medicine, steps) count only with 'Show private briefing lines', as the preview shows them.
+        val shown = s.briefing.count { it.kind != LinkSurfaces.HOME_KIND && (!it.personal || links.briefingPrivate) }
+        add(SourceStatus(INFLOW_BRIEFING, log.reach(LinkShares.BRIEFING.name), shown))
       }
     }
     return LinkStatusReport(log.readAt, sources)
