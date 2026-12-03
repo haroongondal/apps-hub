@@ -489,6 +489,25 @@ class ProviderTest {
     assertTrue(String(http.calls.single().body).contains("--$b\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n"))
   }
 
+  // A JSON null read with .content is the word "null", and 1e999 or "NaN" read as a double is not finite, which the reply to the
+  // app cannot even carry as JSON: each is an unreadable reply, not a transcript that says "null".
+  @Test fun aTranscriptWithNullTextOrTimesThatAreNotFiniteIsAnUnreadableReply() {
+    for (reply in listOf(
+      """{"text":null}""",
+      """{"text":"hi","segments":[{"start":0,"end":1,"text":null}]}""",
+      """{"text":"hi","segments":[{"start":1e999,"end":1,"text":"hi"}]}""",
+      """{"text":"hi","segments":[{"start":0,"end":"NaN","text":"hi"}]}""",
+    )) {
+      val e = failure { provider(Fake(HttpReply(200, reply)), g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "a.m4a", "audio/mp4", segments = true) }
+      assertEquals(reply, AiError.Kind.SERVER, e.kind)
+    }
+  }
+
+  @Test fun aToolCallWhoseNameIsNullIsAnUnreadableReply() {
+    val e = failure { ProviderJson.parseChat("""{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"c","function":{"name":null,"arguments":"{}"}}]}}]}""", groqChat) }
+    assertEquals(AiError.Kind.SERVER, e.kind)
+  }
+
   @Test fun transcribeWithoutSegmentsLeavesTheFormatAlone() {
     val http = Fake(HttpReply(200, """{"text":"hi"}"""))
     provider(http, g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "note.m4a", "audio/mp4")
