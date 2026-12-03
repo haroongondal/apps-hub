@@ -13,6 +13,7 @@ import { DEFAULT_TCP_PORTS, DEFAULT_TCP_TIMEOUT_MS, TcpScanEngine } from '../tcp
 import { PingEngine, PROBES_PER_HOP } from '../ping-engine.ts';
 import { orderHomeWatch, DEFAULT_HOME_WATCH_SETTINGS } from '../home-watch.ts';
 import type { HomeWatchBinding, HomeWatchStatus } from '../home-watch.ts';
+import { carryPersonTags, isGenericDeviceName } from '../people.ts';
 import { wakeAndWatch, WAKE_PORT, WAKE_SENDS, WAKE_WATCH_MS } from '../wake.ts';
 import { gen } from './fuzz-kit.ts';
 import type { Gen } from './fuzz-kit.ts';
@@ -289,5 +290,42 @@ test('wake: three packets to the subnet broadcast on port 9, then probes for at 
       assert.equal(result, 'cancelled', `seed ${seed}`);
       assert.deepEqual({ sends: native.broadcasts.length, probes }, atAbort, `seed ${seed}`);
     }
+  }
+});
+
+test('person tags: a tag moves only to the one untagged device seen now with the same non-generic name, never by "<name>\'s" alone', () => {
+  const NAMES = ['Saras-iPhone', 'saras-iphone', 'iPhone', 'Galaxy-S21', 'Haroon-PC', "Haroon's iPhone", "Sara's MacBook", 'localhost', null, ''];
+  const PEOPLE = ['Sara', 'Haroon', 'sara', null, null];
+  for (let seed = 1; seed <= 1500; seed++) {
+    const g = gen(seed);
+    const devices = Array.from({ length: 2 + g.int(6) }, (_, i) => ({
+      id: i + 1, networkId: 'n', identityKey: `k${i}`, lastIp: `192.168.1.${10 + i}`, hostname: g.pick(NAMES), customName: null,
+      vendorOrModel: null, openPortsCsv: '', mdnsServicesCsv: '', isTrusted: false, firstSeenAt: 1, lastSeenAt: 1 + g.int(9),
+      mdnsName: g.pick(NAMES), friendlyName: null, model: null, netbiosName: null, person: g.pick(PEOPLE), mac: null,
+      isNew: false, seenThisScan: g.chance(0.5),
+    }));
+    const services = new Map(devices.filter(() => g.chance(0.3)).map((d) => [d.lastIp, [g.pick(NAMES) ?? 'x']]));
+    const changed = carryPersonTags(devices, services);
+    const after = devices.map((d) => changed.find((c) => c.id === d.id) ?? d);
+    const tagged = (d: { person: string | null }) => (d.person ?? '').trim() !== '';
+    const key = (n: string | null) => (n === null || isGenericDeviceName(n) ? '' : n.trim().toLowerCase());
+    for (const [i, d] of after.entries()) {
+      const before = devices[i];
+      if (d.person === before.person) continue;
+      if (tagged(d)) {
+        // Gained a tag: it was untagged and seen now, and some row that lost exactly this tag shares a real name with it.
+        assert.ok(!tagged(before) && before.seenThisScan, `seed ${seed}: tag put on a tagged or absent row`);
+        const froms = devices.filter((o, j) => o.person === d.person && !after[j].person && !o.seenThisScan);
+        assert.ok(froms.length > 0, `seed ${seed}: tag from nowhere`);
+        const names = [before.hostname, before.mdnsName, ...(services.get(before.lastIp) ?? [])].map(key).filter(Boolean);
+        const shares = froms.some((from) => [from.hostname, from.mdnsName].map(key).some((n) => n !== '' && names.includes(n)));
+        assert.ok(shares, `seed ${seed}: moved without the same name`);
+      } else {
+        assert.ok(!before.seenThisScan, `seed ${seed}: took the tag off a device seen now`);
+      }
+    }
+    // A person's tag never lands on two rows from one stale row, and no row receives two tags.
+    assert.equal(new Set(changed.filter(tagged).map((d) => d.id)).size, changed.filter(tagged).length);
+    assert.equal(changed.filter(tagged).length, changed.filter((d) => !tagged(d)).length, `seed ${seed}`);
   }
 });
