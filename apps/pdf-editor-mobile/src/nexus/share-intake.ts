@@ -239,10 +239,12 @@ export interface LoadedShare {
 export const payloadFor = (loaded: LoadedShare | undefined, id: string | null): SharedPayload | null | undefined =>
   loaded && loaded.id === id ? loaded.payload : undefined;
 
+// An inbox dated more than a day ahead was written while the clock ran ahead: its age is unknown, so it goes too, rather than
+// keeping another app's files until the clock catches up with that date.
 export function staleInboxes(names: string[], now: number): string[] {
   return names.filter((n) => {
     const m = INBOX_ID.exec(n);
-    return !m || now - parseInt(m[1], 36) > INBOX_MAX_AGE_MS;
+    return !m || Math.abs(now - parseInt(m[1], 36)) > INBOX_MAX_AGE_MS;
   });
 }
 
