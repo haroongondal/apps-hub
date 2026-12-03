@@ -19,6 +19,7 @@ class OtpTest {
     val sixDigit = root["sixDigit"]!!.jsonArray.map { it.jsonObject.let { o -> Quad(o.num("t"), o.str("digest"), o.str("code")) } }
     val periodEdges = root["periodEdges"]!!.jsonArray.map { it.jsonObject.let { o -> Triple(o.num("period").toInt(), o.num("t"), o.str("code")) } }
     val refusals = root["refusals"]!!.jsonArray.map { it.jsonObject.let { o -> Triple(o.str("why"), o.str("uri"), o["refusal"]!!.jsonPrimitive.contentOrNull) } }
+    val names = root["names"]!!.jsonArray.map { it.jsonObject.let { o -> listOf(o.str("why"), o.str("uri"), o["issuer"]!!.jsonPrimitive.contentOrNull, o["account"]!!.jsonPrimitive.contentOrNull) } }
 
     private fun kotlinx.serialization.json.JsonObject.str(k: String) = this[k]!!.jsonPrimitive.content
     private fun kotlinx.serialization.json.JsonObject.num(k: String) = this[k]!!.jsonPrimitive.content.toLong()
@@ -58,6 +59,13 @@ class OtpTest {
     // The extension's otp.test.ts runs the same rows: digits and period are ASCII numbers only on both sides.
     for ((why, uri, refusal) in vectors.refusals) assertEquals(why, refusal, Otp.refusal(uri))
   }
+  @Test fun sharedNameRowsDropControlCharactersFromTheNamesShownAndKeepTheRawUri() {
+    for ((why, uri, issuer, account) in vectors.names) {
+      val t = Otp.parse(uri!!)!!
+      assertEquals(why, listOf(issuer, account, uri), listOf(t.issuer, t.account, t.raw))
+    }
+  }
+
 
   @Test fun periodEdges() {
     for ((period, t, code) in vectors.periodEdges) {

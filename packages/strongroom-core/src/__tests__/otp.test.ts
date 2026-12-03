@@ -15,6 +15,7 @@ type Vectors = {
   sixDigit: { t: number; digest: string; code: string }[];
   periodEdges: { period: number; t: number; code: string }[];
   refusals: { why: string; uri: string; refusal: string | null }[];
+  names: { why: string; uri: string; issuer: string | null; account: string | null }[];
 };
 const vectors = JSON.parse(readFileSync(path, 'utf8')) as Vectors;
 const secrets = vectors.secrets;
@@ -159,4 +160,12 @@ test('state counts down and never reads zero', () => {
 
 test('the shared refusal rows: digits and period are ASCII numbers only, as on the phone', () => {
   for (const row of vectors.refusals) assert.equal(totpRefusal(row.uri), row.refusal, row.why);
+});
+
+test('the shared name rows: control characters are dropped from the names shown, the stored URI keeps them', () => {
+  for (const row of vectors.names) {
+    const t = parseTotp(row.uri);
+    assert.ok(t, row.why);
+    assert.deepEqual([t.issuer, t.account, t.raw], [row.issuer, row.account, row.uri], row.why);
+  }
 });

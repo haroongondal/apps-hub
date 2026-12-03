@@ -19,9 +19,9 @@ export type TotpUri = {
   algorithm: Digest;
   digits: number;
   period: number;
-  /** From the `issuer` parameter, else the label's prefix. */
+  /** From the `issuer` parameter, else the label's prefix; control characters dropped (`raw` keeps them). */
   issuer: string | null;
-  /** The label's account part, if any. */
+  /** The label's account part, if any; control characters dropped (`raw` keeps them). */
   account: string | null;
 };
 
@@ -117,6 +117,9 @@ const intOrNull = (text: string): number | null => {
   return Number.isSafeInteger(n) && n >= -2147483648 && n <= 2147483647 ? n : null;
 };
 
+/** A name as the screens show it: control characters (Cc) dropped, then trimmed; the stored URI keeps them. Mirrors Kotlin. */
+const shown = (text: string): string | null => trim(text.replace(/\p{Cc}/gu, '')) || null;
+
 function checked(uri: string): TotpUri {
   const trimmed = trim(uri);
   const schemeEnd = trimmed.indexOf(':');
@@ -168,7 +171,7 @@ function checked(uri: string): TotpUri {
         }
         break;
       case 'issuer':
-        if (issuerParam === null) issuerParam = trim(value) || null;
+        if (issuerParam === null) issuerParam = shown(value);
         break;
       default:
         break; // unknown parameters are ignored (§15.1)
@@ -176,7 +179,7 @@ function checked(uri: string): TotpUri {
   }
   const label = trim(percentDecode(body.slice(0, queryStart)));
   let issuer = issuerParam;
-  if (issuer === null && label.includes(':')) issuer = trim(label.slice(0, label.indexOf(':'))) || null;
+  if (issuer === null && label.includes(':')) issuer = shown(label.slice(0, label.indexOf(':')));
 
   const secret = decodeBase32(secretText ?? bad('The QR holds no secret key')) ?? bad("The QR's secret is not valid base32");
   if (secret.length < MIN_SECRET_BYTES) bad('The secret is too short (needs at least 80 bits)');
@@ -187,7 +190,7 @@ function checked(uri: string): TotpUri {
   if (periodSeconds < MIN_PERIOD || periodSeconds > MAX_PERIOD) bad(`The period must be ${MIN_PERIOD}–${MAX_PERIOD} seconds`);
 
   const colon = label.indexOf(':');
-  const account = trim(colon < 0 ? label : label.slice(colon + 1)) || null;
+  const account = shown(colon < 0 ? label : label.slice(colon + 1));
   return { raw: uri, secret, algorithm: algorithm ?? 'SHA1', digits: digitCount, period: periodSeconds, issuer, account };
 }
 
