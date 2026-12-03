@@ -129,6 +129,14 @@ class EmailIngestTest {
     assertEquals(1, ingest.onEmail(email(subject = "Funds transfer", text = Samples.UBL_EMAIL, id = "<u1>"), "Gmail"))
   }
 
+  // A subject that asks for a code drops a body that only reads like one (not stated outright): the subject check alone catches it.
+  @Test fun aCodeSubjectDropsABodyThatOnlyReadsLikeACode() {
+    val body = "Your one-time sign in PIN 482913, valid for 10 minutes."
+    assertFalse(OtpDetector.statesCode(gm, body))
+    assertEquals(0, ingest.onEmail(email(subject = "Sign-in code", text = body), "Gmail"))
+    assertTrue(store.items.isEmpty())
+  }
+
   @Test fun otpSubjectAndBodyStillDropped() {
     assertEquals(0, ingest.onEmail(email(subject = "Your one-time password", text = "Your OTP is 482913"), "Gmail"))
     assertTrue(store.items.isEmpty())

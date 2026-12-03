@@ -241,4 +241,11 @@ class OtpDetectorTest {
     // Still one sentence only: a code after a full stop is not stated by the code word before it.
     assertFalse(OtpDetector.statesCode(sms, "Never share your OTP with anyone. Your balance on 12 Nov is 48291"))
   }
+
+  // Only an amount AND a money verb make a code-like text money news; an amount alone still counts as a code (fails toward hiding it).
+  @Test fun aCodeNamingAnAmountWithoutAMoneyVerbIsStillOtp() {
+    val text = "Verification PIN 4829 for your Rs. 2,000 order at Daraz."
+    assertFalse("not stated outright", OtpDetector.statesCode(sms, text))
+    assertTrue(OtpDetector.isOtp(sms, text))
+  }
 }
