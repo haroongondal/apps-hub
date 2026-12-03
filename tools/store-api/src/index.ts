@@ -5,6 +5,14 @@ interface StoredObject {
   /** Size of the whole object, even when only a range was read. */
   size: number;
   httpMetadata?: { contentType?: string };
+  /** R2's quoted ETag; the manifest's is the version a release writes against. */
+  httpEtag?: string;
+}
+
+export interface PutOptions {
+  httpMetadata?: { contentType?: string };
+  /** R2 stores the object only when these HTTP conditions (If-Match, If-None-Match) hold, else put() returns null. */
+  onlyIf?: Headers;
 }
 
 export interface GetOptions {
@@ -24,7 +32,8 @@ interface MultipartUpload {
 export interface Bucket {
   get(key: string, options?: GetOptions): Promise<StoredObject | null>;
   head(key: string): Promise<{ size: number } | null>;
-  put(key: string, value: ReadableStream, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  /** null when `onlyIf` did not hold: nothing was stored. */
+  put(key: string, value: ReadableStream, options?: PutOptions): Promise<{ httpEtag?: string } | null>;
   createMultipartUpload(key: string, options?: { httpMetadata?: { contentType?: string } }): Promise<MultipartUpload & { uploadId: string }>;
   resumeMultipartUpload(key: string, uploadId: string): MultipartUpload;
 }
@@ -83,7 +92,7 @@ export function parseRange(header: string | null, size: number): ByteRange {
   return { kind: 'range', start, end };
 }
 
-async function serve(env: Env, key: string, rangeHeader: string | null = null, cacheControl = 'private, no-store'): Promise<Response> {
+async function serve(env: Env, key: string, rangeHeader: string | null = null, cacheControl = 'private, no-store', withEtag = false): Promise<Response> {
   const type = (o: StoredObject) => o.httpMetadata?.contentType ?? 'application/octet-stream';
   if (rangeHeader) {
     const head = await env.BUCKET.head(key);
@@ -115,8 +124,30 @@ async function serve(env: Env, key: string, rangeHeader: string | null = null, c
       'content-length': String(obj.size),
       'accept-ranges': 'bytes',
       'cache-control': cacheControl,
+      ...(withEtag && obj.httpEtag ? { etag: obj.httpEtag } : {}),
     },
   });
+}
+
+// A quoted ETag as R2 gives it (`"<hex>"` or `"<hex>-<parts>"`); a weak or listed one is not a version.
+const ETAG = /^"[0-9a-z-]{1,128}"$/i;
+
+// Two releases of different apps both read, change and write the manifest. The write is conditional on the version the
+// release read (If-Match: its ETag), or on there being none yet (If-None-Match: *), so the slower one gets 412 and
+// re-reads instead of dropping the other's entry. A write with no condition is refused: it is how an entry got lost.
+async function putManifest(req: Request, env: Env): Promise<Response> {
+  const ifMatch = req.headers.get('if-match');
+  const ifNoneMatch = req.headers.get('if-none-match');
+  if ((ifMatch === null) === (ifNoneMatch === null)) return status(428, 'send If-Match with the ETag you read, or If-None-Match: * for the first manifest');
+  if (ifMatch !== null && !ETAG.test(ifMatch)) return status(400, 'bad If-Match');
+  if (ifNoneMatch !== null && ifNoneMatch !== '*') return status(400, 'bad If-None-Match');
+  if (!req.body) return status(400, 'bad request');
+  const stored = await env.BUCKET.put(MANIFEST_PATH, req.body, {
+    httpMetadata: { contentType: 'application/json' },
+    onlyIf: new Headers(ifMatch !== null ? { 'if-match': ifMatch } : { 'if-none-match': '*' }),
+  });
+  if (!stored) return status(412, 'the manifest changed since you read it');
+  return new Response(null, { status: 204, headers: stored.httpEtag ? { etag: stored.httpEtag } : {} });
 }
 
 // Models are public and cached for a year, so the type is fixed (never the uploader's) and sniffing is off.
@@ -148,7 +179,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
 
   if (req.method === 'GET' && path === `/${MANIFEST_PATH}`) {
     if (!(await authorized(req, env, env.STORE_TOKEN, env.RELEASE_TOKEN))) return status(401, 'unauthorized');
-    return serve(env, MANIFEST_PATH);
+    return serve(env, MANIFEST_PATH, null, 'private, no-store', true);
   }
 
   if (req.method === 'POST' && path === '/sign') {
@@ -176,6 +207,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     const uploadId = url.searchParams.get('uploadId');
     // An empty uploadId must not fall through to the whole-file PUT below and overwrite the key with one part.
     if (uploadId === '') return status(400, 'bad upload');
+    // The manifest is written only whole and only on a condition, never in parts or blind.
+    if (key === MANIFEST_PATH) return req.method === 'PUT' && !url.search ? putManifest(req, env) : status(400, 'bad request');
 
     // One request body is capped near 100 MB on Cloudflare, so a big APK goes up in parts:
     // POST ?uploads starts it, PUT ?uploadId&part=N sends a part, POST ?uploadId with {parts} finishes it.
