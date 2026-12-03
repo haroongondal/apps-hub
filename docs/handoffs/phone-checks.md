@@ -749,3 +749,12 @@ Written 2026-12-03 for branch `wave-21`. Every check below is **NOT RUN**. The c
 4. NOT RUN: Nexus, PDF editor, open a PDF whose bookmarks have a closed part holding an open chapter, move a page and Save: in another reader the part is closed and opens to show the chapter and its sections.
 5. NOT RUN: Design Editor, move a shape, tap Undo, move it again and tap Redo at once: the second move stays.
 6. NOT RUN: Design Editor, after a few Fit under a size jobs, pick a long video that is refused as too long: trim it to the minutes the message names and it plans.
+
+## Wave 22 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-22`. Every check below is **NOT RUN**. The code was not run on a phone or on the Mac in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: Inflow, open Doctor summary and tap Save PDF, wait in the file picker for 3 minutes, then come back: Inflow asks for the fingerprint. Come back within a minute instead: it stays unlocked.
+2. NOT RUN: Nexus, share a PDF to Nexus and leave the "Add to Nexus?" screen without tapping Add; close Nexus and open it again the next day: the shared copy is gone from `files/shared-inbox/` (check with a debug build or the Files tab of Android Studio's Device Explorer).
+3. NOT RUN (Mac): Design Editor, Fit under a size on a long video with the output folder on another drive; tap Cancel while it says it is saving: no file with the output name appears, and the job reads Cancelled.
+4. NOT RUN (Mac): Design Editor, Fit under a size on a video that needs a second try; tap Cancel as the first try ends: Activity Monitor shows no `ffmpeg` left running and no second try starts.
