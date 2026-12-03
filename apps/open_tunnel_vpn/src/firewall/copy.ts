@@ -8,6 +8,8 @@ export function privateDnsMessage(provider: string): string {
 
 export const FIREWALL_PAUSED_LINE = "The firewall is paused while you're connected to a VPN server.";
 
+export const OWN_APP_RULE_LINE = 'TunnelWall always has internet, so it can load the server list.';
+
 export const LAN_COVERAGE_LINE =
   "Traffic that stays on your local network and HomeNet's own traffic aren't logged or blockable.";
 

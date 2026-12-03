@@ -190,8 +190,9 @@ class FirewallEngine(
     Log.i(TAG, "closed ${ids.size} open flows")
   }
 
-  /** A rule whose UID now belongs to another app (the first was uninstalled) is left out. */
-  private fun currentRules(): Map<Int, FirewallRule> = service.packageManager.let { pm -> store.rules { pm.getPackagesForUid(it) } }
+  /** A rule whose UID now belongs to another app (the first was uninstalled), or on TunnelWall's own UID, is left out. */
+  private fun currentRules(): Map<Int, FirewallRule> =
+    service.packageManager.let { pm -> store.rules(Process.myUid()) { pm.getPackagesForUid(it) } }
 
   private fun ruleOf(all: Map<Int, FirewallRule>, uid: Int): FirewallRule = all[uid] ?: FirewallRule.ALLOW
 

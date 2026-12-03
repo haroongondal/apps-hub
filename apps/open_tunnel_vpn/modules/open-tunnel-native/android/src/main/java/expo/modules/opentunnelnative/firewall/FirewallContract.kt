@@ -36,15 +36,24 @@ object FirewallContract {
    * The rules that apply now, from the saved (uid, package, rule) rows. A rule belongs to the app it was set
    * for: once Android gives that UID to another app (the first was uninstalled), the new app starts at allow.
    * A UID that no app holds keeps its rule, so a block never fails open; a row whose rule is unknown is skipped.
+   * TunnelWall's own UID ([ownUid]) never has a rule: it fetches the VPN Gate list through the firewall's tun.
    */
-  fun liveRules(rows: List<Triple<Int, String?, String?>>, packagesForUid: (Int) -> Array<String>?): Map<Int, FirewallRule> =
+  fun liveRules(
+    rows: List<Triple<Int, String?, String?>>,
+    packagesForUid: (Int) -> Array<String>?,
+    ownUid: Int = -1,
+  ): Map<Int, FirewallRule> =
     buildMap {
       for ((uid, pkg, wire) in rows) {
+        if (uid == ownUid) continue
         val rule = parseRule(wire) ?: continue
         val holders = packagesForUid(uid)
         if (pkg == null || holders.isNullOrEmpty() || pkg in holders) put(uid, rule)
       }
     }
+
+  /** A rule can be set for any app's UID except TunnelWall's own. */
+  fun canSetRule(uid: Int, ownUid: Int): Boolean = uid >= 0 && uid != ownUid
 
   fun isLogLimitValid(limit: Int): Boolean = limit in 1..MAX_LOG_LIMIT
 

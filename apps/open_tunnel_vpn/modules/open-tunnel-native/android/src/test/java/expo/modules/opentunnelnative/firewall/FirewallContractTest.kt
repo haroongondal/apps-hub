@@ -98,4 +98,24 @@ class FirewallContractTest {
     val live = FirewallContract.liveRules(rows, packages(10_300 to arrayOf("com.a"), 10_301 to arrayOf("com.b"), 10_302 to arrayOf("com.c")))
     assertEquals(mapOf(10_302 to FirewallRule.ALLOW), live)
   }
+
+  @Test
+  fun aStoredRuleForTheAppsOwnUidIsIgnored() {
+    // TunnelWall fetches the VPN Gate list through the firewall's tun; a block on itself would stop that.
+    val rows = listOf(Triple(10_400, "com.opentunnel.open_tunnel_vpn", "BLOCK_ALWAYS"), Triple(10_401, "com.shop", "BLOCK_ALWAYS"))
+    val live = FirewallContract.liveRules(
+      rows,
+      packages(10_400 to arrayOf("com.opentunnel.open_tunnel_vpn"), 10_401 to arrayOf("com.shop")),
+      ownUid = 10_400,
+    )
+    assertEquals(mapOf(10_401 to FirewallRule.BLOCK_ALWAYS), live)
+  }
+
+  @Test
+  fun noRuleCanBeSetForTheAppsOwnUid() {
+    assertFalse(FirewallContract.canSetRule(10_400, ownUid = 10_400))
+    assertFalse(FirewallContract.canSetRule(-1, ownUid = 10_400))
+    assertTrue(FirewallContract.canSetRule(10_401, ownUid = 10_400))
+    assertTrue(FirewallContract.canSetRule(1_000, ownUid = 10_400))
+  }
 }

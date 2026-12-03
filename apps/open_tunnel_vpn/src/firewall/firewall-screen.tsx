@@ -23,9 +23,9 @@ import type { ActivityEntry, FirewallApi, FirewallRuleKind, FirewallStatus } fro
 
 import { formatBytes } from '../ui/format.ts';
 import { activityRow } from './activity.ts';
-import { FIREWALL_CONSENT_POINTS, LAN_COVERAGE_LINE, privateDnsMessage } from './copy.ts';
+import { FIREWALL_CONSENT_POINTS, LAN_COVERAGE_LINE, OWN_APP_RULE_LINE, privateDnsMessage } from './copy.ts';
 import { budgetStatus, cycleDaysLeft, cycleEnd } from './data-cycle.ts';
-import type { AppUseRow, DataPeriod } from './data-use.ts';
+import { ruleLocked, type AppUseRow, type DataPeriod } from './data-use.ts';
 import { firewallView, type FirewallLabel } from './status.ts';
 import { useCycleUse } from './use-cycle-use.ts';
 import { ACTIVITY_LIMIT, useFirewall, type ActivityView } from './use-firewall.ts';
@@ -478,12 +478,16 @@ const AppsGroup = memo(function AppsGroup({
             >
               {open && (
                 <View style={{ gap: space.md }}>
-                  <Segmented
-                    options={RULE_OPTIONS}
-                    value={app.rule}
-                    onChange={(rule) => onSetRule(app.uid, rule)}
-                    accessibilityLabel={`Rule for ${app.label}`}
-                  />
+                  {ruleLocked(app) ? (
+                    <Text tone="muted">{OWN_APP_RULE_LINE}</Text>
+                  ) : (
+                    <Segmented
+                      options={RULE_OPTIONS}
+                      value={app.rule}
+                      onChange={(rule) => onSetRule(app.uid, rule)}
+                      accessibilityLabel={`Rule for ${app.label}`}
+                    />
+                  )}
                   <Button
                     label="Show this app's activity"
                     variant="secondary"
