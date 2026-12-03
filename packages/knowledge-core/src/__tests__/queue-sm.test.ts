@@ -272,7 +272,7 @@ async function run(seed: number, steps: number) {
       const recording = r.chance(0.35);
       start(recording ? 'add recording' : 'add note', async () => {
         const item = await lib.createItem({ kind: recording ? 'audio' : 'note', title: `item ${ids}` });
-        if (recording) recordings.set(item.id, Array.from({ length: 1 + r.int(3) }, (_, i) => `piece ${i} of ⟦n:${item.id}⟧ ${r.int(1e6)}`));
+        if (recording) recordings.set(item.id, Array.from({ length: 1 + r.int(3) }, (_, i) => `piece ${i} of ⟦n:${item.id}⟧ ${r.int(1e6)} where we talked about the depot, the van, the budget for the month and who drives on which days`));
         else notes.set(item.id, `plans and notes ⟦n:${item.id}⟧ ${r.int(1e6)}`);
         counts.items++;
         await kn.enqueue(item.id);
