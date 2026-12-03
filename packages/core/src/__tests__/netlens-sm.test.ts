@@ -157,6 +157,8 @@ test('ping engine: RST and open probes carry their RTT, only timeouts, unreachab
         const want = script[k++];
         const carries = (want.kind === 'open' || want.kind === 'refused');
         assert.equal(s.rttMs, carries ? want.rtt : null, `seed ${seed} sample ${k}: ${want.kind}`);
+        // A probe the bridge failed is recorded as unreachable, never as an RST from a live host.
+        if (want.kind === 'throw') assert.equal(s.outcome, 'unreachable', `seed ${seed} sample ${k}`);
         if (carries) rtts.push(want.rtt);
       }
       assert.equal(hop.metrics.packetLossPct, ((PROBES_PER_HOP - rtts.length) / PROBES_PER_HOP) * 100, `seed ${seed}`);

@@ -50,6 +50,14 @@ test('snapshot: two rows on one address merge, trusted counts as known for good,
   assert.equal(snap.people[0].ips.length, 4);
 });
 
+test('snapshot: at most 16 people go to native (its own cap), the most recently seen ones', () => {
+  const rows = Array.from({ length: 20 }, (_, n) => dev({ person: `P${n}`, lastIp: `192.168.1.${100 + n}`, lastSeenAt: n }));
+  const snap = homeWatchSnapshot(rows);
+  assert.equal(snap.people.length, 16);
+  assert.deepEqual(snap.people.map((p) => p.label), Array.from({ length: 16 }, (_, n) => `P${19 - n}`));
+  assert.equal(snap.known.length, 20, 'every address still counts as known');
+});
+
 test('parse: anything but supported true is "not supported on this platform"', () => {
   assert.deepEqual(parseHomeWatchStatus({ supported: false }), { supported: false });
   assert.deepEqual(parseHomeWatchStatus(null), { supported: false });
