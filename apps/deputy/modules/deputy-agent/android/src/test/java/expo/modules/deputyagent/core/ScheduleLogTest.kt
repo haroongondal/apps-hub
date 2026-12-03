@@ -60,6 +60,15 @@ class ScheduleLogTest {
     assertEquals(listOf("new"), log.list("s1", null, false).map { it.summary })
   }
 
+  @Test fun aHistoryWithNoNewRunsForThirtyDaysIsNotShownAndLeavesThePhone() {
+    val log = log()
+    log.skipped("s1", "old")
+    log.started("s1", "r1")
+    clock += 31 * day // the task was switched off, so nothing new was written
+    assertTrue(log.list("s1", null, false).isEmpty())
+    assertFalse("old" in File(tmp.root, "schedules/s1.jsonl").readText())
+  }
+
   @Test fun schedulesKeepSeparateHistoriesAndDeleteAndClearRemoveThem() {
     val log = log()
     log.skipped("s1", "a")
