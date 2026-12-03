@@ -567,7 +567,9 @@ Current apps:
   (Settings): Kotlin reads the unlocked vault's logins and flags weak passwords (plain rules),
   reused ones (in-memory hashes, never stored or logged) and ones on the bundled SecLists 10k
   list (MIT); only entry ids, flag kinds and counts reach JS, and nothing leaves the vault
-  boundary or the phone. Passes take an optional expiry date (`expiresOn`, `YYYY-MM-DD`, one
+  boundary or the phone. The vault screen runs the same check after unlock and keeps only the four counts
+  (`countsOf` in `src/vault-hints.ts`) for a dismissible "Passwords to change" notice with Review; the dismissal is
+  kept in memory only. Passes take an optional expiry date (`expiresOn`, `YYYY-MM-DD`, one
   extra key in the sealed record, absent when unset, so the vault format version, existing
   records and `vault-vectors.json` are unchanged and older builds read the pass and ignore the key;
   an older build that edits such a pass saves it without the date). A Wi-Fi network is a pass too:
