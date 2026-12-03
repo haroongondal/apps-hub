@@ -879,3 +879,62 @@ Clipboard:
     saving, Never save from these apps (the app picker scrolls inside the sheet) and Let Nexus read my pinned clips;
     each still saves.
 21. NOT RUN (C2): a search with no match shows "Clear search", which empties the box and shows every clip again.
+
+## Wave 26 (NOT RUN)
+
+Written 2026-12-03 for branch `wave-26` (the Wave 25 review fixes and the UX audit's Deputy P1 to P5, Halo A1 to A3, AI hub
+AI1 to AI3 and Store ST1, ST2). Every check below is **NOT RUN**: the cloud run had no phone. Logic was checked with
+`node --test` and JVM tests only. Claim the phone first (`coord claim device:<serial>`).
+
+Wave 25 review fixes:
+1. NOT RUN (Inflow, review 1): ask a question in Ask AI and lock the phone before the answer comes; unlock: the screen is
+   empty, and the late answer does not appear. Ask again with no network: the error shows and no earlier answer or
+   "Based on" list stays under it.
+2. NOT RUN (Inflow, nit): a suggestion from yesterday reads "... yesterday" in lower case mid-sentence.
+3. NOT RUN (Design Editor, review 2): make a reel with a title: the screen does not freeze when Make is tapped (the
+   title card bakes off the UI thread); the preview shows the card once it is ready. Force the overlay path to fail
+   (debug build) with a hero photo that cannot be read: the safe retry still shows the title on a plain black card.
+4. NOT RUN (Design Editor, review 3): 30 s song at 60 beats a minute, Calm, 15 s, no title: the line reads "60 beats a
+   minute, but the beat does not fit these photos and this length, so photos change at an even pace." and the reel is
+   evenly timed.
+5. NOT RUN (HomeNet, nit): from Home, tap a count that opens Devices with a filter, go back, tap another count: Devices
+   opens with the new filter each time, also when it is the same filter as before.
+
+Deputy:
+6. NOT RUN (P1): finish a typed task: no buttons. Stop one: "Change the task" fills the Task field. Let one fail: "Try
+   again" starts the same task again only after the tap, and the confirmation gate still asks before any send or pay. A
+   run started from a draft or a saved task offers only "Change the task". A run that hit a limit offers "Raise the
+   limit", which opens Settings scrolled to Limits.
+7. NOT RUN (P2): the run readout and History say "Cost under 1 cent" or "$0.04", not token counts; each step's timings
+   show only after "Details".
+8. NOT RUN (P3, P5): Settings shows Limits before Advanced; "For troubleshooting" sits at the very bottom and opens the
+   dump; with a known model the prices are read-only until "Use my own prices", and "Use <model>'s prices" puts the
+   published ones back.
+9. NOT RUN (P4): share text to Deputy and leave it: the main screen shows "1 draft is waiting" with Open, which opens
+   the draft; nothing runs until Start.
+
+Halo:
+10. NOT RUN (A1): with each Links switch on in turn, the line under the group says what Halo found and when ("3 waiting
+    from Inflow, read 10:42"). Turn off "Share what is waiting with my other Haroon apps" in Deputy: the Deputy line says
+    nothing is waiting and names that switch, with "Open Deputy", which opens Deputy's main screen only. Uninstall
+    HomeNet (or use a phone without it): "HomeNet is not installed from your Store." and no Open button. A debug build of
+    a sibling (not on the Store key) counts as not installed and does not open. Turn all switches off: the lines go.
+11. NOT RUN (A1, lock screen): with lines showing in the app, lock the phone: the always-on screen and the Notch card
+    show only Halo's own count phrases, as before; no status line, app name or time from the Links screen appears.
+12. NOT RUN (A2): force-stop Halo's service (or let HyperOS stop it) with the lights on: Home says "Halo is not
+    running." with "Restart Halo"; one tap brings the lights back.
+13. NOT RUN (A3): each Home row's second line matches its screen (for example "Hidden in 3 apps", "2 links on").
+
+AI hub:
+14. NOT RUN (AI1): "Get a free Gemini key" opens aistudio.google.com/apikey and "Get a free Groq key" opens
+    console.groq.com/keys in the browser; the free Gemini warning shows under the Gemini row.
+15. NOT RUN (AI2): from Nexus with AI hub not allowing it, tap "Allow Nexus in AI hub": the hub opens with "Nexus wants
+    to use AI" and Allow at the top; Allow turns Nexus on and the Apps group shows On. Strongroom never shows there.
+16. NOT RUN (AI3): Models starts with "Chat: Groq (Gemini when Groq is busy or has no key). Images: Gemini. Embeddings:
+    Gemini. Transcription: Groq."; moving chat to Gemini changes the line after Save.
+
+Store:
+17. NOT RUN (ST1): turn off Deputy's accessibility service: the Store list shows "Needs a look" on Deputy and "1 app
+    needs a setting" at the top; Open goes to Setup and health; turn it back on and come back: both go.
+18. NOT RUN (ST2): an up-to-date app shows "Open", which opens that app; an app with an update shows Update instead;
+    Store's own row never shows Open; a debug build of a sibling (other key) shows no Open.
