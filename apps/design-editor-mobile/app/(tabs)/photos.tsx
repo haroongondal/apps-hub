@@ -1,6 +1,6 @@
 import DesignMedia from 'design-media';
 import { englishQuery } from '@apps-hub/media-core';
-import { Button, Empty, Field, Header, Notice, Progress, Screen, Segmented, Sheet, Text, space } from '@apps-hub/ui';
+import { Button, Empty, Field, Group, Header, Notice, Progress, Row, Screen, Segmented, Sheet, Text, space } from '@apps-hub/ui';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Image, Linking, View, useWindowDimensions } from 'react-native';
@@ -13,7 +13,7 @@ import { PhotoGrid } from '../../src/photos/PhotoGrid';
 import { getSearchTool } from '../../src/photos/search-tool';
 import { realSearchToolDeps } from '../../src/photos/search-tool-deps';
 import { noMatches, scanText } from '../../src/photos/screen-text';
-import { photosView, scanDecision, toolResultText, waitingText } from '../../src/photos/view';
+import { photosView, reelRowText, scanDecision, toolResultText, waitingText } from '../../src/photos/view';
 import { NEXUS_TEXT } from '../../src/reel/links';
 
 type IndexState = Awaited<ReturnType<typeof DesignMedia.photoIndexState>>;
@@ -184,6 +184,12 @@ export default function PhotosTab() {
   const view = photosView({ access, modelsReady: index.modelsReady, gettingTool, indexed: index.indexed, scanning: !!job });
   const waiting = job ? waitingText(index.waiting) : null;
   const waitingNotice = waiting ? <Notice tone="warn">{waiting}</Notice> : null;
+  const reelText = reelRowText(view);
+  const reelRow = reelText ? (
+    <Group>
+      <Row title="Make a reel from my photos" subtitle={reelText} onPress={() => router.push('/reel')} accessibilityHint="Finds photos by dates or words and makes them into a video" />
+    </Group>
+  ) : null;
 
   if (view === 'ask' || view === 'blocked') {
     return (
@@ -220,6 +226,7 @@ export default function PhotosTab() {
             <Progress value={fraction} />
           </View>
         )}
+        {reelRow}
       </Screen>
     );
   }
@@ -233,6 +240,7 @@ export default function PhotosTab() {
           <Progress value={progress} />
         </View>
         {waitingNotice}
+        {reelRow}
       </Screen>
     );
   }

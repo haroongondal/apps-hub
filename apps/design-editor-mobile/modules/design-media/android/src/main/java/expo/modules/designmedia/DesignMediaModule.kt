@@ -17,6 +17,7 @@ import expo.modules.designmedia.android.MediaJobService
 import expo.modules.designmedia.android.PhotoSearch
 import expo.modules.designmedia.android.Probe
 import expo.modules.designmedia.android.Shares
+import expo.modules.designmedia.android.SongPreview
 import expo.modules.designmedia.android.Thumbs
 import expo.modules.designmedia.android.Waveform
 import expo.modules.designmedia.vision.Vision
@@ -47,7 +48,7 @@ class DesignMediaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DesignMedia")
 
-    Events(MediaJobService.EVENT_PROGRESS, MediaJobService.EVENT_QUEUE, Vision.EVENT_PROGRESS, Shares.EVENT, DesignIntake.EVENT)
+    Events(MediaJobService.EVENT_PROGRESS, MediaJobService.EVENT_QUEUE, Vision.EVENT_PROGRESS, Shares.EVENT, DesignIntake.EVENT, SongPreview.EVENT)
 
     View(CompositionView::class) {
       Events("onPosition", "onEnded", "onError")
@@ -60,11 +61,14 @@ class DesignMediaModule : Module() {
 
     OnCreate {
       MediaJobService.listener = { name, body -> sendEvent(name, body) }
+      SongPreview.listener = { name, body -> sendEvent(name, body) }
       appContext.reactContext?.let(Heartbeat::touch)
     }
 
     OnDestroy {
       MediaJobService.listener = null
+      SongPreview.stop()
+      SongPreview.listener = null
       Handoffs.dropDeputy()
     }
 
@@ -78,7 +82,10 @@ class DesignMediaModule : Module() {
       }
     }
 
-    OnActivityEntersBackground { CompositionView.pauseAll() }
+    OnActivityEntersBackground {
+      CompositionView.pauseAll()
+      SongPreview.stop()
+    }
 
     OnActivityResult { _, result ->
       CleanupTrash.onResult(context, result.requestCode, result.resultCode)
@@ -89,6 +96,11 @@ class DesignMediaModule : Module() {
       CleanupTrash.onForeground()
       appContext.reactContext?.let(Heartbeat::touch)
     }
+
+    // Free songs: Play streams a Freesound preview (checked by SongHost), Stop ends it; Paste reads the clipboard once.
+    AsyncFunction("playSong") { id: String, url: String -> SongPreview.play(id, url) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopSong") { SongPreview.stop() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("pasteText") { SongPreview.paste(context) }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("takeShare") { Shares.take(context, appContext.currentActivity?.intent) }.runOnQueue(readScope)
 

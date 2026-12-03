@@ -39,3 +39,14 @@ export const scanLine = (indexed: number, progress: number | null): string =>
   progress === null
     ? `${indexed.toLocaleString('en-US')} photos ready to search`
     : `Getting your photos ready · ${Math.round(progress * 100)}%`;
+
+// The reel row's subtitle on each Photos view: a reel by dates needs no search tool, so the row shows before the tool
+// is in (UX audit D5). Null where the row is not shown (no access yet) or where the search view has its own button.
+export function reelRowText(view: PhotosView): string | null {
+  if (view === 'get-tool' || view === 'getting-tool') return 'Works with dates now. Words need the search tool.';
+  if (view === 'preparing') return 'Works with dates now. Words work once your photos are ready.';
+  return null;
+}
+
+// The reel screen's words-only search before the search tool is in.
+export const REEL_NEEDS_TOOL = 'Words need the search tool. Get it on the Photos tab, or add dates, like the beach last weekend.';

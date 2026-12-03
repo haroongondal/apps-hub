@@ -1,7 +1,7 @@
 // The glue between the phone's measures and the reel screen (apps/design-editor-mobile/app/reel.tsx): candidates from
 // the native module, the default title, which photos still need faces, and the photos and options the planner gets.
 import { windowText, type ReelQuery } from './reel.ts';
-import { pickReel, type Picked } from './reel-pick.ts';
+import { pickReel, type LeftOut, type Picked } from './reel-pick.ts';
 import { PRESETS, reelPhotoCount, TITLE_MAX, type ReelLength, type ReelPhoto, type ReelPreset } from './reel-plan.ts';
 import { vecFromBase64, type Box, type NeverRules, type ReelCandidate } from './reel-score.ts';
 
@@ -81,4 +81,25 @@ export function mergeOrder(order: string[] | null, picks: string[]): string[] {
   const now = new Set(picks);
   const kept = order.filter(u => now.has(u));
   return [...kept, ...picks.filter(u => !kept.includes(u))];
+}
+
+// Clean up's groups that match what the reel left out, so the owner can clear them from the gallery too. Clean up finds
+// its own photos (Photos > Clean up > that group), so the count here is only what this reel met; nothing is deleted
+// from this screen. Biggest first; reasons Clean up has no group for (receipts, memes, small, the owner's own) are not
+// listed.
+export type ReelCleanupKind = 'screenshots' | 'blurry' | 'dark' | 'lookalikes';
+export interface CleanupLink { kind: ReelCleanupKind; count: number; title: string; subtitle: string }
+
+const CLEANUP_OF: Partial<Record<LeftOut['reason'], ReelCleanupKind>> = { screenshot: 'screenshots', blurry: 'blurry', dark: 'dark', repeat: 'lookalikes' };
+const CLEANUP_WORDS: Record<ReelCleanupKind, [string, string]> = {
+  screenshots: ['screenshot', 'screenshots'], blurry: ['blurry photo', 'blurry photos'], dark: ['too dark or bright photo', 'too dark or bright photos'],
+  lookalikes: ['repeat photo', 'repeat photos'],
+};
+
+export function cleanupLinks(left: LeftOut[]): CleanupLink[] {
+  const counts = new Map<ReelCleanupKind, number>();
+  for (const l of left) { const k = CLEANUP_OF[l.reason]; if (k) counts.set(k, (counts.get(k) ?? 0) + 1); }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([kind, count]) => ({
+    kind, count, title: `${count} ${CLEANUP_WORDS[kind][count === 1 ? 0 : 1]}`, subtitle: 'Clean them up in Photos',
+  }));
 }
