@@ -26,7 +26,12 @@ const COMMENT = 'a source comment';
 
 // One entry per workspace member under apps/ and packages/, empty when it reaches nothing.
 const HOSTS: Record<string, Record<string, string>> = {
-  'apps/ai-hub': { 'api.groq.com': 'Groq, the AI hub chat and transcription', 'generativelanguage.googleapis.com': 'Gemini, the AI hub' },
+  'apps/ai-hub': {
+    'api.groq.com': 'Groq, the AI hub chat and transcription',
+    'generativelanguage.googleapis.com': 'Gemini, the AI hub',
+    'aistudio.google.com': `Get a free Gemini key, ${LINK}`,
+    'console.groq.com': `Get a free Groq key, ${LINK}`,
+  },
   'apps/autonomous-browsing': { 'ai-gateway.vercel.sh': 'the model gateway the desktop routines use' },
   'apps/clipboard': {
     'ep.gov.pk': LINK, 'tools.usps.com': LINK, 'www.dhl.com': LINK, 'www.fedex.com': LINK, 'www.leopardscourier.com': LINK,
