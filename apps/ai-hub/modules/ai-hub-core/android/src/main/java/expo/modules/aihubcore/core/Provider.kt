@@ -333,9 +333,10 @@ class Provider(
   private fun stopped(service: Service, r: HttpReply, fellBack: Boolean): AiError = when {
     r.code in GATEWAY_TIMEOUTS -> AiError(AiError.Kind.TIMEOUT, "${service.label} took too long to answer. Try again later.", service = service, httpCode = r.code, fellBack = fellBack)
     r.code >= 500 -> AiError(AiError.Kind.SERVER, "${service.label} is busy or failing (HTTP ${r.code}). Try again later.", service = service, httpCode = r.code, fellBack = fellBack)
+    // Longest key first: a key that starts with a shorter one (a truncated paste kept beside the full key) would otherwise keep its tail.
     else -> AiError(
       AiError.Kind.BAD_REQUEST,
-      "${service.label} rejected the request (HTTP ${r.code}): " + ring.all.fold(r.body) { b, k -> b.replace(k, "[key]") }.take(2_000),
+      "${service.label} rejected the request (HTTP ${r.code}): " + ring.all.sortedByDescending { it.length }.fold(r.body) { b, k -> b.replace(k, "[key]") }.take(2_000),
       service = service,
       httpCode = r.code,
       fellBack = fellBack,

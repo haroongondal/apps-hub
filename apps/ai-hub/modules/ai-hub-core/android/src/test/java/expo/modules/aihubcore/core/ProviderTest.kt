@@ -107,6 +107,16 @@ class ProviderTest {
     assertEquals(listOf(m1, m2), http.keysUsed)
   }
 
+  // A truncated paste kept beside the full key: masking the short one first left the long one's tail in the text sent to the calling app.
+  @Test fun aKeyThatStartsWithAnotherKeyIsMaskedWhole() {
+    val long = g1 + "Zq9Xw7Vb5Nm3"
+    val http = Fake(HttpReply(400, """{"error":"$long is invalid for model"}"""))
+    val e = failure { provider(http, g1, long).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.BAD_REQUEST, e.kind)
+    assertFalse(e.message, e.message!!.contains("Zq9Xw7Vb5Nm3"))
+    assertTrue(e.message, e.message!!.contains("[key] is invalid for model"))
+  }
+
   @Test fun anOrdinary400StopsWithoutTryingAnotherKeyAndNeverShowsAKey() {
     val http = Fake(HttpReply(400, """{"error":"$g1 and $g2 are invalid for model"}"""), ok)
     val e = failure { provider(http, g1, g2).chat(groqChat, history, maxTokens = 100) }
