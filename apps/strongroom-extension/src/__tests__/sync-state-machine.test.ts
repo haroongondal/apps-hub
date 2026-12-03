@@ -152,7 +152,7 @@ async function run(seed: number, steps: number) {
       if (fault === 'garbage-after' && isPush && res.status === 200 && r.chance(0.5)) {
         // Well formed, but the revs are not whole numbers: the push landed, yet nothing may be marked as uploaded at them.
         const j = await res.json();
-        return Response.json({ revs: j.revs.map((x: { id: string; rev: number }) => ({ id: x.id, rev: r.pick([String(x.rev), x.rev + 0.5, null, -x.rev]) })), latestRev: j.latestRev });
+        return Response.json({ revs: j.revs.map((x: { id: string; rev: number }) => ({ id: x.id, rev: r.pick([String(x.rev), x.rev + 0.5, null, -x.rev, x.rev + 1000, 0]) })), latestRev: j.latestRev });
       }
       if (fault === 'garbage-after') return garbage();
       if (fault === 'rollback') {
@@ -184,11 +184,14 @@ async function run(seed: number, steps: number) {
   const merging = (d: Device): SyncStore =>
     Object.assign(Object.create(d.store) as SyncStore, {
       applyPull: async (p: Parameters<SyncStore['applyPull']>[0]) => {
-        const mine = [...(await opened(d)).keys()];
-        if (mode === 'faulty' && mine.length && r.chance(0.25)) {
-          d.edits++;
-          log.push(`  ${d.name} saves while the sync merges`);
-          await edit(d, r.pick(mine), entry(r.int(3)));
+        if (mode === 'faulty' && r.chance(0.25)) {
+          // Mostly an entry this very pull is about to write, so the save and the pull meet.
+          const ids = p.records.length && r.chance(0.7) ? p.records.map((x) => x.id) : [...(await opened(d)).keys()];
+          if (ids.length) {
+            d.edits++;
+            log.push(`  ${d.name} saves while the sync merges`);
+            await edit(d, r.pick(ids), entry(r.int(3)));
+          }
         }
         d.use();
         return d.store.applyPull(p);
@@ -332,7 +335,7 @@ async function run(seed: number, steps: number) {
 
 test('three devices edit and sync through drops, lost replies, garbage, stale tokens and races, and converge on the newest edits', async () => {
   const total = { synced: 0, failed: 0, conflicts: 0, stale: 0, faults: 0, stormy: 0 };
-  for (let seed = 1; seed <= 20; seed++) {
+  for (let seed = 1; seed <= 26; seed++) {
     const c = await run(seed, 40);
     for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += c[k];
   }
