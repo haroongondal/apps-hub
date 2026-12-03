@@ -118,9 +118,13 @@ object HomeWatchStore {
       val lastSeenAt = (p["lastSeenAt"] as? Number)?.toLong() ?: 0L
       PersonWatch(label, ips, Presence.merge(byLabel[label.lowercase()]?.state, p["seenNow"] == true, lastSeenAt))
     }.distinctBy { it.label.lowercase() }.take(MAX_PEOPLE)
+    // A background check may have seen a saved device since the app last did (NewDevices.refreshKnown): keep the later time,
+    // or a device the app has not seen for 30 days would be reported as new the next time it answers.
+    val checked = base.known.associate { it.ip to it.lastSeenAt }
     val known = maps(snapshot["known"]).mapNotNull { k ->
       val ip = (k["ip"] as? String)?.takeIf(::isPrivateIpv4) ?: return@mapNotNull null
-      NewDevices.Known(ip, (k["lastSeenAt"] as? Number)?.toLong() ?: 0L, k["tagged"] == true)
+      val lastSeenAt = maxOf((k["lastSeenAt"] as? Number)?.toLong() ?: 0L, checked[ip] ?: 0L)
+      NewDevices.Known(ip, lastSeenAt, k["tagged"] == true)
     }.distinctBy { it.ip }.take(MAX_KNOWN)
     return base.copy(people = people, known = known)
   }
