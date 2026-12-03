@@ -61,9 +61,16 @@ object SettingsFile {
       val text = (raw[t.id] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
       photo(text)?.let { photos[t.id] = it }
     }
-    val themes = decoded.themes.map { it.copy(photo = it.photo && photos.containsKey(it.id)) }
+    val themes = decoded.themes.map { it.copy(name = themeName(it.name) ?: it.id, photo = it.photo && photos.containsKey(it.id)) }
     return SettingsFileData(decoded.copy(themes = themes, links = SettingsLinks()), photos)
   }
+
+  private val BREAKS = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}\\s]+")
+  // Format characters but the joiners (emoji and Urdu need them): direction marks and overrides, invisible tags, lone surrogates.
+  private val HIDDEN = Regex("[\\p{Cs}[\\p{Cf}&&[^\\u200C\\u200D]]]")
+
+  /** A theme name is the one free text a file carries, and the screen that asks before applying shows it: one plain line, or null. */
+  fun themeName(name: String): String? = name.replace(HIDDEN, "").replace(BREAKS, " ").trim().ifEmpty { null }
 
   /** Base64 that decodes to at most MAX_PHOTO_BYTES and starts like a JPEG; anything else is no photo. */
   fun photo(text: String): ByteArray? {
