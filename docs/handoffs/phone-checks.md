@@ -719,3 +719,13 @@ Written 2026-12-03 for branch `wave-18`. Every check below is **NOT RUN**. The c
 7. NOT RUN: Clipboard, pin a clip, set the phone's clock a day back, copy something new: the new copy is at the top and nothing is listed twice after reopening.
 8. NOT RUN: AI hub, two Groq keys where one starts with the other, send a request the service rejects from Inflow: the message Inflow shows holds neither key nor any part of one.
 9. NOT RUN: Any app that reads or starts a sibling (Inflow's Pay with Deputy, Halo's reads, Nexus's Ask my life): works as before with Store-signed builds of both apps (the app-link checks were restructured, not changed).
+
+## Wave 19 (NOT RUN, after a release)
+
+Written 2026-12-03 for branch `wave-19`. Every check below is **NOT RUN**. The code was not run on a phone in the cloud run. Claim the phone first (`coord claim device:<serial>`).
+
+1. NOT RUN: Nexus, Scan with auto-capture on, hold the phone still over a page while it is out of focus (too close) or moving slightly: nothing is taken until the hint says Hold, then it is taken after about 0.8 s.
+2. NOT RUN: Nexus, Scan with auto-capture on, a sharp page held still: it is still taken by itself, as before.
+3. NOT RUN: Store, install or update an app released by this branch's release tool: the download works and the install passes the hash and signer checks (the APK now sits under `apps/<id>/android/<versionCode>-<16 hex>.apk`).
+4. NOT RUN: Strongroom, edit a login on the phone, sync, then edit it in the Chrome extension and sync both: both end with the newest edit and neither shows a conflict that never clears.
+5. NOT RUN: Nexus, share 11 files to Nexus: it says you can add up to 10; share three files of about 100 MB: the third is left out with the "shared together" message.
