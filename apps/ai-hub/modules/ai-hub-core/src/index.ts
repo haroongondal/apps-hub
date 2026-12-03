@@ -47,6 +47,8 @@ export interface AppInfo {
   enabled: boolean;
   /** Asked to use AI before the owner turned it on or off. */
   pending: boolean;
+  /** When it last asked while not allowed, in ms; 0 when it never asked. A never-allowed app has lastUsed 0. */
+  pendingAt: number;
   calls: number;
   inputTokens: number;
   outputTokens: number;

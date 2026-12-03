@@ -12,6 +12,8 @@ export interface SourceStatus {
   count: number;
   /** TunnelWall only: it sees a network you do not trust now. */
   alert: boolean;
+  /** Inflow's briefing only: private lines arrived but are hidden while Show private briefing lines is off. */
+  hiddenPrivate: boolean;
 }
 
 export interface LinkStatus {
@@ -36,7 +38,7 @@ export function parseLinkStatus(raw: unknown): LinkStatus {
     if (!IDS.includes(o.id as SourceId) || sources.some((x) => x.id === o.id)) continue;
     const reach = REACHES.includes(o.reach as Reach) ? (o.reach as Reach) : null;
     const count = typeof o.count === 'number' && Number.isInteger(o.count) && o.count >= 0 && o.count <= 1000 ? o.count : 0;
-    sources.push({ id: o.id as SourceId, reach, count, alert: o.alert === true });
+    sources.push({ id: o.id as SourceId, reach, count, alert: o.alert === true, hiddenPrivate: o.hiddenPrivate === true });
   }
   return { readAt, sources };
 }

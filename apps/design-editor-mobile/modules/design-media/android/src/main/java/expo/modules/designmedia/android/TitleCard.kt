@@ -83,10 +83,12 @@ object TitleCard {
         canvas.drawBitmap(words, 0f, 0f, null)
         words.recycle()
       }
-      val tmp = File(dir, "${file.nameWithoutExtension}.tmp")
-      tmp.outputStream().use { card.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-      card.recycle()
-      if (!tmp.renameTo(file)) { tmp.delete(); return null }
+      val saved = try {
+        TitleCards.publish(file, { tmp -> tmp.outputStream().use { card.compress(Bitmap.CompressFormat.JPEG, 92, it) } })
+      } finally {
+        card.recycle()
+      }
+      if (!saved) return null
       dir.listFiles()?.filter { it.name.endsWith(".jpg") }?.sortedByDescending { it.lastModified() }?.drop(KEEP)?.forEach { it.delete() }
     }
     Uri.fromFile(file).toString()

@@ -36,4 +36,25 @@ object TitleCards {
     safe -> Background.PLAIN
     else -> null
   }
+
+  /**
+   * Puts a baked card in the cache (Wave 26 review nit). The preview's bake-later and an export's bake-now can bake the same
+   * key at once; with one shared "<key>.tmp" the second write clobbered the first and its rename failed, so the export lost
+   * its card. Each bake now writes its own temp file in the same folder, and a rename that fails because the other bake
+   * already put the card there counts as done. The temp file never stays behind.
+   */
+  fun publish(
+    target: java.io.File,
+    write: (java.io.File) -> Unit,
+    tempFor: (java.io.File) -> java.io.File = { t -> java.io.File.createTempFile("${t.nameWithoutExtension}-", ".tmp", t.parentFile) },
+    rename: (from: java.io.File, to: java.io.File) -> Boolean = { a, b -> a.renameTo(b) },
+  ): Boolean {
+    val tmp = tempFor(target)
+    try {
+      write(tmp)
+      return rename(tmp, target) || target.isFile
+    } finally {
+      if (tmp.exists()) tmp.delete()
+    }
+  }
 }

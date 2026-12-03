@@ -152,6 +152,8 @@ class AiHubCoreModule : Module() {
         "label" to labelFor(pkg),
         "enabled" to (!CallerPolicy.isStrongroom(pkg) && switches[pkg] == true),
         "pending" to (pkg in pending && pkg !in switches),
+        // When it last asked while refused (0 when never): the order of the "wants to use AI" notices.
+        "pendingAt" to (pending[pkg] ?: 0L),
         "calls" to counts.sumOf { it.calls },
         "inputTokens" to counts.sumOf { it.inputTokens },
         "outputTokens" to counts.sumOf { it.outputTokens },

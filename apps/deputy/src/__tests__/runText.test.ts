@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { costLabel, costText, draftsWaiting, endingActions, pricesMode, pricesSummary, runSubtitle, stepDetails, stepLine } from '../runText.ts';
+import { costLabel, costText, draftsWaiting, endingActions, newestDraft, pricesMode, pricesSummary, runSubtitle, stepDetails, stepLine } from '../runText.ts';
 
 const src = (f: string) => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8');
 const app = () => fs.readFileSync(path.join(import.meta.dirname, '../../App.tsx'), 'utf8');
@@ -64,22 +64,29 @@ test('P1: Try again starts the same text through the Run button\'s one startRun,
   assert.doesNotMatch(app(), /startRun\(|startDraft\(/);
 });
 
-test('P4: the drafts notice names the newest draft by its title only', () => {
+test('P4: the drafts notice names the newest draft by its title only, from the native oldest-first list', () => {
   assert.equal(draftsWaiting([]), null);
-  const one = draftsWaiting([{ title: 'Pay K-Electric', subtitle: 'Suggested by Inflow' }]);
+  const one = draftsWaiting([{ title: 'Pay K-Electric', subtitle: 'Suggested by Inflow', createdAt: 5 }]);
   assert.deepEqual(one, { title: '1 draft waiting', body: 'Pay K-Electric. Suggested by Inflow. Open it to read it and tap Start.' });
-  const three = draftsWaiting([
-    { title: 'Reply to Sara', subtitle: 'Suggested by Inflow' },
-    { title: 'Send the card', subtitle: 'Suggested by Design Editor' },
-    { title: 'No task written yet', subtitle: 'Shared text: hello' },
-  ]);
+  // OwnerStore.saveDraft appends, so listDrafts is oldest first: the newest is the last one here.
+  const native = [
+    { title: 'No task written yet', subtitle: 'Shared text: hello', createdAt: 100 },
+    { title: 'Send the card', subtitle: 'Suggested by Design Editor', createdAt: 200 },
+    { title: 'Reply to Sara', subtitle: 'Suggested by Inflow', createdAt: 300 },
+  ];
+  const three = draftsWaiting(native);
   assert.equal(three?.title, '3 drafts waiting');
   assert.equal(three?.body, 'The newest: Reply to Sara. Suggested by Inflow. Open it, or find the others under Drafts.');
+  assert.equal(newestDraft(native)?.title, 'Reply to Sara');
+  assert.equal(newestDraft([...native].reverse())?.title, 'Reply to Sara', 'order does not matter');
+  assert.equal(newestDraft([]), null);
 });
 
-test('P4: Open on the notice only opens the draft sheet; Start there is still the owner\'s tap', () => {
+test('P4: Open on the notice opens the same newest draft the notice names; Start there is still the owner\'s tap', () => {
   const a = app();
-  assert.match(a, /onPress=\{\(\) => openDraft\(drafts\[0\]\)\}/);
+  assert.match(a, /const newest = newestDraft\(drafts\);/);
+  assert.match(a, /onPress=\{\(\) => newest && openDraft\(newest\)\}/);
+  assert.doesNotMatch(a, /drafts\[0\]/);
   const notice = a.slice(a.indexOf('{waiting && ('), a.indexOf('<RunPanel'));
   assert.doesNotMatch(notice, /start|Run|settleProposal/);
 });

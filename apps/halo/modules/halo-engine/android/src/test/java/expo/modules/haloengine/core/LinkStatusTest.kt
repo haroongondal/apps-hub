@@ -80,13 +80,18 @@ class LinkStatusTest {
         SourceStatus(LinkStatus.HOMENET_DEVICES, Reach.ANSWERED, 1),
         SourceStatus(LinkStatus.INFLOW_WAITING, Reach.ANSWERED, 1),
         SourceStatus(LinkStatus.DEPUTY_WAITING, Reach.ANSWERED, 1),
-        SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 1),
+        SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 1, hiddenPrivate = true),
       ),
       all.sources,
     )
     // A private line is counted only while 'Show private briefing lines' is on, as Halo's preview shows it.
     val withPrivate = LinkStatus.report(snap, SettingsLinks(briefing = true, briefingPrivate = true), log, now)
     assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 2), withPrivate.sources.single())
+    // Review 3 (Wave 26): only private lines and the switch off is a zero with hiddenPrivate, not "no briefing yet".
+    val privateOnly = snap.copy(briefing = listOf(BriefingLine(3, "medicine", "Medicine at 9", null, true), BriefingLine(4, "steps", "4,000 steps", null, true)))
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 0, hiddenPrivate = true), LinkStatus.report(privateOnly, SettingsLinks(briefing = true), log, now).sources.single())
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 2), LinkStatus.report(privateOnly, SettingsLinks(briefing = true, briefingPrivate = true), log, now).sources.single())
+    assertEquals(SourceStatus(LinkStatus.INFLOW_BRIEFING, Reach.ANSWERED, 0), LinkStatus.report(LinkSnapshot(), SettingsLinks(briefing = true), log, now).sources.single())
     val waitingOnly = LinkStatus.report(snap, SettingsLinks(waitingAod = true), log, now)
     assertEquals(listOf(LinkStatus.INFLOW_WAITING, LinkStatus.DEPUTY_WAITING), waitingOnly.sources.map { it.id })
     // Shields off in TunnelWall: no row, so a zero and no alert.
@@ -104,7 +109,8 @@ class LinkStatusTest {
     assertEquals(now.toDouble(), bridge["readAt"])
     @Suppress("UNCHECKED_CAST")
     val sources = bridge["sources"] as List<Map<String, Any?>>
-    for (s in sources) assertEquals(setOf("id", "reach", "count", "alert"), s.keys)
+    for (s in sources) assertEquals(setOf("id", "reach", "count", "alert", "hiddenPrivate"), s.keys)
+    for (s in sources) assertTrue(s["hiddenPrivate"] is Boolean)
     assertNull("Inflow's waiting share was not in this read", sources.first { it["id"] == LinkStatus.INFLOW_WAITING }["reach"])
   }
 

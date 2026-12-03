@@ -17,7 +17,7 @@ const isStrongroom = (pkg: string) => pkg === STRONGROOM || pkg.startsWith(`${ST
 
 /** AI2: the apps asking to use AI, newest first. Strongroom (and its test builds) never shows: it is always refused. */
 export function pendingApps(list: readonly AppInfo[]): AppInfo[] {
-  return list.filter((a) => a.pending && !a.enabled && !isStrongroom(a.packageName)).sort((a, b) => b.lastUsed - a.lastUsed);
+  return list.filter((a) => a.pending && !a.enabled && !isStrongroom(a.packageName)).sort((a, b) => b.pendingAt - a.pendingAt || a.label.localeCompare(b.label));
 }
 
 /** At most this many "<App> wants to use AI" notices at the top; the rest are in Apps below. */

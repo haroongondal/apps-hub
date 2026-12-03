@@ -11,7 +11,7 @@ import { RunPanel } from './src/RunPanel';
 import { SavedTasks } from './src/SavedTasks';
 import { SettingsScreen } from './src/SettingsScreen';
 import { SharedTextSheet, type SharedInput } from './src/SharedTextSheet';
-import { draftsWaiting } from './src/runText';
+import { draftsWaiting, newestDraft } from './src/runText';
 import { setupComplete, setupRows, stopped } from './src/setup';
 import { draftRow } from './src/share';
 
@@ -111,7 +111,8 @@ function Home() {
     [open],
   );
   // P4: drafts wait below the fold, so a notice above the task field says so. Opening a draft only shows its sheet.
-  const waiting = draftsWaiting(drafts.map(draftRow));
+  const waiting = draftsWaiting(drafts.map((d) => ({ ...draftRow(d), createdAt: d.createdAt })));
+  const newest = newestDraft(drafts);
 
   return (
     <>
@@ -135,7 +136,7 @@ function Home() {
               )
             )}
             {waiting && (
-              <Notice tone="accent" title={waiting.title} action={<Button label="Open" variant="secondary" size="sm" onPress={() => openDraft(drafts[0])} />}>
+              <Notice tone="accent" title={waiting.title} action={<Button label="Open" variant="secondary" size="sm" onPress={() => newest && openDraft(newest)} />}>
                 {waiting.body}
               </Notice>
             )}

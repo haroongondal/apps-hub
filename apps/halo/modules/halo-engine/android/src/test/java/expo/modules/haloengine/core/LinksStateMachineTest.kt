@@ -75,7 +75,7 @@ class LinksStateMachineTest {
 
     lateinit var loop: LinkReadLoop
     val query: (ReadShare) -> List<RawRow> = { share ->
-      ShareOwners.read(share, { authority, owner ->
+      LinkStatus.read(share, { authority, owner ->
         if (ShareOwners.OWNER[authority] != owner) fail("trust asked for $authority with owner $owner")
         mode[authority] != Mode.MISSING && mode[authority] != Mode.UNTRUSTED
       }) { s ->
@@ -86,7 +86,7 @@ class LinksStateMachineTest {
           else -> emptyList() // a hang past the timeout and an empty cursor both give no rows
         }
         out
-      }.also { served[share] = it.isNotEmpty() }
+      }.rows.also { served[share] = it.isNotEmpty() }
     }
     var pulse = PulseState()
     var lastShieldShown: Long? = null
