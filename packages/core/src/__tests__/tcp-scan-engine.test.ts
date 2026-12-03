@@ -320,3 +320,8 @@ test('real-time onHostDiscovered fires during the sweep', async () => {
   }
   assert.deepEqual(seen, ['192.168.7.1', '192.168.7.2', '192.168.7.3']);
 });
+
+test('the probe ports and timeout are the ones AGENTS.md rule 7 fixes, not just whatever the constants say', () => {
+  assert.deepEqual([...DEFAULT_TCP_PORTS], [80, 443, 22, 445, 5353, 8080, 62078]);
+  assert.equal(DEFAULT_TCP_TIMEOUT_MS, 350);
+});

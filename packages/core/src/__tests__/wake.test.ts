@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { HOME_PROBE_PORTS } from '../people.ts';
-import { wakeAndWatch, WAKE_PORT } from '../wake.ts';
+import { wakeAndWatch } from '../wake.ts';
 
 // probeHome tries every port of a round until one answers, so rounds = ceil(probes / ports).
 const P = HOME_PROBE_PORTS.length;
@@ -50,7 +50,7 @@ test('sends exactly 3 magic packets, 300 ms apart, to the subnet broadcast on po
   assert.equal(log.sends.length, 3);
   for (const s of log.sends) {
     assert.equal(s.ip, '192.168.1.255');
-    assert.equal(s.port, WAKE_PORT);
+    assert.equal(s.port, 9, 'Wake-on-LAN listens on the discard port 9');
     assert.equal(s.payload.length, 102);
   }
   assert.deepEqual(log.sleeps.slice(0, 2), [300, 300]);
