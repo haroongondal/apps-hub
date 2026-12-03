@@ -26,6 +26,13 @@ const CONTROLS =
 // A name with none of these left is blank to the eye, so it counts as no name.
 const VISIBLE = /[^\s\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/;
 
+const LONE_SURROGATE = /\p{Cs}/gu;
+
+/** Strip control and direction characters and lone surrogates, collapse whitespace, trim; no length cap (for names read from a file). */
+export function stripControls(raw: string): string {
+  return raw.replace(CONTROLS, '').replace(LONE_SURROGATE, '').replace(/\s+/g, ' ').trim();
+}
+
 /** Trim, strip control characters, collapse whitespace, cap at 64 characters. */
 export function sanitizeName(raw: string | null | undefined): string | null {
   if (!raw) return null;
