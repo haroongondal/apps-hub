@@ -91,6 +91,8 @@ object LinkShares {
     return cut.ifEmpty { null }
   }
 
-  private val CONTROL = Regex("[\\p{Cc}\\u061C\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\u2028\\u2029\\uFEFF]")
+  // Controls, every format character (direction marks, joiners, U+2060 to U+206F, the tag characters U+E0000 to U+E007F that can
+  // spell text no screen draws), lone surrogates and line or paragraph separators.
+  private val CONTROL = Regex("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]")
   private val SPACES = Regex("\\s+")
 }

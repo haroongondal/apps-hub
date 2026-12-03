@@ -17,6 +17,16 @@ class LinkSharesEdgeTest {
     assertNull(LinkShares.clean("\u2060\uFEFF\u061C"))
   }
 
+  // Wave 16: the tag characters U+E0000 to U+E007F can spell text no screen draws, and a lone surrogate is half a character; every
+  // other format character (soft hyphen, U+206A to U+206F, the interlinear marks) draws nothing either.
+  @Test fun tagCharactersLoneSurrogatesAndEveryOtherFormatCharacterAreTakenOut() {
+    assertEquals("Pay now", LinkShares.clean("Pay\uDB40\uDC41\uDB40\uDC42 now\uDB40\uDC7F"))
+    assertEquals("a b c", LinkShares.clean("a\uD800b\uDC00c"))
+    assertEquals("x y z", LinkShares.clean("x\u00ADy\u206A\uFFF9z"))
+    assertNull(LinkShares.clean("\uDB40\uDC41\uD83D"))
+    assertEquals("\uD83D\uDE00 ok", LinkShares.clean("\uD83D\uDE00 ok"))
+  }
+
   @Test fun urduAndArabicTextIsKeptAsItIs() {
     val urdu = "امی کو دوائی کا یاد دلائیں"
     assertEquals(urdu, LinkShares.clean(urdu))
