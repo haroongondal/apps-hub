@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decideCaller, defineShare, validateResult } from '../index.ts';
+import { assertRowShape, decideCaller, defineShare, validateResult } from '../index.ts';
 
 // Edges a hand-run mutation pass (Wave 19) found untested: each test fails if its guard is loosened.
 
@@ -35,4 +35,11 @@ test('holding the permission must be exactly true: a truthy stand-in is no permi
     );
   }
   assert.deepEqual(decideCaller({ isSelf: false, holdsPermission: true, signatureMatches: true }), { allow: true, reason: 'ok' });
+});
+
+test('a long column holds only safe integers: 2^53 and past it are refused', () => {
+  const share = defineShare<{ id: number }>()({ ...base, path: 'items' });
+  assertRowShape(share, { id: Number.MAX_SAFE_INTEGER });
+  assertRowShape(share, { id: -Number.MAX_SAFE_INTEGER });
+  for (const id of [2 ** 53, -(2 ** 53), 2 ** 60, 1e300]) assert.throws(() => assertRowShape(share, { id }), /column id/, String(id));
 });
