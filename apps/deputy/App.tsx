@@ -11,7 +11,9 @@ import { RunPanel } from './src/RunPanel';
 import { SavedTasks } from './src/SavedTasks';
 import { SettingsScreen } from './src/SettingsScreen';
 import { SharedTextSheet, type SharedInput } from './src/SharedTextSheet';
+import { draftsWaiting } from './src/runText';
 import { setupComplete, setupRows, stopped } from './src/setup';
+import { draftRow } from './src/share';
 
 type Tab = 'tasks' | 'repeat' | 'apps' | 'settings';
 
@@ -34,6 +36,13 @@ function Home() {
   const { c } = useTheme();
   const [state, setState] = useState(() => DeputyAgent.getServiceState());
   const [tab, setTab] = useState<Tab>('tasks');
+  // Where Settings should scroll to when it opens: Limits, from a capped task's "Raise the limit".
+  const [settingsAt, setSettingsAt] = useState<'limits' | null>(null);
+  const raiseLimit = useCallback(() => {
+    setSettingsAt('limits');
+    setTab('settings');
+  }, []);
+  const settingsReached = useCallback(() => setSettingsAt(null), []);
 
   const [drafts, setDrafts] = useState<Draft[]>(() => DeputyAgent.listDrafts());
   const [shared, setShared] = useState<{ key: number; input: SharedInput } | null>(null);
@@ -97,6 +106,12 @@ function Home() {
   }, [refresh]);
 
   const openSetup = <Button label="Open setup" variant="secondary" size="sm" onPress={() => setTab('settings')} />;
+  const openDraft = useCallback(
+    (d: Draft) => open({ id: d.id, instruction: d.instruction, text: d.text, subject: d.subject, cut: false, source: d.source, apps: d.apps, proposalId: null }),
+    [open],
+  );
+  // P4: drafts wait below the fold, so a notice above the task field says so. Opening a draft only shows its sheet.
+  const waiting = draftsWaiting(drafts.map(draftRow));
 
   return (
     <>
@@ -119,10 +134,15 @@ function Home() {
                 </Notice>
               )
             )}
-            <RunPanel state={state} refresh={refresh} />
+            {waiting && (
+              <Notice tone="accent" title={waiting.title} action={<Button label="Open" variant="secondary" size="sm" onPress={() => openDraft(drafts[0])} />}>
+                {waiting.body}
+              </Notice>
+            )}
+            <RunPanel state={state} refresh={refresh} onRaiseLimit={raiseLimit} />
             <Drafts
               drafts={drafts}
-              onOpen={(d) => open({ id: d.id, instruction: d.instruction, text: d.text, subject: d.subject, cut: false, source: d.source, apps: d.apps, proposalId: null })}
+              onOpen={openDraft}
               onDelete={(d) => {
                 DeputyAgent.deleteDraft(d.id);
                 setDrafts(DeputyAgent.listDrafts());
@@ -134,7 +154,7 @@ function Home() {
         )}
         {tab === 'repeat' && <Repeating state={state} />}
         {tab === 'apps' && <AppsScreen />}
-        {tab === 'settings' && <SettingsScreen state={state} refresh={refresh} />}
+        {tab === 'settings' && <SettingsScreen state={state} refresh={refresh} at={settingsAt} onAt={settingsReached} />}
       </View>
       <TabBar tabs={TABS} value={tab} onChange={setTab} />
       {shared && (
