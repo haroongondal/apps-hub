@@ -1083,8 +1083,16 @@ const MENU = {
 };
 native.onMenu(cmd => MENU[cmd]?.());
 
+// The open panel's rail tab is drawn on and pressed; touch.js calls this too when Done closes a sheet.
+function markRail(isOn) {
+  for (const b of document.querySelectorAll('nav.rail button[data-tab]')) {
+    const on = !!isOn(b.dataset.tab);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
 $$('nav.rail button[data-tab]').forEach(b => b.onclick = () => {
-  $$('nav.rail button[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  markRail(t => t === b.dataset.tab);
   $$('.drawer section').forEach(p => p.classList.toggle('on', p.dataset.panel === b.dataset.tab));
 });
 $('#openMedia').onclick = () => native.media.openWindow();
