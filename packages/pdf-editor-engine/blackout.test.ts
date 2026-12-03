@@ -210,6 +210,23 @@ test('text under the box with horizontal scaling, scaled spacing or a negative s
   await assertGone(await save(makePdf(onePage('BT /F1 12 Tf 0.5 Tc 72 700 Td (Name: Secret) Tj ET')), { boxes: { 0: [[113, 695, 200, 716]] } }), 'Secret');
 });
 
+// PDF.js saves and restores the text position with q and Q, which this reader did not, so "Secret" drawn at 72 700 was
+// placed elsewhere in the model, missed the box and was saved (security review probe)
+test('q, Q, cm or a second BT inside a text object makes the page unreadable', async () => {
+  const B: Box = [60, 690, 160, 715];
+  for (const c of [
+    'BT /F1 12 Tf 72 700 Td q 300 0 Td Q (Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td q 1 0 0 1 400 100 Tm Q (Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td q 0 -650 Td Q (Secret) Tj ET',
+    'BT /F1 12 Tf 72 700 Td 1 0 0 1 0 0 cm (Secret) Tj ET',
+    'BT /F1 12 Tf 300 300 Td BT /F1 12 Tf 72 700 Td (Secret) Tj',
+    // a text object left open by Q (this was read, and redacted, before)
+    'q BT /F1 12 Tf 72 700 Td (Name: ) Tj Q q BT /F1 12 Tf 109.2 700 Td (Secret) Tj ET Q',
+  ]) await assert.rejects(save(makePdf(onePage(c)), { boxes: { 0: [B] } }), refuses('unreadable'), c);
+  // q, Q and cm outside the text object are fine
+  await assertGone(await save(makePdf(onePage('q 1 0 0 1 0 0 cm BT /F1 12 Tf 72 700 Td (Secret) Tj ET Q')), { boxes: { 0: [B] } }), 'Secret');
+});
+
 test('a font set through a graphics state (ExtGState /Font) makes the page unreadable, and Save neither hangs nor keeps the text', async () => {
   const within = <T,>(p: Promise<T>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -230,7 +247,6 @@ test('text split oddly in the stream (octal escapes, CR LF in a string, hex with
     'BT /F1 12 Tf 72 700 Td (Name: Sec\r\nret) Tj ET',
     'BT /F1 12 Tf 72 700 Td <4e616d653a20 53 65 63 72 65 74> Tj ET',
     '/F1 12 Tf 1 0 0 1 72 700 Tm (Name: Secret) Tj',
-    'q BT /F1 12 Tf 72 700 Td (Name: ) Tj Q q BT /F1 12 Tf 109.2 700 Td (Secret) Tj ET Q',
     'BT /F1 12 Tf 72 700 Td (Name: Secret) Tj ET BT /F1 12 Tf 72.4 700 Td (Name: Secret) Tj ET',
   ]) {
     const out = await save(makePdf(onePage(c)), { boxes: { 0: [OVER_SECRET] } });

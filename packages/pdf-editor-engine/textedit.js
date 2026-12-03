@@ -134,6 +134,13 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     const want = OPERANDS[o.op];
     if (want !== undefined && !operandsFit(want, o.args)) throw new Error(`the operator ${o.op} has the wrong operands`);
   }
+  // PDF.js saves and restores the text position with q and Q inside a text object, which this reader does not model
+  let inText = false;
+  for (const o of ops) {
+    if (inText && (o.op === 'q' || o.op === 'Q' || o.op === 'cm' || o.op === 'BT')) throw new Error(`${o.op} inside a text object`);
+    if (o.op === 'BT') inText = true;
+    else if (o.op === 'ET') inText = false;
+  }
 
   const fonts = new Map();
   for (const key of new Set(shows.map(s => s.font))) {
