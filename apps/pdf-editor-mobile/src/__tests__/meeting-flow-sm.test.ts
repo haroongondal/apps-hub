@@ -7,7 +7,8 @@ import type { MeetingState } from '../nexus/meeting-session.ts';
 // Seeded state-machine test of a meeting: start, sound, a call taking the mic, stop (which saves), the "Save the meeting
 // you were recording?" offer with Save and Delete, a kill of the app at any await (mid-start, mid-save), and the home tab
 // checking the state at the same time. After every step: nothing is saved without the owner, one recording makes at most
-// one item, and sound the owner did not delete is never lost.
+// one item, and sound the owner did not delete is never lost. A session read may also fail just after a row was saved: the
+// save that made the row must still resolve (the next check clears the folder).
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -21,6 +22,7 @@ function mulberry32(seed: number) {
 }
 
 class Killed extends Error {}
+class ReadFailed extends Error {}
 
 interface Item { id: string; epoch: number; bytes: number }
 
@@ -42,6 +44,7 @@ function world(seed: number) {
   const deleted = new Set<number>(); // recordings the owner deleted
   const items = new Map<string, Item>();
   let saveTaps = 0;
+  let rowJustSaved: string | null = null; // the next session read naming this item may fail
 
   const pause = async (g: number) => {
     const n = int(3);
@@ -59,6 +62,13 @@ function world(seed: number) {
   const ports = (g: number): MeetingPorts<Item> => ({
     readSession: async () => {
       await pause(g);
+      if (rowJustSaved !== null && folder && session?.includes(rowJustSaved)) {
+        rowJustSaved = null;
+        if (int(2) === 0) {
+          trace.push('session read fails');
+          throw new ReadFailed('The session file could not be read.');
+        }
+      }
       return folder ? session : null;
     },
     writeSession: (text) => {
@@ -100,6 +110,7 @@ function world(seed: number) {
       if (items.has(id)) throw new Error(`Item ${id} already exists.`);
       items.set(id, copy); // the row
       trace.push(`row ${id} for recording ${copy.epoch}`);
+      rowJustSaved = id;
       await pause(g); // after the commit
       saved();
       return copy;
@@ -115,6 +126,7 @@ function world(seed: number) {
   const run = (name: string, p: () => Promise<unknown>, wait: boolean) => {
     trace.push(name);
     const done = p().catch((err: unknown) => {
+      if (name.includes('save') && err instanceof ReadFailed) fail(`a save whose row exists failed: ${err.message}`);
       if (!(err instanceof Killed) && !(err instanceof Error)) throw err;
     });
     if (wait) return done;
