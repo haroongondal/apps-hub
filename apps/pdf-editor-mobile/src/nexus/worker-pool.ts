@@ -6,6 +6,7 @@ export interface PoolOptions {
   active(): boolean;
   onTick(): void;
   onIdle(): void;
+  onPause?(): void;
 }
 
 /**
@@ -15,7 +16,7 @@ export interface PoolOptions {
  * moves over to it instead of stopping, so a Retry or a new capture is never left waiting. `start` adds loops only
  * up to `size`, so at most `size` calls are in flight across kicks.
  */
-export function workerPool({ size, runNext, active, onTick, onIdle }: PoolOptions) {
+export function workerPool({ size, runNext, active, onTick, onIdle, onPause }: PoolOptions) {
   let running = 0;
   let current = { halted: false };
 
@@ -28,7 +29,10 @@ export function workerPool({ size, runNext, active, onTick, onIdle }: PoolOption
           mine = current;
         }
         const result = await runNext();
-        if (result === 'paused') mine.halted = true;
+        if (result === 'paused') {
+          if (!mine.halted) onPause?.();
+          mine.halted = true;
+        }
         if (result !== 'ran' || !active()) break;
         onTick();
       }
