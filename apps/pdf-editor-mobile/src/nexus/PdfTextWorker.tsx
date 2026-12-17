@@ -10,10 +10,20 @@ import { itemFile } from '../library/paths';
 
 import { indexPdfItem } from './index-pdf';
 import { nextUnindexedPdf } from './pdf-pick';
+import { readerResult, saveReaderStatus, type ReaderStatus } from './reader-status';
 import { forgetTries, givenUpPdfs, noteTry } from './pdf-tries';
 import { onQueueChange, openKnowledge } from './worker';
 
 const PER_PDF_MS = 60_000;
+
+// Settings shows the last thing the reader did, so a PDF that stays unread can be told apart from a reader that never ran.
+async function note(status: ReaderStatus) {
+  try {
+    await saveReaderStatus((await openKnowledge()).lib.db, status);
+  } catch (err) {
+    console.warn('The PDF text reader could not save its status', err);
+  }
+}
 
 /**
  * A PDF's text is read by the editor page, so a PDF added by sharing has none until someone opens it. This keeps one
@@ -23,7 +33,8 @@ export function PdfTextWorker() {
   const [assetUri, setAssetUri] = useState<string | null>(null);
   const web = useRef<WebView>(null);
   const ready = useRef(false);
-  const busy = useRef<{ id: string; timer: ReturnType<typeof setTimeout>; loaded: boolean } | null>(null);
+  const busy = useRef<{ id: string; title: string; timer: ReturnType<typeof setTimeout>; loaded: boolean } | null>(null);
+  const idle = useRef(false);
   // Tried in this launch; across launches kn_meta counts the tries, and after three a PDF is left for the editor.
   const tried = useRef(new Set<string>());
   // A new key is a new page: a reply that was still on its way from the PDF that timed out can never reach the next one.
@@ -46,6 +57,7 @@ export function PdfTextWorker() {
   }, []);
 
   const restart = useCallback(() => {
+    if (busy.current) void note({ kind: 'timeout', at: Date.now(), title: busy.current.title });
     finish();
     ready.current = false;
     setEpoch((e) => e + 1);
@@ -59,13 +71,23 @@ export function PdfTextWorker() {
       const items = await lib.list({ everywhere: true, kind: 'pdf', ownOnly: true, limit: 500 });
       const givenUp = await givenUpPdfs(lib.db, await lib.allIds());
       const item = nextUnindexedPdf(items, { hasPages: (id) => itemFile(id, 'pages.json').exists, excluded, tried: new Set([...tried.current, ...givenUp]) });
-      if (!item || busy.current) return;
+      if (busy.current) return;
+      if (!item) {
+        if (!idle.current) {
+          const left = items.filter((i) => givenUp.has(i.id) && !itemFile(i.id, 'pages.json').exists);
+          void note({ kind: 'idle', at: Date.now(), gaveUp: left.length, detail: left.slice(0, 3).map((i) => i.title).join(', ') });
+        }
+        idle.current = true;
+        return;
+      }
+      idle.current = false;
       tried.current.add(item.id);
-      busy.current = { id: item.id, timer: setTimeout(restart, PER_PDF_MS), loaded: false };
+      busy.current = { id: item.id, title: item.title, timer: setTimeout(restart, PER_PDF_MS), loaded: false };
       await noteTry(lib.db, item.id);
       const base64 = await FileSystem.readAsStringAsync(itemFile(item.id, 'document.pdf').uri, { encoding: FileSystem.EncodingType.Base64 });
       injectCommand(web, { type: 'open', name: `${item.title}.pdf`, base64, append: false });
     } catch (err) {
+      if (busy.current) void note({ kind: 'failed', at: Date.now(), title: busy.current.title, detail: err instanceof Error ? err.message : String(err) });
       finish();
       console.warn('The PDF text reader could not start a PDF', err);
     }
@@ -88,16 +110,19 @@ export function PdfTextWorker() {
       if (!msg) return;
       if (msg.type === 'ready') {
         ready.current = true;
+        void note({ kind: 'started', at: Date.now() });
         void next();
       } else if (msg.type === 'documentLoaded' && busy.current) {
         if (msg.ok) busy.current.loaded = true;
         else {
+          void note({ kind: 'failed', at: Date.now(), title: busy.current.title, detail: msg.error });
           finish();
           void next();
         }
       } else if (msg.type === 'docInfo' && busy.current?.loaded) {
-        const { id } = busy.current;
+        const { id, title } = busy.current;
         finish();
+        void note(readerResult(title, msg, Date.now()));
         void indexPdfItem(id, msg)
           .then(() => (itemFile(id, 'pages.json').exists ? openLibrary().then((lib) => forgetTries(lib.db, id)) : undefined))
           .catch((err) => console.warn('Could not clear the PDF read count', err))

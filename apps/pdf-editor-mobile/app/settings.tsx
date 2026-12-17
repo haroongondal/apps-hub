@@ -7,6 +7,7 @@ import { IconButton } from '../src/library/icon-button';
 import { errorMessage } from '../src/library/use-library';
 import { SETTINGS_LEAVES } from '../src/nexus/consent-copy';
 import { AboutYouSettings } from '../src/nexus/about-you-settings';
+import { ReaderStatusSettings } from '../src/nexus/reader-status-settings';
 import { AskMyLife, TodayShare } from '../src/nexus/ask-settings';
 import { ExportNotes } from '../src/nexus/export-settings';
 import { HubNotice, useHubState } from '../src/nexus/hub-notice';
@@ -38,6 +39,7 @@ export default function SettingsScreen() {
         </Group>
       ) : null}
       <AboutYouSettings />
+      <ReaderStatusSettings />
       <AskMyLife />
       <TodayShare />
       <ExportNotes />
