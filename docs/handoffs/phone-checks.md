@@ -8,6 +8,9 @@ Results go back into the app's own handoff under its phone-check heading, with t
 
 ## Results so far (2026-11-26)
 
+A later run against the 2.0.0 builds (2026-12-17 and 18) is in `phone-checks-run-2026-12-17.md`: what passed, the findings,
+and what is left for the owner. The table below is the 2026-11-26 run.
+
 Driven by Claude over USB adb on the owner's phone (real phone, installs through the Store only, one coord claim per app). Builds on the phone: Store 28, AI hub 9 (0.1.5), Deputy 20 (0.2.6), Inflow 20 (0.1.0), Halo 13 (0.7.1), HomeNet 18 (0.2.0), TunnelWall 21 (1.2.1), Strongroom 22 (0.3.0), Nexus 29 (1.4.0), Clipboard 11 (0.2.2). HomeNet to Clipboard were released from main `650f2c7c`, Halo from `19625123`. Numbers below are the item numbers in each app's section.
 
 | App | Passed | Partly or odd | Not run |
