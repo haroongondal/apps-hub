@@ -26,10 +26,33 @@ object ClipLinks {
 
   fun pinnedReader(switchOn: Boolean, callingPackage: String?): Boolean = switchOn && callingPackage == NEXUS_PACKAGE
 
-  // Re-checked per row whatever the SQL returned: hidden kinds (secret, code), images and files never cross.
+  // Re-checked per row whatever the SQL returned: hidden kinds (secret, code), images and files never cross, and neither does a text row that
+  // is only a code (an older build saved some codes as text).
   fun pinnedRow(id: Long, kind: String, text: String?, pinned: Boolean, pinnedAt: Long, source: String?): Array<Any?>? {
-    if (!pinned || kind != ClipKind.TEXT.id || text == null) return null
+    if (!pinned || kind != ClipKind.TEXT.id || text == null || ClipKind.of(false, text, null) == ClipKind.CODE) return null
     return arrayOf(id, cap(text), pinnedAt, source ?: "")
+  }
+
+  /** One stored row as the pinned query reads it, before [pinnedRow] decides whether it may cross. */
+  data class StoredPin(val id: Long, val kind: String, val text: String?, val pinned: Boolean, val pinnedAt: Long, val source: String?)
+
+  // At most this many SQL pages per share query (10,000 rows), so one query stays bounded.
+  const val PINNED_MAX_READS = 50
+
+  /**
+   * One page of the pinned share after [sinceId]. Nexus reads an empty page as the end of the list and deletes what it kept beyond it, so a
+   * full SQL page that [pinnedRow] filters to nothing (only codes) is never served: the next SQL page is read instead. Empty means the table
+   * really ended. Past [PINNED_MAX_READS] it throws, which Nexus reads as a failed read that deletes nothing.
+   */
+  fun pinnedPage(sinceId: Long, fetch: (since: Long, limit: Int) -> List<StoredPin>): List<Array<Any?>> {
+    var since = sinceId
+    repeat(PINNED_MAX_READS) {
+      val batch = fetch(since, PINNED_MAX_ROWS)
+      val rows = batch.mapNotNull { pinnedRow(it.id, it.kind, it.text, it.pinned, it.pinnedAt, it.source) }
+      if (rows.isNotEmpty() || batch.size < PINNED_MAX_ROWS) return rows
+      since = batch.maxOf { it.id }
+    }
+    throw IllegalStateException("Too many pinned codes in a row")
   }
 
   private fun cap(text: String): String {

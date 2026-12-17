@@ -4,6 +4,8 @@ const $ = s => document.querySelector(s);
 const PHONE = document.body.classList.contains('embedded'); // the phone page: shell-mobile.js sets the class first
 let selectMany = false;
 const $$ = s => [...document.querySelectorAll(s)];
+// A button that stays down shows it by colour (class on) and tells a screen reader by aria-pressed.
+const pressed = on => `class="${on ? 'on' : ''}" aria-pressed="${!!on}"`;
 
 // fabric leaves these out of toObject, so locks would vanish on undo and save; id lets undo reselect the same object
 const PROPS = ['lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls', 'name', 'id'];
@@ -13,6 +15,7 @@ const BUNDLED = {
   Jost: 'vendor/fonts/Jost_400Regular vendor/fonts/Jost_700Bold vendor/fonts/Jost_400Regular_Italic vendor/fonts/Jost_700Bold_Italic',
   'Playfair Display': 'vendor/fonts/PlayfairDisplay_400Regular vendor/fonts/PlayfairDisplay_700Bold vendor/fonts/PlayfairDisplay_400Regular_Italic vendor/fonts/PlayfairDisplay_700Bold_Italic',
   'Dancing Script': 'vendor/fonts/DancingScript_400Regular vendor/fonts/DancingScript_700Bold',
+  [ARABIC_FONT]: 'vendor/fonts/NotoNaskhArabic_400Regular vendor/fonts/NotoNaskhArabic_700Bold',
 };
 const FACES = Object.entries(BUNDLED).flatMap(([family, files]) => files.split(' ').map(f => {
   const [, weight, italic] = /_(\d+)\D+?(_Italic)?$/.exec(f);
@@ -134,10 +137,12 @@ function commit() {
   docChanged(s);
   const img = $('#pageList [aria-current] img'); if (img) img.src = pageThumb(canvas);
 }
-// accepts v2 { W, H, pages } and v1 { W, H, canvas } files
+// accepts v2 { W, H, pages } and v1 { W, H, canvas } files; a page side is a number from 1 to 8000 px (Resize stops at 8000),
+// so a hand-made or broken file can't ask the canvas for a size it can't draw
 function parseDoc(text) {
-  const d = JSON.parse(text), list = d.pages ?? (d.canvas && [d.canvas]);
-  if (!(d.W > 0 && d.H > 0 && Array.isArray(list) && list.length && list.every(p => p && typeof p === 'object'))) throw new Error('not a design file');
+  const d = JSON.parse(text), list = d?.pages ?? (d?.canvas && [d.canvas]);
+  const side = v => typeof v === 'number' && v >= 1 && v <= 8000;
+  if (!(side(d?.W) && side(d?.H) && Array.isArray(list) && list.length && list.every(p => p && typeof p === 'object' && !Array.isArray(p)))) throw new Error('not a design file');
   return { W: d.W, H: d.H, pages: list };
 }
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -165,8 +170,12 @@ async function undo() {
   const u = undoStack.pop(); redoStack.push(u);
   await restoreKeep(undoStack.at(-1).s, u.page); docChanged(undoStack.at(-1).s);
 }
+// an edit still waiting for its commit is committed first, as Undo does: it clears what Redo would bring back, so Redo can't
+// throw it away
 async function redo() {
-  if (loading || !redoStack.length) return;
+  if (loading) return;
+  commit();
+  if (!redoStack.length) return;
   const r = redoStack.pop(); undoStack.push(r);
   await restoreKeep(r.s, r.page); docChanged(r.s);
 }
@@ -225,7 +234,12 @@ canvas.on('object:added', ({ target: o }) => {
 });
 canvas.on('object:removed', record);
 canvas.on('object:modified', record);
-canvas.on('text:changed', record);
+// Urdu or Arabic typed into a box: the Arabic font, right to left (rtl.js decides when)
+canvas.on('text:changed', ({ target: o }) => {
+  const p = scriptPatch(o, SANS);
+  if (p) { o.set(p); o.setCoords(); canvas.requestRenderAll(); if (active() === o) inspect(); }
+  record();
+});
 
 function updateSize() {
   $('#sizeLabel').textContent = COPY.sizeLabel(W, H);
@@ -322,32 +336,44 @@ function copySelection(e) {
 document.addEventListener('copy', copySelection);
 document.addEventListener('cut', e => copySelection(e) && del());
 
+// Personal templates (ux-audit D4, Wave 27): placeholder words the owner edits, in the fonts the app bundles.
+// The Urdu line is real Arabic script in ARABIC_FONT, right to left, like any text the owner types in Urdu.
 const TEMPLATES = [
-  { name: 'Sale', bg: '#ffd43b', items: () => [
-    new Circle({ left: W * 0.82, top: H * 0.18, radius: 220 * s(), fill: '#ff6b6b' }),
-    new Textbox('Summer sale', { left: W / 2, top: H * 0.42, width: W * 0.86, fontSize: 150 * s(), fontWeight: 'bold', fontFamily: 'Jost', fill: '#1d2433', textAlign: 'center', lineHeight: 0.95 }),
-    new Textbox('Up to 50% off everything in store', { left: W / 2, top: H * 0.62, width: W * 0.8, fontSize: 46 * s(), fontFamily: SANS, fill: '#1d2433', textAlign: 'center' }),
-    new Rect({ left: W / 2, top: H * 0.78, width: 420 * s(), height: 100 * s(), rx: 50 * s(), ry: 50 * s(), fill: '#1d2433' }),
-    new Textbox('Shop now', { left: W / 2, top: H * 0.78, width: 400 * s(), fontSize: 40 * s(), fontWeight: 'bold', fontFamily: SANS, fill: '#ffd43b', textAlign: 'center' }),
+  { name: 'For sale', bg: '#1d2433', items: () => [
+    new Rect({ left: W / 2, top: H * 0.2, width: W * 0.62, height: 150 * s(), rx: 24 * s(), ry: 24 * s(), fill: '#ffd43b' }),
+    new Textbox('For sale', { left: W / 2, top: H * 0.2, width: W * 0.6, fontSize: 110 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center' }),
+    new Textbox('Item name', { left: W / 2, top: H * 0.42, width: W * 0.84, fontSize: 88 * s(), fontFamily: SANS, fontWeight: 'bold', fill: '#ffffff', textAlign: 'center', lineHeight: 1.05 }),
+    new Textbox('Rs 25,000', { left: W / 2, top: H * 0.7, width: W * 0.8, fontSize: 96 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#ffd43b', textAlign: 'center' }),
+    new Textbox('Message me if you are interested', { left: W / 2, top: H * 0.84, width: W * 0.8, fontSize: 36 * s(), fontFamily: SANS, fill: '#ffffff', textAlign: 'center' }),
   ] },
-  { name: 'Quote', bg: '#1d2433', items: () => [
-    new Textbox('“', { left: W / 2, top: H * 0.26, width: W * 0.3, fontSize: 260 * s(), fontFamily: 'Playfair Display', fill: '#5c7cfa', textAlign: 'center' }),
-    new Textbox('Design is not just what it looks like. Design is how it works.', { left: W / 2, top: H * 0.5, width: W * 0.78, fontSize: 64 * s(), fontFamily: 'Playfair Display', fontStyle: 'italic', fill: '#ffffff', textAlign: 'center', lineHeight: 1.25 }),
-    new Textbox('Steve Jobs', { left: W / 2, top: H * 0.74, width: W * 0.6, fontSize: 34 * s(), fontFamily: SANS, fill: '#aab4c8', textAlign: 'center', charSpacing: 120 }),
+  { name: 'Thank you', bg: '#e7f5ff', items: () => [
+    new Textbox('Thank you', { left: W / 2, top: H * 0.4, width: W * 0.86, fontSize: 130 * s(), fontFamily: 'Dancing Script', fontWeight: 'bold', fill: '#1864ab', textAlign: 'center' }),
+    new Textbox('for being there when it mattered.', { left: W / 2, top: H * 0.58, width: W * 0.78, fontSize: 50 * s(), fontFamily: 'Playfair Display', fontStyle: 'italic', fill: '#1d2433', textAlign: 'center', lineHeight: 1.2 }),
+    new Textbox('Your name', { left: W / 2, top: H * 0.76, width: W * 0.6, fontSize: 40 * s(), fontFamily: SANS, fill: '#495057', textAlign: 'center' }),
   ] },
-  { name: 'Event', bg: '#edf2ff', items: () => [
-    new Rect({ left: W / 2, top: H * 0.12, width: W, height: H * 0.24, fill: '#2f54d8' }),
-    new Textbox('You’re invited', { left: W / 2, top: H * 0.12, width: W * 0.8, fontSize: 64 * s(), fontFamily: 'Dancing Script', fontWeight: '600', fill: '#ffffff', textAlign: 'center' }),
-    new Textbox('Studio open night', { left: W / 2, top: H * 0.45, width: W * 0.84, fontSize: 120 * s(), fontFamily: 'Playfair Display', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center', lineHeight: 1 }),
-    new Line([0, 0, W * 0.3, 0], { left: W / 2, top: H * 0.62, stroke: '#2f54d8', strokeWidth: 6 * s() }),
-    new Textbox('Friday 14 November, 7pm\n22 Market Street', { left: W / 2, top: H * 0.74, width: W * 0.8, fontSize: 44 * s(), fontFamily: SANS, fill: '#1d2433', textAlign: 'center', lineHeight: 1.3 }),
+  { name: 'Invitation', bg: '#fdf8ef', items: () => [
+    new Rect({ left: W / 2, top: H / 2, width: W * 0.88, height: H * 0.88, fill: 'transparent', stroke: '#b08d57', strokeWidth: 6 * s() }),
+    new Textbox('You’re invited', { left: W / 2, top: H * 0.22, width: W * 0.8, fontSize: 80 * s(), fontFamily: 'Dancing Script', fontWeight: 'bold', fill: '#b08d57', textAlign: 'center' }),
+    new Textbox('Dinner at our home', { left: W / 2, top: H * 0.42, width: W * 0.8, fontSize: 96 * s(), fontFamily: 'Playfair Display', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center', lineHeight: 1.05 }),
+    new Line([0, 0, W * 0.24, 0], { left: W / 2, top: H * 0.56, stroke: '#b08d57', strokeWidth: 4 * s() }),
+    new Textbox('Saturday 20 December, 8pm\nYour address\nPlease let us know if you can come', { left: W / 2, top: H * 0.72, width: W * 0.8, fontSize: 44 * s(), fontFamily: SANS, fill: '#1d2433', textAlign: 'center', lineHeight: 1.3 }),
   ] },
-  { name: 'Launch', bg: '#ffffff', items: () => [
-    new Rect({ left: W * 0.2, top: H / 2, width: W * 0.4, height: H, fill: '#12b886' }),
-    new Polygon(starPoints(130 * s()), { left: W * 0.2, top: H / 2, fill: '#ffffff' }),
-    new Textbox('New', { left: W * 0.7, top: H * 0.3, width: W * 0.5, fontSize: 48 * s(), fontFamily: SANS, fontWeight: '600', fill: '#12b886' }),
-    new Textbox('The everyday bag, rebuilt', { left: W * 0.7, top: H * 0.48, width: W * 0.5, fontSize: 84 * s(), fontFamily: SANS, fontWeight: 'bold', fill: '#1d2433', lineHeight: 1.05 }),
-    new Textbox('Lighter, tougher, and out today.', { left: W * 0.7, top: H * 0.7, width: W * 0.5, fontSize: 36 * s(), fontFamily: SANS, fill: '#5b6475' }),
+  { name: 'Eid Mubarak', bg: '#0b3d2e', items: () => [
+    new Circle({ left: W / 2, top: H * 0.2, radius: 92 * s(), fill: '#f2c94c' }),
+    new Circle({ left: W / 2 + 38 * s(), top: H * 0.2 - 20 * s(), radius: 82 * s(), fill: '#0b3d2e' }),
+    new Polygon(starPoints(24 * s()), { left: W / 2 + 96 * s(), top: H * 0.13, fill: '#f2c94c' }),
+    new Textbox('عید مبارک', { left: W / 2, top: H * 0.44, width: W * 0.86, fontSize: 150 * s(), fontFamily: ARABIC_FONT, fontWeight: 'bold', direction: 'rtl', fill: '#f2c94c', textAlign: 'center' }),
+    new Textbox('Eid Mubarak', { left: W / 2, top: H * 0.62, width: W * 0.8, fontSize: 72 * s(), fontFamily: 'Playfair Display', fill: '#ffffff', textAlign: 'center' }),
+    new Textbox('With love from Your name and family', { left: W / 2, top: H * 0.78, width: W * 0.8, fontSize: 38 * s(), fontFamily: SANS, fill: '#cfe8dc', textAlign: 'center' }),
+  ] },
+  { name: 'Birthday', bg: '#fff0f6', items: () => [
+    new Circle({ left: W * 0.14, top: H * 0.14, radius: 40 * s(), fill: '#f783ac' }),
+    new Circle({ left: W * 0.86, top: H * 0.2, radius: 28 * s(), fill: '#ffd43b' }),
+    new Circle({ left: W * 0.2, top: H * 0.86, radius: 30 * s(), fill: '#74c0fc' }),
+    new Polygon(starPoints(34 * s()), { left: W * 0.82, top: H * 0.82, fill: '#f783ac' }),
+    new Textbox('Happy birthday', { left: W / 2, top: H * 0.34, width: W * 0.86, fontSize: 110 * s(), fontFamily: 'Dancing Script', fontWeight: 'bold', fill: '#c2255c', textAlign: 'center' }),
+    new Textbox('Name', { left: W / 2, top: H * 0.52, width: W * 0.8, fontSize: 120 * s(), fontFamily: 'Playfair Display', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center' }),
+    new Textbox('Wishing you a wonderful year ahead', { left: W / 2, top: H * 0.68, width: W * 0.78, fontSize: 42 * s(), fontFamily: SANS, fill: '#5b6475', textAlign: 'center' }),
   ] },
 ];
 async function applyTemplate(t) {
@@ -367,7 +393,12 @@ function buildItems(layout) {
   return layout.items.map(it => {
     const pos = { left: it.x * W, top: it.y * H }, w = it.w * W, h = it.h * H, fill = it.fill || '#1d2433';
     switch (it.type) {
-      case 'text': return new Textbox(it.text || '', { ...pos, width: w, fontSize: (it.size || 0.05) * m, fontFamily: it.font || SANS, fontWeight: it.bold ? 'bold' : 'normal', fontStyle: it.italic ? 'italic' : 'normal', textAlign: it.align || 'center', fill });
+      case 'text': {
+        const t = new Textbox(it.text || '', { ...pos, width: w, fontSize: (it.size || 0.05) * m, fontFamily: it.font || SANS, fontWeight: it.bold ? 'bold' : 'normal', fontStyle: it.italic ? 'italic' : 'normal', textAlign: it.align || 'center', fill });
+        const p = scriptPatch(t, SANS);
+        if (p) t.set(p);
+        return t;
+      }
       case 'rect': return new Rect({ ...pos, width: w, height: h, rx: (it.round || 0) * Math.min(w, h), ry: (it.round || 0) * Math.min(w, h), fill });
       case 'circle': return new Circle({ ...pos, radius: Math.min(w, h) / 2, fill });
       case 'star': return new Polygon(starPoints(Math.min(w, h) / 2), { ...pos, fill });
@@ -693,18 +724,21 @@ function del() {
   if (!objs.length || active().isEditing) return;
   canvas.discardActiveObject(); canvas.remove(...objs); canvas.requestRenderAll();
 }
+// a group takes its topmost member's layer, and an ungroup leaves the members in the group's layer, not on top
 function group() {
-  const objs = canvas.getActiveObjects(); if (objs.length < 2) return;
+  const sel = canvas.getActiveObjects(); if (sel.length < 2) return;
+  const { members, at } = groupPlace(canvas.getObjects(), sel);
   canvas.discardActiveObject();
-  restoring = true; canvas.remove(...objs); restoring = false;
-  const g = new Group(objs);
-  canvas.add(g); canvas.setActiveObject(g); canvas.requestRenderAll();
+  restoring = true; canvas.remove(...members); restoring = false;
+  const g = new Group(members);
+  canvas.insertAt(at, g); canvas.setActiveObject(g); canvas.requestRenderAll();
 }
 function ungroup() {
   const g = active(); if (!g || g.type !== 'group') return;
+  const at = canvas.getObjects().indexOf(g);
   restoring = true;
   const objs = g.removeAll();
-  canvas.remove(g); canvas.add(...objs);
+  canvas.remove(g); canvas.insertAt(at, ...objs);
   restoring = false;
   canvas.setActiveObject(new fabric.ActiveSelection(objs, { canvas }));
   canvas.requestRenderAll(); record();
@@ -725,9 +759,11 @@ function alignToPage(where) {
   o.setPositionByOrigin(new Point(x, y), 'center', 'center'); o.setCoords();
   canvas.requestRenderAll(); record();
 }
+// several items move one by one (fabric's stack takes only objects on the page, never the selection box)
 function arrange(how) {
-  const o = active(); if (!o) return;
-  ({ front: () => canvas.bringObjectToFront(o), back: () => canvas.sendObjectToBack(o), forward: () => canvas.bringObjectForward(o), backward: () => canvas.sendObjectBackwards(o) })[how]();
+  if (!active()) return;
+  const move = { front: 'bringObjectToFront', back: 'sendObjectToBack', forward: 'bringObjectForward', backward: 'sendObjectBackwards' }[how];
+  for (const x of arrangeOrder(how, canvas.getObjects(), canvas.getActiveObjects())) canvas[move](x);
   canvas.requestRenderAll(); record();
 }
 
@@ -779,12 +815,12 @@ function inspect() {
       <h3>Font</h3>
       <select id="ff" aria-label="Font" style="width:100%">${fontOptions(o.fontFamily)}</select>
       <div class="row" style="margin-top:6px"><input type="number" id="fs" min="4" max="2000" value="${Math.round(o.fontSize)}" style="width:72px" aria-label="Font size">
-        <button id="fb" class="${['bold', '600', '700', '800', '900'].includes(String(o.fontWeight)) ? 'on' : ''}" aria-label="Bold"><b>B</b></button>
-        <button id="fi" class="${o.fontStyle === 'italic' ? 'on' : ''}" aria-label="Italic"><i>I</i></button>
-        <button id="fu" class="${o.underline ? 'on' : ''}" aria-label="Underline"><u>U</u></button></div>
-      <div class="grid3">${['left', 'center', 'right'].map(a => `<button data-ta="${a}" class="${o.textAlign === a ? 'on' : ''}">${a[0].toUpperCase() + a.slice(1)}</button>`).join('')}</div>
+        <button id="fb" ${pressed(['bold', '600', '700', '800', '900'].includes(String(o.fontWeight)))} aria-label="Bold"><b>B</b></button>
+        <button id="fi" ${pressed(o.fontStyle === 'italic')} aria-label="Italic"><i>I</i></button>
+        <button id="fu" ${pressed(o.underline)} aria-label="Underline"><u>U</u></button></div>
+      <div class="grid3">${['left', 'center', 'right'].map(a => `<button data-ta="${a}" ${pressed(o.textAlign === a)}>${a[0].toUpperCase() + a.slice(1)}</button>`).join('')}</div>
       <div class="row" style="margin-top:6px"><label for="lh">Line spacing</label><input type="number" id="lh" min="0.5" max="4" step="0.05" value="${+o.lineHeight}" style="width:72px"></div>
-      <div class="row"><label for="cs">Letter spacing</label><input type="number" id="cs" min="-200" max="2000" step="10" value="${+o.charSpacing}" style="width:72px"></div>` : ''}
+      ${o.direction === 'rtl' ? '' : `<div class="row"><label for="cs">Letter spacing</label><input type="number" id="cs" min="-200" max="2000" step="10" value="${+o.charSpacing}" style="width:72px"></div>`}` : ''}
     ${isImg ? `
       <h3>Colours in this photo</h3>
       ${palette.length ? `<div class="swatches" id="photoColors">${palette.map(c => `<button class="swatch" style="background:${c}" title="${c}" aria-label="Use ${c} as the page background"></button>`).join('')}</div>
@@ -913,7 +949,6 @@ document.addEventListener('keydown', e => {
 });
 
 const download = (ext, data) => native.saveFile({ name: `${docName()}.${ext}`, ext, data });
-const dataURLtoBytes = u => Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0));
 const rgba = c => {
   if (typeof c !== 'string' || !c) return null;
   const [r, g, b, a] = new fabric.Color(c).getSource();
@@ -925,8 +960,9 @@ const fontFile = src => {
   return fontData.get(src);
 };
 async function pdfFont(o, doc, embedded) {
+  // Urdu and Arabic need their letters joined, which one glyph per letter cannot do, so they go in the image layer
   if (!(o instanceof FabricText && Object.hasOwn(BUNDLED, o.fontFamily) && rgba(o.fill) && !(o.stroke && o.strokeWidth) && !o.shadow && !o.path
-    && !o.clipPath && !o.backgroundColor && !o.textBackgroundColor && o.direction !== 'rtl' && o.isEmptyStyles()
+    && !o.clipPath && !o.backgroundColor && !o.textBackgroundColor && o.direction !== 'rtl' && !hasArabicScript(o.text) && o.isEmptyStyles()
     // pdf-lib writes these into the page as given, so a string from the file would become PDF commands
     && [o.fontSize, ...o.calcTransformMatrix()].every(Number.isFinite))) return null;
   const italic = o.fontStyle === 'italic' || o.fontStyle === 'oblique', face = pickFace(o.fontFamily, o.fontWeight, italic);
@@ -1059,8 +1095,16 @@ const MENU = {
 };
 native.onMenu(cmd => MENU[cmd]?.());
 
+// The open panel's rail tab is drawn on and pressed; touch.js calls this too when Done closes a sheet.
+function markRail(isOn) {
+  for (const b of document.querySelectorAll('nav.rail button[data-tab]')) {
+    const on = !!isOn(b.dataset.tab);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
 $$('nav.rail button[data-tab]').forEach(b => b.onclick = () => {
-  $$('nav.rail button[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  markRail(t => t === b.dataset.tab);
   $$('.drawer section').forEach(p => p.classList.toggle('on', p.dataset.panel === b.dataset.tab));
 });
 $('#openMedia').onclick = () => native.media.openWindow();

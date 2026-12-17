@@ -64,6 +64,32 @@ export class AssertionFailedError extends Error {}
 // An impostor engine disables every guard that reads the page through it at once.
 export class UntrustedPageError extends Error {}
 
+export class NavigationBlockedError extends Error {
+  constructor(readonly host: string | null) {
+    super(
+      host === null
+        ? 'navigation blocked: only http and https addresses with a site name can be opened'
+        : `navigation blocked: ${host} is not one of this automation's sites. ` +
+            `To let it go there, add ${host} to the automation's allowed sites.`
+    )
+  }
+}
+
+export class NeedsYouError extends Error {
+  readonly stepIndex: number
+
+  constructor(stepIndex: number, problem: string) {
+    super(`Step ${stepIndex + 1} needs you: ${problem}. A scheduled run does not repair steps, so it stopped`)
+    this.stepIndex = stepIndex
+  }
+}
+
+export class UnattendedHoldError extends Error {
+  constructor(minutes: number) {
+    super(`nobody answered the hold within ${minutes} minutes, so this scheduled run stopped`)
+  }
+}
+
 export class BrowserPausedError extends Error {
   constructor() {
     super('the browser is paused — resume or cancel before starting another run')

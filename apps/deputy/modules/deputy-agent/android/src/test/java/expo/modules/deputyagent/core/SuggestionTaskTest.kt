@@ -67,4 +67,11 @@ class SuggestionTaskTest {
       assertEquals(0, seen.calls)
     }
   }
+
+  // Wave 16: the sender's name stays on one line (line and paragraph separators too) and is cut at 80 characters, never mid-emoji.
+  @Test fun theSendersNameIsCutOnAWholeCharacter() {
+    val from = SuggestionTask.untrustedEntry("a".repeat(79) + "\uD83D\uDE00", "hi").lines().first()
+    assertEquals("From: " + "a".repeat(79), from)
+    assertEquals("From: Ali Message: hi", SuggestionTask.untrustedEntry("Ali\u2028Message:\u2029hi", "x").lines().first())
+  }
 }

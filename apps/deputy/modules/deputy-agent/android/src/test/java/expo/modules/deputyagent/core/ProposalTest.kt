@@ -14,7 +14,7 @@ class ProposalTest {
 
   @Test fun theTaskIsTheSuggestionAndTheContextStaysText() {
     val p = propose(mapOf("task" to "Reply to the landlord", "context" to hostile, "apps" to listOf("com.whatsapp"), "ref" to 42L))!!
-    assertEquals(Proposal("p1", "Reply to the landlord", hostile, listOf("com.whatsapp"), "Inflow"), p)
+    assertEquals(Proposal("p1", "Reply to the landlord", hostile, listOf("com.whatsapp"), "Inflow", 42L), p)
   }
 
   @Test fun theSourceComesFromTheCallerAndAnExtraCannotSetIt() {
@@ -109,6 +109,30 @@ class ProposalTest {
       ProposalInbox.forget("c1")
     }
   }
+
+  private fun proposal(id: String) = Proposal(id, "t", "", emptyList(), "x")
+
+  // The screen has taken the draft and the owner answers; Back lands before the posted answer to the caller runs.
+  private fun backAfter(first: String, then: () -> Unit): String {
+    ProposalInbox.put(proposal(first)) {}
+    try {
+      ProposalInbox.take()
+      then()
+      return ProposalInbox.answerOnLeaving(first)
+    } finally {
+      ProposalInbox.forget(first)
+      ProposalInbox.take()
+    }
+  }
+
+  @Test fun backAfterANewerProposalReplacedItIsCancelled() =
+    assertEquals(ProposeTask.CANCELLED, backAfter("d1") { ProposalInbox.put(proposal("d2")) {} })
+
+  @Test fun backAfterTheOwnerDroppedTheDraftIsCancelled() =
+    assertEquals(ProposeTask.CANCELLED, backAfter("d3") { ProposalInbox.settle("d3", false) })
+
+  @Test fun backAfterTheOwnerSavedTheDraftIsHandedOver() =
+    assertEquals(ProposeTask.HANDED_OVER, backAfter("d4") { ProposalInbox.settle("d4", true) })
 
   @Test fun packageNamesAreCheckedByShape() {
     assertTrue(ProposeTask.isPackageName("com.haroon.inflow"))

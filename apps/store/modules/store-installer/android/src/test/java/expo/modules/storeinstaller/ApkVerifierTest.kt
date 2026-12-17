@@ -2,6 +2,7 @@ package expo.modules.storeinstaller
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApkVerifierTest {
@@ -18,15 +19,28 @@ class ApkVerifierTest {
 
   @Test fun acceptsMatchingApk() = assertNull(check())
 
-  @Test fun rejectsTamperedBytes() = assertEquals("SHA-256 mismatch", check(actualSha = "0".repeat(64)))
+  @Test fun rejectsTamperedBytes() = assertEquals("The downloaded file is not the one that was published.", check(actualSha = "0".repeat(64)))
 
-  @Test fun rejectsWrongPackage() = assertEquals("package is evil.app, expected app.netlens", check(pkg = "evil.app"))
+  @Test fun rejectsWrongPackage() = assertEquals("The downloaded file is a different app (evil.app), not app.netlens.", check(pkg = "evil.app"))
 
-  @Test fun rejectsUnparseableArchive() = assertEquals("package is null, expected app.netlens", check(pkg = null))
+  @Test fun rejectsUnparseableArchive() = assertEquals("The downloaded file is not an app Android can read.", check(pkg = null))
 
   @Test fun rejectsForeignOrExtraSigner() {
-    assertEquals("signing certificate mismatch", check(certs = listOf("1".repeat(64))))
-    assertEquals("signing certificate mismatch", check(certs = listOf(cert, "1".repeat(64))))
-    assertEquals("signing certificate mismatch", check(certs = emptyList()))
+    assertEquals("The downloaded file is not signed with your release key.", check(certs = listOf("1".repeat(64))))
+    assertEquals("The downloaded file is not signed with your release key.", check(certs = listOf(cert, "1".repeat(64))))
+    assertEquals("The downloaded file is not signed with your release key.", check(certs = emptyList()))
+  }
+
+  // The owner reads these after "Install failed"; each must be one full sentence (the Store adds its own advice after it).
+  @Test fun everyRefusalIsOnePlainSentence() {
+    val all = listOf(check(actualSha = "0".repeat(64)), check(pkg = "evil.app"), check(pkg = null), check(certs = emptyList()))
+    for (m in all) {
+      assertTrue(m!!, m.endsWith(".") && m[0].isUpperCase())
+      assertTrue(m, !m.contains("SHA") && !m.contains("null") && !m.contains("mismatch"))
+    }
+  }
+
+  @Test fun aRefusalIsASecurityExceptionSoOlderCatchesStillStopTheInstall() {
+    assertTrue(VerifyFailed("x") is SecurityException)
   }
 }

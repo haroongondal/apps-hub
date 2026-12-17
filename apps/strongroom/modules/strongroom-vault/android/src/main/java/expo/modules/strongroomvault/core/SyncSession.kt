@@ -57,6 +57,13 @@ class SyncSession(
 
   val isOn: Boolean get() = transport != null && settings.load().mode == SyncMode.ON
 
+  /**
+   * Whether the 15-minute background download job should stay scheduled. Only while sync is on: off, waiting for setup or for a
+   * sign-in (a refused token), the job's download does nothing, so it cancels itself rather than wake the phone 96 times a day.
+   * Turning sync on and signing in schedule it again.
+   */
+  val keepsBackgroundJob: Boolean get() = isOn
+
   fun status(): SyncStatus {
     val s = settings.load()
     val state = when {
@@ -205,6 +212,47 @@ class SyncSession(
       return recording(offlineIsNormal = true) { SyncClient.download(store, t, token) }
     } finally {
       token.fill(0)
+    }
+  }
+
+  /**
+   * Restore from a sealed backup file (P8) onto a phone with no vault. Everything is checked before anything is written; null for a wrong
+   * password or account key, else how many records don't open on this version (kept unchanged). Sync stays off: the owner turns it on or signs in afterwards, under the usual rules (a server holding another
+   * vault is refused as DIFFERENT_VAULT). The account key of a header that needs one reaches the Keystore before the header does.
+   */
+  @Synchronized fun restore(b: Backup, password: CharArray, accountKey: ByteArray?): Int? {
+    check(store.header() == null) { "already set up" }
+    val needsKey = VaultBackup.needsAccountKey(b)
+    val k = VaultBackup.open(b, password, accountKey) ?: return null
+    try {
+      for (s in listOf(SyncSecret.LOGIN_TOKEN, SyncSecret.READ_TOKEN, SyncSecret.NEXT_LOGIN, SyncSecret.NEXT_READ)) secrets.delete(s)
+      settings.save(SyncState())
+      if (needsKey) storeAll(listOf(SyncSecret.ACCOUNT_KEY to accountKey!!))
+      return vault.installRestored(b.headerJson, b.records, k)
+    } finally {
+      k.fill(0)
+    }
+  }
+
+  /**
+   * "Can I get back in?": the whole server copy, pulled with the read token as a new phone would, opened with this phone's vault key.
+   * Read only: nothing is pushed, staged, merged or recorded, and a refusal or a lost connection leaves the sync state as it was.
+   */
+  @Synchronized fun checkServerCopy(): ServerCopy {
+    val t = server()
+    requireOn()
+    val k = vault.keyCopy() ?: throw IllegalStateException("locked")
+    try {
+      val token = secrets.get(SyncSecret.READ_TOKEN) ?: throw SyncAuthError()
+      try {
+        val p = SyncClient.pullAll(t, token, 0)
+        val same = Header.fromJson(p.header)?.let { it == header() } == true
+        return RecoveryCheck.serverCopy(p.rows.map { it.id to it.sealed }, p.skipped, same) { id, sealed -> VaultFormat.openEntry(k, id, sealed) }
+      } finally {
+        token.fill(0)
+      }
+    } finally {
+      k.fill(0)
     }
   }
 

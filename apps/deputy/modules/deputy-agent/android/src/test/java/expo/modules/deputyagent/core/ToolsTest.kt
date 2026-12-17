@@ -72,6 +72,19 @@ class ToolsTest {
     ).forEach { assertTrue(it.toString(), it is Call.Invalid) }
   }
 
+  // An option is a button on the question card and the notification: a JSON null read as text was a button saying "null",
+  // and an empty one a blank button.
+  @Test fun askUserDropsOptionsThatAreNullOrBlank() {
+    assertEquals(Call.Ask("Which?", listOf("A", "2", "B")), parse("ask_user", """{"question":"Which?","options":[null,"A",""," ",2,"  B  "]}"""))
+  }
+
+  // A number copied from an Urdu or Arabic contact card has Arabic-Indic digits; they went into the link as they were, and
+  // WhatsApp or the SMS app could not read the number.
+  @Test fun openChatWritesANumberInOtherScriptsWithLatinDigits() {
+    assertEquals(Call.Act(Action.OpenLink("whatsapp://send?phone=923001234567&text=hi"), false), parse("open_chat", """{"app":"whatsapp","phone":"+٩٢ ٣٠٠ ١٢٣٤٥٦٧","text":"hi"}"""))
+    assertEquals(Call.Act(Action.OpenLink("smsto:+923001234567?body=hi"), false), parse("open_chat", """{"app":"sms","phone":"+۹۲ ۳۰۰ ۱۲۳۴۵۶۷","text":"hi"}"""))
+  }
+
   @Test fun everyAdvertisedToolIsUnderstood() = Tools.specs(images = true).forEach {
     val parsed = parse(it.name)
     assertTrue("${it.name}: $parsed", parsed !is Call.Invalid || !(parsed as Call.Invalid).error.startsWith("Unknown tool"))

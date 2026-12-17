@@ -1,5 +1,8 @@
+import { passwordToSave } from './capture-rules.ts';
+import { foldDigits, isCodeBox } from './otp-words.ts';
+
 type Row = { id: string; name: string; username: string; totp?: boolean };
-type Candidates = { locked: boolean; rows: Row[] };
+type Candidates = { locked: boolean; rows: Row[]; gated?: boolean };
 type TotpState = { code: string; secondsLeft: number; period: number };
 
 const MENU_CSS = `
@@ -28,10 +31,7 @@ const passwordFields = () => [...document.querySelectorAll<HTMLInputElement>('in
 const isUserField = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement && ['text', 'email', 'tel'].includes(el.type) && !el.disabled && !el.readOnly && visible(el);
 
-// DESIGN §15.2's bounded keyword heuristic, mirroring FormDetector.kt (including its Roman-Urdu words).
-// "security code" and "card code" are excluded with the CVC words: they are payment fields, not codes.
-const OTP_WORD = /(^|[^a-z0-9])(code|otp|pin|verification|2\s?fa|confirmation|tasdeeq|tasdiq|tasdeek)([^a-z0-9]|$)/i;
-const OTP_NOT = /(^|[^a-z0-9])(cvc|cvv|csc|card|postal|post|zip|country|area|security)([^a-z0-9]|$)/i;
+// DESIGN §15.2's bounded keyword heuristic, mirroring FormDetector.kt (Roman-Urdu, Urdu and Arabic words included); the lists live in otp-words.ts.
 const camelLower = (text: string) => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
 
 function fieldText(el: HTMLInputElement): string {
@@ -41,17 +41,13 @@ function fieldText(el: HTMLInputElement): string {
   return parts.join(' ');
 }
 
-/** autocomplete="one-time-code" first, then a named code box that is numeric or 4–8 characters long. */
+/** autocomplete="one-time-code" first, then a named code box (rules in otp-words.ts). */
 function isOtpField(el: Element): boolean {
   if (!(el instanceof HTMLInputElement) || el.type === 'password' || el.disabled || el.readOnly || !visible(el)) return false;
-  if (!['text', 'tel', 'number'].includes(el.type)) return false;
-  const text = camelLower(fieldText(el));
-  if (OTP_NOT.test(text)) return false;
-  if (el.autocomplete.split(/\s+/).some((token) => token.toLowerCase() === 'one-time-code')) return true;
-  if (!OTP_WORD.test(text)) return false;
-  const numeric = el.type === 'number' || el.inputMode === 'numeric'
-    || /(\[0-9\]|\\d|0-9)/.test(el.getAttribute('pattern') ?? '');
-  return numeric || (el.maxLength >= 4 && el.maxLength <= 8);
+  return isCodeBox({
+    type: el.type, text: camelLower(foldDigits(fieldText(el))), autocomplete: el.autocomplete,
+    inputMode: el.inputMode, pattern: el.getAttribute('pattern') ?? '', maxLength: el.maxLength,
+  });
 }
 
 const otpFields = (scope: ParentNode) =>
@@ -72,19 +68,35 @@ function setValue(el: HTMLInputElement, value: string) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+// Password boxes the person typed or pasted into (or Strongroom filled on their click); a box a page filled from script is ignored.
+const typedBoxes = new WeakSet<HTMLInputElement>();
+window.addEventListener('input', (e) => {
+  if (e.isTrusted && e.target instanceof HTMLInputElement && e.target.type === 'password') typedBoxes.add(e.target);
+}, true);
+
 function fillForm(username: string, password: string, near?: HTMLInputElement): ParentNode {
   const all = passwordFields();
-  const pw = (near && all.find((p) => p === near || usernameFor(p) === near)) ?? all[0];
+  // From the page menu, never a password box in another form: on a username-only step beside a sign-up form, the chosen box alone is filled.
+  const pw = (near && all.find((p) => p === near || usernameFor(p) === near)) ?? all.find((p) => !near || p.form === near.form);
   const user = pw ? usernameFor(pw) : near && isUserField(near) ? near : null;
   if (user && username) setValue(user, username);
-  if (pw) setValue(pw, password);
+  if (pw) {
+    setValue(pw, password);
+    typedBoxes.add(pw);
+  }
   return pw?.form ?? near?.form ?? document;
 }
 
 /** §15.2: a chosen login's code targets every otp field in that form, never another form on the page. */
 function fillCodes(state: TotpState | null, scope: ParentNode) {
   if (!state) return;
-  for (const field of otpFields(scope)) setValue(field, state.code);
+  const fields = otpFields(scope);
+  // A row of one-digit boxes takes one digit each; often only the first box names itself a code box, so its one-digit neighbours count too.
+  const digits = fields.some((f) => f.maxLength === 1)
+    ? [...scope.querySelectorAll<HTMLInputElement>('input')].filter((i) => i.maxLength === 1 && ['text', 'tel', 'number'].includes(i.type) && !i.disabled && !i.readOnly && visible(i))
+    : [];
+  if (digits.length === state.code.length) return digits.forEach((box, i) => setValue(box, state.code[i]!));
+  for (const field of fields) if (field.maxLength !== 1) setValue(field, state.code);
 }
 
 let menu: HTMLElement | null = null;
@@ -156,12 +168,13 @@ async function offerCodes(field: HTMLInputElement) {
   if (found.locked) return showMenu(field, [{ html: ['Strongroom is locked', 'Click to unlock'], run: () => void send({ type: 'openPopup' }) }]);
   const coded = found.rows.filter((row) => row.totp);
   if (coded.length === 0) return;
-  const states = await Promise.all(coded.map(async (row) => ({ row, state: await send<TotpState | null>({ type: 'totpCode', id: row.id }) })));
+  // With the fingerprint on every code fetch asks for a touch, so nothing is previewed: the menu lists the logins and the click fetches the code.
+  const states = await Promise.all(coded.map(async (row) => ({ row, state: found.gated ? null : await send<TotpState | null>({ type: 'totpCode', id: row.id }) })));
   if (document.activeElement !== field || field.value !== '') return;
-  const items = states.filter((entry): entry is { row: Row; state: TotpState } => entry.state !== null);
+  const items = states.filter((entry): entry is { row: Row; state: TotpState | null } => found.gated === true || entry.state !== null);
   if (items.length === 0) return;
   showMenu(field, items.map(({ row, state }) => ({
-    html: [grouped(state.code), `· ${row.name}`],
+    html: [state ? grouped(state.code) : 'Use code', `· ${row.name}`],
     run: async () => {
       // A displayed code goes stale; fetch the current one at click time and never fill the menu's copy.
       const current = await send<TotpState | null>({ type: 'totpCode', id: row.id });
@@ -186,26 +199,31 @@ window.addEventListener('scroll', hideMenu, true);
 window.addEventListener('resize', hideMenu);
 
 let lastReport = { value: '', at: 0 };
-function report(pw: HTMLInputElement) {
-  if (!pw.value || (pw.value === lastReport.value && Date.now() - lastReport.at < 2000)) return;
+// A change-password page often keeps the account name in a hidden autocomplete=username box rather than a visible one.
+const namedUsername = (scope: ParentNode) => [...scope.querySelectorAll<HTMLInputElement>('input')]
+  .find((i) => i.value && (i.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/).includes('username'))?.value ?? '';
+/** Saves the password capture-rules.ts picks from the form's password boxes: on a change form the new one, never the current one. */
+function report(scope: ParentNode) {
+  const boxes = [...scope.querySelectorAll<HTMLInputElement>('input[type=password]')];
+  const chosen = passwordToSave(boxes.map((b) => ({ value: b.value, autocomplete: b.getAttribute('autocomplete') ?? '', typed: typedBoxes.has(b) })));
+  const pw = chosen && boxes[chosen.index];
+  if (!pw || (pw.value === lastReport.value && Date.now() - lastReport.at < 2000)) return;
   lastReport = { value: pw.value, at: Date.now() };
-  void send({ type: 'capture', username: usernameFor(pw)?.value ?? '', password: pw.value });
+  const current = chosen.current === undefined ? {} : { current: boxes[chosen.current].value };
+  void send({ type: 'capture', username: usernameFor(pw)?.value || namedUsername(scope), password: pw.value, change: chosen.change, ...current });
 }
-const filledPassword = (scope: ParentNode) => [...scope.querySelectorAll<HTMLInputElement>('input[type=password]')].find((p) => p.value);
 
 // A script's own el.click() or synthetic key event is not a sign-in; only the person's real input counts.
 // On window, registered at document_start, so a page that stops the event in its own early capture listener cannot hide the sign-in.
 window.addEventListener('submit', (e) => {
-  const pw = e.isTrusted && e.target instanceof HTMLFormElement ? filledPassword(e.target) : undefined;
-  if (pw) report(pw);
+  if (e.isTrusted && e.target instanceof HTMLFormElement) report(e.target);
 }, true);
 window.addEventListener('keydown', (e) => {
-  if (e.isTrusted && e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'password') report(e.target);
+  if (e.isTrusted && e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'password') report(e.target.form ?? document);
 }, true);
 window.addEventListener('click', (e) => {
   const button = e.isTrusted && e.target instanceof Element ? e.target.closest('button, input[type=submit], [role=button]') : null;
-  const pw = button && filledPassword(button.closest('form') ?? document);
-  if (pw) report(pw);
+  if (button) report(button.closest('form') ?? document);
 }, true);
 
 // The popup names a login by id only; the worker then checks the page this script is really running on.

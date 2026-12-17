@@ -149,6 +149,15 @@ test('a long file inside a multi-file source keeps its own cuts and offset', () 
   assert.deepEqual(times, [1, 301, 300 + windows[2].keepFromMs / 1000 + 1, 300 + windows[3].keepFromMs / 1000 + 1]);
 });
 
+test("the last words of one file of a multi-file recording are kept, as the last file's are", () => {
+  // Whisper may time the last words of a file slightly past its end; the next file starts afresh, so nothing else holds them.
+  const source = [file('f0', 1), file('f1', 1, 60_000)];
+  const windows = planSource(source, LIMIT);
+  assert.deepEqual(windows.map((w) => [w.keepFromMs, w.keepToMs]), [[0, 60_000], [0, 60_000]]);
+  const out = stitchTranscripts(windows.map((window, i) => ({ window, segments: [seg(`start ${i}`, 1, 3), seg(`end ${i}`, 59.8, 60.4)] })));
+  assert.deepEqual(out.map((s) => s.text), ['start 0', 'end 0', 'start 1', 'end 1']);
+});
+
 test('a source that is empty or out of order is refused', () => {
   assert.throws(() => planSource([], LIMIT), RangeError);
   assert.throws(() => planSource([file('a', 5, 60_000), file('b', 5, 0)], LIMIT), RangeError);

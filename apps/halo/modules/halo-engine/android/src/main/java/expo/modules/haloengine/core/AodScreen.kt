@@ -65,8 +65,9 @@ data class NoteGroup(val pkg: String, val category: String?, val count: Int)
 class NoteIcons(private val ownPkg: String, private val cap: Int = 200) {
   private val notes = LinkedHashMap<String, Pair<String, String?>>()
 
+  /** True when the row changed. A key posted again as secret or ineligible loses its icon. */
   fun posted(n: PostedNote): Boolean {
-    if (!NotifyRules.eligible(n, ownPkg) || n.secret) return false
+    if (!NotifyRules.eligible(n, ownPkg) || n.secret) return notes.remove(n.key) != null
     notes.remove(n.key)
     notes[n.key] = n.pkg to n.category
     while (notes.size > cap) notes.remove(notes.keys.first())

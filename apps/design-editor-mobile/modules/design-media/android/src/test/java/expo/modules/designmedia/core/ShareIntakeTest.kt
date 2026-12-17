@@ -81,6 +81,15 @@ class ShareIntakeTest {
   }
 
   @Test
+  fun aBatchNamedMoreThanADayAheadAfterTheClockMovedBackExpires() {
+    val now = 10_000_000_000_000L
+    val farAhead = (now + SHARE_AHEAD_MS + 1).toString()
+    val dayAhead = (now + SHARE_AHEAD_MS).toString()
+    val minuteAhead = (now + 60_000).toString()
+    assertEquals(listOf(farAhead), expiredBatches(listOf(farAhead, dayAhead, minuteAhead, now.toString()), now))
+  }
+
+  @Test
   fun theSameShareRebuiltAfterTheAppWasKilledIsNotTakenTwice() {
     val now = 10_000_000_000_000L
     val uris = listOf("content://media/external/images/media/1", "content://media/external/images/media/2")

@@ -20,7 +20,7 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
       if (result.ok) return onUnlocked();
       if (result.message !== null) setMessage(result.message);
     } catch {
-      if (alive.current) setMessage("Inflow couldn't ask for your fingerprint. Close and reopen the app, then try again.");
+      if (alive.current) setMessage("Inflow couldn't ask for your fingerprint. Tap Unlock to try again, and if it keeps happening, close and reopen the app.");
     } finally {
       inFlight.current = false;
     }

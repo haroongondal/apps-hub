@@ -323,3 +323,9 @@ These are where the build differs from, or settles, what is written above.
 HomeNet "new device on your Wi-Fi" and TunnelWall "an app contacted a tracker" on the edge; Android 16 progress
 notifications (deliveries, rides) drawn around the edge by Halo; Clipboard suggesting actions for copied addresses;
 "what did I do last Saturday" day pages.
+
+Design Editor reels (Wave 24, not built): Inflow's "Coming up" event names (a wedding, Eid, a trip) could suggest a reel
+of the photos from that day afterwards, read only through Inflow's share with its own switch on and shown as a chip on
+the reel screen; and Deputy's `make_video` could hand its photos to the reel engine as a `PROPOSE_TASK`-style draft that
+opens the reel screen with the picks, so nothing renders without the owner's tap. Both need another app's switch and
+the owner's say.

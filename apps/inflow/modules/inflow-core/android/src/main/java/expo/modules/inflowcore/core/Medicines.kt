@@ -26,7 +26,10 @@ data class Dose(val medicineId: Long, val dueAt: Long, val windowEnd: Long, val 
 
 data class Snooze(val medicineId: Long, val dueAt: Long, val count: Int, val at: Long)
 
-data class ReminderState(val lastTick: Long, val snoozes: List<Snooze>)
+/** A dose slot that already fired or was logged: the medicine, the local date (epoch day) and minute of the day it had where it fired, and its instant. */
+data class DoseSlot(val medicineId: Long, val day: Long, val minute: Int, val at: Long)
+
+data class ReminderState(val lastTick: Long, val snoozes: List<Snooze>, val slots: List<DoseSlot> = emptyList())
 
 data class TickPlan(val missed: List<DoseMark>, val notify: List<Dose>, val nextAlarm: Long?, val state: ReminderState)
 
@@ -87,6 +90,8 @@ object Medicines {
   const val LOOKBACK_MS = 31 * 86_400_000L
   const val GONE = "That medicine was deleted."
   private const val AHEAD_DAYS = 8L
+  const val SLOT_KEEP_MS = 2 * 86_400_000L
+  const val MAX_SLOTS = 500
   private const val STREAK_DAYS = 366L
   private val TIME = Regex("([01]\\d|2[0-3]):([0-5]\\d)")
 
@@ -164,16 +169,43 @@ object Medicines {
   fun windowEnd(m: Medicine, dueAt: Long, zone: ZoneId): Long =
     occurrences(m, dueAt + 1, dueAt + WINDOW_MS, zone).firstOrNull() ?: (dueAt + WINDOW_MS)
 
+  fun minuteOf(at: Long, zone: ZoneId): Int = Instant.ofEpochMilli(at).atZone(zone).let { it.hour * 60 + it.minute }
+
+  private fun slot(medicineId: Long, at: Long, zone: ZoneId) = DoseSlot(medicineId, localDay(at, zone).toEpochDay(), minuteOf(at, zone), at)
+
+  /**
+   * Owner decision (Wave 7): dose times stay on the local wall clock when the phone's time zone changes, but one dose slot never fires or
+   * is logged twice. After a change, 08:00 on 10 March here falls hours from 08:00 on 10 March where the dose already fired or was logged;
+   * that slot (same medicine, same local date and time) is skipped: no reminder, not listed, never logged as missed. 08:00 on 11 March is a
+   * new dose however close it falls (Karachi to Sydney puts it 18 hours after the 10 March one).
+   */
+  fun repeatsSlot(medicineId: Long, dueAt: Long, zone: ZoneId, slots: List<DoseSlot>): Boolean {
+    val here = slot(medicineId, dueAt, zone)
+    return slots.any { it.medicineId == medicineId && it.at != dueAt && it.day == here.day && it.minute == here.minute }
+  }
+
+  /** [slots] with these doses added (their date and minute read in [zone], where they fire or are logged), older than two days dropped, newest [MAX_SLOTS] kept. */
+  fun withSlots(slots: List<DoseSlot>, doses: List<Pair<Long, Long>>, now: Long, zone: ZoneId): List<DoseSlot> {
+    val known = slots.map { it.medicineId to it.at }.toSet()
+    val added = doses.distinct().filter { it !in known }.map { (id, at) -> slot(id, at, zone) }
+    return (slots + added).filter { it.at >= now - SLOT_KEEP_MS }.sortedBy { it.at }.takeLast(MAX_SLOTS)
+  }
+
+  private fun rememberSlot(store: MedicineStore, medicineId: Long, dueAt: Long, now: Long, zone: ZoneId) {
+    val state = store.reminderState() ?: ReminderState(now, emptyList())
+    store.setReminderState(state.copy(slots = withSlots(state.slots, listOf(medicineId to dueAt), now, zone)))
+  }
+
   fun isScheduled(m: Medicine, dueAt: Long, zone: ZoneId): Boolean = dueAt >= m.createdAt && occurrences(m, dueAt, dueAt + 1, zone).isNotEmpty()
 
   // A scheduled dose whose window ended at or before lastTick was swept under the schedule of that time, so after an edit past days stay exactly the log.
-  fun doses(meds: List<Medicine>, log: List<DoseMark>, fromMs: Long, toMs: Long, lastTick: Long, now: Long, zone: ZoneId): List<Dose> {
+  fun doses(meds: List<Medicine>, log: List<DoseMark>, fromMs: Long, toMs: Long, lastTick: Long, now: Long, zone: ZoneId, slots: List<DoseSlot> = emptyList()): List<Dose> {
     val byId = meds.associateBy { it.id }
     val logged = log.filter { it.dueAt in fromMs until toMs }.associateBy { it.medicineId to it.dueAt }
     val out = logged.values.map { l -> Dose(l.medicineId, l.dueAt, byId[l.medicineId]?.let { windowEnd(it, l.dueAt, zone) } ?: (l.dueAt + WINDOW_MS), l.status, l.markedAt) }.toMutableList()
     for (m in meds) {
       for (due in occurrences(m, maxOf(fromMs, m.createdAt), toMs, zone)) {
-        if ((m.id to due) in logged) continue
+        if ((m.id to due) in logged || repeatsSlot(m.id, due, zone, slots)) continue
         val end = windowEnd(m, due, zone)
         if (end <= lastTick) continue
         out += Dose(m.id, due, end, if (end <= now) MISSED else if (due <= now) PENDING else UPCOMING, null)
@@ -185,7 +217,8 @@ object Medicines {
   fun dosesBetween(store: MedicineStore, from: LocalDate, to: LocalDate, now: Long, zone: ZoneId): List<Dose> {
     val fromMs = from.atStartOfDay(zone).toInstant().toEpochMilli()
     val toMs = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    return doses(store.medicines(), store.log(fromMs, toMs), fromMs, toMs, store.reminderState()?.lastTick ?: now, now, zone)
+    val state = store.reminderState()
+    return doses(store.medicines(), store.log(fromMs, toMs), fromMs, toMs, state?.lastTick ?: now, now, zone, state?.slots.orEmpty())
   }
 
   fun tick(store: MedicineStore, now: Long, zone: ZoneId): TickPlan {
@@ -193,8 +226,14 @@ object Medicines {
     val last = (state?.lastTick ?: now).coerceIn(now - LOOKBACK_MS, now)
     val meds = store.medicines()
     val byId = meds.associateBy { it.id }
-    val recent = doses(meds, store.log(last - WINDOW_MS, now + 1), last - WINDOW_MS + 1, now + 1, last, now, zone)
-    val missed = recent.filter { it.markedAt == null && it.status == MISSED }.map { DoseMark(it.medicineId, it.dueAt, MISSED, now) }
+    val slots = state?.slots.orEmpty()
+    val recent = doses(meds, store.log(last - WINDOW_MS, now + 1), last - WINDOW_MS + 1, now + 1, last, now, zone, slots)
+    // A dose that fired under the old time zone is no longer on today's schedule: when its window ends unmarked it is logged missed, once.
+    val firedElsewhere = slots.filter { sl ->
+      val m = byId[sl.medicineId]
+      m != null && m.active && sl.at + WINDOW_MS <= now && !isScheduled(m, sl.at, zone) && store.log(sl.at, sl.at + 1).none { it.medicineId == sl.medicineId }
+    }.map { DoseMark(it.medicineId, it.at, MISSED, now) }
+    val missed = recent.filter { it.markedAt == null && it.status == MISSED }.map { DoseMark(it.medicineId, it.dueAt, MISSED, now) } + firedElsewhere
     store.recordMissed(missed)
     val open = recent.filter { it.status == PENDING }
     val snoozes = state?.snoozes.orEmpty().filter { s ->
@@ -207,9 +246,9 @@ object Medicines {
       val m = byId.getValue(s.medicineId)
       notify += Dose(m.id, s.dueAt, windowEnd(m, s.dueAt, zone), PENDING, null)
     }
-    val nextDue = meds.mapNotNull { occurrences(it, now + 1, now + AHEAD_DAYS * 86_400_000L, zone).firstOrNull() }
+    val nextDue = meds.mapNotNull { m -> occurrences(m, now + 1, now + AHEAD_DAYS * 86_400_000L, zone).firstOrNull { !repeatsSlot(m.id, it, zone, slots) } }
     val next = (nextDue + open.map { it.windowEnd } + snoozes.map { it.at }.filter { it > now }).minOrNull()
-    val newState = ReminderState(now, snoozes)
+    val newState = ReminderState(now, snoozes, withSlots(slots, notify.map { it.medicineId to it.dueAt } + missed.map { it.medicineId to it.dueAt }, now, zone))
     store.setReminderState(newState)
     return TickPlan(missed, notify.sortedBy { it.dueAt }, next, newState)
   }
@@ -235,6 +274,7 @@ object Medicines {
     val m = store.get(medicineId) ?: return false
     if (!isScheduled(m, dueAt, zone) || now >= windowEnd(m, dueAt, zone)) return false
     store.mark(DoseMark(medicineId, dueAt, status, now))
+    rememberSlot(store, medicineId, dueAt, now, zone)
     return true
   }
 
@@ -245,6 +285,7 @@ object Medicines {
     if (!logged && !isScheduled(m, dueAt, zone)) return "That dose isn't on this medicine's schedule."
     if (dueAt > now + EARLY_MS) return "You can mark a dose from an hour before it's due."
     store.mark(DoseMark(medicineId, dueAt, status, now))
+    rememberSlot(store, medicineId, dueAt, now, zone)
     return null
   }
 
@@ -254,7 +295,8 @@ object Medicines {
     val streakFrom = today.minusDays(STREAK_DAYS - 1)
     val fromMs = streakFrom.atStartOfDay(zone).toInstant().toEpochMilli()
     val toMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val all = doses(store.medicines(), store.log(fromMs, toMs), fromMs, toMs, store.reminderState()?.lastTick ?: now, now, zone)
+    val state = store.reminderState()
+    val all = doses(store.medicines(), store.log(fromMs, toMs), fromMs, toMs, state?.lastTick ?: now, now, zone, state?.slots.orEmpty())
     val periodFrom = first.atStartOfDay(zone).toInstant().toEpochMilli()
     fun summary(id: Long?, list: List<Dose>): Adherence {
       val inPeriod = list.filter { it.dueAt >= periodFrom }
@@ -286,17 +328,24 @@ object Medicines {
 
   fun localDay(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
-  fun stateText(s: ReminderState): String = "${s.lastTick};" + s.snoozes.joinToString(",") { "${it.medicineId}:${it.dueAt}:${it.count}:${it.at}" }
+  fun stateText(s: ReminderState): String = "${s.lastTick};" + s.snoozes.joinToString(",") { "${it.medicineId}:${it.dueAt}:${it.count}:${it.at}" } +
+    if (s.slots.isEmpty()) "" else ";" + s.slots.joinToString(",") { "${it.medicineId}:${it.day}:${it.minute}:${it.at}" }
 
+  /** "lastTick;snoozes" or, since Wave 7, "lastTick;snoozes;slots". Anything malformed is null (no state). */
   fun parseState(text: String?): ReminderState? {
-    val parts = text?.split(';', limit = 2) ?: return null
-    if (parts.size != 2) return null
+    val parts = text?.split(';', limit = 3) ?: return null
+    if (parts.size !in 2..3) return null
+    val slots = if (parts.size < 3 || parts[2].isEmpty()) emptyList() else parts[2].split(',').map { e ->
+      val f = e.split(':').map { it.toLongOrNull() ?: return null }
+      if (f.size != 4 || f[2] !in 0L..1439L) return null
+      DoseSlot(f[0], f[1], f[2].toInt(), f[3])
+    }
     val last = parts[0].toLongOrNull() ?: return null
     val snoozes = if (parts[1].isEmpty()) emptyList() else parts[1].split(',').map { e ->
       val f = e.split(':').map { it.toLongOrNull() ?: return null }
       if (f.size != 4) return null
       Snooze(f[0], f[1], f[2].toInt(), f[3])
     }
-    return ReminderState(last, snoozes)
+    return ReminderState(last, snoozes, slots)
   }
 }

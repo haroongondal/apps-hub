@@ -60,7 +60,9 @@ object PasswordHealth {
     val pool = (if (pw.any(Char::isLowerCase)) 26 else 0) +
       (if (pw.any(Char::isUpperCase)) 26 else 0) +
       (if (pw.any(Char::isDigit)) 10 else 0) +
-      (if (pw.any { !it.isLetterOrDigit() }) 33 else 0)
+      (if (pw.any { !it.isLetterOrDigit() }) 33 else 0) +
+      // Letters without case (Urdu, Arabic, Chinese…) count like one more alphabet, not as nothing.
+      (if (pw.any { it.isLetter() && !it.isLowerCase() && !it.isUpperCase() }) 26 else 0)
     if (pool == 0) return 0.0
     return pw.length * ln(pool.toDouble()) / ln(2.0)
   }

@@ -111,6 +111,8 @@ test('the SMS receiver listens to the incoming-message broadcast only', () => {
     vaultModule.match(/<receiver\b[^>]*android:name="expo\.modules\.strongroomvault\.android\.SmsReceiver"[\s\S]*?<\/receiver>/)?.[0] ?? '';
   assert.ok(receiverBlock, 'the SMS receiver is declared');
   assert.equal(attr(receiverBlock, 'android:exported'), 'true');
+  // Exported, so any app could send it an explicit intent with forged pdus (no action, so not refused as a protected broadcast).
+  assert.equal(attr(receiverBlock, 'android:permission'), 'android.permission.BROADCAST_SMS', 'only the telephony stack may deliver SMS');
   assert.match(receiverBlock, /android\.provider\.Telephony\.SMS_RECEIVED/);
   assert.doesNotMatch(vaultModule, /SMS_RETRIEVED|SMS_DELIVER|READ_SMS|WAP_PUSH_RECEIVED|RECEIVE_MMS/);
 });
@@ -160,4 +162,16 @@ test('release builds ignore the phone proof switches', () => {
   // The test cert is trusted once, inside <debug-overrides>, which Android applies only to a debuggable app.
   assert.match(syncTestNetwork, /<debug-overrides>\s*<trust-anchors>[^]*<certificates src="@raw\/strongroom_sync_ca" \/>[^]*<\/trust-anchors>\s*<\/debug-overrides>/);
   assert.equal(syncTestNetwork.match(/strongroom_sync_ca/g)?.length, 1);
+});
+
+// DESIGN 15.3: RECEIVE_SMS is asked for from the Settings switch. A refusal used to leave the switch off with no
+// word why, and once refused for good Android shows no dialog, so the switch seemed broken.
+test('turning on codes from SMS says why when the permission is refused', () => {
+  const settings = read('src', 'SettingsScreen.tsx');
+  const toggle = settings.match(/const toggleSmsFill = async[\s\S]*?\n {2}\};/)?.[0] ?? '';
+  assert.ok(toggle, 'toggleSmsFill exists');
+  assert.match(toggle, /PERMISSIONS\.RECEIVE_SMS/);
+  assert.match(toggle, /setError\('Codes from SMS need the SMS permission\./);
+  assert.match(toggle, /RESULTS\.NEVER_ASK_AGAIN\) Linking\.openSettings\(\)/);
+  assert.doesNotMatch(toggle, /if \(granted !== PermissionsAndroid\.RESULTS\.GRANTED\) return;/);
 });

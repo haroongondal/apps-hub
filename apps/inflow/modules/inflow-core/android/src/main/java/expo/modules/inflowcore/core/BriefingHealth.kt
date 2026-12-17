@@ -8,7 +8,8 @@ class StoreBriefingHealth(private val health: HealthStore, private val meds: Med
   override fun nextDoseAt(now: Long, zone: ZoneId): Long? {
     val to = now + DAY_MS
     val marked = meds.log(now, to).map { it.medicineId to it.dueAt }.toSet()
-    return meds.medicines().flatMap { m -> Medicines.occurrences(m, now, to, zone).filter { (m.id to it) !in marked } }.minOrNull()
+    val slots = meds.reminderState()?.slots.orEmpty()   // a slot already fired before a time zone change is not next again
+    return meds.medicines().flatMap { m -> Medicines.occurrences(m, now, to, zone).filter { (m.id to it) !in marked && !Medicines.repeatsSlot(m.id, it, zone, slots) } }.minOrNull()
   }
 
   override fun steps(day: LocalDate): Long? = health.days(day.toString(), day.toString()).firstOrNull()?.steps

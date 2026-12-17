@@ -14,6 +14,7 @@ import { loadPrefs, savePrefs } from '../../src/media/prefs';
 import { takeHandoff } from '../../src/media/share-tools';
 import { specsFor, soundTracksOf, type Options } from '../../src/media/specs';
 import { correctionFrom, isSingle, parseTime, TOOLS, timeText, type ToolKey } from '../../src/media/tools';
+import { newestOnly } from '../../src/timeline/latest';
 import { RangeStrip } from '../../src/timeline/RangeStrip';
 import { usePreviewFrame } from '../../src/timeline/usePreviewFrame';
 
@@ -57,10 +58,20 @@ export default function ToolSetup() {
   }, [smaller]);
 
   const startS = parseTime(start);
+  // Typing "1:05" asks for 1 s, then 60 s, then 65 s: only the newest answer may set the keyframe, or a copy trim
+  // could start at the keyframe before 1 s.
+  const keyframeReads = useRef(newestOnly()).current;
   useEffect(() => {
-    if (def.key !== 'trim' || !info || startS === undefined) return setKeyframe(undefined);
-    DesignMedia.keyframeAtOrBefore(info.id, startS).then(setKeyframe, () => setKeyframe(undefined));
-  }, [def.key, info, startS]);
+    if (def.key !== 'trim' || !info || startS === undefined) {
+      keyframeReads.drop();
+      return setKeyframe(undefined);
+    }
+    const current = keyframeReads.take();
+    DesignMedia.keyframeAtOrBefore(info.id, startS).then(
+      k => { if (current()) setKeyframe(k); },
+      () => { if (current()) setKeyframe(undefined); },
+    );
+  }, [def.key, info, startS, keyframeReads]);
 
   const timeline = def.key === 'trim' || def.key === 'gif' || def.key === 'picture';
   // A typed time scrolls the strip without moving its playhead, so the picture tool shows the frame at the typed time.

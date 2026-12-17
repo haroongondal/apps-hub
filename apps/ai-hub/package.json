@@ -1,13 +1,13 @@
 {
   "name": "ai-hub",
-  "version": "0.1.5",
+  "version": "2.0.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
-    "test": "node --test src/__tests__/brand.test.ts src/__tests__/format.test.ts",
+    "test": "node --test src/__tests__/brand.test.ts src/__tests__/format.test.ts src/__tests__/read-order.test.ts src/__tests__/foreground.test.ts src/__tests__/guide.test.ts src/__tests__/sealed-native-api.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

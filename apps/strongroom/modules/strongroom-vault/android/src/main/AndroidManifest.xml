@@ -19,7 +19,7 @@
   <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
   <uses-permission android:name="com.haroon.permission.AUTOPILOT" />
   <application>
-    <!-- Card expiry dates for sibling apps, when the owner turns it on in Settings. Read-only, no URI grants. -->
+    <!-- Card and pass expiry dates for sibling apps, when the owner turns it on in Settings. Read-only, no URI grants. -->
     <provider
       android:name="expo.modules.strongroomvault.android.ExpiryLinkProvider"
       android:authorities="com.haroon.strongroom.applink"
@@ -45,10 +45,12 @@
       android:name="expo.modules.strongroomvault.android.ClipboardClearJob"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
-    <!-- §15.3: the code extractor. A protected system broadcast, so only the platform can send it. -->
+    <!-- §15.3: the code extractor. SMS_RECEIVED is a protected broadcast, but any app can send this exported receiver an explicit
+         intent with no action and its own pdus; BROADCAST_SMS (held by the telephony stack only) keeps every other sender out. -->
     <receiver
       android:name="expo.modules.strongroomvault.android.SmsReceiver"
-      android:exported="true">
+      android:exported="true"
+      android:permission="android.permission.BROADCAST_SMS">
       <intent-filter>
         <action android:name="android.provider.Telephony.SMS_RECEIVED" />
       </intent-filter>
@@ -64,7 +66,7 @@
       android:name="expo.modules.strongroomvault.android.ScanActivity"
       android:exported="false"
       android:excludeFromRecents="true"
-      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
       android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
     <service
       android:name="expo.modules.strongroomvault.android.StrongroomTagService"

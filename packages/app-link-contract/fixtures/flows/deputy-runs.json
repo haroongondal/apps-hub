@@ -1,0 +1,105 @@
+{
+  "about": "Deputy's runs share read by Nexus for Ask my life. Producer: Deputy LinkRows.runs over `summaries` (Kotlin): only finished runs whose task the owner typed. Then nexus-links Readers.rows (strict) and Nexus deputySource with SourceSync (TypeScript): kept items are embed-only and say how the run ended.",
+  "columns": [
+    "id",
+    "task",
+    "state",
+    "finished_at"
+  ],
+  "summaries": [
+    {
+      "runId": "1a",
+      "task": "Order groceries from the usual shop",
+      "startedAt": 1796173200000,
+      "status": "done",
+      "trigger": "on_demand",
+      "endedAt": 1796173440000
+    },
+    {
+      "runId": "2b",
+      "task": "Help me pay this bill. The bill details are in the quoted text.",
+      "startedAt": 1796176800000,
+      "status": "done",
+      "trigger": "proposed_task",
+      "endedAt": 1796176860000
+    },
+    {
+      "runId": "3c",
+      "task": "In WhatsApp, open the chat that the notification below came from, find the answer to its latest message from the other apps you may use, and type a reply.",
+      "startedAt": 1796176800000,
+      "status": "done",
+      "trigger": "on_demand",
+      "endedAt": 1796176860000
+    },
+    {
+      "runId": "4d",
+      "task": "Pay the electricity bill",
+      "startedAt": 1796180400000,
+      "status": "declined",
+      "trigger": "scheduled",
+      "endedAt": 1796180460000
+    },
+    {
+      "runId": "5e",
+      "task": "Book a table for four",
+      "startedAt": 1796183400000,
+      "status": "running",
+      "trigger": "on_demand",
+      "endedAt": null
+    },
+    {
+      "runId": "zz",
+      "task": "A run with a broken id",
+      "startedAt": 1796180400000,
+      "status": "done",
+      "trigger": "on_demand",
+      "endedAt": 1796180400000
+    },
+    {
+      "runId": "6f",
+      "task": "امی کو دوائی کی یاد دہانی بھیجیں 💊",
+      "startedAt": 1796182200000,
+      "status": "failed",
+      "trigger": null,
+      "endedAt": 1796182260000
+    },
+    {
+      "runId": "7a",
+      "task": "Summarise this article",
+      "startedAt": 1796182800000,
+      "status": "done",
+      "trigger": "shared_text",
+      "endedAt": 1796182860000
+    }
+  ],
+  "rows": [
+    {
+      "id": 26,
+      "task": "Order groceries from the usual shop",
+      "state": "done",
+      "finished_at": 1796173440000
+    },
+    {
+      "id": 77,
+      "task": "Pay the electricity bill",
+      "state": "declined",
+      "finished_at": 1796180460000
+    },
+    {
+      "id": 111,
+      "task": "امی کو دوائی کی یاد دہانی بھیجیں 💊",
+      "state": "failed",
+      "finished_at": 1796182260000
+    },
+    {
+      "id": 122,
+      "task": "Summarise this article",
+      "state": "done",
+      "finished_at": 1796182860000
+    }
+  ],
+  "neverCross": [
+    "Help me pay this bill",
+    ", open the chat that the notification below came from, find the answer to its latest message from the other apps you may use, and type a reply."
+  ]
+}

@@ -46,7 +46,7 @@ with `cd-engineering-tools:parallel-agents-coord` (section 0 loop with the ledge
   20, one write per app per minute) so the owner can allow it.
 - 2026-11-24, E2 (my call, owner decides if it stays): a per-call log in HubStore `call_log`
   (app, job, service, time; never prompt, reply or key; newest 200; Clear button), shown as
-  "Recent requests".
+  "Recent requests". Decided (owner, 2026-12-03): it stays exactly as it is.
 - 2026-11-24, E2: apiVersion 2 adds embed `dimensions` (rounded up to 128, 256, 512, 768, 1536 or
   3072, sent to Gemini as `dimensions`) and transcribe `segments` (Whisper `verbose_json`, reply
   gets `segments: [{start, end, text}]`). Version 1 requests are unchanged. The AIDL is unchanged.
@@ -55,6 +55,17 @@ with `cd-engineering-tools:parallel-agents-coord` (section 0 loop with the ledge
   the calling app (`checkSignatures` = `SIGNATURE_MATCH`) and exposes exactly one exported service
   guarded by `AI_HUB`; it binds that component and re-checks the signature in
   `onServiceConnected`. A squatted package name gets `not-allowed`, nothing is sent (`HubTrust`).
+
+- 2026-11-25, fix/ai-hub (owner asked for it so Deputy can use the hub): apiVersion 3 adds, for chat
+  and vision, `toolChoice` (auto, required, none), `reasoningEffort` (low, medium, high; Groq only),
+  `service` (pin groq or gemini) and pictures inline in chat messages (`data:image/` URLs only); a
+  version 3 reply adds `raw` (the assistant message as sent, so Gemini's thought signatures come back
+  unrebuilt) and `service`. A v3 chat with a picture or a signed history runs on the owner's vision
+  model (Gemini) and never falls back to Groq. A v1 or v2 request is answered exactly as before: the
+  new fields are ignored and the reply has no `raw`. AIDL unchanged (the contract rides in the JSON),
+  request cap stays 512 KB (Deputy's step is about 62 KB plus one 200-300 KB picture; big pictures
+  should still go as the `vision` attachment because Binder carries the string as UTF-16). The
+  per-call log is unchanged: counts and error kind only, never a prompt, picture or reply. No streaming.
 
 ## Evidence already verified (2026-11-20)
 
@@ -138,3 +149,16 @@ a streaming callback to the AIDL contract as v2). Start a P2 ledger at
 `.superpowers/sdd/ai-hub-p2/progress.md` and follow the same loop. A Store release of the hub
 needs the owner's go (PLAN P6), and the phone checks (a second app binding, a differently signed
 app refused, real Gemini/Groq replies, cancel during a read) need a Store build first.
+
+- 2026-11-25 (fix/ai-hub): apiVersion 3 built (see Decisions). Gates: hub JVM 139/0, ai-hub-client
+  ts 13/0 and Kotlin 12/0 (compiled in the hub's Gradle build with the init script), ai-hub ts 9/0,
+  app-link-contract 139/0, assembleDebug of apps/ai-hub OK. Not run on a phone. Next: Deputy moves
+  onto the hub (fix/deputy-hub) using `aiHub.available(3)`, `service: 'gemini'` and `wantRaw`.
+- 2026-11-25 (fix/ai-hub, security review fixes): a malformed content part (`{"type":{}}`, a non-object part, a part with no type) is now a BadRequest on every apiVersion instead of an exception on the Binder thread; a picture must be a `data:image/` URL on every apiVersion (deliberate tightening, v1/v2 text-only clients unaffected); v3 accepts only `text` and `image_url` parts (v1/v2 keep their leniency about other types). Known deferred, unproven: v3 replies are about twice the size (`raw` repeats the content) and are sent over the oneway callback (async buffer about 512 KB, UTF-16); a DeadObjectException is swallowed in Worker.send and the client then waits up to 5 minutes for a reply.
+
+- 2026-12-02 Wave 1: the hub declares AUTOPILOT and serves a `health` row on `com.haroon.aihub.applink` for the Store; heartbeat on open or foreground and on allowed calls at most once a minute. Gates: harness 146/0/0. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.
+
+- 2026-12-02 Wave 2: transcribe `language` (`en`, `ur`, `ar`) on apiVersion 3, sent to Whisper only when present; hub tests 148, ai-hub-client 14. Not phone-checked; Android code not compiled in the cloud run; Mac gates required. Worker.kt and AiHubClient.kt not compiled.
+- 2026-12-02 Wave 3: Key health with a Test button (KeyHealth.kt) and usage by day and job (30 days). Harness 163/0/0; AiHubCoreModule.kt and Worker.kt not compiled. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
+- 2026-12-02 Wave 7 (test-and-fix): keys must be visible ASCII; requests nested deeper than 64 levels refused; every com.haroon.strongroom.* package refused; empty or uneven embeddings refused. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 7).
+- 2026-12-02 Wave 10: redirects off in the OkHttp transport, so a prompt is never re-sent to another host. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 10).

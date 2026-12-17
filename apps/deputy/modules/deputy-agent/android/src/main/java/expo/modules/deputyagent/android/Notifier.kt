@@ -17,9 +17,11 @@ import android.os.IBinder
 import android.view.View
 import android.widget.RemoteViews
 import expo.modules.deputyagent.R
+import expo.modules.deputyagent.core.DeputyNotice
 import expo.modules.deputyagent.core.Gate
 import expo.modules.deputyagent.core.GateCopy
 import expo.modules.deputyagent.core.GateKind
+import expo.modules.deputyagent.core.LockScreenNotice
 
 object Notifier {
   private const val APPROVALS = "deputy-approvals"
@@ -43,27 +45,23 @@ object Notifier {
     ),
   )
 
-  fun run(c: Context, text: String): Notification = Notification.Builder(c, RUN)
+  // No step text: it names apps, people and messages, and this one can show on the lock screen (LockScreenNotice).
+  fun run(c: Context): Notification = Notification.Builder(c, RUN)
     .setSmallIcon(ICON)
-    .setContentTitle("Deputy is working")
-    .setContentText(text)
+    .setContentTitle(LockScreenNotice.RUN_TITLE)
+    .setVisibility(LockScreenNotice.visibility(DeputyNotice.RUN))
     .setOngoing(true)
     .setOnlyAlertOnce(true)
     .setContentIntent(openApp(c))
     .addAction(Notification.Action.Builder(null, "Stop", receiver(c, 9, Intent(GateReceiver.STOP), mutable = false)).build())
     .build()
 
-  fun progress(c: Context, text: String) = nm(c).notify(RUN_ID, run(c, text))
-
   fun gate(c: Context, g: Gate) {
     val b = Notification.Builder(c, APPROVALS)
       .setSmallIcon(ICON)
       .setCategory(Notification.CATEGORY_REMINDER)
-      .setVisibility(Notification.VISIBILITY_PRIVATE)
-      .setPublicVersion(
-        Notification.Builder(c, APPROVALS).setSmallIcon(ICON)
-          .setContentTitle(if (g.kind == GateKind.CONFIRM) "Deputy is waiting for your OK" else "Deputy is waiting for you").build(),
-      )
+      // Secret: nothing on a secure lock screen, so the owner approves on an unlocked phone and sees what they approve.
+      .setVisibility(LockScreenNotice.visibility(DeputyNotice.GATE))
       .setContentIntent(openApp(c))
       .setTimeoutAfter((g.expiresAt - System.currentTimeMillis()).coerceAtLeast(1))
     if (g.kind == GateKind.CONFIRM) {
@@ -108,6 +106,7 @@ object Notifier {
     nm(c).notify(
       DONE_ID,
       Notification.Builder(c, RUN).setSmallIcon(ICON).setContentTitle("Deputy finished").setContentText(summary)
+        .setVisibility(LockScreenNotice.visibility(DeputyNotice.FINISHED))
         .setStyle(Notification.BigTextStyle().bigText(summary)).setContentIntent(openApp(c)).setAutoCancel(true).build(),
     )
   }
@@ -115,6 +114,7 @@ object Notifier {
   fun skipped(c: Context, scheduleId: String, name: String, reason: String) = nm(c).notify(
     scheduleId, SKIP_ID,
     Notification.Builder(c, SCHEDULES).setSmallIcon(ICON).setContentTitle("Deputy skipped $name").setContentText(reason)
+      .setVisibility(LockScreenNotice.visibility(DeputyNotice.SKIPPED))
       .setStyle(Notification.BigTextStyle().bigText(reason)).setContentIntent(openApp(c)).setAutoCancel(true)
       .addAction(
         Notification.Action.Builder(null, "Run now", receiver(c, 10, Intent(GateReceiver.RUN_SCHEDULE).setIdentifier("run/$scheduleId").putExtra("schedule", scheduleId), mutable = false))
@@ -170,7 +170,7 @@ class RunService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    startForeground(Notifier.RUN_ID, Notifier.run(this, "Starting"), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+    startForeground(Notifier.RUN_ID, Notifier.run(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     return START_NOT_STICKY
   }
 }

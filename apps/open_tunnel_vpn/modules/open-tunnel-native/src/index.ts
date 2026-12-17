@@ -12,7 +12,7 @@
  * directly; nothing at import time touches the native registry except on
  * Android. (requireNativeModule reads 'expo'.)
  */
-import { detectVpnProtocol, extractRemote, sanitizeOpenVpnConfig, type VpnNode } from 'open-tunnel-core';
+import { detectVpnProtocol, extractRemote, parseHomeNowRow, sanitizeOpenVpnConfig, type HomeNowReading, type VpnNode } from 'open-tunnel-core';
 
 import {
   OPEN_TUNNEL_ERROR_CODES,
@@ -21,6 +21,7 @@ import {
   type ActivityEntry,
   type ActivityFilter,
   type AppRule,
+  type BackupNativeApi,
   type DataUseRow,
   type FirewallApi,
   type FirewallNativeApi,
@@ -49,6 +50,7 @@ export type {
   ActivityEntry,
   ActivityFilter,
   AppRule,
+  BackupNativeApi,
   DataUseRow,
   FirewallApi,
   FirewallNativeApi,
@@ -513,7 +515,7 @@ export function normalizeKillSwitchStatus(raw: unknown): KillSwitchStatus {
   return { blocking: value.blocking === true, alwaysOn: flag(value.alwaysOn), lockdown: flag(value.lockdown) };
 }
 
-const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null };
+const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null, metered: false };
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
 
@@ -523,7 +525,14 @@ export function normalizeNetworkInfo(raw: unknown): NetworkInfo {
   const value = raw as Record<string, unknown>;
   if (value.connected !== true) return OFFLINE;
   const wifi = value.wifi === true;
-  return { connected: true, wifi, ssid: wifi ? text(value.ssid) : null, bssid: wifi ? text(value.bssid) : null };
+  return {
+    connected: true,
+    wifi,
+    ssid: wifi ? text(value.ssid) : null,
+    bssid: wifi ? text(value.bssid) : null,
+    connection: text(value.connection),
+    metered: value.metered === true,
+  };
 }
 
 /** Kill switch and network state: the in-app blocking interface, Android's Always-on reading, the phone's own network. */
@@ -536,6 +545,10 @@ export interface ProtectionApi {
   addOnNetworkChanged(listener: (network: NetworkInfo) => void): ListenerHandle;
   /** Saves what the Shields share tells Halo (two flags, nothing about the network). Rejects `ERR_NOT_SUPPORTED` on iOS. */
   publishShield(on: boolean, untrustedNow: boolean): Promise<void>;
+  /** HomeNet's home_now answer, or null for anything else: not installed, not trusted, refused, too slow, malformed, iOS. Never rejects. */
+  readHomeNow(): Promise<HomeNowReading | null>;
+  /** Whether the active network is metered; null when it cannot be told (iOS, an old runtime, a failed read). Never rejects. */
+  isNetworkMetered(): Promise<boolean | null>;
 }
 
 export function bindProtection(native: ProtectionNativeApi): ProtectionApi {
@@ -562,6 +575,21 @@ export function bindProtection(native: ProtectionNativeApi): ProtectionApi {
     async publishShield(on, untrustedNow) {
       await native.publishShield(on, on && untrustedNow);
     },
+    async readHomeNow() {
+      try {
+        return parseHomeNowRow(await native.readHomeNow());
+      } catch {
+        return null;
+      }
+    },
+    async isNetworkMetered() {
+      try {
+        const value = await native.isNetworkMetered?.();
+        return typeof value === 'boolean' ? value : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -583,6 +611,12 @@ function unavailableProtection(): ProtectionApi {
     async publishShield() {
       throw new OpenTunnelError(OPEN_TUNNEL_ERROR_CODES.NOT_SUPPORTED, "Shields isn't available in this runtime.");
     },
+    async readHomeNow() {
+      return null;
+    },
+    async isNetworkMetered() {
+      return null;
+    },
   };
 }
 
@@ -591,4 +625,47 @@ export function createProtectionBinding(options?: BindingOptions): ProtectionApi
   if (platform !== 'android' && platform !== 'ios') return unavailableProtection();
   const native = resolveNativeModule(platform);
   return native == null ? unavailableProtection() : bindProtection(native);
+}
+
+/** B2 sealed settings file. Android only; elsewhere every call rejects `ERR_NOT_SUPPORTED`. */
+export interface BackupApi {
+  /** 'cancelled' when no place to save was picked. */
+  saveSealed(json: string, passphrase: string, fileName: string): Promise<'saved' | 'cancelled'>;
+  /** 'cancelled' when no file was picked; rejects BACKUP_FORMAT or BACKUP_NEWER for a file that can't be opened at all. */
+  pickSealed(): Promise<'picked' | 'cancelled'>;
+  /** The file's JSON, or null for a wrong passphrase or a changed file. */
+  openSealed(passphrase: string): Promise<string | null>;
+  cancelSealed(): Promise<void>;
+}
+
+export function bindBackup(native: BackupNativeApi): BackupApi {
+  return {
+    async saveSealed(json, passphrase, fileName) {
+      return (await native.saveSealedExport(json, passphrase, fileName)) === true ? 'saved' : 'cancelled';
+    },
+    async pickSealed() {
+      return (await native.pickSealedImport()) === true ? 'picked' : 'cancelled';
+    },
+    async openSealed(passphrase) {
+      const text = await native.openSealedImport(passphrase);
+      return typeof text === 'string' ? text : null;
+    },
+    async cancelSealed() {
+      await native.cancelSealedImport();
+    },
+  };
+}
+
+function unsupportedBackup(): BackupApi {
+  const reject = async (): Promise<never> => {
+    throw new OpenTunnelError(OPEN_TUNNEL_ERROR_CODES.NOT_SUPPORTED, 'Export and import of settings are on Android only.');
+  };
+  return { saveSealed: reject, pickSealed: reject, openSealed: reject, cancelSealed: async () => undefined };
+}
+
+export function createBackupBinding(options?: BindingOptions): BackupApi {
+  const platform = options?.platform ?? runtimePlatform();
+  if (platform !== 'android') return unsupportedBackup();
+  const native = resolveNativeModule(platform);
+  return native == null ? unsupportedBackup() : bindBackup(native);
 }

@@ -1,6 +1,6 @@
 {
   "name": "netlens",
-  "version": "0.2.0",
+  "version": "2.0.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -8,6 +8,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild": "expo prebuild",
+    "test": "node --test src/screens/__tests__/sheet-result.test.ts src/screens/__tests__/links.test.ts src/components/__tests__/background-checks.test.ts src/components/__tests__/a11y.test.ts src/db/__tests__/devices-upgrade.test.ts modules/netlens-core/src/__tests__/ios-parity.test.ts",
     "typecheck": "tsc --noEmit",
     "doctor": "expo-doctor"
   },

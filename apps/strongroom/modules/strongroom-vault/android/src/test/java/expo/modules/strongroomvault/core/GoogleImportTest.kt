@@ -188,6 +188,19 @@ class GoogleImportTest {
     assertFalse(e.message!!.contains("hunter2"))
   }
 
+  // Excel's plain "CSV" is Windows-1252: a £ in a password is the one byte A3. Read as UTF-8 with replacement it became U+FFFD,
+  // a wrong password imported without a word. Such a file is refused instead; UTF-8, with or without Excel's BOM, still reads.
+  @Test fun aFileThatIsNotUtf8IsRefusedRatherThanImportedWithBrokenPasswords() {
+    val row = "Shop,https://shop.example/,me,pa£ss\r\n"
+    val e = assertThrows(ImportError::class.java) { GoogleImport.text((header + row).toByteArray(Charsets.ISO_8859_1)) }
+    assertEquals("This file isn't saved as UTF-8, so some letters would import wrong. Export again from Google Password Manager, or in Excel save it as CSV UTF-8.", e.message)
+    assertFalse(e.message!!.contains("pa"))
+    assertThrows(ImportError::class.java) { GoogleImport.text((header + row).toByteArray(Charsets.UTF_16)) }
+    for (bom in listOf("", "﻿")) {
+      assertEquals("pa£ss", GoogleImport.parse(GoogleImport.text((bom + header + row).toByteArray(Charsets.UTF_8)), 0L).logins.single().password)
+    }
+  }
+
   @Test fun headerMatchesAfterTrimmingInAnyCaseAndOrder() {
     val l = GoogleImport.parse("\uFEFF Password ,USERNAME,Url, name\r\npw,me,https://example.org/,Example\r\n", 1L).logins.single()
     assertEquals(Entry.Login("Example", "me", "pw", listOf(Site(true, "example.org")), emptyList(), "", 1L), l)
@@ -246,5 +259,17 @@ class GoogleImportTest {
     assertEquals("Imported from android://not-base64!@com.example.broken/", r.logins[4].note)
     assertTrue(r.logins[6].note.startsWith(flagPrefix) && r.logins[7].note.startsWith(flagPrefix))
     assertTrue(r.logins.all { it.password.startsWith("pw") })
+  }
+
+  @Test fun aCardExpiryMonthOutsideOneToTwelveRefusesTheImportWithAPlainLine() {
+    val head = CsvExport.HEADER.joinToString(",") + "\n"
+    fun card(month: String) = head + "Visa,,,,,card,Ana,4111111111111111,$month,2030,123,,\n"
+    for (bad in listOf("0", "13", "-1", "99", "1.5", "jan", "\u0661", "001")) {
+      val e = importError(card(bad))
+      assertEquals(bad, "Row 1 of this file has a card expiry month that isn't 1 to 12. Fix it in the file and import again.", e.message)
+    }
+    for ((text, month) in listOf("" to null, " 1 " to 1, "01" to 1, "12" to 12)) {
+      assertEquals(text, month, (GoogleImport.parse(card(text), 0L).cardsAndNotes.single() as Entry.Card).expMonth)
+    }
   }
 }

@@ -22,15 +22,22 @@ import expo.modules.haloengine.android.PickBackgroundContract
 import expo.modules.haloengine.android.ProbeLog
 import expo.modules.haloengine.android.RuleInputs
 import expo.modules.haloengine.android.SettingsStore
+import expo.modules.haloengine.android.ThemeFiles
+import expo.modules.haloengine.applink.AppLinkTarget
 import expo.modules.haloengine.core.Faces
+import expo.modules.haloengine.core.LinkStatus
 import expo.modules.haloengine.core.Patterns
+import expo.modules.haloengine.core.SettingsFile
+import expo.modules.haloengine.core.SettingsFileData
 import expo.modules.haloengine.core.Themes
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 private const val STATUS_EVENT = "onStatus"
 
@@ -55,11 +62,21 @@ class HaloEngineModule : Module() {
   )
 
   private lateinit var picker: AppContextActivityResultLauncher<String, Uri?>
+  private lateinit var saveFile: AppContextActivityResultLauncher<String, Uri?>
+  private lateinit var openFile: AppContextActivityResultLauncher<String, Uri?>
+
+  // The file the owner picked and the lines the screen showed for it; nothing is applied until applyImport with this token.
+  private class PendingImport(val token: String, val file: SettingsFileData, val changes: List<String>)
+  @Volatile private var pending: PendingImport? = null
 
   override fun definition() = ModuleDefinition {
     Name("HaloEngine")
 
-    RegisterActivityContracts { picker = registerForActivityResult(PickBackgroundContract()) }
+    RegisterActivityContracts {
+      picker = registerForActivityResult(PickBackgroundContract())
+      saveFile = registerForActivityResult(ThemeFiles.CreateContract())
+      openFile = registerForActivityResult(ThemeFiles.OpenContract())
+    }
 
     Events(STATUS_EVENT)
 
@@ -101,6 +118,19 @@ class HaloEngineModule : Module() {
           else -> throw IllegalArgumentException("Unknown permission kind: $kind")
         },
       )
+    }
+
+    // A1: Halo's own last read per switch that is on: ids, reach, counts and a time; no text from another app.
+    Function("linkStatus") { Links.status(context) }
+
+    // A1: "Open Inflow" and the like on the Links screen. Only the four apps Halo reads from, by Halo's own table; the
+    // launcher is not a link action, so it need not require the link permission, but package and signature are checked
+    // first (the waiting bubble's rule). The intent carries nothing. False means not installed: nothing is started.
+    Function("openSibling") { app: String ->
+      val pkg = LinkStatus.SIBLINGS[app] ?: return@Function false
+      val i = context.packageManager.getLaunchIntentForPackage(pkg) ?: return@Function false
+      if (!AppLinkTarget.trustedActivity(context, i, requireLinkPermission = false)) return@Function false
+      runCatching { appContext.currentActivity?.startActivity(i) ?: open(i) }.isSuccess
     }
 
     Function("probeLog") { ProbeLog.read(context) }
@@ -154,6 +184,45 @@ class HaloEngineModule : Module() {
       }
       Unit
     }
+
+    // Settings and themes to a file, only on the owner's tap and only where they pick. false = the picker was closed.
+    AsyncFunction("exportSettings") Coroutine { ->
+      val uri = withContext(Dispatchers.Main) { saveFile.launch(ThemeFiles.suggestedName()) } ?: return@Coroutine false
+      if (!withContext(Dispatchers.IO) { ThemeFiles.export(context, uri) }) {
+        throw CodedException("SAVE_FAILED", "Halo could not save the file. Try again, or pick another folder.", null)
+      }
+      true
+    }
+
+    // Reads a file the owner picks and says what an import would change; nothing changes yet. null = the picker was closed.
+    AsyncFunction("pickImport") Coroutine { ->
+      pending = null
+      val uri = withContext(Dispatchers.Main) { openFile.launch("open") } ?: return@Coroutine null
+      when (val r = withContext(Dispatchers.IO) { ThemeFiles.read(context, uri) }) {
+        is ThemeFiles.Read.Ok -> {
+          val p = PendingImport(UUID.randomUUID().toString(), r.file, r.plan.changes)
+          pending = p
+          mapOf("token" to p.token, "changes" to p.changes)
+        }
+        ThemeFiles.Read.TooBig -> throw CodedException("TOO_BIG", "That file is too big to be a Halo settings file.", null)
+        ThemeFiles.Read.NotHalo -> throw CodedException("NOT_HALO_FILE", "That is not a Halo settings file.", null)
+        ThemeFiles.Read.Failed -> throw CodedException("READ_FAILED", "Halo could not read that file. Try again.", null)
+      }
+    }
+
+    // Applies the import the screen showed, on the owner's tap; planned again first, and refused if it would now do something else.
+    AsyncFunction("applyImport") Coroutine { token: String ->
+      val p = pending?.takeIf { it.token == token } ?: throw CodedException("NO_IMPORT", "Pick the file again.", null)
+      pending = null
+      withContext(Dispatchers.IO) {
+        val plan = SettingsFile.plan(SettingsStore.load(context), p.file)
+        if (plan.changes != p.changes) throw CodedException("CHANGED", "Your settings changed since the file was read. Pick the file again.", null)
+        ThemeFiles.apply(context, plan)
+      }
+      Unit
+    }
+
+    Function("cancelImport") { pending = null }
 
     // Over the app, never over the keyguard; an unknown id shows the theme the always-on screen would pick now.
     Function("previewAod") { themeId: String ->

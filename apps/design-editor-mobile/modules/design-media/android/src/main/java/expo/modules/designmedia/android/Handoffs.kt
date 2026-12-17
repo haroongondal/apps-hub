@@ -102,4 +102,14 @@ object Handoffs {
     }
     return PhotoTimes.within(rows, fromMs, toMs, only).map { (id, at) -> mapOf("uri" to ContentUris.withAppendedId(IMAGES, id).toString(), "takenAt" to at) }
   }
+
+  // Photos per local day in [fromMs, toMs), every photo counted (no 500 cap), for the reel screen's suggestions. Only counts
+  // and days leave this function; no photo, name or place.
+  fun photoDayCounts(context: Context, fromMs: Long, toMs: Long): List<Map<String, Any>> {
+    val cols = arrayOf(MediaStore.Images.Media.DATE_TAKEN, MediaStore.Images.Media.DATE_MODIFIED)
+    val times = ArrayList<Long>()
+    val cursor = context.contentResolver.query(IMAGES, cols, null, null, null) ?: throw GalleryUnreadable()
+    cursor.use { c -> while (c.moveToNext()) times.add(PhotoTimes.takenAt(if (c.isNull(0)) null else c.getLong(0), c.getLong(1))) }
+    return PhotoTimes.dayCounts(times, fromMs, toMs, java.time.ZoneId.systemDefault()).map { (day, n) -> mapOf("day" to day, "count" to n) }
+  }
 }

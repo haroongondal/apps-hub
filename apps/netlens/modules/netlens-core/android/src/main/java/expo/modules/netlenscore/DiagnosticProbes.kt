@@ -10,7 +10,7 @@ import java.net.UnknownHostException
  *
  * Built on the exact same socket classifier as the sweep engine
  * (TcpProbe.connect) so the hard rule stays single-sourced:
- * a TCP RST (`ConnectException`) is a VALID RTT carrier, never an offline
+ * a TCP RST (ECONNREFUSED) is a VALID RTT carrier, never an offline
  * verdict. PingEngine consumes `Measurement.isRttCarrier` to decide whether
  * a sample measures latency or counts towards packet loss.
  */

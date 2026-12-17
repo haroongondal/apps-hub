@@ -4,6 +4,7 @@ import Vault, { type ImportPreview } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
 import { entries, plural } from './forms.ts';
 import { BackButton } from './parts.tsx';
+import { forgetSessionCheck } from './vault-hints.ts';
 
 const STEPS = ['In Google Password Manager, choose Settings, then Export passwords.', 'Pick the file it saved.'];
 
@@ -36,6 +37,7 @@ export function ImportScreen({ onBack, onDone, onLocked }: Props) {
   const commit = () => {
     try {
       setImported(Vault.commitImport());
+      forgetSessionCheck();
     } catch (e) {
       fail(e);
     }

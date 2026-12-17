@@ -14,6 +14,8 @@ export interface ReadResult {
 
 export interface LinkExtras {
   'com.haroon.inflow.action.ADD_TODO': { title: string; dueAt?: number; note?: string; source?: string };
+  'com.haroon.inflow.action.ADD_MEDICINE': { name: string; dose?: string; timesPerDay?: number; times?: string[]; note?: string; source?: string };
+  'com.haroon.inflow.action.LINK_RECEIPT': { nexusItem: string; txnId: number };
   'com.haroon.deputy.action.PROPOSE_TASK': { task: string; context?: string; apps?: string[]; ref?: number };
 }
 
@@ -34,6 +36,8 @@ export interface NexusLinksModule {
   startLink<A extends LinkAction>(action: A, extras: LinkExtras[A]): Promise<LinkResult>;
   /** Opens the Store or AI hub. `unavailable`: not installed, or not signed like Nexus. */
   openApp(app: OpenableApp): Promise<LinkResult>;
+  /** `bytes` (8 to 32) from the phone's SecureRandom as lower-case hex: the code in each AI prompt's fences, preferred over any global crypto.getRandomValues. */
+  randomHex(bytes: number): string;
 }
 
 export const NexusLinks = requireOptionalNativeModule<NexusLinksModule>('NexusLinks');

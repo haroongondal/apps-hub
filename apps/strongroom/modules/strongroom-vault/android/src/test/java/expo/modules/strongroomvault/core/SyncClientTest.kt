@@ -182,6 +182,35 @@ class SyncClientTest {
     assertEquals(st(sealed, 1, false), store.state(id(1)))
   }
 
+  // A push reply whose rev the server cannot have given (at or below the base, above its own latestRev, below zero) is not taken
+  // as the upload's rev: the entry stays waiting and the next pull finds the server's copy. Taking a rev that is too high would
+  // hide every later change to the entry and make each later edit of it a 409 for good.
+  @Test fun aPushReplyWithARevTheServerCannotHaveGivenIsNotTakenAsUploaded() {
+    val lies = listOf<(Long) -> Long>({ it + 1000 }, { -5 }, { 0 }, { it - 1 })
+    for (lie in lies) {
+      val s = Server()
+      s.put(id(1), seal(1))
+      val store = device()
+      sync(store, s.t)
+      store.putAll(mapOf(id(1) to seal(1, login("mine", T + 1))))
+      val lying = object : SyncTransport by s.t {
+        override fun push(token: ByteArray, req: PushRequest): PushResult = when (val res = s.t.push(token, req)) {
+          is PushResponse -> PushResponse(res.revs.map { (rid, rev) -> rid to rev?.let(lie) }, res.latestRev)
+          else -> res
+        }
+      }
+      assertEquals(0, sync(store, lying).pushed)
+      assertTrue(id(1) in store.dirty)
+      s.put(id(1), seal(1, login("theirs", T + 2)))
+      sync(store, s.t)
+      assertEquals("theirs", (VaultFormat.openEntry(vaultKey, id(1), store.records.getValue(id(1))) as Entry.Login).name)
+      store.putAll(mapOf(id(1) to seal(1, login("mine again", T + 3))))
+      assertEquals(1, sync(store, s.t).pushed)
+      val there = java.util.Base64.getDecoder().decode(s.rows.getValue(id(1)).ciphertext)
+      assertEquals("mine again", (VaultFormat.openEntry(vaultKey, id(1), there) as Entry.Login).name)
+    }
+  }
+
   @Test fun authFailureStopsAndAsksToSignIn() {
     val store = device(5)
     store.putAll(mapOf(id(1) to seal(1)))

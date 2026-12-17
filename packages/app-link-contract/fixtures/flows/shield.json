@@ -1,0 +1,81 @@
+{
+  "about": "TunnelWall's shield share. Producer: TunnelWall ShieldLink.shieldRows (Kotlin). Consumers: Inflow's and Deputy's ShieldRead.untrusted (one line before a payment) and Halo's LinkShares.shield (red pulse). A network TunnelWall is not watching counts as untrusted. No network name, access point or address crosses.",
+  "now": 1796184000000,
+  "columns": [
+    "on",
+    "untrusted_now",
+    "since"
+  ],
+  "line": "This Wi-Fi isn't trusted",
+  "cases": [
+    {
+      "name": "Shields on, untrusted network, watched",
+      "state": {
+        "on": true,
+        "untrusted": true,
+        "sinceMs": 1796183400000
+      },
+      "networkWatched": true,
+      "rows": [
+        {
+          "on": 1,
+          "untrusted_now": 1,
+          "since": 1796183400000
+        }
+      ],
+      "showLine": true
+    },
+    {
+      "name": "Shields on, trusted network, watched",
+      "state": {
+        "on": true,
+        "untrusted": false,
+        "sinceMs": 1796183400000
+      },
+      "networkWatched": true,
+      "rows": [
+        {
+          "on": 1,
+          "untrusted_now": 0,
+          "since": 1796183400000
+        }
+      ],
+      "showLine": false
+    },
+    {
+      "name": "Shields on, trusted but no live watch fails closed",
+      "state": {
+        "on": true,
+        "untrusted": false,
+        "sinceMs": 1796173200000
+      },
+      "networkWatched": false,
+      "rows": [
+        {
+          "on": 1,
+          "untrusted_now": 1,
+          "since": 1796173200000
+        }
+      ],
+      "showLine": true
+    },
+    {
+      "name": "Shields off serves no row",
+      "state": {
+        "on": false,
+        "untrusted": false,
+        "sinceMs": 1796183400000
+      },
+      "networkWatched": true,
+      "rows": [],
+      "showLine": false
+    },
+    {
+      "name": "nothing saved serves no row",
+      "state": null,
+      "networkWatched": false,
+      "rows": [],
+      "showLine": false
+    }
+  ]
+}

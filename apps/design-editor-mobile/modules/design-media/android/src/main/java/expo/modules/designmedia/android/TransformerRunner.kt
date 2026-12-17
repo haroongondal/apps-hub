@@ -16,6 +16,7 @@ import androidx.media3.transformer.VideoEncoderSettings
 import expo.modules.designmedia.core.AudioPlan
 import expo.modules.designmedia.core.ClipPlan
 import expo.modules.designmedia.core.ComposePlan
+import expo.modules.designmedia.core.Reel
 import expo.modules.designmedia.core.ConvertPlan
 import expo.modules.designmedia.core.QualityPlan
 import expo.modules.designmedia.core.SizePlan
@@ -89,11 +90,30 @@ object TransformerRunner {
     }
   }
 
-  fun compose(req: Request, plan: ComposePlan, done: (Outcome) -> Unit): Runner = run(req, done, {
+  // A reel whose crossfade, slide or zoom overlays fail on this phone's GPU is made once more with dips in their place.
+  fun compose(req: Request, plan: ComposePlan, done: (Outcome) -> Unit): Runner {
+    val reel = plan.reel
+    if (reel == null || !Reel.needsOverlays(reel)) return composeOnce(req, plan, done)
+    var stopped = false
+    var current: Runner? = null
+    current = composeOnce(req, plan) { first ->
+      if (first is Outcome.Failed && !stopped) {
+        Log.w(TAG, "reel failed with overlays (${first.detail}), making it again with dips")
+        req.out.delete()
+        current = composeOnce(req, plan.copy(reel = Reel.safe(reel)), done)
+      } else done(first)
+    }
+    return object : Runner {
+      override fun progress(): Double? = current?.progress()
+      override fun cancel() { stopped = true; current?.cancel() }
+    }
+  }
+
+  private fun composeOnce(req: Request, plan: ComposePlan, done: (Outcome) -> Unit): Runner = run(req, done, {
     setVideoMimeType(MimeTypes.VIDEO_H264)
     setAudioMimeType(MimeTypes.AUDIO_AAC)
     setEncoderFactory(encoders(req, plan.videoBps, AAC_BPS))
-  }) { start(ComposeBuilder.composition(plan), req.out.absolutePath) }
+  }) { start(ComposeBuilder.composition(plan, ctx = req.context), req.out.absolutePath) }
 
   private fun launch(req: Request, done: (Outcome) -> Unit, item: EditedMediaItem, configure: Transformer.Builder.() -> Unit): Runner =
     run(req, done, configure) { start(item, req.out.absolutePath) }

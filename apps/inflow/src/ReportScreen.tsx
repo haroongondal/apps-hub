@@ -121,7 +121,7 @@ function Currency({ cur }: { cur: ReportCurrency }) {
   );
 }
 
-// One stored report: totals, charts and tables per currency, then what the AI noticed.
+// One stored report: totals, charts and tables per currency (added up on the phone), then what the AI noticed, if AI was on.
 export function ReportScreen({ id, title, onBack }: { id: number; title: string; onBack: () => void }) {
   const [row, setRow] = useState<ReportRow | null>(null);
   const [data, setData] = useState<ReportData | null>(null);
@@ -152,6 +152,7 @@ export function ReportScreen({ id, title, onBack }: { id: number; title: string;
           <Currency cur={cur} />
         </React.Fragment>
       ))}
+      {data !== null && data.insights.length === 0 && <Notice>Numbers only: AI was off when Inflow made this report. The numbers come from your bank messages on this phone.</Notice>}
       {data !== null && data.insights.length > 0 && (
         <Group title="What stands out">
           {data.insights.map((s, i) => (

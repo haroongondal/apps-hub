@@ -58,6 +58,18 @@ class PowerWatch(private val ctx: Context, private val onChange: (pluggedIn: Boo
     return true
   }
 
+  companion object {
+    /**
+     * Plugged in or charging, as [PowerState.charging] counts it, from the sticky battery broadcast. BatteryManager.isCharging
+     * is not used: it turns true only once the level has risen after a plug-in, and false while a plugged battery is held
+     * (charge limit, adaptive or hot charging), so "while charging" would miss a phone that sits on its charger.
+     */
+    fun pluggedNow(ctx: Context): Boolean {
+      val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
+      return PowerState.charging(i.getIntExtra(BatteryManager.EXTRA_STATUS, -1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0))
+    }
+  }
+
   private fun read(i: Intent) {
     charging = PowerState.charging(i.getIntExtra(BatteryManager.EXTRA_STATUS, -1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0))
     percent = PowerState.percent(i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), i.getIntExtra(BatteryManager.EXTRA_SCALE, -1))

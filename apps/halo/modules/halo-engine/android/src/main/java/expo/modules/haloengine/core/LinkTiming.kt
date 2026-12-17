@@ -35,6 +35,26 @@ class RereadGate {
   }
 }
 
+/** The one posted re-read. `cancel` takes the posted read off the clock and frees the gate, so a stopped service or all-off switches never leave a request that blocks the next one. */
+class RereadSlot(private val gate: RereadGate, private val postDelayed: (Long) -> Unit, private val remove: () -> Unit, private val clock: () -> Long) {
+  fun ping() = schedule(gate.onPing(clock()))
+
+  fun opened() = schedule(gate.onOpen(clock()))
+
+  fun stale() = schedule(gate.onStale(clock()))
+
+  fun cancel() {
+    remove()
+    gate.cancel()
+  }
+
+  private fun schedule(at: Long?) {
+    at ?: return
+    remove()
+    postDelayed(maxOf(0L, at - clock()))
+  }
+}
+
 enum class PulseKind { SHIELD, WAITING }
 
 data class PulseState(val lastShield: Long? = null, val lastWaiting: Long? = null)
@@ -47,9 +67,10 @@ object LinkPulse {
   const val BUMPED_MS = 10_000L
 
   // One pulse per step, the red one first; a pulse that turns false and true again starts over, so it shows at once.
+  // A last time after now means the wall clock was set back; it starts over too, instead of waiting for the clock to catch up.
   fun step(prev: PulseState, shield: Boolean, waiting: Boolean, quiet: Boolean, now: Long): PulseStep {
-    var ls = if (shield) prev.lastShield else null
-    var lw = if (waiting) prev.lastWaiting else null
+    var ls = if (shield) prev.lastShield?.takeIf { it <= now } else null
+    var lw = if (waiting) prev.lastWaiting?.takeIf { it <= now } else null
     val shieldDue = shield && (ls == null || now - ls >= SHIELD_EVERY_MS)
     val waitingDue = waiting && (lw == null || now - lw >= WAITING_EVERY_MS)
     val show = when {
@@ -60,11 +81,13 @@ object LinkPulse {
     }
     if (show == PulseKind.SHIELD) ls = now
     if (show == PulseKind.WAITING) lw = now
-    val nextShield = if (shield) (ls ?: now) + SHIELD_EVERY_MS else null
+    // A pulse that was due but held back (dark screen or quiet hours) is checked again a whole period from now: its old
+    // time plus the period is already past, and the caller would run the step again at once, over and over.
+    val nextShield = if (!shield) null else (if (shieldDue && show == null) now else ls ?: now) + SHIELD_EVERY_MS
     val nextWaiting = when {
       !waiting -> null
       waitingDue && show == PulseKind.SHIELD -> now + BUMPED_MS
-      else -> (lw ?: now) + WAITING_EVERY_MS
+      else -> (if (waitingDue && show == null) now else lw ?: now) + WAITING_EVERY_MS
     }
     return PulseStep(show, PulseState(ls, lw), listOfNotNull(nextShield, nextWaiting).minOrNull())
   }

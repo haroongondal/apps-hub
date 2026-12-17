@@ -102,4 +102,52 @@ class MessagePeekTest {
     assertFalse(MessagePeek.PACKAGE.matches("com.evil/app"))
     assertFalse(MessagePeek.PACKAGE.matches("a".repeat(151)))
   }
+
+  // A private message peeked while unlocked kept its full sender and text when the phone locked inside its 8 s.
+  @Test fun whileLockedOnlyThePublicVersionShowsAndWithoutOneNothing() {
+    val private = MessagePeek.snapshot("k", "com.whatsapp", "Dr Khan", "Your test results are in", 1_000, publicTitle = "WhatsApp", publicText = "1 new message")!!
+    assertEquals("Dr Khan", MessagePeek.forLock(private, locked = false)?.sender)
+    val locked = MessagePeek.forLock(private, locked = true)!!
+    assertEquals("WhatsApp", locked.sender)
+    assertEquals("1 new message", locked.line)
+    assertEquals(locked, MessagePeek.forLock(private, locked = null))
+    val noPublic = MessagePeek.snapshot("k", "com.whatsapp", "Dr Khan", "Your test results are in", 1_000, publicTitle = null, publicText = null)!!
+    assertNull(MessagePeek.forLock(noPublic, locked = true))
+    assertNull(MessagePeek.forLock(noPublic, locked = null))
+    assertEquals("Your test results are in", MessagePeek.forLock(noPublic, locked = false)?.line)
+    val open = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "On my way", 1_000)!!
+    assertEquals(open, MessagePeek.forLock(open, locked = true))
+    assertNull(MessagePeek.forLock(null, locked = false))
+  }
+
+  // Another person's text could reorder itself (U+202E) or hide marks in the pill; the same characters as Halo's link cleaner go.
+  @Test fun directionAndInvisibleCharactersAreTakenOutOfSenderAndText() {
+    val m = MessagePeek.snapshot("k", "com.whatsapp", "BANK\u202Eknab\u2066", "Pay\u200E now\u061C\u2060\uFEFF please\u2069", 1)!!
+    assertEquals("BANK knab", m.sender)
+    assertEquals("Pay now please", m.line)
+    assertEquals("علی", MessagePeek.line("\u202Bعلی\u202C"))
+    assertNull(MessagePeek.snapshot("k", "com.whatsapp", "\u202E\u200F\uFEFF", "hi", 1))
+    assertEquals("a b", MessagePeek.line("a\u0000\u0007b"))
+  }
+
+  // The same message posted again as private kept the earlier public snapshot, and with it the full text for the lock screen.
+  @Test fun aRepostThatChangesOnlyTheLockScreenVersionReplacesTheSnapshot() {
+    val public = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "Results are in", 1_000)!!
+    val private = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "Results are in", 1_000, publicTitle = null, publicText = null)!!
+    assertSame(private, MessagePeek.next(public, private))
+    assertNull(MessagePeek.forLock(MessagePeek.next(public, private), locked = true))
+    val again = MessagePeek.snapshot("k", "com.whatsapp", "Sam", "Results are in", 2_000, publicTitle = null, publicText = null)!!
+    assertSame(private, MessagePeek.next(private, again))
+  }
+
+  // The row's 500 ms lock check ran forever once the peek ended with the card folded; it now stops when the 8 s are over.
+  @Test fun theRowsLockCheckStopsWhenThePeekEnds() {
+    val private = MessagePeek.snapshot("k", "com.whatsapp", "Dr Khan", "Results", 1_000, publicTitle = null, publicText = null)!!
+    assertEquals(PeekWatch.SHOW, MessagePeek.watch(private, locked = false, now = 1_000))
+    assertEquals(PeekWatch.EMPTY, MessagePeek.watch(private, locked = true, now = 1_000))
+    assertEquals(PeekWatch.EMPTY, MessagePeek.watch(private, locked = null, now = 8_999))
+    assertEquals(PeekWatch.STOP, MessagePeek.watch(private, locked = false, now = 1_000 + MessagePeek.SHOW_MS))
+    assertEquals(PeekWatch.STOP, MessagePeek.watch(private, locked = true, now = 100_000))
+    assertEquals(PeekWatch.STOP, MessagePeek.watch(null, locked = false, now = 1_000))
+  }
 }

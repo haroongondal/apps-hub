@@ -23,7 +23,12 @@ class StoreInstallerModule : Module() {
 
     Events(EVENT_INSTALL_STATUS, EVENT_INSTALL_PROGRESS)
 
-    OnCreate { instance = this@StoreInstallerModule }
+    OnCreate {
+      instance = this@StoreInstallerModule
+      val ctx = appContext.reactContext?.applicationContext
+      // Off the main thread: listing the install jobs waits on WorkManager.
+      if (ctx != null) Thread { runCatching { Installer.abandonStaleSessions(ctx) } }.start()
+    }
     OnDestroy { if (instance === this@StoreInstallerModule) instance = null }
 
     Function("getInstalledVersion") { packageName: String -> Packages.installed(context, packageName) }
@@ -33,6 +38,8 @@ class StoreInstallerModule : Module() {
     }
 
     AsyncFunction("getActiveInstalls") Coroutine { -> withContext(Dispatchers.IO) { InstallWorker.active(context) } }
+
+    Function("isActiveNetworkMetered") { Network.isMetered(context) }
 
     Function("canRequestPackageInstalls") {
       Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
@@ -55,6 +62,7 @@ class StoreInstallerModule : Module() {
     Function("getServiceSettings") { Health.settings(context) }
     AsyncFunction("queryHealth") Coroutine { authority: String, appId: String -> Health.report(context, authority, appId) }
     Function("openAppSettings") { packageName: String -> Health.openAppSettings(context, packageName) }
+    Function("openApp") { packageName: String -> Opener.open(context, packageName) }
     Function("openAccessibilitySettings") { Health.openAccessibilitySettings(context) }
     Function("openListenerSettings") { packageName: String, className: String? -> Health.openListenerSettings(context, packageName, className) }
   }

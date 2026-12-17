@@ -15,6 +15,8 @@ export interface Clip {
   grabMs: number | null;
   /** Pinned clips are listed first and stay until deleted, except a one-time code, which goes after 10 minutes. */
   pinned: boolean;
+  /** An image clip's thumbnail (a file:// address inside this app), or null. Images saved before Clipboard kept their bytes have none. */
+  thumb: string | null;
 }
 
 export interface ServiceState {
@@ -27,6 +29,8 @@ interface ClipboardCoreApi {
   openAccessibilitySettings(): void;
   captureNow(): void;
   recent(limit: number): Clip[];
+  /** Text clips that hold every word of `q` (Arabic and Urdu spellings folded), pinned first then newest. A blank `q` gives none. `limit` is capped at 200. */
+  search(q: string, limit: number, offset: number): Clip[];
   copy(id: number): boolean;
   remove(id: number): void;
   setPinned(id: number, pinned: boolean): void;
@@ -37,6 +41,16 @@ interface ClipboardCoreApi {
   copyText(text: string): void;
   /** Opens an http(s) link, the dialer for a tel: uri, or the map for a geo: query; anything else is refused. False when nothing opened. */
   openAction(uri: string): boolean;
+  /** When saving is paused until, in ms since 1970: 0 when not paused, a huge number for "until I turn it back on". */
+  getPausedUntil(): number;
+  /** Pauses saving: '10m', '1h' or 'until-resumed'. Returns the end time. */
+  pauseSaving(choice: string): number;
+  resumeSaving(): void;
+  /** Package names Clipboard never saves from. */
+  getNeverSaveApps(): string[];
+  setNeverSaveApp(pkg: string, on: boolean): void;
+  /** Apps with a launcher icon, A to Z. Found with the launcher query, so no all-apps permission. */
+  listLaunchableApps(): { pkg: string; label: string }[];
   /** Deletes every saved clip. */
   clearAll(): void;
   /** JSON `{ light, dark }` palettes for the bubble, which draws without React Native. */

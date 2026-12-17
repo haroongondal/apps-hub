@@ -1,0 +1,2 @@
+# cz.adaptech.tesseract4android 4.9.0 (JitPack only, not on Maven Central)
+stub:annotation

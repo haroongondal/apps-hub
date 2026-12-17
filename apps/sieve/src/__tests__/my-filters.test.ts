@@ -165,3 +165,14 @@ test('while paused, the rules are checked as if unpaused, saved, then taken off 
   assert.deepEqual(t.dynamic(), []);
   assert.equal(t.settings().blocking.myFilters, '||a.example^');
 });
+
+test('an import checks its filters with the allowlist it brings, not the one it replaces, so Chrome judges the rules that will run', async () => {
+  const t = setup(withAllowlist);
+  const imported = [{ kind: 'site' as const, host: 'a.test' }, { kind: 'page' as const, url: 'https://b.test/x' }];
+  const out = await saveMyFilters('||ads.example^', 'old', imported);
+  assert.equal(out.notSaved, undefined);
+  assert.equal(t.updates.length, 1);
+  const allow = t.updates[0].addRules?.filter((r) => r.id >= 1_000_000) as unknown as { condition: Record<string, unknown> }[];
+  assert.deepEqual(allow.map((r) => r.condition.requestDomains ?? r.condition.regexFilter), [['a.test'], '^https://b\\.test/x(#.*)?$']);
+  assert.deepEqual(t.settings().blocking.allowlist, withAllowlist.blocking.allowlist, 'the allowlist itself is written by the import, after this');
+});

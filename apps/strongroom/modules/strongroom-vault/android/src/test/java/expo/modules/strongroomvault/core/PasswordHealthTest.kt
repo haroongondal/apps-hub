@@ -18,7 +18,7 @@ class PasswordHealthTest {
 
   @Test fun everyFixtureCaseGetsItsFlags() {
     val cases = Json.parseToJsonElement(javaClass.getResourceAsStream("/password-health-cases.json")!!.readBytes().decodeToString()).jsonArray
-    assertEquals(10, cases.size)
+    assertEquals(12, cases.size)
     for (c in cases.map { it.jsonObject }) {
       val s = { k: String -> c.getValue(k).jsonPrimitive.content }
       val got = PasswordHealth.flags(login(s("password"), s("name"), s("username"), s("site")), common).map { it.id }.toSet()

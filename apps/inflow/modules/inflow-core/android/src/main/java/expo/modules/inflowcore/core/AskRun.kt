@@ -32,11 +32,13 @@ class AskRun(
     val plan = Ask.parsePlan(planReply.text, t, zone)
     if (capReached()) return AskReply(null, AiRun.CAP_REACHED)
     // A package the plan made up is not an app of ours; if none is left, the whole range is searched.
-    val found = items(plan, plan.pkgs.filter { p -> eligible.any { it.first == p } })
+    val pkgs = plan.pkgs.filter { p -> eligible.any { it.first == p } }
+    // P5: words and a sender only narrow the search; when nothing matches them, the newest in the range go instead and the answer is told so.
+    val (found, unmatched) = Ask.find(plan) { p -> items(p, pkgs) }
     val money = if (plan.money) txns(plan) else emptyList()
     val h = health(plan.from, plan.to)
     val (sentItems, sentTxns) = Ask.fit(found, money, zone)   // the newest that fit: a bigger request is refused by the provider
-    val answer = ai.complete(Ask.answerSystem(h != null), Ask.answerUser(question, sentItems, sentTxns, t, zone, h, found.size - sentItems.size, money.size - sentTxns.size))
+    val answer = ai.complete(Ask.answerSystem(h != null), Ask.answerUser(question, sentItems, sentTxns, t, zone, h, found.size - sentItems.size, money.size - sentTxns.size, unmatched))
     spend(answer)
     return AskReply(answer.text.trim(), null, plan.from, plan.to, sentItems.size, sentTxns.size)
   }

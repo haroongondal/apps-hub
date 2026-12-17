@@ -8,6 +8,8 @@ export interface SessionControl {
   pause(reason: string): void
   resume(): void
   cancel(): void
+  // Unwinds the run the way cancel() does, but with its own error: only the user's Cancel is RunCancelledError.
+  abandon(error: Error): void
   setRunContext(context: RunContext | null): void
   on(event: SessionControlEvent, listener: (...args: any[]) => void): unknown
 }

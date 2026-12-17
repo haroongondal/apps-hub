@@ -42,8 +42,26 @@ export function planSize(info: MediaInfo, targetBytes: number, encoder: Encoder,
   const videoBps = Math.round((totalBps - audio.bps) / (opts.correction ?? 1));
   const walk = walkLadder({ width: video.width, height: video.height, fps: fpsCap }, videoBps, encoder);
   if (!walk.fits && walk.bpp < FLOOR[encoder] / 2) {
-    const lowestFloorBps = FLOOR[encoder] * walk.width * walk.height * walk.rung.fps / 2 + 48_000;
-    const maxDurationS = Math.floor((targetBytes * margin - overheadBytes) * 8 / lowestFloorBps);
+    // The longest length that still plans: half the floor at the smallest picture, times the correction (the video rate
+    // is divided by it above), plus the sound that length would get. The sound's tier rises with the total rate, so it is
+    // settled first; a very wide source's floor alone can be over the 250 kbps where the tier goes above 48 kbps.
+    const floorBps = FLOOR[encoder] * walk.width * walk.height * walk.rung.fps / 2 * (opts.correction ?? 1);
+    let soundBps = audioFor(info.tracks, floorBps).bps;
+    for (let k = 0; k < 4; k++) soundBps = Math.max(soundBps, audioFor(info.tracks, floorBps + soundBps).bps);
+    // The planner rounds the video rate (half a bps), and the rate is divided by the correction, so the room it needs at the
+    // floor is up to half a bps times the correction: one bps, or the correction itself when that is larger (the Mac's is not
+    // clamped), keeps the video on the floor at exactly this length.
+    const room = Math.max(1, opts.correction ?? 1);
+    const bits = (targetBytes * margin - overheadBytes) * 8;
+    let maxDurationS = Math.floor(bits / (floorBps + soundBps + room));
+    // Rounding the length down raises the whole rate at it, which can cross a tier line (250k, 500k, 1M): the planner would
+    // then give the sound more and the video too little, and refuse the named length again. Settle the tier at that length.
+    for (let k = 0; k < 4 && maxDurationS > 0; k++) {
+      const tier = audioFor(info.tracks, bits / maxDurationS).bps;
+      if (tier <= soundBps) break;
+      soundBps = tier;
+      maxDurationS = Math.floor(bits / (floorBps + soundBps + room));
+    }
     return { ok: false, reason: 'too-long', maxDurationS };
   }
   const plannedVideoBytes = Math.round(videoBps * info.durationS / 8);

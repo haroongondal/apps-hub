@@ -16,7 +16,7 @@ function dev(over: Partial<ReconciledDevice> = {}): ReconciledDevice {
 }
 
 test('every background setting is off by default and new-device checks run every 6 hours', () => {
-  assert.deepEqual(DEFAULT_HOME_WATCH_SETTINGS, { whoIsHome: false, newDevices: false, newDeviceHours: 6, share: false, home: null });
+  assert.deepEqual(DEFAULT_HOME_WATCH_SETTINGS, { whoIsHome: false, newDevices: false, newDeviceHours: 6, share: false, homeNow: false, home: null });
 });
 
 test('snapshot: one entry per person (case-insensitive) with their addresses, newest first', () => {
@@ -50,6 +50,14 @@ test('snapshot: two rows on one address merge, trusted counts as known for good,
   assert.equal(snap.people[0].ips.length, 4);
 });
 
+test('snapshot: at most 16 people go to native (its own cap), the most recently seen ones', () => {
+  const rows = Array.from({ length: 20 }, (_, n) => dev({ person: `P${n}`, lastIp: `192.168.1.${100 + n}`, lastSeenAt: n }));
+  const snap = homeWatchSnapshot(rows);
+  assert.equal(snap.people.length, 16);
+  assert.deepEqual(snap.people.map((p) => p.label), Array.from({ length: 16 }, (_, n) => `P${19 - n}`));
+  assert.equal(snap.known.length, 20, 'every address still counts as known');
+});
+
 test('parse: anything but supported true is "not supported on this platform"', () => {
   assert.deepEqual(parseHomeWatchStatus({ supported: false }), { supported: false });
   assert.deepEqual(parseHomeWatchStatus(null), { supported: false });
@@ -59,7 +67,7 @@ test('parse: anything but supported true is "not supported on this platform"', (
 test('parse: a well-formed Android status passes through', () => {
   const raw = {
     supported: true,
-    settings: { whoIsHome: true, newDevices: false, newDeviceHours: 12, share: true, home: {
+    settings: { whoIsHome: true, newDevices: false, newDeviceHours: 12, share: true, homeNow: true, home: {
         networkId: 'net_1',
         gatewayIp: '192.168.1.1',
         label: 'Home',
@@ -68,7 +76,11 @@ test('parse: a well-formed Android status passes through', () => {
       },
     },
     people: [{ label: 'Sara', present: true, lastSeenAt: 9 }],
-    newDevices: [{ ip: '192.168.1.50', firstSeenAt: 4, label: 'Computer', acknowledged: false }],
+    newDevices: [
+      { ip: '192.168.1.50', firstSeenAt: 4, label: 'Computer', acknowledged: false, acknowledgedAt: null },
+      { ip: '192.168.1.51', firstSeenAt: 4, label: 'Computer', acknowledged: true, acknowledgedAt: 7 },
+    ],
+    lastCheckAt: 1_764_000_000_000,
   };
   assert.deepEqual(parseHomeWatchStatus(raw), raw);
 });
@@ -76,15 +88,16 @@ test('parse: a well-formed Android status passes through', () => {
 test('parse: bad fields fall back to safe values, never to "on"', () => {
   const parsed = parseHomeWatchStatus({
     supported: true,
-    settings: { whoIsHome: 'true', newDevices: 1, newDeviceHours: 5, share: null, home: { networkId: 'n' } },
+    settings: { whoIsHome: 'true', newDevices: 1, newDeviceHours: 5, share: null, homeNow: 'yes', home: { networkId: 'n' } },
     people: [{ present: true }, 'x', { label: 'Ali', present: 'yes', lastSeenAt: Number.NaN }],
-    newDevices: [{ label: 'x' }, { ip: '192.168.1.9', acknowledged: 1 }],
+    newDevices: [{ label: 'x' }, { ip: '192.168.1.9', acknowledged: 1, acknowledgedAt: '5' }],
   });
   assert.deepEqual(parsed, {
     supported: true,
-    settings: { whoIsHome: false, newDevices: false, newDeviceHours: 6, share: false, home: null },
+    lastCheckAt: null,
+    settings: { whoIsHome: false, newDevices: false, newDeviceHours: 6, share: false, homeNow: false, home: null },
     people: [{ label: 'Ali', present: false, lastSeenAt: 0 }],
-    newDevices: [{ ip: '192.168.1.9', firstSeenAt: 0, label: 'Unknown device', acknowledged: false }],
+    newDevices: [{ ip: '192.168.1.9', firstSeenAt: 0, label: 'Unknown device', acknowledged: false, acknowledgedAt: null }],
   });
 });
 
@@ -138,7 +151,12 @@ test('post-scan sync sends only the home, never share or the switches', () => {
   const router = { routerId: 'uuid:r', routerUrl: 'http://192.168.1.1:5000/new.xml' };
   const latest = { ...DEFAULT_HOME_WATCH_SETTINGS, whoIsHome: true, share: false, home };
   assert.deepEqual(postScanSyncHome(latest, router, 'Flat 4'), { ...home, label: 'Flat 4', routerUrl: router.routerUrl });
-  assert.equal(postScanSyncHome({ ...latest, whoIsHome: false }, router, null), null, 'both switches off: nothing is saved');
+  assert.equal(postScanSyncHome({ ...latest, whoIsHome: false }, router, null), null, 'every switch off: nothing is saved');
+  assert.deepEqual(
+    postScanSyncHome({ ...latest, whoIsHome: false, homeNow: true }, router, null),
+    { ...home, routerUrl: router.routerUrl },
+    'the home Wi-Fi switch alone keeps the home',
+  );
   assert.equal(postScanSyncHome({ ...latest, home: null }, router, null), null);
   assert.equal(postScanSyncHome(null, router, null), null);
   assert.equal(postScanSyncHome(latest, { ...router, routerId: 'uuid:other' }, null), null, 'another router is not home');
@@ -188,7 +206,7 @@ test('save queue: an answer older than a call made after it is dropped, a failed
 });
 
 test('save queue: a save whose newer call then fails still shows its answer', async () => {
-  const saved = { supported: true as const, settings: { ...DEFAULT_HOME_WATCH_SETTINGS, share: true }, people: [], newDevices: [] };
+  const saved = { supported: true as const, settings: { ...DEFAULT_HOME_WATCH_SETTINGS, share: true }, people: [], newDevices: [], lastCheckAt: null };
   const queue = orderHomeWatch({
     getHomeWatch: async () => ({ supported: false }),
     setHomeWatch: async () => saved,

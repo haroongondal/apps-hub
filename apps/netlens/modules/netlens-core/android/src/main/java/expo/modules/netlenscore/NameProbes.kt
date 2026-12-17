@@ -28,11 +28,13 @@ object NameProbes {
     payload: ByteArray,
     timeoutMs: Int,
     bind: (DatagramSocket) -> Unit = {},
+    requireBind: Boolean = false,
   ): ByteArray? = withContext(Dispatchers.IO) {
     try {
       DatagramSocket().use { socket ->
         // Binding to Wi-Fi can fail under a VPN (EPERM); send on the default route then.
-        runCatching { bind(socket) }
+        // requireBind: the caller would rather send nothing than leave on the default route (it could be a VPN).
+        if (runCatching { bind(socket) }.isFailure && requireBind) return@use null
         val target = InetAddress.getByName(ip)
         socket.send(DatagramPacket(payload, payload.size, target, port))
 

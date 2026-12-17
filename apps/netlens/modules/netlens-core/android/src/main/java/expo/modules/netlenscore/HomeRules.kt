@@ -31,7 +31,8 @@ object NewDevices {
 
   data class Alive(val ip: String, val port: Int?)
   data class Known(val ip: String, val lastSeenAt: Long, val tagged: Boolean)
-  data class Alert(val ip: String, val firstSeenAt: Long, val label: String, val acknowledged: Boolean)
+  /** [acknowledgedAt] is when the owner tapped "This is mine"; null when never (or before it was kept). */
+  data class Alert(val ip: String, val firstSeenAt: Long, val label: String, val acknowledged: Boolean, val acknowledgedAt: Long? = null)
 
   fun find(
     alive: List<Alive>,
@@ -46,8 +47,8 @@ object NewDevices {
     val skip = mutableSetOf(selfIp)
     if (gatewayIp != null) skip += gatewayIp
     known.filter { it.tagged || it.lastSeenAt >= since }.mapTo(skip) { it.ip }
-    // "This is mine" ages out with the report: an address alone cannot say it is still the same device.
-    alerts.filter { it.firstSeenAt >= since }.mapTo(skip) { it.ip }
+    // A report, or "This is mine", holds for 30 days from the later of the two: an address alone cannot say it is still the same device.
+    alerts.filter { maxOf(it.firstSeenAt, it.acknowledgedAt ?: 0L) >= since }.mapTo(skip) { it.ip }
     return alive.filter { skip.add(it.ip) }
   }
 
@@ -64,20 +65,21 @@ object NewDevices {
     return (fresh + kept).sortedByDescending { it.firstSeenAt }.take(MAX_ALERTS)
   }
 
-  fun acknowledge(alerts: List<Alert>, ip: String): List<Alert> =
-    alerts.map { if (it.ip == ip) it.copy(acknowledged = true) else it }
+  fun acknowledge(alerts: List<Alert>, ip: String, now: Long): List<Alert> =
+    alerts.map { if (it.ip == ip) it.copy(acknowledged = true, acknowledgedAt = now) else it }
 
   fun refreshKnown(known: List<Known>, aliveIps: Set<String>, now: Long): List<Known> =
     known.map { if (it.ip in aliveIps) it.copy(lastSeenAt = maxOf(it.lastSeenAt, now)) else it }
 }
 
-/** New-device notification words: no address, and only the public title on the lock screen or to other apps' listeners. */
+/**
+ * New-device notification words: the same generic words on and off the lock screen. No address, guess, device name or Wi-Fi
+ * name: Android shows a private notification's full content on a secure lock screen unless the owner turned off "Show
+ * sensitive content" (on by default). The details are in the app's device list.
+ */
 object NewDeviceNotice {
-  const val PUBLIC_TITLE = "New device on your Wi-Fi"
-
-  fun title(networkLabel: String): String = "A new device joined ${networkLabel.ifBlank { "your Wi-Fi" }}"
-
-  fun text(alert: NewDevices.Alert): String = "${alert.label}. Tap to see your devices."
+  const val TITLE = "New device on your home Wi-Fi"
+  const val TEXT = "Tap to see your devices."
 }
 
 object HomeSubnet {
@@ -137,8 +139,13 @@ data class HomeSettings(
   val newDevices: Boolean = false,
   val newDeviceHours: Int = DEFAULT_NEW_DEVICE_HOURS,
   val share: Boolean = false,
+  /** "Tell my other apps when I'm on my home Wi-Fi": the home_now share (HomeNow), served only while share is on too. */
+  val homeNow: Boolean = false,
   val home: HomeNetwork? = null,
 ) {
+  /** A home stays saved while any switch that checks it is on (twin of pinsHome in packages/core home-watch.ts). */
+  val pinsHome: Boolean get() = whoIsHome || newDevices || homeNow
+
   companion object {
     val NEW_DEVICE_HOURS = listOf(3, 6, 12, 24)
     const val DEFAULT_NEW_DEVICE_HOURS = 6
@@ -243,5 +250,45 @@ object DeputyProposal {
     resultOk && code == "handed_over" -> "handed_over"
     code == null || code == "cancelled" -> "cancelled"
     else -> "refused"
+  }
+}
+
+/** The decisions of HomeWatch's background checks without Android: HomeWatchWork.kt does the lookups, the fetch and the sweep. */
+object HomeChecks {
+  /** One network Android knows of, looked up locally (capabilities and link properties). */
+  data class Candidate<N>(val network: N, val wifi: Boolean, val vpn: Boolean, val gateway: String?, val localIp: String?)
+
+  data class Lan<N>(val network: N, val localIp: String)
+
+  /**
+   * The first Wi-Fi network (not a VPN) whose default gateway is the saved home gateway AND whose router answers with the
+   * pinned ID (HomeRouter); null otherwise. The router's description is fetched only from such a network's gateway.
+   */
+  inline fun <N> homeLan(home: HomeNetwork, candidates: List<Candidate<N>>, fetch: (Candidate<N>, HomeRouter.Target) -> String?): Lan<N>? {
+    val target = HomeRouter.target(home.routerUrl, home.gatewayIp) ?: return null
+    for (c in candidates) {
+      if (!c.wifi || c.vpn) continue
+      val localIp = c.localIp ?: continue
+      if (c.gateway != home.gatewayIp) continue
+      if (HomeRouter.matches(home, c.gateway, fetch(c, target))) return Lan(c.network, localIp)
+    }
+    return null
+  }
+
+  /** The tagged people's last addresses on the home /24: the only addresses "Tell me who is home" probes. */
+  fun whoIsHomeTargets(people: List<PersonWatch>, localIp: String): List<String> =
+    people.flatMap { it.ips }.filter { HomeSubnet.sameSlash24(it, localIp) }.distinct()
+
+  /** One who-is-home check's answer, unless the saved home changed while it ran. */
+  fun afterWhoIsHome(s: HomeWatchState, homeId: String, alive: Set<String>, now: Long): HomeWatchState =
+    if (s.settings.home?.networkId != homeId) s
+    else s.copy(people = s.people.map { p -> p.copy(state = Presence.next(p.state, p.ips.any { it in alive }, now)) })
+
+  /** One new-device check's answer and the devices to report, unless the home changed or the switch went off while it ran. */
+  fun afterNewDevices(s: HomeWatchState, home: HomeNetwork, localIp: String, ordered: List<NewDevices.Alive>, aliveIps: Set<String>, now: Long): Pair<HomeWatchState, List<NewDevices.Alert>> {
+    if (s.settings.home?.networkId != home.networkId || !s.settings.newDevices) return s to emptyList()
+    val fresh = NewDevices.find(ordered, s.known, s.alerts, localIp, home.gatewayIp, now)
+      .map { NewDevices.Alert(it.ip, now, NewDevices.guess(it.port), acknowledged = false) }
+    return s.copy(alerts = NewDevices.record(s.alerts, fresh, now), known = NewDevices.refreshKnown(s.known, aliveIps, now)) to fresh
   }
 }

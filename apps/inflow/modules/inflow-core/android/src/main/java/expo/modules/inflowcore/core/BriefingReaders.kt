@@ -26,7 +26,8 @@ object BriefingReaders {
   const val HOME_URI = "content://com.haroon.netlens.applink/who_is_home"
   const val CARDS_URI = "content://com.haroon.strongroom.applink/expiry"
   const val TASKS_URI = "content://com.haroon.deputy.applink/waiting"
-  // Nexus has not built this share yet: the columns are the planned ones, and until it exists the reader finds nothing and adds no line.
+  // Nexus's `today` share (TODAY_SHARE in apps/pdf-editor-mobile/modules/nexus-links/src/provided.ts, at most 100 rows): empty unless the owner
+  // turned on 'Show what is due today in my other apps' in Nexus. app-link-contract's wiring.test.ts checks these columns against it.
   const val NEXUS_URI = "content://com.haroon.pdfeditor.applink/today"
 
   private enum class Col { LONG, LONG_OPT, TEXT }
@@ -85,17 +86,22 @@ object BriefingReaders {
     return AppLine(BriefingKind.HOME, text)
   }
 
+  // Cards and passes (Strongroom's expiry rows): counts only, never a name or a date.
   fun cards(rows: List<Map<String, Any?>>, today: LocalDate): AppLine? {
     val month = YearMonth.from(today)
-    val n = rows.count { r ->
+    fun count(kind: String) = rows.count { r ->
       val ends = runCatching { LocalDate.parse(r["expires_on"] as String) }.getOrNull()
-      r["kind"] == "card" && ends != null && !ends.isBefore(today) && YearMonth.from(ends) == month
+      r["kind"] == kind && ends != null && !ends.isBefore(today) && YearMonth.from(ends) == month
     }
-    return when (n) {
-      0 -> null
-      1 -> AppLine(BriefingKind.CARDS, "1 card expires this month")
-      else -> AppLine(BriefingKind.CARDS, "$n cards expire this month")
+    val cards = count("card")
+    val passes = count("pass")
+    val text = when {
+      cards + passes == 0 -> return null
+      passes == 0 -> if (cards == 1) "1 card expires this month" else "$cards cards expire this month"
+      cards == 0 -> if (passes == 1) "1 pass expires this month" else "$passes passes expire this month"
+      else -> "${cards + passes} cards and passes expire this month"
     }
+    return AppLine(BriefingKind.CARDS, text)
   }
 
   // A scheduled run is not waiting for the owner; a run at its OK gate and a draft are.

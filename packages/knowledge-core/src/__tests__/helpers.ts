@@ -1,8 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 
-import { Library, serialPort, type Item, type RawSql, type Row, type SqlValue } from '@apps-hub/library-core';
+import { Library, serialPort, type Item, type RawSql, type Row, type SqlPort, type SqlValue } from '@apps-hub/library-core';
 
 import { Knowledge } from '../knowledge.ts';
+import type { AnswerOptions } from '../prompts.ts';
 import type { AiPort, ContentPort, Segment } from '../types.ts';
 
 // Copied from library-core's test driver (test helpers aren't exported across packages).
@@ -41,6 +42,7 @@ export interface FakeAi extends AiPort {
   vectors: Map<string, number[]>;
   onExtract: (segments: string[]) => unknown;
   onAnswer: (question: string, sources: string[]) => string;
+  lastAnswerOpts: AnswerOptions | undefined;
   fail: Error | null;
 }
 
@@ -50,6 +52,7 @@ export function fakeAi(): FakeAi {
     vectors: new Map(),
     onExtract: () => ({ concepts: [], atoms: [], relations: [] }),
     onAnswer: () => 'An answer [1].',
+    lastAnswerOpts: undefined,
     fail: null,
     async embed(texts) {
       ai.calls.embed++;
@@ -61,8 +64,9 @@ export function fakeAi(): FakeAi {
       if (ai.fail) throw ai.fail;
       return ai.onExtract(segments);
     },
-    async answer(question, sources) {
+    async answer(question, sources, opts) {
       ai.calls.answer++;
+      ai.lastAnswerOpts = opts;
       if (ai.fail) throw ai.fail;
       return ai.onAnswer(question, sources);
     },
@@ -70,8 +74,10 @@ export function fakeAi(): FakeAi {
   return ai;
 }
 
-export async function setup() {
-  const db = serialPort(nodeRawSql());
+/** `wrap` lets a test stand between the stores and the database (a slow read, a failing write). */
+export async function setup(o: { wrap?: (port: SqlPort) => SqlPort } = {}) {
+  const port = serialPort(nodeRawSql());
+  const db = o.wrap ? o.wrap(port) : port;
   let n = 0;
   const clock = { now: 1_000_000 };
   const deps = { now: () => clock.now, newId: () => (++n).toString(36).padStart(16, '0') };

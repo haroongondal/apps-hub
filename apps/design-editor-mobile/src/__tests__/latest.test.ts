@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { singleFlight } from '../timeline/latest.ts';
+import { newestOnly, singleFlight } from '../timeline/latest.ts';
 
 function gate<T>() {
   let resolve!: (v: T) => void;
@@ -50,4 +50,36 @@ test('singleFlight: a failure is reported only when nothing newer waits, and the
   assert.equal(failed.length, 1);
   assert.match(String(failed[0]), /b failed/);
   assert.deepEqual(got, []);
+});
+
+test('newestOnly: the keyframe for 1 s landing after the one for 65 s is dropped', () => {
+  const reads = newestOnly();
+  const at1 = reads.take(); // typing "1:05" asks for 1 s first
+  const at65 = reads.take();
+  assert.equal(at65(), true);
+  assert.equal(at1(), false);
+});
+
+test('newestOnly: after drop no answer lands, and a later read lands again', () => {
+  const reads = newestOnly();
+  const before = reads.take();
+  reads.drop(); // the start time was cleared
+  assert.equal(before(), false);
+  const next = reads.take();
+  assert.equal(next(), true);
+  assert.equal(before(), false);
+});
+
+test('newestOnly: a search for page 2 of the old words does not land after a new search', () => {
+  const reads = newestOnly();
+  const more = reads.take();
+  const fresh = reads.take();
+  assert.deepEqual([more(), fresh()], [false, true]);
+});
+
+test('newestOnly: a queue read answered after a job-finished event is dropped, so the job does not show as running again', () => {
+  const reads = newestOnly();
+  const read = reads.take(); // the Queue tab opened and asked for the whole list
+  reads.drop(); // onQueue: the job finished, with the full new list
+  assert.equal(read(), false);
 });

@@ -38,19 +38,35 @@ class ManifestTest {
 
   @Test fun onlyTheKnownComponentsAreExported() {
     val exported = listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { tags(it) }.filter { it.attr("exported") == "true" }.map { it.attr("name").substringAfterLast('.') }
-    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity"), exported.toSet())
-    assertEquals(6, exported.size)
+    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity", "AddMedicineActivity", "LinkReceiptActivity"), exported.toSet())
+    assertEquals(8, exported.size)
   }
 
-  @Test fun addTodoIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() {
-    val a = tags("activity").single { it.attr("name") == ".android.AddTodoActivity" }
+  private fun assertLinkScreen(name: String, action: String) {
+    val a = tags("activity").single { it.attr("name") == name }
     assertEquals("true", a.attr("exported"))
     assertEquals(permission, a.attr("permission"))
     // a screen: not NoDisplay, not translucent; default launch mode
     assertTrue(a.attr("theme"), a.attr("theme").let { it.isNotEmpty() && !it.contains("NoDisplay") && !it.contains("Translucent") })
     assertEquals("", a.attr("launchMode"))
     val actions = (0 until a.getElementsByTagName("action").length).map { (a.getElementsByTagName("action").item(it) as Element).attr("name") }
-    assertEquals(listOf(AddTodo.ACTION), actions)
+    assertEquals(listOf(action), actions)
+    // nothing else listens for the action
+    val all = (0 until root.getElementsByTagName("action").length).map { (root.getElementsByTagName("action").item(it) as Element).attr("name") }
+    assertEquals(1, all.count { it == action })
+  }
+
+  @Test fun addTodoIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddTodoActivity", AddTodo.ACTION)
+
+  @Test fun addMedicineIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddMedicineActivity", AddMedicine.ACTION)
+
+  @Test fun linkReceiptIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.LinkReceiptActivity", LinkReceipt.ACTION)
+
+  // "Receipt in Nexus" resolves Nexus's VIEW intent: the package must stay visible to Inflow.
+  @Test fun nexusIsVisibleForReceiptInNexus() {
+    val q = tags("queries").single()
+    val pkgs = (0 until q.getElementsByTagName("package").length).map { (q.getElementsByTagName("package").item(it) as Element).attr("name") }
+    assertTrue(pkgs.contains(SiblingPackages.NEXUS))
   }
 
   @Test fun healthConnectIsReadOnlyWithTheRationaleScreen() {
@@ -97,6 +113,16 @@ class ManifestTest {
       ),
       asked.toSet(),
     )
+  }
+
+  // P11: the keep-alive alarm's receiver; no new permission (the summary test above pins the whole list), no exact alarm, nothing outside can start it.
+  @Test fun theKeepAliveReceiverIsNotExportedAndHasNoFilter() {
+    val r = tags("receiver").single { it.attr("name") == ".android.KeepAliveReceiver" }
+    assertEquals("false", r.attr("exported"))
+    assertEquals("", r.attr("permission"))
+    assertEquals(0, r.getElementsByTagName("intent-filter").length)
+    val asked = tags("uses-permission").map { it.attr("name") }
+    for (p in listOf("SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM", "FOREGROUND_SERVICE", "WAKE_LOCK")) assertTrue(p, asked.none { it.endsWith(p) })
   }
 
   @Test fun deputyIsVisibleToThePackageManager() {

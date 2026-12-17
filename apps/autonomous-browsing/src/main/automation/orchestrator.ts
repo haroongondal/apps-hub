@@ -13,7 +13,9 @@ import type {
   RunStepRecord,
   StepRepair,
 } from '../../shared/types';
-import { describeStep, resolveStep } from '../../shared/routines';
+import { MAX_WAIT_MS, describeStep, resolveStep } from '../../shared/routines';
+import { hostOf, inScope, navScope, routineScope, type NavScope } from '../../shared/nav-scope';
+import { fillTemplate } from '../../shared/template';
 import { MAX_REPAIRS_PER_RUN } from '../../shared/resume';
 import {
   CONTROL_KINDS,
@@ -37,8 +39,12 @@ import { RunMeter } from './run-meter';
 import {
   AssertionFailedError,
   isHealable,
+  NavigationBlockedError,
+  NeedsYouError,
   RunCancelledError,
   RunPausedError,
+  StepExecutionError,
+  UnattendedHoldError,
   type AutomationSession,
   type PageSnapshot,
   type StepOutput,
@@ -60,6 +66,10 @@ export interface RoutineRun {
   name: string;
   description: string | null;
   definition: RoutineDefinition;
+}
+
+export interface RoutineRunOptions {
+  unattended?: boolean;
 }
 
 interface StepReporter {
@@ -91,11 +101,13 @@ class NeedsHumanError extends Error {
 
 export class AutomationOrchestrator {
   private busy = false;
+  private routineSites: NavScope | null = null;
 
   constructor(
     private readonly browser: AutomationSession,
     private readonly claude: ClaudeAutomationClient,
-    private readonly landmarks: SiteMemoryReader = { forOrigin: () => [] }
+    private readonly landmarks: SiteMemoryReader = { forOrigin: () => [] },
+    private readonly extraHosts: readonly string[] = []
   ) {}
 
   async dryRunRoutine(routine: RoutineRun, params: Record<string, string>): Promise<DryRunReport> {
@@ -114,10 +126,16 @@ export class AutomationOrchestrator {
     routine: RoutineRun,
     params: Record<string, string>,
     observer: RunObserver,
-    resume?: ResumeDescriptor
+    resume?: ResumeDescriptor,
+    options: RoutineRunOptions = {}
   ): Promise<RunResult> {
     if (this.busy) throw new OrchestratorBusyError();
     this.busy = true;
+    this.routineSites = routineScope(
+      routine.definition,
+      params,
+      this.extraHosts
+    );
     const notify = swallowingFailures(observer);
     const runId = randomUUID();
     const steps = routine.definition.steps;
@@ -154,10 +172,13 @@ export class AutomationOrchestrator {
       const extracted: Record<string, string> = {};
       const artifacts: RunArtifact[] = [];
       const repairs: StepRepair[] = [];
+      const repairBudget = options.unattended
+        ? 0
+        : Math.max(0, MAX_REPAIRS_PER_RUN - (resume?.repairsUsed ?? 0));
       const healer = new StepHealer(
         this.browser,
         this.claude,
-        Math.max(0, MAX_REPAIRS_PER_RUN - (resume?.repairsUsed ?? 0)),
+        repairBudget,
         meter,
         this.landmarks
       );
@@ -284,6 +305,7 @@ export class AutomationOrchestrator {
             );
           }
           if (!(error instanceof NeedsHumanError)) throw error;
+          if (options.unattended) throw new NeedsYouError(index, error.problem);
           // The human does this step themselves, so resuming continues past it.
           // Re-running what they just did by hand is the wrong kind of retry.
           telemetry.resolvedBy = 'human';
@@ -336,11 +358,22 @@ export class AutomationOrchestrator {
       throw error;
     } finally {
       notify.usage(runId, meter.totals());
+      this.routineSites = null;
       this.browser.setRunContext(null);
       this.browser.setHoldReporter(null);
       await this.browser.disconnect();
       this.busy = false;
     }
+  }
+
+  private assertRoutineSite(
+    step: ActionStep,
+    vars: Record<string, string>
+  ): void {
+    if (step.kind !== 'navigate' || this.routineSites === null) return;
+    const host = hostOf(resolveTemplate(step.url, vars));
+    if (host === null || !inScope(host, this.routineSites))
+      throw new NavigationBlockedError(host);
   }
 
   private async replayNavigate(
@@ -357,6 +390,7 @@ export class AutomationOrchestrator {
       url: resolveTemplate(step.url, vars),
     };
     emit('running', index, describeStep(step), resolved);
+    this.assertRoutineSite(step, vars);
     await throughPauses(
       () => this.browser.runStep(step, vars),
       () =>
@@ -499,9 +533,9 @@ export class AutomationOrchestrator {
         if (plan.outcome !== 'retry')
           throw new NeedsHumanError(problem, plan.reason);
 
-        const replacement = plan.actions.find(
-          action => action.selector
-        )?.selector;
+        const replacement = textField(
+          plan.actions.find(action => textField(action.selector))?.selector
+        );
         if (!replacement)
           throw new NeedsHumanError(
             problem,
@@ -569,8 +603,10 @@ export class AutomationOrchestrator {
     vars: Record<string, string>
   ): Promise<StepOutput> {
     let last: StepOutput = {};
-    for (const action of actions)
+    for (const action of actions) {
+      this.assertRoutineSite(action, vars);
       last = await this.browser.runStep(action, vars);
+    }
     return last;
   }
 
@@ -601,6 +637,7 @@ export class AutomationOrchestrator {
     let humanSteps = 0;
     let humanHolds = 0;
     const digestedOrigins = new Set<string>();
+    const sitesSeen = navScope(this.extraHosts);
 
     const meter = new RunMeter(MODEL);
     let measure = blankMeasure();
@@ -677,6 +714,33 @@ export class AutomationOrchestrator {
       consecutiveFailures = 0;
       staticLooks = 0;
     };
+    const askToVisit = async (host: string): Promise<void> => {
+      humanHolds++;
+      if (humanHolds > MAX_HUMAN_HOLDS)
+        throw new Error(
+          `the page still needed you after ${MAX_HUMAN_HOLDS} hand-offs, so this run stopped`
+        );
+      humanSteps++;
+      notify.progress({
+        runId,
+        source: 'chat',
+        sessionId,
+        status: 'held',
+        stepIndex: activeStep,
+        description: `Step ${
+          activeStep + 1
+        } wants to open ${host}, a site this run has not been on. Press Resume to let it go there, or Stop run to end the run.`,
+      });
+      const heldFrom = Date.now();
+      await this.browser.holdForHuman(
+        `step ${
+          activeStep + 1
+        } wants to open ${host}, a site this run has not been on. Resume lets it go there; Stop run ends the run`
+      );
+      measure.heldMs += Date.now() - heldFrom;
+      sitesSeen.exact.add(host);
+      traceStep({ approvedHost: host });
+    };
     this.browser.setHoldReporter(reason => {
       humanSteps++;
       notify.progress({
@@ -724,6 +788,8 @@ export class AutomationOrchestrator {
           callsBefore: meter.totals().llmCalls,
         };
         const snapshot = await this.browser.snapshot();
+        const onHost = hostOf(snapshot.url);
+        if (onHost !== null) sitesSeen.exact.add(onHost);
         const signature = pageSignature(snapshot);
         measure.pageFingerprint = fingerprint(signature);
         if (debugging()) {
@@ -889,6 +955,12 @@ export class AutomationOrchestrator {
           continue;
         }
 
+        if (step.kind === 'navigate') {
+          const host = hostOf(step.url);
+          if (host !== null && !inScope(host, sitesSeen))
+            await askToVisit(host);
+        }
+
         notify.progress({
           runId,
           source: 'chat',
@@ -901,6 +973,11 @@ export class AutomationOrchestrator {
 
         const ranAt = Date.now();
         try {
+          if (step.kind === 'navigate' && hostOf(step.url) === null)
+            throw new StepExecutionError(
+              step,
+              'only http and https addresses with a site name can be opened'
+            );
           const output = await this.browser.runStep(step);
           measure.browserMs += Date.now() - ranAt;
           traceStep({ outcome: { ...output, ms: Date.now() - ranAt } });
@@ -975,50 +1052,63 @@ export class AutomationOrchestrator {
   }
 }
 
+// The model's tool input is only shaped by a schema it may ignore, and a page can talk
+// it into odd values: a field of the wrong type counts as missing, and a wait stays
+// inside the limit a saved automation has, so a step never parks a run for good.
+function textField(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function waitMs(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1000;
+  return Math.min(MAX_WAIT_MS, Math.max(0, value));
+}
+
 export function toActionStep(decision: AgentAction): ActionStep {
-  const intent = decision.step_description;
+  const description = textField(decision.step_description);
+  const intent = description === undefined ? {} : { intent: description };
+  const selector = textField(decision.selector);
+  const text = textField(decision.text);
   switch (decision.action) {
     case 'click':
-      if (!decision.selector)
+      if (!selector)
         throw new Error('Claude returned a click action without a selector');
-      return { kind: 'click', selector: decision.selector, intent };
+      return { kind: 'click', selector, ...intent };
     case 'type':
-      if (!decision.selector || decision.text === undefined)
+      if (!selector || text === undefined)
         throw new Error(
           'Claude returned a type action without a selector or text'
         );
       return {
         kind: 'type',
-        selector: decision.selector,
-        text: decision.text,
-        ...(decision.submit ? { submit: true } : {}),
-        intent,
+        selector,
+        text,
+        ...(decision.submit === true ? { submit: true } : {}),
+        ...intent,
       };
     case 'navigate':
-      if (!decision.text)
+      if (!text)
         throw new Error('Claude returned a navigate action without a url');
-      return { kind: 'navigate', url: decision.text, intent };
+      return { kind: 'navigate', url: text, ...intent };
     case 'select':
-      if (!decision.selector || decision.text === undefined)
+      if (!selector || text === undefined)
         throw new Error(
           'Claude returned a select action without a selector or value'
         );
       return {
         kind: 'select',
-        selector: decision.selector,
-        value: decision.text,
-        intent,
+        selector,
+        value: text,
+        ...intent,
       };
     case 'wait':
-      if (decision.selector)
-        return { kind: 'wait', forSelector: decision.selector, intent };
-      return { kind: 'wait', ms: decision.ms ?? 1000, intent };
+      if (selector) return { kind: 'wait', forSelector: selector, ...intent };
+      return { kind: 'wait', ms: waitMs(decision.ms), ...intent };
     case 'scroll':
-      if (decision.selector)
-        return { kind: 'scroll', selector: decision.selector, intent };
-      return { kind: 'scroll', to: 'bottom', intent };
+      if (selector) return { kind: 'scroll', selector, ...intent };
+      return { kind: 'scroll', to: 'bottom', ...intent };
     default:
-      throw new Error(`unsupported action "${decision.action}"`);
+      throw new Error(`unsupported action "${String(decision.action)}"`);
   }
 }
 
@@ -1088,6 +1178,8 @@ function classifyFailure(error: unknown): string | null {
   if (error instanceof RunCancelledError) return 'cancelled';
   if (error instanceof StepIndeterminateError) return 'indeterminate';
   if (error instanceof AssertionFailedError) return 'assertion';
+  if (error instanceof NeedsYouError || error instanceof UnattendedHoldError)
+    return 'needs-you';
   return null;
 }
 
@@ -1265,7 +1357,7 @@ function describeAttempt(description: string, output: StepOutput): string {
 }
 
 function resolveTemplate(value: string, vars: Record<string, string>): string {
-  return value.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? '');
+  return fillTemplate(value, vars);
 }
 
 function errorMessage(error: unknown): string {

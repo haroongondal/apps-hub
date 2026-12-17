@@ -1,4 +1,4 @@
-import type { AppInfo, CallInfo, JobKey, ServiceKey } from 'ai-hub-core';
+import type { AppInfo, CallInfo, JobKey, KeyHealth, ServiceKey, UsageCounts, UsagePeriod } from 'ai-hub-core';
 
 export const STRONGROOM = 'com.haroon.strongroom';
 export const BLOCKED_TEXT = 'Blocked: passwords never leave Strongroom.';
@@ -21,7 +21,9 @@ export function servicesFor(job: JobKey): ServiceKey[] {
 
 export function formatCount(n: number): string {
   if (n < 1000) return String(n);
-  const [value, unit] = n < 1_000_000 ? [n / 1000, 'k'] : [n / 1_000_000, 'M'];
+  // Rounded to one decimal place before the unit is picked, so 999,950 reads 1M, not 1000k.
+  const k = Math.round(n / 100) / 10;
+  const [value, unit] = k < 1000 ? [k, 'k'] : [Math.round(n / 100_000) / 10, 'M'];
   return `${value.toFixed(1).replace(/\.0$/, '')}${unit}`;
 }
 
@@ -73,3 +75,52 @@ export function plainError(e: unknown): string {
 }
 
 export const keysUnreadable = (message: string): boolean => message.startsWith(KEYS_UNREADABLE);
+
+export function clockText(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** One short line for a key row. `now` is passed in so it can be tested. */
+export function keyHealthText(health: KeyHealth | undefined, now: number): string {
+  switch (health?.state) {
+    case 'ok':
+      return `Working. ${lastUsedText(health.at ?? 0, now).replace('Used', 'Checked')}`;
+    case 'limited':
+      return health.until && health.until > now ? `Limited until ${clockText(health.until)}` : 'Limited';
+    case 'limit_passed':
+      return 'Was limited. The wait is over, not tried since';
+    case 'refused':
+      return `Refused${health.code ? ` (HTTP ${health.code})` : ''}. Check this key`;
+    default:
+      return 'Not checked yet';
+  }
+}
+
+const EMPTY: UsageCounts = { calls: 0, inputTokens: 0, outputTokens: 0, images: 0, texts: 0, audioSeconds: 0 };
+
+function plural(n: number, one: string, many: string): string {
+  return `${formatCount(n)} ${n === 1 ? one : many}`;
+}
+
+function minutesText(seconds: number): string {
+  return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+}
+
+/** What one job used, in the words that suit it: tokens for chat, pictures, texts or audio for the rest. */
+export function jobCountsText(job: JobKey, c: UsageCounts): string {
+  const calls = plural(c.calls, 'call', 'calls');
+  const parts = [calls];
+  if (job === 'chat' || job === 'vision') parts.push(`${formatCount(c.inputTokens)} in, ${formatCount(c.outputTokens)} out`);
+  if (c.images > 0) parts.push(plural(c.images, 'image', 'images'));
+  if (job === 'embed' && c.texts > 0) parts.push(plural(c.texts, 'text', 'texts'));
+  if (job === 'transcribe' && c.audioSeconds > 0) parts.push(`${minutesText(c.audioSeconds)} of audio`);
+  return parts.join(', ');
+}
+
+/** "Chat 3 calls, 1.2k in, 400 out. Embeddings 2 calls, 40 texts." for one period, or "No calls". */
+export function periodText(period: UsagePeriod | undefined): string {
+  const byJob = period?.byJob ?? {};
+  const lines = JOBS.filter((j) => (byJob[j.key]?.calls ?? 0) > 0).map((j) => `${j.label} ${jobCountsText(j.key, byJob[j.key] ?? EMPTY)}`);
+  return lines.length === 0 ? 'No calls' : lines.join('. ');
+}

@@ -4,6 +4,11 @@
     <!-- Android 11+ package visibility: lets AppLinkTarget see Inflow before the ADD_TODO hand-off -->
     <queries>
         <package android:name="com.haroon.inflow" />
+        <!-- Launcher apps, for the never-save list picker. Needs no QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <application>
         <service
@@ -18,6 +23,31 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/clipboard_accessibility_service" />
         </service>
+        <!-- Text-selection menu entries. Exported on purpose (any app's text menu starts it); it saves nothing until the owner taps Save or Pin. -->
+        <activity
+            android:name="expo.modules.clipboardcore.android.SaveTextActivity"
+            android:label="@string/clipboard_save_label"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="expo.modules.clipboardcore.android.PinTextActivity"
+            android:targetActivity="expo.modules.clipboardcore.android.SaveTextActivity"
+            android:label="@string/clipboard_pin_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <!-- health for the Store; pinned for Nexus only, while the owner's switch is on -->
         <provider
             android:name="expo.modules.clipboardcore.android.ClipLinkProvider"
@@ -25,5 +55,16 @@
             android:exported="true"
             android:readPermission="com.haroon.permission.AUTOPILOT"
             android:writePermission="com.haroon.permission.AUTOPILOT" />
+        <!-- Saved image clips, served only from files/clips/ (res/xml/clip_image_paths.xml; never widen it). Not exported: an app can open a clip only
+             through the temporary read grant the clipboard gives when the owner pastes it. -->
+        <provider
+            android:name="expo.modules.clipboardcore.android.ClipImageProvider"
+            android:authorities="com.haroon.clipboard.clipimages"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/clip_image_paths" />
+        </provider>
     </application>
 </manifest>

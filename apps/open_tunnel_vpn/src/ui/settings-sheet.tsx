@@ -2,10 +2,11 @@
  * Settings sheet (phase-4 plan §6). The kill switch is the engine's
  * in-app packet blocking plus the system deep link — the Android-only
  * packet-bypass API is never referenced. On iOS the same preference is the
- * module's on-demand CONNECT posture. The disallowed-apps picker is manual
- * package-name entry (G2) and renders on Android only.
+ * module's on-demand CONNECT posture. The disallowed-apps picker lists the installed
+ * apps the firewall already reads; the stored value is still the package name.
+ * Typing a package name stays as the fallback when the list cannot load. Android only.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import {
   Button,
@@ -19,10 +20,15 @@ import {
   space,
 } from '@apps-hub/ui';
 
-import type { KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
+import type { AppRule, BackupApi, KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
+import type { ImportPlan, ImportResult } from '../backup/settings-file.ts';
 import type { TunnelSettings } from '../data/settings-store.ts';
+import { capToBytes, capToField, parseCapAmount, parseCycleDay, type CapUnit } from '../firewall/data-cycle.ts';
+import { OWN_PACKAGE } from '../tunnel/own-package.ts';
+import { filterPickable, labelFor, pickableApps, type PickableApp } from './app-picker.ts';
+import { SettingsFilePanel } from './settings-file-panel.tsx';
 import { lockdownHint } from '../tunnel/kill-switch.ts';
-import { describeNetwork, isTrusted, trustNetwork } from '../tunnel/trusted-wifi.ts';
+import { describeNetwork, isTrusted, ssidLabel, trustNetwork } from '../tunnel/trusted-wifi.ts';
 
 export interface SettingsSheetProps {
   visible: boolean;
@@ -31,6 +37,10 @@ export interface SettingsSheetProps {
   killSwitch: KillSwitchStatus;
   /** The phone's own network while Trusted Wi-Fi watches it; null otherwise. */
   network: NetworkInfo | null;
+  /** HomeNet says this Wi-Fi is the owner's home (homeTrusted); false whenever the switch is off. */
+  homeTrusted: boolean;
+  homeTrustNote: string | null;
+  onChangeHomeTrust(enabled: boolean): void;
   trustedWifiError: string | null;
   shieldsError: string | null;
   onChangeShields(enabled: boolean): void;
@@ -40,12 +50,26 @@ export interface SettingsSheetProps {
   onChangeKillSwitch(enabled: boolean): void;
   onAddDisallowedApp(packageName: string): void;
   onRemoveDisallowedApp(packageName: string): void;
+  /** Saves the billing day and the cap in bytes (null for no cap). */
+  onChangeDataBudget(cycleDay: number, capBytes: number | null): void;
+  /** Installed apps for the picker (the firewall's app list); rejects where it cannot be read. */
+  loadInstalledApps(): Promise<readonly PickableApp[]>;
   onOpenSystemSettings(): void;
+  /** B2: the sealed settings file (Android only). */
+  backup: BackupApi;
+  /** The firewall's app list with UIDs and rules, for the export and for matching an import. */
+  loadAppRules(): Promise<readonly AppRule[]>;
+  onApplyImport(plan: ImportPlan, confirmKillSwitch: boolean): Promise<ImportResult>;
 }
 
 const KILL_SWITCH_OPTIONS = [
   { key: 'on', label: 'On' },
   { key: 'off', label: 'Off' },
+] as const;
+
+const CAP_UNIT_OPTIONS = [
+  { key: 'MB', label: 'MB' },
+  { key: 'GB', label: 'GB' },
 ] as const;
 
 function killSwitchDetail(platform: string): string {
@@ -61,6 +85,9 @@ export function SettingsSheet({
   settings,
   killSwitch,
   network,
+  homeTrusted,
+  homeTrustNote,
+  onChangeHomeTrust,
   trustedWifiError,
   shieldsError,
   onChangeShields,
@@ -70,10 +97,38 @@ export function SettingsSheet({
   onChangeKillSwitch,
   onAddDisallowedApp,
   onRemoveDisallowedApp,
+  onChangeDataBudget,
+  loadInstalledApps,
   onOpenSystemSettings,
+  backup,
+  loadAppRules,
+  onApplyImport,
 }: SettingsSheetProps) {
   const [draftApp, setDraftApp] = useState('');
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [installed, setInstalled] = useState<PickableApp[] | null>(null);
+  const [listFailed, setListFailed] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android' || installed !== null) return;
+    let cancelled = false;
+    loadInstalledApps().then(
+      (rows) => {
+        if (!cancelled) {
+          setInstalled(pickableApps(rows, OWN_PACKAGE));
+          setListFailed(false);
+        }
+      },
+      () => {
+        if (!cancelled) setListFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, installed, loadInstalledApps]);
 
   const addApp = () => {
     const packageName = draftApp.trim();
@@ -92,6 +147,34 @@ export function SettingsSheet({
     setDraftError(null);
     setDraftApp('');
     onAddDisallowedApp(packageName);
+  };
+
+  const initialCap = capToField(settings.dataCapBytes);
+  const [dayText, setDayText] = useState(String(settings.dataCycleDay));
+  const [capText, setCapText] = useState(initialCap.amount);
+  const [capUnit, setCapUnit] = useState<CapUnit>(initialCap.unit);
+  const [budgetError, setBudgetError] = useState<string | null>(null);
+  const [budgetSaved, setBudgetSaved] = useState(false);
+
+  const saveBudget = () => {
+    const day = parseCycleDay(dayText);
+    if (day === null) {
+      setBudgetError('Enter a billing day from 1 to 31.');
+      return;
+    }
+    const amount = capText.trim() === '' ? null : parseCapAmount(capText);
+    if (capText.trim() !== '' && amount === null) {
+      setBudgetError('Enter the cap as a number above 0, or leave it empty for no cap.');
+      return;
+    }
+    const bytes = amount === null ? null : capToBytes(amount, capUnit);
+    if (amount !== null && bytes === null) {
+      setBudgetError('That cap is too large.');
+      return;
+    }
+    setBudgetError(null);
+    setBudgetSaved(true);
+    onChangeDataBudget(day, bytes);
   };
 
   return (
@@ -183,10 +266,29 @@ export function SettingsSheet({
               <Notice tone="warn">{trustedWifiError}</Notice>
             </View>
           )}
+          {Number(Platform.Version) >= 31 && (
+            <Row
+              title="Trust my home Wi-Fi as HomeNet sees it"
+              subtitle="Off unless you turn it on. HomeNet tells TunnelWall only whether this phone is on your home Wi-Fi, matched by your router, so it works without location. Needs HomeNet's own switch too."
+              trailing={
+                <Segmented
+                  options={KILL_SWITCH_OPTIONS}
+                  value={settings.homeTrustEnabled ? 'on' : 'off'}
+                  onChange={(key) => onChangeHomeTrust(key === 'on')}
+                  accessibilityLabel="Trust my home Wi-Fi as HomeNet sees it"
+                />
+              }
+            />
+          )}
+          {homeTrustNote !== null && (
+            <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+              <Notice tone="warn">{homeTrustNote}</Notice>
+            </View>
+          )}
           {(settings.trustedWifiEnabled || settings.shieldsEnabled) && (
             <Row
               title="This network"
-              subtitle={describeNetwork(network, settings.trustedNetworks)}
+              subtitle={describeNetwork(network, settings.trustedNetworks, homeTrusted)}
               trailing={
                 network !== null &&
                 !isTrusted(network, settings.trustedNetworks) &&
@@ -199,7 +301,7 @@ export function SettingsSheet({
           {settings.trustedNetworks.map((entry) => (
             <Row
               key={entry.ssid}
-              title={entry.ssid}
+              title={ssidLabel(entry.ssid)}
               subtitle={entry.bssids.length === 1 ? 'Trusted on 1 access point' : `Trusted on ${entry.bssids.length} access points`}
               trailing={<Button label="Forget" variant="danger" size="sm" onPress={() => onForgetNetwork(entry.ssid)} />}
             />
@@ -210,29 +312,86 @@ export function SettingsSheet({
       {Platform.OS === 'android' && (
         <Group
           title="Apps outside the tunnel"
-          footer="These app ids bypass the tunnel, for example an updater that must not route through a relay. Applies on the next connect."
+          footer="These apps bypass the tunnel, for example an updater that must not route through a relay. Applies on the next connect."
         >
-          <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
-            <Field
-              label="Package name"
-              placeholder="org.mozilla.firefox"
-              value={draftApp}
-              onChangeText={(value) => {
-                setDraftApp(value);
-                setDraftError(null);
-              }}
-              onSubmitEditing={addApp}
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={draftError}
-            />
-            <Button label="Add" variant="secondary" size="sm" onPress={addApp} />
-          </View>
+          {listFailed || installed === null ? (
+            <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+              {listFailed && (
+                <Text variant="meta" tone="muted">
+                  The app list can't be read on this phone, so type a package name instead.
+                </Text>
+              )}
+              {listFailed && (
+                <Field
+                  label="Package name"
+                  placeholder="org.mozilla.firefox"
+                  value={draftApp}
+                  onChangeText={(value) => {
+                    setDraftApp(value);
+                    setDraftError(null);
+                  }}
+                  onSubmitEditing={addApp}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  error={draftError}
+                />
+              )}
+              {listFailed ? (
+                <Button label="Add" variant="secondary" size="sm" onPress={addApp} />
+              ) : (
+                <Text variant="meta" tone="muted">
+                  Loading apps.
+                </Text>
+              )}
+            </View>
+          ) : (
+            <>
+              <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+                <Button
+                  label={pickerOpen ? 'Close the app list' : 'Choose an app'}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => {
+                    setPickerOpen((open) => !open);
+                    setQuery('');
+                  }}
+                />
+                {pickerOpen && (
+                  <Field
+                    label="Search apps"
+                    placeholder="Name or package"
+                    value={query}
+                    onChangeText={setQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                )}
+              </View>
+              {pickerOpen &&
+                filterPickable(installed, query, settings.disallowedApps).map((app) => (
+                  <Row
+                    key={app.pkg}
+                    title={app.label}
+                    subtitle={app.label === app.pkg ? undefined : app.pkg}
+                    onPress={() => {
+                      onAddDisallowedApp(app.pkg);
+                      setQuery('');
+                    }}
+                    accessibilityLabel={`Keep ${app.label} outside the tunnel`}
+                    accessibilityHint="Adds this app to the list"
+                  />
+                ))}
+              {pickerOpen && filterPickable(installed, query, settings.disallowedApps).length === 0 && (
+                <Row title="No matching apps" />
+              )}
+            </>
+          )}
           {settings.disallowedApps.map((app) => (
             <Row
               key={app}
-              title={app}
-              mono
+              title={installed !== null ? (labelFor(installed, app) ?? app) : app}
+              subtitle={installed !== null && labelFor(installed, app) !== null ? app : undefined}
+              mono={installed === null || labelFor(installed, app) === null}
               trailing={
                 <Button label="Remove" variant="danger" size="sm" onPress={() => onRemoveDisallowedApp(app)} />
               }
@@ -241,10 +400,58 @@ export function SettingsSheet({
         </Group>
       )}
 
+      {Platform.OS === 'android' && (
+        <Group
+          title="Mobile data budget"
+          footer="Used and left show on the Firewall tab, with a notice at 80% and at 100% while TunnelWall is open. Apps are never blocked for this. A billing day a month does not have counts as that month's last day. The amounts stay on this phone."
+        >
+          <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+            <Field
+              label="Billing day of the month"
+              placeholder="1"
+              value={dayText}
+              onChangeText={(value) => {
+                setDayText(value);
+                setBudgetError(null);
+                setBudgetSaved(false);
+              }}
+              keyboardType="number-pad"
+              maxLength={2}
+            />
+            <Field
+              label="Cap per cycle (optional)"
+              placeholder="No cap"
+              value={capText}
+              onChangeText={(value) => {
+                setCapText(value);
+                setBudgetError(null);
+                setBudgetSaved(false);
+              }}
+              keyboardType="decimal-pad"
+              error={budgetError}
+            />
+            <Segmented
+              options={CAP_UNIT_OPTIONS}
+              value={capUnit}
+              onChange={(unit) => {
+                setCapUnit(unit);
+                setBudgetSaved(false);
+              }}
+              accessibilityLabel="Cap unit"
+            />
+            <Button label={budgetSaved ? 'Saved' : 'Save'} variant="secondary" size="sm" disabled={budgetSaved} onPress={saveBudget} />
+          </View>
+        </Group>
+      )}
+
+      {Platform.OS === 'android' && (
+        <SettingsFilePanel settings={settings} backup={backup} loadAppRules={loadAppRules} onApply={onApplyImport} />
+      )}
+
       <Group title="Privacy">
         <Row
           title="My data lives only on this phone"
-          subtitle="No accounts, no analytics, and the server cache dies with the app."
+          subtitle="No accounts, no analytics, and the server cache dies with the app. Settings leave it only in a sealed file you export yourself."
         />
         <Row
           title="Free relays are not anonymous"

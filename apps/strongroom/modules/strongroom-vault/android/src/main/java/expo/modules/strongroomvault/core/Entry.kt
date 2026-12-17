@@ -1,8 +1,11 @@
 package expo.modules.strongroomvault.core
 
+import java.time.DateTimeException
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -74,8 +77,10 @@ sealed interface Entry {
     val format: PassFormat,
     val note: String,
     override val updatedAt: Long,
+    /** Optional last day the pass is valid. An older build that edits the pass drops it. */
+    val expiresOn: LocalDate? = null,
   ) : Entry {
-    override fun toString() = "Pass(name=$name, code=***, format=${format.id}, note=***, updatedAt=$updatedAt)"
+    override fun toString() = "Pass(name=$name, code=***, format=${format.id}, note=***, expiresOn=$expiresOn, updatedAt=$updatedAt)"
   }
 
   data class Deleted(override val updatedAt: Long) : Entry
@@ -91,6 +96,14 @@ enum class PassFormat(val id: String) {
     fun of(id: String): PassFormat? = entries.firstOrNull { it.id == id }
   }
 }
+
+/** `YYYY-MM-DD`, a real day in 2000..2999; null for anything else. */
+fun parseExpiry(s: String): LocalDate? =
+  try {
+    LocalDate.parse(s).takeIf { it.year in 2000..2999 && it.toString() == s }
+  } catch (e: DateTimeException) {
+    null
+  }
 
 object EntryJson {
   fun encode(e: Entry): String = buildJsonObject {
@@ -126,6 +139,7 @@ object EntryJson {
         put("code", e.code)
         put("format", e.format.id)
         put("note", e.note)
+        if (e.expiresOn != null) put("expiresOn", e.expiresOn.toString()) // absent, never null, like totp
       }
       is Entry.Deleted -> put("type", "deleted")
     }
@@ -133,8 +147,8 @@ object EntryJson {
   }.toString()
 
   fun decode(s: String): Entry? = try {
-    val o = Json.parseToJsonElement(s).jsonObject
-    val updatedAt = o.long("updatedAt")
+    val o = StrictJson.parse(s).jsonObject
+    val updatedAt = o.long("updatedAt").takeIf { it in -StrictJson.MAX_SAFE..StrictJson.MAX_SAFE } ?: malformed("updatedAt")
     when (o.string("type")) {
       "login" -> Entry.Login(
         name = o.string("name"),
@@ -163,6 +177,8 @@ object EntryJson {
         format = PassFormat.of(o.string("format")) ?: malformed("format"),
         note = o.string("note"),
         updatedAt = updatedAt,
+        // A date that doesn't read is dropped, not fatal: the pass itself stays usable.
+        expiresOn = (o["expiresOn"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::parseExpiry),
       )
       "deleted" -> Entry.Deleted(updatedAt)
       else -> null // a type from a newer build: the callers keep the sealed record untouched and count it unreadable
@@ -182,6 +198,54 @@ internal fun JsonArrayBuilder.addAppLink(a: AppLink) =
 internal fun JsonObject.site() = Site(bool("https"), string("host"))
 
 internal fun JsonObject.appLink() = AppLink(AppId(string("pkg"), string("certSha256")), optString("domain"))
+
+/**
+ * The vault's JSON, read exactly as the extension's JSON.parse reads it: no raw control character inside a string, no bare word
+ * but true, false and null, and no number written with a fraction, an exponent or a leading zero (every number the vault stores
+ * is an integer), so "1.0" or "1e0" where an integer belongs is refused on both sides. The encoders never write any of these.
+ */
+internal object StrictJson {
+  /** 2^53 - 1: the largest integer the extension's numbers hold exactly. */
+  const val MAX_SAFE = 9_007_199_254_740_991L
+
+  fun parse(text: String): JsonElement {
+    check(text)
+    return Json.parseToJsonElement(text)
+  }
+
+  private fun check(text: String) {
+    var i = 0
+    var inString = false
+    while (i < text.length) {
+      val c = text[i]
+      if (inString) {
+        when {
+          c == '\\' -> i++
+          c == '"' -> inString = false
+          c < ' ' -> malformed("a control character in a string")
+        }
+        i++
+        continue
+      }
+      when {
+        c == '"' -> inString = true
+        c in " \t\n\r{}[]:," -> {}
+        else -> {
+          // A bare value: kotlinx alone would also take a leading zero or any unquoted word, which JSON.parse refuses.
+          var j = i
+          while (j < text.length && text[j] !in " \t\n\r{}[]:,\"") j++
+          val word = text.substring(i, j)
+          if (word != "true" && word != "false" && word != "null" && !INTEGER.matches(word)) malformed("a bare value that is not an integer, true, false or null")
+          i = j
+          continue
+        }
+      }
+      i++
+    }
+  }
+
+  private val INTEGER = Regex("-?(0|[1-9][0-9]*)")
+}
 
 private fun malformed(key: String): Nothing = throw IllegalArgumentException("malformed field $key")
 

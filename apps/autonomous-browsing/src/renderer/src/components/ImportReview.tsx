@@ -60,6 +60,22 @@ export function ImportReview({
             )}
           </Section>
 
+          {review.allowedHosts.length > 0 ? (
+            <Section title="Other sites it may open">
+              <p className={styles.plain}>
+                Besides the sites above, this file lets the automation open these. Remove any you do not expect after
+                importing.
+              </p>
+              <ul className={styles.list}>
+                {review.allowedHosts.map((host) => (
+                  <li key={host} className={styles.row}>
+                    {host}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+
           {review.requiredParams.length > 0 ? (
             <Section title="You will have to supply">
               <ul className={styles.list}>

@@ -1,5 +1,7 @@
-import type { Detail, EmailRecoveryStatus, ImportPreview, LostAccessState, PageRef, Pending, Request, Row, Status, SyncStatus } from './service.ts';
-import { syncLines } from './sync-copy.ts';
+import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, PasswordCheck, Pending, Request, Row, Status, SyncStatus } from './service.ts';
+import { checkSections, checkSummary } from './password-check.ts';
+import { importCopy } from './import-copy.ts';
+import { syncLines, syncedAt } from './sync-copy.ts';
 
 type Child = Node | string | null | false | undefined;
 
@@ -265,7 +267,7 @@ function syncCard(sync: SyncStatus, refresh: () => unknown) {
     await refresh();
   }));
   const signIn = (text: string) => button(text, () => signInScreen(refresh), 'ui-btn--primary');
-  const lines = syncLines(sync, (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  const lines = syncLines(sync, (at) => syncedAt(at, Date.now()));
   const action = !sync.available ? null : sync.state === 'off' ? signIn('Sign in to sync') : sync.state === 'needsSignIn' ? signIn('Sign in again') : now;
   const card = h('div', { class: 'ui-group card', id: 'sync' }, h('p', { class: 'ui-caption' }, 'Sync'), ...lines.map((l) => h('p', {}, l)), action, msg);
   if (sync.state === 'syncing') void whenSyncDone(card, refresh);
@@ -325,9 +327,62 @@ function emailRecoveryGroup(s: EmailRecoveryStatus | null, refresh: () => unknow
 // Anti-goal #4: lock-free autofill (Task 8) means a locked vault still answers fills, so both screens say so plainly.
 const PROFILE_NOTICE = 'Autofill works while locked. Anyone who can use this browser profile can use this vault. Press Lock to stop that.';
 
+// WebAuthn is asked here, in an extension page; the worker cannot.
+async function fingerprintBlocker(): Promise<string | null> {
+  const ok = typeof PublicKeyCredential !== 'undefined' && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false));
+  return ok ? null : "Chrome can't read a fingerprint on this computer. Set up Touch ID, Windows Hello or a screen lock with a fingerprint first.";
+}
+
+const FINGERPRINT_DROPPED = "Strongroom turned the fingerprint off because this browser's vault was replaced when you signed in. Turn it on again here.";
+
+function fingerprintGroup(s: FingerprintStatus, blocker: string | null, refresh: () => unknown) {
+  const msg = msgBox();
+  const pw = input({ type: 'password', autocomplete: 'current-password', placeholder: 'Master password' });
+  const toggle = button(s.on ? 'Stop using fingerprint' : 'Use fingerprint', () => guarded(msg, [toggle], async () => {
+    await call({ type: s.on ? 'fingerprintOff' : 'fingerprintOn' });
+    await refresh();
+  }), s.on ? '' : 'ui-btn--primary');
+  toggle.disabled = !s.on && blocker !== null;
+  const how = s.on
+    ? s.sealed
+      ? 'On. Every fill asks for your fingerprint, and the key kept on this computer opens only with it. Background sync pauses until you unlock.'
+      : "On, as a check only. Every fill asks for your fingerprint, but this browser can't tie the stored key to it, so someone with your whole browser profile could still read the vault."
+    : 'Ask for a fingerprint before every fill, and before unlocking Strongroom.';
+  const off = button('Stop with master password', () => guarded(msg, [off], async () => {
+    await call({ type: 'fingerprintOff', password: pw.value });
+    await refresh();
+  }), 'ui-btn--ghost');
+  return h('div', { class: 'ui-group card', id: 'fingerprint' }, h('p', { class: 'ui-caption' }, 'Fingerprint'), h('p', {}, how),
+    s.dropped && h('p', { class: 'ui-muted' }, FINGERPRINT_DROPPED), !s.on && blocker && h('p', { class: 'ui-muted' }, blocker), msg, toggle,
+    s.on && h('p', { class: 'ui-muted' }, "Lost the fingerprint, or it doesn't work? Stop using it with your master password."), s.on && pw, s.on && off);
+}
+
 async function settingsScreen() {
-  const s = await call<EmailRecoveryStatus>({ type: 'emailRecovery', action: 'status' }).catch(() => null);
-  screen('Settings', vaultScreen, h('p', { class: 'ui-muted' }, PROFILE_NOTICE), emailRecoveryGroup(s, settingsScreen));
+  const [s, fp, blocker] = await Promise.all([
+    call<EmailRecoveryStatus>({ type: 'emailRecovery', action: 'status' }).catch(() => null),
+    call<FingerprintStatus>({ type: 'fingerprintStatus' }),
+    fingerprintBlocker(),
+  ]);
+  const checkMsg = msgBox();
+  const check = h('div', { class: 'ui-group card' }, h('p', { class: 'ui-caption' }, 'Password check'),
+    h('p', { class: 'ui-muted' }, 'Find passwords that are reused, easy to guess or well known. Checked on this computer; nothing is sent anywhere.'),
+    button('Check my passwords', () => guarded(checkMsg, [], passwordCheckScreen)), checkMsg);
+  screen('Settings', vaultScreen, h('p', { class: 'ui-muted' }, PROFILE_NOTICE), check, fingerprintGroup(fp, blocker, settingsScreen), emailRecoveryGroup(s, settingsScreen));
+}
+
+// Worked out in the service from the unlocked vault and dropped once shown: rows carry the site and username only, never a password.
+async function passwordCheckScreen() {
+  const r = await call<PasswordCheck>({ type: 'passwordCheck' });
+  const back = () => passwordCheckScreen();
+  const n = r.logins.length;
+  screen('Password check', settingsScreen,
+    h('p', {}, checkSummary(r)),
+    n > 0 && h('p', { class: 'ui-meta' }, `${n} ${n === 1 ? 'login' : 'logins'} to look at. Open one to change its password.`),
+    ...checkSections(r).map((sec) => h('div', { class: 'stack' },
+      h('p', { class: 'ui-caption' }, sec.title),
+      h('div', { class: 'list' }, ...sec.rows.map((row) => h('button', { class: 'row', type: 'button', onclick: () => detailScreen(row.id, back) },
+        h('span', { class: 'name' }, row.title), row.subtitle && h('span', { class: 'ui-meta' }, row.subtitle)))),
+      sec.footer && h('p', { class: 'ui-meta' }, sec.footer))));
 }
 
 function recoveryScreen(key: string) {
@@ -349,8 +404,13 @@ async function unlockScreen() {
   // never hold up the one thing this screen needs to do instantly: let the owner type their master password.
   const pending = tab && await call<Pending | null>({ type: 'pending', tabId: tab.tabId });
   const sync = await call<SyncStatus>({ type: 'syncStatus' });
+  const fp = await call<FingerprintStatus>({ type: 'fingerprintStatus' });
   const go = button('Unlock', () => guarded(msg, [go], async () => {
     await call({ type: 'unlock', password: pw.value });
+    await route();
+  }), fp.on ? '' : 'ui-btn--primary');
+  const touch: HTMLButtonElement | false = fp.on && button('Unlock with fingerprint', () => guarded(msg, [go, touch as HTMLButtonElement], async () => {
+    await call({ type: 'unlockFingerprint' });
     await route();
   }), 'ui-btn--primary');
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && go.click());
@@ -359,7 +419,8 @@ async function unlockScreen() {
     bannerSlot,
     pending && h('p', { class: 'ui-muted' }, `After you unlock, you can save the sign-in you just used on ${pending.host}.`),
     h('p', { class: 'ui-muted' }, PROFILE_NOTICE),
-    label('Master password', pw), msg, go, button('Forgot master password?', resetScreen, 'ui-btn--ghost'),
+    fp.dropped && h('p', { class: 'ui-muted' }, "Fingerprint unlock is off because this browser's vault was replaced when you signed in. Turn it on again in Settings."),
+    touch, label('Master password', pw), msg, go, button('Forgot master password?', resetScreen, 'ui-btn--ghost'),
     sync.available && (sync.state !== 'off' || sync.keyLost) && button('Sign in with your account', () => signInScreen(unlockScreen), 'ui-btn--ghost'),
     sync.available && button('Lost access to your account?', () => lostAccessScreen(unlockScreen), 'ui-btn--ghost'));
   if (sync.available) void loadRecoveryBanner(bannerSlot, msg);
@@ -445,7 +506,7 @@ async function vaultScreen() {
     toast, msg);
 }
 
-async function detailScreen(id: string) {
+async function detailScreen(id: string, back: () => unknown = vaultScreen) {
   const d = await call<Detail>({ type: 'get', id });
   const toast = h('p', { class: 'ui-meta', role: 'status' });
   const msg = msgBox();
@@ -460,7 +521,7 @@ async function detailScreen(id: string) {
   const del = button('Delete', () => guarded(msg, [del], async () => {
     if (!sure) {
       sure = true;
-      del.textContent = 'Tap again to delete';
+      del.textContent = 'Click again to delete';
       del.disabled = false;
       return;
     }
@@ -478,7 +539,7 @@ async function detailScreen(id: string) {
   const removeCode = button('Remove code', () => guarded(msg, [removeCode], async () => {
     if (!removeSure) {
       removeSure = true;
-      removeCode.textContent = 'Tap again to remove';
+      removeCode.textContent = 'Click again to remove';
       removeCode.disabled = false;
       return;
     }
@@ -491,16 +552,17 @@ async function detailScreen(id: string) {
     const left = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
     codeLeft.textContent = secondsLeftText(left);
     if (Date.now() < deadline) return;
-    void call<Detail>({ type: 'get', id }).then((fresh) => {
+    void call<Detail>({ type: 'get', id, refresh: true }).then((fresh) => {
       if (!codeText.isConnected) return;
       currentCode = fresh.code?.code ?? '';
       deadline = fresh.code ? Date.now() + fresh.code.secondsLeft * 1000 : 0;
       codeText.textContent = currentCode ? groupedCode(currentCode) : 'None';
       codeLeft.textContent = fresh.code ? secondsLeftText(fresh.code.secondsLeft) : '';
-    }).catch(() => {});
+      // Locked meanwhile (auto-lock), or the login is gone: the password on this screen must not stay up.
+    }).catch(() => (codeText.isConnected ? route() : undefined));
   }, 1_000);
 
-  screen(d.name, vaultScreen,
+  screen(d.name, back,
     line('Username', h('span', { class: 'grow' }, d.username || 'None'), d.username && button('Copy', () => copy(d.username, 'Username', toast))),
     line('Password', h('span', { class: 'grow' }, shown), toggle, button('Copy', () => copy(d.password, 'Password', toast))),
     d.code && line('Authenticator code', codeText, codeLeft,
@@ -541,25 +603,29 @@ function importScreen() {
   const file = h('input', { type: 'file', accept: '.csv,text/csv', class: 'ui-input' });
   const out = h('div', { class: 'stack' });
   file.addEventListener('change', () => guarded(msg, [], async () => {
-    const csv = await file.files![0].text();
-    const preview = await call<ImportPreview>({ type: 'import', csv, commit: false });
-    const go = button(`Import ${preview.added} logins`, () => guarded(msg, [go], async () => {
+    // Cancelling the picker after a first pick fires change with no file: the screen goes back to asking for one.
+    const picked = file.files?.[0];
+    if (!picked) return void out.replaceChildren();
+    const csv = await picked.text();
+    const copy = importCopy(await call<ImportPreview>({ type: 'import', csv, commit: false }));
+    const go: HTMLButtonElement | false = copy.button !== null && button(copy.button, () => guarded(msg, [go as HTMLButtonElement], async () => {
       await call({ type: 'import', csv, commit: true });
-      out.replaceChildren(h('p', {}, `Imported ${preview.added} logins.`), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
+      out.replaceChildren(h('p', {}, copy.done), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
     }), 'ui-btn--primary');
-    out.replaceChildren(h('p', {}, `${preview.added + preview.merged} logins found, ${preview.merged} duplicates merged${preview.flagged ? `, ${preview.flagged} need review` : ''}.`), go);
+    out.replaceChildren(h('p', {}, copy.found), ...(go ? [go] : []));
   }));
   screen('Import from Google', vaultScreen,
     h('p', { class: 'ui-muted' }, 'In Google Password Manager choose Settings, then Export passwords, and pick the file here. Import it once: importing twice adds every login again.'),
     file, msg, out);
 }
 
-function exportScreen() {
+async function exportScreen() {
   const msg = msgBox();
   const pw = input({ type: 'password', autocomplete: 'current-password' });
   const out = h('div', { class: 'stack' });
-  const go = button('Export for Chrome', () => guarded(msg, [go], async () => {
-    const { csv, rows, leftOut } = await call<{ csv: string; rows: number; leftOut: number }>({ type: 'export', password: pw.value });
+  const fp = await call<FingerprintStatus>({ type: 'fingerprintStatus' });
+  const run = (req: Request): Promise<void> => guarded(msg, [go, touch].filter((b): b is HTMLButtonElement => !!b), async () => {
+    const { csv, rows, leftOut } = await call<{ csv: string; rows: number; leftOut: number }>(req);
     pw.value = '';
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     h('a', { href: url, download: 'strongroom-passwords.csv' }).click();
@@ -569,11 +635,14 @@ function exportScreen() {
       leftOut > 0 && h('p', { class: 'ui-muted' }, `${leftOut} ${leftOut === 1 ? 'login has' : 'logins have'} no website, so ${leftOut === 1 ? 'it was' : 'they were'} left out. Add a website to ${leftOut === 1 ? 'it' : 'them'} to export ${leftOut === 1 ? 'it' : 'them'}.`),
       h('p', { class: 'ui-muted' }, 'Delete the file as soon as Chrome has imported it. It holds your passwords in plain text.'),
       button('Done', vaultScreen, 'ui-btn--primary')));
-  }), 'ui-btn--primary');
+  });
+  const go = button('Export for Chrome', () => run({ type: 'export', password: pw.value }), fp.on ? '' : 'ui-btn--primary');
+  const touch: HTMLButtonElement | false = fp.on && button('Export with fingerprint', () => run({ type: 'export', fingerprint: true }), 'ui-btn--primary');
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && go.click());
   screen('Export for Chrome', vaultScreen,
     h('p', { class: 'ui-muted' }, "This makes a file you can import into Chrome's password manager. The file holds your passwords in plain text, so anyone who gets it can read them. It leaves out cards, notes and logins without a website."),
-    label('Master password', pw), msg, go, out);
+    fp.dropped && h('p', { class: 'ui-muted' }, "Fingerprint unlock is off because this browser's vault was replaced when you signed in. Turn it on again in Settings."),
+    touch, label('Master password', pw), msg, go, out);
 }
 
 async function main() {

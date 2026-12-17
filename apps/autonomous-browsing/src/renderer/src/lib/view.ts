@@ -8,6 +8,7 @@ export type View =
   | { kind: 'files' }
   | { kind: 'health' }
   | { kind: 'sites' }
+  | { kind: 'settings' }
 
 export const DEFAULT_VIEW: View = { kind: 'run' }
 

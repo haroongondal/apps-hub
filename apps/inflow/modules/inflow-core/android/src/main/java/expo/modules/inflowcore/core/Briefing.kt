@@ -10,10 +10,13 @@ data class BriefingLine(val lineId: Long, val kind: String, val text: String, va
 
 enum class BriefingKind(val code: Long, val key: String, val personal: Int) {
   BILL(1, "bill", 0), EVENT(2, "event", 0), SPENT(3, "spent", 1), MEDICINE(4, "medicine", 1), STEPS(5, "steps", 1),
-  HOME(6, "home", 1), CARDS(7, "cards", 0), TASKS(8, "tasks", 0), NEXUS(9, "nexus", 0),
+  HOME(6, "home", 1), CARDS(7, "cards", 0), TASKS(8, "tasks", 0), NEXUS(9, "nexus", 0), TODOS(10, "todos", 0),
 }
 
 data class DueThing(val id: Long, val kind: SuggestionKind, val dueAt: Long)
+
+/** A to-do that is not done and has a due time. [text] is the owner's or the AI's title: personal, never in the briefing. */
+data class OpenTodo(val id: Long, val text: String, val dueAt: Long)
 
 data class AppLine(val kind: BriefingKind, val text: String)
 
@@ -30,6 +33,12 @@ interface BriefingInputs {
   fun due(): List<DueThing>
 
   fun txns(from: Long, to: Long): List<Txn>
+
+  /** Not-done to-dos due before [before] (overdue ones too), soonest first; bounded, so not for counting. */
+  fun todos(before: Long): List<OpenTodo>
+
+  /** How many not-done to-dos are due in [from, to): a count, no titles. */
+  fun todosDue(from: Long, to: Long): Int
 
   fun health(): BriefingHealth
 
@@ -62,6 +71,10 @@ object Briefing {
         out += line(kind, d.id, SuggestionTitle.of(d.kind, null, d.dueAt, now, zone), d.dueAt)
       }
 
+    // A count built in code, never a title.
+    inputs.todosDue(dayStart, ms(today.plusDays(1), zone)).takeIf { it > 0 }
+      ?.let { n -> out += line(BriefingKind.TODOS, 0, todoCount(n), null) }
+
     inputs.txns(ms(today.minusDays(1), zone), dayStart)
       .filter { it.direction == Direction.OUT && !it.own }
       .groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { it.amountMinor } }
@@ -76,6 +89,8 @@ object Briefing {
     return out.take(MAX_LINES)
   }
 
+  fun todoCount(n: Int): String = if (n == 1) "1 to-do due today" else "$n to-dos due today"
+
   private fun healthLines(h: BriefingHealth, now: Long, today: LocalDate, zone: ZoneId): List<BriefingLine> = listOfNotNull(
     h.nextDoseAt(now, zone)?.let { at ->
       val day = Instant.ofEpochMilli(at).atZone(zone)
@@ -88,8 +103,10 @@ object Briefing {
   private fun line(kind: BriefingKind, n: Long, text: String, at: Long?) =
     BriefingLine(kind.code * ID_BLOCK + n, kind.key, clean(text, MAX_TEXT), at, kind.personal)
 
+  // The cut never splits an emoji's surrogate pair: a lone half would reach Halo, the summary and the shares as a broken character.
   fun clean(text: String, max: Int): String =
-    text.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"), " ").replace(Regex("\\s+"), " ").trim().take(max).trim()
+    text.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]"), " ").replace(Regex("\\s+"), " ").trim()
+      .let { TextCut.take(it, max) }.trim()
 
   fun money(currency: String, minor: Long): String =
     if (minor % 100 == 0L) String.format(Locale.ENGLISH, "%s %,d", currency, minor / 100)

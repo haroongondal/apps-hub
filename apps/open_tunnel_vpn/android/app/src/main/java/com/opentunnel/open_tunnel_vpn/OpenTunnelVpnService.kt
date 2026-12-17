@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -17,12 +18,12 @@ import com.opentunnel.open_tunnel_vpn.firewall.FirewallService
 import com.opentunnel.open_tunnel_vpn.engines.EngineAdapter
 import com.opentunnel.open_tunnel_vpn.engines.EngineConfig
 import com.opentunnel.open_tunnel_vpn.engines.EngineUnavailableException
-import com.opentunnel.open_tunnel_vpn.engines.OpenVpnEngine
 import com.opentunnel.open_tunnel_vpn.engines.TunnelEngine
 import expo.modules.opentunnelnative.KillSwitch
 import expo.modules.opentunnelnative.KillSwitchEvent
 import expo.modules.opentunnelnative.ServiceContracts
 import expo.modules.opentunnelnative.TunnelEventBus
+import expo.modules.opentunnelnative.TunnelNotice
 import expo.modules.opentunnelnative.TunnelStateRegistry
 import expo.modules.opentunnelnative.TunnelStatus
 import expo.modules.opentunnelnative.TrafficTicker
@@ -61,7 +62,8 @@ import java.util.concurrent.atomic.AtomicLong
  */
 class OpenTunnelVpnService : VpnService() {
 
-  private var engine: TunnelEngine? = null
+  // Volatile: engine threads read it when they post a status, and the stop executor reads it too.
+  @Volatile private var engine: TunnelEngine? = null
   private val main = Handler(Looper.getMainLooper())
 
   // Engine stop waits up to 3 s for the OpenVPN engine's down-latch; on the
@@ -106,7 +108,14 @@ class OpenTunnelVpnService : VpnService() {
   private val killSwitchPrefs by lazy { getSharedPreferences(KILL_SWITCH_PREFS, MODE_PRIVATE) }
   private val statusListener = object : TunnelEventBus.Listener {
     override fun onStatus(state: String, message: String?, code: String?) {
-      main.post { onEngineStatus(state) }
+      // TunnelEventBus calls this on the poster's thread, so `engine` is the engine the status speaks for; a relay switch
+      // handled before the post runs has replaced it, and a null one is the service's own post or a cleared engine (KillSwitch.fromCurrentEngine).
+      val postedBy = engine
+      main.post {
+        val step = KillSwitch.onEngineStatus(armed, killSwitchEnabled, postedBy, engine, state) ?: return@post
+        setArmed(step.armed)
+        if (step.release) releaseBlock()
+      }
     }
 
     override fun onTraffic(bytesIn: Long, bytesOut: Long, connectedDurationSec: Long) = Unit
@@ -143,17 +152,19 @@ class OpenTunnelVpnService : VpnService() {
       ServiceContracts.ACTION_STOP -> stopTunnel(startId)
       // The engine already ended on its own and reported the final state.
       ServiceContracts.ACTION_RELEASE -> {
-        // Only OpenVpnEngine sends RELEASE (sessions start at 1); any other running engine is never the sender.
-        val current = engine?.let { (it as? OpenVpnEngine)?.session ?: 0L }
-        if (ServiceContracts.isStaleRelease(current, intent?.getLongExtra(ServiceContracts.EXTRA_ENGINE, 0L) ?: 0L)) {
+        // Both engines send RELEASE when their tunnel ends by itself; sessions start at 1 and are shared, so a replaced one is stale.
+        val current = engine?.session
+        val revoked = intent?.getBooleanExtra(ServiceContracts.EXTRA_REVOKED, false) == true
+        val sender = intent?.getLongExtra(ServiceContracts.EXTRA_ENGINE, 0L) ?: 0L
+        val nextArmed = KillSwitch.onRelease(armed, killSwitchEnabled, current, sender, revoked)
+        if (nextArmed == null) {
           Log.i(TAG, "ignored a release from a replaced engine")
           return START_NOT_STICKY
         }
         engine?.let { runCatching { it.stop() } }
         engine = null
         TrafficTicker.stop()
-        val revoked = intent?.getBooleanExtra(ServiceContracts.EXTRA_REVOKED, false) == true
-        setArmed(KillSwitch.next(armed, killSwitchEnabled, if (revoked) KillSwitchEvent.ENGINE_REVOKED else KillSwitchEvent.ENGINE_ENDED))
+        setArmed(nextArmed)
         // Blocked: the service, its notice and the server flag stay until a relay connects or the user stops blocking.
         if (armed && holdBlock()) return START_NOT_STICKY
         setServerActive(false)
@@ -326,8 +337,13 @@ class OpenTunnelVpnService : VpnService() {
     stopExecutor.execute {
       var converged = false
       try {
-        val active = engine
-        engine = null
+        // A run can wait behind an earlier one (each engine stop waits up to
+        // 3 s). If a start claimed the tunnel meanwhile, it has stopped the
+        // engine this stop was for and `engine` is its new one: never stop
+        // that. Under the lock, so a start that claims next finds no engine.
+        val active = synchronized(stateLock) {
+          if (ServiceContracts.stopRunOwnsEngine(startGeneration.get(), requestGeneration)) engine.also { engine = null } else null
+        }
         // A stop that throws (engine still starting) must not skip the final
         // state: `disconnected` is posted either way.
         runCatching { active?.stop() }
@@ -335,13 +351,13 @@ class OpenTunnelVpnService : VpnService() {
             Log.w(TAG, "engine stop failed: ${it.javaClass.simpleName}: ${it.message?.take(200)}")
           }
 
-        TrafficTicker.stop()
         synchronized(stateLock) {
           // A start that raced this stop owns the state machine from here on
           // (it already posted `connecting` and set the server flag): the
           // tail must not report `disconnected` over it, clear the flag, or
           // end the service under the new engine.
           if (startGeneration.get() != requestGeneration) return@synchronized
+          TrafficTicker.stop()
           TunnelStateRegistry.setStatus(TunnelStatus.DISCONNECTED)
           TunnelEventBus.postStatus(TunnelStatus.DISCONNECTED, null)
           setServerActive(false)
@@ -459,11 +475,6 @@ class OpenTunnelVpnService : VpnService() {
     return descriptor
   }
 
-  private fun onEngineStatus(state: String) {
-    if (state == TunnelStatus.CONNECTED) setArmed(KillSwitch.next(armed, killSwitchEnabled, KillSwitchEvent.CONNECTED))
-    if (!KillSwitch.holdsBlock(armed, state)) releaseBlock()
-  }
-
   private fun setArmed(value: Boolean) {
     if (armed == value) return
     armed = value
@@ -487,9 +498,10 @@ class OpenTunnelVpnService : VpnService() {
         .establish()
     }.onFailure { Log.w(TAG, "could not block traffic: ${it.javaClass.simpleName}") }.getOrNull()
     engineStartedSinceBlock = false
-    stale?.let { runCatching { it.close() } }
-    if (blockFd != null) publishBlocking(true) else if (stale != null) publishBlocking(false)
-    return blockFd != null
+    val outcome = KillSwitch.afterEstablish(stale != null, blockFd != null)
+    if (outcome.closeOld) stale?.let { runCatching { it.close() } }
+    outcome.publish?.let(::publishBlocking)
+    return outcome.held
   }
 
   private fun releaseBlock() {
@@ -559,6 +571,19 @@ class OpenTunnelVpnService : VpnService() {
       Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
       PendingIntent.FLAG_IMMUTABLE,
     )
+    val blocking = blockFd != null
+    // Disconnect, or Stop blocking while blocked: both send this service its own ACTION_STOP (stopTunnel), the app buttons' path.
+    val button = TunnelNotice.action(blocking)
+    val stopIntent = Intent(this, OpenTunnelVpnService::class.java).setAction(button.serviceAction)
+    val stop =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        PendingIntent.getForegroundService(this, TunnelNotice.REQUEST_CODE, stopIntent, PendingIntent.FLAG_IMMUTABLE)
+      } else {
+        PendingIntent.getService(this, TunnelNotice.REQUEST_CODE, stopIntent, PendingIntent.FLAG_IMMUTABLE)
+      }
+    val action = Notification.Action.Builder(Icon.createWithResource(this, R.mipmap.ic_launcher), button.label, stop)
+    // Android 12+: the phone must be unlocked before Disconnect or Stop blocking runs from the lock screen.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) action.setAuthenticationRequired(button.authenticationRequired)
     val builder =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Notification.Builder(this, CHANNEL_ID)
@@ -567,12 +592,10 @@ class OpenTunnelVpnService : VpnService() {
       }
     return builder
       .setContentTitle("TunnelWall")
-      .setContentText(
-        if (blockFd != null) "Internet is blocked until the VPN reconnects. Open TunnelWall to connect or stop blocking."
-        else "VPN tunnel service running",
-      )
+      .setContentText(TunnelNotice.text(blocking))
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentIntent(openApp)
+      .addAction(action.build())
       .setOngoing(true)
       .build()
   }

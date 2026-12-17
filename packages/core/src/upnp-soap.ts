@@ -27,12 +27,12 @@ export function buildSoapEnvelope(serviceType: string, action: string, args: Rea
 const ENTITY = /&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g;
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
-// One pass, so "&amp;lt;" decodes to "&lt;" and not "<".
+// One pass, so "&amp;lt;" decodes to "&lt;" and not "<". NUL, surrogates and out-of-range code points stay as written.
 function decodeXml(s: string): string {
   return s.replace(ENTITY, (whole, e: string) => {
     if (e[0] !== '#') return NAMED[e];
     const cp = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    return cp <= 0x10ffff ? String.fromCodePoint(cp) : whole;
+    return cp >= 1 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff) ? String.fromCodePoint(cp) : whole;
   });
 }
 

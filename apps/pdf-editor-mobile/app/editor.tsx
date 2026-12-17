@@ -1,25 +1,24 @@
-import { Button, Empty, fonts, space, Text, useTheme } from '@apps-hub/ui';
+import { Button, Empty, fonts, rtlIconTransform, space, Text, useTheme } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Asset } from 'expo-asset';
 import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, I18nManager, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
-import { injectCommand, parseMessage, type PageEvent } from '../src/editor/bridge';
+import { injectCommand, openFailedText, parseMessage } from '../src/editor/bridge';
 import { pageParam, pendingPage } from '../src/editor/goto-page';
 import { dirSize, writeBase64Atomic } from '../src/library/files';
 import { newId } from '../src/library/ids';
 import { openLibrary } from '../src/library/open-library';
-import { itemDir, itemFile } from '../src/library/paths';
-import { enqueue } from '../src/nexus/worker';
-
-type DocInfo = Extract<PageEvent, { type: 'docInfo' }>;
+import { exportDir, itemDir, itemFile } from '../src/library/paths';
+import { indexPdfItem, type DocInfo } from '../src/nexus/index-pdf';
 
 // Survives hot reloads: on the ready handshake after a reload the editor is
 // re-opened with this doc instead of stranding an empty page.
@@ -27,23 +26,6 @@ let lastDoc: { uri: string; name: string; append: boolean } | null = null;
 
 async function readPdfBase64(uri: string) {
   return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
-}
-
-async function indexItem(itemId: string, info: DocInfo) {
-  try {
-    const lib = await openLibrary();
-    await lib.setBody(itemId, info.text.join('\n\n'));
-    const thumb = itemFile(itemId, 'thumb.jpg');
-    if (info.thumb && !thumb.exists) await writeBase64Atomic(thumb, info.thumb);
-    const pages = itemFile(itemId, 'pages.json');
-    const text = JSON.stringify(info.text);
-    const changed = !pages.exists || (await pages.text()) !== text;
-    if (changed) pages.write(text); // Nexus cites PDFs by page, so it keeps the text per page
-    await lib.updateItem(itemId, { pageCount: info.pages, sizeBytes: dirSize(itemId) });
-    if (changed) await enqueue(itemId);
-  } catch (err) {
-    console.warn('Could not index the PDF', err);
-  }
 }
 
 async function saveEditedCopy(sourceId: string, base64: string, info: DocInfo | null) {
@@ -128,13 +110,13 @@ export default function EditorScreen() {
         if (msg.ok) {
           if (msg.name) setDocName(msg.name);
         } else {
-          Alert.alert('Could not open PDF', msg.error ?? 'Unknown error', [{ text: 'OK' }, { text: 'Back', onPress: () => router.back() }]);
+          Alert.alert('Could not open PDF', openFailedText(msg.error), [{ text: 'OK' }, { text: 'Back', onPress: () => router.back() }]);
         }
         break;
       }
       case 'docInfo':
         lastInfo.current = msg;
-        if (activeItem.current && !merged.current) void indexItem(activeItem.current, msg);
+        if (activeItem.current && !merged.current) void indexPdfItem(activeItem.current, msg);
         break;
       case 'pickPdf':
         void (async () => {
@@ -183,7 +165,10 @@ export default function EditorScreen() {
         void (async () => {
           try {
             // name is built in-page as "<file>-edited.pdf"; keep it flat for the cache dir
-            const fileUri = FileSystem.cacheDirectory! + msg.name.replace(/[\\/]+/g, '-');
+            // In cache/export, which the start-up sweep clears, so the shared copy does not stay on the phone.
+            const folder = exportDir();
+            folder.create({ intermediates: true, idempotent: true });
+            const fileUri = new File(folder, msg.name.replace(/[\\/]+/g, '-')).uri;
             await FileSystem.writeAsStringAsync(fileUri, msg.base64, { encoding: FileSystem.EncodingType.Base64 });
             let copyError: unknown = null;
             if (activeItem.current) {
@@ -248,7 +233,7 @@ export default function EditorScreen() {
             accessibilityLabel="Back"
             style={({ pressed }) => [host.iconBtn, pressed && { backgroundColor: c.raised }]}
           >
-            <Ionicons name="chevron-back" size={24} color={c.text} />
+            <Ionicons name="chevron-back" size={24} color={c.text} style={rtlIconTransform('chevron-back', I18nManager.isRTL)} />
           </Pressable>
         </View>
         <Text variant="bodyStrong" align="center" numberOfLines={1} style={host.docName}>

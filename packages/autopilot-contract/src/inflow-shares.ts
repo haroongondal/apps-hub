@@ -24,7 +24,7 @@ export const INFLOW_BRIEFING_SHARE = defineShare<BriefingRow>()({
   path: 'briefing',
   columns: { line_id: 'long', kind: 'string', text: 'string', at: 'long?', personal: 'int' },
   maxRows: 20,
-  description: "Today's morning briefing: short lines Inflow builds from structured data (bills and events by kind and date, yesterday's spending, counts from the other apps), never raw message text. For Halo alone; empty unless the owner turned 'Show my morning briefing in Halo' on.",
+  description: "Today's morning briefing: short lines Inflow builds from structured data (bills and events by kind and date, yesterday's spending, counts from the other apps, a count of to-dos due today), never raw message text. For Halo alone; empty unless the owner turned 'Show my morning briefing in Halo' on.",
 });
 
 export interface AskItemRow {

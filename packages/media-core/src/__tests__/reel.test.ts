@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { planCompose } from '../compose.ts';
 import { MAX_CLIPS, projectProblem } from '../project.ts';
-import { MAX_REEL_PHOTOS, parseReelQuery, pickReelPhotos, reelProject, windowText } from '../reel.ts';
+import { dropWeakShots, MAX_REEL_PHOTOS, MIN_REEL_PHOTOS, parseReelQuery, pickReelPhotos, reelProject, windowText, type ReelQuality } from '../reel.ts';
 
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime();
 const win = (a: [number, number, number], b: [number, number, number]) => ({ fromMs: at(...a), toMs: at(...b) });
@@ -117,4 +117,88 @@ test('the reel example shared with the Kotlin tests is what planCompose makes of
   const got = planCompose(reelProject(uris, 3, 'Reel', { uri: 'content://media/s', name: 's.m4a', durationS: 30 }));
   assert.ok(got.ok);
   assert.deepEqual(got.plan, fixture);
+});
+
+const q = (p: { uri: string }, over: Partial<ReelQuality> = {}): ReelQuality => ({ uri: p.uri, blurry: false, dark: false, group: null, best: false, ...over });
+const many = (n: number) => Array.from({ length: n }, (_, i) => photo(i, 100 + i));
+
+test('reel quality: blurry and dark photos are dropped, unscored ones stay', () => {
+  const found = many(20);
+  const quality = [q(found[0], { blurry: true }), q(found[1], { dark: true }), q(found[2]), q(found[3], { blurry: true, dark: true })];
+  const got = pickReelPhotos(found, null, quality);
+  assert.equal(got.photos.length, 17);
+  assert.equal(got.skipped, 3);
+  assert.equal(got.more, 0);
+  assert.ok(![0, 1, 3].some(i => got.photos.some(p => p.uri === found[i].uri)));
+  assert.ok(got.photos.some(p => p.uri === found[2].uri) && got.photos.some(p => p.uri === found[10].uri));
+});
+
+test('reel quality: one photo per copy or look-alike group, the one Clean up keeps', () => {
+  const found = many(12);
+  const quality = [
+    q(found[0], { group: 'copies:1' }), q(found[1], { group: 'copies:1', best: true }), q(found[2], { group: 'copies:1' }),
+    q(found[5], { group: 'lookalikes:5', best: true }), q(found[6], { group: 'lookalikes:5' }),
+  ];
+  const got = pickReelPhotos(found, null, quality).photos.map(p => p.uri);
+  assert.equal(got.length, 9);
+  assert.ok(got.includes(found[1].uri) && !got.includes(found[0].uri) && !got.includes(found[2].uri));
+  assert.ok(got.includes(found[5].uri) && !got.includes(found[6].uri));
+});
+
+test('reel quality: when the best of a group is blurry the next sharp one stays, in search order for a search', () => {
+  const found = many(12);
+  const quality = [q(found[3], { group: 'g', best: true, blurry: true }), q(found[4], { group: 'g' }), q(found[5], { group: 'g' })];
+  const ranked = [found[5].uri, found[4].uri, ...found.filter((_, i) => i !== 4 && i !== 5).map(p => p.uri)];
+  const got = pickReelPhotos(found, ranked, quality).photos.map(p => p.uri);
+  assert.ok(got.includes(found[5].uri) && !got.includes(found[4].uri) && !got.includes(found[3].uri));
+});
+
+test('reel quality: backs off to everything when the filter would leave too few', () => {
+  const found = many(10);
+  const bad = found.slice(0, 5).map(p => q(p, { blurry: true }));
+  const got = pickReelPhotos(found, null, bad);
+  assert.equal(got.photos.length, 10); // 5 left would be under MIN_REEL_PHOTOS
+  assert.equal(got.skipped, 0);
+  const few = many(4);
+  assert.equal(pickReelPhotos(few, null, [q(few[0], { blurry: true })]).photos.length, 4); // fewer than 8 candidates: all of them are needed, so nothing is dropped
+});
+
+test('reel quality: nothing known means nothing dropped', () => {
+  const found = many(15);
+  assert.deepEqual(pickReelPhotos(found, null, []).photos, pickReelPhotos(found, null).photos);
+  assert.equal(dropWeakShots(found, null), found);
+  assert.equal(MIN_REEL_PHOTOS, 8);
+});
+
+test('reel quality: a long window is spread over the good photos only', () => {
+  const found = many(200);
+  const quality = found.slice(0, 100).map(p => q(p, { blurry: true }));
+  const got = pickReelPhotos(found, null, quality);
+  assert.equal(got.photos.length, MAX_REEL_PHOTOS);
+  assert.ok(got.photos.every(p => p.takenAt >= 200));
+  assert.equal(got.skipped, 100);
+  assert.equal(got.more, 60);
+});
+
+test('"jan" after a relation is the Urdu honorific, not January', () => {
+  assert.deepEqual(parseReelQuery('ami jan', WED), { words: 'mother', window: null });
+  assert.deepEqual(parseReelQuery('dada jan ki tasveeren', WED), { words: 'grandfather', window: null });
+  assert.deepEqual(parseReelQuery('bhai jan wedding', WED), { words: 'brother wedding', window: null });
+  // the month still reads on its own, after a filler word, with a year, or spelled out
+  assert.deepEqual(parseReelQuery('jan', WED), { words: '', window: win([2026, 1, 1], [2026, 2, 1]) });
+  assert.deepEqual(parseReelQuery('beach in jan', WED), { words: 'beach', window: win([2026, 1, 1], [2026, 2, 1]) });
+  assert.deepEqual(parseReelQuery('beach jan 2025', WED), { words: 'beach', window: win([2025, 1, 1], [2025, 2, 1]) });
+  assert.deepEqual(parseReelQuery('beach january', WED), { words: 'beach', window: win([2026, 1, 1], [2026, 2, 1]) });
+});
+
+test('"sal girah" is a birthday, not the word year', () => {
+  assert.deepEqual(parseReelQuery('sal girah', WED), { words: 'birthday party', window: null });
+  assert.deepEqual(parseReelQuery('سال گرہ', WED), { words: 'birthday party', window: null });
+  assert.deepEqual(parseReelQuery('pichle sal', WED), { words: '', window: win([2025, 1, 1], [2026, 1, 1]) });
+});
+
+test('Eid milad is not Eid ul Fitr or Eid ul Adha', () => {
+  assert.equal(parseReelQuery('eid milad', WED).window, null);
+  assert.equal(parseReelQuery('عید میلاد', WED).window, null);
+  assert.notEqual(parseReelQuery('eid', WED).window, null);
 });

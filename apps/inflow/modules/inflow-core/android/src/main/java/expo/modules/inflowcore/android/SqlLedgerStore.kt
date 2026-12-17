@@ -4,9 +4,12 @@ import android.database.Cursor
 import expo.modules.inflowcore.core.Channel
 import expo.modules.inflowcore.core.Direction
 import expo.modules.inflowcore.core.LedgerStore
-import expo.modules.inflowcore.core.NexusShares
+import expo.modules.inflowcore.android.LedgerSql.PUSH_SOURCE
 import expo.modules.inflowcore.core.Parsed
+import expo.modules.inflowcore.core.Payment
+import expo.modules.inflowcore.core.ReceiptLink
 import expo.modules.inflowcore.core.Txn
+import expo.modules.inflowcore.core.TxnSearch
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteStatement
 
@@ -15,7 +18,7 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   override fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long): List<Txn> =
     txns("t.direction = ? AND t.amount_minor = ? AND t.currency = ? AND t.at BETWEEN ? AND ?", direction.name, amountMinor, currency, from, to)
 
-  override fun byTxId(txId: String): Txn? = txns("t.tx_id = ? ORDER BY t.id LIMIT 1", txId).firstOrNull()
+  override fun byTxId(txId: String, direction: Direction): Txn? = txns("t.tx_id = ? AND t.direction = ? ORDER BY t.id LIMIT 1", txId, direction.name).firstOrNull()
 
   override fun get(id: Long): Txn? = txns("t.id = ?", id).firstOrNull()
 
@@ -85,10 +88,34 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   override fun sourceCount(txnId: Long): Int =
     db.rawQuery("SELECT COUNT(*) FROM txn_sources WHERE txn_id = ?", txnId).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
+  // A money suggestion about a transaction that is gone (merged or deleted) would point at nothing: it stops waiting.
   override fun deleteTxn(id: Long) {
+    run("UPDATE suggestions SET state = 'EXPIRED', updated_at = ? WHERE dedupe_key = ? AND state = 'WAITING'", System.currentTimeMillis(), "money:$id")
     run("DELETE FROM txn_sources WHERE txn_id = ?", id)
+    run(SqlReceiptLinkStore.DELETE, id)   // a txns id can come back, so its receipt link goes with it
     run("DELETE FROM txns WHERE id = ?", id)
   }
+
+  override fun all(): List<Txn> = txns("1 = 1 ORDER BY t.at, t.id")
+
+  override fun moveSources(from: Long, to: Long) {
+    run("UPDATE txns SET at = MIN(at, COALESCE((SELECT MIN(at) FROM txn_sources WHERE txn_id = ?), at)) WHERE id = ?", from, to)
+    run("UPDATE txn_sources SET txn_id = ? WHERE txn_id = ?", to, from)
+  }
+
+  // The waiting suggestion's title was made from the old name (SuggestionTitle): it shows the new one.
+  override fun setCounterparty(id: Long, counterparty: String) {
+    run(
+      "UPDATE suggestions SET title = replace(title, (SELECT counterparty FROM txns WHERE id = ?), ?) WHERE dedupe_key = ? AND state = 'WAITING'",
+      id, counterparty, "money:$id",
+    )
+    run("UPDATE txns SET counterparty = ? WHERE id = ?", counterparty, id)
+  }
+
+  override fun receiptLink(txnId: Long): ReceiptLink? =
+    db.rawQuery(SqlReceiptLinkStore.GET, txnId).use { c -> if (c.moveToFirst()) ReceiptLink(c.getLong(0), c.getString(1), c.getLong(2)) else null }
+
+  override fun putReceiptLink(link: ReceiptLink) = run(SqlReceiptLinkStore.PUT, link.txnId, link.nexusItem, link.linkedAt)
 
   override fun clearByAi(id: Long) {
     run("UPDATE txns SET by_ai = 0 WHERE id = ?", id)
@@ -109,27 +136,20 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   override fun knownCounterparties(excludeId: Long): Set<String> =
     db.rawQuery(COUNTERPARTIES_SQL, excludeId, excludeId).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
 
+  /** F18: every named money-out payment since `from` (own transfers left out), oldest first, for Recurring.detect. Read on the phone only. */
+  fun repeatHistory(from: Long): List<Payment> =
+    db.rawQuery(REPEAT_HISTORY_SQL, from).use { c -> buildList { while (c.moveToNext()) add(Payment(c.getString(0), c.getLong(1), c.getString(2), c.getLong(3))) } }
+
   override fun sourceBlocked(itemId: Long): Boolean =
     db.rawQuery("SELECT 1 FROM tombstones WHERE hash = ?", "$BLOCKED_PREFIX$itemId").use { it.moveToFirst() }
 
-  /**
-   * Ask AI (R35): the newest `limit` non-own transactions in the range, of any age (not only since the first key). One with a
-   * source that is an OTP, or belongs to an app, sender or recording the owner kept from the AI, is left out. R44 also reads the source's
-   * stored channel, which outlives a deleted item: a transaction with a push (NOTIFICATION) source is never sent, even once that item is gone.
-   */
-  fun askTxns(from: Long, to: Long, limit: Int): List<Txn> =
-    txns(
-      "t.own = 0 AND t.at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM txn_sources s JOIN items i ON i.id = s.item_id " +
-        "WHERE s.txn_id = t.id AND NOT (${SqlItemStore.NEVER_SEND_FILTER})) AND NOT EXISTS (SELECT 1 FROM txn_sources p WHERE p.txn_id = t.id AND $PUSH_SOURCE) " +
-        "AND NOT EXISTS (SELECT 1 FROM txn_sources k JOIN tombstones n ON n.hash = '${SqlItemStore.NEVER_SENT_PREFIX}' || k.item_id WHERE k.txn_id = t.id) " +
-        "ORDER BY t.at DESC, t.id DESC LIMIT ?",
-      from, to, limit.toLong(),
-    )
+  /** Ask AI (R35, LedgerSql.askTxns): non-own transactions in the range, of any age, none with a source kept from the AI or a push source. */
+  fun askTxns(from: Long, to: Long, limit: Int): List<Txn> = LedgerSql.askTxns(from, to, limit).let { txnsSql(it.sql, *it.array) }
 
   /** Every transaction (own ones too) with `from <= at < to`, oldest first: what a report is made from. */
   fun between(from: Long, to: Long): List<Txn> = txns("t.at >= ? AND t.at < ? ORDER BY t.at, t.id", from, to)
 
-  fun nexusDebits(sinceId: Long, from: Long, limit: Int): List<Txn> = txns(NEXUS_DEBITS_WHERE, sinceId, from, limit.toLong())
+  fun nexusDebits(sinceId: Long, from: Long, limit: Int): List<Txn> = LedgerSql.nexusDebits(sinceId, from, limit).let { txnsSql(it.sql, *it.array) }
 
   override fun undecided(): List<Txn> = txns("t.own_set = 0 AND t.pair_id IS NULL")
 
@@ -201,6 +221,28 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   fun listTxns(account: String?, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> =
     if (account != null) pageTxns("t.account = ?", listOf(account), before, limit, beforeId) else pageTxns("1 = 1", emptyList(), before, limit, beforeId)
 
+  /**
+   * P17: Money > All's search box, every month. Reads newest first in pages and keeps the rows TxnSearch matches, so Urdu and Arabic
+   * names fold the same way as message search. Paged like listTxns on the last row shown; no words lists everything.
+   */
+  fun searchTxns(query: String, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> {
+    val terms = TxnSearch.terms(query)
+    if (terms.isEmpty()) return listTxns(null, before, limit, beforeId)
+    val out = mutableListOf<Map<String, Any?>>()
+    var b = before
+    var bId = beforeId
+    while (out.size < limit) {
+      val page = pageTxns("1 = 1", emptyList(), b, SEARCH_PAGE, bId)
+      page.filterTo(out) {
+        TxnSearch.matches(terms, it["label"] as String?, it["counterparty"] as String?, it["account"] as String, it["category"] as String?, it["amount"] as Long, it["currency"] as String)
+      }
+      if (page.size < SEARCH_PAGE) break
+      b = page.last()["at"] as Long
+      bId = page.last()["id"] as Long
+    }
+    return out.take(limit)
+  }
+
   private fun pageTxns(clause: String, clauseArgs: List<Any?>, before: Long?, limit: Int, beforeId: Long?): List<Map<String, Any?>> {
     val where = mutableListOf(clause)
     val args = clauseArgs.toMutableList()
@@ -235,12 +277,10 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
     }
   }
 
-  private fun txns(where: String, vararg args: Any?): List<Txn> =
-    db.rawQuery(
-      "SELECT t.id, t.direction, t.amount_minor, t.currency, t.account, t.counterparty, t.tx_id, t.at, t.own, t.own_set, t.pair_id, " +
-        "(SELECT group_concat(channel) FROM txn_sources s WHERE s.txn_id = t.id), t.category, t.label, t.by_ai, t.category_set FROM txns t WHERE $where",
-      *args,
-    ).use { c ->
+  private fun txns(where: String, vararg args: Any?): List<Txn> = txnsSql(LedgerSql.txns(where), *args)
+
+  private fun txnsSql(sql: String, vararg args: Any?): List<Txn> =
+    db.rawQuery(sql, *args).use { c ->
       buildList {
         while (c.moveToNext()) {
           add(
@@ -275,8 +315,12 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   internal companion object {
     /** Tombstone key prefix for an item whose transaction the owner deleted; SqlBackfillStore.unparsedSql checks it too. */
     const val BLOCKED_PREFIX = "txnsrc:"
+    private const val SEARCH_PAGE = 500
     // Autopilot's money rule: the owner's own money-out amounts of one category and currency since a time (own transfers left out), and every name seen on another transaction.
     const val OUT_HISTORY_SQL = "SELECT amount_minor FROM txns WHERE category = ? AND currency = ? AND direction = 'OUT' AND own = 0 AND at >= ? AND id <> ?"
+    // F18's history: the shown name (PARTY), money out only, own transfers left out, nameless ones skipped.
+    const val REPEAT_HISTORY_SQL = "SELECT COALESCE(label, counterparty), amount_minor, currency, at FROM txns " +
+      "WHERE direction = 'OUT' AND own = 0 AND at >= ? AND trim(COALESCE(label, counterparty, '')) <> '' ORDER BY at, id"
     const val COUNTERPARTIES_SQL = "SELECT counterparty FROM txns WHERE counterparty IS NOT NULL AND id <> ? UNION SELECT label FROM txns WHERE label IS NOT NULL AND id <> ?"
     // The name a person or shop is shown under: the AI's clean name, else the bank's text. Grouping and matching use its lower() (shortcut: lower() folds ASCII only, which covers the names seen so far).
     const val PARTY = "COALESCE(label, counterparty, '')"
@@ -286,9 +330,5 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
       "SUM(CASE direction WHEN 'IN' THEN amount_minor ELSE 0 END), SUM(CASE direction WHEN 'OUT' THEN amount_minor ELSE 0 END), COUNT(*), MAX(at) " +
       "FROM txns WHERE at >= ? AND at < ? GROUP BY own, CASE WHEN own = 1 THEN '' ELSE lower($PARTY) END, currency " +
       "ORDER BY SUM(amount_minor) DESC, 1"
-    // The channel column is a comma list; ',NOTIFICATION,' is a source that was a bare push (WhatsApp, a bank app), whatever became of its item.
-    private const val PUSH_SOURCE = "instr(',' || p.channel || ',', ',NOTIFICATION,') > 0"
-    // Nexus's debits: money out, own transfers left out, since a time; only the newest MAX_DEBITS by id can ever be paged through.
-    val NEXUS_DEBITS_WHERE = "t.id > ? AND t.id IN (SELECT id FROM txns WHERE direction = 'OUT' AND own = 0 AND at >= ? ORDER BY id DESC LIMIT ${NexusShares.MAX_DEBITS}) ORDER BY t.id LIMIT ?"
   }
 }

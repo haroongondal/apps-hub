@@ -34,7 +34,8 @@ export class RoutineNameConflictError extends Error {
   readonly code = 'ROUTINE_NAME_CONFLICT'
 
   constructor(name: string) {
-    super(`a user routine named "${name}" already exists (pass overwrite: true to replace it)`)
+    // Shown to the owner as it is; the Import screen finds "already exists" in it to offer to replace.
+    super(`An automation called "${name}" already exists.`)
   }
 }
 

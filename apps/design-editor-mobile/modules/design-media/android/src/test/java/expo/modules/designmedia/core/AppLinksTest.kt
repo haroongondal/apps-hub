@@ -119,4 +119,14 @@ class AppLinksTest {
     assertEquals(listOf(5L to 200L), PhotoTimes.within(rows, 0, Long.MAX_VALUE, setOf(5L, 99L)))
     assertEquals(PhotoTimes.LIMIT, PhotoTimes.within((1L..600L).map { it to it }, 0, Long.MAX_VALUE, null).size)
   }
+
+  @Test fun aWindowWithMorePhotosThanTheLimitIsSpreadAcrossTheWholeWindow() {
+    val year = (0L until 5_000L).map { it to it * 1_000 } // one photo a second, 5,000 of them
+    val got = PhotoTimes.within(year, 0, Long.MAX_VALUE, null)
+    assertEquals(PhotoTimes.LIMIT, got.size)
+    assertEquals(0L to 0L, got.first())
+    org.junit.Assert.assertTrue(got.last().second >= 4_980_000) // reaches the end of the window, not only its start
+    assertEquals(got.sortedBy { it.second }, got)
+    assertEquals(got.size, got.distinct().size)
+  }
 }

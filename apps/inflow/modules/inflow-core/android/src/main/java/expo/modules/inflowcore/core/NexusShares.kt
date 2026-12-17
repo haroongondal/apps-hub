@@ -47,19 +47,13 @@ object NexusShares {
     return arrayOf(t.id, t.amountMinor, t.at, Briefing.clean(t.label ?: t.counterparty ?: "", MAX_LABEL), accountLabel(t.account))
   }
 
-  // Keeps at most the last four digits of the whole string, however the number is spaced, so a full card, account or IBAN number never comes out.
-  fun accountLabel(account: String): String {
-    val digits = account.filter(Char::isDigit)
-    val words = account.split(Regex("[\\s\\p{Nd}*•#./:_-]+")).filter { w -> w.isNotEmpty() && !w.all { it == 'x' || it == 'X' } }
-    val name = Briefing.clean(words.joinToString(" "), MAX_LABEL - 9)
-    val tail = if (digits.isEmpty()) "" else "****" + digits.takeLast(4)
-    return listOf(name, tail).filter(String::isNotEmpty).joinToString(" ")
-  }
+  // Keeps at most the last four digits of the whole string, however the number is spaced (AccountLabel, shared with the money export).
+  fun accountLabel(account: String): String = AccountLabel.of(account)
 
   private val CONTROL = Regex("[\\p{Cc}&&[^\\n\\t]]")
 
   private fun validId(id: Long) = id in 1..MAX_SAFE_LONG
 
   private fun cap(text: String, max: Int): String =
-    if (text.length <= max) text else text.substring(0, if (text[max - 1].isHighSurrogate()) max - 1 else max)
+    TextCut.take(text, max)
 }

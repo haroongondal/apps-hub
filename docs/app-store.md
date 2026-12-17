@@ -6,7 +6,7 @@ and itself.
 
 ```
 pnpm release <app>                 apps-hub-store Worker (Cloudflare)             Store app (Android)
-  gradle assembleRelease  ──PUT /admin/*──▶  R2: apps/<id>/android/<vc>.apk  ◀──GET /f/*?exp&sig── PackageInstaller
+  gradle assembleRelease  ──PUT /admin/*──▶  R2: apps/<id>/android/<vc>-<hash>.apk  ◀──GET /f/*?exp&sig── PackageInstaller
   verify signer + badging                   R2: manifest.json  ◀──GET /manifest.json (Bearer)──── list + status
   upsert manifest.json                      POST /sign (Bearer) → 10-minute HMAC-signed URL ───▶ download
   by hand: PUT /admin/models/<sha256>       R2: models/<sha256>  ◀──GET /models/<sha256> (public)── apps fetching a model
@@ -75,7 +75,7 @@ RELEASE_TOKEN=<RELEASE_TOKEN from .dev.vars>
 |---|---|---|
 | `STORE_TOKEN` | your phone (Store app, Keystore-encrypted) | read manifest, get signed download URLs |
 | `RELEASE_TOKEN` | your Mac (`release.env`) | the above plus upload builds, the manifest and model files |
-| `SIGNING_KEY` | Worker only | HMAC for download URLs (10-minute expiry) |
+| `SIGNING_KEY` | Worker only | HMAC for download URLs (10-minute expiry); at least 32 characters, or the Worker answers 500 |
 
 ---
 
@@ -87,6 +87,23 @@ pnpm release store -m "Store fixes"        # the Store updates itself the same w
 pnpm release --all -m "Rebuild everything"
 ```
 
+The `-m` text becomes the app's `changelog` in the manifest, which the Store shows under an available update.
+Each release also writes the app's one-line `description` (what the app does) from its entry in `tools/release/src/apps.ts`;
+the Store shows it under the app's name on the list and in Setup and health. The manifest's `DescriptionSchema`
+(`packages/store-manifest`) trims it and refuses an empty one, one over 120 characters, any control, format, surrogate,
+private-use, unassigned or default-ignorable character (line breaks, tabs, bidi overrides, zero-width marks, Hangul
+fillers, variation selectors), the blank braille pattern, and more than three combining marks in a row, so it is always
+one plain line. The field is optional: a manifest written before it still parses and its rows show no line, an older
+Store ignores it, and a release keeps the published description unless it brings one. The Worker stores the manifest as
+written and does not read its fields. The manifest schemas are loose: the release tool keeps any field it does not know
+(at the top, on an app or in its Android entry) when it publishes, and still checks every field it knows.
+**Release only from current `main`.** A release tool from before Wave 29 drops fields it does not know, so publishing
+with it would wipe every app's description (and the release guard already refuses a HEAD that is not on `origin/main`). The
+2.0.0 notes are in `docs/release-notes/2.0.0/<id>.md` (Store ids, plus `sieve`, `strongroom-extension`,
+`autonomous-browsing`, `pdf-editor-desktop` and `design-editor-mac`); pass one with
+`pnpm release netlens -m "$(cat docs/release-notes/2.0.0/netlens.md)"`. `tools/release/src/__tests__/release-notes.test.ts`
+fails when a Store app has no note. CI's own release still uses the commit subject.
+
 For each app, the CLI:
 1. Reads the live manifest and sets `versionCode` to the published value + 1. The same number is used for
    every platform, and `versionName` comes from the app's `app.json`. The numbers are passed to Gradle as
@@ -94,8 +111,16 @@ For each app, the CLI:
 2. Runs `./gradlew :app:assembleRelease`.
 3. Uses `apksigner` to check that the **only** signer is the pinned cert, and `aapt2` to check the package name and
    versionCode.
-4. Uploads `apps/<id>/android/<versionCode>.apk`, then rewrites `manifest.json` (zod-validated, versionCode must
+4. Uploads `apps/<id>/android/<versionCode>-<first 16 hex of its SHA-256>.apk` (its own key, so two releases racing for
+   one versionCode never overwrite each other's APK), then rewrites `manifest.json` (zod-validated, versionCode must
    strictly increase). The manifest is published after each app, so a later failure never leaves an upload half done.
+   The write is conditional: the tool sends `If-Match` with the version the Worker gave when it read the manifest
+   (its own `x-manifest-etag` header, else the ETag with any `W/` a compressing proxy added taken off;
+   `If-None-Match: *` while there is none), and the Worker answers 412 when another release wrote it meanwhile; the
+   tool then reads it again and re-applies its own entry (up to 5 tries), so two releases of different apps at once
+   both keep their entries. The Worker refuses a manifest write with no condition (428) or in parts, and the tool
+   refuses to release through a Worker that sends no ETag, so deploy `tools/store-api` before the first release
+   that uses this.
    Cloudflare caps one request body near 100 MB (a 109 MB APK got `413 Payload Too Large`), so a file over 32 MB goes up
    in 32 MB parts through the Worker's multipart routes under `/admin/` (`POST ?uploads`, `PUT ?uploadId&part=N`,
    `POST ?uploadId` with `{parts}`). Deploy the Worker before the first release that needs it.
@@ -114,7 +139,8 @@ changelog with `[branch build <short sha>]`. CI is not affected: it builds a pus
 
 ### Rollback
 
-`pnpm release <app> --rollback [--to <sha|tag>] [--dry-run]` republishes an older build of one app.
+`pnpm release <app> --rollback [--to <sha|tag>]` prints the plan for republishing an older build of one app and stops.
+`pnpm release <app> --rollback --yes [--to <sha|tag>] [--accept-newer-data]` builds and publishes it.
 
 - **A rollback is a new release, not a downgrade.** Android refuses to install an APK with a lower `versionCode` over
   a higher one ([versioning](https://developer.android.com/studio/publish/versioning)), and on a user build only the
@@ -124,8 +150,10 @@ changelog with `[branch build <short sha>]`. CI is not affected: it builds a pus
   its `versionName` stays the old one. The changelog defaults to `Rollback to <versionName> (<short sha>)`.
 - **Which commit.** Every release now records the full git sha it was built from in the manifest
   (`android.commit`; optional, releases made before this have none). The Store shows its first seven characters on the
-  app's row as "Build from commit 8b8db0d", and hides the line when there is none. The manifest has no rollback flag, so the
-  Store does not say a build is a rollback. Without `--to`, the target is the first parent
+  app's row as "Build from commit 8b8db0d", and hides the line when there is none. A rollback build also records
+  `android.rolledBackFrom` (`versionCode`, `versionName` and `commit` of the release it replaced; optional, so old
+  manifests parse and an older Store build drops it), and the row adds "Rolled back from 0.3.0 (41)" beside the commit
+  line. The next normal release replaces the whole `android` entry, so the line goes away on its own. Without `--to`, the target is the first parent
   of the last commit that changed the app's folder (`apps/<app>`) at or before that recorded commit, that is, the app as
   it was just before its latest change. (The recorded commit alone is not enough: it can be a merge of another app's
   work, or one HEAD recorded for every app of an `--all` release.) `--to` takes a sha, short sha or tag. The target
@@ -137,22 +165,56 @@ changelog with `[branch build <short sha>]`. CI is not affected: it builds a pus
   `git worktree` (removed afterwards, also on Ctrl-C; a hard kill is cleaned up by `git worktree prune` on the next run), `pnpm install --frozen-lockfile --prefer-offline` runs there, then the normal
   steps (prepare, prebuild, gradle patch, `assembleRelease`, signer check, upload) run with that worktree as the root.
   Your own tree is never touched.
-- **`--dry-run`** prints `app`, `from` (commit and versionCode), `to commit`, `new versionCode` and `target` (Store
-  host) and exits before any worktree, build or upload. It only reads the manifest.
+- **Plan first, `--yes` to go.** Without `--yes` a rollback only prints, then exits 0 without a worktree, build or upload
+  (it still reads the manifest): `app`, `from` (commit and versionCode), `to commit`, `new versionCode`, `target` (Store
+  host), what the Store gets (the new APK key, `manifest.json`, and how the row will read), the files that differ between
+  the release being replaced and the target (those in the app's folder listed, the rest counted) and any database
+  warning. `--dry-run` is still accepted and means the same as leaving `--yes` out; `--yes` with `--dry-run` is an error.
+  `--yes`, `--accept-newer-data`, `--to` and `--dry-run` only work with `--rollback`.
 - **Old code meets the newer database.** A rollback installs old code over the phone's newer on-device
   database. Android accepts the install because the `versionCode` is higher, but `SQLiteOpenHelper`'s default
   `onDowngrade` throws, so an app whose database schema version was raised after the target commit crashes on
-  start until a forward release ships. Examples on the ecosystem branches: Clipboard (`ClipStore`, `clips.db`,
-  version 1 to 2 added `pinned_at`) and Strongroom (`Schema.VERSION` in `SqliteRecordStore.kt`; neither overrides
-  `onDowngrade`). Check the diff between the target and the current release for a schema version bump before a
-  rollback.
-- `pnpm release <app> --rollback` without `--dry-run` builds and publishes. It replaces what every phone gets
-  from the Store, so run it only on the owner's go.
+  start until a forward release ships (Clipboard `clips.db` 1 to 2 added `pinned_at` and 2 to 3 `has_file`, now in `ClipSchema.VERSION`; Strongroom `Schema.VERSION`).
+  Inflow and HomeNet do not crash on a newer database, and Nexus throws its own `too_new` error, but the older code
+  still cannot be trusted with data in a newer format, so they are treated the same way. The release tool therefore
+  checks while it plans: `tools/release/src/schemas.ts` says, per app, where each database version
+  lives (a number in Kotlin or TypeScript, or the count of a migration track's steps), and the tool reads it with
+  `git show <sha>:<file>` at the target and at every commit whose data may be on the phones: the published commit and,
+  when the published build was itself a rollback, the release it replaced (`android.rolledBackFrom.commit`; the higher
+  schema counts, because an accepted rollback leaves the newer data on the phone). If the phones' version is higher, the
+  rollback is refused with a plain message, with or without `--yes`, and nothing is built. When the tool cannot tell, it
+  refuses too, but says "could not tell whether the data is newer" and names the database and the reason, instead of
+  calling the data newer. It cannot tell in these cases, each with its own advice: a recorded commit is missing locally
+  (fetch origin and run again; the check never guesses from `HEAD`), the Store has no commit recorded for the release
+  and the target is below the higher of `HEAD` and `origin/main` (only a guess: release once normally to record one), a file exists but its constant cannot be read (check by hand), and **a registered file is missing at a
+  commit while the app folder is there**. That last case is deliberately the simplest possible rule: the tool does not
+  try to work out whether the database did not exist yet or was moved, renamed, extracted or rewritten (every
+  heuristic tried for that missed a way to move a database). The message says "<database> is
+  not in the older build's files, so the tool cannot tell whether that build ever opened it. If the database was
+  created after that build, rolling back is safe: pass --accept-newer-data." The cost: **a rollback to a build from
+  before a database existed (for example Nexus before the scan and knowledge tracks, TunnelWall before `firewall.db`)
+  is refused until the owner passes `--accept-newer-data`**; the older build then simply never opens that database. A
+  database is absent, and the rollback may go ahead, only when the whole app folder is missing at that commit. The same
+  rule applies to the target and to the commits holding the phones' data. Nothing is wiped either way.
+  `--accept-newer-data` overrides the refusal. It prints which databases are ahead and that the older app will not
+  open that data until a newer release is installed (the rollback deletes nothing, but clearing the app's storage to
+  recover would). It still needs `--yes` to build. Whether to offer this flag at all is the owner's call.
+- **Keeping the registry honest.** `schemas.test.ts` fails when a registered constant no longer matches its source
+  (a schema bump), and when any tracked file in `apps/` or `packages/` declares or opens a database
+  (`SQLiteOpenHelper(`, `PRAGMA user_version =`, `SCHEMA_VERSION =`, `DB_VERSION =`, a `*_STEPS` migration list,
+  `openDatabaseAsync(`, `openOrCreateDatabase(`) without being listed. A new app needs an entry (an empty one when it has no database).
+- **A release that loses a race.** The build takes minutes. Just before the upload the tool re-reads the manifest and
+  refuses to upload when another release took that `versionCode` while this one was building (it would overwrite that
+  release's APK), saying to run it again. This closes the build-time window only: two releases that reach the upload
+  within seconds of each other can still collide. The proper fix is a write-once APK key in `tools/store-api` (a Worker
+  change that needs a deploy), not done here.
+- A rollback with `--yes` builds and publishes. It replaces what every phone gets from the Store, so run it only
+  on the owner's go.
 
 ```bash
-pnpm release netlens --rollback --dry-run                 # see the plan
-pnpm release netlens --rollback -m "Back out the scan bug" # roll back to main before the released change
-pnpm release netlens --rollback --to 1a2b3c4 --dry-run    # an explicit target
+pnpm release netlens --rollback                           # see the plan, change nothing
+pnpm release netlens --rollback --yes -m "Back out the scan bug" # roll back to main before the released change
+pnpm release netlens --rollback --to 1a2b3c4              # the plan for an explicit target
 ```
 
 ### CI/CD (automatic releases)
@@ -170,7 +232,8 @@ pnpm release netlens --rollback --to 1a2b3c4 --dry-run    # an explicit target
   app ids only (lowercase letters, digits and dashes, none starting with a dash); anything else fails the run, so a flag
   such as `--rollback` or `--from-branch` cannot be passed through.
 
-Releases run one at a time (`concurrency`), since each one rewrites `manifest.json`. Repository secrets
+Releases run one at a time (`concurrency`), so CI never has two releases rewriting `manifest.json` at once (the
+conditional write above also covers a release from the Mac at the same time). Repository secrets
 (Settings → Secrets and variables → Actions), copied from this Mac's files:
 
 | Secret | Source |
@@ -212,7 +275,8 @@ in the background; tap the notification and then **Update**.
 What the Store checks before every install: SHA-256 of the downloaded file = manifest, package name = the one
 compiled into the Store for the app id you tapped (`ANDROID_PACKAGES`), signer = the **pinned** cert compiled into
 the Store. It ignores whatever package and cert the manifest claims, and refuses an app id it doesn't know
-("Update Store, then try again"). It does not stop an older build of an app that isn't installed yet: Android
+("Update Store, then try again"). A file that fails a check is deleted and reported as `FAILURE_VERIFY` ("… Store deleted it and
+installed nothing"), not as a download problem. It does not stop an older build of an app that isn't installed yet: Android
 refuses downgrades only for installed apps.
 
 Store permissions: `INTERNET`, `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`,
@@ -272,10 +336,37 @@ so locking the screen or switching apps does not stop it, and a reopened Store s
 download finishes while the Store is in the background, it does not start the install (Play Protect's prompt would
 go unseen and time out); it posts "ready to install" and waits for the user to tap Update.
 
+- **Size and mobile data** (Wave 3, 2026-12-02): a row with a button shows "Download size 59 MB" (nothing when the
+  release has no size). On a metered network (`isActiveNetworkMetered`; an unknown network counts as not metered)
+  a tap asks "Download now or wait for Wi-Fi?"; **Update all** asks once with the total, then installs the queue
+  without asking again (`apps/store/src/download-size.ts`). This needs the normal permission
+  `ACCESS_NETWORK_STATE`.
+- **Resume**: a failed download keeps `<release sha256>.part` and the next try sends `Range: bytes=N-`. A matching
+  206 appends, a 200 restarts, a 416 drops the part and retries once, a 206 at the wrong offset drops the part and
+  fails. A part older than 7 days is not reused, and every `.part` that is not the current release's is deleted
+  before each fetch, unless it was written in the last 30 minutes (another app's download running at the same time).
+  A successful install deletes its own file and any other download file idle for 30 minutes. The sha256, package and certificate checks before install are unchanged. **Resume needs the
+  Worker deployed**: the signed `/f/` route answers Range (206 with `Content-Range`, 416 `bytes */size`,
+  `Accept-Ranges`; multi-range or malformed gets the whole file) only after `pnpm run deploy` from
+  `tools/store-api`. Against the old Worker every retry starts again from 0.
+- **Open sessions**: at start the Store abandons its own install sessions that a crash left uncommitted, unless that
+  app's install job is still running; committed ones (waiting for a tap) are kept (`SessionSweep`, `SessionSweepTest`).
+- **Update notices**: the background check notifies once per version (the last announced `versionCode` per package
+  is remembered and the notification alerts only once). A rollback that lowers the available version does not
+  re-announce; a higher one does.
+
 ### Setup and health
 The **Setup and health** row opens a screen with one card per installed app (every id in `ANDROID_PACKAGES`
 except `store` and `notch`, found by package, so HomeNet and TunnelWall count). Pure logic and its tests:
 `apps/store/src/health.ts`; native reader: `Health.kt` in `store-installer`.
+
+The first row on that screen, **What your apps share**, opens a static map of the links between apps
+(`apps/store/src/links-map.ts`, `LinksScreen.tsx`): installed apps, the shares each switch turns on (provider,
+readers, which app holds the switch), actions (`PROPOSE_TASK`, `ADD_TODO`: "Asks you first"; the `CHANGED` ping:
+"No screen, carries no data"), the always-on health rows, why a link may do nothing, and "Not installed: <app>".
+The Store cannot see the switches; they live in each app. `links-map.test.ts` fails when `app-link-contract` or
+`autopilot-contract` declares a share or action the table lacks; shares listed by hand outside those two packages
+are not auto-checked.
 
 - **Accessibility** (Deputy, Clipboard, Halo) and **Notification access** (Halo, Inflow): the Store reads
   `Settings.Secure` itself (`enabled_accessibility_services`, `enabled_notification_listeners`) and matches the
@@ -294,9 +385,28 @@ except `store` and `notch`, found by package, so HomeNet and TunnelWall count). 
 - **Reconcile**: the phone's setting first, the app's report second; when both are known and differ the card
   says "not sure". The report also gives the AI line (from AI hub, own key, none).
 - **Autostart** cannot be read, so apps with a background service get a "Keep it running" card with the
-  HyperOS steps and **Open app settings** (`ACTION_APPLICATION_DETAILS_SETTINGS`). Fix buttons open the
+  HyperOS steps (Deputy, Clipboard, Halo, Inflow, HomeNet and TunnelWall; `AUTOSTART_APPS` in `health.ts`; not Strongroom) and **Open app settings** (`ACTION_APPLICATION_DETAILS_SETTINGS`). Fix buttons open the
   accessibility list (the per-service page is not public SDK) or the app's notification access page
   (`ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`, Android 11+, falling back to the list).
+
+### Update all
+The Store's main list shows **Update all** when two or more installed apps have an update. It installs one
+app at a time through the normal install path (`apps/store/src/update-queue.ts`, pure and tested; the queue
+lives in a ref in `App.tsx`).
+
+- **Plan**: only rows Install would start (`updatePlan`): an id this Store does not know, or a release listed with
+  another signing key, stays on its own row, which says why, and is not counted or queued.
+- **Order**: AI hub, Deputy, then the other apps in the list's own order, the Store last (the Store
+  replaces itself and ends the list).
+- **Next app** starts only after the previous one reports `SUCCESS`. Progress stages (`PENDING_USER_ACTION`,
+  `INSTALLING`, `DOWNLOADED`) and events for other packages change nothing, except a `SUCCESS` for a waiting app
+  (the owner updated it from its own button), which takes it off the queue so it is not installed twice. A download that finished while the Store
+  was in the background (`DOWNLOADED`) waits for a tap: the app's own Update button or **Update all** installs it from
+  the kept file, and the queue carries on (`resumeQueue`).
+- **Stops** on any failure or cancel (`FAILURE_ABORTED`), or when an install cannot start. The notice
+  "Update all stopped" names the app, says how many others were not started, and gives Android's reason.
+  Nothing retries; the owner taps the app's own button.
+- **Xiaomi** phones still ask for a tap on each app; a note under the button says so and is always shown.
 
 ### Android developer verification checklist
 Since **30 Sep 2026**, certified devices in Brazil, Indonesia, Singapore and Thailand only install or update apps

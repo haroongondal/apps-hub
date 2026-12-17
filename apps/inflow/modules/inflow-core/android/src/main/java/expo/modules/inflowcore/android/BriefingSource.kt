@@ -16,6 +16,7 @@ import expo.modules.inflowcore.core.BriefingReaders
 import expo.modules.inflowcore.core.DueThing
 import expo.modules.inflowcore.core.LinkResolver
 import expo.modules.inflowcore.core.LinkTable
+import expo.modules.inflowcore.core.OpenTodo
 import expo.modules.inflowcore.core.StoreBriefingHealth
 import expo.modules.inflowcore.core.SuggestionKind
 import expo.modules.inflowcore.core.Txn
@@ -29,6 +30,10 @@ class StoreBriefingInputs(private val store: SqlItemStore, private val context: 
     SqlSuggestionStore(store.db).waiting().mapNotNull { s -> s.dueAt?.takeIf { s.kind == SuggestionKind.BILL || s.kind == SuggestionKind.EVENT }?.let { DueThing(s.id, s.kind, it) } }
 
   override fun txns(from: Long, to: Long): List<Txn> = SqlReportStore(store.db).txns(from, to)
+
+  override fun todos(before: Long): List<OpenTodo> = store.openTodos(before, System.currentTimeMillis())
+
+  override fun todosDue(from: Long, to: Long): Int = store.countTodosDue(from, to, System.currentTimeMillis())
 
   override fun health(): BriefingHealth = StoreBriefingHealth(SqlHealthStore(store.db), SqlMedicineStore(store))
 

@@ -17,6 +17,24 @@ object ShareRules {
   private const val MAX_NAME = 120
   private val HEIF = setOf("heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1")
 
+  const val ACTION_SEND = "android.intent.action.SEND"
+  const val ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
+  const val ACTION_VIEW = "android.intent.action.VIEW"
+
+  // SEND and SEND_MULTIPLE come from a share sheet; VIEW is "Open with" on a PDF. Every other action is refused.
+  fun acceptsAction(action: String?): Boolean = action == ACTION_SEND || action == ACTION_SEND_MULTIPLE || action == ACTION_VIEW
+
+  // Where each action carries its files: SEND one EXTRA_STREAM, SEND_MULTIPLE a list of them, VIEW the intent's data only.
+  fun <T : Any> streams(action: String?, single: () -> T?, multiple: () -> List<T?>?, data: () -> T?): List<T> = when (action) {
+    ACTION_SEND -> listOfNotNull(single())
+    ACTION_SEND_MULTIPLE -> multiple().orEmpty().filterNotNull()
+    ACTION_VIEW -> listOfNotNull(data())
+    else -> emptyList()
+  }
+
+  // An opened file is only that file: text or a subject the opening app adds is not read.
+  fun readsText(action: String?): Boolean = action == ACTION_SEND || action == ACTION_SEND_MULTIPLE
+
   fun sniff(b: ByteArray): String {
     fun u(i: Int) = if (i < b.size) b[i].toInt() and 0xFF else -1
     fun at(i: Int, s: String) = b.size >= i + s.length && s.indices.all { u(i + it) == s[it].code }
@@ -80,6 +98,30 @@ object ShareRules {
     return ownDirs.filter { it.startsWith("/") }.map { File(it).normalize().path.trimEnd('/') }.none { dir ->
       dir.isNotEmpty() && (path == dir || path.startsWith("$dir/"))
     }
+  }
+
+  /** The most one file may copy: 100 MB, or what is left of the share's 250 MB when that is less. */
+  fun itemCap(shareLeft: Long): Long = shareLeft.coerceIn(0L, MAX_ITEM_BYTES)
+
+  /**
+   * Why a file over its cap is refused: its own size, or only what was left of the share. The size the sending app
+   * reported comes first, so a file over 100 MB is called that even when the share had less left; without one, the cap decides.
+   */
+  fun tooBigReason(cap: Long, reportedSize: Long? = null): String = when {
+    reportedSize != null && reportedSize > MAX_ITEM_BYTES -> "too-big"
+    cap < MAX_ITEM_BYTES -> "share-too-big"
+    else -> "too-big"
+  }
+
+  /**
+   * Copies a share's items in order, each under its own cap: 100 MB, or what the files copied before it left of the share's
+   * 250 MB. A share of more than 10 items copies nothing (the screen says so from the count). `copy` gets the item's index
+   * and cap and returns what it wrote, and `sizeOf` reads the bytes kept from that: 0 for a refused item.
+   */
+  fun <T, R> copyEach(items: List<T>, sizeOf: (R) -> Long, copy: (index: Int, item: T, cap: Long) -> R): List<R> {
+    if (items.size > MAX_ITEMS) return emptyList()
+    var budget = MAX_SHARE_BYTES
+    return items.mapIndexed { i, item -> copy(i, item, itemCap(budget)).also { budget -= sizeOf(it) } }
   }
 
   fun copyCapped(input: InputStream, output: OutputStream, cap: Long): Long {

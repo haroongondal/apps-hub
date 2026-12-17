@@ -35,9 +35,10 @@ class ReportScheduleTest {
     assertEquals(at("2025-12-14T21:00:00"), ReportSchedule.lastWeek(at("2025-12-17T08:00:00"), karachi).end)
   }
 
+  // The same words as the report screen (reportTitle in src/report.ts): spaces around the dash when the week spans two months.
   @Test fun weekAcrossMonthsIsLabelledWithBothMonths() {
     val p = ReportSchedule.lastWeek(at("2025-11-02T21:30:00"), karachi)
-    assertEquals("Week of 27 Oct–2 Nov", ReportSchedule.label(p, karachi))
+    assertEquals("Week of 27 Oct – 2 Nov", ReportSchedule.label(p, karachi))
   }
 
   @Test fun lastMonthIsTheCalendarMonthBefore() {

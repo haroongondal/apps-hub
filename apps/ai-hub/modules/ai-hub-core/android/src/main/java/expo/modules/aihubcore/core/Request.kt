@@ -32,7 +32,18 @@ data class Request(
   val mime: String? = null,
   val dimensions: Int? = null,
   val segments: Boolean = false,
+  val apiVersion: Int = 1,
+  // apiVersion 3 only: how the model may use the tools, how hard it thinks (Groq), and which service must answer.
+  val toolChoice: String? = null,
+  val reasoningEffort: String? = null,
+  val service: Service? = null,
+  // apiVersion 3 only: the spoken language for Whisper (en, ur or ar); null lets the service detect it.
+  val language: String? = null,
 ) {
+  // A picture in the messages, or a Gemini thought signature in an earlier assistant turn, only Gemini can take.
+  val needsGemini: Boolean
+    get() = messages.any { it.hasImage || it.hasProviderExtras }
+
   val attachmentCap: Int?
     get() = when (job) {
       Job.VISION -> MAX_IMAGE_BYTES
@@ -71,6 +82,10 @@ data class Request(
 
     private val ID = Regex("[A-Za-z0-9_-]{1,64}")
     private val MIME = Regex("[\\w.+-]+/[\\w.+-]+")
+    private val TOOL_CHOICES = setOf("auto", "required", "none")
+    private val PART_TYPES = setOf("text", "image_url")
+    private val EFFORTS = setOf("low", "medium", "high")
+    val LANGUAGES = setOf("en", "ur", "ar")
     private val ROLES = setOf("system", "user", "assistant", "tool")
     private val JOBS = mapOf("chat" to Job.CHAT, "vision" to Job.VISION, "embed" to Job.EMBED, "transcribe" to Job.TRANSCRIBE)
     private val PRIORITIES = mapOf("foreground" to Priority.FOREGROUND, "background" to Priority.BACKGROUND)
@@ -84,6 +99,7 @@ data class Request(
       if (json.toByteArray().size > MAX_JSON_BYTES) {
         throw BadRequest("", "The request is over 512 KB. Send images and audio as the attachment.")
       }
+      if (tooDeep(json)) throw BadRequest("", "The request is nested more than $MAX_DEPTH levels deep.")
       val root = rootOf(json) ?: throw BadRequest("", "The request isn't a JSON object.")
       val id = root.str("requestId")?.takeIf { ID.matches(it) }
         ?: throw BadRequest("", "The requestId must be 1 to 64 letters, digits, - or _.")
@@ -103,13 +119,23 @@ data class Request(
           val maxTokens = if (root["maxTokens"] == null) DEFAULT_MAX_TOKENS else {
             root.int("maxTokens")?.takeIf { it in 1..MAX_TOKENS } ?: bad("maxTokens must be a whole number from 1 to $MAX_TOKENS.")
           }
+          val v3 = version >= 3
+          val toolChoice = if (!v3 || root["toolChoice"] == null) null else root.str("toolChoice")?.takeIf { it in TOOL_CHOICES } ?: bad("toolChoice must be auto, required or none.")
+          val effort = if (!v3 || root["reasoningEffort"] == null) null else root.str("reasoningEffort")?.takeIf { it in EFFORTS } ?: bad("reasoningEffort must be low, medium or high.")
+          val service = if (!v3 || root["service"] == null) null else Service.entries.firstOrNull { it.name.equals(root.str("service"), ignoreCase = true) } ?: bad("service must be groq or gemini.")
+          val parts = messages.flatMap { m -> (m.json["content"] as? JsonArray).orEmpty() }
+          if (parts.any { it !is JsonObject || it.str("type") == null }) bad("Each part of a message's content must be an object with a type.")
+          if (v3 && parts.any { (it as JsonObject).str("type") !in PART_TYPES }) bad("A message part must be text or image_url.")
+          // Every apiVersion: a picture is only ever a data:image/ URL, so the hub never makes a service fetch a link.
+          if (messages.any { m -> m.imageUrls().any { !it.startsWith("data:image/") } }) bad("A picture in a message must be a data:image/ URL. Send it inline or as the attachment.")
+          if (service == Service.GROQ && (job == Job.VISION || messages.any { it.hasImage })) bad("Groq can't read pictures. Leave service out or use gemini.")
           var mime: String? = null
           if (job == Job.VISION) {
             if (messages.none { it.role == "user" }) bad("A vision request needs a user message to carry the image.")
             mime = root.str("mime")?.takeIf { it.startsWith("image/") && MIME.matches(it) }
               ?: bad("A vision request needs mime: the attached image's type, such as image/jpeg.")
           }
-          Request(id, job, priority, messages = messages, tools = tools, maxTokens = maxTokens, mime = mime)
+          Request(id, job, priority, messages = messages, tools = tools, maxTokens = maxTokens, mime = mime, apiVersion = version, toolChoice = toolChoice, reasoningEffort = effort, service = service)
         }
         Job.EMBED -> {
           val texts = (root["texts"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
@@ -126,15 +152,39 @@ data class Request(
           val segments = if (root["segments"] == null) false else {
             (root["segments"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: bad("segments must be true or false.")
           }
-          Request(id, job, priority, fileName = fileName, mime = mime, segments = segments)
+          // Like the other version 3 fields, an older request's language is ignored; the client sends version 3 whenever it sets one.
+          val language = if (version < 3 || root["language"] == null) null else root.str("language")?.takeIf { it in LANGUAGES } ?: bad("language must be en, ur or ar, or left out.")
+          Request(id, job, priority, fileName = fileName, mime = mime, segments = segments, apiVersion = version, language = language)
         }
       }
     }
 
     private fun rootOf(json: String?): JsonObject? = try {
-      Json.parseToJsonElement(json ?: "") as? JsonObject
+      if (json == null || tooDeep(json)) null else Json.parseToJsonElement(json) as? JsonObject
     } catch (e: Exception) {
       null
+    }
+
+    // kotlinx-serialization reads nested arrays by recursion, and a stack overflow is an Error nothing on the binder thread catches,
+    // so the hub counts the nesting first (brackets inside strings are text) and refuses a request deeper than any real one.
+    const val MAX_DEPTH = 64
+
+    private fun tooDeep(json: String): Boolean {
+      var depth = 0
+      var inString = false
+      var escaped = false
+      for (c in json) {
+        if (inString) {
+          if (escaped) escaped = false else if (c == '\\') escaped = true else if (c == '"') inString = false
+          continue
+        }
+        when (c) {
+          '"' -> inString = true
+          '[', '{' -> if (++depth > MAX_DEPTH) return true
+          ']', '}' -> depth--
+        }
+      }
+      return false
     }
 
     private fun messagesOf(e: JsonElement?): List<Msg>? {
@@ -153,6 +203,10 @@ data class Request(
       ToolSpec(name, o.str("description").orEmpty(), parameters)
     }
   }
+}
+
+private fun Msg.imageUrls(): List<String> = (json["content"] as? JsonArray).orEmpty().mapNotNull { part ->
+  (part as? JsonObject)?.takeIf { it.str("type") == "image_url" }?.let { ((it["image_url"] as? JsonObject)?.str("url")).orEmpty() }
 }
 
 private fun JsonObject.str(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -200,7 +254,8 @@ fun decideCallers(pkgs: List<String>, sameSignature: Boolean, switches: Map<Stri
   }
 
 object Results {
-  fun chat(t: ModelTurn): String = buildJsonObject {
+  // From apiVersion 3 the reply also carries `raw`, the assistant message to send back as it came (Gemini's thought signatures ride in it), and the serving `service`; older callers get the reply they always got.
+  fun chat(t: ModelTurn, apiVersion: Int = 1): String = buildJsonObject {
     put("text", t.text)
     put("toolCalls", JsonArray(t.toolCalls.map { c -> buildJsonObject { put("id", c.id); put("name", c.name); put("args", c.args) } }))
     put("usage", buildJsonObject {
@@ -209,6 +264,10 @@ object Results {
       put("outputTokens", t.usage.outputTokens)
     })
     put("model", t.served.model)
+    if (apiVersion >= 3) {
+      put("service", Settings.key(t.served.service))
+      put("raw", t.raw.json)
+    }
   }.toString()
 
   // Each vector as base64 of little-endian float32: JSON numbers would push 8 large vectors past the Binder limit.

@@ -25,7 +25,7 @@ class ProposeTaskActivity : Activity() {
     val proposalId = UUID.randomUUID().toString().take(8)
     // Another app built this parcel: a bad one must not crash Deputy.
     val proposal = runCatching {
-      ProposeTask.from(proposalId, extrasOf(intent.extras), labelOf(caller), launcherApps(this).toMap())
+      ProposeTask.from(proposalId, extrasOf(intent.extras), labelOf(caller), launcherApps(this).toMap(), caller)
     }.getOrNull() ?: return answer(RESULT_CANCELED, "failed", ProposeTask.BAD_EXTRAS)
     val open = packageManager.getLaunchIntentForPackage(packageName) ?: return answer(RESULT_CANCELED, "failed", ProposeTask.BAD_EXTRAS)
 

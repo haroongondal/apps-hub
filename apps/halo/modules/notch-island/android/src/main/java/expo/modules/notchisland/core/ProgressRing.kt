@@ -14,6 +14,11 @@ class ProgressRing(private val ownPkg: String, private val holdMs: Long = HOLD_M
     ongoing && !secret && note.pkg != ownPkg && (note.indeterminate || note.max > 0)
 
   fun posted(note: RingNote, ongoing: Boolean, secret: Boolean, now: Long) {
+    // A ring that turns secret drops at once, without the finished hold.
+    if (secret) {
+      entries.remove(note.key)
+      return
+    }
     if (!qualifies(note, ongoing, secret)) return removed(note.key, now)
     val doneAt = if (fraction(note) == 1f) entries[note.key]?.doneAt ?: now else null
     entries[note.key] = Entry(note, doneAt, gone = false)

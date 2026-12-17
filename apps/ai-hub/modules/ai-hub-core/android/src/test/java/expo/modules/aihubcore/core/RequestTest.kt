@@ -68,7 +68,7 @@ class RequestTest {
     assertEquals(Request.MAX_AUDIO_BYTES, r.attachmentCap)
   }
 
-  @Test fun rejectsNewerApiVersion() = rejects(json(version = "3"), "newer AI hub")
+  @Test fun rejectsNewerApiVersion() = rejects(json(version = "4"), "newer AI hub")
 
   @Test fun versionOneRequestsStillParseUnchanged() {
     val embed = Request.parse(json("embed", "\"texts\":[\"a\"]", version = "1"))
@@ -76,6 +76,76 @@ class RequestTest {
     val audio = Request.parse(json("transcribe", "\"fileName\":\"n.m4a\",\"mime\":\"audio/mp4\"", version = "1"))
     assertEquals(false, audio.segments)
     assertEquals(Job.CHAT, Request.parse(json(version = "1")).job)
+  }
+
+  private val shot = """{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,QUJD"}}"""
+  private val withShot = """[{"role":"user","content":[{"type":"text","text":"obs"},$shot]}]"""
+
+  @Test fun versionThreeChatCarriesToolChoiceEffortAndService() {
+    val r = Request.parse(json(extra = """"messages":$chatMessages,"toolChoice":"required","reasoningEffort":"low","service":"gemini"""", version = "3"))
+    assertEquals(listOf(3, "required", "low", Service.GEMINI), listOf(r.apiVersion, r.toolChoice, r.reasoningEffort, r.service))
+    val plain = Request.parse(json(version = "3"))
+    assertEquals(listOf(null, null, null), listOf(plain.toolChoice, plain.reasoningEffort, plain.service))
+    for (c in listOf("auto", "required", "none")) assertEquals(c, Request.parse(json(extra = """"messages":$chatMessages,"toolChoice":"$c"""", version = "3")).toolChoice)
+    rejects(json(extra = """"messages":$chatMessages,"toolChoice":"sometimes"""", version = "3"), "toolChoice")
+    rejects(json(extra = """"messages":$chatMessages,"toolChoice":true""", version = "3"), "toolChoice")
+    rejects(json(extra = """"messages":$chatMessages,"reasoningEffort":"max"""", version = "3"), "reasoningEffort")
+    rejects(json(extra = """"messages":$chatMessages,"service":"openai"""", version = "3"), "groq or gemini")
+  }
+
+  @Test fun versionTwoIgnoresTheVersionThreeFieldsInsteadOfFailingOnThem() {
+    for (v in listOf("1", "2")) {
+      val r = Request.parse(json(extra = """"messages":$chatMessages,"toolChoice":"sometimes","reasoningEffort":7,"service":"openai","somethingNew":{"a":1}""", version = v))
+      assertEquals(listOf(Job.CHAT, null, null, null, Request.DEFAULT_MAX_TOKENS), listOf(r.job, r.toolChoice, r.reasoningEffort, r.service, r.maxTokens))
+    }
+  }
+
+  @Test fun aChatMayCarryPicturesInlineFromVersionThree() {
+    val r = Request.parse(json(extra = """"messages":$withShot""", version = "3"))
+    assertTrue(r.needsGemini)
+    assertTrue(r.messages.single().hasImage)
+    assertTrue(!Request.parse(json(version = "3")).needsGemini)
+    rejects(json(extra = """"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.jpg"}}]}]""", version = "3"), "data:image/")
+    rejects(json(extra = """"messages":[{"role":"user","content":[{"type":"image_url"}]}]""", version = "3"), "data:image/")
+    rejects(json(extra = """"messages":$withShot,"service":"groq"""", version = "3"), "Groq can't read pictures")
+    rejects(json("vision", """"messages":$chatMessages,"mime":"image/png","service":"groq"""", version = "3"), "Groq can't read pictures")
+  }
+
+  // Deputy's step: about 62 KB of screen text and history plus one 720-px JPEG (200-300 KB as base64) fits the 512 KB cap with room to spare.
+  @Test fun aDeputySizedStepWithOneInlineScreenshotFitsTheCap() {
+    val picture = "A".repeat(300_000)
+    val text = "x".repeat(62_000)
+    val messages = """[{"role":"user","content":[{"type":"text","text":"$text"},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,$picture"}}]}]"""
+    val r = Request.parse(json(extra = """"messages":$messages,"toolChoice":"required"""", version = "3"))
+    assertTrue(r.needsGemini)
+    assertTrue(json(extra = """"messages":$messages""", version = "3").toByteArray().size < Request.MAX_JSON_BYTES * 0.75)
+  }
+
+  @Test fun aMalformedContentPartIsABadRequestNotAnExceptionOnTheBinderThread() {
+    for (bad in listOf("""[{"role":"user","content":[{"type":{}}]}]""", """[{"role":"user","content":["text"]}]""", """[{"role":"user","content":[{"text":"no type"}]}]""")) {
+      for (extra in listOf("", ""","service":"groq"""")) rejects(json(extra = """"messages":$bad$extra""", version = "3"), "type")
+    }
+    rejects(json(extra = """"messages":[{"role":"user","content":[{"type":{}}]}]""", version = "2"), "type")
+  }
+
+  @Test fun everyVersionTakesPicturesAsDataUrlsOnly() {
+    val link = """[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.jpg"}}]}]"""
+    for (v in listOf("1", "2", "3")) rejects(json(extra = """"messages":$link""", version = v), "data:image/")
+    for (v in listOf("1", "2", "3")) assertTrue(Request.parse(json(extra = """"messages":$withShot""", version = v)).messages.single().hasImage)
+  }
+
+  @Test fun versionThreeTakesOnlyTextAndPictureParts() {
+    val file = """[{"role":"user","content":[{"type":"file","file":{"id":"x"}}]}]"""
+    rejects(json(extra = """"messages":$file""", version = "3"), "text or image_url")
+    // Older versions keep their old leniency about other part types.
+    assertEquals(Job.CHAT, Request.parse(json(extra = """"messages":$file""", version = "2")).job)
+    val text = """[{"role":"user","content":[{"type":"text","text":"Hi"}]}]"""
+    for (v in listOf("1", "2", "3")) assertEquals(Job.CHAT, Request.parse(json(extra = """"messages":$text""", version = v)).job)
+  }
+
+  @Test fun aSignedAssistantTurnNeedsGemini() {
+    val signed = """[{"role":"user","content":"T"},{"role":"assistant","content":null,"tool_calls":[{"id":"c","type":"function","function":{"name":"tap","arguments":"{}"},"extra_content":{"google":{"thought_signature":"c2ln"}}}]}]"""
+    assertTrue(Request.parse(json(extra = """"messages":$signed""", version = "3")).needsGemini)
   }
 
   @Test fun embedDimensionsRoundUpToASizeGeminiDocuments() {
@@ -96,6 +166,18 @@ class RequestTest {
     assertEquals(false, Request.parse(json("transcribe", "$base,\"segments\":false")).segments)
     rejects(json("transcribe", "$base,\"segments\":\"yes\""), "true or false")
     rejects(json("transcribe", "$base,\"segments\":1"), "true or false")
+  }
+
+  @Test fun transcribeLanguageRidesVersionThreeAndIsOneOfTheOffered() {
+    val base = "\"fileName\":\"n.m4a\",\"mime\":\"audio/mp4\""
+    for (lang in listOf("en", "ur", "ar")) assertEquals(lang, Request.parse(json("transcribe", "$base,\"language\":\"$lang\"", version = "3")).language)
+    assertNull(Request.parse(json("transcribe", base, version = "3")).language)
+    assertNull(Request.parse(json("transcribe", "$base,\"segments\":true", version = "2")).language)
+    // An older request never had a language: the field is ignored, as the other version 3 fields are.
+    assertNull(Request.parse(json("transcribe", "$base,\"language\":\"ur\"", version = "2")).language)
+    rejects(json("transcribe", "$base,\"language\":\"fr\"", version = "3"), "en, ur or ar")
+    rejects(json("transcribe", "$base,\"language\":\"ur\\r\\nX: y\"", version = "3"), "en, ur or ar")
+    rejects(json("transcribe", "$base,\"language\":7", version = "3"), "en, ur or ar")
   }
 
   @Test fun rejectsUnknownApiVersion() {
@@ -121,7 +203,47 @@ class RequestTest {
     rejects(big, "512 KB", id = "")
   }
 
+  // Urdu and Arabic letters are 2 bytes in UTF-8 and an emoji is 4, so the cap counts bytes, never characters.
+  @Test fun urduArabicAndEmojiAreCountedInBytesAtTheLimit() {
+    fun chat(text: String) = json(extra = """"messages":[{"role":"user","content":"$text"}]""")
+    val room = Request.MAX_JSON_BYTES - chat("").toByteArray().size
+    val urdu = "کیا حال ہے؟ مرحبا"
+    val fill = { bytes: Int -> "\uD83D\uDE00".repeat(bytes / 4) + "a".repeat(bytes % 4) }
+    val atCap = chat(urdu + fill(room - urdu.toByteArray().size))
+    assertEquals(Request.MAX_JSON_BYTES, atCap.toByteArray().size)
+    val parsed = Request.parse(atCap)
+    assertTrue((parsed.messages.last().json["content"] as JsonPrimitive).content.startsWith(urdu))
+    rejects(chat(urdu + fill(room - urdu.toByteArray().size + 1)), "512 KB", id = "")
+    // Fewer characters than the cap, but more bytes.
+    rejects(chat("ک".repeat(room / 2 + 1)), "512 KB", id = "")
+  }
+
+  @Test fun embedKeepsRtlTextAndEmojiAsSentButRefusesAnEmptyOne() {
+    val texts = listOf("مرحبا بالعالم", "آج موسم اچھا ہے \u200F!", "\uD83D\uDC4D\uD83C\uDFFD")
+    val r = Request.parse(json("embed", "\"texts\":[${texts.joinToString(",") { "\"$it\"" }}]"))
+    assertEquals(texts, r.texts)
+    rejects(json("embed", "\"texts\":[\"a\",\"\"]"), "non-empty")
+    rejects(json("embed", "\"texts\":[\"a\",null]"), "non-empty")
+    rejects(json("embed", "\"texts\":\"a\""), "non-empty")
+  }
+
   @Test fun rejectsNotJson() = rejects("not json", "JSON object", id = "")
+
+  // kotlinx-serialization reads nested arrays by recursion: a request of many [ used to overflow the stack, an Error that nothing on the
+  // binder thread catches, so one app's bad request (or a refused app's, through idOf) stopped the hub for every app.
+  @Test fun aDeeplyNestedRequestIsABadRequestNotAStackOverflow() {
+    val n = 250_000
+    val deep = "[".repeat(n) + "]".repeat(n)
+    rejects(deep, "nested", id = "")
+    rejects(json(extra = """"messages":[{"role":"user","content":${deep.take(2 * 200)}}]"""), "nested", id = "")
+    rejects(json(extra = """"messages":[{"role":"user","content":${"[".repeat(n / 2)}${"]".repeat(n / 2)}}]"""), "nested", id = "")
+    assertEquals("", Request.idOf(deep))
+    assertEquals("", Request.idOf("""{"requestId":"r1","x":${deep}}"""))
+    // Brackets inside strings are text, and a tool schema nested a few dozen levels still parses.
+    val schema = (1..40).fold("""{"type":"string"}""") { inner, _ -> """{"type":"array","items":$inner}""" }
+    val ok = Request.parse(json(extra = """"messages":[{"role":"user","content":"${"[".repeat(1000)}\\\"{"}],"tools":[{"name":"t","parameters":$schema}]"""))
+    assertEquals(1, ok.tools.size)
+  }
 
   @Test fun rejectsChatWithoutMessages() {
     rejects(json(extra = ""), "needs messages")

@@ -35,6 +35,8 @@ import {
   detectControls,
   webUrlFor,
   displayNameFor,
+  isLikelyPhone,
+  listNameFor,
   networkLabel,
   parseMac,
   type DetectedControl,
@@ -47,13 +49,15 @@ import { DeviceControls } from '../components/DeviceControls';
 import { WakeDevice } from '../components/WakeDevice';
 import { NewDevices } from '../components/NewDevices';
 import { useNetworkScan } from '../scan/ScanProvider';
+import { forDevice } from './sheet-result';
 
-type FilterKey = 'all' | 'new' | 'untrusted';
+export type FilterKey = 'all' | 'new' | 'untrusted' | 'phones';
 
 const FILTERS: ReadonlyArray<{ key: FilterKey; label: string }> = [
   { key: 'all', label: 'All' },
   { key: 'new', label: 'New' },
   { key: 'untrusted', label: 'Untrusted' },
+  { key: 'phones', label: 'Phones' },
 ];
 
 /** Targeted-ping plan (5 samples × 250 ms; native connect-timeout cap 10 s). */
@@ -77,7 +81,10 @@ interface PingResult {
   rtts: number[];
 }
 
-export default function ScannerScreen() {
+// `startFilter` 'phones' comes from Home's "Tag a phone".
+// `filterSeq` changes with every request from App (a tab tap, the new-device notification, Tag a phone), so the filter follows
+// it even when the screen is already open and the asked filter equals the last one asked.
+export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { startFilter?: FilterKey; filterSeq?: number } = {}) {
   const { c } = useTheme();
   const {
     iface,
@@ -102,7 +109,8 @@ export default function ScannerScreen() {
     binding: bindingProxy,
   } = useNetworkScan();
 
-  const [filter, setFilter] = useState<FilterKey>('all');
+  const [filter, setFilter] = useState<FilterKey>(startFilter);
+  useEffect(() => setFilter(startFilter), [startFilter, filterSeq]);
   const [opened, setDetail] = useState<ReconciledDevice | null>(null);
   // The open sheet follows the latest row, so names that arrive while it is open show up.
   const detail = useMemo(
@@ -140,6 +148,7 @@ export default function ScannerScreen() {
   const visible = useMemo(() => {
     if (filter === 'new') return devices.filter((row) => row.isNew);
     if (filter === 'untrusted') return devices.filter((row) => !row.isTrusted);
+    if (filter === 'phones') return devices.filter((row) => isLikelyPhone(row));
     return devices;
   }, [devices, filter]);
 
@@ -274,6 +283,9 @@ export default function ScannerScreen() {
       setPingTargetBusy(false);
     }
   }, [bindingProxy, detail, pingTargetBusy]);
+
+  // A ping still running when the sheet moved to another device lands on the old device only.
+  const shownPing = forDevice(pingResult, detail?.lastIp ?? null);
 
   const portsBusy = portCheck !== null && portCheck.open === null;
   const runPortCheck = useCallback(async (): Promise<void> => {
@@ -418,6 +430,12 @@ export default function ScannerScreen() {
     )
   ) : filter === 'new' ? (
     <Empty title="No new devices" body="Devices that join your network for the first time show up here." />
+  ) : filter === 'phones' ? (
+    <Empty
+      title="No phones found yet"
+      body="Phones show up here when they answer on Apple's sync port or give a phone name. Open any device under All to tag it."
+      action={<Button label="Show all devices" variant="secondary" onPress={() => setFilter('all')} />}
+    />
   ) : (
     <Empty title="Every device is trusted" body="Devices you haven't marked as trusted show up here." />
   );
@@ -446,7 +464,7 @@ export default function ScannerScreen() {
         keyboardShouldPersistTaps="handled"
         ItemSeparatorComponent={GroupSeparator}
         renderItem={({ item, index }) => {
-          const name = displayNameFor(item);
+          const { name, named } = listNameFor(item);
           const facts = [
             item.isNew ? 'new' : null,
             item.isTrusted ? 'trusted' : null,
@@ -483,6 +501,15 @@ export default function ScannerScreen() {
                 }
                 trailing={
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                    {!named ? (
+                      <Button
+                        label="Name it"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => openDetail(item)}
+                        accessibilityHint="Opens the name field for this device"
+                      />
+                    ) : null}
                     {item.isNew || item.isTrusted ? (
                       <View style={{ gap: space.xs, alignItems: 'flex-end' }}>
                         {item.isNew ? <Pill label="New" tone="accent" /> : null}
@@ -503,7 +530,7 @@ export default function ScannerScreen() {
         onClose={() => setDetail(null)}
         onDone={() => void saveDetail()}
         doneLabel="Save"
-        title={detail ? displayNameFor(detail) : 'Device'}
+        title={detail ? listNameFor(detail).name : 'Device'}
       >
         {detail !== null ? (
           <>
@@ -599,8 +626,8 @@ export default function ScannerScreen() {
                 title="Response time"
                 footer={`Times ${PING_SAMPLE_COUNT} connections to port ${detailPort(detail)}.`}
               >
-                {pingResult !== null && pingResult.rtts.length > 0 ? (
-                  <Row title={<PingReadouts rtts={pingResult.rtts} />} />
+                {shownPing !== null && shownPing.rtts.length > 0 ? (
+                  <Row title={<PingReadouts rtts={shownPing.rtts} />} />
                 ) : (
                   <Row
                     title={pingTargetBusy ? 'Measuring' : 'Not measured yet'}
@@ -608,8 +635,8 @@ export default function ScannerScreen() {
                   />
                 )}
               </Group>
-              {pingResult !== null && pingResult.rtts.length === 0 ? (
-                <Notice tone="warn" title={`No reply from ${pingResult.ip}:${pingResult.port}`}>
+              {shownPing !== null && shownPing.rtts.length === 0 ? (
+                <Notice tone="warn" title={`No reply from ${shownPing.ip}:${shownPing.port}`}>
                   The device may be asleep or blocking this port. Try again in a moment.
                 </Notice>
               ) : null}

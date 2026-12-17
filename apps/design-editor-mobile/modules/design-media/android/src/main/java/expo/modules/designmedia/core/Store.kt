@@ -27,17 +27,25 @@ class AtomicFile(private val file: File) : TextFile {
   }
 }
 
+// A queue file that does not parse reads as empty, and a row that does not decode (a tool or field from another build) is
+// left out: one bad row used to throw on every load, so the service crashed at start and no job could ever run again.
+private fun parsedArray(text: String?): JsonArray? = text?.let { try { Json.parseToJsonElement(it) as? JsonArray } catch (_: Exception) { null } }
+
 class QueueStore(private val file: TextFile) {
-  fun load(): List<Job> = file.read()?.let(::decodeJobs) ?: emptyList()
+  fun load(): List<Job> = parsedArray(file.read())?.mapNotNull { row -> try { decodeJob(row.jsonObject) } catch (_: Exception) { null } }.orEmpty()
 
   fun save(jobs: List<Job>) = file.write(encodeJobs(jobs))
 }
 
 // shortcut: keeps the last five attempt-1 ratios per "<encoder>/<mode>", the window SPEC §6.3 names.
 class EncoderStatsStore(private val file: TextFile) {
+  // Unreadable stats read as none (a correction of 1.0); record() would otherwise throw after every first attempt.
   fun all(): Map<String, List<Double>> {
     val text = file.read() ?: return emptyMap()
-    return Json.parseToJsonElement(text).jsonObject.mapValues { (_, v) -> v.jsonArray.map { it.jsonPrimitive.double } }
+    val root = try { Json.parseToJsonElement(text) as? JsonObject } catch (_: Exception) { null } ?: return emptyMap()
+    return root.mapNotNull { (k, v) ->
+      try { k to v.jsonArray.map { it.jsonPrimitive.double }.filter { it.isFinite() } } catch (_: Exception) { null }
+    }.toMap()
   }
 
   fun record(key: String, ratio: Double) {

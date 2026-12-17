@@ -1,6 +1,6 @@
 {
   "name": "autonomous-browsing",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Electron workspace for chat-authored automation routines with dynamic system-routine updates",
   "main": "out/main/index.js",

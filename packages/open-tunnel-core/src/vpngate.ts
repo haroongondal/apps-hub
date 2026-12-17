@@ -20,7 +20,9 @@ export const DEFAULT_VPN_GATE_TRANSPORT: VpnTransport = 'udp';
 export const VPN_GATE_CONNECT_TIMEOUT_MS = 15_000;
 export const VPN_GATE_RECEIVE_TIMEOUT_MS = 120_000;
 
-const REMOTE_LINE = /^\s*remote\s+\S+\s+(\d+)\s*$/im;
+// OpenVPN's `remote <host> <port> [proto]`: a protocol named on the line wins over the `proto` directive.
+// One line only (spaces and tabs, never a line break), and read from optionLines so a certificate cannot hold it.
+const REMOTE_LINE = /^[ \t]*remote[ \t]+\S+[ \t]+(\d+)(?:[ \t]+(tcp4?|tcp6|tcp-client|tcp|udp4?|udp6|udp))?[ \t]*$/im;
 const PROTO_LINE = /^\s*proto\s+(tcp4?|tcp6|tcp|udp4?|udp6|udp)\b/im;
 
 /** The only directives a relay's row may carry; ics-openvpn passes any other option to OpenVPN
@@ -88,10 +90,17 @@ export function parseVpnGateCsvRow(line: string): VpnNode | null {
   }
   const sanitized = sanitizeOpenVpnConfig(decoded);
   const remote = extractRemote(sanitized);
+  const ip = columns[1]!.trim();
+  // A tunnel cannot start without an address or with a remote port outside 1..65535 (validateTunnelConfig refuses both,
+  // and a refused start stops the auto-select pass), so such a row is not a relay. No remote line keeps the 1194 default.
+  // The address must be an IP literal: a host name would send the probe through a DNS lookup outside the tunnel.
+  if (!isIpLiteral(ip) || (remote.port !== null && !isPort(remote.port))) {
+    return null;
+  }
 
   return createVpnNode({
     hostName: columns[0]!.trim(),
-    ip: columns[1]!.trim(),
+    ip,
     port: remote.port ?? DEFAULT_VPN_GATE_PORT,
     transportProto: remote.transport,
     score: parseIntStrict(columns[2]) ?? 0,
@@ -221,11 +230,32 @@ function readTransport(configText: string): VpnTransport {
 
 /** Extracts `remote <host> <port>` and the transport from the sanitized text. */
 export function extractRemote(configText: string): RemoteEndpoint {
-  const match = REMOTE_LINE.exec(configText);
+  const options = optionLines(configText);
+  const match = REMOTE_LINE.exec(options);
   if (match === null) {
-    return { port: null, transport: readTransport(configText) };
+    return { port: null, transport: readTransport(options) };
   }
-  return { port: parseIntStrict(match[1]!), transport: readTransport(configText) };
+  const onLine = match[2]?.toLowerCase();
+  const transport: VpnTransport = onLine === undefined ? readTransport(options) : onLine.startsWith('tcp') ? 'tcp' : 'udp';
+  // Digits only (the regex), so this is a number; one past the safe range stays a number for the caller to refuse.
+  return { port: Number(match[1]!), transport };
+}
+
+/** The lines OpenVPN reads as options: inline block content (a certificate or key, to the end for an unclosed
+ * block) is data, so a `remote` or `proto` line inside it is not the endpoint. */
+function optionLines(configText: string): string {
+  const kept: string[] = [];
+  let block: string | null = null;
+  for (const line of configText.split(/\r\n|\r|\n/)) {
+    if (block !== null) {
+      if (javaTrim(line) === `</${block}>`) block = null;
+      continue;
+    }
+    const open = INLINE_OPEN.exec(line);
+    if (open !== null) block = open[1]!;
+    else kept.push(line);
+  }
+  return kept.join('\n');
 }
 
 /** Base64 with whitespace normalization, URL-safe alphabet tolerance, and
@@ -236,6 +266,36 @@ export function decodeConfigBase64(encoded: string): string | null {
     return null;
   }
   return utf8DecodeTolerant(bytes);
+}
+
+/** A dotted-quad IPv4 or an IPv6 address (`::` and a trailing IPv4 allowed, no zone). */
+function isIpLiteral(text: string): boolean {
+  return isIpv4(text) || isIpv6(text);
+}
+
+function isIpv4(text: string): boolean {
+  const parts = text.split('.');
+  return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+function isIpv6(text: string): boolean {
+  if (text.length > 45 || !text.includes(':')) return false;
+  const halves = text.split('::');
+  if (halves.length > 2) return false;
+  const groups = halves.flatMap((half) => (half === '' ? [] : half.split(':')));
+  let width = groups.length;
+  const last = groups[groups.length - 1];
+  if (last !== undefined && last.includes('.')) {
+    if (!isIpv4(last)) return false;
+    groups.pop();
+    width += 1;
+  }
+  if (!groups.every((group) => /^[0-9A-Fa-f]{1,4}$/.test(group))) return false;
+  return halves.length === 2 ? width <= 7 : width === 8;
+}
+
+function isPort(port: number | null): boolean {
+  return port !== null && port >= 1 && port <= 65_535;
 }
 
 /** Dart `int.tryParse` equivalent: optional sign, digits only, base 10. */

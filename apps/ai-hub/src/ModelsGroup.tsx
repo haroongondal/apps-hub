@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Field, Group, Notice, Row, Segmented, space } from '@apps-hub/ui';
+import { Button, Field, Group, Notice, Row, Segmented, Text, space } from '@apps-hub/ui';
 import { models, setModel, type JobKey, type ModelChoice, type ServiceKey } from 'ai-hub-core';
 import { JOBS, SERVICE_LABEL, plainError, servicesFor } from './format.ts';
+import { modelsSummary } from './guide.ts';
 
 function JobRow({ job, label, saved, onSaved, onError }: { job: JobKey; label: string; saved: ModelChoice; onSaved: () => void; onError: (message: string) => void }) {
   const [service, setService] = useState<ServiceKey>(saved.service);
@@ -58,6 +59,7 @@ export function ModelsGroup() {
 
   return (
     <View style={{ gap: space.md }}>
+      {choices && <Text tone="muted">{modelsSummary(choices)}</Text>}
       <Group title="Models">
         {choices && JOBS.map(({ key, label }) => <JobRow key={key} job={key} label={label} saved={choices[key]} onSaved={refresh} onError={setError} />)}
       </Group>

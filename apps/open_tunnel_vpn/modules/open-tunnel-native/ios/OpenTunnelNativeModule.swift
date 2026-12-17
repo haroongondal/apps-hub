@@ -375,6 +375,7 @@ final class VpnManagerBridge {
       completion(.failure(code: ErrorCode.invalidConfig, message: failure.message))
       return
     }
+    BackupExclusion.apply() // the preferences plist may have just been created
 
     // 2. Configuring = connecting (the extension republishes its own
     //    status from inside the extension process).
@@ -476,12 +477,14 @@ final class VpnManagerBridge {
   func stop(completion: @escaping (TunnelOutcome) -> Void) {
     TunnelStateRegistry.shared.setStatus(TunnelContracts.statusDisconnecting, nil)
     queue.async {
-      // Read back the kill-switch posture for the release decision.
+      // Read back the kill-switch posture for the release decision. Only a usable kill-switch hand-off stays: a
+      // stale, oversized or broken one can never start the extension (it refuses them too), so it is cleared rather
+      // than leaving its config text, a WireGuard PrivateKey included, in the App Group.
       switch SharedPayload.readActiveConfig() {
-      case let .success(handoff) where !handoff.enableKillSwitch:
-        SharedPayload.clearActiveConfig()
-      case .success, .failure:
+      case let .success(handoff) where handoff.enableKillSwitch:
         break
+      default:
+        SharedPayload.clearActiveConfig()
       }
       guard let manager = self.cachedManager, manager.isOnDemandEnabled else {
         self.cachedManager?.connection.stopVPNTunnel()
@@ -736,6 +739,11 @@ public class OpenTunnelNativeModule: Module {
 
     Events("onStatusChanged", "onTrafficUpdate", "onKillSwitchChanged", "onNetworkChanged")
 
+    // Every start: the database and the WireGuard hand-off stay out of iCloud and computer backups.
+    OnCreate {
+      BackupExclusion.apply()
+    }
+
     OnStartObserving {
       let forwarder = ModuleEventForwarder(module: self)
       self.forwarder = forwarder
@@ -842,6 +850,16 @@ public class OpenTunnelNativeModule: Module {
       promise.reject(ErrorCode.notSupported, "Shields isn't available on iPhone.")
     }
 
+    // HomeNet's home_now share is an Android content provider: on iPhone there is never an answer, so home is never trusted.
+    AsyncFunction("readHomeNow") { (promise: Promise) in
+      promise.resolve(nil)
+    }
+
+    // No metered flag is read on iPhone, so the list refresh behaves as before (nil means unknown).
+    AsyncFunction("isNetworkMetered") { (promise: Promise) in
+      promise.resolve(nil)
+    }
+
     /**
      * iOS has no ACTION_VPN_SETTINGS equivalent for the VPN sheet — the
      * app settings page (openSettingsURLString) is the app's lever; the
@@ -926,6 +944,56 @@ public class OpenTunnelNativeModule: Module {
 
     AsyncFunction("openUsageAccessSettings") { (promise: Promise) in
       promise.reject(ErrorCode.firewallNotSupported, firewallNotSupportedMessage)
+    }
+
+    // The sealed settings file (B2) is Android only for now: every call rejects with the typed code, never a fake file.
+    AsyncFunction("saveSealedExport") { (json: String, passphrase: String, fileName: String, promise: Promise) in
+      promise.reject(ErrorCode.notSupported, "Export and import of settings are on Android only.")
+    }
+
+    AsyncFunction("pickSealedImport") { (promise: Promise) in
+      promise.reject(ErrorCode.notSupported, "Export and import of settings are on Android only.")
+    }
+
+    AsyncFunction("openSealedImport") { (passphrase: String, promise: Promise) in
+      promise.reject(ErrorCode.notSupported, "Export and import of settings are on Android only.")
+    }
+
+    AsyncFunction("cancelSealedImport") { (promise: Promise) in
+      promise.resolve(nil)
+    }
+  }
+}
+
+// MARK: - Backup exclusion
+//
+// Documents/ and the App Group container are copied to iCloud and computer backups unless marked. Documents/SQLite holds
+// opentunnel.sqlite3 (expo-sqlite's default folder) with the WireGuard configs the owner added, PrivateKey included, and the
+// App Group's Library/Preferences holds the active hand-off (configText). The folders are marked too, so a -wal, -shm or
+// plist made later is inside an excluded folder. Best effort: a failure is retried on the next start.
+enum BackupExclusion {
+  static func apply() {
+    let fm = FileManager.default
+    var targets: [URL] = []
+    if let docs = try? fm.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true) {
+      let sqlite = docs.appendingPathComponent("SQLite", isDirectory: true)
+      try? fm.createDirectory(at: sqlite, withIntermediateDirectories: true, attributes: nil)
+      targets.append(sqlite)
+      for name in ["opentunnel.sqlite3", "opentunnel.sqlite3-wal", "opentunnel.sqlite3-shm"] {
+        targets.append(sqlite.appendingPathComponent(name, isDirectory: false))
+      }
+    }
+    if let group = fm.containerURL(forSecurityApplicationGroupIdentifier: TunnelContracts.appGroupSuite) {
+      let prefs = group.appendingPathComponent("Library/Preferences", isDirectory: true)
+      try? fm.createDirectory(at: prefs, withIntermediateDirectories: true, attributes: nil)
+      targets.append(prefs)
+      targets.append(prefs.appendingPathComponent("\(TunnelContracts.appGroupSuite).plist", isDirectory: false))
+    }
+    for target in targets where fm.fileExists(atPath: target.path) {
+      var url = target
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try? url.setResourceValues(values)
     }
   }
 }

@@ -43,7 +43,8 @@ class ObservationBuilder(
   private val maxNodes: Int = 150,
   private val maxChars: Int = 8_000,
 ) {
-  fun build(pkg: String, read: () -> Screen): Observation? {
+  /** `code` is the run's TagFence code for the <screen> wrapper; without one (tools, tests) the tags are plain. */
+  fun build(pkg: String, code: String? = null, read: () -> Screen): Observation? {
     if (!policy.preObserve(pkg)) return null
     val screen = read()
     if (!policy.preObserve(screen.pkg)) return null
@@ -62,9 +63,9 @@ class ObservationBuilder(
       .sortedBy { it.first }
     val keyboard = if (screen.keyboardUp) "up" else "down"
     val header = "<screen app=\"${TreeDump.esc(screen.app)}\" pkg=\"${TreeDump.esc(screen.pkg)}\" title=\"${TreeDump.esc(if (shade) SHADE else screen.title.orEmpty())}\" " +
-      "keyboard=\"$keyboard\" nodes=\"${kept.size}\" dropped=\"${lines.size - kept.size}\">"
+      "keyboard=\"$keyboard\" nodes=\"${kept.size}\" dropped=\"${lines.size - kept.size}\"" + (code?.let { " code=\"$it\"" } ?: "") + ">"
     return Observation(
-      text = header + "\n" + kept.joinToString("") { it.third + "\n" } + "</screen>",
+      text = header + "\n" + kept.joinToString("") { it.third + "\n" } + (code?.let { TagFence.close("screen", it) } ?: "</screen>"),
       nodes = kept.associate { (i, n) -> i to redact(n) },
       context = ScreenContext(screen.pkg, screen.title, screen.nodes.any { it.label?.contains(selfLabel, ignoreCase = true) == true }, screen.unread.map { it.bounds }),
       labelled = kept.count { it.second.label != null },
@@ -110,7 +111,8 @@ class ObservationBuilder(
         when {
           c.depth > nested -> Unit
           c.clickable || c.editable || c.scrollable -> nested = c.depth
-          c.visible && !c.password -> c.label?.let { parts += it; used += j }
+          // Rule 2: an embedded view (a widget, another app's window inside this one) keeps its own app; a blocked one is never read.
+          c.visible && !c.password && policy.preObserve(c.pkg) -> c.label?.let { parts += it; used += j }
         }
         j++
       }

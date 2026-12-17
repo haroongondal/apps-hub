@@ -1,17 +1,21 @@
-import type { Answer, Job } from '@apps-hub/knowledge-core';
+import { isProfileQuestion, type Answer, type Job } from '@apps-hub/knowledge-core';
 import type { Item } from '@apps-hub/library-core';
 import { Button, Empty, Header, Notice, Pill, Progress, radius, Screen, Segmented, space, Text, useTheme } from '@apps-hub/ui';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, TextInput, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 
+import { listCvs } from '../../src/cv/store';
+import { addActions } from '../../src/library/add-actions';
 import { addPdf } from '../../src/library/files';
 import { IconButton } from '../../src/library/icon-button';
 import { openItem } from '../../src/library/open-item';
+import { acceptResult, nextRequestId } from '../../src/library/read-order';
 import { errorMessage } from '../../src/library/use-library';
+import { askContext, NAME_NUDGE } from '../../src/nexus/about-you';
 import { hubState } from '../../src/nexus/ai';
 import { HubNotice, WaitingNotice } from '../../src/nexus/hub-notice';
 import { WAITING_LINE, type HubState } from '../../src/nexus/hub-state';
@@ -20,6 +24,10 @@ import { actionError, citationLabel, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
 import type { MeetingState } from '../../src/nexus/meeting-session';
 import { openCitation } from '../../src/nexus/open-citation';
+import { answerText } from '../../src/nexus/share-text';
+import { shortcutCapture } from '../../src/nexus/shortcuts';
+import { askExamples, fillIfBlank, runCaught, takeAskWords } from '../../src/nexus/stream-ux';
+import { TextActions } from '../../src/nexus/text-actions';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
 
@@ -44,7 +52,10 @@ function useCards() {
   const [cards, setCards] = useState<Card[]>([]);
   const [ai, setAi] = useState<HubState>('ready');
   const [meeting, setMeeting] = useState<MeetingState>('none');
+  // Every queue change reloads, so loads overlap: only the newest may show, or a card's status could step back.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = nextRequestId(latest);
     currentMeeting()
       .then(setMeeting)
       .catch((err) => console.warn('Could not check the meeting recording', err));
@@ -63,8 +74,10 @@ function useCards() {
           keptOut: keptOut.has(item.id),
         });
       }
+      const hub = await hubState();
+      if (!acceptResult(latest.current, mine)) return;
       setCards(next);
-      setAi(await hubState());
+      setAi(hub);
     } catch (err) {
       console.warn('Stream did not load', err);
     }
@@ -74,7 +87,13 @@ function useCards() {
       void load();
     }, [load]),
   );
-  useEffect(() => onQueueChange(() => void load()), [load]);
+  useEffect(() => {
+    const stop = onQueueChange(() => void load());
+    return () => {
+      stop();
+      nextRequestId(latest);
+    };
+  }, [load]);
   return { cards, ai, meeting, load };
 }
 
@@ -128,10 +147,11 @@ function ExchangeView({ x, onRetry }: { x: Exchange; onRetry: () => void }) {
           {x.error}
         </Notice>
       ) : null}
-      {x.answer ? <Text>{x.answer.text}</Text> : x.error ? null : <Text tone="muted">Thinking…</Text>}
+      {x.answer ? <Text selectable>{x.answer.text}</Text> : x.error ? null : <Text tone="muted">Thinking…</Text>}
       {x.answer?.citations.map((c) => (
         <Button key={c.n} label={citationLabel(c)} size="sm" variant="ghost" onPress={() => void open(c)} accessibilityHint="Opens the source" />
       ))}
+      {x.answer ? <TextActions title="Answer" text={() => answerText(x.question, x.answer as Answer)} /> : null}
     </View>
   );
 }
@@ -141,10 +161,41 @@ export default function StreamScreen() {
   const { cards, ai, meeting, load } = useCards();
   const [mode, setMode] = useState<'capture' | 'ask'>('capture');
   const [text, setText] = useState('');
+  // Read by the focus effect below, which is created once: it must see what is in the box now, not on the first render.
+  const textRef = useRef(text);
+  textRef.current = text;
   const [busy, setBusy] = useState(false);
   const [thread, setThread] = useState<Exchange[]>([]);
   const recorder = useAudioRecorder(VOICE);
   const recording = useAudioRecorderState(recorder);
+  const input = useRef<TextInput>(null);
+  const [offerVoice, setOfferVoice] = useState(false);
+  const capture = shortcutCapture(useLocalSearchParams<{ capture?: string }>().capture);
+
+  // A launcher shortcut only opens this screen: New note puts the cursor in the note box, and Voice note offers
+  // Start recording. Nothing records or saves until the owner taps. The link parameter is cleared so a later tap of
+  // the same shortcut acts again.
+  useEffect(() => {
+    if (!capture) return;
+    setMode('capture');
+    setOfferVoice(capture === 'voice');
+    if (capture === 'note') setTimeout(() => input.current?.focus(), 300);
+    router.setParams({ capture: undefined });
+  }, [capture]);
+
+  // Library's "Ask Nexus instead" hands its search words here in memory. They only fill the question box; nothing is
+  // asked until the owner taps Ask. Capture and Ask share the box and this screen stays mounted, so the words go in
+  // only while the box is blank: an unsaved thought or a typed question is kept, and the mode stays as it was.
+  useFocusEffect(
+    useCallback(() => {
+      const words = takeAskWords();
+      const next = fillIfBlank(textRef.current, words);
+      if (next === null) return;
+      setMode('ask');
+      setText(next);
+      setTimeout(() => input.current?.focus(), 300);
+    }, []),
+  );
 
   const guard = async (title: string, work: () => Promise<unknown>) => {
     setBusy(true);
@@ -179,7 +230,11 @@ export default function StreamScreen() {
     const settle = (patch: Partial<Exchange>) => setThread((t) => t.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     settle({ answer: null, error: null });
     openKnowledge()
-      .then((kn) => kn.ask(value))
+      .then(async (kn) => {
+        const ctx = await askContext(kn.lib.db, listCvs);
+        const answer = await kn.ask(value, ctx);
+        return isProfileQuestion(value) && !ctx.about?.name ? { ...answer, text: `${answer.text}\n\n${NAME_NUDGE}` } : answer;
+      })
       .then((answer) => settle({ answer }))
       .catch((err) => settle({ error: actionError(err) }));
   };
@@ -230,19 +285,39 @@ export default function StreamScreen() {
     });
 
   const seconds = Math.floor(recording.durationMillis / 1000);
+  // Built on the phone from the owner's own newest items; a chip only fills the question box.
+  const examples = askExamples(cards.map((card) => ({ kind: card.item.kind, title: card.item.title, ready: card.job?.status === 'done', keptOut: card.keptOut })));
+  const fill = (question: string) => {
+    const next = fillIfBlank(text, question); // a typed question is never replaced by a chip
+    if (next !== null) setText(next);
+    input.current?.focus();
+  };
   const empty = (
     <Empty
       title={mode === 'capture' ? 'Nothing captured yet' : 'Ask your library'}
       body={
         mode === 'capture'
-          ? 'Type a thought, record a voice note, or add a photo or PDF. Nexus files it and finds the ideas in it.'
-          : 'Ask about anything you saved. Answers cite the page or the moment in a recording.'
+          ? 'Type a thought, record a voice note, scan a document, or add a photo or PDF. Nexus files it and finds the ideas in it.'
+          : examples.length
+            ? 'Ask about anything you saved, or start from one of these. Answers cite the page or the moment in a recording.'
+            : 'Ask about anything you saved. Answers cite the page or the moment in a recording.'
+      }
+      action={
+        mode === 'ask' && examples.length ? (
+          <View style={{ gap: space.sm, alignItems: 'center' }}>
+            {examples.map((q) => (
+              <Button key={q} label={q} size="sm" variant="secondary" onPress={() => fill(q)} accessibilityHint="Puts this question in the box when it is empty. Tap Ask to send it." />
+            ))}
+          </View>
+        ) : undefined
       }
     />
   );
+  const scanAction = addActions.find((a) => a.key === 'scan');
 
   return (
     <Screen>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <FlatList<Card | Exchange>
         data={mode === 'capture' ? cards : thread}
         keyExtractor={(row) => ('item' in row ? row.item.id : String(row.id))}
@@ -262,6 +337,26 @@ export default function StreamScreen() {
               </Notice>
             ) : null}
             {meeting === 'unsaved' ? <UnsavedMeeting reason={meetingStatus()?.error} onDone={() => void load()} /> : null}
+            {offerVoice && mode === 'capture' && !recording.isRecording ? (
+              <Notice
+                title="Record a voice note"
+                action={
+                  <View style={{ flexDirection: 'row', gap: space.sm }}>
+                    <Button
+                      label="Start recording"
+                      size="sm"
+                      onPress={() => {
+                        setOfferVoice(false);
+                        void toggleRecording().catch((err) => Alert.alert('Could not record', errorMessage(err)));
+                      }}
+                    />
+                    <Button label="Not now" size="sm" variant="ghost" onPress={() => setOfferVoice(false)} />
+                  </View>
+                }
+              >
+                Recording starts when you tap Start recording. Tap the stop button to save it.
+              </Notice>
+            ) : null}
             <Segmented<'capture' | 'ask'>
               accessibilityLabel="Mode"
               options={[
@@ -282,6 +377,7 @@ export default function StreamScreen() {
           </Text>
         ) : (
           <TextInput
+            ref={input}
             value={text}
             onChangeText={setText}
             placeholder={mode === 'capture' ? 'Write a thought' : 'Ask a question'}
@@ -298,6 +394,13 @@ export default function StreamScreen() {
             {recording.isRecording ? null : (
               <>
                 {meetingSupported ? <IconButton icon="people-outline" label="Record a meeting" onPress={() => router.push('/meeting')} /> : null}
+                {scanAction ? (
+                  <IconButton
+                    icon="scan-outline"
+                    label="Scan a document"
+                    onPress={() => void runCaught(() => scanAction.run({ folderId: null, newFolder: () => undefined }), (err) => Alert.alert('Could not start the scan', errorMessage(err)))}
+                  />
+                ) : null}
                 <IconButton icon="image-outline" label="Add a photo" onPress={photo} />
                 <IconButton icon="document-outline" label="Add a PDF" onPress={() => void pdf()} />
               </>
@@ -306,6 +409,7 @@ export default function StreamScreen() {
         ) : null}
         {recording.isRecording ? null : <IconButton icon="arrow-up-circle" label={mode === 'capture' ? 'Save the note' : 'Ask'} onPress={send} />}
       </View>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }

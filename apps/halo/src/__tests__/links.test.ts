@@ -70,3 +70,25 @@ test('the Links screen does not promise text on the locked always-on screen or h
   assert.doesNotMatch(src, /Amounts are never shown|up to three short titles|short lines for the day/);
   assert.match(src, /only in the preview/);
 });
+
+test('the private briefing switch names the preview, not the always-on screen, which shows counts only', () => {
+  const src = fs.readFileSync(join(import.meta.dirname, '../LinksScreen.tsx'), 'utf8');
+  const row = /<SwitchRow\s+title="([^"]*)"\s+subtitle="([^"]*)"\s+value=\{l\.briefingPrivate\}/.exec(src);
+  assert.ok(row, 'briefingPrivate switch not found');
+  assert.equal(row[1], 'Show private briefing lines in the preview');
+  assert.doesNotMatch(row[1], /always-on/);
+  assert.match(row[2], /The always-on screen never shows them\./);
+});
+
+test('Links.stop and the switches-off clear both go through slot.cancel, which also frees the gate (RereadSlot is tested on the JVM)', () => {
+  const links = kotlin('android/Links.kt');
+  const loop = kotlin('core/LinkReadLoop.kt');
+  const body = (src: string, name: string) => new RegExp(`fun ${name}\\([^)]*\\)[^{]*\\{([\\s\\S]*?)\\n  \\}`).exec(src)?.[1] ?? '';
+  // Links.kt only posts to the main thread; LinkReadLoop (core, run by LinkReadLoopTest) owns the slot.
+  assert.match(body(links, 'stop'), /loop\.stop\(\)/);
+  assert.match(loop, /fun stop\(\) = slot\.cancel\(\)/);
+  assert.match(body(loop, 'clear'), /slot\.cancel\(\)/);
+  assert.doesNotMatch(links, /gate\.cancel\(\)/);
+  assert.doesNotMatch(loop, /gate\.cancel\(\)/);
+  assert.match(kotlin('core/LinkTiming.kt'), /fun cancel\(\) \{\s*remove\(\)\s*gate\.cancel\(\)\s*\}/);
+});

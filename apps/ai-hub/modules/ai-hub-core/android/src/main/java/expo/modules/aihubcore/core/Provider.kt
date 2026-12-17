@@ -4,8 +4,10 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -24,7 +26,11 @@ data class TokenUsage(val inputTokens: Long, val cachedTokens: Long, val outputT
 
 data class Msg(val role: String, val json: JsonObject) {
   val hasImage: Boolean
-    get() = (json["content"] as? JsonArray)?.any { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "image_url" } == true
+    get() = (json["content"] as? JsonArray)?.any { ((it as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull == "image_url" } == true
+
+  // Gemini 3 puts its thought signature in a tool call's extra_content; only Gemini can take that history back.
+  val hasProviderExtras: Boolean
+    get() = (json["tool_calls"] as? JsonArray)?.any { (it as? JsonObject)?.containsKey("extra_content") == true } == true
 }
 
 data class Segment(val start: Double, val end: Double, val text: String)
@@ -102,7 +108,7 @@ object ProviderJson {
         is JsonPrimitive -> runCatching { Json.parseToJsonElement(a.content).jsonObject }.getOrNull()
         else -> null
       }
-      val name = fn["name"]!!.jsonPrimitive.content.substringAfterLast('.')
+      val name = fn["name"].text().substringAfterLast('.')
       ToolCall(tc.jsonObject["id"]?.jsonPrimitive?.contentOrNull.orEmpty(), name, args ?: JsonObject(emptyMap()))
     }
     val usage = root["usage"] as? JsonObject
@@ -151,11 +157,49 @@ object ProviderJson {
   private val MIME = Regex("[\\w.+-]+/[\\w.+-]+")
 }
 
+// A reply's text must be a JSON string: .content would read a JSON null as the word "null". Throws, so the reply is unreadable.
+private fun JsonElement?.text(): String = (this as JsonPrimitive).also { require(it.isString) }.content
+
+// A time or a number that must be finite: 1e999 or "NaN" read as a double is not, and the reply to the app could not carry it as JSON.
+private fun JsonElement?.finite(): Double = (this as JsonPrimitive).double.also { require(it.isFinite()) }
+
+// Sleeps `ms` in steps of at most `step`, ending early once `stop` is true, so a cancelled request does not keep its queue place through a long wait.
+fun pauseUnless(ms: Long, stop: () -> Boolean, step: Long = 250, sleep: (Long) -> Unit = Thread::sleep) {
+  var left = ms
+  while (left > 0 && !stop()) {
+    val s = minOf(step, left)
+    sleep(s)
+    left -= s
+  }
+}
+
 class Provider(
   private val ring: KeyRing,
   private val transport: Transport,
   private val sleep: (Long) -> Unit = Thread::sleep,
+  // Told the result for a key by its label only ("Groq key ending 1a2b"), never the key, the request or the reply.
+  private val onKey: (label: String, event: KeyEvent) -> Unit = { _, _ -> },
+  // True once the caller has been answered (cancelled, or the hub is closing): nothing more is sent, so a cancelled request is never billed again.
+  private val stop: () -> Boolean = { false },
 ) {
+  // The smallest valid call: one token of chat, to the chat model that service already uses, with only this key.
+  // Returns what the call showed about the key, or null when it showed nothing (the service failed or the request was refused for another reason). Throws AiError when the service could not be reached.
+  fun probe(service: Service, key: String): KeyEvent? {
+    val choice = listOfNotNull(Job.CHAT.default, Job.CHAT.fallback).first { it.service == service }
+    val body = ProviderJson.chatRequest(choice, listOf(Msgs.user("Hi")), emptyList(), 1, null, null).toByteArray()
+    val reply = post(service, key, "chat/completions", body, JSON)
+    val event = when {
+      reply.code in 200..299 -> KeyEvent(KeyStatus.OK)
+      isRefused(reply) -> KeyEvent(KeyStatus.REFUSED, reply.code)
+      isLimited(reply) -> KeyEvent(KeyStatus.LIMITED, 429, waitFor(reply))
+      // The service read the key and refused only this request, so the key itself works.
+      reply.code in setOf(400, 404, 422) -> KeyEvent(KeyStatus.OK)
+      else -> null
+    }
+    if (event != null) onKey(labelOf(key), event)
+    return event
+  }
+
   fun chat(
     choice: ModelChoice,
     messages: List<Msg>,
@@ -163,8 +207,9 @@ class Provider(
     maxTokens: Int,
     reasoningEffort: String? = null,
     toolChoice: String? = null,
+    allowFallback: Boolean = true,
   ): ModelTurn {
-    val fallback = if (messages.any { it.hasImage }) null else fallbackFor(Job.CHAT, choice.service)
+    val fallback = if (!allowFallback || messages.any { it.hasImage }) null else fallbackFor(Job.CHAT, choice.service)
     val (served, body) = send(listOfNotNull(choice, fallback), "chat/completions", JSON) {
       ProviderJson.chatRequest(it, messages, tools, maxTokens, reasoningEffort, toolChoice).toByteArray()
     }
@@ -184,22 +229,30 @@ class Provider(
       // Gemini's OpenAI endpoint may leave `index` out; then the items are in input order already.
       val indexes = items.map { (it["index"] as? JsonPrimitive)?.intOrNull }
       val data = if (indexes.all { it != null }) items.sortedBy { (it["index"] as JsonPrimitive).int } else items
+      // The reply to the app names one size for every vector, so an empty or uneven one is unreadable, not a result,
+      // and so is a number past float range or NaN, which would poison every similarity the app works out.
       data.map { d -> d["embedding"]!!.jsonArray.map { it.jsonPrimitive.float }.toFloatArray() }
+        .also { v -> require(v[0].isNotEmpty() && v.all { it.size == v[0].size && it.all(Float::isFinite) }) }
     }
   }
 
-  fun transcribe(choice: ModelChoice, audio: ByteArray, fileName: String, mime: String, segments: Boolean = false): Transcript {
+  // `language` goes to Whisper as its own form field only when the caller set one; otherwise the service detects it, as before.
+  fun transcribe(choice: ModelChoice, audio: ByteArray, fileName: String, mime: String, segments: Boolean = false, language: String? = null): Transcript {
     val boundary = "aihub-${UUID.randomUUID()}"
-    val fields = if (segments) mapOf("model" to choice.model, "response_format" to "verbose_json") else mapOf("model" to choice.model)
+    val fields = buildMap {
+      put("model", choice.model)
+      if (segments) put("response_format", "verbose_json")
+      if (language != null) put("language", language)
+    }
     val request = ProviderJson.multipart(boundary, fields, fileName, mime, audio)
     val (_, body) = send(listOf(choice), "audio/transcriptions", "multipart/form-data; boundary=$boundary") { request }
     return ProviderJson.readable(choice.service, body) {
       val root = Json.parseToJsonElement(body).jsonObject
       val parts = if (!segments) null else root["segments"]!!.jsonArray.map { g ->
         val o = g.jsonObject
-        Segment(o["start"]!!.jsonPrimitive.double, o["end"]!!.jsonPrimitive.double, o["text"]!!.jsonPrimitive.content)
+        Segment(o["start"].finite(), o["end"].finite(), o["text"].text())
       }
-      Transcript(root["text"]!!.jsonPrimitive.content, parts)
+      Transcript(root["text"].text(), parts)
     }
   }
 
@@ -210,6 +263,7 @@ class Provider(
     val names = usable.joinToString(" and ") { it.service.label }
     var waits = 0
     var refusedCode = 0
+    val limited = LinkedHashSet<Service>()
     val refused = mutableSetOf<String>()
     while (true) {
       var wait: Long? = null
@@ -221,12 +275,17 @@ class Provider(
           val reply = post(choice.service, key, path, body, contentType)
           when (verdictOf(reply)) {
             Verdict.SUCCESS -> {
+              onKey(labelOf(key), KeyEvent(KeyStatus.OK))
               ring.use(choice.service, i)
               return choice to reply.body
             }
             Verdict.NEXT_KEY -> if (isLimited(reply)) {
-              wait = minOf(wait ?: Long.MAX_VALUE, waitFor(reply))
+              val w = waitFor(reply)
+              onKey(labelOf(key), KeyEvent(KeyStatus.LIMITED, reply.code, w))
+              wait = minOf(wait ?: Long.MAX_VALUE, w)
+              limited += choice.service
             } else {
+              onKey(labelOf(key), KeyEvent(KeyStatus.REFUSED, reply.code))
               refused += key
               refusedCode = reply.code
             }
@@ -241,7 +300,7 @@ class Provider(
         throw AiError(AiError.Kind.AUTH, "$names refused every key (HTTP $refusedCode). Check your $names keys in AI hub.", service = usable.last().service, httpCode = refusedCode, fellBack = usable.size > 1)
       }
       if (waits++ == MAX_RATE_WAITS) {
-        throw AiError(AiError.Kind.RATE, "Every $names key is at its rate limit. Wait a minute and try again, or add another key in AI hub.", wait, usable.last().service, 429, usable.size > 1)
+        throw AiError(AiError.Kind.RATE, "Every $names key is at its rate limit. Wait a minute and try again, or add another key in AI hub.", wait, usable.last().service, 429, usable.size > 1, limited = limited)
       }
       sleep(wait!!)
     }
@@ -252,6 +311,7 @@ class Provider(
     var attempt = 0
     var redone = false
     while (true) {
+      if (stop()) throw CancellationException("The request was cancelled.")
       val reply = try {
         transport.post(service.baseUrl + path, headers, body, contentType)
       } catch (e: SocketTimeoutException) {
@@ -273,9 +333,10 @@ class Provider(
   private fun stopped(service: Service, r: HttpReply, fellBack: Boolean): AiError = when {
     r.code in GATEWAY_TIMEOUTS -> AiError(AiError.Kind.TIMEOUT, "${service.label} took too long to answer. Try again later.", service = service, httpCode = r.code, fellBack = fellBack)
     r.code >= 500 -> AiError(AiError.Kind.SERVER, "${service.label} is busy or failing (HTTP ${r.code}). Try again later.", service = service, httpCode = r.code, fellBack = fellBack)
+    // Longest key first: a key that starts with a shorter one (a truncated paste kept beside the full key) would otherwise keep its tail.
     else -> AiError(
       AiError.Kind.BAD_REQUEST,
-      "${service.label} rejected the request (HTTP ${r.code}): " + ring.all.fold(r.body) { b, k -> b.replace(k, "[key]") }.take(2_000),
+      "${service.label} rejected the request (HTTP ${r.code}): " + ring.all.sortedByDescending { it.length }.fold(r.body) { b, k -> b.replace(k, "[key]") }.take(2_000),
       service = service,
       httpCode = r.code,
       fellBack = fellBack,

@@ -4,6 +4,7 @@ import { Group, Notice, Row, Sheet, Text, space } from '@apps-hub/ui';
 import InflowCore, { type Txn } from 'inflow-core';
 import TextOcr, { allText } from 'text-ocr';
 import { exactTime } from './format.ts';
+import { duringPermissionPrompt } from './lockGrace.ts';
 import { RECEIPT_NONE, RECEIPT_PHOTOS_DENIED, RECEIPT_SAVE_ERROR, RECEIPT_SEARCH_ERROR, RECEIPT_UNREADABLE } from './messages.ts';
 import { MAX_PHOTOS_READ, matchReceipt, receiptWindow, type ReceiptMatch } from './receipts.ts';
 
@@ -37,7 +38,7 @@ export function ReceiptSheet({ txn, onClose, onAttached }: { txn: Txn | null; on
     setFound([]);
     setError(null);
     try {
-      const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES);
+      const granted = await duringPermissionPrompt(() => PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES));
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) return fail(RECEIPT_PHOTOS_DENIED);
       const { from, to } = receiptWindow(t.at);
       const photos = InflowCore.galleryBetween(from, to).sort((a, b) => b.takenAt - a.takenAt).slice(0, MAX_PHOTOS_READ);

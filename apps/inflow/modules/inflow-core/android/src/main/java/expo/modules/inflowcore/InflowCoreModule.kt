@@ -20,6 +20,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.inflowcore.android.AiConfig
 import expo.modules.inflowcore.android.AiRunner
 import expo.modules.inflowcore.applink.AppLinkTarget
+import expo.modules.inflowcore.applink.SiblingPackages
 import expo.modules.inflowcore.android.BriefingRefresh
 import expo.modules.inflowcore.android.DigestAlarm
 import expo.modules.inflowcore.android.Lock
@@ -35,6 +36,7 @@ import expo.modules.inflowcore.android.MediaStore
 import expo.modules.inflowcore.android.MedicineReminders
 import expo.modules.inflowcore.android.ProposeBill
 import expo.modules.inflowcore.android.ProposeStart
+import expo.modules.inflowcore.android.MoneyCsvFile
 import expo.modules.inflowcore.android.ReportNotifier
 import expo.modules.inflowcore.android.SqlHealthStore
 import expo.modules.inflowcore.android.SqlReportStore
@@ -44,6 +46,7 @@ import expo.modules.inflowcore.android.SqlItemStore
 import expo.modules.inflowcore.android.SqlJournalStore
 import expo.modules.inflowcore.android.SqlMedicineStore
 import expo.modules.inflowcore.android.SqlLedgerStore
+import expo.modules.inflowcore.android.SqlReceiptLinkStore
 import expo.modules.inflowcore.android.SqlSuggestionStore
 import expo.modules.inflowcore.android.SuggestionNotifier
 import expo.modules.inflowcore.android.StoreHolder
@@ -62,13 +65,19 @@ import expo.modules.inflowcore.core.DoctorRange
 import expo.modules.inflowcore.core.Edits
 import expo.modules.inflowcore.core.HealthForAsk
 import expo.modules.inflowcore.core.GmailPolicy
+import expo.modules.inflowcore.core.GmailRetry
 import expo.modules.inflowcore.core.HealthAggregate
 import expo.modules.inflowcore.core.Journal
+import expo.modules.inflowcore.core.LinkReceipt
+import expo.modules.inflowcore.core.LooksPaid
 import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ProposeReply
 import expo.modules.inflowcore.core.ProposeToDeputy
+import expo.modules.inflowcore.core.MoneyCsv
 import expo.modules.inflowcore.core.RawMedia
+import expo.modules.inflowcore.core.Recurring
 import expo.modules.inflowcore.core.Retention
+import expo.modules.inflowcore.core.SuggestionKind
 import expo.modules.inflowcore.core.SuggestionMoves
 import expo.modules.inflowcore.core.SuggestionState
 import expo.modules.inflowcore.core.toMap
@@ -97,6 +106,9 @@ class InflowCoreModule : Module() {
 
   private fun clearOpened(olderThanMs: Long = 0L) = MediaStore.clearOpened(File(context.cacheDir, "open"), olderThanMs)
 
+  // Explicit: Nexus's own package, and the address LinkReceipt.nexusUri built from a stored Nexus item id.
+  private fun nexusView(uri: String) = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(SiblingPackages.NEXUS)
+
   private fun open(intent: Intent) {
     context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   }
@@ -113,6 +125,7 @@ class InflowCoreModule : Module() {
 
   private lateinit var healthPermissions: AppContextActivityResultLauncher<ArrayList<String>, Set<String>>
   private lateinit var createPdf: AppContextActivityResultLauncher<String, Uri?>
+  private lateinit var createCsv: AppContextActivityResultLauncher<String, Uri?>
   private lateinit var proposeTask: AppContextActivityResultLauncher<ProposeStart, ProposeReply>
 
   private fun day(text: String): String =
@@ -158,6 +171,7 @@ class InflowCoreModule : Module() {
     RegisterActivityContracts {
       healthPermissions = registerForActivityResult(HealthConnectReader.PermissionContract())
       createPdf = registerForActivityResult(DoctorPdf.CreateContract())
+      createCsv = registerForActivityResult(MoneyCsvFile.CreateContract())
       proposeTask = registerForActivityResult(ProposeBill.Contract())
     }
 
@@ -261,12 +275,28 @@ class InflowCoreModule : Module() {
       SqlLedgerStore(store().db).listTxns(account, before, limit, beforeId)
     }
 
+    // P17: the search box on Money > All; every word must match the name, account, category, currency or amount. Every month, newest first.
+    Function("searchTxns") { query: String, before: Long?, limit: Int, beforeId: Long? ->
+      SqlLedgerStore(store().db).searchTxns(query, before, limit, beforeId)
+    }
+
     Function("partyTotals") { name: String?, own: Boolean ->
       SqlLedgerStore(store().db).partyTotals(name, own)
     }
 
     Function("listPartyTxns") { name: String?, own: Boolean, before: Long?, limit: Int, beforeId: Long? ->
       SqlLedgerStore(store().db).listPartyTxns(name, own, before, limit, beforeId)
+    }
+
+    // F18: payees the owner paid at a regular interval, worked out on the phone from the ledger; the next date is only a guess.
+    Function("repeats") { ->
+      val now = System.currentTimeMillis()
+      Recurring.detect(SqlLedgerStore(store().db).repeatHistory(now - Recurring.LOOKBACK_DAYS * 86_400_000L), now, ZoneId.systemDefault()).map {
+        mapOf(
+          "name" to it.name, "currency" to it.currency, "cadence" to it.cadence.name.lowercase(), "amount" to it.amountMinor, "day" to it.day,
+          "next" to it.next.toString(), "count" to it.count, "lastAt" to it.lastAt,
+        )
+      }
     }
 
     Function("setOwnTransfer") { txnId: Long, own: Boolean ->
@@ -334,6 +364,23 @@ class InflowCoreModule : Module() {
     Function("deleteTxn") { txnId: Long ->
       val store = store()
       store.inTransaction { StoreHolder.ledger(store).deleteByOwner(txnId) }
+    }
+
+    // I12: the Nexus receipt the owner linked to this payment through LINK_RECEIPT, or null. Only the opaque Nexus item id is stored.
+    Function("receiptLink") { txnId: Long ->
+      SqlReceiptLinkStore(store()).get(txnId)?.let { mapOf("nexusItem" to it.nexusItem, "linkedAt" to it.linkedAt) }
+    }
+
+    // The owner's "Remove link". False when there was none.
+    Function("removeReceiptLink") { txnId: Long ->
+      SqlReceiptLinkStore(store()).remove(txnId)
+    }
+
+    // "Receipt in Nexus": opens the linked scan in Nexus by an explicit intent, only after the sender rule says it resolves to Nexus with our signature.
+    // "opened", "missing" (Nexus is not on this phone or not signed like Inflow; nothing opened) or "none" (no link).
+    Function("openNexusReceipt") { txnId: Long ->
+      val link = SqlReceiptLinkStore(store()).get(txnId)
+      LinkReceipt.open(link, { uri -> AppLinkTarget.trustedActivity(context, nexusView(uri), requireLinkPermission = false) }, { uri -> open(nexusView(uri)) })
     }
 
     Function("getItem") { id: Long ->
@@ -451,6 +498,7 @@ class InflowCoreModule : Module() {
         "lastSyncAt" to store.meta(GmailSync.LAST_SYNC_AT)?.toLongOrNull(),
         "error" to store.meta(GmailSync.ERROR)?.takeIf { it.isNotBlank() },
         "senders" to store.gmailSenders().map { it.query },
+        "unreadable" to (store.meta(GmailRetry.UNREADABLE)?.toLongOrNull() ?: 0L),   // emails given up after GmailRetry.MAX_RETRIES tries
       )
     }
 
@@ -488,7 +536,7 @@ class InflowCoreModule : Module() {
     Function("disconnectGmail") { ->
       val store = store()
       store.inTransaction {
-        listOf(GmailSync.ADDRESS, GmailSync.PASSWORD, GmailSync.ERROR, GmailSync.LAST_SYNC_AT).forEach(store::deleteMeta)
+        listOf(GmailSync.ADDRESS, GmailSync.PASSWORD, GmailSync.ERROR, GmailSync.LAST_SYNC_AT, GmailRetry.META, GmailRetry.UNREADABLE).forEach(store::deleteMeta)
         store.resetGmailCursors()
       }
     }
@@ -608,6 +656,35 @@ class InflowCoreModule : Module() {
       sendSuggestions()
     }
 
+    // I1: waiting bills with a money-out of the same amount within 7 days of the due date (never an own transfer), one hint each. A prompt only: nothing is closed here.
+    Function("looksPaid") { ->
+      val s = store()
+      val suggestions = SqlSuggestionStore(s.db)
+      suggestions.expire(System.currentTimeMillis())
+      val ledger = SqlLedgerStore(s.db)
+      LooksPaid.hints(suggestions.waiting(), ledger::between, s.meta(LooksPaid.META)).map(LooksPaid::toMap)
+    }
+
+    // "Looks paid?" Done: the existing done move, on the owner's tap only, and only for a bill that is still waiting. False: nothing moved.
+    Function("doneSuggestion") { id: Long ->
+      val suggestions = SqlSuggestionStore(store().db)
+      val now = System.currentTimeMillis()
+      suggestions.expire(now)
+      val moved = LooksPaid.canMarkDone(suggestions.get(id)) && SuggestionMoves.move(suggestions, id, SuggestionState.DONE, now)
+      if (moved) {
+        SuggestionNotifier.cancel(context, id)
+        sendSuggestions()
+      }
+      moved
+    }
+
+    // "Looks paid?" Not yet: that one transaction is not offered for that bill again; another match still may be.
+    Function("notYetPaid") { suggestionId: Long, txnId: Long ->
+      val s = store()
+      val bills = SqlSuggestionStore(s.db).waiting().filter { it.kind == SuggestionKind.BILL }.map { it.id }.toSet()
+      LooksPaid.notYet(s.meta(LooksPaid.META), suggestionId, txnId, bills)?.let { s.setMeta(LooksPaid.META, it) }
+    }
+
     Function("autopilotSettings") { ->
       AutopilotSettings.fromJson(store().meta(AUTOPILOT_META)).toMap()
     }
@@ -716,6 +793,25 @@ class InflowCoreModule : Module() {
     // Only on the owner's tap after the preview; refuses when the data no longer hashes to what they saw.
     AsyncFunction("doctorSummarize") Coroutine { fromDay: String, toDay: String, include: Map<String, Any?>, hash: String ->
       withContext(Dispatchers.IO) { DoctorRunner.of(context, store()).summarize(fromDay, toDay, include, hash) }
+    }
+
+    // P4: only on the owner's tap, after the screen showed MoneyCsv.WARNING; saved where they pick. Null when they closed the picker, else the rows written.
+    AsyncFunction("exportMoneyCsv") Coroutine { range: String ->
+      val r = MoneyCsv.range(range) ?: throw CodedException("BAD_RANGE", "Pick a range to export.", null)
+      val zone = ZoneId.systemDefault()
+      val now = System.currentTimeMillis()
+      val uri = createCsv.launch(MoneyCsv.fileName(r, now, zone)) ?: return@Coroutine null
+      var rows = 0
+      // The picker has made the document: reading, building and writing share one try, so any failure deletes it.
+      val saved = withContext(Dispatchers.IO) {
+        MoneyCsvFile.save(context, uri) {
+          val txns = MoneyCsv.bounds(r, now, zone).let { (from, to) -> SqlLedgerStore(store().db).between(from, to) }
+          rows = txns.size
+          MoneyCsv.build(txns, zone)
+        }
+      }
+      if (!saved) throw CodedException("CSV_FAILED", "Inflow couldn't save the file. Try again, or pick another folder.", null)
+      rows
     }
 
     // True once saved, false when the owner closed the file picker.

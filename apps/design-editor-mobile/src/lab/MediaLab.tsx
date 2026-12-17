@@ -17,6 +17,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
+import { jobStamp } from '../media/job-ids.ts';
+
 type Encoder = SizeSpec['encoder'];
 
 const TARGET_BYTES = DESTINATIONS[0].bytes;
@@ -116,7 +118,7 @@ export default function MediaLab() {
     return run(label, async () => {
       await DesignMedia.persistAccess(info.id);
       const jobs: Job[] = Array.from({ length: count }, (_, i) => ({
-        id: `${label.toLowerCase()}-${Date.now()}-${i}`,
+        id: `${label.toLowerCase()}-${jobStamp()}-${i}`,
         inputId: info.id,
         inputName: info.name,
         plan: plan.plan,
@@ -150,7 +152,7 @@ export default function MediaLab() {
     return run('image', async () => {
       await DesignMedia.persistAccess(info.id);
       const job: Job = {
-        id: `image-${Date.now()}`, inputId: info.id, inputName: info.name, plan: imagePlan.plan,
+        id: `image-${jobStamp()}`, inputId: info.id, inputName: info.name, plan: imagePlan.plan,
         state: 'queued', progress: 0, attempt: 1, outputs: [],
       };
       await DesignMedia.enqueue(JSON.stringify([job]), false);

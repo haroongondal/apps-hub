@@ -1,5 +1,7 @@
 package expo.modules.strongroomvault.android
 
+import expo.modules.strongroomvault.core.ExpiryLink
+import expo.modules.strongroomvault.core.ExpiryShareLock
 import expo.modules.strongroomvault.core.ExpiryItem
 import java.time.LocalDate
 import kotlinx.serialization.json.Json
@@ -20,44 +22,44 @@ class AppHealthShareTest {
   private val card = ExpiryItem("card", "Card", LocalDate.of(2027, 1, 31))
 
   private fun answer(path: String, lastSeen: Long? = null, expiry: List<ExpiryItem> = emptyList()) =
-    ExpiryLinkProvider.answer(listOf(path), { lastSeen }, { expiry }, today)
+    ExpiryLink.answer(listOf(path), { lastSeen }, { expiry }, today)
 
   @Test fun thePathAndColumnsEqualTheShare() {
-    assertEquals(share.getValue("path").jsonPrimitive.content, AppHealth.PATH)
-    assertEquals(share.getValue("columns").jsonArray.map { it.jsonPrimitive.content }, AppHealth.COLUMNS.toList())
+    assertEquals(share.getValue("path").jsonPrimitive.content, ExpiryLink.HEALTH_PATH)
+    assertEquals(share.getValue("columns").jsonArray.map { it.jsonPrimitive.content }, ExpiryLink.HEALTH_COLUMNS.toList())
   }
 
   @Test fun oneRowFitsTheShareCap() = assertEquals(share.getValue("maxRows").jsonPrimitive.int, answer("health").rows.size)
 
   @Test fun theRowSaysStrongroomHasNoAccessibilityOrListenerAndNoAiSource() {
     val row = answer("health", lastSeen = 1_700_000_000_000L).rows.single()
-    assertEquals(AppHealth.COLUMNS.size, row.size)
+    assertEquals(ExpiryLink.HEALTH_COLUMNS.size, row.size)
     assertEquals(listOf("strongroom", null, null, "none", 1_700_000_000_000L), row.toList())
   }
 
   @Test fun anAppThatNeverRanHasNoHeartbeat() = assertNull(answer("health").rows.single()[4])
 
   @Test fun healthIsServedWhileTheExpirySwitchIsOff() {
-    val off = ExpiryShare.readIf(false) { listOf(card) }
+    val off = ExpiryShareLock.readIf(false) { listOf(card) }
     assertEquals(1, answer("health", expiry = off).rows.size)
     assertTrue(answer("expiry", expiry = off).rows.isEmpty())
   }
 
   @Test fun theExpiryPathStillServesCardsWhenTheSwitchIsOn() {
-    val on = ExpiryShare.readIf(true) { listOf(card) }
+    val on = ExpiryShareLock.readIf(true) { listOf(card) }
     assertEquals(listOf("card", "Card", "2027-01-31", 68L), answer("expiry", expiry = on).rows.single().toList())
-    assertEquals(ExpiryLinkProvider.ROW_COLUMNS.toList(), answer("expiry").columns.toList())
+    assertEquals(ExpiryLink.ROW_COLUMNS.toList(), answer("expiry").columns.toList())
   }
 
   @Test fun healthNeverReadsTheExpiryIndex() {
-    ExpiryLinkProvider.answer(listOf("health"), { null }, { throw AssertionError("the expiry index was read") }, today)
+    ExpiryLink.answer(listOf("health"), { null }, { throw AssertionError("the expiry index was read") }, today)
   }
 
   @Test fun anotherPathIsRefused() {
     for (p in listOf(listOf("vault"), listOf("health", "x"), emptyList(), listOf("expiry", "health"))) {
-      val refused = runCatching { ExpiryLinkProvider.answer(p, { null }, { emptyList() }, today) }.exceptionOrNull()
+      val refused = runCatching { ExpiryLink.answer(p, { null }, { emptyList() }, today) }.exceptionOrNull()
       assertTrue(p.toString(), refused is IllegalArgumentException)
     }
-    assertFalse(AppHealth.APP_ID.isEmpty())
+    assertFalse(ExpiryLink.APP_ID.isEmpty())
   }
 }

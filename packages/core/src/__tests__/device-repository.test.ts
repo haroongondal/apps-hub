@@ -437,3 +437,28 @@ test('network label falls back to the subnet; names are trimmed', () => {
   assert.equal(normalizeNetworkName('  Office  '), 'Office');
   assert.equal(normalizeNetworkName('   '), null);
 });
+
+// SERVER comes from any SSDP reply on the LAN (up to 4 KB) and is the display name of a device with no other name.
+test('reconcileScan cleans the SSDP SERVER text like a device name, new or known', async () => {
+  const store = new FakeStore();
+  await store.insertDevice(seedDevice({ identityKey: 'ip:192.168.7.5', lastIp: '192.168.7.5', vendorOrModel: 'Old' }));
+  const result = await reconcileScan(
+    {
+      networkId: 'net_a0b0c0d0',
+      gatewayIp: NETWORK.gatewayIp,
+      subnetCidr: NETWORK.subnetCidr,
+      hosts: [host('192.168.7.5'), host('192.168.7.6'), host('192.168.7.7')],
+      enrichmentByIp: {
+        '192.168.7.5': { vendorOrModel: 'Bank\u202Eofficial\r\nUPnP ' + 'y'.repeat(200) },
+        '192.168.7.6': { vendorOrModel: '\u202E\u200B\u0007' },
+        '192.168.7.7': { vendorOrModel: ' Linux/3.14 UPnP/1.0 ' },
+      },
+    },
+    store,
+    5_000,
+  );
+  const by = new Map(result.devices.map((d) => [d.lastIp, d.vendorOrModel]));
+  assert.equal(by.get('192.168.7.5'), 'Bankofficial UPnP ' + 'y'.repeat(46));
+  assert.equal(by.get('192.168.7.6'), null);
+  assert.equal(by.get('192.168.7.7'), 'Linux/3.14 UPnP/1.0');
+});

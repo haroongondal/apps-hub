@@ -47,9 +47,9 @@ class KeyRingTest {
     val used = mutableListOf<String>()
     val transport = Transport { _, headers, _, _ -> used += headers.getValue("Authorization").removePrefix("Bearer "); replies.removeFirst() }
     val first = KeyRing(stored)
-    Provider(first, transport) {}.embed(Job.EMBED.default, listOf("a"))
+    Provider(first, transport, {}).embed(Job.EMBED.default, listOf("a"))
     val second = first.reuseFor(stored.toList())
-    Provider(second, transport) {}.embed(Job.EMBED.default, listOf("a"))
+    Provider(second, transport, {}).embed(Job.EMBED.default, listOf("a"))
     assertSame(first, second)
     assertEquals(listOf("AIza1", "AIza2", "AIza2"), used)
   }

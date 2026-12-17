@@ -8,7 +8,7 @@ import {
 import type { Header, RecordStore, StoredRecord, SyncReport, TotpState } from 'strongroom-core';
 import { COMMON_PASSWORDS } from '../common-passwords.ts';
 import { createService } from '../service.ts';
-import type { Ctx, Detail, EmailRecoveryStatus, ImportPreview, KV, Pending, Row, Status, SyncStatus } from '../service.ts';
+import type { Ctx, Deps, Detail, EmailRecoveryStatus, Fingerprint, FingerprintStatus, ImportPreview, KV, PasswordCheck, Pending, Row, Status, SyncStatus } from '../service.ts';
 import { createLocalStore, localKv } from '../storage.ts';
 import { createDeviceVault } from '../device-vault.ts';
 import type { DeviceVault, KeyStore } from '../device-vault.ts';
@@ -48,18 +48,19 @@ function deviceVault(): DeviceVault {
   return createDeviceVault(memoryKv(), keys);
 }
 
-function setup(device?: DeviceVault) {
+function setup(device?: DeviceVault, fingerprint?: Fingerprint, extra: Partial<Deps> = {}) {
   const store = new MemoryStore();
   const session = memoryKv();
+  const settings = memoryKv();
   const clock = { t: 1_000_000 };
   const timer = { resets: 0 };
-  const service = createService({ store, session, settings: memoryKv(), now: () => clock.t, resetAutoLock: () => timer.resets++, device, ...LOW });
+  const service = createService({ store, session, settings, now: () => clock.t, resetAutoLock: () => timer.resets++, device, fingerprint, ...LOW, ...extra });
   const call = <T>(req: object, ctx?: Ctx) => service.handle(req as never, ctx) as Promise<T>;
-  return { store, session, clock, timer, service, call };
+  return { store, session, settings, clock, timer, service, call };
 }
 
-async function unlocked(device?: DeviceVault) {
-  const s = setup(device);
+async function unlocked(device?: DeviceVault, fingerprint?: Fingerprint) {
+  const s = setup(device, fingerprint);
   await s.call({ type: 'setup', password: PASSWORD });
   return s;
 }
@@ -493,6 +494,41 @@ test('records that cannot be read are reported and left in place', async () => {
   assert.ok(s.store.records.has('broken'));
 });
 
+test('password check lists flagged logins by site and username, never a password, and reads the common list only when asked', async () => {
+  let reads = 0;
+  const s = setup(undefined, undefined, { commonPasswords: async () => (reads++, new Set(['sunshine'])) });
+  await s.call({ type: 'setup', password: PASSWORD });
+  const shared = 'Same-Pass-word!93x';
+  const a = await add(s, { name: 'Bank', username: 'me', password: shared, websites: 'https://login.bank.com' });
+  const b = await add(s, { name: 'Mail', username: 'me@mail.example', password: shared, websites: 'https://mail.example' });
+  const c = await add(s, { name: 'Shop', username: 'sam', password: 'Sunshine24!', websites: 'https://shop.example' });
+  await add(s, { name: 'Strong', username: 'sam', password: 'Wv7!qRz2-1234-pXmT8&kL', websites: 'https://strong.example' });
+  assert.equal(reads, 0);
+  const resets = s.timer.resets;
+
+  const r = await s.call<PasswordCheck>({ type: 'passwordCheck' });
+
+  assert.equal(reads, 1);
+  assert.deepEqual([r.checked, r.weak, r.reused, r.common], [4, 0, 2, 1]);
+  const byId = Object.fromEntries(r.logins.map((l) => [l.id, l]));
+  assert.deepEqual(byId[a.id], { id: a.id, site: 'login.bank.com', username: 'me', flags: ['reused'], group: 1 });
+  assert.deepEqual(byId[b.id], { id: b.id, site: 'mail.example', username: 'me@mail.example', flags: ['reused'], group: 1 });
+  assert.deepEqual(byId[c.id], { id: c.id, site: 'shop.example', username: 'sam', flags: ['common'], group: 0 });
+  assert.equal(r.logins.length, 3);
+  const text = JSON.stringify(r);
+  for (const secret of [shared, 'Sunshine24!', 'Wv7!qRz2-1234-pXmT8&kL']) assert.equal(text.includes(secret), false);
+  assert.equal(s.timer.resets, resets + 1);
+});
+
+test('password check needs an unlocked vault and is never answered to a page', async () => {
+  const s = await unlocked();
+  await add(s);
+  await assert.rejects(s.call({ type: 'passwordCheck' }, page('https://login.bank.com/')), /isn't allowed/);
+  assert.deepEqual((await s.call<PasswordCheck>({ type: 'passwordCheck' })).checked, 1); // without the list nothing is well known, the rest still runs
+  await s.call({ type: 'lock', manual: true });
+  await assert.rejects(s.call({ type: 'passwordCheck' }), /locked/);
+});
+
 test('setupRejectsCommonPassword', async () => {
   assert.equal(COMMON_PASSWORDS.size, 10);
   for (const common of COMMON_PASSWORDS) {
@@ -524,7 +560,7 @@ function deviceKeyStore(local: ReturnType<typeof fakeChrome>): KeyStore {
   return ks;
 }
 
-function extension(world: World, local = fakeChrome()) {
+function extension(world: World, local = fakeChrome(), fingerprint?: Fingerprint) {
   useChrome(local);
   const session = memoryKv();
   const alarms: boolean[] = [];
@@ -533,10 +569,10 @@ function extension(world: World, local = fakeChrome()) {
   const store = createLocalStore(device);
   const service = createService({
     store, session, settings: localKv, now: () => clock.t, resetAutoLock() {}, syncAlarm: (on) => void alarms.push(on),
-    sync: { store, transport: world.transport }, device, ...LOW,
+    sync: { store, transport: world.transport }, device, fingerprint, ...LOW,
   });
   const call = <T = unknown>(req: object, ctx?: Ctx) => service.handle(req as never, ctx) as Promise<T>;
-  return { world, local, session, alarms, clock, service, store, device, call, restart: () => extension(world, local) };
+  return { world, local, session, alarms, clock, service, store, device, call, restart: () => extension(world, local, fingerprint) };
 }
 type Ext = ReturnType<typeof extension>;
 
@@ -719,7 +755,7 @@ test('pageContextCannotSignInOrSync', async () => {
 
 test('syncIsUnavailableWithoutAServerUrl', async () => {
   const s = setup();
-  assert.deepEqual(await s.call({ type: 'syncStatus' }), { available: false, state: 'off', lastSyncAt: null, blocked: 0, quarantined: 0, pendingUpdate: false, error: null, keyLost: false });
+  assert.deepEqual(await s.call({ type: 'syncStatus' }), { available: false, state: 'off', lastSyncAt: null, blocked: 0, quarantined: 0, pendingUpdate: false, error: null, keyLost: false, paused: false });
   for (const req of [{ type: 'signIn', password: PHONE_PASSWORD, accountKey: 'x' }, { type: 'signInRecovery', recoveryKey: 'x', newPassword: NEW_PASSWORD, accountKey: 'x' }, { type: 'syncNow' }]) {
     await assert.rejects(s.call(req), /isn't available in this build/, req.type);
   }
@@ -1321,4 +1357,297 @@ test('emailSignIn is refused from a page', async () => {
   for (const action of ['request', 'check', 'open']) {
     await assert.rejects(call({ type: 'emailSignIn', action, code: 'x', password: PASSWORD }, page('https://example.com')), /isn't allowed/);
   }
+});
+
+// ---- Fingerprint: a touch before every fill, behind a toggle. The fake authenticator answers like a platform one, with or without PRF.
+const PRF = new Uint8Array(32).fill(5);
+function fakeFingerprint(o: { available?: boolean; prf?: boolean } = {}) {
+  const f = {
+    verifies: 0, enrolls: 0, allow: true,
+    available: async () => o.available !== false,
+    enroll: async () => (f.enrolls++, { credentialId: 'cred-1', ...(o.prf !== false && { prf: PRF }) }),
+    verify: async (id: string) => (f.verifies++, f.allow && id === 'cred-1' ? { ...(o.prf !== false && { prf: PRF }) } : null),
+  };
+  return f;
+}
+const BANK = page('https://login.bank.com/signin');
+const BANK_PASSWORD = login().password;
+const fillBank = (s: { call<R>(req: object, ctx?: Ctx): Promise<R> }, id: string) => s.call<{ username: string; password: string }>({ type: 'fill', id }, BANK);
+async function withFingerprint(o: { prf?: boolean } = {}) {
+  const fp = fakeFingerprint(o);
+  const device = deviceVault();
+  const s = await unlocked(device, fp);
+  const { id } = await add(s);
+  await s.call({ type: 'fingerprintOn' });
+  return { ...s, fp, device, id };
+}
+
+test('fingerprintStatus is unavailable when the port says so, and on is false until it is turned on', async () => {
+  const s = await unlocked(deviceVault(), fakeFingerprint({ available: false }));
+  assert.deepEqual(await s.call<FingerprintStatus>({ type: 'fingerprintStatus' }), { available: false, on: false, sealed: false });
+  await assert.rejects(s.call({ type: 'fingerprintOn' }), /can't check a fingerprint/);
+  const none = await unlocked(deviceVault());
+  assert.equal((await none.call<FingerprintStatus>({ type: 'fingerprintStatus' })).available, false);
+});
+
+test('with the fingerprint on, each fill calls verify', async () => {
+  const x = await withFingerprint({ prf: false });
+  assert.equal(x.fp.verifies, 0);
+  assert.equal((await fillBank(x, x.id)).password, BANK_PASSWORD);
+  assert.equal((await fillBank(x, x.id)).password, BANK_PASSWORD);
+  assert.equal(x.fp.verifies, 2);
+});
+
+test('a refused fingerprint refuses the fill and returns nothing', async () => {
+  const x = await withFingerprint({ prf: false });
+  x.fp.allow = false;
+  await assert.rejects(fillBank(x, x.id), /Fingerprint not recognised/);
+});
+
+test('a page-context fill without a passing verify is refused, with PRF too', async () => {
+  const x = await withFingerprint();
+  await x.call({ type: 'lock' });
+  x.fp.allow = false;
+  await assert.rejects(fillBank(x, x.id), /Fingerprint not recognised/);
+});
+
+test('turning on with prf seals the keys and removes the device-sealed copy', async () => {
+  const x = await withFingerprint();
+  assert.deepEqual(await x.call<FingerprintStatus>({ type: 'fingerprintStatus' }), { available: true, on: true, sealed: true });
+  assert.equal(await x.device.mode(), 'fingerprint');
+  assert.equal(await x.device.loadKeys(), null);
+  assert.ok(await x.device.loadKeys(PRF));
+});
+
+test('with prf, a fill after the popup locks opens the sealed copy from the same touch, and candidates stay locked', async () => {
+  const x = await withFingerprint();
+  await x.call({ type: 'lock' });
+  assert.deepEqual(await x.call({ type: 'candidates' }, BANK), { locked: true, rows: [] });
+  assert.equal((await fillBank(x, x.id)).password, BANK_PASSWORD);
+});
+
+test('turning on without prf keeps device mode and a fill still needs verify', async () => {
+  const x = await withFingerprint({ prf: false });
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).sealed, false);
+  assert.equal(await x.device.mode(), 'device');
+  await x.call({ type: 'lock' });
+  assert.equal((await x.call<{ rows: Row[] }>({ type: 'candidates' }, BANK)).rows.length, 1);
+  x.fp.allow = false;
+  await assert.rejects(fillBank(x, x.id), /Fingerprint not recognised/);
+});
+
+test('turning off needs a passing verify, and restores the device-sealed copy', async () => {
+  const x = await withFingerprint();
+  x.fp.allow = false;
+  await assert.rejects(x.call({ type: 'fingerprintOff' }), /Fingerprint not recognised/);
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).on, true);
+  x.fp.allow = true;
+  await x.call({ type: 'fingerprintOff' });
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).on, false);
+  assert.equal(await x.device.mode(), 'device');
+  assert.ok(await x.device.loadKeys());
+});
+
+test('turning off with the master password works when the fingerprint is gone, and a wrong one changes nothing', async () => {
+  const x = await withFingerprint();
+  x.fp.allow = false;
+  await assert.rejects(x.call({ type: 'fingerprintOff', password: `${PASSWORD} (wrong)` }), /isn't right/);
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).on, true);
+  await x.call({ type: 'fingerprintOff', password: PASSWORD });
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).on, false);
+  assert.equal(await x.device.mode(), 'device');
+  assert.ok(await x.device.loadKeys());
+});
+
+test('master-password unlock still works while the fingerprint is on', async () => {
+  const x = await withFingerprint();
+  await x.call({ type: 'lock' });
+  x.fp.allow = false;
+  await x.call({ type: 'unlock', password: PASSWORD });
+  assert.equal((await x.call<Status>({ type: 'status' })).state, 'unlocked');
+});
+
+test('unlockFingerprint opens the popup session, and a refused fingerprint does not', async () => {
+  const x = await withFingerprint();
+  await x.call({ type: 'lock' });
+  x.fp.allow = false;
+  await assert.rejects(x.call({ type: 'unlockFingerprint' }), /Fingerprint not recognised/);
+  assert.equal((await x.call<Status>({ type: 'status' })).state, 'locked');
+  x.fp.allow = true;
+  await x.call({ type: 'unlockFingerprint' });
+  assert.equal((await x.call<Status>({ type: 'status' })).state, 'unlocked');
+  assert.equal((await x.call<{ rows: Row[] }>({ type: 'list' })).rows.length, 1);
+});
+
+test('a manual lock keeps the fingerprint-sealed copy, which still needs a touch to open', async () => {
+  const x = await withFingerprint();
+  await x.call({ type: 'lock', manual: true });
+  assert.equal(await x.device.mode(), 'fingerprint');
+  assert.equal((await fillBank(x, x.id)).password, BANK_PASSWORD);
+});
+
+test('export can be confirmed with the fingerprint instead of the password', async () => {
+  const x = await withFingerprint({ prf: false });
+  const out = await x.call<{ rows: number }>({ type: 'export', fingerprint: true });
+  assert.equal(out.rows, 1);
+  x.fp.allow = false;
+  await assert.rejects(x.call({ type: 'export', fingerprint: true }), /Fingerprint not recognised/);
+});
+
+test('sync is paused, not failed, when keys are sealed and nothing is unlocked', async () => {
+  const fp = fakeFingerprint();
+  const x = extension(await newWorld(), undefined, fp);
+  await signIn(x);
+  await x.call({ type: 'fingerprintOn' });
+  await x.call({ type: 'lock' });
+  const paused = await x.call<SyncStatus>({ type: 'syncStatus' });
+  assert.equal(paused.paused, true);
+  await assert.rejects(x.call({ type: 'syncNow' }), /Unlock/);
+  assert.notEqual((await x.call<SyncStatus>({ type: 'syncStatus' })).state, 'error');
+  await x.call({ type: 'unlockFingerprint' });
+  assert.equal((await x.call<SyncStatus>({ type: 'syncStatus' })).paused, false);
+});
+
+test('signing in with replace turns the fingerprint off, so no stale sealed key is left', async () => {
+  const fp = fakeFingerprint();
+  const x = extension(await newWorld(), undefined, fp);
+  await x.call({ type: 'setup', password: PASSWORD });
+  await x.call({ type: 'fingerprintOn' });
+  await signIn(x, { replace: true });
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).on, false);
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).dropped, true, 'the popup is told it was turned off');
+  await x.call({ type: 'fingerprintOn' });
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).dropped, undefined, 'turning it on again clears the note');
+});
+
+test('totpCode asks for the fingerprint too, and a refused check returns no code', async () => {
+  const fp = fakeFingerprint({ prf: false });
+  const s = await unlocked(deviceVault(), fp);
+  const id = await addWithCode(s);
+  await s.call({ type: 'fingerprintOn' });
+  assert.deepEqual(await s.call<TotpState | null>({ type: 'totpCode', id }, BANK), codeAt(s.clock.t));
+  assert.equal(fp.verifies, 1);
+  fp.allow = false;
+  await assert.rejects(s.call({ type: 'totpCode', id }, BANK), /Fingerprint not recognised/);
+});
+
+test('candidates say the fingerprint is on, so the page does not preview codes, and say nothing when it is off', async () => {
+  const x = await withFingerprint({ prf: false });
+  assert.equal((await x.call<{ gated?: boolean }>({ type: 'candidates' }, BANK)).gated, true);
+  const plain = await unlocked(deviceVault());
+  await add(plain);
+  assert.equal('gated' in (await plain.call<object>({ type: 'candidates' }, BANK)), false);
+});
+
+// The page script asks for codes on focus to preview them, and a page can focus a field from script: that is no sign the
+// owner is at the browser, so it must not keep the popup's session unlocked.
+test('a page asking for codes never holds off the auto-lock', async () => {
+  const s = await unlocked(deviceVault());
+  const id = await addWithCode(s);
+  const base = s.timer.resets;
+  for (let i = 0; i < 3; i++) assert.ok(await s.call<TotpState | null>({ type: 'totpCode', id }, page('https://login.bank.com/')));
+  assert.equal(s.timer.resets, base);
+});
+
+// The detail screen asks again for the code at every rollover by itself: left open (the Import tab is a full tab), that must
+// not keep the vault unlocked for good, while opening a login is still the owner's action.
+test("the popup's code refresh never holds off the auto-lock, and opening a login still does", async () => {
+  const s = await unlocked();
+  const id = await addWithCode(s);
+  const base = s.timer.resets;
+  for (let i = 0; i < 3; i++) assert.ok((await s.call<Detail>({ type: 'get', id, refresh: true })).code);
+  assert.equal(s.timer.resets, base);
+  await s.call<Detail>({ type: 'get', id });
+  assert.equal(s.timer.resets, base + 1);
+});
+
+// The worker answers messages concurrently: two tabs signing in at once, or a save on one tab while another is forgotten, must each keep the other's capture.
+test('captures from two tabs at once are both kept, and forgetting one never drops another', async () => {
+  const s = await unlocked();
+  await Promise.all([
+    s.call({ type: 'capture', username: 'ann', password: 'secret-1' }, page('https://shop.example.com/', 21)),
+    s.call({ type: 'capture', username: 'bob', password: 'secret-2' }, page('https://mail.example.org/', 22)),
+  ]);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 21 }))?.username, 'ann');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  await Promise.all([
+    s.call({ type: 'resolvePending', tabId: 21, action: 'dismiss' }),
+    s.call({ type: 'capture', username: 'cy', password: 'secret-3' }, page('https://news.example.net/', 23)),
+  ]);
+  assert.equal(await s.call({ type: 'pending', tabId: 21 }), null);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 23 }))?.username, 'cy');
+});
+
+// The phone's Saves.decide uses the same rule (username-cases.json), so a sign-in saved on either end updates the one synced login.
+test('a captured username is matched as on the phone: case and edge spaces ignored, nothing else', async () => {
+  const s = await unlocked();
+  await add(s, { username: 'Me@Bank.com' });
+  const at = page('https://login.bank.com/', 31);
+  await s.call({ type: 'capture', username: ' me@bank.com\t', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'update');
+  await s.call({ type: 'capture', username: 'me@bank.com​', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'new');
+});
+
+// capture-rules.ts picks the new password in the page; the worker then puts it on the login the form belongs to.
+test('a changed password from a form with no username updates the site\'s one login, and never adds a login without a name', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/account/password', 41);
+  await s.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
+  assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 41 }), { intent: 'update', host: 'login.bank.com', username: 'me', name: 'Bank', locked: false });
+  await s.call({ type: 'resolvePending', tabId: 41, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW2);
+  assert.equal((await s.call<{ rows: Row[] }>({ type: 'list' })).rows.length, 1);
+
+  // A named account still goes by its username; with two logins for the site and no name, it is offered as new, not guessed.
+  await s.call({ type: 'capture', username: 'ME', password: 'pw-3', change: true }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'update');
+  await add(s, { username: 'other' });
+  await s.call({ type: 'capture', username: '', password: 'pw-4', change: true, current: 'pw-3' }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+  // Without the change flag an empty username is an ordinary sign-in, as before.
+  const lone = await unlocked();
+  await add(lone);
+  await lone.call({ type: 'capture', username: '', password: PW2, change: 'yes' }, at);
+  assert.equal((await lone.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+});
+
+// Same rule as the phone (username-cases.json "pick"): a case twin is never overwritten by a guess.
+test('with "Bob" and "bob" saved, a sign-in updates the exact one, and a third spelling is offered as new', async () => {
+  const s = await unlocked();
+  const { id: lower } = await add(s, { username: 'bob' });
+  const { id: upper } = await add(s, { username: 'Bob' });
+  const at = page('https://login.bank.com/', 51);
+  await s.call({ type: 'capture', username: 'Bob', password: PW2 }, at);
+  await s.call({ type: 'resolvePending', tabId: 51, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id: upper })).password, PW2);
+  assert.equal((await s.call<Detail>({ type: 'get', id: lower })).password, PW1);
+  await s.call({ type: 'capture', username: 'BOB', password: 'pw-3' }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 51 })).intent, 'new');
+});
+
+// A page can add hidden current- and new-password boxes of its own: without the saved password typed in, it gets only the "new login" card.
+test('a change with no username names the site\'s login only when the typed current password is that login\'s saved one', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/', 61);
+  for (const current of [undefined, '', 'not-the-password', 42]) {
+    await s.call({ type: 'capture', username: '', password: PW2, change: true, ...(current !== undefined && { current }) }, at);
+    assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 61 }), { intent: 'new', host: 'login.bank.com', username: '', name: null, locked: false }, String(current));
+  }
+  await s.call({ type: 'resolvePending', tabId: 61, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW1);
+  // The current password alone, without the change flag, proves nothing either.
+  const fresh = await unlocked();
+  await add(fresh);
+  await fresh.call({ type: 'capture', username: '', password: PW2, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'new');
+  await fresh.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'update');
+  // A change form that names someone else is that person's new login, even when its current password is the saved one's.
+  await fresh.call({ type: 'capture', username: 'someone-else', password: PW2, change: true, current: PW1 }, at);
+  const other = await fresh.call<Pending>({ type: 'pending', tabId: 61 });
+  assert.deepEqual([other.intent, other.username], ['new', 'someone-else']);
 });

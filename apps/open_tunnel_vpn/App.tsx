@@ -7,9 +7,21 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, PermissionsAndroid, Platform, View } from 'react-native';
-import { Header, Screen, TabBar, ThemeProvider } from '@apps-hub/ui';
+import { Button, Header, Screen, TabBar, ThemeProvider } from '@apps-hub/ui';
 
-import { LatencyProber, VpnGateService, connectRankedRelay, type RelayAttempt, type VpnNode } from 'open-tunnel-core';
+import {
+  HOME_NOW_READ_AT_MS,
+  HOME_NOW_REFRESH_MS,
+  LatencyProber,
+  VpnGateService,
+  connectRankedRelay,
+  homeTrusted,
+  listIsStale,
+  rankWithHistory,
+  shouldRefreshList,
+  type RelayAttempt,
+  type VpnNode,
+} from 'open-tunnel-core';
 import { openAppDatabase, type AppDatabase } from './src/data/open-database.ts';
 import type { TunnelSettings } from './src/data/settings-store.ts';
 import { xhrVpnGateFetcher } from './src/data/vpngate-fetcher.ts';
@@ -17,9 +29,10 @@ import { FirewallScreen } from './src/firewall/firewall-screen.tsx';
 import { serverHoldsSlot } from './src/firewall/status.ts';
 import type { KillSwitchStatus, NetworkInfo } from 'open-tunnel-native';
 import { killSwitchView } from './src/tunnel/kill-switch.ts';
-import { autoConnectDecision, forgetNetwork, trustNetwork, untrustedNow } from './src/tunnel/trusted-wifi.ts';
-import { firewallBinding, openTunnelBinding, nativeTcpProbe, protectionBinding } from './src/tunnel/native-tcp-probe.ts';
-import { MAX_ATTEMPTS, bestRelayFailure, isAuthError } from './src/tunnel/relay-failover.ts';
+import { autoConnectDecision, forgetNetwork, trustNetwork, untrustedNow, waitsForHome } from './src/tunnel/trusted-wifi.ts';
+import { backupBinding, firewallBinding, openTunnelBinding, nativeTcpProbe, protectionBinding } from './src/tunnel/native-tcp-probe.ts';
+import { applyImport, type ImportPlan } from './src/backup/settings-file.ts';
+import { MAX_ATTEMPTS, attemptRelay, bestRelayFailure, isAuthError } from './src/tunnel/relay-failover.ts';
 import {
   createTunnelClient,
   OpenTunnelError,
@@ -27,9 +40,11 @@ import {
   type TunnelClient,
   type TunnelSnapshot,
 } from './src/tunnel/tunnel-client.ts';
-import { countryCode, countryOptions } from './src/ui/format.ts';
+import { oneAtATime } from './src/ui/one-at-a-time.ts';
+import { countryCode, countryOptions, emptyServers } from './src/ui/format.ts';
 import { HomeScreen } from './src/ui/home-screen.tsx';
 import { ServerSheet } from './src/ui/server-sheet.tsx';
+import { shieldTarget } from './src/ui/shield-state.ts';
 import { SettingsSheet } from './src/ui/settings-sheet.tsx';
 import { TunnelShield } from './src/ui/tunnel-shield.tsx';
 
@@ -64,6 +79,10 @@ function OpenTunnelApp() {
   const [nodes, setNodes] = useState<readonly VpnNode[]>([]);
   const [activeNode, setActiveNode] = useState<VpnNode | null>(null);
   const [country, setCountry] = useState<string | null>(null);
+  // The picked country's label, kept so an empty country can still be named after a refresh drops all its relays.
+  const [countryName, setCountryName] = useState<string | null>(null);
+  // The home screen's country list; the server sheet opens it when the chosen country has no relays.
+  const [countryOpen, setCountryOpen] = useState(false);
   const [tunnel, setTunnel] = useState<TunnelSnapshot>({
     state: 'disconnected',
     message: null,
@@ -80,11 +99,19 @@ function OpenTunnelApp() {
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
   const [trustedWifiError, setTrustedWifiError] = useState<string | null>(null);
   const [shieldsError, setShieldsError] = useState<string | null>(null);
+  const [homeTrustNote, setHomeTrustNote] = useState<string | null>(null);
+  // HomeNet's answer for one network object (each network event is a new object): yes or no, and whether auto-connect may decide.
+  const [homeRead, setHomeRead] = useState<{ network: NetworkInfo; trusted: boolean; settled: boolean } | null>(null);
   const lastNetworkKey = useRef<string | null>(null);
+  // When each network event arrived (0 for the first one of a watch): HomeNet's answer must come from a check started after it.
+  const networkSince = useRef(new WeakMap<NetworkInfo, number>());
   // Turning Trusted Wi-Fi on never connects on the network the user is on right then; they can mark it first.
   const skipNextNetwork = useRef(false);
   const mountedRef = useRef(true);
   const failedIds = useRef(new Set<string>());
+  // The phone's own network while the watch runs; the metered flag decides whether an automatic list refresh may use it.
+  const networkRef = useRef<NetworkInfo | null>(null);
+  networkRef.current = network;
 
   const busy = tunnel.state === 'connecting' || tunnel.state === 'disconnecting';
   const live = tunnel.state === 'connected' || tunnel.state === 'reasserting' || busy;
@@ -137,26 +164,64 @@ function OpenTunnelApp() {
     return () => subscription.remove();
   }, []);
 
-  const refreshList = useCallback(async (opened: AppDatabase): Promise<readonly VpnNode[] | null> => {
+  // Android's metered flag for the phone's own network: the watch's reading when it runs, else one read; null when unknown.
+  const readMetered = useCallback(async (): Promise<boolean | null> => {
+    const watched = networkRef.current;
+    return watched !== null ? watched.metered : protectionBinding.isNetworkMetered();
+  }, []);
+
+  // Cached order with what the phone remembers about each relay: ones that connected before first, repeat failures last.
+  const rankByHistory = useCallback(async (opened: AppDatabase | null, list: readonly VpnNode[]): Promise<VpnNode[]> => {
+    if (opened === null) return [...list];
+    try {
+      return rankWithHistory(list, await opened.relays.loadAll(), Date.now());
+    } catch {
+      return [...list];
+    }
+  }, []);
+
+  // A fetch that failed or came back empty keeps the cache, and brings back the last relays that connected (with their config).
+  const keepRemembered = useCallback(
+    async (opened: AppDatabase) => {
+      try {
+        const remembered = await opened.relays.loadRemembered();
+        if (remembered.length === 0) return;
+        await opened.nodes.restoreNodes(remembered);
+        const ranked = await rankByHistory(opened, await opened.nodes.loadNodes());
+        if (mountedRef.current) setNodes(ranked);
+      } catch {
+        // The cached list stays as it was.
+      }
+    },
+    [rankByHistory],
+  );
+
+  // `manual` is the owner's pull or tap and always fetches; an automatic refresh waits while the network is metered.
+  const refreshList = useCallback(async (opened: AppDatabase, manual = true): Promise<readonly VpnNode[] | null> => {
+    if (!shouldRefreshList({ lastFetchedAtMs: null, nowMs: Date.now(), staleAfterMs: 0, metered: await readMetered(), manual })) {
+      return null;
+    }
     setRefreshing(true);
     setLoadError(null);
     try {
-      await opened.nodes.replaceAllNodes(
-        await new VpnGateService({ fetcher: xhrVpnGateFetcher() }).fetchNodes(),
-      );
+      const fetched = await new VpnGateService({ fetcher: xhrVpnGateFetcher() }).fetchNodes();
+      // An empty list is a failed fetch: it must not wipe the cache.
+      if (fetched.length === 0) throw new Error('VPN Gate returned no relays. Try again later.');
+      await opened.nodes.replaceAllNodes(fetched);
       // The cache holds one VPN Gate fetch (~100 relays); all of them load so every country is offered.
-      const ranked = await prober.probeAndScoreNodes(await opened.nodes.loadNodes());
+      const ranked = await rankByHistory(opened, await prober.probeAndScoreNodes(await opened.nodes.loadNodes()));
       if (mountedRef.current) setNodes(ranked);
       return ranked;
     } catch (error) {
       if (mountedRef.current) {
         setLoadError(error instanceof Error ? error.message : String(error));
       }
+      await keepRemembered(opened);
       return null;
     } finally {
       if (mountedRef.current) setRefreshing(false);
     }
-  }, []);
+  }, [readMetered, rankByHistory, keepRemembered]);
 
   // Auto-refresh only a stale cache: VPN Gate relays come and go within
   // hours, so the app refetches when the cache is an hour old or more,
@@ -180,14 +245,22 @@ function OpenTunnelApp() {
           const node = await opened.nodes.getNode(loaded.lastNodeId, { withConfig: false });
           if (!cancelled && node) setActiveNode(node);
         }
-        const cached = await opened.nodes.loadNodes();
+        const cached = await rankByHistory(opened, await opened.nodes.loadNodes());
         if (cancelled) return;
         setNodes(cached);
         const lastFetchedAt = await opened.nodes.lastFetchedAtMs();
         if (cancelled) return;
-        // An empty cache has never been fetched (stamp null), so it counts as stale.
-        if (lastFetchedAt === null || Date.now() - lastFetchedAt >= AUTO_REFRESH_AFTER_MS) {
-          await refreshList(opened);
+        // An empty cache has never been fetched (stamp null), so it counts as stale. Mobile data waits for the owner.
+        if (
+          shouldRefreshList({
+            lastFetchedAtMs: lastFetchedAt,
+            nowMs: Date.now(),
+            staleAfterMs: AUTO_REFRESH_AFTER_MS,
+            metered: await readMetered(),
+            manual: false,
+          })
+        ) {
+          await refreshList(opened, false);
         }
       })
       .catch((error: unknown) => {
@@ -196,88 +269,97 @@ function OpenTunnelApp() {
     return () => {
       cancelled = true;
     };
-  }, [client, refreshList]);
+  }, [client, refreshList, rankByHistory, readMetered]);
 
-  const connect = useCallback(
+  // Starts one relay, or throws why it could not (auto-select counts a throw as a failed relay and tries the next).
+  const startRelay = useCallback(
     async (node: VpnNode) => {
-      if (database === null) {
-        setActionError('The local database is still opening. Try again in a moment.');
-        return;
-      }
+      if (database === null) throw new Error('The local database is still opening. Try again in a moment.');
       setActionError(null);
       await requestNotifications();
-      try {
-        // Connect-time payload fetch by node id (list reads are configless).
-        let resolved = await database.nodes.getNode(node.id, { withConfig: true });
+      // Connect-time payload fetch by node id (list reads are configless).
+      let resolved = await database.nodes.getNode(node.id, { withConfig: true });
+      if (resolved === null) {
+        // A picked relay can vanish between listing and connecting (VPN
+        // Gate churns within hours): refresh the list once, then re-read.
+        setActionError('This relay is no longer in the cache. Refreshing the relay list.');
+        await refreshList(database);
+        resolved = await database.nodes.getNode(node.id, { withConfig: true });
         if (resolved === null) {
-          // A picked relay can vanish between listing and connecting (VPN
-          // Gate churns within hours): refresh the list once, then re-read.
-          setActionError('This relay is no longer in the cache. Refreshing the relay list.');
-          await refreshList(database);
-          resolved = await database.nodes.getNode(node.id, { withConfig: true });
-          if (resolved === null) {
-            // Exactly one retry — no loops; a still-missing relay is gone.
-            setActionError('This relay is gone from the refreshed list. Pick another server.');
-            return;
-          }
-          // The recovery succeeded, so the in-progress wording must not linger.
-          setActionError(null);
+          // Exactly one retry — no loops; a still-missing relay is gone.
+          throw new Error('This relay is gone from the refreshed list. Pick another server.');
         }
-        const config = client.configFromNode(resolved, {
-          enableKillSwitch: settings?.killSwitchEnabled ?? true,
-          disallowedApps: Platform.OS === 'android' ? (settings?.disallowedApps ?? []) : [],
-        });
-        await database.settings.setLastNodeId(node.id);
-        setActiveNode(resolved);
-        // Switching relays never double-starts: a live tunnel gets an
-        // explicit stop before the new start (plan §5).
-        const current = client.getSnapshot();
-        const switching = current.state === 'connected' || current.state === 'reasserting' || current.state === 'connecting';
-        // With the kill switch on, Android's service replaces the engine itself and blocks traffic in between; a stop would lift the block.
-        if (switching && !(Platform.OS === 'android' && config.enableKillSwitch)) {
-          await client.stopTunnel();
-        }
-        await client.startTunnel(config);
-        setSheet('none');
-      } catch (error) {
-        // Typed pre-start failures (invalid config, payload mismatch) —
-        // surfaced verbatim next to the native error surface.
-        setActionError(describeLocalError(error));
+        // The recovery succeeded, so the in-progress wording must not linger.
+        setActionError(null);
       }
+      const config = client.configFromNode(resolved, {
+        enableKillSwitch: settings?.killSwitchEnabled ?? true,
+        disallowedApps: Platform.OS === 'android' ? (settings?.disallowedApps ?? []) : [],
+      });
+      await database.settings.setLastNodeId(node.id);
+      setActiveNode(resolved);
+      // Switching relays never double-starts: a live tunnel gets an
+      // explicit stop before the new start (plan §5).
+      const current = client.getSnapshot();
+      const switching = current.state === 'connected' || current.state === 'reasserting' || current.state === 'connecting';
+      // With the kill switch on, Android's service replaces the engine itself and blocks traffic in between; a stop would lift the block.
+      if (switching && !(Platform.OS === 'android' && config.enableKillSwitch)) {
+        await client.stopTunnel();
+      }
+      await client.startTunnel(config);
+      setSheet('none');
     },
     [client, database, settings, refreshList],
   );
 
+  // A tap on a relay: the same start, with any failure shown instead of thrown. One at a time: the state reads
+  // disconnected until the start returns, so a second tap in that moment would start a second tunnel.
+  const connecting = useRef(false);
+  const connect = useCallback(
+    (node: VpnNode) =>
+      oneAtATime(connecting, async () => {
+        try {
+          await startRelay(node);
+        } catch (error) {
+          // Typed pre-start failures (invalid config, payload mismatch) —
+          // surfaced verbatim next to the native error surface.
+          setActionError(describeLocalError(error));
+        }
+      }),
+    [startRelay],
+  );
+
   const autoSelect = useCallback(async (refetch = false) => {
     if (busy || scanning || shown.length === 0) {
-      if (shown.length === 0) setActionError('No servers are cached yet. Pull down to load the list.');
+      // "No servers yet" only when the whole list is empty; a country with no relays asks for another country.
+      if (shown.length === 0) setActionError(emptyServers(nodes.length, countryName).notice);
       return;
     }
     setActionError(null);
     setScanning(true);
     try {
       // A refetched list comes back probed and ranked; a failed refetch falls back to the cache.
-      const refetched = refetch && database !== null ? await refreshList(database) : null;
+      const refetched = refetch && database !== null ? await refreshList(database, false) : null;
       // Bounded native probe (concurrency 8) + fitness scoring; socket work
       // happens in the native module, never on the JS thread.
-      const ranked = refetched !== null ? inCountry(refetched) : await prober.probeAndScoreNodes(shown, { concurrency: 8 });
+      const ranked =
+        refetched !== null
+          ? inCountry(refetched)
+          : await rankByHistory(database, await prober.probeAndScoreNodes(shown, { concurrency: 8 }));
       const rankedIds = new Set(ranked.map((node) => node.id));
       if (mountedRef.current) setNodes((all) => [...ranked, ...all.filter((node) => !rankedIds.has(node.id))]);
       const options = {
         failedIds: failedIds.current,
         maxAttempts: MAX_ATTEMPTS,
-        async tryConnect(node: VpnNode): Promise<RelayAttempt> {
-          await connect(node);
-          const state = await settled(client);
-          return state === 'connected' ? 'connected' : state === 'error' ? 'failed' : 'cancelled';
-        },
+        // A relay that cannot start throws, and connectRankedRelay moves on; only the owner stopping the tunnel ends the pass.
+        tryConnect: (node: VpnNode): Promise<RelayAttempt> => attemptRelay(() => startRelay(node), () => settled(client)),
       };
       let result = await connectRankedRelay(ranked, options);
       // Every relay already failed: a stale cache is the likely cause (relays churn within hours), so refresh once.
       if (result.outcome === 'none-left' && database !== null) {
         const lastFetchedAt = await database.nodes.lastFetchedAtMs();
-        if (lastFetchedAt !== null && Date.now() - lastFetchedAt >= AUTO_REFRESH_AFTER_MS) {
-          const refreshed = await refreshList(database);
+        if (lastFetchedAt !== null && listIsStale(lastFetchedAt, Date.now(), AUTO_REFRESH_AFTER_MS)) {
+          const refreshed = await refreshList(database, false);
           if (refreshed !== null) {
             const reRanked = inCountry(refreshed);
             const reRankedIds = new Set(reRanked.map((node) => node.id));
@@ -295,7 +377,7 @@ function OpenTunnelApp() {
     } finally {
       if (mountedRef.current) setScanning(false);
     }
-  }, [busy, scanning, connect, shown, client, database, refreshList, inCountry]);
+  }, [busy, scanning, startRelay, shown, nodes.length, countryName, client, database, refreshList, inCountry, rankByHistory]);
 
   const lastState = useRef(tunnel.state);
   useEffect(() => {
@@ -303,7 +385,11 @@ function OpenTunnelApp() {
     lastState.current = tunnel.state;
     if (tunnel.state !== 'error' || was === 'error') return;
     // Auto-select skips relays that already failed this session, whoever picked them.
-    if (activeNode !== null) failedIds.current.add(activeNode.id);
+    if (activeNode !== null) {
+      failedIds.current.add(activeNode.id);
+      // Remembered across restarts: repeated failures rank a relay lower for a few days.
+      void database?.relays.recordFailure(activeNode.id, activeNode.hostName, Date.now()).catch(() => undefined);
+    }
     // A tunnel that was up and dropped moves to the best relay of a fresh
     // list; an auth rejection fails over even on a first connect — the
     // relay refused this client, so retrying it cannot succeed. Failed
@@ -313,6 +399,12 @@ function OpenTunnelApp() {
     if (was === 'connected' || was === 'reasserting' || auth) void autoSelect(true);
   }, [tunnel.state, tunnel.code, activeNode, autoSelect]);
 
+  // A relay that connected is remembered with its config, so a failed list fetch can still offer it.
+  useEffect(() => {
+    if (tunnel.state !== 'connected' || activeNode === null || database === null) return;
+    void database.relays.recordSuccess(activeNode, Date.now()).catch(() => undefined);
+  }, [tunnel.state, activeNode?.id, database]);
+
   const shieldsOn = Platform.OS === 'android' && settings?.shieldsEnabled === true;
   const watchingNetwork = Platform.OS === 'android' && (settings?.trustedWifiEnabled === true || shieldsOn);
   useEffect(() => {
@@ -321,7 +413,14 @@ function OpenTunnelApp() {
       lastNetworkKey.current = null;
       return;
     }
-    const handle = protectionBinding.addOnNetworkChanged(setNetwork);
+    let prev: NetworkInfo | null = null;
+    const handle = protectionBinding.addOnNetworkChanged((next) => {
+      // The same connection with new details (a name now readable) keeps its time; a new connection starts now.
+      const same = prev !== null && next.connection !== null && next.connection === prev.connection;
+      networkSince.current.set(next, prev === null ? 0 : same ? (networkSince.current.get(prev) ?? 0) : Date.now());
+      prev = next;
+      setNetwork(next);
+    });
     protectionBinding.startNetworkWatch().catch((error: unknown) => {
       if (mountedRef.current) setTrustedWifiError(error instanceof Error ? error.message : String(error));
     });
@@ -331,14 +430,60 @@ function OpenTunnelApp() {
     };
   }, [watchingNetwork]);
 
+  // "Trust my home Wi-Fi as HomeNet sees it": on a Wi-Fi, ask HomeNet a few times after the change (it checks its router
+  // when a Wi-Fi comes up), then every minute. Any failure reads as no (homeTrusted fails closed).
+  const homeTrustOn = Platform.OS === 'android' && settings?.homeTrustEnabled === true;
+  useEffect(() => {
+    if (network === null || !waitsForHome(network, homeTrustOn)) {
+      setHomeRead(null);
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    setHomeRead({ network, trusted: false, settled: false });
+    const ask = async (last: boolean): Promise<boolean> => {
+      const reading = await protectionBinding.readHomeNow();
+      const yes = homeTrusted({
+        enabled: true,
+        connected: network.connected,
+        wifi: network.wifi,
+        reading,
+        nowMs: Date.now(),
+        networkSinceMs: networkSince.current.get(network) ?? 0,
+      });
+      if (!cancelled) setHomeRead((prev) => ({ network, trusted: yes, settled: yes || last || (prev?.network === network && prev.settled) }));
+      return yes;
+    };
+    const later = (ms: number, step: () => void) => {
+      if (!cancelled) timer = setTimeout(step, ms);
+    };
+    const refresh = () => later(HOME_NOW_REFRESH_MS, () => void ask(true).then(refresh));
+    const first = (i: number) => {
+      void ask(i === HOME_NOW_READ_AT_MS.length - 1).then((yes) => {
+        if (yes || i === HOME_NOW_READ_AT_MS.length - 1) refresh();
+        else later(HOME_NOW_READ_AT_MS[i + 1] - HOME_NOW_READ_AT_MS[i], () => first(i + 1));
+      });
+    };
+    first(0);
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [network, homeTrustOn]);
+  const homeSettled = network === null || !waitsForHome(network, homeTrustOn) || (homeRead?.network === network && homeRead.settled);
+  const homeYes = homeTrustOn && homeRead !== null && homeRead.network === network && homeRead.trusted;
+
   useEffect(() => {
     if (network === null || settings === null) return;
+    // Auto-connect waits for HomeNet's first answers on this Wi-Fi (about 10 s at most); a yes means trusted.
+    if (!homeSettled) return;
     const decision = autoConnectDecision(lastNetworkKey.current, {
       enabled: settings.trustedWifiEnabled,
       network,
       trusted: settings.trustedNetworks,
       tunnelState: tunnel.state,
       scanning,
+      home: homeYes,
     });
     lastNetworkKey.current = decision.key;
     if (skipNextNetwork.current) {
@@ -346,27 +491,32 @@ function OpenTunnelApp() {
       return;
     }
     if (decision.connect) void autoSelect();
-  }, [network]);
+  }, [network, homeSettled]);
 
   // Halo reads this through the shield share; only two flags leave the JS side, never the network itself.
   const trustedNetworks = settings?.trustedNetworks;
   useEffect(() => {
     if (Platform.OS !== 'android' || trustedNetworks === undefined) return;
     if (shieldsOn && network === null) return;
-    const untrusted = shieldsOn && network !== null && untrustedNow(network, trustedNetworks);
+    // Shields follows the same decision: HomeNet's yes counts, and until it comes the network counts as untrusted.
+    const untrusted = shieldsOn && network !== null && untrustedNow(network, trustedNetworks, homeYes);
     protectionBinding.publishShield(shieldsOn, untrusted).then(
       () => mountedRef.current && setShieldsError(null),
       () => mountedRef.current && setShieldsError("Halo can't see Shields right now. Turn Shields off and on again."),
     );
-  }, [shieldsOn, network, trustedNetworks]);
+  }, [shieldsOn, network, trustedNetworks, homeYes]);
 
   const changeTrustedWifi = useCallback(
     async (enabled: boolean): Promise<boolean> => {
       if (database === null) return false;
       setTrustedWifiError(null);
       if (enabled && !(await requestPreciseLocation())) {
-        setTrustedWifiError('Trusted Wi-Fi stays off: Android shows the Wi-Fi name only to apps allowed precise location.');
-        return false;
+        // Without names only HomeNet's home can be trusted; with the HomeNet switch off, Trusted Wi-Fi stays off as before.
+        if (settings?.homeTrustEnabled !== true) {
+          setTrustedWifiError('Trusted Wi-Fi stays off: Android shows the Wi-Fi name only to apps allowed precise location.');
+          return false;
+        }
+        setTrustedWifiError('Without precise location, only your home Wi-Fi as HomeNet sees it counts as trusted.');
       }
       // A watch that already runs has decided the current network, so it never connects there anyway.
       skipNextNetwork.current = enabled && !watchingNetwork;
@@ -374,7 +524,22 @@ function OpenTunnelApp() {
       setSettings((current) => (current === null ? current : { ...current, trustedWifiEnabled: enabled }));
       return true;
     },
-    [database, watchingNetwork],
+    [database, watchingNetwork, settings],
+  );
+
+  const changeHomeTrust = useCallback(
+    async (enabled: boolean) => {
+      if (database === null) return;
+      setHomeTrustNote(null);
+      await database.settings.setHomeTrustEnabled(enabled);
+      setSettings((current) => (current === null ? current : { ...current, homeTrustEnabled: enabled }));
+      if (enabled && (await protectionBinding.readHomeNow()) === null && mountedRef.current) {
+        setHomeTrustNote(
+          "HomeNet isn't answering yet. In HomeNet's background checks, turn on 'Share with my other Haroon apps' and 'Tell my other apps when I'm on my home Wi-Fi'.",
+        );
+      }
+    },
+    [database],
   );
 
   // One switch: on turns on Trusted Wi-Fi auto-connect too (asking for location then), off turns both off.
@@ -405,8 +570,10 @@ function OpenTunnelApp() {
   );
 
   const selectCountry = useCallback(
-    (code: string | null) => {
+    (code: string | null, label?: string) => {
       setCountry(code);
+      setCountryName(code === null ? null : (label ?? code));
+      setActionError(null);
       // The connect button retries the last relay; it must not jump back to another country.
       if (!live && code !== null && activeNode !== null && countryCode(activeNode) !== code) setActiveNode(null);
     },
@@ -462,6 +629,35 @@ function OpenTunnelApp() {
     [database, settings],
   );
 
+  const changeDataBudget = useCallback(
+    async (cycleDay: number, capBytes: number | null) => {
+      if (database === null) return;
+      await database.settings.setDataBudget(cycleDay, capBytes);
+      setSettings((current) => (current === null ? current : { ...current, dataCycleDay: cycleDay, dataCapBytes: capBytes }));
+    },
+    [database],
+  );
+
+  // The installed apps the firewall already reads, for the "Apps outside the tunnel" picker (the stored value stays the package name).
+  const loadInstalledApps = useCallback(
+    async () => (await firewallBinding.getAppRules()).map((app) => ({ pkg: app.pkg, label: app.label })),
+    [],
+  );
+
+  // B2: the owner's Apply tap on an import they reviewed. Nothing here connects, starts the firewall or turns on auto-connect.
+  const applySettingsImport = useCallback(
+    async (plan: ImportPlan, confirmKillSwitch: boolean) => {
+      if (database === null || settings === null) throw new Error('settings are not loaded yet');
+      try {
+        return await applyImport(plan, settings, database.settings, (uid, rule) => firewallBinding.setAppRule(uid, rule), confirmKillSwitch);
+      } finally {
+        const next = await database.settings.loadSettings().catch(() => null);
+        if (next !== null && mountedRef.current) setSettings(next);
+      }
+    },
+    [database, settings],
+  );
+
   const openSystemSettings = useCallback(() => {
     void client.openSystemVpnSettings();
   }, [client]);
@@ -474,7 +670,19 @@ function OpenTunnelApp() {
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, display: tab === 'home' ? 'flex' : 'none' }}>
         <Screen scroll refreshing={refreshing} onRefresh={database ? () => void refreshList(database) : undefined}>
-          <Header title="TunnelWall" subtitle="Free VPN Gate relays, no account" />
+          <Header
+            title="TunnelWall"
+            subtitle="Free VPN Gate relays, no account"
+            trailing={
+              <Button
+                label="Settings"
+                size="sm"
+                variant="secondary"
+                onPress={() => setSheet('settings')}
+                accessibilityHint="Blocking without the VPN, trusted Wi-Fi, apps outside the VPN, and privacy notes"
+              />
+            }
+          />
           <HomeScreen
             tunnel={tunnel}
             activeNode={activeNode}
@@ -482,6 +690,8 @@ function OpenTunnelApp() {
             countries={countryOptions(nodes)}
             country={country}
             onSelectCountry={selectCountry}
+            countryOpen={countryOpen}
+            onCountryOpenChange={setCountryOpen}
             refreshing={refreshing}
             onRefreshList={() => {
               if (database !== null) void refreshList(database);
@@ -490,15 +700,13 @@ function OpenTunnelApp() {
             actionError={actionError}
             killSwitch={killSwitchView(tunnel.state, killSwitch.blocking, scanning)}
             onStopBlocking={disconnect}
-            onAutoSelect={() => void autoSelect()}
             onOpenServers={() => setSheet('servers')}
-            onOpenSettings={() => setSheet('settings')}
             onOpenSystemSettings={openSystemSettings}
           />
         </Screen>
         <TunnelShield
           tunnel={tunnel}
-          activeNode={activeNode}
+          activeNode={shieldTarget(activeNode, country, tunnel.state)}
           scanning={scanning}
           onConnect={(node) => void connect(node)}
           onAutoSelect={() => void autoSelect()}
@@ -513,6 +721,8 @@ function OpenTunnelApp() {
             serverConnected={serverHoldsSlot(tunnel.state)}
             consented={settings?.firewallConsented ?? false}
             onConsent={() => void confirmFirewallConsent()}
+            cycleDay={settings?.dataCycleDay ?? 1}
+            capBytes={settings?.dataCapBytes ?? null}
           />
         </View>
       )}
@@ -522,11 +732,21 @@ function OpenTunnelApp() {
         visible={sheet === 'servers'}
         onClose={() => setSheet('none')}
         nodes={shown}
+        totalCount={nodes.length}
+        countryName={countryName}
+        onPickCountry={() => {
+          setSheet('none');
+          setCountryOpen(true);
+        }}
         activeId={activeId}
         live={live}
         tunnel={tunnel}
         busy={busy}
         onConnect={(node) => void connect(node)}
+        onRefresh={() => {
+          if (database !== null) void refreshList(database);
+        }}
+        refreshing={refreshing}
       />
 
       {settings !== null && (
@@ -536,6 +756,9 @@ function OpenTunnelApp() {
           settings={settings}
           killSwitch={killSwitch}
           network={network}
+          homeTrusted={homeYes}
+          homeTrustNote={homeTrustNote}
+          onChangeHomeTrust={(enabled) => void changeHomeTrust(enabled)}
           trustedWifiError={trustedWifiError}
           shieldsError={shieldsError}
           onChangeShields={(enabled) => void changeShields(enabled)}
@@ -548,6 +771,11 @@ function OpenTunnelApp() {
           onChangeKillSwitch={(enabled) => void changeKillSwitch(enabled)}
           onAddDisallowedApp={(packageName) => void addDisallowedApp(packageName)}
           onRemoveDisallowedApp={(packageName) => void removeDisallowedApp(packageName)}
+          onChangeDataBudget={(cycleDay, capBytes) => void changeDataBudget(cycleDay, capBytes)}
+          loadInstalledApps={loadInstalledApps}
+          backup={backupBinding}
+          loadAppRules={() => firewallBinding.getAppRules()}
+          onApplyImport={applySettingsImport}
           onOpenSystemSettings={() => {
             setSheet('none');
             openSystemSettings();

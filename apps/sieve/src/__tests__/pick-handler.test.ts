@@ -11,6 +11,8 @@ let n = 0;
 async function setup(options: { cssFails?: boolean } = {}) {
   const store = new Map<string, unknown>([['settings', structuredClone(DEFAULT_SETTINGS)]]);
   const inserted: Css[] = [];
+  const session = new Map<string, unknown>();
+  const windows: { incognito: boolean }[] = [];
   const logged: unknown[][] = [];
   (globalThis as unknown as Record<string, unknown>).chrome = {
     storage: {
@@ -25,7 +27,15 @@ async function setup(options: { cssFails?: boolean } = {}) {
           for (const [k, v] of Object.entries(items)) store.set(k, structuredClone(v));
         },
       },
+      session: {
+        get: async (key: string) => (session.has(key) ? { [key]: structuredClone(session.get(key)) } : {}),
+        set: async (items: Record<string, unknown>) => {
+          for (const [k, v] of Object.entries(items)) session.set(k, structuredClone(v));
+        },
+        remove: async (key: string) => void session.delete(key),
+      },
     },
+    windows: { getAll: async () => windows },
     scripting: {
       insertCSS: async (css: Css) => {
         if (options.cssFails) throw new Error('No tab with id: 7.');
@@ -34,7 +44,7 @@ async function setup(options: { cssFails?: boolean } = {}) {
     },
   };
   console.error = (...args: unknown[]) => void logged.push(args);
-  const { onMessage } = (await import(`../pick-handler.ts?fresh=${++n}`)) as typeof import('../pick-handler.ts');
+  const { onMessage, onWindowRemoved } = (await import(`../pick-handler.ts?fresh=${++n}`)) as typeof import('../pick-handler.ts');
   const send = (message: unknown, sender: Partial<chrome.runtime.MessageSender> = {}) =>
     new Promise<{ handled: boolean; reply?: Reply }>((resolve) => {
       const full = { url: 'https://www.example.com/shop', tab: { id: 7 }, documentId: 'doc-1', ...sender } as chrome.runtime.MessageSender;
@@ -46,7 +56,7 @@ async function setup(options: { cssFails?: boolean } = {}) {
       if (!keepsOpen) resolve({ handled: reply !== undefined, reply });
     });
   const blocking = () => (store.get('settings') as typeof DEFAULT_SETTINGS).blocking;
-  return { store, inserted, logged, send, blocking, hide: () => (store.get('myCosmetic') as { hide: Record<string, string[]> } | undefined)?.hide };
+  return { store, session, windows, onWindowRemoved, inserted, logged, send, blocking, hide: () => (store.get('myCosmetic') as { hide: Record<string, string[]> } | undefined)?.hide };
 }
 
 const pick = (selector: string, host = 'www.example.com') => ({ type: 'pick', host, selector });
@@ -137,4 +147,22 @@ test('one failed pick does not hold up the next', async () => {
   assert.deepEqual((await first).reply, { ok: false });
   assert.deepEqual((await second).reply, { ok: true });
   assert.equal(t.blocking().myFilters, 'www.example.com##div.b');
+});
+
+test('a pick in a private window is hidden at once but never written to disk, and goes when the last private window closes', async () => {
+  const t = await setup();
+  const before = structuredClone(t.store.get('settings'));
+  const { reply } = await t.send(pick('div.ad'), { tab: { id: 7, incognito: true } as chrome.tabs.Tab });
+  assert.deepEqual(reply, { ok: true });
+  assert.deepEqual(t.store.get('settings'), before);
+  assert.equal(t.store.has('myCosmetic'), false);
+  assert.deepEqual((t.session.get('privateCosmetic') as { hide: Record<string, string[]> }).hide, { 'www.example.com': ['div.ad'] });
+  assert.deepEqual(t.inserted.map((i) => i.css), ['div.ad{display:none!important}']);
+
+  t.windows.push({ incognito: false }, { incognito: true });
+  await t.onWindowRemoved();
+  assert.ok(t.session.has('privateCosmetic'), 'kept while a private window is still open');
+  t.windows.splice(1, 1);
+  await t.onWindowRemoved();
+  assert.equal(t.session.has('privateCosmetic'), false);
 });

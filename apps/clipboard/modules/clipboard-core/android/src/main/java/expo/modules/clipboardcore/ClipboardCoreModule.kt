@@ -76,9 +76,18 @@ class ClipboardCoreModule : Module() {
 
     Function("recent") { limit: Int -> ClipStore.get(context).recent(limit).map { it.toMap() } }
 
+    Function("search") { query: String, limit: Int, offset: Int -> ClipStore.get(context).search(query, limit, offset).map { it.toMap() } }
+
     Function("copy") { id: Long ->
-      val text = ClipStore.get(context).reuse(id) ?: return@Function false
-      clipboard.setPrimaryClip(ClipData.newPlainText("Clipboard", text))
+      val store = ClipStore.get(context)
+      val text = store.reuse(id)
+      if (text != null) {
+        clipboard.setPrimaryClip(ClipData.newPlainText("Clipboard", text))
+        return@Function true
+      }
+      // An image: its address on our own provider; the app that pastes gets a temporary read grant, and nothing else can open it.
+      val uri = store.reuseImage(id) ?: return@Function false
+      clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Clipboard", uri))
       true
     }
 
@@ -101,6 +110,27 @@ class ClipboardCoreModule : Module() {
         else -> return@Function false
       }
       runCatching { start(intent) }.isSuccess
+    }
+
+    Function("getPausedUntil") { ClipStore.get(context).pausedUntil().toDouble() }
+
+    Function("pauseSaving") { choice: String -> ClipStore.get(context).pause(choice).toDouble() }
+
+    Function("resumeSaving") { ClipStore.get(context).resume() }
+
+    Function("getNeverSaveApps") { ClipStore.get(context).neverSaveApps().toList().sorted() }
+
+    Function("setNeverSaveApp") { pkg: String, on: Boolean -> ClipStore.get(context).setNeverSave(pkg, on) }
+
+    // Apps with a launcher icon, found with the MAIN/LAUNCHER query declared in the module manifest (no QUERY_ALL_PACKAGES).
+    Function("listLaunchableApps") {
+      val pm = context.packageManager
+      val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      pm.queryIntentActivities(launcher, 0)
+        .distinctBy { it.activityInfo.packageName }
+        .filter { it.activityInfo.packageName != context.packageName && it.activityInfo.packageName != "com.haroon.strongroom" }
+        .map { mapOf("pkg" to it.activityInfo.packageName, "label" to it.loadLabel(pm).toString()) }
+        .sortedBy { (it["label"] as String).lowercase() }
     }
 
     Function("clearAll") { ClipStore.get(context).clearAll() }
@@ -141,6 +171,9 @@ class ClipboardCoreModule : Module() {
   }
 
   private fun captureFocused() {
+    // Paused, or the clipboard still holds a copy policy refused: do not read its content (only its copy time, to tell a newer copy apart).
+    val stamp = runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull()
+    if (!ClipStore.get(context).mayCaptureOnOpen(stamp)) return
     if (ClipStore.get(context).capture(context.contentResolver, clipboard.primaryClip, null, "app", null)) {
       ClipStore.onAdded?.invoke()
     }

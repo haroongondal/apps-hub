@@ -7,12 +7,14 @@ import {
   AccountKeyRequired,
   KdfOutOfRange,
   createVault,
+  fromBase64,
   headerFromJson,
   headerToJson,
   openEntry,
   openWithPassword,
   recoveryLoginToken,
   sealEntry,
+  toBase64,
   tokenHash,
   unlockWithPassword,
   unlockWithRecovery,
@@ -241,4 +243,17 @@ test('recoveryPathIgnoresAccountKey', async () => {
   assert.ok(key);
   assert.equal(toHex(key), vectors.vaultKey);
   assert.equal(toHex(recoveryLoginToken(hex(vectors.recovery.key))), vectors.recovery.loginToken);
+});
+
+// A login with a long note seals to well over 100 KB; spreading that many bytes into one call overflows the stack.
+test('base64 handles a record far larger than a call can take as arguments', () => {
+  const big = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) & 0xff);
+  const text = toBase64(big);
+  assert.equal(text, Buffer.from(big).toString('base64'));
+  assert.deepEqual(fromBase64(text), big);
+  assert.equal(toBase64(new Uint8Array(0)), '');
+  for (const n of [1, 2, 3, 32_767, 32_768, 32_769]) {
+    const b = Uint8Array.from({ length: n }, (_, i) => i & 0xff);
+    assert.equal(toBase64(b), Buffer.from(b).toString('base64'), String(n));
+  }
 });

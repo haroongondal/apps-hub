@@ -8,12 +8,21 @@ import org.junit.Test
 
 class PowerStateTest {
   @Test
-  fun chargingFromStatusOrPlug() {
+  fun chargingMeansPluggedIn() {
     assertTrue(PowerState.charging(status = 3, plugged = 1)) // discharging status but plugged (paused charging)
-    assertTrue(PowerState.charging(status = 2, plugged = 0))
-    assertTrue(PowerState.charging(status = 5, plugged = 0))
+    assertTrue(PowerState.charging(status = 4, plugged = 2)) // not charging (charge limit) on USB
+    assertTrue(PowerState.charging(status = 5, plugged = 4)) // full on wireless
+    assertFalse(PowerState.charging(status = 2, plugged = 0)) // a stale charging status after unplugging
     assertFalse(PowerState.charging(status = 3, plugged = 0))
     assertFalse(PowerState.charging(status = 4, plugged = 0))
+    assertFalse(PowerState.charging(status = -1, plugged = -1)) // unknown
+  }
+
+  // Some batteries still report FULL after the cable comes out at 100%; the charging lights and trigger must stop.
+  @Test
+  fun aFullBatteryOffTheChargerIsNotCharging() {
+    assertFalse(PowerState.charging(status = 5, plugged = 0))
+    assertFalse(PowerState.lowBattery(PowerState.percent(100, 100), PowerState.charging(status = 5, plugged = 0)))
   }
 
   @Test

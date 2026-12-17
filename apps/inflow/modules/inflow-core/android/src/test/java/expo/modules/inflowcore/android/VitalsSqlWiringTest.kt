@@ -23,7 +23,7 @@ class VitalsSqlWiringTest {
   private val names = HealthTables.ALL.joinToString("|")
   private val sqlMention = Regex("(?i)\\b(FROM|JOIN|INTO|UPDATE|TABLE|ON)\\s+($names)\\b")
   private val wordMention = Regex("\\b($names)\\b")
-  private val healthStores = setOf("SqlItemStore.kt", "SqlHealthStore.kt", "SqlMedicineStore.kt", "SqlJournalStore.kt")
+  private val healthStores = setOf("InflowSchema.kt", "SqlHealthStore.kt", "SqlMedicineStore.kt", "SqlJournalStore.kt")
   private val dataPaths = Regex("^(Ai|Ask|Autopilot|Item|Ingest|Suggestion|SqlSuggestion|SqlLedger|SqlBackfill|SqlReport|Ledger|Report|Capture|Retention|Nexus).*\\.kt$")
 
   private fun sources() = src.walk().filter { it.isFile && it.extension == "kt" }.toList().also { assertTrue("sources not found from ${File(".").absoluteFile}", it.isNotEmpty()) }
@@ -39,7 +39,7 @@ class VitalsSqlWiringTest {
         "CREATE TABLE journal(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, mood INTEGER NOT NULL, tags TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL)",
         "CREATE INDEX journal_at ON journal(at)",
       ),
-      SqlItemStore.SCHEMA_V10,
+      InflowSchema.SCHEMA_V10,
     )
   }
 
@@ -56,14 +56,14 @@ class VitalsSqlWiringTest {
   @Test fun onlyTheSchemaAndTheHealthStoresHaveSqlOnHealthTables() {
     val users = sources().filter { f -> code(f).any { sqlMention.containsMatchIn(it) } }.map { it.name }.toSet()
     assertEquals(healthStores, users)
-    val schema = code(File(src, "expo/modules/inflowcore/android/SqlItemStore.kt")).filter { wordMention.containsMatchIn(it) }
+    val schema = code(File(src, "expo/modules/inflowcore/android/InflowSchema.kt")).filter { wordMention.containsMatchIn(it) }
     assertEquals(5, schema.size)
     assertTrue(schema.joinToString("\n"), schema.all { it.trimStart().startsWith("\"CREATE TABLE ") || it.trimStart().startsWith("\"CREATE INDEX ") })
   }
 
   @Test fun theItemsAiAskAndAutopilotCodeNeverNamesAHealthTable() {
     val paths = sources().filter { dataPaths.matches(it.name) }
-    assertTrue(paths.map { it.name }.containsAll(listOf("Ask.kt", "AiRunner.kt", "AutopilotApi.kt", "AutopilotProvider.kt", "AiQueue.kt", "ItemStore.kt", "Ingest.kt", "SqlSuggestionStore.kt", "NexusShares.kt", "SqlLedgerStore.kt")))
+    assertTrue(paths.map { it.name }.containsAll(listOf("Ask.kt", "AiRunner.kt", "AutopilotApi.kt", "AutopilotProvider.kt", "AiQueue.kt", "ItemStore.kt", "Ingest.kt", "SqlSuggestionStore.kt", "NexusShares.kt", "SqlLedgerStore.kt", "ItemSql.kt")))
     for (f in paths) assertTrue("${f.name} names a health table", f.readLines().none { wordMention.containsMatchIn(it) })
   }
 
@@ -115,8 +115,12 @@ class VitalsSqlWiringTest {
     val own = listOf("Digest.kt", "DigestNotifier.kt", "DigestAlarm.kt", "ChangedPing.kt", "HaloPing.kt")
     for (n in own) assertTrue("$n names health code", code(file(n)).none { healthCode.containsMatchIn(noText(it)) || wordMention.containsMatchIn(it) })
     for (n in own) assertTrue("$n asks for health", code(file(n)).none { it.contains(".health()") || it.contains("healthOn") })
-    // The morning is Briefing.build (behind healthOn); the evening has no health line.
-    assertTrue(code(file("Digest.kt")).any { it.contains("DigestKind.MORNING -> Briefing.build(inputs, now, zone)") })
+    // The morning is Briefing.build (behind healthOn) with its to-do count swapped for the titles line (wave 1, I2); the evening has no health line.
+    assertTrue(code(file("Digest.kt")).any { it.contains("DigestKind.MORNING -> morning(Briefing.build(inputs, now, zone)") })
+    // The to-do line reads only the to-dos, never health.
+    val todo = code(file("Digest.kt")).joinToString("\n").substringAfter("fun todoLine(").substringBefore("\n  }\n")
+    assertEquals(listOf("inputs.todos("), Regex("inputs\\.\\w+\\(").findAll(todo).map { it.value }.toList())
+    assertTrue(todo, !todo.contains("health") && !todo.contains("Health"))
     assertTrue(code(file("DigestAlarm.kt")).any { it.contains("Digest.build(kind, StoreBriefingInputs(store, ctx, zone), now, zone)") })
   }
 
@@ -141,7 +145,7 @@ class VitalsSqlWiringTest {
 
   // P2 item 5: the SQL that serves Nexus names no health table (SqlItemStore holds the schema, so its Nexus constants are checked on their own).
   @Test fun theNexusSharesNameNoHealthTable() {
-    for (sql in listOf(SqlItemStore.NEXUS_ASK_WHERE, SqlItemStore.NEXUS_ASK_ITEMS_SQL, SqlItemStore.NEXUS_ASK_IDS_SQL, SqlLedgerStore.NEXUS_DEBITS_WHERE)) {
+    for (sql in listOf(ItemSql.NEXUS_ASK_WHERE, ItemSql.NEXUS_ASK_ITEMS_SQL, ItemSql.NEXUS_ASK_IDS_SQL, LedgerSql.NEXUS_DEBITS_WHERE)) {
       assertTrue(sql, !wordMention.containsMatchIn(sql) && !healthCode.containsMatchIn(sql))
     }
   }

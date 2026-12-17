@@ -4,7 +4,7 @@ const $$ = sel => [...document.querySelectorAll(sel)];
 const MB = 1e6;
 const TOOL_LABELS = { size: 'Compress to size', quality: 'Compress by quality', clip: 'Clip', audio: 'Extract audio', gif: 'Make a GIF', convert: 'Convert', frame: 'Still frame', volume: 'Volume', reverse: 'Reverse', stabilize: 'Stabilize', image: 'Compress image' };
 const STATE_TEXT = { queued: 'Queued', running: 'Working', done: 'Done', failed: 'Failed', cancelled: 'Cancelled', interrupted: 'Interrupted', paused: 'Paused' };
-const state = { tool: 'size', files: [], selected: new Set(), folder: null, jobs: [], destinations: [], specs: new Map(), song: null };
+const state = { tool: 'size', files: [], selected: new Set(), folder: null, jobs: [], destinations: [], specs: new Map() };
 let planTimer = 0;
 let thumbToken = 0;
 
@@ -76,7 +76,12 @@ function describe(f) {
 
 function selectTool(tool) {
   state.tool = tool;
-  $$('.tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
+  // The colour shows the chosen tool; aria-pressed tells a screen reader the same.
+  $$('.tools button').forEach(b => {
+    const on = b.dataset.tool === tool;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
   $$('.options section').forEach(s => { s.hidden = s.dataset.tool !== tool; });
   renderTracks();
   renderThumbs();
@@ -139,7 +144,18 @@ $('clipPreview').onclick = () => {
   if (!f) return;
   $('clipVideo').src = `mediain://${f.id}/`;
   $('clipVideo').hidden = false;
+  $('clipMarks').hidden = false;
 };
+
+// Wave 27 (E3): play to the moment you want, then set it, instead of typing m:ss.s by hand.
+function markClip(field) {
+  const t = Number($('clipVideo').currentTime);
+  if (!Number.isFinite(t) || t < 0) return;
+  $(field).value = fmt(t);
+  schedulePlan();
+}
+$('clipSetStart').onclick = () => markClip('clipStart');
+$('clipSetEnd').onclick = () => markClip('clipEnd');
 
 async function renderThumbs() {
   const box = $('thumbs');
@@ -147,6 +163,7 @@ async function renderThumbs() {
   box.replaceChildren();
   $('clipVideo').pause();
   $('clipVideo').hidden = true;
+  $('clipMarks').hidden = true;
   const f = selectedFiles()[0];
   if (state.tool !== 'clip' || !f || !f.tracks.some(t => t.kind === 'video')) return;
   const times = Array.from({ length: 10 }, (_, i) => f.durationS * (i + 0.5) / 10);
@@ -165,7 +182,6 @@ async function renderThumbs() {
 }
 
 function currentSpecs() {
-  if (state.tool === 'music' && !state.song) return [];
   const files = selectedFiles();
   if (state.tool === 'audio') {
     const tracks = $$('#tracks .track:checked').map(i => Number(i.value));
@@ -269,8 +285,7 @@ function schedulePlan() {
 async function updatePlan() {
   const specs = currentSpecs();
   if (!specs.length) {
-    if (state.tool === 'music' && !state.song) setPlan('Pick a song to see the plan.');
-    else setPlan(state.files.length ? 'Select a file to see the plan.' : 'Add a file to see the plan.');
+    setPlan(state.files.length ? 'Select a file to see the plan.' : 'Add a file to see the plan.');
     return;
   }
   try {
@@ -366,17 +381,6 @@ $('addFiles').onclick = async () => {
     renderFiles();
     renderTracks();
     renderThumbs();
-    schedulePlan();
-  } catch (err) {
-    fail(err);
-  }
-};
-$('pickSong').onclick = async () => {
-  try {
-    const song = await api.pickSong();
-    if (!song) return;
-    state.song = song;
-    $('songName').textContent = `${song.name} · ${fmt(song.durationS)}`;
     schedulePlan();
   } catch (err) {
     fail(err);

@@ -1,0 +1,962 @@
+[
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto tcpo tmcpo tcpo tcpo tcpo tcp😀",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "<ca> PrivateKeyéproto<CA><CA></ca>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]\nPrivateKey = abc\n[Peer]vateKey = abc\n[Peer]vateKey = abc\n[Peer]vateKey = abc\n[Peer]vateKey = abc\n[Peer]vateKey = ab ab ab ab ab abc\n[Peer]vateKey = qbc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "pro\tto t",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "1\ntcp4\n\nprivatekey\n \n<CA>\nPrivateKey\n<ca>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "prot</ca>o tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface] <ca> 1   client 1 \n PROTO",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "ento udp\n<ca>\bx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "privatekey    remote 1.2.3.4 1194 PrivateKey <CA>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "proto tcppp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "remote 1.2.3.4 1194 PrivateKey - İ  udp6 PrivateKey",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto tcpoto tcpo",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[interface] # privatekey K [interface] [interface]",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "</ca> privatekey </ca>",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "1 ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto t\u0000c\"pcpcpcpcpcpcpS",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\r\n\n\r\n\n\u000b\n1\nPROTO\né\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\t\nclient\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface]\nPrivateK&amp;ey",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "ProtoPrototcp41-",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udp6 Proto   PROTO",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\nproto uo uo udp\n<ca>\n4/ca>\n/ca>\n/ca>\n/ca>\n/ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\nK\n[interface]",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "<ca>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\n\f\n[interface]\nİ\n[interface]",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "PrivateKey\nudp\n \nK\nclient",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "1 \t [interface] <CA> -",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "\t\n\n\nclient\nPROTO\nproto",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto\u0000tcpcppcppcppcppcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface] \r\n 1 \f K \r\n tcp tcp4",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[proVto> t",
+  "protocol": "wireguard"
+ },
+ {
+  "text": " [Interface]PrivateKey\u000bremote 1.2.3.4 1194",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface]\nPrivateKey =\u0015 abc\n[P = abc\n[P = abc\n[P = abc\n[P = abc\n[PPPPPPo = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interferfer = abc\n[Peer",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "pb&qmp;oto tcp tcp tcp tcp tcp tcp tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "prnto t'cp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\u000b   İ Proto proto  ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "#",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udp6\n-\n-",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n\n\n\n\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[interface]\nPrivateKey\n</ca>",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tcp <CA> \t ; ; \r\n - </ca>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "\u0006",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "_x",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Inddprface]\nPrkvateKey = abc\n[Per]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto\nPrivateKey\nprivatekey\n<ca>\n_x\nclient\nprivatekey\n[interface]",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "_x\nudp6\n \n \ntcp4\nK\n#",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface']\nPRivaterface]\nPriva = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\r\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\f",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "<CA>\ntcp4",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]\nPrivateKey = ante&amp;rface]\nPrivateKey = Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "rot_n tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "    <ca>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "proto tcpppp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\nproto",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "  [interface] 1 ; İ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "xroto!oto oto oto tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto tc\np",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "%",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\n \f </ca> PrivateKey",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tcp1[Interface]tcp4client#udp6tcp4",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "cl\nient\npr\r\noto ud</ca>\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface\u0003]>\nPrPROTOKey = abc\n[Peer]\n\u000b",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "p",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\t\f_x",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\f\n \n[interface]\n#\né\n_x\n[Interface]\n\u000b",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\nproto u\n<ca>\nx",
+  "protocol": "openvpn"
+ },
+ {
+  "text": " ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "cp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "_x\n\t",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "cliEnt\nproto udp\n<ca>\nx\n<dp\n<ca>\nx\n<dp\n<ca>\nx\n</ca>\n=\b",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "#\n \n\r\n\n \n<ca>\n[Interface]",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]\nPrivateKey = abc\n[Peer abc\n[Peer abc\n[Peer abc\n[Peer abc\n[Peer abc\n[مرحباPeer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "clieft\nproto unt\nproto unt\nproto-unt\nproto unt\nprot udp\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "\r\n\n\t\nremote 1.2.3.4 1194\n-\n[Interface]",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "1   proto </ca> \r\n é \r\n <CA>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "clienemote !.2.3.4 1194proto udp\n<ca>\nx\n<\t/ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "PrivateKey remote 1.2.3.4 1194 1 \r\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "cliendp\n<ca>\nx\n<&#0;'sa>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "clremote ient\nprotoA>ca>\n😀x\n</ca>\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "Proto",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tzp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\nproto tc",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "_x\u000bK\f<CA>Proto",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\n;\n\n\n\n\nPrivateKey",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "1",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interf1ace]\nPrivateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "</ca>\n#\nProto\n1\nprivatekey\n\t",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "K\nK\nprivatekey\n[Interface]",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "=p&#x110000;",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\n tcp4 privatekey # client",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "<CA>PROTOtcp4PrivateKey\u000b1\u000bK",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "\n # _x remote 1.2.3.4 1194 client",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "ca K",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\nremote 1.2.3.4 1194",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\nproto~ udp\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]\nPrivabc\nKPeer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[I\u0000nterface]\nPrivateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "# 1remote 1.2.3.4 1194\r\nprotoK ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client Proto proto  [interface]  ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udp client \f 1 \n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\nx\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "client\nprovo udp\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "  ; client <ca> \f     proto",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]proto</ca> éPrivateKey",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\f\f[interface]remote 1.2.3.4 1194proto;tcp4",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "é\nclient\n \nproto\nudp",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "-",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\nproto</ udp\n<ca>proto \nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "privatekey PrivateKey <ca> privatekey \n \u000b \r\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "pro&amp;to tcroto tcroto tcroto tcroto tcroto tcroto tclientcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto\" tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "cliet\nproto\u000bca>\nx\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "tcp\n\t\n;\n<CA>\n\r\n\n ",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "\u0002",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "İ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "-\n<ca>\né\nprivatekey\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "=",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tcpudp \t\tclient",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tcp\u000btcp4remote 1.2.3.4 1194<CA>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]\nPrivateKey = abc\n[Peer]\n/",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "<proto /ca>",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "  \t privatekey",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface],\nPrivateKey = abeKey = abeKey = abeKey = abeKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface]\nPriva\\teKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\u0012\u0012",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "remote 1.2.3.4 1194İudpProto \f<CA>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Intvatekeyrface]\nPrivateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto tcp",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "client\nprotterface]p\n<ca>\nx\n</ca",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n \n\t",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interfa\u0001ce]\nPrivateKey = abc\n[Peer]\ntateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface] - K",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\nproto udp\n<ca>\nx\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "clien",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "<CA> remote 1.2.3.4 1194 ; udp",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "client\nproto uvateKey\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[interface] </ca>",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\nproto udp\n<cCA>\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "#\nProto\nudp\n<ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interf</ace]\nPrivateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\r",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\nproto udp\np4\nx\n</&#0;ca",
+  "protocol": "openvpn"
+ },
+ {
+  "text": ",-",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udp6client1</ca> \tProto",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[interface] \r\n client  ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "alient\nproto udp\n<ca>remote \nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "udp6\nudp6\nremote 1.2.3.4 1194\ntcp4\n;\né\n\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": " \ntcp\n \n-\nudp\né\n\f\nPrivateKey",
+  "protocol": "wireguard"
+ },
+ {
+  "text": " ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto t#pN7",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "KProto</ca>client",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "PrivateKey - \u000b udp6 udp6 Proto",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\n</ca>\n</ca>",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\no udp\u0000\n<ca>\nx\n</ca",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]\nPrclientivateabc\n[Pee\"r]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interfterfe]\nPrivivivivivivivateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "</ca> proto </ca> [Interface] </ca>   PrivateKey é",
+  "protocol": "wireguard"
+ },
+ {
+  "text": ">6",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface]\nPrivateKey = abch\n[Xeer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tcp4",
+  "protocol": "wireguard"
+ },
+ {
+  "text": " client",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tcp4 <ca> İ [Interface]",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "tcp4privatekey <ca>protoé[Interface]",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "Bc tcp8",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udpİ\n[Interface]\u000b",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\r\n\nproto cudp\n<ca>\n</ca.\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "pr<oto tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[InterfAce]\nPrivateKey = abc\n[Peer]\n\n\n\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udp6\t",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "prrPROTOp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto tc",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\nproto udp\n<ca>\nx\n</ca>\n\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "protoudp[interface] K",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Inter&#0;face]\nPrivateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "`oto İ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udp6 PrivateKey -  ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\nproto <c6\nx\n</ca>\nient\nproto <c6\nx\n</ca>c6\nx\n</ca>c6\nx\n</ca>c6\nx\n</ca>c6\nx\n</ca>c6\nx\n</ca>\nient\nproto <c6\nx\n</ca>\nient\nproto <c6\nx\n</ca>\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[interface]\n<CA>\n \nudp6\ntcp4",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "protoo tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "protoclient#remote 1.2.3.4 1194PROTO ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "PrivateKey\nPrivateKey\nProto\nremote 1.2.3.4 1194\n[Interface]",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "pro",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\r\n\n \nudp\nK\nİ\n;\nPROTO",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client<CA>client\r\n_x<CA>privatekey",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "clip\n<ca\fca>\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "İ11#<CA>éPrivateKey",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "proto\r\n tkp\n tcp\n tcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "Proto\u000bclient\r\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": ";\n[interface]\n ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "é\n\t\nclient\n1\nremote 1.2.3.4 1194\nİ\n1\ntcp4",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\npropo udp\n<ca>\nx\n</ca>\n>\n>\n>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "proto\n\n\né\nclient",
+  "protocol": "wireguard"
+ },
+ {
+  "text": ";\n \n-",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\n\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "</ca>\nPrivateKey\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "pr ororororoto t",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\nproto udp\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "client\npr\n<ca>\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "clientr\nproto udp\n<ca>\nx\n</ca>\n\n</c\u0015a>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "[Interface]\nPryvateKey = abc\n[cp]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface]\nPrivateKey =⁦ abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface] tcp4 proto K [Interface]     K",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\nremote-cert-tls server\nverify-x509-name opengw.net name\n<ca>\nx\ndp\nx\ndp\nx\ndp\nx\ndp\nx\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "é\n1\nprivatekey\nclient\n\n\ntcp\ntcp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "proto \u0012ttİ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interfae]vateKey = abc\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "client\nproproto udp\n<ca>\u000ex\n</ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "1 Proto [Interface] \u000b udp6 udp   _x",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface] client \u000b PROTO \f",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "privatekey # ;  ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "clientclientprototcpé",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface]\nPrivateKey =\r\t ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interf ace]\nPrivaey = abc\n[Peer}",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "udp6\nudp\nPROTO\n[Interface]\n \né\nudp6",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[ہوم وائی فائیInterface]\nPrivateKey$= ab#\n[Peer]\n",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "clhent\nproto udp\n<ca>\nx\n</👨‍👩‍﻿👧ca>\n",
+  "protocol": "openvpn"
+ },
+ {
+  "text": ";[interface]\u000b",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "tcp4K\u000bKé- [interface]",
+  "protocol": "wireguard"
+ },
+ {
+  "text": " ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "# <ca> İ",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "udp6\nremote 1.2.3.4 1194\n</ca>\n[interface]\ntcp4\nudp",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\ud83d\u000f\udc68‍👩‍👧proto ",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "[Interface]\nPrivateKey c\n[Pdp6",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "\n\t\n<CA>\n#\nProto\nPROTO\n</ca>",
+  "protocol": "openvpn"
+ },
+ {
+  "text": "\u0015\u0015\u0015\u0015\u0015",
+  "protocol": "wireguard"
+ },
+ {
+  "text": "</ca>\n\u000b\nudp6\né\n<ca>\ntcp4",
+  "protocol": "openvpn"
+ }
+]

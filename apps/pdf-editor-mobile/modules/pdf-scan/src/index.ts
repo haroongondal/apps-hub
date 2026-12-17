@@ -1,4 +1,4 @@
-import { requireNativeModule, requireNativeView } from 'expo';
+import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { PermissionResponse } from 'expo-modules-core';
 import type { Ref } from 'react';
 import type { ViewProps } from 'react-native';
@@ -42,7 +42,8 @@ export interface PdfScanModule {
   saveImagesToGallery(paths: string[], album: string): Promise<number>;
   shareImages(paths: string[], chooserTitle: string): Promise<void>;
 }
-export const PdfScan = requireNativeModule<PdfScanModule>('PdfScan');
+export const PdfScan: PdfScanModule =
+  requireOptionalNativeModule<PdfScanModule>('PdfScan') ?? androidOnly<PdfScanModule>('Scanning is on Android only.');
 
 export type ScanHint = 'searching' | 'hold' | 'blurry' | 'focusing' | 'captured';
 export interface QuadEvent { quad: Quad | null; steady: number; hint: ScanHint }
@@ -69,3 +70,10 @@ export interface ScanCameraViewProps extends ViewProps {
   onCameraError?: (e: { nativeEvent: CameraErrorEvent }) => void;
 }
 export const ScanCameraView = requireNativeView<ScanCameraViewProps>('PdfScan');
+
+// Not linked on iOS ("platforms": ["android"]): every call rejects there instead of the import stopping the app at start.
+function androidOnly<T extends object>(message: string): T {
+  return new Proxy({} as T, {
+    get: (_target, key) => (typeof key !== 'string' || key === 'then' ? undefined : () => Promise.reject(new Error(message))),
+  });
+}

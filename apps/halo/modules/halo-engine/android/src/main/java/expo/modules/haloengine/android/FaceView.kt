@@ -15,6 +15,7 @@ import expo.modules.haloengine.core.Faces
 import expo.modules.haloengine.core.timeText
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 // The face is rebuilt once per minute (per second with seconds on), never per frame; onDraw only shifts and paints it.
 class FaceView(ctx: Context) : View(ctx) {
@@ -53,14 +54,18 @@ class FaceView(ctx: Context) : View(ctx) {
     removeCallbacks(tick)
     if (!isAttachedToWindow || width == 0 || height == 0) return
     val ms = System.currentTimeMillis()
+    // A Calendar keeps the zone it was made in; an always-on screen that stays up through a time zone change follows the new one.
+    now.timeZone = TimeZone.getDefault()
+    alarm.timeZone = now.timeZone
     now.timeInMillis = ms
     val o = input.options
     input.hour = now.get(Calendar.HOUR_OF_DAY)
     input.minute = now.get(Calendar.MINUTE)
     input.second = now.get(Calendar.SECOND)
     input.dateText = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), now).toString()
-    input.batteryPct = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100) ?: 0
-    input.charging = battery?.isCharging == true
+    // Integer.MIN_VALUE (or anything outside 0..100) means the level is unknown; -1 leaves the percent out.
+    input.batteryPct = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } ?: -1
+    input.charging = PowerWatch.pluggedNow(context)
     input.alarmText = if (o.alarm) alarms?.nextAlarmClock?.let {
       alarm.timeInMillis = it.triggerTime
       timeText(alarm.get(Calendar.HOUR_OF_DAY), alarm.get(Calendar.MINUTE), o.h24)

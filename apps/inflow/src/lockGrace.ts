@@ -4,9 +4,10 @@ export const PROMPT_GRACE_MS = 2 * 60 * 1000;
 let startedAt: number | null = null;
 let skippedAt: number | null = null;
 
+// The time Inflow left (skippedAt) is not touched: a prompt that begins while Inflow is in the background must not restart the
+// time away, or Inflow would come back unlocked however long it was gone.
 export function beginPermissionPrompt(now: number): void {
   startedAt = now;
-  skippedAt = null;
 }
 
 export function endPermissionPrompt(): void {
@@ -40,4 +41,15 @@ function activeDecision(now: number): LockDecision {
   const waited = now - skippedAt;
   skippedAt = null;
   return waited >= 0 && waited < PROMPT_GRACE_MS ? 'keep' : 'lock';
+}
+
+// A system permission dialog pauses Inflow (AppState goes to the background), so every request runs inside the grace;
+// without it the dialog locks the app and the screen that asked is gone when the owner comes back.
+export async function duringPermissionPrompt<T>(ask: () => Promise<T>, now: number = Date.now()): Promise<T> {
+  beginPermissionPrompt(now);
+  try {
+    return await ask();
+  } finally {
+    endPermissionPrompt();
+  }
 }

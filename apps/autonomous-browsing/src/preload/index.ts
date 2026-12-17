@@ -3,7 +3,9 @@ import { IpcChannels, type IpcChannel } from '../shared/ipc'
 import type { RoutineReview, Secret } from '../shared/routine-review'
 import type { ResumePlan, ResumeRefusal } from '../shared/resume'
 import type { SiteLandmark } from '../shared/site-memory'
+import type { Schedule, ScheduleInput } from '../shared/schedule'
 import type {
+  AiKeyStatus,
   AutomationHoldEvent,
   AutomationProgressEvent,
   BrowserStatus,
@@ -168,6 +170,11 @@ const api = {
       }
     }
   },
+  settings: {
+    aiKeyStatus: (): Promise<AiKeyStatus> => invoke(IpcChannels.settingsAiKeyStatus),
+    saveAiKey: (key: string): Promise<AiKeyStatus> => invoke(IpcChannels.settingsAiKeySave, key),
+    removeAiKey: (): Promise<AiKeyStatus> => invoke(IpcChannels.settingsAiKeyRemove)
+  },
   sites: {
     list: (): Promise<SiteOriginSummary[]> => invoke(IpcChannels.sitesList, {}),
     landmarks: (origin: string): Promise<SiteLandmark[]> =>
@@ -179,6 +186,20 @@ const api = {
       ipcRenderer.on(IpcChannels.sitesChanged, wrapped)
       return () => {
         ipcRenderer.removeListener(IpcChannels.sitesChanged, wrapped)
+      }
+    }
+  },
+  schedules: {
+    list: (): Promise<Schedule[]> => invoke(IpcChannels.schedulesList),
+    save: (input: ScheduleInput): Promise<Schedule> => invoke(IpcChannels.schedulesSave, input),
+    setEnabled: (id: string, enabled: boolean): Promise<Schedule> =>
+      invoke(IpcChannels.schedulesSetEnabled, { id, enabled }),
+    remove: (id: string): Promise<boolean> => invoke(IpcChannels.schedulesRemove, id),
+    onChanged(listener: () => void): () => void {
+      const wrapped = (): void => listener()
+      ipcRenderer.on(IpcChannels.schedulesChanged, wrapped)
+      return () => {
+        ipcRenderer.removeListener(IpcChannels.schedulesChanged, wrapped)
       }
     }
   }

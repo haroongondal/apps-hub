@@ -117,7 +117,8 @@ function upscaleEstimate(w, h, scale) {
 // are skipped. Returns [{ hex, share }], biggest first, shares summing to 1; fewer than `count` when the
 // image has fewer distinct colours, and [] when nothing is visible. Colours closer than 24 (RGB distance)
 // merge into the bigger one.
-function extractPalette(px, { count = 6, width, height } = {}) {
+// `stats`, for tests only, counts how often a box is summed (stats.sums).
+function extractPalette(px, { count = 6, width, height, stats } = {}) {
   if (width && height && px.length !== width * height * 4) throw new RangeError('pixels do not match width and height');
   const buckets = new Map();
   let total = 0;
@@ -131,7 +132,7 @@ function extractPalette(px, { count = 6, width, height } = {}) {
   }
   if (!total) return [];
   const mean = (b, ch) => b.sum[ch] / b.n;
-  const size = (box) => box.reduce((s, b) => s + b.n, 0);
+  const size = (box) => { if (stats) stats.sums = (stats.sums || 0) + 1; return box.reduce((s, b) => s + b.n, 0); };
   const boxes = [[...buckets.values()].sort((a, b) => a.key - b.key)];
   const widest = (box) => {
     const spans = [0, 1, 2].map((ch) => Math.max(...box.map((b) => mean(b, ch))) - Math.min(...box.map((b) => mean(b, ch))));
@@ -143,8 +144,9 @@ function extractPalette(px, { count = 6, width, height } = {}) {
     if (at < 0) break;
     const box = boxes[at], ch = widest(box);
     box.sort((a, b) => mean(a, ch) - mean(b, ch) || a.key - b.key);
+    const half = size(box) / 2; // once per cut: summing the box on every step made a noisy photo take seconds
     let seen = 0, cut = 0;
-    while (cut < box.length - 1 && seen + box[cut].n <= size(box) / 2) seen += box[cut++].n;
+    while (cut < box.length - 1 && seen + box[cut].n <= half) seen += box[cut++].n;
     cut = Math.max(1, cut);
     boxes.splice(at, 1, box.slice(0, cut), box.slice(cut));
   }
@@ -184,4 +186,12 @@ function contrastOf(hex) {
   return { white, black, text: useWhite ? '#ffffff' : '#000000', ratio, aa: ratio >= 4.5 };
 }
 
-if (typeof module === 'object') module.exports = { paletteFromPixels, enhanceValues, upscaleEstimate, extractPalette, contrastRatio, contrastOf };
+// An exported page's data: URL as bytes. Chromium answers "data:," when the canvas is larger than it can hold
+// (a big page at 3x), so that throws, and the export says it failed instead of saving an empty file.
+function dataURLtoBytes(url) {
+  const bytes = Uint8Array.from(atob(String(url).split(',')[1] || ''), c => c.charCodeAt(0));
+  if (!bytes.length) throw new Error('empty image');
+  return bytes;
+}
+
+if (typeof module === 'object') module.exports = { paletteFromPixels, enhanceValues, upscaleEstimate, extractPalette, contrastRatio, contrastOf, dataURLtoBytes };

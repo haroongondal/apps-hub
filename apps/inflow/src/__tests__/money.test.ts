@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { MoneySummary, Txn } from 'inflow-core';
-import { formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, shiftMonth, signedAmount, withinMonth } from '../money.ts';
+import { EXPORT_RANGES, EXPORT_WARNING, aboutAmount, exportMessage, formatAmount, monthLabel, monthOverview, monthRange, ordinal, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from '../money.ts';
 
 test('formatAmount groups thousands and keeps two decimals from integers', () => {
   assert.equal(formatAmount(150000, 'PKR'), 'PKR 1,500.00');
@@ -94,4 +95,36 @@ test('monthOverview orders currencies by size and keeps categories apart', () =>
 
 test('monthOverview is empty without accounts', () => {
   assert.deepEqual(monthOverview(summary([])), []);
+});
+
+test('aboutAmount rounds to two significant figures and says Rs for rupees', () => {
+  assert.equal(aboutAmount(800000, 'PKR'), 'Rs 8,000');
+  assert.equal(aboutAmount(795000, 'PKR'), 'Rs 8,000');
+  assert.equal(aboutAmount(1234000, 'PKR'), 'Rs 12,000');
+  assert.equal(aboutAmount(149900, 'PKR'), 'Rs 1,500');
+  assert.equal(aboutAmount(34900, 'PKR'), 'Rs 350');
+  assert.equal(aboutAmount(4500, 'PKR'), 'Rs 45');
+  assert.equal(aboutAmount(1099, 'USD'), 'USD 11');
+  assert.equal(aboutAmount(6000000, 'PKR'), 'Rs 60,000');
+});
+
+test('ordinal names days of the month', () => {
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '31st']);
+});
+
+test('repeatLine and repeatNext word a likely repeat', () => {
+  assert.equal(repeatLine({ cadence: 'monthly', day: 12, amount: 800000, currency: 'PKR' }), 'Usually around the 12th, about Rs 8,000');
+  assert.equal(repeatLine({ cadence: 'weekly', day: 1, amount: 150000, currency: 'PKR' }), 'Usually on Mondays, about Rs 1,500');
+  assert.equal(repeatNext('2026-12-12', 2026), 'Next likely 12 Dec');
+  assert.equal(repeatNext('2027-01-05', 2026), 'Next likely 5 Jan 2027');
+});
+
+test('the export warning matches the native copy and the ranges cover the four choices', () => {
+  const kt = readFileSync(`${import.meta.dirname}/../../modules/inflow-core/android/src/main/java/expo/modules/inflowcore/core/MoneyCsv.kt`, 'utf8');
+  assert.ok(kt.includes(`const val WARNING = "${EXPORT_WARNING}"`));
+  assert.deepEqual(EXPORT_RANGES.map((r) => r.key), ['month', 'three_months', 'year', 'all']);
+  for (const r of EXPORT_RANGES) assert.ok(kt.includes(r.key.toUpperCase()), r.key);
+  assert.equal(exportMessage(null), null);
+  assert.equal(exportMessage(1), 'Saved 1 transaction.');
+  assert.equal(exportMessage(42), 'Saved 42 transactions.');
 });

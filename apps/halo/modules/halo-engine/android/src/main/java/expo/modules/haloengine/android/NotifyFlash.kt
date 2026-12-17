@@ -63,8 +63,11 @@ object NotifyFlash {
   fun posted(ctx: Context, sbn: StatusBarNotification, map: NotificationListenerService.RankingMap?) {
     val c = ctx.applicationContext
     val pkg = sbn.packageName
-    // Never flash, so skip the settings decode.
-    if (sbn.isOngoing || pkg == c.packageName) return
+    // Never flash, so skip the settings decode; a key posted again as ongoing loses its always-on icon.
+    if (sbn.isOngoing || pkg == c.packageName) {
+      if (icons?.removed(sbn.key) == true) onIcons?.invoke()
+      return
+    }
     remember(c, pkg)
     val n = note(sbn, map)
     if (icons(c).posted(n)) onIcons?.invoke()
@@ -72,7 +75,7 @@ object NotifyFlash {
     val minute = minuteOfDay()
     val d = rules(c).onPosted(n, s, minute, System.currentTimeMillis())
     if (d == null) {
-      if (QuietHours.active(s.quiet.on, s.quiet.start, s.quiet.end, minute)) ProbeLog.log(c, "notify", "quiet hours, no flash pkg=$pkg")
+      if (QuietHours.active(s.quiet.on, s.quiet.start, s.quiet.end, minute)) ProbeLog.log(c, "notify", "quiet hours, no flash")
       return
     }
     HaloService.wake(c, d, flash(c, d, "flash"), "notification")
@@ -134,15 +137,16 @@ object NotifyFlash {
 
   private fun flash(ctx: Context, d: FlashDecision, why: String): Int {
     val colour = d.colour ?: AppIcons.colour(ctx, d.pkg)
-    ProbeLog.log(ctx, "notify", "$why pkg=${d.pkg} colour=${"#%06X".format(colour and 0xFFFFFF)} style=${d.style}")
+    ProbeLog.log(ctx, "notify", "$why colour=${"#%06X".format(colour and 0xFFFFFF)} style=${d.style}")
     HaloService.flash(ctx, d, colour)
     return colour
   }
 
   private fun schedule(ctx: Context) {
     main.removeCallbacks(remind)
-    val at = rules?.nextReminderAtMs(SettingsStore.load(ctx).notify) ?: return
-    main.postDelayed(remind, maxOf(0L, at - System.currentTimeMillis()))
+    val now = System.currentTimeMillis()
+    val at = rules?.nextReminderAtMs(SettingsStore.load(ctx).notify, now) ?: return
+    main.postDelayed(remind, maxOf(0L, at - now))
   }
 
   private fun remind() {

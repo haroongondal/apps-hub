@@ -152,4 +152,50 @@ class LinkSurfacesTest {
     val many = LinkSnapshot(briefing = (1L..9L).map { BriefingLine(it, "todo", "Line $it", null, false) })
     assertEquals(LinkSurfaces.AOD_BRIEFING, LinkSurfaces.aod(many, SettingsLinks(briefing = true), locked = false, now = now).briefing.size)
   }
+
+  private val notchHead = Regex("^(\\d+ waiting( · Briefing)?|Briefing)$")
+  private val unsafe = Regex("[\\p{Cc}\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u2028\\u2029]")
+
+  @Test fun theNotchCardRowNeverExistsWhileLocked() {
+    val nasty = full.copy(briefing = full.briefing + BriefingLine(99, "bill", "line\nbreak \u202Eflip \u2066iso\u2069", null, false))
+    for (waitingAod in listOf(false, true)) for (brief in listOf(false, true)) for (priv in listOf(false, true)) for (pulse in listOf(false, true)) {
+      val links = SettingsLinks(shieldPulse = pulse, waitingPulse = pulse, waitingAod = waitingAod, bubble = pulse, briefing = brief, briefingPrivate = priv)
+      assertNull("$links", LinkSurfaces.notchCard(nasty, links, locked = true, now = now))
+      assertNull("$links: no switch, no row", LinkSurfaces.notchCard(nasty, links.copy(waitingAod = false, briefing = false), locked = false, now = now))
+    }
+  }
+
+  @Test fun theNotchCardRowUnlockedIsHalosHeadAndAtMostThreeCleanLines() {
+    val long = "x".repeat(200)
+    val nasty = full.copy(
+      suggestions = listOf(suggestion(1, "Reply\nto\tAli\u202E"), suggestion(2, long)) + full.suggestions,
+      briefing = full.briefing + BriefingLine(0, "bill", "\u2066Bill\u2069 due\r\nnow", null, false),
+    )
+    for (waitingAod in listOf(false, true)) for (brief in listOf(false, true)) for (priv in listOf(false, true)) {
+      val links = SettingsLinks(waitingAod = waitingAod, briefing = brief, briefingPrivate = priv)
+      val card = LinkSurfaces.notchCard(nasty, links, locked = false, now = now)
+      val case = "$links"
+      if (!waitingAod && !brief) {
+        assertNull(case, card)
+        continue
+      }
+      card!!
+      assertTrue("$case: ${card.head}", notchHead.matches(card.head))
+      assertTrue(case, card.lines.size <= LinkSurfaces.NOTCH_LINES)
+      for (line in card.lines) {
+        assertFalse("$case: $line", unsafe.containsMatchIn(line))
+        assertTrue("$case: $line", line.length <= LinkShares.MAX_TEXT && line == line.trim() && "  " !in line)
+      }
+      val privateTexts = full.briefing.filter { it.personal }.map { it.text } + listOf("2 people at home", "1 person at home")
+      for (t in privateTexts) assertFalse("$case: private line $t on the Notch", t in card.lines)
+      assertTrue("$case: no names", card.lines.none { it == "Sara" || it == "Ali" || it == "Zara" })
+      if (waitingAod) assertEquals(case, "Reply to Ali", card.lines.first())
+    }
+    val both = LinkSurfaces.notchCard(nasty, SettingsLinks(waitingAod = true, briefing = true), locked = false, now = now)!!
+    assertEquals("${nasty.suggestions.size + nasty.deputy.size} waiting · Briefing", both.head)
+    assertEquals(listOf("Reply to Ali", "x".repeat(LinkShares.MAX_TEXT), "Bill due now"), both.lines)
+    val brief = LinkSurfaces.notchCard(nasty, SettingsLinks(briefing = true), locked = false, now = now)!!
+    assertEquals("Briefing", brief.head)
+    assertEquals(listOf("Bill due now", "Bill due 25 Nov", "2 to-dos today"), brief.lines)
+  }
 }

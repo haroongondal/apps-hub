@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { Button, Header, Notice, Screen, TabBar, ThemeProvider, useTheme } from '@apps-hub/ui';
-import DeputyAgent, { type Draft } from 'deputy-agent';
+import DeputyAgent, { type Draft, type QuickDraft } from 'deputy-agent';
 import { AppsScreen } from './src/AppsScreen';
 import { Drafts } from './src/Drafts';
 import { History } from './src/History';
+import { QuickDraftSheet } from './src/QuickDraftSheet';
 import { Repeating } from './src/Repeating';
 import { RunPanel } from './src/RunPanel';
 import { SavedTasks } from './src/SavedTasks';
 import { SettingsScreen } from './src/SettingsScreen';
 import { SharedTextSheet, type SharedInput } from './src/SharedTextSheet';
-import { setupComplete, setupRows } from './src/setup';
+import { draftsWaiting, newestDraft } from './src/runText';
+import { setupComplete, setupRows, stopped } from './src/setup';
+import { draftRow } from './src/share';
 
 type Tab = 'tasks' | 'repeat' | 'apps' | 'settings';
 
@@ -33,9 +36,17 @@ function Home() {
   const { c } = useTheme();
   const [state, setState] = useState(() => DeputyAgent.getServiceState());
   const [tab, setTab] = useState<Tab>('tasks');
+  // Where Settings should scroll to when it opens: Limits, from a capped task's "Raise the limit".
+  const [settingsAt, setSettingsAt] = useState<'limits' | null>(null);
+  const raiseLimit = useCallback(() => {
+    setSettingsAt('limits');
+    setTab('settings');
+  }, []);
+  const settingsReached = useCallback(() => setSettingsAt(null), []);
 
   const [drafts, setDrafts] = useState<Draft[]>(() => DeputyAgent.listDrafts());
   const [shared, setShared] = useState<{ key: number; input: SharedInput } | null>(null);
+  const [quick, setQuick] = useState<{ key: number; input: QuickDraft } | null>(null);
 
   const refresh = useCallback(() => setState(DeputyAgent.getServiceState()), []);
 
@@ -44,6 +55,7 @@ function Home() {
   const open = useCallback((input: SharedInput) => {
     if (proposal.current) DeputyAgent.settleProposal(proposal.current, false);
     proposal.current = input.proposalId;
+    setQuick(null);
     setTab('tasks');
     setShared({ key: Date.now(), input });
   }, []);
@@ -61,12 +73,26 @@ function Home() {
     if (p) open({ id: null, instruction: p.instruction, text: p.text, subject: null, cut: false, source: p.source, apps: p.apps, proposalId: p.id });
   }, [open]);
 
+  // The tile or a pinned saved task: a draft sheet only. It replaces an open share sheet the way a new share does.
+  const takeQuick = useCallback(() => {
+    const q = DeputyAgent.takeQuickDraft();
+    if (!q) return;
+    close(false);
+    setTab('tasks');
+    setQuick({ key: Date.now(), input: q });
+  }, [close]);
+
   useEffect(() => {
     takeShare();
     takeProposal();
-    const subs = [DeputyAgent.addListener('onShare', takeShare), DeputyAgent.addListener('onProposal', takeProposal)];
+    takeQuick();
+    const subs = [
+      DeputyAgent.addListener('onShare', takeShare),
+      DeputyAgent.addListener('onProposal', takeProposal),
+      DeputyAgent.addListener('onQuickDraft', takeQuick),
+    ];
     return () => subs.forEach((s) => s.remove());
-  }, [takeShare, takeProposal]);
+  }, [takeShare, takeProposal, takeQuick]);
 
   useEffect(() => DeputyAgent.setPalette(JSON.stringify(c)), [c]);
   // Here, not in RunPanel: a run can end while another tab is open.
@@ -80,6 +106,13 @@ function Home() {
   }, [refresh]);
 
   const openSetup = <Button label="Open setup" variant="secondary" size="sm" onPress={() => setTab('settings')} />;
+  const openDraft = useCallback(
+    (d: Draft) => open({ id: d.id, instruction: d.instruction, text: d.text, subject: d.subject, cut: false, source: d.source, apps: d.apps, proposalId: null }),
+    [open],
+  );
+  // P4: drafts wait below the fold, so a notice above the task field says so. Opening a draft only shows its sheet.
+  const waiting = draftsWaiting(drafts.map((d) => ({ ...draftRow(d), createdAt: d.createdAt })));
+  const newest = newestDraft(drafts);
 
   return (
     <>
@@ -91,6 +124,10 @@ function Home() {
               <Notice tone="danger" title="Deputy is off" action={openSetup}>
                 Turn on the Deputy accessibility service. Without it Deputy cannot read or tap other apps.
               </Notice>
+            ) : stopped(state) ? (
+              <Notice tone="danger" title="Deputy was stopped" action={openSetup}>
+                The accessibility service is switched on but not running. Switch it off and on again in Accessibility settings.
+              </Notice>
             ) : (
               !setupComplete(setupRows(state)) && (
                 <Notice tone="warn" title="Setup isn't finished" action={openSetup}>
@@ -98,10 +135,15 @@ function Home() {
                 </Notice>
               )
             )}
-            <RunPanel state={state} refresh={refresh} />
+            {waiting && (
+              <Notice tone="accent" title={waiting.title} action={<Button label="Open" variant="secondary" size="sm" onPress={() => newest && openDraft(newest)} />}>
+                {waiting.body}
+              </Notice>
+            )}
+            <RunPanel state={state} refresh={refresh} onRaiseLimit={raiseLimit} />
             <Drafts
               drafts={drafts}
-              onOpen={(d) => open({ id: d.id, instruction: d.instruction, text: d.text, subject: d.subject, cut: false, source: d.source, apps: d.apps, proposalId: null })}
+              onOpen={openDraft}
               onDelete={(d) => {
                 DeputyAgent.deleteDraft(d.id);
                 setDrafts(DeputyAgent.listDrafts());
@@ -113,7 +155,7 @@ function Home() {
         )}
         {tab === 'repeat' && <Repeating state={state} />}
         {tab === 'apps' && <AppsScreen />}
-        {tab === 'settings' && <SettingsScreen state={state} refresh={refresh} />}
+        {tab === 'settings' && <SettingsScreen state={state} refresh={refresh} at={settingsAt} onAt={settingsReached} />}
       </View>
       <TabBar tabs={TABS} value={tab} onChange={setTab} />
       {shared && (
@@ -126,6 +168,7 @@ function Home() {
           refresh={refresh}
         />
       )}
+      {quick && <QuickDraftSheet key={quick.key} input={quick.input} state={state} onClose={() => setQuick(null)} refresh={refresh} />}
     </>
   );
 }

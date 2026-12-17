@@ -8,7 +8,7 @@ import type { Tone } from '@apps-hub/ui';
 import type { VpnNode } from 'open-tunnel-core';
 
 import type { TunnelSnapshot } from '../tunnel/tunnel-client.ts';
-import { countryLabel } from './format.ts';
+import { countryCode, countryLabel } from './format.ts';
 
 /** One tone per contract state; all six values render distinctly. The
  * three groups are deliberately separated so busy can never be mistaken
@@ -87,4 +87,15 @@ export function shieldCopy(
         action: 'Connects the selected relay, or the best one',
       };
   }
+}
+
+/**
+ * The node the docked shield shows and connects to. While a tunnel is up or moving it is always the active node. While
+ * settled, the last relay counts only if it is in the chosen country: after the owner picks another country, a tap
+ * finds the best relay there (the job the home screen's "Connect to the best relay" row did before Wave 27).
+ */
+export function shieldTarget(activeNode: VpnNode | null, country: string | null, state: TunnelSnapshot['state']): VpnNode | null {
+  if (activeNode === null) return null;
+  if (state !== 'disconnected' && state !== 'error') return activeNode;
+  return country === null || countryCode(activeNode) === country ? activeNode : null;
 }

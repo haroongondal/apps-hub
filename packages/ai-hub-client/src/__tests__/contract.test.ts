@@ -14,6 +14,8 @@ import {
   parseEmbed,
   parseTranscribe,
   transcribeJson,
+  TRANSCRIBE_LANGUAGES,
+  type ChatMessage,
 } from '../contract.ts';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../../fixtures/contract.json', import.meta.url), 'utf8'));
@@ -34,11 +36,60 @@ test('builders write exactly the requests the hub is tested against', () => {
   const audio = { file: '/n.m4a', fileName: 'note.m4a', mime: 'audio/mp4' };
   assert.deepEqual(JSON.parse(transcribeJson(audio, 'audio-1')), req.transcribe);
   assert.deepEqual(JSON.parse(transcribeJson({ ...audio, segments: true }, 'audio-2')), req.transcribeSegments);
+  assert.deepEqual(JSON.parse(transcribeJson({ ...audio, segments: true, language: 'ur' }, 'audio-3')), req.transcribeLanguage);
+});
+
+test('a transcription with a language asks for apiVersion 3; without one it stays at 1 or 2 and sends no language', () => {
+  const audio = { file: '/n.m4a', fileName: 'note.m4a', mime: 'audio/mp4' };
+  const out = (extra: object) => JSON.parse(transcribeJson({ ...audio, ...extra }, 'r'));
+  assert.equal(out({}).apiVersion, 1);
+  assert.equal(out({ segments: true }).apiVersion, 2);
+  assert.equal('language' in out({ segments: true }), false);
+  for (const language of TRANSCRIBE_LANGUAGES) {
+    assert.equal(out({ language }).apiVersion, 3);
+    assert.equal(out({ language }).language, language);
+  }
+  assert.equal('language' in out({ language: undefined }), false);
+  assert.throws(() => transcribeJson({ ...audio, language: 'fr' as never }, 'r'), (e: unknown) => e instanceof AiHubError && e.kind === 'invalid');
 });
 
 test('only requests that use dimensions or segments ask for apiVersion 2', () => {
   for (const name of ['chat', 'vision', 'embed', 'transcribe']) assert.equal(req[name].apiVersion, 1, name);
   for (const name of ['embedDimensions', 'transcribeSegments']) assert.equal(req[name].apiVersion, 2, name);
+});
+
+test('apiVersion 3 is asked for only by a request that needs it', () => {
+  const messages: ChatMessage[] = [{ role: 'user', content: 'Hi' }];
+  const version = (extra: object, msgs: ChatMessage[] = messages) => JSON.parse(chatJson('chat', { messages: msgs, ...extra }, 'r')).apiVersion;
+  assert.equal(version({}), 1);
+  assert.equal(version({ toolChoice: 'required' }), 3);
+  assert.equal(version({ reasoningEffort: 'low' }), 3);
+  assert.equal(version({ service: 'gemini' }), 3);
+  assert.equal(version({ wantRaw: true }), 3);
+  assert.equal(version({ wantRaw: false }), 1);
+  const picture: ChatMessage = { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } }] };
+  assert.equal(version({}, [picture]), 3);
+  assert.equal(JSON.parse(chatJson('chat', { messages, wantRaw: true }, 'r')).toolChoice, undefined);
+});
+
+test('the version 3 chat request and reply match the hub fixture', () => {
+  const r = req.chatV3;
+  const built = chatJson('chat', { messages: r.messages, tools: r.tools, maxTokens: 300, toolChoice: 'required', reasoningEffort: 'low', service: 'gemini' }, 'chat-3');
+  assert.deepEqual(JSON.parse(built), r);
+  const out = parseChat(reply('chatV3'));
+  assert.deepEqual(out.raw, fixture.replies.chatV3.raw);
+  assert.equal(out.service, 'gemini');
+  assert.equal(out.toolCalls[0].name, 'look');
+});
+
+test('a version 2 reply has no raw and still parses, and extra reply fields are ignored', () => {
+  const v2 = parseChat(reply('chat'));
+  assert.equal(v2.raw, undefined);
+  assert.equal(v2.service, undefined);
+  const extra = parseChat(JSON.stringify({ ...fixture.replies.chat, somethingNew: { a: 1 } }));
+  assert.deepEqual(extra, v2);
+  // A raw that is not an assistant message is dropped, never passed on.
+  assert.equal(parseChat(JSON.stringify({ ...fixture.replies.chat, raw: { role: 'user' } })).raw, undefined);
 });
 
 test('embed splits texts into batches of at most 8, each with its own id', () => {
@@ -85,10 +136,23 @@ test('a reply that does not match the contract is a provider error, never a sile
   bad(() => parseEmbed(reply('embed'), 3));
   bad(() => parseEmbed('{"vectorsB64":["AAAA"],"dims":2,"model":"m"}', 1));
   bad(() => parseEmbed('{"vectorsB64":["AAA"],"dims":0,"model":"m"}', 1));
+  // An empty vector from an older hub: every length matches dims 0, but it is no embedding.
+  bad(() => parseEmbed('{"vectorsB64":[""],"dims":0,"model":"m"}', 1));
+  bad(() => parseEmbed('{"vectorsB64":["",""],"dims":0,"model":"m"}', 2));
   bad(() => parseTranscribe(reply('transcribe'), true));
   bad(() => parseTranscribe('{"text":"x","segments":[{"start":"0","end":1,"text":"x"}]}', true));
   bad(() => mergeEmbeds([]));
   bad(() => mergeEmbeds([{ vectors: [], dims: 2, model: 'm' }, { vectors: [], dims: 3, model: 'm' }]));
+});
+
+test('embed batches from two models never merge: vectors from different models cannot be compared', () => {
+  // A request of more than 8 texts goes out in batches; if the owner changes the Embeddings model in AI hub between two
+  // batches (same dimensions), the reply would say only the first model and Nexus's model check would store both kinds.
+  const a = { vectors: [new Float32Array(2)], dims: 2, model: 'gemini-embedding-001' };
+  const b = { vectors: [new Float32Array(2)], dims: 2, model: 'text-embedding-004' };
+  assert.throws(() => mergeEmbeds([a, b]), (e: unknown) => e instanceof AiHubError && e.kind === 'provider-error');
+  assert.throws(() => mergeEmbeds([a, a, b]), AiHubError);
+  assert.equal(mergeEmbeds([a, a]).model, 'gemini-embedding-001');
 });
 
 test('embed batches merge in order', () => {

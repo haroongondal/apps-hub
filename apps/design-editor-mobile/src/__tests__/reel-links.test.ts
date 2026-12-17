@@ -55,6 +55,15 @@ test('a long caption is shortened to fit 300, never in the middle of an emoji', 
   for (const app of DEPUTY_APPS) assert.ok(validateExtras(PROPOSE_TASK, draft('x'.repeat(TARGET_MAX), 'y'.repeat(2000), app.key)).ok);
 });
 
+test('a pasted caption of any length is cut in one pass: the tap never freezes the screen', () => {
+  const caption = 'word \u{1F600} '.repeat(5_000); // 40,000 UTF-16 units, emoji included
+  const started = performance.now();
+  const task = draft('the Family group', caption).task;
+  assert.ok(performance.now() - started < 1000, `took ${Math.round(performance.now() - started)} ms`);
+  assert.ok(task.length <= 300 && task.endsWith('…'));
+  assert.equal(task, draft('the Family group', caption.slice(0, 600)).task, 'the same cut as for a short caption');
+});
+
 test('who to send it to is never cut: empty or too long is refused with a sentence', () => {
   const empty = deputyDraft('   ', 'caption', '', FILE);
   assert.equal(empty.ok, false);

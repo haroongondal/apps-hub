@@ -65,6 +65,10 @@ class Policy(
   }
 
   private fun readOnly(action: Action, target: NodeRef?, modelFlag: Boolean): Verdict {
+    // A read-only browser still opens any site, and the address carries what Deputy read: ask, as in a standard one.
+    if (!modelFlag && action is Action.OpenLink && action.handler in browsers && action.url.substringBefore(':').lowercase() in WEB) {
+      return Verdict.Confirm("Open link", action.url)
+    }
     val looks = action is Action.Scroll || action is Action.Swipe || action is Action.Press ||
       action is Action.Wait || action is Action.Look || action is Action.OpenApp || action is Action.OpenLink || action is Action.OpenSettings
     val safeTap = (action is Action.Tap || action is Action.TapAt) && target?.label != null && VerbMatcher.match(target) == null

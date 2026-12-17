@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomBytes } from '../crypto.ts';
 import type { Entry } from '../entry.ts';
-import { headerToJson, openEntry, sealEntry, toBase64 } from '../format.ts';
+import { fromBase64, headerToJson, openEntry, sealEntry, toBase64 } from '../format.ts';
 import type { Header } from '../format.ts';
 import { syncOnce } from '../sync/client.ts';
 import type { PullResponse, PushRequest, WireRecord } from '../sync/protocol.ts';
@@ -389,4 +389,33 @@ test('unreadableLocalSurvivesAPull', async () => {
   const report = await sync(store, s.t);
   assert.deepEqual([report.pulled, report.pushed, report.blocked], [1, 0, 2]);
   assert.deepEqual([store.records.get(id(1)), store.records.get(id(2))], [{ sealed: x, rev: 2, dirty: false }, { sealed: y, rev: 1, dirty: true }]);
+});
+
+// A push reply whose rev the server cannot have given (at or below the base, above its own latestRev, below zero) is not taken
+// as the upload's rev: the entry stays waiting and the next pull finds the server's copy. Taking a rev that is too high would
+// hide every later change to the entry and make each later edit of it a 409 for good.
+test('aPushReplyWithARevTheServerCannotHaveGivenIsNotTakenAsUploaded', async () => {
+  for (const lie of [(r: number) => r + 1000, () => -5, () => 0, (r: number) => r - 1]) {
+    const s = server();
+    s.put(id(1), await seal(1));
+    const store = await device();
+    await sync(store, s.t);
+    await store.commit({ records: [{ id: id(1), sealed: await seal(1, login('mine', T + 1)) }] });
+    const lying: Transport = {
+      ...s.t,
+      async push(token, req) {
+        const res = await s.t.push(token, req);
+        return 'revs' in res ? { ...res, revs: res.revs.map((x) => ({ ...x, rev: lie(x.rev) })) } : res;
+      },
+    };
+    assert.equal((await sync(store, lying)).pushed, 0);
+    assert.equal(store.records.get(id(1))?.dirty, true);
+    // Another device changes it; this one must see that change, then upload its own next edit on top.
+    s.put(id(1), await seal(1, login('theirs', T + 2)));
+    await sync(store, s.t);
+    assert.equal(((await entries(store))[id(1)] as { name: string }).name, 'theirs');
+    await store.commit({ records: [{ id: id(1), sealed: await seal(1, login('mine again', T + 3)) }] });
+    assert.equal((await sync(store, s.t)).pushed, 1);
+    assert.equal(((await openEntry(vaultKey, id(1), fromBase64(s.rows.get(id(1))!.ciphertext))) as { name: string }).name, 'mine again');
+  }
 });

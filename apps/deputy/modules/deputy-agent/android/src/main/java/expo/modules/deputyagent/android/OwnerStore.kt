@@ -4,6 +4,7 @@ import android.content.Context
 import expo.modules.deputyagent.core.DefaultTrust
 import expo.modules.deputyagent.core.Draft
 import expo.modules.deputyagent.core.SavedTask
+import expo.modules.deputyagent.core.SpeechLanguage
 import expo.modules.deputyagent.core.Settings
 import expo.modules.deputyagent.core.TrustLevel
 import expo.modules.deputyagent.core.TrustTable
@@ -24,6 +25,13 @@ object OwnerStore {
     val next = try { Settings.fromMap(input) } catch (e: IllegalArgumentException) { return e.message }
     prefs(c).edit().putString("settings", next.toJson(System.currentTimeMillis())).apply()
     return null
+  }
+
+  /** Kept beside the other owner settings, outside the `settings` JSON; English until the owner picks another. */
+  fun speechLanguage(c: Context): SpeechLanguage = SpeechLanguage.fromId(prefs(c).getString("speechLanguage", null))
+
+  fun setSpeechLanguage(c: Context, id: String) {
+    prefs(c).edit().putString("speechLanguage", SpeechLanguage.fromId(id).id).apply()
   }
 
   fun trust(c: Context): TrustTable = trustCache ?: TrustTable(
@@ -71,6 +79,15 @@ object OwnerStore {
     return mapOf("id" to t.id, "error" to null)
   }
 
+  /** Adds the saved tasks of an import the owner confirmed; their ids are new, so nothing here is overwritten. */
+  @Synchronized
+  fun addImportedTasks(c: Context, added: List<SavedTask>) {
+    if (added.isEmpty()) return
+    val have = tasks(c)
+    val fresh = added.filter { a -> have.none { it.task.trim() == a.task.trim() } }
+    writeTasks(c, have + fresh.map { SavedTask(UUID.randomUUID().toString().take(8), it.name, it.task, it.apps) })
+  }
+
   fun deleteTask(c: Context, id: String) = writeTasks(c, tasks(c).filter { it.id != id })
 
   fun toMap(t: SavedTask): Map<String, Any> = mapOf("id" to t.id, "name" to t.name, "task" to t.task, "apps" to t.apps)
@@ -115,6 +132,13 @@ object OwnerStore {
 
   /** Written when Deputy opens or a run ends; a link query only reads it. */
   fun heartbeat(c: Context) = linkPrefs(c).edit().putLong("last_seen_at", System.currentTimeMillis()).apply()
+
+  /** What carried the last successful step: "hub" or "own". Written only when it changes. */
+  fun recordAiSource(c: Context, source: String) {
+    if (aiSource(c) != source) linkPrefs(c).edit().putString("ai_source", source).apply()
+  }
+
+  fun aiSource(c: Context): String? = linkPrefs(c).getString("ai_source", null)
 
   fun lastSeen(c: Context): Long? = linkPrefs(c).getLong("last_seen_at", -1L).takeIf { it >= 0 }
 

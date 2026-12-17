@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, View } from 'react-native';
 import { Button, Empty, Group, Header, Notice, Pill, Row, Screen, Text, space } from '@apps-hub/ui';
 import { appHealthShare, type AppHealthRow } from '@apps-hub/app-link-contract';
 import StoreInstaller from 'store-installer';
+import { acceptResult, nextRequestId } from './read-order.ts';
 import { AUTOSTART_STEPS, SERVICES, appHealth, healthApps, needsAutostart, parseHealthRow, type Fix, type HealthApp, type Line } from './health.ts';
 
-interface Snapshot {
+export interface Snapshot {
   apps: HealthApp[];
   settings: { accessibility: string | null; listeners: string | null };
   reports: (AppHealthRow | null)[];
@@ -13,7 +14,8 @@ interface Snapshot {
 
 const TEXT_TONE = { ok: 'ok', warn: 'warn', neutral: 'muted' } as const;
 
-async function readHealth(): Promise<Snapshot> {
+/** One read of every installed app's health; the Store list (ST1) and this screen use the same read. */
+export async function readHealth(): Promise<Snapshot> {
   const apps = healthApps((pkg) => StoreInstaller.getInstalledVersion(pkg) !== null);
   const settings = StoreInstaller.getServiceSettings();
   const now = Date.now();
@@ -55,23 +57,31 @@ function HealthLine({ line, app }: { line: Line; app: HealthApp }) {
   );
 }
 
-export function HealthScreen({ names, onBack }: { names: Record<string, string>; onBack: () => void }) {
+/** `about`: each app's one-line description from the manifest (ST3); an app without one shows no line. */
+export function HealthScreen({ names, about = {}, onBack, onOpenLinks }: { names: Record<string, string>; about?: Record<string, string>; onBack: () => void; onOpenLinks: () => void }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const reads = useRef(0);
+  // Only the newest read lands: one started before the owner changed a setting must not replace the read made on return.
   const load = useCallback(async () => {
+    const id = nextRequestId(reads);
     setLoading(true);
     try {
-      setSnap(await readHealth());
+      const next = await readHealth();
+      if (acceptResult(reads.current, id)) setSnap(next);
     } finally {
-      setLoading(false);
+      if (acceptResult(reads.current, id)) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && load());
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      nextRequestId(reads); // a read still on its way after Back lands nowhere
+    };
   }, [load]);
 
   useEffect(() => {
@@ -88,7 +98,11 @@ export function HealthScreen({ names, onBack }: { names: Record<string, string>;
     <Screen scroll refreshing={loading} onRefresh={load}>
       <Header title="Setup and health" subtitle="What each of your apps needs on this phone, and whether it has it." trailing={back} />
 
-      {snap && snap.apps.length === 0 && <Empty title="No apps installed yet" body="Install an app from Store and it shows up here." />}
+      <Group>
+        <Row title="What your apps share" subtitle="Every link between your apps and the switches that turn each on." onPress={onOpenLinks} />
+      </Group>
+
+      {snap && snap.apps.length === 0 && <Empty title="No apps installed yet" body="Install an app from Store and it shows up here." action={<Button label="Show the apps" variant="secondary" onPress={onBack} />} />}
 
       {snap && snap.apps.length > 0 && (
         <Group title="Your apps" footer="Pull down to check again after you change a setting.">
@@ -105,6 +119,11 @@ export function HealthScreen({ names, onBack }: { names: Record<string, string>;
                   </View>
                 }
               >
+                {about[app.id] && (
+                  <Text variant="meta" tone="muted">
+                    {about[app.id]}
+                  </Text>
+                )}
                 {health.lines.map((line) => (
                   <HealthLine key={line.label} line={line} app={app} />
                 ))}

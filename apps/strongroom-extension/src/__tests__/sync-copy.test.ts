@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SyncStatus } from '../service.ts';
-import { syncLines } from '../sync-copy.ts';
+import { syncLines, syncedAt } from '../sync-copy.ts';
 
-const base: SyncStatus = { available: true, state: 'idle', lastSyncAt: 1, blocked: 0, quarantined: 0, pendingUpdate: false, error: null, keyLost: false };
+const base: SyncStatus = { available: true, state: 'idle', lastSyncAt: 1, blocked: 0, quarantined: 0, pendingUpdate: false, error: null, keyLost: false, paused: false };
 const lines = (over: Partial<SyncStatus>) => syncLines({ ...base, ...over }, () => '10:00');
 const text = (over: Partial<SyncStatus>) => lines(over).join(' ');
 
@@ -35,4 +35,22 @@ test('the other states keep their one line', () => {
   assert.deepEqual(lines({ state: 'syncing' }), ['Syncing…']);
   assert.match(text({ blocked: 2 }), /2 items couldn't be synced and were left as they are/);
   assert.match(text({ quarantined: 1 }), /1 item on the vault server couldn't be read here and was left untouched/);
+});
+
+test('a paused sync says to unlock, not that it failed', () => {
+  const copy = text({ paused: true });
+  assert.match(copy, /Sync paused\. Unlock to continue\./);
+  assert.doesNotMatch(copy, /stopped|error/i);
+});
+
+test('a sync from an earlier day names the day, so last week never reads as today', () => {
+  const now = new Date(2026, 11, 3, 9, 30).getTime();
+  const today = syncedAt(new Date(2026, 11, 3, 8, 5).getTime(), now);
+  const lastWeek = syncedAt(new Date(2026, 10, 26, 8, 5).getTime(), now);
+  const lastYear = syncedAt(new Date(2025, 11, 3, 8, 5).getTime(), now);
+  assert.doesNotMatch(today, /26|Nov|2025/);
+  assert.match(lastWeek, /26/);
+  assert.notEqual(lastWeek, today);
+  assert.match(lastYear, /2025/);
+  assert.match(syncLines({ ...base, lastSyncAt: new Date(2026, 10, 26, 8, 5).getTime() }, (at) => syncedAt(at, now)).join(' '), /^Synced at .*26/);
 });

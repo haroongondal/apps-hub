@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["expo.modules.inflowcore.InflowCoreModule"]
+    "modules": ["expo.modules.inflowcore.InflowCoreModule", "expo.modules.inflowcore.InflowWifiModule"]
   }
 }

@@ -11,6 +11,7 @@ import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.AtomicFile
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
+import expo.modules.strongroomvault.core.Backup
 import expo.modules.strongroomvault.core.EmailRecovery
 import expo.modules.strongroomvault.core.ImportResult
 import expo.modules.strongroomvault.core.MigrationImport
@@ -42,6 +43,8 @@ import kotlin.concurrent.thread
 object VaultHolder {
   internal const val AUTO_LOCK = "autoLockMinutes"
   internal const val BIOMETRIC = "biometricEnabled"
+  // Set when Strongroom turned fingerprint unlock off itself (Android dropped the key after a fingerprint was added), so the app can say so.
+  internal const val BIOMETRIC_DROPPED = "biometricDropped"
   internal const val PASSWORD_BOOT = "passwordUnlockBoot"
   internal const val PALETTE = "palette"
   internal const val LAST_UNLOCK_MS = "lastUnlockMs"
@@ -62,6 +65,9 @@ object VaultHolder {
 
   @Volatile internal var pendingImport: ImportResult? = null
   @Volatile internal var pendingImportName: String? = null
+
+  /** A backup file the owner picked on Setup, read but not yet opened; dropped on restore or cancel. Holds only sealed data. */
+  @Volatile internal var pendingBackup: Backup? = null
 
   /** The Authenticator export (§15.5): raw batch URIs by batch index, the export's batch size, and the review. */
   @Volatile internal var pendingMigration: MutableMap<Int, String>? = null
@@ -263,6 +269,7 @@ object VaultHolder {
     }
     if (sealed == null || cipher == null) {
       disableBiometric(context)
+      prefs(context).edit().putBoolean(BIOMETRIC_DROPPED, true).commit()
       return onResult(false)
     }
     prompt = BiometricKey.prompt(activity, cipher, "Unlock Strongroom", "Use master password", description) { done ->
@@ -307,7 +314,7 @@ object VaultHolder {
       val ok = try {
         done != null && run {
           file(context, BIOMETRIC_FILE).write(iv + done.doFinal(key))
-          prefs(context).edit().putBoolean(BIOMETRIC, true).commit()
+          prefs(context).edit().putBoolean(BIOMETRIC, true).remove(BIOMETRIC_DROPPED).commit()
         }
       } catch (e: Exception) {
         false

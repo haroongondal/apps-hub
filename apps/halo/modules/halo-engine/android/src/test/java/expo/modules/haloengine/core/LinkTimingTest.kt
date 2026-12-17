@@ -2,6 +2,7 @@ package expo.modules.haloengine.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkTimingTest {
@@ -44,6 +45,52 @@ class LinkTimingTest {
     assertNull(g.onOpen(t + 20_000))
     g.cancel()
     assertEquals(t + RereadGate.MIN_GAP_MS, g.onOpen(t + 30_000))
+  }
+
+  private class Posted {
+    val delays = mutableListOf<Long>()
+    var removed = 0
+
+    fun slot() = RereadSlot(RereadGate(), { delays += it }, { removed++ }, { 1_000_000L })
+  }
+
+  @Test fun aSlotPostsTheReadAfterTheGatesDelayAndKeepsOnlyOnePending() {
+    val p = Posted()
+    val slot = p.slot()
+    slot.ping()
+    assertEquals(listOf(RereadGate.SETTLE_MS), p.delays)
+    slot.ping()
+    assertEquals(1, p.delays.size)
+  }
+
+  // Links.stop() (the service ends) and Links.clear() (every link switch off) both call slot.cancel().
+  @Test fun cancelTakesThePostedReadOffTheClockAndFreesTheGate() {
+    val p = Posted()
+    val slot = p.slot()
+    slot.opened()
+    slot.opened()
+    assertEquals(1, p.delays.size)
+    val removedBefore = p.removed
+    slot.cancel()
+    assertEquals(removedBefore + 1, p.removed)
+    slot.opened()
+    assertEquals(2, p.delays.size)
+  }
+
+  @Test fun withoutCancelARequestStaysPendingAndBlocksTheNextOne() {
+    val p = Posted()
+    val slot = p.slot()
+    slot.ping()
+    slot.opened()
+    slot.stale()
+    assertEquals(1, p.delays.size)
+  }
+
+  @Test fun cancelBeforeAnyRequestIsHarmless() {
+    val p = Posted()
+    p.slot().cancel()
+    assertEquals(1, p.removed)
+    assertEquals(emptyList<Long>(), p.delays)
   }
 
   @Test fun theAlwaysOnScreenRereadsOnlyDataOlderThanFifteenMinutes() {
@@ -91,5 +138,21 @@ class LinkTimingTest {
     assertNull(st.show)
     assertEquals(t + LinkPulse.WAITING_EVERY_MS, st.nextAt)
     assertEquals(PulseKind.WAITING, LinkPulse.step(st.state, shield = false, waiting = true, quiet = false, now = st.nextAt!!).show)
+  }
+
+  // Links.evaluate posts the next step at nextAt - now; a time already past would run it again at once, in a loop on the main
+  // thread for as long as the screen stays dark or quiet hours last.
+  @Test fun aPulseDueWhileDarkOrQuietWaitsAWholePeriodInsteadOfSpinning() {
+    val shown = LinkPulse.step(PulseState(), shield = true, waiting = true, quiet = false, now = t)
+    val bumped = LinkPulse.step(shown.state, shield = true, waiting = true, quiet = false, now = t + LinkPulse.BUMPED_MS)
+    var st = bumped
+    var now = t + 2 * 60 * 60_000L
+    for (i in 0 until 5) {
+      st = LinkPulse.step(st.state, shield = true, waiting = true, quiet = true, now = now)
+      assertNull(st.show)
+      assertTrue("next check ${st.nextAt} must be after $now", st.nextAt!! > now)
+      now = st.nextAt!!
+    }
+    assertEquals(PulseKind.SHIELD, LinkPulse.step(st.state, shield = true, waiting = true, quiet = false, now = now).show)
   }
 }

@@ -4,7 +4,7 @@ import { Pill, Row, Text } from '@apps-hub/ui';
 import type { Item } from 'inflow-core';
 import { whenLabel } from './format.ts';
 import { mediaCountLabel } from './media.ts';
-import { itemName } from './records.ts';
+import { SCAM_CHIP, itemName } from './records.ts';
 
 // One saved message as a Row: Home's Important list and every list screen show it the same way. `menu` is the row's RecordMenu.
 export function ItemRow({ item, now, onPress, menu }: { item: Item; now: number; onPress: () => void; menu?: React.ReactNode }) {
@@ -32,6 +32,7 @@ export function ItemRow({ item, now, onPress, menu }: { item: Item; now: number;
           ) : (
             <Text numberOfLines={3}>{item.text}</Text>
           )}
+          {item.scam !== null && <Pill label={SCAM_CHIP} tone="danger" />}
           {item.mediaCount > 0 && <Pill label={mediaCountLabel(item.mediaCount)} />}
           <Text variant="caption" tone="muted">{`${item.appLabel} · ${whenLabel(item.postedAt, now)}`}</Text>
           {item.deletedBySender && <Pill label="Deleted by sender" tone="warn" />}

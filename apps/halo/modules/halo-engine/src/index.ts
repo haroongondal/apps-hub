@@ -1,7 +1,9 @@
 import { requireNativeModule } from 'expo';
 import { normalize, type FaceOptions, type Settings } from './settings.ts';
+import { parseLinkStatus, type LinkStatus, type SiblingApp } from './linkStatus.ts';
 
 export * from './settings.ts';
+export * from './linkStatus.ts';
 
 export type PermissionKind = 'overlay' | 'listener' | 'battery' | 'appDetails' | 'usage';
 
@@ -47,6 +49,12 @@ export interface Subscription {
   remove(): void;
 }
 
+/** What importing a settings file would change, in plain lines; nothing has changed yet. */
+export interface ImportPreview {
+  token: string;
+  changes: string[];
+}
+
 interface NativeApi {
   start(): void;
   stop(): void;
@@ -66,6 +74,12 @@ interface NativeApi {
   previewAod(themeId: string): void;
   listFaces(): FaceInfo[];
   renderFaceThumb(faceId: string, options: FaceOptions, colours: string[], width: number, height: number): Promise<string>;
+  exportSettings(): Promise<boolean>;
+  pickImport(): Promise<{ token: string; changes: string[] } | null>;
+  applyImport(token: string): Promise<void>;
+  cancelImport(): void;
+  linkStatus(): unknown;
+  openSibling(app: SiblingApp): boolean;
   addListener(event: 'onStatus', listener: (s: Status) => void): Subscription;
 }
 
@@ -100,6 +114,17 @@ export interface HaloEngineApi {
   listFaces(): FaceInfo[];
   /** A file:// URI of a PNG (width x height px) of one face on black with these options and 1 to 4 '#RRGGBB' colours, drawn now with sample values. An unknown face draws big-digits. */
   renderFaceThumb(faceId: string, options: FaceOptions, colours: string[], width: number, height: number): Promise<string>;
+  /** Saves the settings and themes (photos included, link switches always off) where the owner picks in the system file picker; false when they closed it. */
+  exportSettings(): Promise<boolean>;
+  /** Opens the system file picker and reads a Halo settings file; null when closed. Nothing changes until applyImport. Rejects with a code: TOO_BIG, NOT_HALO_FILE or READ_FAILED. */
+  pickImport(): Promise<ImportPreview | null>;
+  /** Applies the import that pickImport showed. The phone's own link switches stay as they are. Rejects with NO_IMPORT or CHANGED. */
+  applyImport(token: string): Promise<void>;
+  cancelImport(): void;
+  /** A1: what Halo's own last read found per switch that is on: counts and ids only. Reads nothing new. */
+  linkStatus(): LinkStatus;
+  /** A1: opens one of the four apps Halo reads from, after the package and signature check; false when it is not installed. */
+  openSibling(app: SiblingApp): boolean;
   addStatusListener(cb: (s: Status) => void): Subscription;
 }
 
@@ -124,6 +149,15 @@ const HaloEngine: HaloEngineApi = {
   listFaces: () => native.listFaces().map((f) => ({ id: String(f.id), name: String(f.name), supportsSeconds: f.supportsSeconds === true })),
   renderFaceThumb: async (faceId, options, colours, width, height) =>
     String(await native.renderFaceThumb(faceId, options, colours, Math.round(width), Math.round(height))),
+  exportSettings: async () => (await native.exportSettings()) === true,
+  pickImport: async () => {
+    const r = await native.pickImport();
+    return r ? { token: String(r.token), changes: Array.isArray(r.changes) ? r.changes.map(String) : [] } : null;
+  },
+  applyImport: (token) => native.applyImport(token),
+  cancelImport: () => native.cancelImport(),
+  linkStatus: () => parseLinkStatus(native.linkStatus()),
+  openSibling: (app) => native.openSibling(app) === true,
   addStatusListener: (cb) => native.addListener('onStatus', cb),
 };
 

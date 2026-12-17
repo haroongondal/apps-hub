@@ -86,3 +86,13 @@ test('a second background while the prompt is open does not extend the grace', (
 test('inactive changes nothing', () => {
   assert.equal(appStateDecision('inactive', T0), 'none');
 });
+
+test('a prompt that begins while Inflow is in the background does not restart the time away', () => {
+  beginPermissionPrompt(T0);
+  assert.equal(appStateDecision('background', T0 + 500), 'keep');
+  endPermissionPrompt();
+  // Code still running in the background asks for another permission ten minutes later.
+  beginPermissionPrompt(T0 + 10 * 60_000);
+  assert.equal(appStateDecision('active', T0 + 10 * 60_000 + 1000), 'lock');
+  endPermissionPrompt();
+});

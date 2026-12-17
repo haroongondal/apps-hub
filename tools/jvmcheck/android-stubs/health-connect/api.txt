@@ -1,0 +1,2 @@
+# androidx.health.connect:connect-client 1.1 (Kotlin API; api: activity for the permission contract)
+stub:activity

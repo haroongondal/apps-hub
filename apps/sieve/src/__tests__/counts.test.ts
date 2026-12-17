@@ -206,3 +206,13 @@ test('a main-frame navigation tells the panel to clear, in order with the matche
     [1, 'reset', 2],
   );
 });
+
+test('the badge shows the total up to 999, then 999+, while the menu keeps the exact counts', async () => {
+  const { store, badges, match, until } = await setup();
+  store.set('counts:4', { ads: 990, trackers: 8 });
+  match(4, 'ads', 1);
+  await until(() => badges.get(4) === '999');
+  match(4, 'trackers', 2);
+  await until(() => badges.get(4) === '999+' && (store.get('counts:4') as { trackers: number }).trackers === 9);
+  assert.deepEqual(store.get('counts:4'), { ads: 991, trackers: 9 });
+});

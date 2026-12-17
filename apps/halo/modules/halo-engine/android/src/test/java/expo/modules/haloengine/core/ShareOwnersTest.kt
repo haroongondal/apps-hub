@@ -12,7 +12,7 @@ class ShareOwnersTest {
 
   // The real reader passes AppLinkTarget.trustedProvider; here the decision is built from the same decide() it ends in.
   private fun readWith(resolved: String?, signed: Boolean, hits: IntArray = IntArray(1)): List<RawRow> =
-    ShareOwners.read(share, { _, owner -> AppLinkTarget.decide(owner, resolved, signed) == AppLinkTarget.Decision.Trusted }) { hits[0]++; listOf(row) }
+    LinkStatus.read(share, { _, owner -> AppLinkTarget.decide(owner, resolved, signed) == AppLinkTarget.Decision.Trusted }) { hits[0]++; listOf(row) }.rows
 
   @Test fun everyShareHaloReadsHasItsOwnerInSiblingPackages() {
     for (s in LinkShares.ALL) assertTrue(s.authority, ShareOwners.OWNER[s.authority] in SiblingPackages.ALL.values)
@@ -50,7 +50,7 @@ class ShareOwnersTest {
   @Test fun anAuthorityWithNoOwnerIsNotQueried() {
     val hits = IntArray(1)
     val stray = ReadShare("x", "com.evil.applink", "x", emptyList(), 1)
-    assertEquals(emptyList<RawRow>(), ShareOwners.read(stray, { _, _ -> true }) { hits[0]++; listOf(row) })
+    assertEquals(emptyList<RawRow>(), LinkStatus.read(stray, { _, _ -> true }) { hits[0]++; listOf(row) }.rows)
     assertEquals(0, hits[0])
   }
 }

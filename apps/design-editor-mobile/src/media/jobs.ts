@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { PermissionsAndroid, Platform } from 'react-native';
 
+import { jobStamp } from './job-ids.ts';
 import { refreshQueue } from './queue';
 
 const STORE = () => `${FileSystem.documentDirectory}media-jobs.json`;
@@ -54,7 +55,7 @@ async function askNotifications() {
 
 export async function startJobs(items: { info: MediaInfo; plan: Plan }[]): Promise<string[]> {
   await askNotifications();
-  const stamp = Date.now();
+  const stamp = jobStamp();
   const jobs: Job[] = items.map(({ info, plan }, i) => ({
     id: `${stamp}-${i}`, inputId: info.id, inputName: info.name, plan, state: 'queued', progress: 0, attempt: 1, outputs: [],
   }));

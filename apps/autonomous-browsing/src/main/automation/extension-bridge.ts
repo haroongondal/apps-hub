@@ -264,6 +264,10 @@ export class ExtensionBridge extends EventEmitter {
     this.abortRun(new RunCancelledError())
   }
 
+  abandon(error: Error): void {
+    this.abortRun(error)
+  }
+
   // Only the user's Cancel may unwind a run as RunCancelledError.
   private abortRun(error: Error): void {
     const wasHeld = this.paused

@@ -1,5 +1,7 @@
 package expo.modules.opentunnelnative
 
+import java.util.concurrent.atomic.AtomicLong
+
 /**
  * Addressing for the app-package traffic service the module starts. The
  * module cannot import app classes (the Gradle dependency points the other
@@ -17,6 +19,15 @@ object ServiceContracts {
   const val EXTRA_REVOKED = "revoked"
   const val EXTRA_ENGINE = "engine"
 
+  private val engineSessions = AtomicLong(0)
+
+  /** Every engine takes the next session (from 1) when it is made and names it in its RELEASE, whichever engine it is. */
+  fun nextEngineSession(): Long = engineSessions.incrementAndGet()
+
   // A relay switch replaces the engine before the old one's RELEASE may arrive; that RELEASE must not end the new one.
   fun isStaleRelease(currentEngine: Long?, sender: Long): Boolean = currentEngine != null && currentEngine != sender
+
+  // A Disconnect's stop run may wait behind an earlier one; once a start has claimed the tunnel since, that start stopped the
+  // engine the run was for and the service's engine is the new one, which the run must not stop.
+  fun stopRunOwnsEngine(startGeneration: Long, requestGeneration: Long): Boolean = startGeneration == requestGeneration
 }

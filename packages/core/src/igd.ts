@@ -2,6 +2,7 @@
  * UPnP internet gateway (IGD) client. Everything a router or any LAN device says is untrusted:
  * every request goes through soapCall/httpRequest (LAN guard) and nothing here throws.
  */
+import { sanitizeName } from './device-names.ts';
 import { httpRequest, parseHttpUrl } from './lan-http.ts';
 import type { HttpTarget } from './lan-http.ts';
 import type { InterfaceInfo, ServiceEvent } from './model.ts';
@@ -209,9 +210,10 @@ export async function listPortMappings(binding: Binding, iface: InterfaceInfo, i
       remoteHost: v.NewRemoteHost ?? '',
       externalPort,
       protocol,
-      internalClient: v.NewInternalClient ?? '',
+      // Shown in the Close confirmation; any LAN device can set them. remoteHost stays raw: DeletePortMapping sends it back.
+      internalClient: sanitizeName(v.NewInternalClient) ?? '',
       internalPort,
-      description: v.NewPortMappingDescription ?? '',
+      description: sanitizeName(v.NewPortMappingDescription) ?? '',
       enabled: v.NewEnabled === '1' || v.NewEnabled === 'true',
     });
   }

@@ -22,7 +22,7 @@ const kotlinModule = readFileSync(
 );
 const swiftModule = readFileSync(join(NATIVE_ROOT, 'ios/OpenTunnelNativeModule.swift'), 'utf8');
 
-const PROTECTION_FUNCTIONS = ['getKillSwitchStatus', 'startNetworkWatch', 'stopNetworkWatch', 'publishShield'];
+const PROTECTION_FUNCTIONS = ['getKillSwitchStatus', 'startNetworkWatch', 'stopNetworkWatch', 'publishShield', 'readHomeNow', 'isNetworkMetered'];
 const PROTECTION_EVENTS = ['onKillSwitchChanged', 'onNetworkChanged'];
 
 test('both platforms declare every protection function and event', () => {
@@ -65,6 +65,7 @@ test('the adapter normalizes reads and events and removes its subscription', asy
     startNetworkWatch: async () => null,
     stopNetworkWatch: async () => null,
     publishShield: async () => null,
+    readHomeNow: async () => null,
     addListener: (_event, next) => {
       listener = next;
       return { remove: () => void (removed += 1) };
@@ -87,7 +88,7 @@ test('off a device the binding reports no block, never a protected state', async
 });
 
 test('the network payload keys match on Android, and iOS rejects the watch with the typed code', () => {
-  for (const key of ['connected', 'wifi', 'ssid', 'bssid']) {
+  for (const key of ['connected', 'wifi', 'ssid', 'bssid', 'connection', 'metered']) {
     assert.match(kotlinModule, new RegExp(`"${key}" to`), `Kotlin is missing ${key}`);
   }
   const start = swiftModule.slice(swiftModule.indexOf('AsyncFunction("startNetworkWatch")'));
@@ -96,7 +97,7 @@ test('the network payload keys match on Android, and iOS rejects the watch with 
 });
 
 test('a malformed or withheld network can never look like a known Wi-Fi', () => {
-  const offline = { connected: false, wifi: false, ssid: null, bssid: null };
+  const offline = { connected: false, wifi: false, ssid: null, bssid: null, connection: null, metered: false };
   assert.deepEqual(normalizeNetworkInfo(undefined), offline);
   assert.deepEqual(normalizeNetworkInfo({ connected: 'yes', wifi: true, ssid: 'Home', bssid: 'aa:bb:cc:dd:ee:ff' }), offline);
   assert.deepEqual(normalizeNetworkInfo({ connected: true, wifi: true, ssid: '', bssid: 7 }), {
@@ -104,12 +105,24 @@ test('a malformed or withheld network can never look like a known Wi-Fi', () => 
     wifi: true,
     ssid: null,
     bssid: null,
+    connection: null,
+    metered: false,
   });
   assert.deepEqual(normalizeNetworkInfo({ connected: true, wifi: false, ssid: 'Home', bssid: 'aa:bb:cc:dd:ee:ff' }), {
     connected: true,
     wifi: false,
     ssid: null,
     bssid: null,
+    connection: null,
+    metered: false,
+  });
+  assert.deepEqual(normalizeNetworkInfo({ connected: true, wifi: true, ssid: null, bssid: null, connection: '432902426637' }), {
+    connected: true,
+    wifi: true,
+    ssid: null,
+    bssid: null,
+    connection: '432902426637',
+    metered: false,
   });
 });
 
@@ -140,6 +153,7 @@ test('the adapter never publishes an untrusted network while Shields is off', as
       sent.push([on, untrustedNow]);
       return null;
     },
+    readHomeNow: async () => null,
     addListener: () => ({ remove: () => undefined }),
   };
   const protection = bindProtection(native);
@@ -155,4 +169,66 @@ test('off a device Shields rejects typed instead of pretending to share', async 
     assert.equal(error.code, OPEN_TUNNEL_ERROR_CODES.NOT_SUPPORTED);
     return true;
   });
+});
+
+test("readHomeNow passes HomeNet's row through the strict parser and never rejects", async () => {
+  let answer: unknown = { on_home: 1, since: 5, checked_at: 9, gateway: '192.168.1.1' };
+  const native: ProtectionNativeApi = {
+    getKillSwitchStatus: async () => null,
+    startNetworkWatch: async () => null,
+    stopNetworkWatch: async () => null,
+    publishShield: async () => null,
+    readHomeNow: async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    addListener: () => ({ remove: () => undefined }),
+  };
+  const protection = bindProtection(native);
+  assert.deepEqual(await protection.readHomeNow(), { onHome: true, since: 5, checkedAt: 9 });
+  answer = { on_home: '1', since: 5, checked_at: 9 };
+  assert.equal(await protection.readHomeNow(), null);
+  answer = null;
+  assert.equal(await protection.readHomeNow(), null);
+  answer = new Error('provider died');
+  assert.equal(await protection.readHomeNow(), null);
+  assert.equal(await createProtectionBinding({ platform: 'unavailable' }).readHomeNow(), null);
+});
+
+test('iOS answers no HomeNet reading (HomeNet shares on Android only)', () => {
+  const fn = swiftModule.slice(swiftModule.indexOf('AsyncFunction("readHomeNow")'));
+  assert.match(fn.slice(0, fn.indexOf('}')), /promise\.resolve\(nil\)/);
+});
+
+test('the metered flag is true only when the native side says exactly true, and a failed read is unknown', async () => {
+  assert.equal(normalizeNetworkInfo({ connected: true, wifi: false, metered: true }).metered, true);
+  assert.equal(normalizeNetworkInfo({ connected: true, wifi: false, metered: 'yes' }).metered, false);
+  assert.equal(normalizeNetworkInfo({ connected: true, wifi: true }).metered, false);
+  let answer: unknown = true;
+  const native: ProtectionNativeApi = {
+    getKillSwitchStatus: async () => null,
+    startNetworkWatch: async () => null,
+    stopNetworkWatch: async () => null,
+    publishShield: async () => null,
+    readHomeNow: async () => null,
+    isNetworkMetered: async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    addListener: () => ({ remove: () => undefined }),
+  };
+  const protection = bindProtection(native);
+  assert.equal(await protection.isNetworkMetered(), true);
+  answer = false;
+  assert.equal(await protection.isNetworkMetered(), false);
+  answer = 'maybe';
+  assert.equal(await protection.isNetworkMetered(), null);
+  answer = new Error('no service');
+  assert.equal(await protection.isNetworkMetered(), null);
+  assert.equal(await createProtectionBinding({ platform: 'unavailable' }).isNetworkMetered(), null);
+});
+
+test('iOS cannot tell and answers unknown', () => {
+  const fn = swiftModule.slice(swiftModule.indexOf('AsyncFunction("isNetworkMetered")'));
+  assert.match(fn.slice(0, fn.indexOf('}')), /promise\.resolve\(nil\)/);
 });

@@ -2,23 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { NetworkInfo } from 'open-tunnel-native';
+
+import { sanitizeName } from '../../../../../packages/core/src/device-names.ts';
 import {
   autoConnectDecision,
+  cleanSsid,
   describeNetwork,
   forgetNetwork,
   isTrusted,
   parseTrustedNetworks,
   trustNetwork,
+  ssidLabel,
   untrustedNow,
+  waitsForHome,
   type AutoConnectInput,
 } from '../trusted-wifi.ts';
 
-const HOME: NetworkInfo = { connected: true, wifi: true, ssid: 'Home', bssid: 'aa:aa:aa:aa:aa:01' };
+const HOME: NetworkInfo = { connected: true, wifi: true, ssid: 'Home', bssid: 'aa:aa:aa:aa:aa:01', connection: '101', metered: false };
 const HOME_OTHER_AP: NetworkInfo = { ...HOME, bssid: 'aa:aa:aa:aa:aa:02' };
 const EVIL_TWIN: NetworkInfo = { ...HOME, bssid: 'ee:ee:ee:ee:ee:ee' };
-const HIDDEN: NetworkInfo = { connected: true, wifi: true, ssid: null, bssid: null };
-const MOBILE: NetworkInfo = { connected: true, wifi: false, ssid: null, bssid: null };
-const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null };
+const HIDDEN: NetworkInfo = { connected: true, wifi: true, ssid: null, bssid: null, connection: '102', metered: false };
+const MOBILE: NetworkInfo = { connected: true, wifi: false, ssid: null, bssid: null, connection: '103', metered: false };
+const OFFLINE: NetworkInfo = { connected: false, wifi: false, ssid: null, bssid: null, connection: null, metered: false };
 
 test('a network is trusted only when its name and access point were both marked', () => {
   const trusted = trustNetwork(HOME, [])!;
@@ -101,4 +106,81 @@ test('Shields counts every network but a trusted Wi-Fi as untrusted, and no netw
   assert.equal(untrustedNow(MOBILE, trusted), true);
   assert.equal(untrustedNow(OFFLINE, trusted), false);
   assert.equal(untrustedNow(HOME, []), true);
+});
+
+// "Trust my home Wi-Fi as HomeNet sees it": `home` is homeTrusted() from open-tunnel-core (tested there).
+
+test("HomeNet's yes trusts a Wi-Fi without its name, for Shields and auto-connect alike", () => {
+  assert.equal(untrustedNow(HIDDEN, [], true), false);
+  assert.equal(autoConnectDecision(null, input(HIDDEN, { home: true })).connect, false);
+  assert.equal(untrustedNow(EVIL_TWIN, trustNetwork(HOME, [])!, true), false, 'HomeNet matched the router, so the access point does not matter');
+});
+
+test('without the switch (home false or omitted) nothing changes', () => {
+  const trusted = trustNetwork(HOME, [])!;
+  for (const network of [HOME, HOME_OTHER_AP, EVIL_TWIN, HIDDEN, MOBILE, OFFLINE]) {
+    assert.equal(untrustedNow(network, trusted, false), untrustedNow(network, trusted), JSON.stringify(network));
+    assert.deepEqual(autoConnectDecision(null, input(network, { home: false })), autoConnectDecision(null, input(network)));
+    assert.equal(describeNetwork(network, trusted, false), describeNetwork(network, trusted));
+  }
+});
+
+test('a yes never trusts mobile data or no network', () => {
+  assert.equal(untrustedNow(MOBILE, [], true), true);
+  assert.equal(autoConnectDecision(null, input(MOBILE, { home: true })).connect, true);
+  assert.equal(untrustedNow(OFFLINE, [], true), false);
+});
+
+test('the decision waits for HomeNet only on a Wi-Fi with the switch on', () => {
+  assert.equal(waitsForHome(HIDDEN, true), true);
+  assert.equal(waitsForHome(HOME, true), true);
+  assert.equal(waitsForHome(HIDDEN, false), false);
+  assert.equal(waitsForHome(MOBILE, true), false);
+  assert.equal(waitsForHome(OFFLINE, true), false);
+});
+
+test('a Wi-Fi HomeNet vouches for is described without asking for location', () => {
+  assert.equal(describeNetwork(HIDDEN, [], true), 'Your home Wi-Fi, trusted by HomeNet');
+  assert.equal(describeNetwork(EVIL_TWIN, [], true), 'Home, trusted by HomeNet');
+  assert.equal(describeNetwork(HOME, trustNetwork(HOME, [])!, true), 'Home, trusted');
+  assert.equal(describeNetwork(MOBILE, [], true), 'Mobile data, not trusted');
+});
+
+test('without location, going from home Wi-Fi straight to another Wi-Fi is a new network that connects (review fix)', () => {
+  // Both are unnamed; only the connection id differs, and no "lost" event comes between them.
+  const home = autoConnectDecision(null, input(HIDDEN, { trusted: [], home: true }));
+  assert.equal(home.connect, false);
+  const cafe: NetworkInfo = { ...HIDDEN, connection: '205' };
+  const next = autoConnectDecision(home.key, input(cafe, { trusted: [], home: false }));
+  assert.notEqual(next.key, home.key);
+  assert.equal(next.connect, true);
+  assert.equal(untrustedNow(cafe, [], false), true, 'Shields warns on the café once HomeNet has not said yes for it');
+  assert.deepEqual(autoConnectDecision(home.key, input(HIDDEN, { trusted: [], home: false })), { key: home.key, connect: false }, 'the same connection is still decided once');
+});
+
+test('an SSID with bidi, control or invisible characters is cleaned for display, and matched and stored raw', () => {
+  const spoof = 'Home\u202e\u0000 \u2066Wi-Fi\u0007';
+  const net: NetworkInfo = { ...HOME, ssid: spoof };
+  const trusted = trustNetwork(net, [])!;
+  assert.equal(trusted[0]!.ssid, spoof);
+  assert.equal(isTrusted(net, trusted), true);
+  assert.equal(isTrusted(HOME, trusted), false);
+  assert.equal(ssidLabel(spoof), 'Home Wi-Fi');
+  assert.equal(describeNetwork(net, trusted), 'Home Wi-Fi, trusted');
+  assert.equal(describeNetwork({ ...net, bssid: 'ee:ee:ee:ee:ee:ee' }, trusted), 'Home Wi-Fi, not trusted');
+  assert.equal(ssidLabel('\u3164\u200b '), 'Wi-Fi with a blank name');
+});
+
+test('the SSID cleaner is the same as HomeNet\'s name cleaner on fuzzed text', () => {
+  const pieces = ['Home', ' ', '\t', '\n', '\u0000', '\u0085', '\u00a0', '\u200b', '\u200f', '\u202e', '\u2066', '\u3164', '\u2800',
+    '\ufeff', '\ufe0f', 'ہوم', '😀', 'x'.repeat(40)];
+  let seed = 0x5510;
+  const next = (n: number): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed >>> 8) % n;
+  };
+  for (let i = 0; i < 3000; i++) {
+    const raw = Array.from({ length: next(12) }, () => pieces[next(pieces.length)]).join('');
+    assert.equal(cleanSsid(raw), sanitizeName(raw), JSON.stringify(raw));
+  }
 });

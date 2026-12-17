@@ -2,7 +2,7 @@
   "expo": {
     "name": "Clipboard",
     "slug": "clipboard",
-    "version": "0.2.2",
+    "version": "2.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,

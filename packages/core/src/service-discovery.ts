@@ -1,3 +1,4 @@
+import { sanitizeName } from './device-names.ts';
 import type { ServiceEvent } from './model.ts';
 import type { NetLensNativeBinding } from './native-binding.ts';
 
@@ -63,4 +64,18 @@ export function collectServiceEvents(
     return events;
   };
   return { events: run(), cancel };
+}
+
+export const MAX_SERVICE_TYPES = 20;
+export const SERVICE_TYPE_MAX = 40;
+
+/**
+ * Adds one mDNS meta-query type ("_googlecast") to the list shown on the scan screen. The text comes from any
+ * device on the LAN, so it is cleaned like a name, cut to 40 characters, and the list stops at 20 types.
+ */
+export function addServiceType(types: Set<string>, raw: unknown): void {
+  if (typeof raw !== 'string' || types.size >= MAX_SERVICE_TYPES) return;
+  const clean = sanitizeName(raw);
+  const type = clean === null ? null : sanitizeName(Array.from(clean).slice(0, SERVICE_TYPE_MAX).join(''));
+  if (type !== null) types.add(type);
 }

@@ -1,13 +1,13 @@
 {
   "name": "store",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
-    "test": "node --test src/__tests__/status.test.ts src/__tests__/present.test.ts src/__tests__/health.test.ts src/__tests__/manifest.test.ts",
+    "test": "node --test src/__tests__/api.test.ts src/__tests__/status.test.ts src/__tests__/present.test.ts src/__tests__/health.test.ts src/__tests__/health-fuzz.test.ts src/__tests__/manifest.test.ts src/__tests__/update-queue.test.ts src/__tests__/update-queue-sm.test.ts src/__tests__/links-map.test.ts src/__tests__/links-wiring.test.ts src/__tests__/download-size.test.ts src/__tests__/a11y.test.ts src/__tests__/active-installs.test.ts src/__tests__/read-order.test.ts src/__tests__/install-session-sm.test.ts src/__tests__/store-ux.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

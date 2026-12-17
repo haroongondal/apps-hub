@@ -12,13 +12,16 @@ object CallerPolicy {
   const val STRONGROOM = "com.haroon.strongroom"
   const val NOT_ON = "Turn AI on for this app in AI hub."
 
+  // Strongroom and its proof builds (an applicationIdSuffix such as .synctest); a lookalike name such as com.haroon.strongroomx is not Strongroom.
+  fun isStrongroom(pkg: String): Boolean = pkg == STRONGROOM || pkg.startsWith("$STRONGROOM.")
+
   fun decide(
     pkg: String,
     sameSignature: Boolean,
     switches: Map<String, Boolean>,
     hubPackage: String,
   ): Decision = when {
-    pkg == STRONGROOM -> Decision.Deny("Strongroom is never allowed. Vault data stays in Strongroom.")
+    isStrongroom(pkg) -> Decision.Deny("Strongroom is never allowed. Vault data stays in Strongroom.")
     pkg == hubPackage -> Decision.Allow
     !sameSignature -> Decision.Deny("This app is not signed by the same owner as the hub.")
     switches[pkg] == true -> Decision.Allow

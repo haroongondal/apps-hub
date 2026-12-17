@@ -71,11 +71,22 @@ class CompositionView(context: Context, appContext: AppContext) : ExpoView(conte
       }
       shape = plan.width to plan.height
       placeSurface()
-      player.setComposition(ComposeBuilder.composition(plan, preview = true), player.currentPosition.coerceIn(0, durationMs(plan)))
+      // A title card baked in the background lands later; then the same plan is built again and takes it from the cache.
+      val ready = { main.post { if (planJson == json && this in live) rebuild(plan) } }
+      player.setComposition(ComposeBuilder.composition(plan, preview = true, ctx = context, onCardReady = { ready() }), player.currentPosition.coerceIn(0, durationMs(plan)))
       player.prepare()
     } catch (e: Exception) {
       Log.w(TAG, "preview plan refused", e)
       onError(emptyMap())
+    }
+  }
+
+  private fun rebuild(plan: ComposePlan) {
+    try {
+      player.setComposition(ComposeBuilder.composition(plan, preview = true, ctx = context), player.currentPosition.coerceIn(0, durationMs(plan)))
+      player.prepare()
+    } catch (e: Exception) {
+      Log.w(TAG, "preview rebuild refused", e)
     }
   }
 

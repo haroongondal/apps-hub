@@ -37,3 +37,9 @@ test('retry: a non-finite actual size is refused, not retried', () => {
   const plan = cases[0].plan;
   assert.equal(nextSizeAttempt(plan, Number.NaN).ok, false);
 });
+
+test('retry: a file exactly at the target is published, not made again', () => {
+  const plan = cases[0].plan;
+  const got = nextSizeAttempt(plan, plan.targetBytes);
+  assert.ok(got.ok && got.plan === plan);
+});

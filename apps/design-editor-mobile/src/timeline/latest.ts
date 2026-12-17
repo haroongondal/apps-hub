@@ -25,3 +25,16 @@ export function singleFlight<A, T>(
     else start(arg);
   };
 }
+
+// For reads that run side by side: each takes a ticket, and its answer may land only while no newer read started.
+// `drop` makes every ticket out of date, for when the screen no longer wants any answer (the input was cleared).
+export function newestOnly(): { take: () => () => boolean; drop: () => void } {
+  let latest = 0;
+  return {
+    take: () => {
+      const mine = ++latest;
+      return () => mine === latest;
+    },
+    drop: () => { latest++; },
+  };
+}

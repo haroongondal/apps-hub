@@ -14,10 +14,11 @@ import RulesScreen from './src/RulesScreen.tsx';
 import ThemeScreen from './src/ThemeScreen.tsx';
 import IslandScreen from './src/IslandScreen.tsx';
 import LinksScreen from './src/LinksScreen.tsx';
+import BackupScreen from './src/BackupScreen.tsx';
 import { useSettings } from './src/useSettings.ts';
 
 type Tab = 'home' | 'lights' | 'notch' | 'notifications' | 'aod';
-type Route = 'tabs' | 'edges' | 'diagnostics' | 'rules' | 'appPicker' | 'colours' | 'theme' | 'links';
+type Route = 'tabs' | 'edges' | 'diagnostics' | 'rules' | 'appPicker' | 'colours' | 'theme' | 'links' | 'backup';
 
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
   { key: 'home', label: 'Home' },
@@ -36,7 +37,7 @@ export default function App() {
 }
 
 function Main() {
-  const [settings, update] = useSettings();
+  const [settings, update, sync] = useSettings();
   const [tab, setTab] = useState<Tab>('home');
   const [route, setRoute] = useState<Route>('tabs');
   const [themeId, setThemeId] = useState('');
@@ -71,6 +72,7 @@ function Main() {
   if (route === 'theme') return <ThemeScreen key={themeId} settings={settings} update={update} themeId={themeId} onBack={back} />;
   if (route === 'diagnostics') return <DiagnosticsScreen onBack={back} />;
   if (route === 'links') return <LinksScreen settings={settings} update={update} onBack={back} />;
+  if (route === 'backup') return <BackupScreen sync={sync} onBack={back} />;
 
   return (
     <>
