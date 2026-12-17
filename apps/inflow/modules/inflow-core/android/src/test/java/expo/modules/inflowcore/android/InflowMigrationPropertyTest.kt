@@ -13,7 +13,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Inflow's archive upgraded from every older version (0 to 11) with random rows in every table that version had, through the real
+ * Inflow's archive upgraded from every older version (0 to 12) with random rows in every table that version had, through the real
  * InflowMigration (the SQL lists plus the v5 WhatsApp repair and the v6 category step) on SQLite (JDBC; SQLCipher is SQLite plus
  * encryption and is out of scope). Each case also fails the upgrade after a random number of statements, as a kill or a full disk
  * would, and checks that the file is exactly as it was and that the next open ends where an uninterrupted one does.
@@ -66,6 +66,7 @@ class InflowMigrationPropertyTest {
   private val schemas = listOf(
     InflowSchema.SCHEMA_V1, InflowSchema.SCHEMA_V2, InflowSchema.SCHEMA_V3, InflowSchema.SCHEMA_V4, InflowSchema.SCHEMA_V5, InflowSchema.SCHEMA_V6,
     InflowSchema.SCHEMA_V7, InflowSchema.SCHEMA_V8, InflowSchema.SCHEMA_V9, InflowSchema.SCHEMA_V10, InflowSchema.SCHEMA_V11, InflowSchema.SCHEMA_V12,
+    InflowSchema.SCHEMA_V13,
   )
 
   private fun tables(c: Connection): List<String> = c.createStatement().use { st ->

@@ -47,12 +47,26 @@ object NotificationParser {
         pkg = raw.pkg, appLabel = raw.appLabel,
         sender = sender, senderKey = senderKey(raw.pkg, sender),
         conversation = conversation, conversationKey = conversationKey,
-        title = raw.title, text = m.text, postedAt = m.time,
+        title = raw.title, text = m.text, postedAt = messageTime(m.time, raw.postTime),
         hash = messageHash(raw.pkg, conversationKey, sender, m.time, m.text),
         deletedPlaceholder = isDeletedPlaceholder(m.text),
         media = m.media ?: raw.picture.takeIf { m === pictureOn },
       )
     }
+  }
+
+  /** How far a message's own time may run ahead of the post time; InflowSchema.SCHEMA_V13 repairs saved items with the same rule. */
+  const val MAX_AHEAD_MS = 86_400_000L
+
+  /**
+   * A MessagingStyle time is the posting app's word. Some apps send microseconds, which showed as the year 58916 in Recent chats:
+   * a time over a day past the post time is read as microseconds when that lands within the day, else the post time is used.
+   * The item hash keeps the app's own value, so a re-posted message still matches the item it saved before.
+   */
+  fun messageTime(time: Long, postTime: Long): Long = when {
+    time <= postTime + MAX_AHEAD_MS -> time
+    time / 1000 <= postTime + MAX_AHEAD_MS -> time / 1000
+    else -> postTime
   }
 
   /** The item hash of a message; LegacyRepair recomputes it with the same formula. */

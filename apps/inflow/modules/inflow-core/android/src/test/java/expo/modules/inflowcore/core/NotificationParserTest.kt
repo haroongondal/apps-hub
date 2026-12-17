@@ -269,4 +269,19 @@ class NotificationParserTest {
     val learned = NotificationParser.parse(raw(pkg = wa, title = "1 new message", messages = msgs, chatTag = "t9"), own, chats).single()
     assertEquals("Sunflower", learned.conversation)
   }
+
+  // Phone check 2026-12-17: Recent chats showed chats dated 58916 and 58877, MessagingStyle times sent in microseconds.
+  @Test fun messageTimeInMicrosecondsIsReadAsMilliseconds() {
+    val post = 1_797_000_000_000L
+    fun one(time: Long) = NotificationParser.parse(
+      raw(postTime = post, conversationTitle = "Deals", messages = listOf(RawMessage("Shop", "Sale", time))), own,
+    ).single()
+    assertEquals(post - 5_000L, one((post - 5_000L) * 1000).postedAt)
+    assertEquals(post - 5_000L, one(post - 5_000L).postedAt)
+    assertEquals(post + 3_600_000L, one(post + 3_600_000L).postedAt)   // within a day ahead: the app's own time
+    assertEquals(post, one(Long.MAX_VALUE).postedAt)                    // neither unit: the post time
+    // The hash keeps the app's value, so a re-post of the same message still finds the item it saved.
+    val micro = (post - 5_000L) * 1000
+    assertEquals(NotificationParser.messageHash("com.example.app", one(micro).conversationKey, "Shop", micro, "Sale"), one(micro).hash)
+  }
 }
