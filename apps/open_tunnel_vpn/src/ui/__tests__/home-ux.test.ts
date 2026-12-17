@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createVpnNode } from 'open-tunnel-core';
 
-import { countryOptions, emptyServers, serversLabel } from '../format.ts';
+import { countryOptions, emptyServers, noticeAfterList, serversLabel } from '../format.ts';
 import { shieldTarget } from '../shield-state.ts';
 
 const read = (file: string) => readFileSync(path.join(import.meta.dirname, file), 'utf8');
@@ -103,4 +103,18 @@ test('the shield and the server sheet judge "no servers yet" by the whole list, 
   // The home screen's country list is the one the sheet opens.
   assert.match(home, /onPress=\{\(\) => onCountryOpenChange\(!countryOpen\)\}/);
   assert.match(home, /onSelectCountry\(option\.code, option\.label\)/);
+});
+
+// Phone check 2026-12-17: a cold-start auto-connect ran before the cached list loaded, and "no servers yet" stayed on
+// Home after 99, then 97 servers were listed.
+test('the "no servers yet" notice clears once relays are shown', () => {
+  const notice = emptyServers(0, null).notice;
+  assert.equal(noticeAfterList(notice, notice, 99), null, 'servers arrived: the empty-list notice goes');
+  assert.equal(noticeAfterList(notice, notice, 0), notice, 'still no servers: it stays');
+  assert.equal(noticeAfterList('Relay refused', notice, 99), 'Relay refused', 'another error stays');
+  assert.equal(noticeAfterList('Relay refused', null, 99), 'Relay refused');
+  assert.equal(noticeAfterList(null, notice, 99), null);
+  // App wires it: the shield remembers the notice it showed and the list's arrival runs the check.
+  assert.match(app, /emptyNotice\.current = emptyServers\(nodes\.length, countryName\)\.notice;\s*setActionError\(emptyNotice\.current\)/);
+  assert.match(app, /setActionError\(\(current\) => noticeAfterList\(current, stale, shown\.length\)\);\s*\}, \[shown\.length\]\)/);
 });

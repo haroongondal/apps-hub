@@ -61,13 +61,13 @@ const V6_RENAME = /internal const val V6_RENAME = "([^"]+)"/.exec(migration)[1];
 const V6_CLEAR_IN = /internal val V6_CLEAR_IN = "([^"]+)\$\{Categories\.IN\.joinToString \{ "\?" \}\}\)"/.exec(migration)[1] + `${IN.map(() => '?').join(', ')})`;
 
 test('the reader sees every schema list and ensureSchema runs each once, in order, inside one transaction', () => {
-  assert.equal(VERSION, 12);
+  assert.equal(VERSION, 13);
   assert.equal(RENAMED.length, 3);
   for (let v = 1; v <= VERSION; v++) assert.ok(SCHEMA[v].length > 0, `SCHEMA_V${v}`);
   const body = migration.slice(migration.indexOf('fun upgrade('));
   const steps = [...body.matchAll(/if \(db\.version < (\d+)\)[^\n]*\n?\s*(?:\{\s*)?InflowSchema\.SCHEMA_V(\d+)\.forEach \{ db\.exec\(it\) \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
   assert.deepEqual(steps, Array.from({ length: VERSION }, (_, i) => [i + 1, i + 1]));
-  assert.ok(body.indexOf('db.version = SCHEMA_VERSION') > body.indexOf('SCHEMA_V12.forEach'));
+  assert.ok(body.indexOf('db.version = SCHEMA_VERSION') > body.indexOf('SCHEMA_V13.forEach'));
   assert.match(body, /if \(db\.version < 6\) \{\s*InflowSchema\.SCHEMA_V6\.forEach \{ db\.exec\(it\) \}\s*migrateCategories\(db\)/);
   // ensureSchema holds the one transaction around the whole upgrade.
   const ensure = store.slice(store.indexOf('private fun ensureSchema'));
@@ -148,6 +148,7 @@ const FILL = {
   ],
   11: ["INSERT INTO receipt_links(txn_id, nexus_item, linked_at) VALUES (1, 'r0000000000000rr', 1764500000000)"],
   12: [],
+  13: [],
 };
 
 // The meta key the v12 step writes must be the one SearchRefold reads.
@@ -155,6 +156,25 @@ const REFOLD_KEY = /const val CURSOR_KEY = "(\w+)"/.exec(readFileSync(join(core,
 test('the v12 step starts the search refold under the key SearchRefold reads', () => {
   assert.equal(REFOLD_KEY, 'searchRefoldCursor');
   assert.deepEqual(SCHEMA[12], [`INSERT OR REPLACE INTO meta(k, v) VALUES ('${REFOLD_KEY}', '0')`]);
+});
+
+// Phone check 2026-12-17: Recent chats showed two chats dated 58916 and 58877, their apps' MessagingStyle times in microseconds.
+test('the v13 step gives chat items timed in microseconds their time back and leaves the rest alone', () => {
+  const db = oldDb(12);
+  const add = (id, posted, captured) =>
+    db.exec(`INSERT INTO items(id, hash, pkg, app_label, text, posted_at, captured_at, search) VALUES (${id}, 'u${id}', 'p', 'P', 't', ${posted}, ${captured}, 't')`);
+  add(20, 1797000000000000, 1797000000500); // microseconds: the year 58916
+  add(21, 1796990000000000, 1797000000500); // microseconds, a little before capture
+  add(22, 9e18, 1797000000500); // neither unit: the capture time stands in
+  add(23, 1797000000000 + 3600000, 1797000000500); // an hour ahead of capture: kept
+  ensureSchema(db);
+  assert.deepEqual(rows(db, 'SELECT id, posted_at FROM items WHERE id >= 20 ORDER BY id'), [
+    { id: 20, posted_at: 1797000000000 },
+    { id: 21, posted_at: 1796990000000 },
+    { id: 22, posted_at: 1797000000500 },
+    { id: 23, posted_at: 1797003600000 },
+  ]);
+  assert.deepEqual(rows(db, 'SELECT id, posted_at FROM items WHERE id < 20 ORDER BY id').map((r) => r.posted_at), [1764000000000, 1764000100000, 1764000200000]);
 });
 
 function oldDb(version) {

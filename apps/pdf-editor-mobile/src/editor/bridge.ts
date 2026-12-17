@@ -2,7 +2,7 @@ import type { RefObject } from 'react';
 import type WebView from 'react-native-webview';
 
 // The frozen bridge schema between the Expo shell and packages/pdf-editor-engine/mobile.html.
-// Web -> Native: ready / documentLoaded / docInfo / pickPdf / pickImage / save
+// Web -> Native: ready / documentLoaded / docInfo / pickPdf / pickImage / save / changed
 // Native -> Web: open / image / toast / goto-page (delivered through window.__editorCommand)
 export type PageEvent =
   | { type: 'ready' }
@@ -10,7 +10,8 @@ export type PageEvent =
   | { type: 'docInfo'; pages: number; text: string[]; thumb?: string } // thumb: base64 JPEG of page 1, 320 px wide
   | { type: 'pickPdf'; append: boolean }
   | { type: 'pickImage'; pageIndex: number; x: number; y: number }
-  | { type: 'save'; name: string; base64: string };
+  | { type: 'save'; name: string; base64: string }
+  | { type: 'changed'; changed: boolean }; // the answer to ASK_CHANGED
 
 export type WebCommand =
   | { type: 'open'; name: string; base64: string; append: boolean }
@@ -28,6 +29,11 @@ export function parseMessage(data: string): PageEvent | null {
   }
   return null;
 }
+
+// Leave asks the page whether anything a save would write changed since the file opened or was saved (core.js
+// __editorChanged); a page without the check answers yes.
+export const ASK_CHANGED =
+  "window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'changed', changed: window.__editorChanged ? !!window.__editorChanged() : true })); true;";
 
 // Double-encoding is load-bearing: quoting the payload as a JS string literal
 // keeps newlines/quotes/backslashes in file names or base64 from breaking the

@@ -516,3 +516,36 @@ test('Undo takes back the newest item on a page still in the file, skipping item
 test('core.js undoes through undoTarget', () => {
   assert.match(read('./core.js'), /function undo\(\) \{\s*const step = RP\.undoTarget\(hist, pages\);/);
 });
+
+// Phone check 2026-12-17: Nexus asked "Leave editor? Unsaved changes will be lost." after scrolling only.
+test('docKey changes with every edit a save would write, and not with anything else', () => {
+  const page = (index: number) => ({ src: 0, index, rot: 0, annots: [] as object[], text: { groups: [{ text: 'Total' }, { text: 'Due' }] as { text: string; newText?: string }[] }, frame: {}, painted: 1 });
+  const fresh = () => [page(0), page(1)];
+  const base = RP.docKey(1, fresh());
+  const same = fresh() as any[];
+  same[0].painted = 2; same[1].frame = { scrolled: true }; // drawing and scrolling touch other fields
+  assert.equal(RP.docKey(1, same), base);
+  const edits: [string, (p: any[]) => unknown][] = [
+    ['an added box', p => p[0].annots.push({ type: 'rect', x: 1, y: 2, w: 3, h: 4 })],
+    ['a turned page', p => { p[1].rot = 90; }],
+    ['pages in a new order', p => p.reverse()],
+    ['a deleted page', p => p.pop()],
+    ['edited text', p => { p[0].text.groups[1].newText = 'Paid'; }],
+  ];
+  for (const [what, edit] of edits) {
+    const p = fresh() as any[];
+    edit(p);
+    assert.notEqual(RP.docKey(1, p), base, what);
+  }
+  assert.notEqual(RP.docKey(2, fresh()), base, 'a merged file');
+  const moved = fresh() as any[];
+  moved[0].annots.push({ type: 'text', x: 1, y: 1, text: 'Hi' });
+  const before = RP.docKey(1, moved);
+  (moved[0].annots[0] as { x: number }).x = 9;
+  assert.notEqual(RP.docKey(1, moved), before, 'a moved item');
+  // core.js takes the key when a file opens (not on a merge) and after a save, and the phone reads __editorChanged.
+  const core = read('./core.js');
+  assert.match(core, /if \(!append\) markClean\(\);/);
+  assert.match(core, /A\.savePdf\(await buildPdf\(\), `\$\{fileName\}-edited\.pdf`\);\s*markClean\(\);/);
+  assert.match(core, /window\.__editorChanged = \(\) =>/);
+});

@@ -6,7 +6,7 @@ package expo.modules.inflowcore.android
  */
 object InflowSchema {
   /** Every schema list, in the order ensureSchema runs them on a new file (the v6 category rename has nothing to do on an empty one). */
-  val ALL_SCHEMA get() = listOf(SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12).flatten()
+  val ALL_SCHEMA get() = listOf(SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13).flatten()
 
   internal val SCHEMA_V1 = listOf(
     "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, pkg TEXT NOT NULL, app_label TEXT NOT NULL, " +
@@ -131,5 +131,12 @@ object InflowSchema {
   // The key is SearchRefold.CURSOR_KEY (schema-upgrade.test.mjs checks they agree).
   internal val SCHEMA_V12 = listOf(
     "INSERT OR REPLACE INTO meta(k, v) VALUES ('searchRefoldCursor', '0')",
+  )
+
+  // Not a table change: chat items some apps timed in microseconds (Recent chats showed the year 58916, 2026-12-17) get their time back,
+  // by NotificationParser.messageTime's rule with the capture time standing in for the post time (86400000 = MAX_AHEAD_MS).
+  internal val SCHEMA_V13 = listOf(
+    "UPDATE items SET posted_at = CASE WHEN posted_at / 1000 <= captured_at + 86400000 THEN posted_at / 1000 ELSE captured_at END " +
+      "WHERE posted_at > captured_at + 86400000",
   )
 }

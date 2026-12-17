@@ -225,7 +225,8 @@ describe('checkSchemas', () => {
     }
     const [c] = checkSchemas(ROOT, 'inflow', before, ['HEAD']);
     assert.equal(c.target, 12);
-    assert.equal(c.verdict, 'ok');
+    // HEAD's archive moved past 12 (v13, 2026-12-18): that build is then older than what phones hold.
+    assert.equal(c.verdict, (c.current as number) > 12 ? 'newer' : 'ok');
   });
 
   it('reads the real tree: every registered database is readable at HEAD', () => {

@@ -15,6 +15,12 @@ window.pdfEditorShell = function (main) {
   let pages = [];       // { src, index, rot, vp, annots, slot, frame, pageEl, layer }
   let tool = 'select', sel = null, fileName = 'document';
   const hist = [];
+  // The document as opened or last saved (RP.docKey); the phone asks __editorChanged before Leave asks about losing changes.
+  let cleanKey = null;
+  const markClean = () => { cleanKey = RP.docKey(sources.length, pages); };
+  window.__editorChanged = () => {
+    try { return cleanKey === null ? pages.length > 0 : RP.docKey(sources.length, pages) !== cleanKey; } catch { return true; }
+  };
 
   async function loadPdf(file, append) {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -35,6 +41,7 @@ window.pdfEditorShell = function (main) {
     $('#save').disabled = false;
     layout();
     if (tool === 'edittext') analyzeAll();
+    if (!append) markClean(); // a merge is a change
     A.emitDocumentLoaded({ ok: true, name: displayName, pages: pages.length });
     void reportDocInfo(pages.slice());
   }
@@ -457,6 +464,7 @@ window.pdfEditorShell = function (main) {
   $('#save').onclick = async () => {
     try {
       A.savePdf(await buildPdf(), `${fileName}-edited.pdf`);
+      markClean();
     } catch (err) {
       if (!err?.blackOut) return A.alert(AR.saveFailureMessage(err));
       pages[err.pageNumber - 1]?.slot.scrollIntoView({ block: 'start' });

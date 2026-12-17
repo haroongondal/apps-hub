@@ -49,3 +49,21 @@ test('the engine handles every command the shell can send', () => {
   assert.ok(types.includes('goto-page'), String(types));
   for (const t of types) assert.ok(engine.includes(`type === '${t}'`), `core.js handles ${t}`);
 });
+
+// Phone check 2026-12-17: Leave asked about unsaved changes after scrolling only.
+test('Back leaves at once when the page reports no change, and asks when it reports one or does not answer', async () => {
+  const { ASK_CHANGED, parseMessage } = await import('../editor/bridge.ts');
+  let posted = '';
+  const g = globalThis as { window?: unknown };
+  const run = (changed: (() => boolean) | undefined) => {
+    g.window = { ReactNativeWebView: { postMessage: (m: string) => { posted = m; } }, __editorChanged: changed };
+    try { new Function('window', ASK_CHANGED)(g.window); } finally { delete g.window; }
+    return parseMessage(posted);
+  };
+  assert.deepEqual(run(() => false), { type: 'changed', changed: false });
+  assert.deepEqual(run(() => true), { type: 'changed', changed: true });
+  assert.deepEqual(run(undefined), { type: 'changed', changed: true }, 'a page without the check counts as changed');
+  const editor = readFileSync(join(import.meta.dirname, '../../app/editor.tsx'), 'utf8');
+  assert.match(editor, /leaveAsk\.current = setTimeout\(\(\) => \{ leaveAsk\.current = null; confirmLeave\(\); \}, LEAVE_ASK_MS\);\s*webRef\.current\?\.injectJavaScript\(ASK_CHANGED\);/);
+  assert.match(editor, /case 'changed':\s*if \(!leaveAsk\.current\) break;\s*clearTimeout\(leaveAsk\.current\);\s*leaveAsk\.current = null;\s*if \(msg\.changed\) confirmLeave\(\);\s*else router\.back\(\);/);
+});
