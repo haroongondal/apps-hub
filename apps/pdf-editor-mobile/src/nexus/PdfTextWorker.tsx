@@ -160,9 +160,11 @@ export function PdfTextWorker() {
         source={{ uri: assetUri }}
         onMessage={onMessage}
         onLoadEnd={() => {
+          // The page posts ready from its last script line, so that message usually arrives before this load-end event.
+          if (ready.current) return;
           void note({ kind: 'page', at: Date.now(), detail: 'loaded and is starting' });
           clearReadyTimer();
-          readyTimer.current = setTimeout(() => pageFailed('loaded but never said it was ready'), READY_MS);
+          readyTimer.current = setTimeout(() => ready.current || pageFailed('loaded but never said it was ready'), READY_MS);
         }}
         onError={(e) => pageFailed(`failed to load: ${e.nativeEvent.description}`)}
         onHttpError={(e) => pageFailed(`failed to load (error ${e.nativeEvent.statusCode})`)}
