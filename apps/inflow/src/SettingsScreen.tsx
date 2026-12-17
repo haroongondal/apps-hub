@@ -220,7 +220,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
                   />
                 ) : (
                   <Text variant="caption" tone="muted">
-                    Never sent to AI
+                    Sent to AI only for chats you pick in Autopilot
                   </Text>
                 )}
                 <Segmented
