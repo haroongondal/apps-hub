@@ -13,7 +13,8 @@ class BankParserTest {
     "PKR 50,000 received from HAROON MUKHTAR* in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 7224343340. For info 111825888."
 
   @Test fun alfalahCredit() {
-    assertEquals(Parsed(Direction.IN, 59324901, "PKR", "Alfalah 2310", null, null), BankParser.parse(credit))
+    val at = java.time.ZonedDateTime.of(2026, 11, 13, 12, 2, 54, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
+    assertEquals(Parsed(Direction.IN, 59324901, "PKR", "Alfalah 2310", null, null, at = at), BankParser.parse(credit))
   }
 
   @Test fun alfalahDebit() {
@@ -79,9 +80,24 @@ class BankParserTest {
     assertEquals(BankParser.parse(transfer), BankParser.parse(joined))
   }
 
-  @Test fun alfalahEmailOfMoneyInIsLeftToTheAi() {
+  // The plain "Credit" type is money in (seen in the 8 Dec and 30 Nov 2026 emails); other incoming-sounding types stay with the AI.
+  @Test fun alfalahCreditEmailIsMoneyIn() {
+    val want = Parsed(Direction.IN, 170000, "PKR", "Alfalah 2310", null, "FT263160G6MC4S12", at = nov12at419pm)
+    assertEquals(want, BankParser.parse(alfalahEmail.replace("POS", "Credit")))
+    assertEquals(want, BankParser.parse(alfalahEmail.replace("POS", "Credit").lines().filter { it.isNotBlank() }.joinToString(" ")))
+  }
+
+  @Test fun alfalahEmailOfOtherMoneyInIsLeftToTheAi() {
     assertNull(BankParser.parse(alfalahEmail.replace("POS", "Funds Transfer Credit")))
+    assertNull(BankParser.parse(alfalahEmail.replace("POS", "Credit Card Payment")))
     assertNull(BankParser.parse(alfalahEmail.replace("POS", "Inward Raast")))
+  }
+
+  @Test fun alfalahCreditSmsTakesItsStatedTime() {
+    val at = java.time.ZonedDateTime.of(2026, 11, 30, 10, 29, 27, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
+    val sms = "Dear Customer, PKR 441,170.48 Credited to your A/C: 0847-1***2310 on 30-Nov-26 at 10:29:27 Bal: Reply with AB 021111225111"
+    assertEquals(Parsed(Direction.IN, 44117048, "PKR", "Alfalah 2310", null, null, at = at), BankParser.parse(sms))
+    assertNull(BankParser.parse("PKR 100 Credited to your A/C: *2310")!!.at)
   }
 
   @Test fun alfalahEmailWithoutATimeHasNone() {

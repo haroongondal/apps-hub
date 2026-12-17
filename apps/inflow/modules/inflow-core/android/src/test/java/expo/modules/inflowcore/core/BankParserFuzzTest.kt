@@ -5,6 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private val NOV13_120254 = java.time.ZonedDateTime.of(2026, 11, 13, 12, 2, 54, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
+
 /** Wave 16: BankParser (and Accounts.resolve, AccountLabel) on mutated bank texts and on texts generated from each pattern's grammar. */
 class BankParserFuzzTest {
   private val fixtures = listOf(
@@ -74,7 +76,7 @@ class BankParserFuzzTest {
     val sp = { if (r.chance(20)) "  " else if (r.chance(10)) "\n" else " " }
     val masked = r.pick(listOf("0847-1***$d4", "*$d4", "**$d4", d4, "xxxx$d4", "1234-5678-$d4"))
     return when (r.int(8)) {
-      0 -> Case("Dear Customer,\nPKR${sp()}$amt Credited to your A/C:${sp()}$masked on 13-Nov-26 at 12:02:54", Parsed(Direction.IN, minor, "PKR", "Alfalah $d4", null, null))
+      0 -> Case("Dear Customer,\nPKR${sp()}$amt Credited to your A/C:${sp()}$masked on 13-Nov-26 at 12:02:54", Parsed(Direction.IN, minor, "PKR", "Alfalah $d4", null, null, at = NOV13_120254))
       1 -> Case(
         "Your Debit Card against A/C: $masked is charged for PKR $amt on 12-Nov-26 at 16:23:38 at $name.",
         Parsed(Direction.OUT, minor, "PKR", "Alfalah $d4", name.trimEnd('.'), null),
