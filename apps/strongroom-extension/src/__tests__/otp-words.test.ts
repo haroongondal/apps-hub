@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { OTP_NOT, OTP_WORD, foldDigits, patternIsNumeric } from '../otp-words.ts';
+import { OTP_NOT, OTP_WORD, foldDigits, isCodeBox, patternIsNumeric } from '../otp-words.ts';
 
 const core = join(dirname(fileURLToPath(import.meta.url)), '../../../strongroom/modules/strongroom-vault/android/src/main/java/expo/modules/strongroomvault/core');
 const kotlin = (file: string) => readFileSync(join(core, file), 'utf8');
@@ -63,4 +63,25 @@ test('payment words written without hamza or with a final ه still exclude a box
   // تصديق is تصدیق typed on an Arabic keyboard (ي, not the Urdu ی).
   assert.ok(OTP_WORD.test('التصديق'));
   assert.ok(!OTP_NOT.test('التصديق'));
+});
+
+const box = (o: Partial<Parameters<typeof isCodeBox>[0]>) => isCodeBox({ type: 'text', text: '', autocomplete: '', inputMode: '', pattern: '', maxLength: -1, ...o });
+
+test('2FA boxes named the way web sign-in pages name them are code boxes', () => {
+  for (const text of ['totp', 'token', 'mfa', 'passcode', 'authenticator', 'app totp']) assert.ok(box({ text, maxLength: 6 }), text);
+  assert.ok(box({ type: 'tel', text: 'otp code enter otp' }), 'a tel box needs no maxlength');
+  assert.ok(box({ text: 'code 0', inputMode: 'numeric', maxLength: 1 }), 'one box of a one-digit row');
+});
+
+test("the site's one-time-code hint wins over a label that says security code", () => {
+  assert.ok(box({ text: 'enter the security code from your app', autocomplete: 'one-time-code' }));
+  assert.ok(!box({ text: 'security code', maxLength: 6 }));
+  assert.ok(!box({ text: 'card code', type: 'tel' }));
+});
+
+test('ordinary boxes are still not code boxes', () => {
+  assert.ok(!box({ text: 'email' }));
+  assert.ok(!box({ type: 'tel', text: 'phone number' }));
+  assert.ok(!box({ type: 'email', text: 'code', autocomplete: 'one-time-code' }));
+  assert.ok(!box({ text: 'promo code' }), 'a free-text code box with no digit hint or length');
 });

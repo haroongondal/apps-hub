@@ -27,7 +27,8 @@ export interface Fingerprint {
   enroll(): Promise<{ credentialId: string; prf?: Uint8Array } | null>;
   verify(credentialId: string): Promise<{ prf?: Uint8Array } | null>;
 }
-export type FingerprintStatus = { available: boolean; on: boolean; sealed: boolean };
+// dropped: Strongroom turned the fingerprint off itself (a replaced vault), so the popup says so until it is turned on again.
+export type FingerprintStatus = { available: boolean; on: boolean; sealed: boolean; dropped?: true };
 export type Deps = {
   store: RecordStore; session: KV; settings: KV; now(): number; resetAutoLock(): void; syncAlarm?(on: boolean): void; sync?: SyncDeps; kdf?: KdfParams;
   floor?: KdfParams; device?: DeviceVault; fingerprint?: Fingerprint;
@@ -139,6 +140,7 @@ const SIGNIN_APPROVED = 'This sign-in is already approved. Check again instead o
 const SIGNIN_NOT_READY = 'Approve the sign-in from the email first, then check again.';
 const LOST_STILL_ALIVE = 'A lost-access request is already confirmed, or ready to open. Check again instead of starting a new one.';
 const FINGERPRINT = 'fingerprint';
+const FINGERPRINT_DROPPED = 'fingerprintDropped';
 const FP_REFUSED = 'Fingerprint not recognised. Try again, or unlock with your master password.';
 const FP_UNAVAILABLE = "This computer can't check a fingerprint here. Use your master password.";
 const noop = () => {};
@@ -424,6 +426,7 @@ export function createService(deps: Deps) {
       // A replaced vault has a new key, so a fingerprint-sealed copy of the old one would be wrong: turn the fingerprint off; it can be set up again.
       if (await fpConfig()) {
         await deps.settings.remove(FINGERPRINT);
+        await deps.settings.set(FINGERPRINT_DROPPED, '1');
         await deps.device?.clearKeys();
       }
     }
@@ -698,7 +701,8 @@ export function createService(deps: Deps) {
         }
         case 'fingerprintStatus': {
           const cfg = await fpConfig();
-          return { available: (await deps.fingerprint?.available().catch(() => false)) === true, on: cfg !== null, sealed: cfg?.prf === true } satisfies FingerprintStatus;
+          const dropped = cfg === null && (await deps.settings.get(FINGERPRINT_DROPPED)) === '1';
+          return { available: (await deps.fingerprint?.available().catch(() => false)) === true, on: cfg !== null, sealed: cfg?.prf === true, ...(dropped && { dropped: true as const }) } satisfies FingerprintStatus;
         }
         case 'fingerprintOn': {
           const fp = deps.fingerprint;
@@ -719,6 +723,7 @@ export function createService(deps: Deps) {
             }
           }
           await deps.settings.set(FINGERPRINT, JSON.stringify({ credentialId: enrolled.credentialId, prf: sealed }));
+          await deps.settings.remove(FINGERPRINT_DROPPED);
           deps.resetAutoLock();
           return { available: true, on: true, sealed } satisfies FingerprintStatus;
         }

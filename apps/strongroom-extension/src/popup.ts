@@ -333,6 +333,8 @@ async function fingerprintBlocker(): Promise<string | null> {
   return ok ? null : "Chrome can't read a fingerprint on this computer. Set up Touch ID, Windows Hello or a screen lock with a fingerprint first.";
 }
 
+const FINGERPRINT_DROPPED = "Strongroom turned the fingerprint off because this browser's vault was replaced when you signed in. Turn it on again here.";
+
 function fingerprintGroup(s: FingerprintStatus, blocker: string | null, refresh: () => unknown) {
   const msg = msgBox();
   const pw = input({ type: 'password', autocomplete: 'current-password', placeholder: 'Master password' });
@@ -350,7 +352,8 @@ function fingerprintGroup(s: FingerprintStatus, blocker: string | null, refresh:
     await call({ type: 'fingerprintOff', password: pw.value });
     await refresh();
   }), 'ui-btn--ghost');
-  return h('div', { class: 'ui-group card', id: 'fingerprint' }, h('p', { class: 'ui-caption' }, 'Fingerprint'), h('p', {}, how), !s.on && blocker && h('p', { class: 'ui-muted' }, blocker), msg, toggle,
+  return h('div', { class: 'ui-group card', id: 'fingerprint' }, h('p', { class: 'ui-caption' }, 'Fingerprint'), h('p', {}, how),
+    s.dropped && h('p', { class: 'ui-muted' }, FINGERPRINT_DROPPED), !s.on && blocker && h('p', { class: 'ui-muted' }, blocker), msg, toggle,
     s.on && h('p', { class: 'ui-muted' }, "Lost the fingerprint, or it doesn't work? Stop using it with your master password."), s.on && pw, s.on && off);
 }
 
@@ -416,6 +419,7 @@ async function unlockScreen() {
     bannerSlot,
     pending && h('p', { class: 'ui-muted' }, `After you unlock, you can save the sign-in you just used on ${pending.host}.`),
     h('p', { class: 'ui-muted' }, PROFILE_NOTICE),
+    fp.dropped && h('p', { class: 'ui-muted' }, "Fingerprint unlock is off because this browser's vault was replaced when you signed in. Turn it on again in Settings."),
     touch, label('Master password', pw), msg, go, button('Forgot master password?', resetScreen, 'ui-btn--ghost'),
     sync.available && (sync.state !== 'off' || sync.keyLost) && button('Sign in with your account', () => signInScreen(unlockScreen), 'ui-btn--ghost'),
     sync.available && button('Lost access to your account?', () => lostAccessScreen(unlockScreen), 'ui-btn--ghost'));
@@ -637,6 +641,7 @@ async function exportScreen() {
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && go.click());
   screen('Export for Chrome', vaultScreen,
     h('p', { class: 'ui-muted' }, "This makes a file you can import into Chrome's password manager. The file holds your passwords in plain text, so anyone who gets it can read them. It leaves out cards, notes and logins without a website."),
+    fp.dropped && h('p', { class: 'ui-muted' }, "Fingerprint unlock is off because this browser's vault was replaced when you signed in. Turn it on again in Settings."),
     touch, label('Master password', pw), msg, go, out);
 }
 
