@@ -1,5 +1,5 @@
 import { passwordToSave } from './capture-rules.ts';
-import { OTP_NOT, OTP_WORD, foldDigits, patternIsNumeric } from './otp-words.ts';
+import { foldDigits, isCodeBox } from './otp-words.ts';
 
 type Row = { id: string; name: string; username: string; totp?: boolean };
 type Candidates = { locked: boolean; rows: Row[]; gated?: boolean };
@@ -41,17 +41,13 @@ function fieldText(el: HTMLInputElement): string {
   return parts.join(' ');
 }
 
-/** autocomplete="one-time-code" first, then a named code box that is numeric or 4–8 characters long. */
+/** autocomplete="one-time-code" first, then a named code box (rules in otp-words.ts). */
 function isOtpField(el: Element): boolean {
   if (!(el instanceof HTMLInputElement) || el.type === 'password' || el.disabled || el.readOnly || !visible(el)) return false;
-  if (!['text', 'tel', 'number'].includes(el.type)) return false;
-  const text = camelLower(foldDigits(fieldText(el)));
-  if (OTP_NOT.test(text)) return false;
-  if (el.autocomplete.split(/\s+/).some((token) => token.toLowerCase() === 'one-time-code')) return true;
-  if (!OTP_WORD.test(text)) return false;
-  const numeric = el.type === 'number' || el.inputMode === 'numeric'
-    || patternIsNumeric(el.getAttribute('pattern') ?? '');
-  return numeric || (el.maxLength >= 4 && el.maxLength <= 8);
+  return isCodeBox({
+    type: el.type, text: camelLower(foldDigits(fieldText(el))), autocomplete: el.autocomplete,
+    inputMode: el.inputMode, pattern: el.getAttribute('pattern') ?? '', maxLength: el.maxLength,
+  });
 }
 
 const otpFields = (scope: ParentNode) =>
@@ -94,7 +90,13 @@ function fillForm(username: string, password: string, near?: HTMLInputElement): 
 /** §15.2: a chosen login's code targets every otp field in that form, never another form on the page. */
 function fillCodes(state: TotpState | null, scope: ParentNode) {
   if (!state) return;
-  for (const field of otpFields(scope)) setValue(field, state.code);
+  const fields = otpFields(scope);
+  // A row of one-digit boxes takes one digit each; often only the first box names itself a code box, so its one-digit neighbours count too.
+  const digits = fields.some((f) => f.maxLength === 1)
+    ? [...scope.querySelectorAll<HTMLInputElement>('input')].filter((i) => i.maxLength === 1 && ['text', 'tel', 'number'].includes(i.type) && !i.disabled && !i.readOnly && visible(i))
+    : [];
+  if (digits.length === state.code.length) return digits.forEach((box, i) => setValue(box, state.code[i]!));
+  for (const field of fields) if (field.maxLength !== 1) setValue(field, state.code);
 }
 
 let menu: HTMLElement | null = null;

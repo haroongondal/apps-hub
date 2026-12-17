@@ -139,6 +139,7 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
       <Group>
         <Row
           title="Unlock with fingerprint"
+          subtitle={status.biometricDropped ? 'Turned off because a fingerprint was added to this phone. Turn it on again.' : undefined}
           trailing={
             <Switch
               value={status.biometricEnabled}

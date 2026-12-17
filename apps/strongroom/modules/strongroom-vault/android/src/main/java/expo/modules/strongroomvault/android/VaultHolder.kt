@@ -43,6 +43,8 @@ import kotlin.concurrent.thread
 object VaultHolder {
   internal const val AUTO_LOCK = "autoLockMinutes"
   internal const val BIOMETRIC = "biometricEnabled"
+  // Set when Strongroom turned fingerprint unlock off itself (Android dropped the key after a fingerprint was added), so the app can say so.
+  internal const val BIOMETRIC_DROPPED = "biometricDropped"
   internal const val PASSWORD_BOOT = "passwordUnlockBoot"
   internal const val PALETTE = "palette"
   internal const val LAST_UNLOCK_MS = "lastUnlockMs"
@@ -267,6 +269,7 @@ object VaultHolder {
     }
     if (sealed == null || cipher == null) {
       disableBiometric(context)
+      prefs(context).edit().putBoolean(BIOMETRIC_DROPPED, true).commit()
       return onResult(false)
     }
     prompt = BiometricKey.prompt(activity, cipher, "Unlock Strongroom", "Use master password", description) { done ->
@@ -311,7 +314,7 @@ object VaultHolder {
       val ok = try {
         done != null && run {
           file(context, BIOMETRIC_FILE).write(iv + done.doFinal(key))
-          prefs(context).edit().putBoolean(BIOMETRIC, true).commit()
+          prefs(context).edit().putBoolean(BIOMETRIC, true).remove(BIOMETRIC_DROPPED).commit()
         }
       } catch (e: Exception) {
         false

@@ -40,6 +40,8 @@ test('a PDF with no characters is reported as empty, one with text as read', () 
 test('each outcome is a plain sentence with how long ago it was', () => {
   const now = 10 * 60_000;
   assert.match(readerLine(null, now), /has not started/);
+  assert.equal(readerLine({ kind: 'page', at: now, detail: 'failed to load: net::ERR_FILE_NOT_FOUND' }, now), 'The reader page failed to load: net::ERR_FILE_NOT_FOUND. just now.');
+  assert.equal(readerLine({ kind: 'page', at: now }, now), 'The reader page did something. just now.');
   assert.equal(readerLine({ kind: 'started', at: now - 30_000 }, now), 'The PDF reader started just now.');
   assert.equal(readerLine({ kind: 'idle', at: now - 5 * 60_000 }, now), 'No PDFs are waiting to be read. Checked 5 min ago.');
   assert.equal(

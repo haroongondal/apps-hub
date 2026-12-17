@@ -87,6 +87,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 private const val LOCK_EVENT = "onLock"
+private const val FINGERPRINT_OFF_TEXT = "Fingerprint unlock was turned off because a fingerprint was added to this phone. Unlock with your master password, then turn it on again in Settings."
 private const val SYNC_EVENT = "onSync"
 private const val PICK_CSV = 7401
 private const val SAVE_CSV = 7402
@@ -132,6 +133,7 @@ class StrongroomVaultModule : Module() {
       "setUp" to v.isSetUp,
       "unlocked" to v.isUnlocked,
       "biometricEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.BIOMETRIC, false),
+      "biometricDropped" to VaultHolder.prefs(context).getBoolean(VaultHolder.BIOMETRIC_DROPPED, false),
       "autofillSelected" to (context.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true),
       "autoLockMinutes" to v.autoLockMinutes,
       "unreadable" to v.unreadable,
@@ -251,7 +253,11 @@ class StrongroomVaultModule : Module() {
       if (activity == null) {
         false
       } else {
-        withContext(Dispatchers.Main) { awaitPrompt { done -> VaultHolder.biometricUnlock(activity, onResult = done) } }
+        val ok = withContext(Dispatchers.Main) { awaitPrompt { done -> VaultHolder.biometricUnlock(activity, onResult = done) } }
+        if (!ok && VaultHolder.prefs(context).getBoolean(VaultHolder.BIOMETRIC_DROPPED, false)) {
+          throw CodedException("FINGERPRINT_OFF", FINGERPRINT_OFF_TEXT, null)
+        }
+        ok
       }
     }
 
@@ -624,6 +630,7 @@ class StrongroomVaultModule : Module() {
       val v = vault()
       if (!enabled) {
         VaultHolder.disableBiometric(context)
+        VaultHolder.prefs(context).edit().remove(VaultHolder.BIOMETRIC_DROPPED).commit()
         true
       } else if (password == null) {
         false
