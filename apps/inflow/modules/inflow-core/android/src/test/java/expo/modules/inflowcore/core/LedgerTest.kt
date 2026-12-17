@@ -334,6 +334,14 @@ class LedgerTest {
     assertEquals(setOf(Channel.SMS, Channel.EMAIL), store.get(sms)!!.channels)
   }
 
+  // A "Credited to your A/C" SMS delivered half an hour late and its Credit email synced days later are one payment, by the times both state.
+  @Test fun aLateCreditSmsAndItsCreditEmailAreOnePayment() {
+    val sms = item("Dear Customer, PKR 1,700.00 Credited to your A/C: 0847-1***2310 on 12-Nov-26 at 16:19:05", Channel.SMS, nov12at419pm + 30 * min)!!
+    assertEquals(sms, item(alfalahPos().replace("POS", "Credit"), Channel.EMAIL, nov12at419pm + 3 * 86_400_000L))
+    assertEquals(setOf(Channel.SMS, Channel.EMAIL), store.get(sms)!!.channels)
+    assertEquals(Direction.IN, store.get(sms)!!.direction)
+  }
+
   @Test fun anEmailOnItsOwnTakesThePrintedTime() {
     val id = item(alfalahPos(), Channel.EMAIL, nov12at419pm + 3 * 86_400_000L)!!
     assertEquals(nov12at419pm, store.get(id)!!.at)

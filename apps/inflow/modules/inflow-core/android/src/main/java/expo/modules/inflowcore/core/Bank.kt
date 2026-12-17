@@ -33,7 +33,8 @@ object BankParser {
   // Masked account numbers (0847-1***2310): only the last four digits are kept.
   private const val ACCT = "A/C:?\\s*[\\d*\\-x]*?(\\d{4})(?![\\d*\\-x])"
 
-  private val ALFALAH_CREDIT = Regex("$AMT\\s+Credited\\s+to\\s+your\\s+$ACCT", FLAGS)
+  // "... Credited to your A/C: 0847-1***2310 on 30-Nov-26 at 10:29:27": the SMS can come half an hour late, so the stated time lets its email join it.
+  private val ALFALAH_CREDIT = Regex("$AMT\\s+Credited\\s+to\\s+your\\s+$ACCT(?:\\s+on\\s+(\\d{1,2}-[A-Za-z]{3}-\\d{2})\\s+at\\s+(\\d{1,2}:\\d{2}:\\d{2}))?", FLAGS)
   private val ALFALAH_DEBIT = Regex(
     "Debit\\s+Card\\s+against\\s+$ACCT\\s+is\\s+charged\\s+for\\s+$AMT\\s+on\\s+.+?\\s+at\\s+\\d{1,2}:\\d{2}(?::\\d{2})?\\s+at\\s+(.+?)\\.?\\s*$",
     FLAGS,
@@ -57,12 +58,13 @@ object BankParser {
       ".*?\\bAmount\\s+$EMAIL_AMT\\s*/-",
     FLAGS,
   )
-  // Money coming in is not known in this template yet: the AI reads it rather than the pattern guessing a direction.
+  // Only the plain "Credit" type is known as money in; other incoming-sounding types ("Credit Card Payment", "Refund") go to the AI rather than the pattern guessing a direction.
   private val INBOUND_TYPE = Regex("credit|receiv|inward|deposit|refund|revers", RegexOption.IGNORE_CASE)
   // "Thursday, December 17, 2026 | 2:52 PM": Pakistan time, as the bank writes it.
   private val EMAIL_TIME = Regex("([A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4})\\s*\\|\\s*(\\d{1,2}:\\d{2}\\s*[AP]M)", RegexOption.IGNORE_CASE)
   private val EMAIL_TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("MMMM d, yyyy h:mm a").toFormatter(Locale.ENGLISH)
   private val PAKISTAN = ZoneId.of("Asia/Karachi")
+  private val SMS_TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d-MMM-yy H:mm:ss").toFormatter(Locale.ENGLISH)
   // Alfalah SMS (stage 4b): "BAF"/"BAFL" before A/C is optional; UBL stays with UBL_RAAST.
   private const val FROM_ACCT = "(?:BAFL?\\s+)?$ACCT"
   private val ALFALAH_DEBITED = Regex("$AMT\\s+Debited\\s+from\\s+your\\s+$FROM_ACCT", FLAGS)
@@ -80,6 +82,7 @@ object BankParser {
   fun parse(text: String): Parsed? {
     ALFALAH_CREDIT.find(text)?.let { m ->
       return parsed(Direction.IN, m.groupValues[1], "Alfalah ${m.groupValues[2]}", null, null)
+        ?.copy(at = m.groups[3]?.let { smsTime(it.value, m.groupValues[4]) })
     }
     ALFALAH_DEBIT.find(text)?.let { m ->
       val merchant = m.groupValues[3].replace(SPACES, " ").trim()
@@ -95,8 +98,9 @@ object BankParser {
       return parsed(Direction.OUT, m.groupValues[1], "UBL $digits", ublName(m.groupValues[2]), m.groupValues[4], digits.length < 4)
     }
     ALFALAH_EMAIL.find(text)?.let { m ->
-      if (INBOUND_TYPE.containsMatchIn(m.groupValues[2])) return null
-      return parsed(Direction.OUT, m.groupValues[3], "Alfalah ${m.groupValues[1]}", null, ALFALAH_REF.find(text)?.groupValues?.get(1))
+      val type = m.groupValues[2].trim()
+      val direction = if (type.equals("Credit", ignoreCase = true)) Direction.IN else if (INBOUND_TYPE.containsMatchIn(type)) return null else Direction.OUT
+      return parsed(direction, m.groupValues[3], "Alfalah ${m.groupValues[1]}", null, ALFALAH_REF.find(text)?.groupValues?.get(1))
         ?.copy(at = emailTime(text))
     }
     ALFALAH_DEBITED.find(text)?.let { m ->
@@ -115,6 +119,9 @@ object BankParser {
     val words = m.groupValues[1].replace(SPACES, " ") + " " + clock
     return runCatching { LocalDateTime.parse(words, EMAIL_TIME_FORMAT).atZone(PAKISTAN).toInstant().toEpochMilli() }.getOrNull()
   }
+
+  private fun smsTime(date: String, clock: String): Long? =
+    runCatching { LocalDateTime.parse("$date $clock", SMS_TIME_FORMAT).atZone(PAKISTAN).toInstant().toEpochMilli() }.getOrNull()
 
   // A name of only spaces ("received from   in your UBL A/C") is no name: a blank one would show empty and keep a later message's name out.
   private fun ublName(raw: String): String? = raw.replace(SPACES, " ").trim().ifEmpty { null }
