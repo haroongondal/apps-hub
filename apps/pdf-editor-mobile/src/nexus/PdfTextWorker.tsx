@@ -122,7 +122,8 @@ export function PdfTextWorker() {
 
   const onMessage = useCallback(
     (ev: WebViewMessageEvent) => {
-      if (!ev.nativeEvent.url.startsWith('file:')) return; // the guard keeps the page on local files, so only our own page can speak
+      // No check on nativeEvent.url: Android reports a file page's origin as "null" or "file://" depending on the WebView, so a
+      // url check dropped the page's own "ready". onShouldStartLoadWithRequest below already keeps the page on local files.
       const msg = parseMessage(ev.nativeEvent.data);
       if (!msg) return;
       if (msg.type === 'ready') {
