@@ -12,7 +12,7 @@ import { ActivityIndicator, Alert, I18nManager, Pressable, StyleSheet, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
-import { injectCommand, openFailedText, parseMessage } from '../src/editor/bridge';
+import { ASK_CHANGED, injectCommand, openFailedText, parseMessage } from '../src/editor/bridge';
 import { pageParam, pendingPage } from '../src/editor/goto-page';
 import { dirSize, writeBase64Atomic } from '../src/library/files';
 import { newId } from '../src/library/ids';
@@ -51,6 +51,13 @@ async function saveEditedCopy(sourceId: string, base64: string, info: DocInfo | 
   }
 }
 
+const LEAVE_ASK_MS = 800;
+const confirmLeave = () =>
+  Alert.alert('Leave editor?', 'Unsaved changes will be lost.', [
+    { text: 'Stay', style: 'cancel' },
+    { text: 'Leave', style: 'destructive', onPress: () => router.back() },
+  ]);
+
 export default function EditorScreen() {
   const params = useLocalSearchParams<{ uri?: string; name?: string; itemId?: string; page?: string }>();
   const { c } = useTheme();
@@ -59,6 +66,9 @@ export default function EditorScreen() {
   const [docName, setDocName] = useState(params.name ?? 'PDF Editor');
   const [sharing, setSharing] = useState(false);
   const webRef = useRef<WebView>(null);
+  // Set while Back waits for the page's 'changed' answer (see leave).
+  const leaveAsk = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (leaveAsk.current) clearTimeout(leaveAsk.current); }, []);
   const picking = useRef(false);
   // Which library item the editor holds; opening another PDF in it, or merging one, breaks that link.
   const activeItem = useRef<string | null>(params.itemId ?? null);
@@ -101,6 +111,13 @@ export default function EditorScreen() {
     const msg = parseMessage(ev.nativeEvent.data);
     if (!msg) return;
     switch (msg.type) {
+      case 'changed':
+        if (!leaveAsk.current) break;
+        clearTimeout(leaveAsk.current);
+        leaveAsk.current = null;
+        if (msg.changed) confirmLeave();
+        else router.back();
+        break;
       case 'ready':
         void reopenDoc();
         break;
@@ -197,11 +214,12 @@ export default function EditorScreen() {
     }
   }, [reopenDoc]);
 
+  // Back asks the page first: with nothing changed it just leaves (scrolling is not a change). No answer within
+  // LEAVE_ASK_MS (the page still loading or busy) asks the owner anyway.
   const leave = useCallback(() => {
-    Alert.alert('Leave editor?', 'Unsaved changes will be lost.', [
-      { text: 'Stay', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => router.back() },
-    ]);
+    if (leaveAsk.current) return;
+    leaveAsk.current = setTimeout(() => { leaveAsk.current = null; confirmLeave(); }, LEAVE_ASK_MS);
+    webRef.current?.injectJavaScript(ASK_CHANGED);
   }, []);
 
   // Share = the in-page Save button through the bridge; spin while building.

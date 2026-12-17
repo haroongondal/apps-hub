@@ -257,7 +257,16 @@
     return null;
   }
 
-  const api = { paintPlan, copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder, undoTarget };
+  // What a save would write, as one string: the files merged, each page's place and turn, what was added on it and the
+  // text edited on it. Scrolling, zoom and the tool in use leave it alone, so Leave asks only when this differs from open.
+  function docKey(sourceCount, pages) {
+    return JSON.stringify([sourceCount, pages.map(p => [
+      p.src, p.index, p.rot, p.annots,
+      (p.text?.groups || []).flatMap((g, i) => g.newText !== undefined ? [[i, g.newText]] : []),
+    ])]);
+  }
+
+  const api = { paintPlan, copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder, undoTarget, docKey };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
