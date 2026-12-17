@@ -4,7 +4,7 @@ type MetaDb = Pick<SqlPort, 'first' | 'run'>;
 
 /** What the background PDF reader last did. Kept on the phone so Settings can show it. */
 export interface ReaderStatus {
-  kind: 'started' | 'idle' | 'read' | 'empty' | 'timeout' | 'failed';
+  kind: 'page' | 'started' | 'idle' | 'read' | 'empty' | 'timeout' | 'failed';
   at: number;
   title?: string;
   pages?: number;
@@ -52,6 +52,8 @@ export function readerLine(status: ReaderStatus | null, now: number): string {
   const when = ago(status.at, now);
   const name = `"${status.title ?? 'a PDF'}"`;
   switch (status.kind) {
+    case 'page':
+      return `The reader page ${status.detail ?? 'did something'}. ${when}.`;
     case 'started':
       return `The PDF reader started ${when}.`;
     case 'idle':

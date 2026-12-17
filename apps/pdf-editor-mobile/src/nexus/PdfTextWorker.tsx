@@ -15,6 +15,7 @@ import { forgetTries, givenUpPdfs, noteTry } from './pdf-tries';
 import { onQueueChange, openKnowledge } from './worker';
 
 const PER_PDF_MS = 60_000;
+const READY_MS = 20_000;
 
 // Settings shows the last thing the reader did, so a PDF that stays unread can be told apart from a reader that never ran.
 async function note(status: ReaderStatus) {
@@ -44,12 +45,28 @@ export function PdfTextWorker() {
     let alive = true;
     Asset.fromModule(require('../../assets/editor/editor.html') as number)
       .downloadAsync()
-      .then((asset) => alive && setAssetUri(asset.localUri ?? asset.uri))
-      .catch((err) => console.warn('The PDF text reader could not load', err));
+      .then((asset) => {
+        if (!alive) return;
+        setAssetUri(asset.localUri ?? asset.uri);
+        void note({ kind: 'page', at: Date.now(), detail: 'is loading' });
+      })
+      .catch((err) => {
+        console.warn('The PDF text reader could not load', err);
+        void note({ kind: 'page', at: Date.now(), detail: `could not be found: ${err instanceof Error ? err.message : String(err)}` });
+      });
     return () => {
       alive = false;
     };
   }, []);
+
+  // A page that loads but never says ready is told apart from one that never loads.
+  const readyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearReadyTimer = useCallback(() => {
+    if (readyTimer.current) clearTimeout(readyTimer.current);
+    readyTimer.current = null;
+  }, []);
+  useEffect(() => clearReadyTimer, [clearReadyTimer]);
+  const pageFailed = useCallback((what: string) => void note({ kind: 'page', at: Date.now(), detail: what }), []);
 
   const finish = useCallback(() => {
     if (busy.current) clearTimeout(busy.current.timer);
@@ -110,6 +127,7 @@ export function PdfTextWorker() {
       if (!msg) return;
       if (msg.type === 'ready') {
         ready.current = true;
+        clearReadyTimer();
         void note({ kind: 'started', at: Date.now() });
         void next();
       } else if (msg.type === 'documentLoaded' && busy.current) {
@@ -129,7 +147,7 @@ export function PdfTextWorker() {
           .then(() => next());
       }
     },
-    [finish, next],
+    [clearReadyTimer, finish, next],
   );
 
   if (!assetUri) return null;
@@ -140,7 +158,18 @@ export function PdfTextWorker() {
         ref={web}
         source={{ uri: assetUri }}
         onMessage={onMessage}
-        originWhitelist={['file://*', 'about:*']}
+        onLoadEnd={() => {
+          void note({ kind: 'page', at: Date.now(), detail: 'loaded and is starting' });
+          clearReadyTimer();
+          readyTimer.current = setTimeout(() => pageFailed('loaded but never said it was ready'), READY_MS);
+        }}
+        onError={(e) => pageFailed(`failed to load: ${e.nativeEvent.description}`)}
+        onHttpError={(e) => pageFailed(`failed to load (error ${e.nativeEvent.statusCode})`)}
+        onRenderProcessGone={() => {
+          pageFailed('stopped working, restarting it');
+          restart();
+        }}
+        originWhitelist={['*']} // same as the editor; onShouldStartLoadWithRequest below keeps it to local files
         onShouldStartLoadWithRequest={(req) => (req.url ?? '').startsWith('file:') || (req.url ?? '').startsWith('about:')}
         allowFileAccess
         textZoom={100}
