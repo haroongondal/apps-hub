@@ -168,6 +168,7 @@ export default function StreamScreen() {
   const [thread, setThread] = useState<Exchange[]>([]);
   const recorder = useAudioRecorder(VOICE);
   const recording = useAudioRecorderState(recorder);
+  const wideBox = mode === 'capture' && !recording.isRecording;
   const input = useRef<TextInput>(null);
   const [offerVoice, setOfferVoice] = useState(false);
   const capture = shortcutCapture(useLocalSearchParams<{ capture?: string }>().capture);
@@ -370,7 +371,8 @@ export default function StreamScreen() {
         }
       />
       {busy ? <Progress value={null} /> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.xs, padding: space.sm, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.surface }}>
+      {/* Capture's five buttons and Save go on a line under a full-width box: beside it they squeezed it to a word a line */}
+      <View style={{ flexDirection: 'row', flexWrap: wideBox ? 'wrap' : 'nowrap', justifyContent: wideBox ? 'space-between' : 'flex-start', alignItems: 'flex-end', gap: space.xs, padding: space.sm, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.surface }}>
         {recording.isRecording ? (
           <Text style={{ flex: 1, padding: space.md }} accessibilityLiveRegion="polite">
             {`Recording ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
@@ -385,7 +387,7 @@ export default function StreamScreen() {
             selectionColor={c.accent}
             accessibilityLabel={mode === 'capture' ? 'Note' : 'Question'}
             multiline
-            style={{ flex: 1, maxHeight: 140, minHeight: 48, paddingHorizontal: space.md, color: c.text, fontSize: 16 }}
+            style={{ flex: 1, flexBasis: wideBox ? '100%' : 'auto', maxHeight: 140, minHeight: 48, paddingHorizontal: space.md, color: c.text, fontSize: 16 }}
           />
         )}
         {mode === 'capture' ? (

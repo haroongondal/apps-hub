@@ -146,3 +146,11 @@ test('Scan a document in the Stream catches a synchronous throw from the scan ac
   assert.doesNotMatch(stream, /Promise\.resolve\(scanAction\.run\(/);
   assert.match(stream, /runCaught\(\s*\(\) => scanAction\.run\(\{ folderId: null/);
 });
+
+// Phone check 2026-12-17: in Capture the note box sat beside six buttons and showed one word a line on a 1080-wide phone.
+test('Capture puts the note box on its own full-width line, the buttons on the line under it', () => {
+  const stream = app('(tabs)/index.tsx');
+  assert.match(stream, /const wideBox = mode === 'capture' && !recording\.isRecording;/);
+  assert.match(stream, /flexWrap: wideBox \? 'wrap' : 'nowrap'/);
+  assert.match(stream, /accessibilityLabel=\{mode === 'capture' \? 'Note' : 'Question'\}\s*multiline\s*style=\{\{ flex: 1, flexBasis: wideBox \? '100%' : 'auto'/);
+});
