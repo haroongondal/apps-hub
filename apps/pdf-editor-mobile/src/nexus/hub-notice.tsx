@@ -6,7 +6,7 @@ import { Alert, AppState } from 'react-native';
 import { openApp } from '../links/readers';
 
 import { hubState, recheckHub } from './ai';
-import { HUB_COPY, WAITING_COPY, type HubCopy, type HubState } from './hub-state';
+import { BUSY_COPY, HUB_COPY, WAITING_COPY, type HubCopy, type HubState } from './hub-state';
 
 /** AI hub's state for a screen; looks again when the owner comes back from fixing it. */
 export function useHubState(): HubState | null {
@@ -33,6 +33,15 @@ export function HubNotice({ state }: { state: HubState | null }) {
 /** Items are paused because AI hub did not answer (no connection, or a service that fails). */
 export function WaitingNotice() {
   return <CopyNotice copy={WAITING_COPY} tone="warn" />;
+}
+
+/** Items are paused because the AI service is limiting requests; Nexus retries by itself. */
+export function BusyNotice() {
+  return (
+    <Notice tone="warn" title={BUSY_COPY.title}>
+      {BUSY_COPY.body}
+    </Notice>
+  );
 }
 
 function CopyNotice({ copy, tone }: { copy: HubCopy; tone: 'accent' | 'warn' }) {

@@ -49,12 +49,21 @@ export const HUB_COPY: Record<HubProblem, HubCopy> = {
 /** The queue row and the Stream notice when AI hub keeps not answering (offline, or a service that fails). */
 export const WAITING_LINE = 'Waiting for AI hub to answer';
 
+/** A queue row's message when Gemini or Groq is limiting requests; the same words reach an item's label. */
+export const BUSY_LINE = 'AI hub is busy. Nexus tries again in a moment.';
+
 /** Shown on Stream while items wait for an answer, so a hub that never answers (bad keys, no connection) is not silent. */
 export const WAITING_COPY: HubCopy = {
   title: 'AI hub is not answering',
-  body: 'Items wait, and Nexus tries again each time you open it. If this stays, open AI hub and check its keys, then your connection.',
+  body: 'Items wait. Nexus tries again by itself every few minutes while it is open, and each time you open it. If this stays, open AI hub and check its keys, then your connection.',
   button: 'Open AI hub',
   opens: 'ai-hub',
+};
+
+/** Shown on Stream while the AI service is limiting requests; there is nothing for the owner to fix. */
+export const BUSY_COPY = {
+  title: 'AI hub is busy',
+  body: 'Gemini or Groq is limiting how fast Nexus can send things. Items wait, and Nexus tries again by itself every few minutes while it is open. There is nothing to fix.',
 };
 
 export const READY_MS = 60_000;

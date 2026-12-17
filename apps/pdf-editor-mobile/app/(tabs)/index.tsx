@@ -17,8 +17,8 @@ import { acceptResult, nextRequestId } from '../../src/library/read-order';
 import { errorMessage } from '../../src/library/use-library';
 import { askContext, NAME_NUDGE } from '../../src/nexus/about-you';
 import { hubState } from '../../src/nexus/ai';
-import { HubNotice, WaitingNotice } from '../../src/nexus/hub-notice';
-import { WAITING_LINE, type HubState } from '../../src/nexus/hub-state';
+import { BusyNotice, HubNotice, WaitingNotice } from '../../src/nexus/hub-notice';
+import { BUSY_LINE, WAITING_LINE, type HubState } from '../../src/nexus/hub-state';
 import { addNote, addPhoto, addRecording } from '../../src/nexus/capture';
 import { actionError, citationLabel, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
@@ -331,6 +331,7 @@ export default function StreamScreen() {
             <Header title="Stream" trailing={<IconButton icon="settings-outline" label="AI settings" onPress={() => router.push('/settings')} />} />
             <HubNotice state={ai} />
             {ai === 'ready' && cards.some((card) => card.job?.status === 'queued' && card.job.error === WAITING_LINE) ? <WaitingNotice /> : null}
+            {ai === 'ready' && cards.some((card) => card.job?.status === 'queued' && card.job.error === BUSY_LINE) && !cards.some((card) => card.job?.status === 'queued' && card.job.error === WAITING_LINE) ? <BusyNotice /> : null}
             {meeting === 'recording' ? (
               <Notice tone="danger" title="Recording a meeting" action={<Button label="Open" size="sm" onPress={() => router.push('/meeting')} />}>
                 It keeps recording until you stop it.

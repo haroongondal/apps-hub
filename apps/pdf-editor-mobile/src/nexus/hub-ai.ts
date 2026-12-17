@@ -25,7 +25,7 @@ import {
   type VisionRequest,
 } from 'ai-hub-client/src/contract.ts';
 
-import { HUB_COPY, hubStateOf, WAITING_LINE, type HubState } from './hub-state.ts';
+import { BUSY_LINE, HUB_COPY, hubStateOf, WAITING_LINE, type HubState } from './hub-state.ts';
 
 export interface Hub {
   chat(req: ChatRequest): Promise<ChatReply>;
@@ -64,7 +64,7 @@ export const HUB_MAX_TOKENS = 8192; // the hub's cap; its default of 2048 would 
 
 // What the owner sees. The hub's own wording and error kinds never reach a screen.
 const PLAIN: Partial<Record<ErrorKind, AiError>> = {
-  busy: new AiError('rate', 'AI hub is busy. Nexus tries again in a moment.'),
+  busy: new AiError('rate', BUSY_LINE),
   // The hub reports an offline phone and a failing service alike as provider-error. 'unanswered' pauses the queue without an attempt, but only for a few pauses per item (knowledge-core MAX_PAUSES): then it counts, so a request that never works ends as failed.
   // A timeout is billed at the hub and must never be sent again, so it counts as an attempt like any failure (a recording is not uploaded again on every open).
   timeout: new AiError('server', 'The AI service took too long. Nexus tries again.'),
