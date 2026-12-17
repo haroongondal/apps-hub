@@ -41,7 +41,7 @@ import {
   type TunnelSnapshot,
 } from './src/tunnel/tunnel-client.ts';
 import { oneAtATime } from './src/ui/one-at-a-time.ts';
-import { countryCode, countryOptions, emptyServers } from './src/ui/format.ts';
+import { countryCode, countryOptions, emptyServers, noticeAfterList } from './src/ui/format.ts';
 import { HomeScreen } from './src/ui/home-screen.tsx';
 import { ServerSheet } from './src/ui/server-sheet.tsx';
 import { shieldTarget } from './src/ui/shield-state.ts';
@@ -329,10 +329,22 @@ function OpenTunnelApp() {
     [startRelay],
   );
 
+  // The "no servers" notice the shield last showed; it clears once relays are shown (the cached list or a refresh).
+  const emptyNotice = useRef<string | null>(null);
+  useEffect(() => {
+    if (shown.length === 0) return;
+    const stale = emptyNotice.current;
+    emptyNotice.current = null;
+    setActionError((current) => noticeAfterList(current, stale, shown.length));
+  }, [shown.length]);
+
   const autoSelect = useCallback(async (refetch = false) => {
     if (busy || scanning || shown.length === 0) {
       // "No servers yet" only when the whole list is empty; a country with no relays asks for another country.
-      if (shown.length === 0) setActionError(emptyServers(nodes.length, countryName).notice);
+      if (shown.length === 0) {
+        emptyNotice.current = emptyServers(nodes.length, countryName).notice;
+        setActionError(emptyNotice.current);
+      }
       return;
     }
     setActionError(null);

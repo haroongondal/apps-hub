@@ -110,3 +110,9 @@ export function emptyServers(totalCount: number, countryName: string | null): Em
     notice: `No servers in ${name} right now. Pick another country.`,
   };
 }
+
+/** The home notice once the list changes: an empty-list notice (`emptyNotice`, the text the shield showed) goes away as
+ * soon as relays are shown, e.g. when a cold-start auto-connect ran before the cached list had loaded. */
+export function noticeAfterList(current: string | null, emptyNotice: string | null, shownCount: number): string | null {
+  return shownCount > 0 && emptyNotice !== null && current === emptyNotice ? null : current;
+}
