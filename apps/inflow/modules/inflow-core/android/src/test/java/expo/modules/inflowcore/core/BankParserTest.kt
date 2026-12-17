@@ -60,15 +60,41 @@ class BankParserTest {
     )
   }
 
+  private val nov12at419pm = java.time.ZonedDateTime.of(2026, 11, 12, 16, 19, 0, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
+
   @Test fun alfalahPosEmail() {
-    val want = Parsed(Direction.OUT, 170000, "PKR", "Alfalah 2310", null, "FT263160G6MC4S12")
+    val want = Parsed(Direction.OUT, 170000, "PKR", "Alfalah 2310", null, "FT263160G6MC4S12", at = nov12at419pm)
     assertEquals(want, BankParser.parse(alfalahEmail))
     val joined = alfalahEmail.lines().filter { it.isNotBlank() }.joinToString(" ")
     assertEquals(want, BankParser.parse(joined))
   }
 
-  @Test fun alfalahNonPosEmailIsNull() {
-    assertNull(BankParser.parse(alfalahEmail.replace("POS", "IBFT")))
+  // Every outgoing type of the template is read (the Ref# is the SMS's Tx ID), with a dashed account number and the printed time.
+  @Test fun alfalahTransferAndBillEmails() {
+    val transfer = alfalahEmail.replace("POS", "Funds Transfer").replace("*****2310", "****0847-1******2310")
+    assertEquals(Parsed(Direction.OUT, 170000, "PKR", "Alfalah 2310", null, "FT263160G6MC4S12", at = nov12at419pm), BankParser.parse(transfer))
+    assertEquals("Alfalah 2310", BankParser.parse(alfalahEmail.replace("POS", "Bill Payment"))?.account)
+    assertEquals(Direction.OUT, BankParser.parse(alfalahEmail.replace("POS", "IBFT"))?.direction)
+    val joined = transfer.lines().filter { it.isNotBlank() }.joinToString(" ")
+    assertEquals(BankParser.parse(transfer), BankParser.parse(joined))
+  }
+
+  @Test fun alfalahEmailOfMoneyInIsLeftToTheAi() {
+    assertNull(BankParser.parse(alfalahEmail.replace("POS", "Funds Transfer Credit")))
+    assertNull(BankParser.parse(alfalahEmail.replace("POS", "Inward Raast")))
+  }
+
+  @Test fun alfalahEmailWithoutATimeHasNone() {
+    assertNull(BankParser.parse(alfalahEmail.replace("Thursday, November 12, 2026 | 4:19 PM", ""))!!.at)
+  }
+
+  @Test fun raastIdIsNotPartOfTheName() {
+    val a = "PKR 124000 sent to M.NADEEM ASHRAF S/O M.ASHRAF Raast ID PK***0311 from your BAF A/C *2310 on 17-Dec-26 14:54 Tx ID FT2635106Y2VVZ4M"
+    assertEquals("M.NADEEM ASHRAF S/O M.ASHRAF", BankParser.parse(a)?.counterparty)
+    val b = "PKR 22000 sent to JALAL ELECTRONICS Raast ID PK***: 1006 from your BAF A/C *2310 on 12-Dec-26 16:32 Tx ID FT2634609F0J3JL8"
+    assertEquals("JALAL ELECTRONICS", BankParser.parse(b)?.counterparty)
+    assertEquals("M.NADEEM ASHRAF S/O M.ASHRAF", BankParser.cleanName("M.NADEEM ASHRAF S/O M.ASHRAF Raast ID"))
+    assertEquals("RAAST IDEAS", BankParser.cleanName("RAAST IDEAS"))
   }
 
   @Test fun taxLineIsNotAmount() {

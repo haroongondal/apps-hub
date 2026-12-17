@@ -289,11 +289,93 @@ class LedgerTest {
     assertEquals("SHAAFI INTERNATIONAL HOSPIslamabad PK", t.counterparty)
   }
 
-  @Test fun aiOnlyDoesNotMergeOnTheSameChannelOrAnotherAccount() {
+  @Test fun aiOnlyDoesNotMergeOnTheSameChannelOrAnotherKnownAccount() {
+    item(ubl(), Channel.SMS, t0 - 3 * 86_400_000L)   // makes "UBL 1733" a known account
     item(debit("1,500.00"), Channel.SMS, t0)
     ai(aiMoney(account = "Alfalah 2310"), Channel.SMS, t0 + min)
     ai(aiMoney(account = "UBL 1733"), Channel.NOTIFICATION, t0 + min)
-    assertEquals(3, store.txns.size)
+    assertEquals(4, store.txns.size)
+  }
+
+  // The duplicates on the owner's phone: the AI's reading of a bank message hours after the bank's own text, with an account it did not know.
+  @Test fun aiReadingOfAPaymentHoursLaterFoldsIntoTheBankText() {
+    val sms = item(debit("1,500.00"), Channel.SMS, t0)!!
+    assertEquals(sms, ai(aiMoney(account = null, counterparty = "Others"), Channel.NOTIFICATION, t0 + 5 * 60 * min))
+    assertEquals(1, store.txns.size)
+    assertEquals("SHAAFI INTERNATIONAL HOSPIslamabad PK", store.get(sms)!!.counterparty)
+    assertFalse(store.get(sms)!!.byAi)
+  }
+
+  @Test fun aiReadingTwoDaysAwayOrOfAnotherAiTxnStaysApart() {
+    item(debit("1,500.00"), Channel.SMS, t0)
+    ai(aiMoney(account = null), Channel.NOTIFICATION, t0 + 49 * 60 * min)
+    val first = ai(aiMoney(amount = 22_200, account = null, counterparty = "Jazz"), Channel.SMS, t0)!!
+    assertNotEquals(first, ai(aiMoney(amount = 22_200, account = null, counterparty = "Jazz"), Channel.NOTIFICATION, t0 + 60 * min))
+    assertEquals(4, store.txns.size)
+  }
+
+  private fun alfalahSms(amount: String, ref: String) =
+    "PKR $amount Paid to SNGPL Consumer ID 47991625238 from your BAF A/C **2310 on 17-Dec-26 14:52:48 via UBPS Tx ID $ref"
+
+  private val nov12at419pm = java.time.ZonedDateTime.of(2026, 11, 12, 16, 19, 0, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
+
+  @Test fun aLateTransferEmailFoldsIntoItsSmsByTheReference() {
+    val sms = item(alfalahSms("1,700.00", "FT263160G6MC4S12"), Channel.SMS, nov12at419pm)!!
+    val email = alfalahPos().replace("POS", "Bill Payment")
+    assertEquals(sms, item(email, Channel.EMAIL, nov12at419pm + 3 * 60 * min))
+    assertEquals(sms, item(email, Channel.EMAIL_NOTIFICATION, nov12at419pm + 4 * 86_400_000L))
+    assertEquals(1, store.txns.size)
+    assertEquals(nov12at419pm, store.get(sms)!!.at)
+  }
+
+  @Test fun aCardEmailSyncedDaysLaterFoldsIntoTheCardSmsByThePrintedTime() {
+    val sms = item(debit("1,700.00"), Channel.SMS, nov12at419pm + 20_000)!!
+    assertEquals(sms, item(alfalahPos(), Channel.EMAIL, nov12at419pm + 3 * 86_400_000L))
+    assertEquals(setOf(Channel.SMS, Channel.EMAIL), store.get(sms)!!.channels)
+  }
+
+  @Test fun anEmailOnItsOwnTakesThePrintedTime() {
+    val id = item(alfalahPos(), Channel.EMAIL, nov12at419pm + 3 * 86_400_000L)!!
+    assertEquals(nov12at419pm, store.get(id)!!.at)
+  }
+
+  @Test fun repairFoldsOldAiAndEmailCopiesIntoTheBankText() {
+    val sms = item(debit("1,500.00"), Channel.SMS, t0)!!
+    val aiCopy = store.add(Parsed(Direction.OUT, 150_000, "PKR", OTHER_ACCOUNT, "Others", null), t0 + 3 * 60 * min, own = false, byAi = true)
+    store.addSource(aiCopy, nextItem++, Channel.EMAIL_NOTIFICATION, null, t0 + 3 * 60 * min)
+    store.setAiDetails(aiCopy, "Health", "Shaafi")
+    val emailCopy = store.add(Parsed(Direction.OUT, 150_000, "PKR", "Alfalah 2310", null, "FT1"), t0 + 2 * 86_400_000L, own = false)
+    store.addSource(emailCopy, nextItem++, Channel.EMAIL, "FT1", t0 + 2 * 86_400_000L)
+    val decided = store.add(Parsed(Direction.OUT, 150_000, "PKR", OTHER_ACCOUNT, null, null), t0 + 60 * min, own = false, byAi = true)
+    store.addSource(decided, nextItem++, Channel.NOTIFICATION, null, t0 + 60 * min)
+    store.setOwn(decided, false, true, null)
+    val elsewhere = store.add(Parsed(Direction.OUT, 150_000, "PKR", OTHER_ACCOUNT, null, null), t0 + 3 * 86_400_000L, own = false, byAi = true)
+    store.addSource(elsewhere, nextItem++, Channel.NOTIFICATION, null, t0 + 3 * 86_400_000L)
+
+    assertEquals(2, ledger.repairDuplicates())
+    assertEquals(setOf(sms, decided, elsewhere), store.txns.keys)
+    val t = store.get(sms)!!
+    assertEquals(setOf(Channel.SMS, Channel.EMAIL, Channel.EMAIL_NOTIFICATION), t.channels)
+    assertEquals("FT1", t.txId)
+    assertEquals("Health", t.category)
+    assertEquals(t0, t.at)
+    assertEquals(sms, store.txnOfItem(nextItem - 4))
+    assertEquals(0, ledger.repairDuplicates())
+  }
+
+  @Test fun repairDropsAPlaceholderCleanName() {
+    val id = item(debit("1,500.00"), Channel.SMS, t0)!!
+    store.setAiDetails(id, "Health", "Others")
+    ledger.repairDuplicates()
+    assertNull(store.get(id)!!.label)
+    assertEquals("Health", store.get(id)!!.category)
+  }
+
+  @Test fun repairCleansANameSavedWithRaastId() {
+    val id = store.add(Parsed(Direction.OUT, 100, "PKR", "Alfalah 2310", "KAMRAN ULLAH Raast ID", "FT9"), t0, own = false)
+    store.addSource(id, nextItem++, Channel.SMS, "FT9", t0)
+    ledger.repairDuplicates()
+    assertEquals("KAMRAN ULLAH", store.get(id)!!.counterparty)
   }
 
   @Test fun aiOwnFlagNeverOverridesOwner() {
@@ -394,16 +476,16 @@ class LedgerTest {
   }
 
   @Test fun aiOnlyTxnOnAGmailNotificationYieldsToTheEmailsPattern() {
-    val sms = item(debit("1,700.00"), Channel.SMS, t0)!!
     val notification = nextItem++
     val aiTxn = ledger.onAi(notification, aiMoney(amount = 170_000, account = null, counterparty = "Shaafi", category = "Health"), Channel.EMAIL_NOTIFICATION, t0 + 2 * min)!!
-    assertNotEquals(sms, aiTxn)
     assertEquals("Other account", store.get(aiTxn)!!.account)
-    assertEquals(sms, ledger.onItem(notification, alfalahPos(), Channel.EMAIL, t0 + 4 * min))
-    assertEquals(1, store.txns.size)
+    val pattern = ledger.onItem(notification, alfalahPos(), Channel.EMAIL, t0 + 4 * min)!!
     assertNull(store.get(aiTxn))
-    assertEquals(setOf(Channel.SMS, Channel.EMAIL), store.get(sms)!!.channels)
-    assertEquals(sms, store.txnOfItem(notification))
+    assertEquals(1, store.txns.size)
+    assertEquals(pattern, store.txnOfItem(notification))
+    assertFalse(store.get(pattern)!!.byAi)
+    assertEquals("Alfalah 2310", store.get(pattern)!!.account)
+    assertEquals("Health", store.get(pattern)!!.category)
   }
 
   @Test fun aiTxnWithAnotherSourceOrAnOwnerDecisionIsNotDeletedByAPatternItem() {

@@ -117,6 +117,14 @@ class AiBatchTest {
     assertEquals("Salary", AiBatch.parse(reply(salary), listOf(input(1, "PKR 100")), karachi).single().money!!.category)
   }
 
+  // Alfalah's "Purpose of Payment: Others" and the sending bank came back as names and hid the bank's own name on the merged payment.
+  @Test fun aPlaceholderCounterpartyIsNoName() {
+    for (word in listOf("Others", " other ", "Bank Alfalah", "BILL")) {
+      val text = """{"id":1,"kind":"money","summary":"Money out.","importance":"normal","money":{"direction":"out","own":false,"amount":100,"currency":"PKR","counterparty":"$word","category":"Other"},"todos":[],"tags":[]}"""
+      assertNull(word, AiBatch.parse(reply(text), listOf(input(1, "PKR 100")), karachi).single().money!!.counterparty)
+    }
+  }
+
   @Test fun parsesValidReply() {
     val batch = listOf(input(1, "Paid PKR 1,500.50 to Dr Khan with card 2310"), input(2, "Call me tomorrow at 11:00"))
     val r = AiBatch.parse(
