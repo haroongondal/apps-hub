@@ -6,9 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createVpnNode, type VpnNode } from 'open-tunnel-core';
+import { connectRankedRelay, createVpnNode, type VpnNode } from 'open-tunnel-core';
 import { OPEN_TUNNEL_ERROR_CODES } from 'open-tunnel-native';
-import { MAX_ATTEMPTS, bestRelayFailure, isAuthError, pickRelayCandidates } from '../relay-failover.ts';
+import { MAX_ATTEMPTS, attemptOutcome, attemptRelay, bestRelayFailure, isAuthError, pickRelayCandidates } from '../relay-failover.ts';
 
 function relay(rank: number): VpnNode {
   return createVpnNode({
@@ -68,4 +68,39 @@ test('a pass that connected nothing says so in plain words', () => {
   assert.match(bestRelayFailure({ outcome: 'all-failed', attempts: 1 })!, /^The best relay didn't connect\./);
   assert.equal(bestRelayFailure({ outcome: 'cancelled', attempts: 1 }), null);
   assert.equal(bestRelayFailure({ outcome: 'connected', node: relay(1), attempts: 1 }), null);
+});
+
+test('a relay that cannot even start is a failed attempt, so auto-select moves on to the next one', async () => {
+  const relays = [relay(1), relay(2), relay(3)];
+  const started: string[] = [];
+  const result = await connectRankedRelay(relays, {
+    failedIds: new Set(),
+    maxAttempts: MAX_ATTEMPTS,
+    tryConnect: (node) =>
+      attemptRelay(
+        async () => {
+          started.push(node.hostName);
+          if (node === relays[0]) throw new Error('This relay is gone from the refreshed list. Pick another server.');
+          if (node === relays[1]) throw new Error('The local database is still opening. Try again in a moment.');
+        },
+        // Nothing was started for the first two, so the tunnel still reads as stopped; only the third reaches connected.
+        async () => (started.length === 3 ? 'connected' : 'disconnected'),
+      ),
+  });
+  assert.deepEqual(started, ['relay-1', 'relay-2', 'relay-3']);
+  assert.deepEqual(result, { outcome: 'connected', node: relays[2], attempts: 3 });
+});
+
+test('only a started tunnel that ends up stopped is the owner cancelling the pass', async () => {
+  const relays = [relay(1), relay(2)];
+  const result = await connectRankedRelay(relays, {
+    failedIds: new Set(),
+    maxAttempts: MAX_ATTEMPTS,
+    tryConnect: () => attemptRelay(async () => undefined, async () => 'disconnected'),
+  });
+  assert.deepEqual(result, { outcome: 'cancelled', attempts: 1 });
+  assert.equal(attemptOutcome('connected'), 'connected');
+  assert.equal(attemptOutcome('error'), 'failed');
+  assert.equal(attemptOutcome('disconnected'), 'cancelled');
+  assert.equal(attemptOutcome('disconnecting'), 'cancelled');
 });

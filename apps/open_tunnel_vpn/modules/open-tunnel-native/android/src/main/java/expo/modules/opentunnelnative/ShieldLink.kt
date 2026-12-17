@@ -13,6 +13,13 @@ object ShieldLink {
   internal const val HEALTH_LIMIT = 1
   const val APP_ID = "open-tunnel"
 
+  // Halo (red pulse), Inflow (Pay with Deputy) and Deputy (a payment's OK screen) read shield; any other signed sibling gets no row.
+  // Same packages as SiblingPackages (AppLinkTarget.kt), written out so this file stays pure.
+  val SHIELD_READERS = setOf("com.haroon.halo", "com.haroon.inflow", "com.haroon.deputy")
+
+  /** The calling uid's packages: exactly one, and it is a shield reader. A shared uid or an unknown caller is refused. */
+  fun shieldReader(packages: Array<String>?): Boolean = packages != null && packages.size == 1 && packages[0] in SHIELD_READERS
+
   data class Step(val state: ShieldState, val ping: Boolean)
 
   // Halo pulses only while Shields is on and the network is not trusted, so only a flip of that is worth a ping.

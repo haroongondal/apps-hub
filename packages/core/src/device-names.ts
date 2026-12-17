@@ -6,6 +6,7 @@
  */
 import type { StoredDevice } from './device-repository.ts';
 import { parseIpv4 } from './ipv4.ts';
+import { deviceGuess } from './new-devices.ts';
 
 export interface DeviceNames {
   hostname: string | null;
@@ -23,8 +24,16 @@ const NAME_MAX = 64;
 // ZWJ, ZWNJ, LRM and RLM stay: real names need them.
 const CONTROLS =
   /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
-// A name with none of these left is blank to the eye, so it counts as no name.
-const VISIBLE = /[^\s\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/;
+// A name with none of these left is blank to the eye, so it counts as no name: spaces, format characters, the
+// Hangul and braille fillers (they draw nothing), the Mongolian vowel separator, CGJ and variation selectors.
+const VISIBLE = /[^\s\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2060-\u2064\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0]/;
+
+const LONE_SURROGATE = /\p{Cs}/gu;
+
+/** Strip control and direction characters and lone surrogates, collapse whitespace, trim; no length cap (for names read from a file). */
+export function stripControls(raw: string): string {
+  return raw.replace(CONTROLS, '').replace(LONE_SURROGATE, '').replace(/\s+/g, ' ').trim();
+}
 
 /** Trim, strip control characters, collapse whitespace, cap at 64 characters. */
 export function sanitizeName(raw: string | null | undefined): string | null {
@@ -104,4 +113,23 @@ export function applyDeviceNames(
     netbiosName: names.netbiosName ?? device.netbiosName,
     mac: device.mac ?? names.mac,
   };
+}
+
+/** The ports a device answered on, from its stored list ("62078" or "80,443"). */
+export function portsOf(csv: string): number[] {
+  return csv.split(',').map((p) => Number(p.trim())).filter((p) => Number.isInteger(p) && p > 0 && p < 65536);
+}
+
+/**
+ * The name a device row shows (ux-audit H1). A device with no name of any kind is not shown by its address, which says
+ * nothing to the owner, but by the same plain guess the new-device notice uses ("Probably an iPhone or iPad"); the row
+ * keeps the address in its subtitle, and `named` false offers "Name it".
+ */
+export function listNameFor(device: StoredDevice): { name: string; named: boolean } {
+  const shown = displayNameFor(device);
+  if (shown !== device.lastIp || device.customName === device.lastIp) return { name: shown, named: true };
+  const ports = portsOf(device.openPortsCsv);
+  const guess = deviceGuess(ports.includes(62078) ? 62078 : ports.includes(445) ? 445 : null);
+  const name = guess === 'iPhone or iPad' ? 'Probably an iPhone or iPad' : guess === 'Computer' ? 'Probably a computer' : 'Unknown device';
+  return { name, named: false };
 }

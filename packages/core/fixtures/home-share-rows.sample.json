@@ -6,5 +6,9 @@
   "new_devices": [
     { "first_seen_at": 1763900000000, "label": "iPhone or iPad", "acknowledged": 0 },
     { "first_seen_at": 1763800000000, "label": "Unknown device", "acknowledged": 1 }
+  ],
+  "home_now": [
+    { "on_home": 1, "since": 1763900000000, "checked_at": 1763900600000 },
+    { "on_home": 0, "since": 1763900000000, "checked_at": 1763900600000 }
   ]
 }

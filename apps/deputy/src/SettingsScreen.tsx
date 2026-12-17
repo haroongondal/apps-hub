@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { PermissionsAndroid, Switch, View } from 'react-native';
-import { Button, Field, Group, Header, Notice, Pill, Row, Screen, Text, confirmAction, space, useTheme } from '@apps-hub/ui';
-import DeputyAgent, { type KnownModel, type LinkShares, type ServiceState, type TreeDump } from 'deputy-agent';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { PermissionsAndroid, ScrollView, Switch, View } from 'react-native';
+import { Button, Field, Group, Header, Notice, Pill, Readout, Row, Screen, Text, confirmAction, space, useTheme } from '@apps-hub/ui';
+import { pricesMode, pricesSummary } from './runText';
+import DeputyAgent, { type TaskImportPreview, type KnownModel, type LinkShares, type ServiceState, type TreeDump } from 'deputy-agent';
 import { fromForm, toForm, type SettingsForm } from './settingsForm';
 import { setupComplete, setupRows, type SetupAction, type SetupRow } from './setup';
 
@@ -30,9 +31,18 @@ const isGroq = (baseUrl: string) => baseUrl.includes('api.groq.com');
 const known = (models: KnownModel[], f: { baseUrl: string; model: string }) =>
   models.find((m) => m.baseUrl.replace(/\/+$/, '') === f.baseUrl.trim().replace(/\/+$/, '') && m.model === f.model.trim());
 
-export function SettingsScreen({ state, refresh }: { state: ServiceState; refresh: () => void }) {
+// at 'limits' scrolls to Limits once it is laid out (a capped task's "Raise the limit"); onAt says it got there.
+export function SettingsScreen({ state, refresh, at = null, onAt }: { state: ServiceState; refresh: () => void; at?: 'limits' | null; onAt?: () => void }) {
   const [keyOpen, setKeyOpen] = useState(false);
+  const [troubleshoot, setTroubleshoot] = useState(false);
   const rows = setupRows(state);
+  const scroller = useRef<ScrollView>(null);
+  const [limitsY, setLimitsY] = useState<number | null>(null);
+  useEffect(() => {
+    if (at !== 'limits' || limitsY === null) return;
+    scroller.current?.scrollTo({ y: Math.max(0, limitsY - space.lg), animated: true });
+    onAt?.();
+  }, [at, limitsY, onAt]);
 
   const act = async (action: SetupAction) => {
     if (action === 'accessibility') DeputyAgent.openAccessibilitySettings();
@@ -53,7 +63,7 @@ export function SettingsScreen({ state, refresh }: { state: ServiceState; refres
   };
 
   return (
-    <Screen scroll>
+    <Screen scroll scrollRef={scroller}>
       <Header title="Settings" />
       <Group title="Setup" footer={setupComplete(rows) ? 'Setup is complete.' : undefined}>
         {rows.map((r: SetupRow) => (
@@ -68,9 +78,9 @@ export function SettingsScreen({ state, refresh }: { state: ServiceState; refres
         ))}
       </Group>
       {(keyOpen || !state.keySet) && <KeyPanel state={state} refresh={refresh} />}
-      <ModelPanel refresh={refresh} />
+      <ModelPanel refresh={refresh} onLimitsAt={setLimitsY} />
       <LinkSharesPanel />
-      <DumpPanel enabled={state.accessibilityEnabled} />
+      <TaskFilePanel refresh={refresh} />
       {state.accessibilityEnabled && (
         <Button
           label="Turn off Deputy"
@@ -82,16 +92,29 @@ export function SettingsScreen({ state, refresh }: { state: ServiceState; refres
           block
         />
       )}
+      {/* P3: the screen reader for fixing an app Deputy can't work is a troubleshooting tool, folded at the very bottom. */}
+      <Group>
+        <Row
+          title="For troubleshooting"
+          subtitle={troubleshoot ? undefined : 'Read what another app shows, to report an app Deputy cannot work'}
+          onPress={() => setTroubleshoot((t) => !t)}
+          accessibilityState={{ expanded: troubleshoot }}
+          accessibilityHint={troubleshoot ? 'Hides the troubleshooting tools' : 'Shows the troubleshooting tools'}
+        />
+      </Group>
+      {troubleshoot && <DumpPanel enabled={state.accessibilityEnabled} />}
     </Screen>
   );
 }
 
-function ModelPanel({ refresh }: { refresh: () => void }) {
+function ModelPanel({ refresh, onLimitsAt }: { refresh: () => void; onLimitsAt: (y: number) => void }) {
   const [form, setForm] = useState(() => toForm(DeputyAgent.getSettings()));
+  const [advanced, setAdvanced] = useState(false);
   const [savedUrl, setSavedUrl] = useState(form.baseUrl);
   const [result, setResult] = useState<{ error: string | null } | null>(null);
   const [models] = useState(() => DeputyAgent.knownModels());
   const chosen = known(models, form);
+  const mode = pricesMode(chosen !== undefined, form.customPrices);
 
   const edit = (patch: Partial<SettingsForm>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -133,23 +156,47 @@ function ModelPanel({ refresh }: { refresh: () => void }) {
           <Field label="Model name" value={form.model} onChangeText={(model) => edit({ model })} autoCapitalize="none" autoCorrect={false} mono />
         </View>
       </Group>
-      <Group
-        title="Prices in dollars per million tokens"
-        footer={form.customPrices || !chosen ? 'Your own prices. Deputy counts the cost limits with them.' : `${chosen.name}'s published prices.`}
-      >
-        <View style={{ padding: space.lg, gap: space.md }}>
-          {PRICES.map(([k, label]) => (
-            <Field key={k} label={label} value={form[k]} onChangeText={(v) => edit({ [k]: v, customPrices: true })} keyboardType="decimal-pad" mono />
-          ))}
-          {form.customPrices && chosen && <Button label={`Use ${chosen.name}'s prices`} variant="ghost" onPress={() => edit({ customPrices: false })} block />}
-        </View>
-      </Group>
-      <Group title="Limits" footer="A task stops at the first limit it reaches. The daily limit counts every task since midnight.">
-        <View style={{ padding: space.lg, gap: space.md }}>
-          {LIMITS.map(([k, label, keyboardType]) => (
-            <Field key={k} label={label} value={form[k]} onChangeText={(v) => edit({ [k]: v })} keyboardType={keyboardType} mono />
-          ))}
-        </View>
+      <View onLayout={(e) => onLimitsAt(e.nativeEvent.layout.y)}>
+        <Group title="Limits" footer="A task stops at the first limit it reaches. The daily limit counts every task since midnight.">
+          <View style={{ padding: space.lg, gap: space.md }}>
+            {LIMITS.map(([k, label, keyboardType]) => (
+              <Field key={k} label={label} value={form[k]} onChangeText={(v) => edit({ [k]: v })} keyboardType={keyboardType} mono />
+            ))}
+          </View>
+        </Group>
+      </View>
+      {/* P5: prices are filled in for the models Deputy knows, so they fold under Advanced and are read-only there. */}
+      <Group footer={advanced ? 'Dollars per million tokens. Deputy counts the cost limits with them.' : undefined}>
+        <Row
+          title="Advanced"
+          subtitle={`Prices: ${pricesSummary(mode, chosen?.name ?? null)}`}
+          onPress={() => setAdvanced((a) => !a)}
+          accessibilityState={{ expanded: advanced }}
+          accessibilityHint={advanced ? 'Hides the prices' : 'Shows the prices Deputy counts the cost limits with'}
+        />
+        {advanced && mode === 'published' && (
+          <View style={{ padding: space.lg, gap: space.md }}>
+            {PRICES.map(([k, label]) => (
+              <Readout key={k} value={`$${form[k]}`} label={label} />
+            ))}
+            <Button label="Use my own prices" variant="ghost" onPress={() => edit({ customPrices: true })} block />
+          </View>
+        )}
+        {advanced && mode === 'own' && (
+          <View style={{ padding: space.lg, gap: space.md }}>
+            {PRICES.map(([k, label]) => (
+              <Field key={k} label={label} value={form[k]} onChangeText={(v) => edit({ [k]: v, customPrices: true })} keyboardType="decimal-pad" mono />
+            ))}
+            {chosen && (
+              <Button
+                label={`Use ${chosen.name}'s prices`}
+                variant="ghost"
+                onPress={() => edit({ customPrices: false, inputPerM: String(chosen.inputPerM), cachedPerM: String(chosen.cachedPerM), outputPerM: String(chosen.outputPerM) })}
+                block
+              />
+            )}
+          </View>
+        )}
       </Group>
       <Button label="Save settings" onPress={save} block />
       {result && (
@@ -315,6 +362,92 @@ function LinkSharesPanel() {
   );
 }
 
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const EXPORT_WARNING = 'This file is plain text. Anyone who opens it can read your saved tasks.';
+
+function TaskFilePanel({ refresh }: { refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; title: string; body: string } | null>(null);
+  const [found, setFound] = useState<TaskImportPreview | null>(null);
+
+  const doExport = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await DeputyAgent.exportTasks();
+      if (r) setNotice({ tone: 'ok', title: 'Tasks exported', body: `Saved ${r.tasks} saved and ${r.schedules} repeating tasks to the file you picked.` });
+    } catch (e) {
+      setNotice({ tone: 'danger', title: "Tasks weren't exported", body: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pick = async () => {
+    setBusy(true);
+    setNotice(null);
+    setFound(null);
+    try {
+      const r = await DeputyAgent.pickTaskImport();
+      if (r) setFound(r);
+    } catch (e) {
+      setNotice({ tone: 'danger', title: "Tasks weren't imported", body: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = () => {
+    const r = DeputyAgent.commitTaskImport();
+    setFound(null);
+    setNotice({
+      tone: 'ok',
+      title: 'Tasks added',
+      body: r.schedules > 0 ? 'Added. Repeating tasks are switched off: turn on the ones you want in the Repeating tab.' : 'Added to your saved tasks.',
+    });
+    refresh();
+  };
+
+  const nothing = found !== null && found.tasks === 0 && found.schedules === 0;
+  return (
+    <Group title="Back up your tasks" footer="You choose where the file is saved. Deputy never exports by itself.">
+      <Row
+        title="Export my tasks"
+        subtitle="Your saved tasks and repeating tasks, as one file. Not your key, run history or anything Deputy saw."
+        trailing={
+          <Button
+            label="Export"
+            onPress={() => confirmAction({ title: 'Export my tasks?', message: EXPORT_WARNING, confirmLabel: 'Choose where to save', onConfirm: doExport })}
+            disabled={busy}
+          />
+        }
+      />
+      <Row title="Import tasks" subtitle="Shows what a file would add before anything is added." trailing={<Button label="Import" onPress={pick} disabled={busy} />} />
+      {found && (
+        <Row title={nothing ? 'Nothing new in that file' : `Add ${found.summary}?`} subtitle={`${found.skipped > 0 ? `${found.skipped} you already have will be skipped. ` : ''}Repeating tasks arrive switched off.`}>
+          <View style={{ gap: space.sm }}>
+            {found.taskItems.map((t, i) => (
+              <Text key={`t${i}`} variant="meta">{`${t.name}: ${t.task}`}</Text>
+            ))}
+            {found.scheduleItems.map((t, i) => (
+              <Text key={`s${i}`} variant="meta">{`${t.name} (off), ${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')} on ${t.days.map((d) => DAY_NAMES[d - 1]).join(', ')}: ${t.task}`}</Text>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            {!nothing && <Button label="Add" onPress={add} />}
+            <Button label="Cancel" variant="secondary" onPress={() => { DeputyAgent.cancelTaskImport(); setFound(null); }} />
+          </View>
+        </Row>
+      )}
+      {notice && (
+        <Notice tone={notice.tone} title={notice.title}>
+          {notice.body}
+        </Notice>
+      )}
+    </Group>
+  );
+}
+
 function DumpPanel({ enabled }: { enabled: boolean }) {
   const [waiting, setWaiting] = useState(false);
   const [dump, setDump] = useState<TreeDump | null>(null);
@@ -334,7 +467,7 @@ function DumpPanel({ enabled }: { enabled: boolean }) {
   };
 
   return (
-    <Group title="Read another app" footer="Debug. Starts a five-second countdown. Switch to the app you want to read before it ends.">
+    <Group title="Read another app" footer="Starts a five-second countdown. Switch to the app you want to read before it ends.">
       <View style={{ padding: space.lg, gap: space.md }}>
         <Button label={waiting ? 'Reading in five seconds' : 'Read the app in front'} onPress={dumpNow} busy={waiting} disabled={!enabled} block />
         {error && (

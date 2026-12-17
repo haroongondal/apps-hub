@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ADDRESS_ERROR, PASSWORD_ERROR, cleanAppPassword, gmailFormError, syncLabel } from '../gmail.ts';
+import { ADDRESS_ERROR, PASSWORD_ERROR, cleanAppPassword, gmailFormError, syncLabel, unreadableLabel } from '../gmail.ts';
 
 test('an app password pasted in groups is 16 letters and valid', () => {
   assert.equal(cleanAppPassword('abcd efgh ijkl mnop'), 'abcdefghijklmnop');
@@ -23,4 +23,11 @@ test('syncLabel says when it last checked', () => {
   const now = Date.UTC(2026, 10, 13, 7, 30);
   assert.equal(syncLabel(null, now), 'Not checked yet');
   assert.equal(syncLabel(now - 60_000, now), 'Checked 12:29');
+});
+
+test('emails given up after their retries are counted in plain words', () => {
+  assert.equal(unreadableLabel(0), null);
+  assert.equal(unreadableLabel(undefined), null);
+  assert.equal(unreadableLabel(1), '1 email could not be read.');
+  assert.equal(unreadableLabel(3), '3 emails could not be read.');
 });

@@ -6,7 +6,7 @@ export const MEDICAL_LINE = 'Inflow is not a medical device.';
 export const REMINDERS_OFF = "Reminders can't show until Inflow can send notifications.";
 export const DELETE_MEDICINE_MESSAGE = "This also deletes its history. This can't be undone.";
 export const STOP_MEDICINE_MESSAGE = 'Inflow stops reminding you. Its history stays.';
-export const LOAD_FAILED = "Inflow couldn't load your medicines. Close and reopen the app, then try again.";
+export const LOAD_FAILED = "Inflow couldn't load your medicines. Try again, and if it keeps happening, close and reopen the app.";
 
 // Same limits as the native side, so the sheet can say what is wrong before saving.
 export const MAX_TEXT = 80;
@@ -150,4 +150,28 @@ export function buildMedicine(id: number | null, f: MedicineForm): MedicineInput
   if (end !== '' && !validDay(end)) return 'Write the end date as year-month-day, or leave it empty.';
   if (end !== '' && end < start) return "The end date can't be before the start date.";
   return { id, name, dose, times: (times as string[]).sort(), days: [...new Set(f.days)].sort((a, b) => a - b), startDay: start, endDay: end === '' ? null : end };
+}
+
+// Home's Health row (ux-audit I4): the next medicine time today, else today's steps, else what is inside. Only times and
+// counts, never a medicine name; Home is shown only while Inflow is unlocked.
+export function healthRowLine(doses: DoseRow[], stepsToday: number | null, now: number): string {
+  const next = nextMedicineLine(doses, now);
+  if (next !== null) return next;
+  if (stepsToday !== null && stepsToday > 0) return `${stepsToday.toLocaleString('en-US')} steps today`;
+  return 'Steps, sleep, medicines and journal';
+}
+
+// I5 (Wave 27): the "Coming up" row for a medicine still due today, opening Medicines. A time only, never a name or dose.
+export function nextMedicineLine(doses: DoseRow[], now: number): string | null {
+  const next = doses
+    .filter((d) => (d.status === 'pending' || d.status === 'upcoming') && d.windowEnd > now)
+    .sort((a, b) => a.dueAt - b.dueAt)[0];
+  if (next === undefined) return null;
+  return next.dueAt <= now ? `Medicine due now (${clockTime(next.dueAt)})` : `Next medicine ${clockTime(next.dueAt)}`;
+}
+
+/** Home's two health lines: the medicine row in Coming up, and the Health row, which then shows steps instead. */
+export function homeHealthLines(doses: DoseRow[], stepsToday: number | null, now: number): { medicine: string | null; health: string } {
+  const medicine = nextMedicineLine(doses, now);
+  return { medicine, health: healthRowLine(medicine === null ? doses : [], stepsToday, now) };
 }

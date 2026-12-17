@@ -73,7 +73,9 @@ class QuadStabilizer(private val config: StabilizerConfig = StabilizerConfig(), 
       det.sharpness < config.minSharpness -> ScanHint.BLURRY
       else -> ScanHint.HOLD
     }
-    if (autoCapture && held >= config.holdMs) {
+    // The shot is taken from this frame's moment: never while focus hunts or the frame is blurry, even when the page held still
+    // long enough before (auto-capture switched on after a steady hold).
+    if (autoCapture && hint == ScanHint.HOLD && held >= config.holdMs) {
       enterCooldown(det, now)
       return StabilizerStep(det.quad, 1.0, ScanHint.CAPTURED, true, entered)
     }

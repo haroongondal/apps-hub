@@ -24,6 +24,23 @@ test('an existing tag keeps its spelling when another item types it differently'
   assert.deepEqual(names(await lib.tagsFor(b.id)), ['tax']);
 });
 
+// One item's list already folded "Ödeme" and "ödeme" together (JavaScript case); another item typing the other spelling
+// must not get a second tag, as SQLite's NOCASE (ASCII only) gave it.
+test('names that differ only in the case of an accented or non-Latin letter are one tag', async () => {
+  const { lib } = await openLibrary();
+  const a = await lib.createItem({ kind: 'pdf', title: 'A' });
+  const b = await lib.createItem({ kind: 'pdf', title: 'B' });
+  await lib.setItemTags(a.id, ['Ödeme', 'École', 'Ärzte']);
+  await lib.setItemTags(b.id, ['ödeme', 'ÉCOLE']);
+  assert.deepEqual(names(await lib.listTags()), ['Ärzte', 'École', 'Ödeme']);
+  assert.deepEqual(names(await lib.tagsFor(b.id)), ['École', 'Ödeme']);
+  const arzte = (await lib.listTags()).find((t) => t.name === 'Ärzte')!;
+  await assert.rejects(lib.renameTag(arzte.id, 'ödeme'), code('duplicate_name'));
+  const merged = await lib.renameTag(arzte.id, 'ödeme', { merge: true });
+  assert.equal(merged.name, 'Ödeme');
+  assert.equal(merged.itemCount, 2);
+});
+
 test('setItemTags replaces the set and counts items per tag', async () => {
   const { lib } = await openLibrary();
   const a = await lib.createItem({ kind: 'pdf', title: 'A' });

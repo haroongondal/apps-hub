@@ -10,7 +10,8 @@ export function computeFitnessScore(node: VpnNode): number {
   return (
     40 * (speedMbps(node) / 100) -
     0.35 * rttMs +
-    10 * Math.log10(uptimeSec(node) + 1) -
+    // A negative uptime (a malformed row) counts as 0: log10 of 0 or less would make the score -Infinity or NaN and break sorting.
+    10 * Math.log10(Math.max(0, uptimeSec(node)) + 1) -
     0.15 * node.numSessions
   );
 }

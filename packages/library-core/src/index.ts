@@ -1,12 +1,15 @@
 export { LibraryError } from './errors.ts';
 export type { LibraryErrorCode } from './errors.ts';
-export { ftsQuery } from './fts-query.ts';
+export { ftsAnyQuery, ftsQuery, searchTokens } from './fts-query.ts';
 export { Library, SOURCE_APPS, SOURCE_FOLDERS } from './library.ts';
 export type { ActivePlaceReminder, DueItem, Folder, Item, ItemKind, ItemSource, LibraryDeps, PlaceReminder, ReminderTrigger, SearchHit, SourceApp, Tag } from './library.ts';
 export { migrate } from './migrate.ts';
 export { normalizeForSearch } from './normalize.ts';
 export { ITEM_ID, orphanDirs } from './orphan-dirs.ts';
 export { snippetParts } from './snippet.ts';
+export { REFOLD_BATCH, refoldSearch } from './refold.ts';
+export { tidyOnce } from './tidy.ts';
+export type { TidyPorts, TidyResult } from './tidy.ts';
 export type { SnippetPart } from './snippet.ts';
 export { serialPort } from './sql.ts';
 export type { RawSql, Row, SqlPort, SqlValue } from './sql.ts';

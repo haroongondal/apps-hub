@@ -52,7 +52,7 @@
     done.onclick = () => {
       for (const sel of document.querySelectorAll('.drawer section.on')) sel.classList.remove('on');
       const on = new Set([...document.querySelectorAll('.drawer section.on')].map(s => s.dataset.panel));
-      for (const b of document.querySelectorAll('nav.rail button[data-tab]')) b.classList.toggle('on', on.has(b.dataset.tab));
+      markRail(t => on.has(t));
     };
     sec.append(done);
   }

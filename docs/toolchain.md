@@ -65,3 +65,7 @@ cd ../ios && xcodebuild -workspace NetLens.xcworkspace -scheme NetLens \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
   -configuration Debug build CODE_SIGNING_ALLOWED=NO
 ```
+
+## Android ABIs
+
+Every Store app builds `arm64-v8a` only (`reactNativeArchitectures` in each app's `android/gradle.properties`; `tools/release/src/__tests__/abi.test.ts` fails if a prebuild puts the other three back). The phone and Apple-silicon emulators are arm64. For an x86_64 emulator, build with `./gradlew <task> -PreactNativeArchitectures=x86_64`.

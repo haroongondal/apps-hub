@@ -135,11 +135,16 @@ export function parseDisposition(header: string | null): string | null {
   return bare ? bare[1] : null;
 }
 
+// chrome.downloads.download refuses a name with `~`, a control, format, private-use or noncharacter, or a lone surrogate, and a
+// Windows device name (`con`, `nul.txt`) on every system. Format characters (direction marks, joiners) are dropped, so joined text stays joined.
+const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]|clock\$)(?:\.|$)|^(?:desktop\.ini|thumbs\.db)$/i;
+
 export function sanitizeFileName(raw: string): string {
   let s = raw.slice(Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\')) + 1).normalize('NFC');
-  s = s.replace(/[<>:"|?*\u0000-\u001f\u007f]/g, '_').replace(/\s+/g, ' ').trim();
+  s = s.replace(/\p{Cf}+/gu, '').replace(/[<>:"|?*~\p{Cc}\p{Cs}\p{Co}\p{Noncharacter_Code_Point}]/gu, '_').replace(/\s+/g, ' ').trim();
   s = s.replace(/^\.+/, '').replace(/[. ]+$/, '');
   if (s === '') return 'download';
+  if (WINDOWS_RESERVED.test(s)) s = `_${s}`;
   if (s.length > 150) {
     const dot = s.lastIndexOf('.');
     const ext = dot >= 0 && s.length - dot <= 12 ? s.slice(dot) : '';

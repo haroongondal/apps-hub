@@ -228,6 +228,18 @@ class FormDetectorTest {
     assertFalse(FormDetector.allTargetsInDomain(listOf(node(0, webDomain = "bank.com"), node(1, webDomain = null)), f, "bank.com"))
   }
 
+  // The generated password is filled into the repeat box too, so a repeat box in another frame must stop the fill like any other target.
+  @Test fun aRepeatBoxInAnotherFrameStopsTheFill() {
+    val nodes = listOf(node(0, htmlAutocomplete = "new-password", webDomain = "bank.com"), node(1, htmlAutocomplete = "new-password", webDomain = "evil.example"))
+    val f = FormDetector.detect(nodes)
+    assertEquals(0, f.newPassword)
+    assertEquals(listOf(1), f.confirm)
+    assertFalse(FormDetector.allTargetsInDomain(nodes, f, "bank.com"))
+    assertNull(FormDetector.origin(nodes, f))
+    val same = listOf(node(0, htmlAutocomplete = "new-password", webDomain = "bank.com"), node(1, htmlAutocomplete = "new-password", webDomain = "bank.com"))
+    assertTrue(FormDetector.allTargetsInDomain(same, FormDetector.detect(same), "bank.com"))
+  }
+
   @Test fun everyFilledFieldMustReportTheDomain() {
     val nodes = listOf(
       node(0, webDomain = "bank.com"),
@@ -344,6 +356,15 @@ class FormDetectorTest {
     // A text box named "code" is a promo or country code, not a verification code.
     assertEquals(form(), FormDetector.detect(listOf(node(0, idEntry = "code"))))
     assertEquals(form(), FormDetector.detect(listOf(node(0, idEntry = "otp"))))
+  }
+
+  @Test fun urduAndArabicWordsMarkCodeFields() {
+    for (s in listOf("رمز", "كود", "کوڈ", "تصدیق", "التحقق", "رمزالتحقق")) {
+      assertEquals(s, form(otp = listOf(0)), FormDetector.detect(listOf(node(0, idEntry = s, inputType = number))))
+      assertEquals(s, form(otp = listOf(0)), FormDetector.detect(listOf(node(0, hintText = s, inputType = number))))
+    }
+    // Still needs a numeric box.
+    assertEquals(form(), FormDetector.detect(listOf(node(0, idEntry = "رمز"))))
   }
 
   @Test fun otpBoxesAreFourToEightDigitsLong() {

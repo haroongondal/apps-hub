@@ -55,21 +55,24 @@ class NotifyRules(private val ownPkg: String) {
   /** The owner saw the phone, so nothing posted so far needs a reminder. */
   fun onUnlocked(nowMs: Long) = tracked.clear()
 
-  /** Each key reminds at most once per period; a reminder due in quiet hours or for an app switched off is skipped, not queued. */
+  /**
+   * Each key reminds at most once per period; a reminder due in quiet hours or for an app switched off is skipped, not queued.
+   * A last time after now means the wall clock was set back, so that key is due at once instead of when the clock catches up.
+   */
   fun dueReminders(s: SettingsNotify, minuteOfDay: Int, nowMs: Long): List<FlashDecision> {
     val period = periodMs(s) ?: return emptyList()
     val out = ArrayList<FlashDecision>()
     for (t in tracked.values) {
-      if (nowMs - t.lastMs < period) continue
+      if (nowMs - t.lastMs in 0 until period) continue
       t.lastMs = nowMs
       decide(t.pkg, s, minuteOfDay)?.let { out.add(it) }
     }
     return out
   }
 
-  fun nextReminderAtMs(s: SettingsNotify): Long? {
+  fun nextReminderAtMs(s: SettingsNotify, nowMs: Long = Long.MAX_VALUE): Long? {
     val period = periodMs(s) ?: return null
-    return tracked.values.minOfOrNull { it.lastMs }?.plus(period)
+    return tracked.values.minOfOrNull { minOf(it.lastMs, nowMs) }?.plus(period)
   }
 
   private fun see(n: PostedNote): Long? {

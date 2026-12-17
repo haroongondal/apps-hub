@@ -216,3 +216,20 @@ test('validate is idempotent', () => {
     assert.deepEqual(validate(once), once);
   }
 });
+
+test('a folder Chrome would refuse as part of a save path gives the default folder; Urdu, Arabic and emoji names stay', () => {
+  const f = (folder: unknown) => vc([{ id: 'music', folder, extensions: [] }])[1]!.folder;
+  for (const bad of ['My~Music', 'Music.', 'con', 'NUL', 'com1.x', 'lpt9', 'desktop.ini', 'ab', 'a￾b', 'a\ud800b']) {
+    assert.equal(f(bad), 'Music', JSON.stringify(bad));
+  }
+  for (const good of ['گانے', 'أغاني', 'Songs 🎵', 'console', 'v1.2 mixes', 'Con Brio']) assert.equal(f(good), good);
+});
+
+test('format characters in a folder name are dropped, not a reason to fall back: a ZWNJ or direction mark keeps the owner\'s folder', () => {
+  const f = (folder: unknown) => vc([{ id: 'music', folder, extensions: [] }])[1]!.folder;
+  assert.equal(f('می‌خواهم'), 'میخواهم');
+  assert.equal(f('گانے‏'), 'گانے');
+  assert.equal(f('a‍b'), 'ab');
+  assert.equal(f('‏'), 'Music', 'nothing left: the default');
+  assert.equal(f('a‍~b'), 'Music');
+});

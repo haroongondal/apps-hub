@@ -109,6 +109,10 @@ test('Deputy carries a copy of each canonical file (it serves shares and the PRO
   for (const f of FILES) assert.ok(copies.some((c) => c.includes(`${path.sep}deputy${path.sep}`) && path.basename(c) === f), `no Deputy copy of ${f}`);
 });
 
+test('AI hub carries the provider guard and caller (it serves only its health row)', () => {
+  for (const f of ['AppLinkGuard.kt', 'AppLinkCaller.kt']) assert.ok(copies.some((c) => c.includes(`${path.sep}ai-hub${path.sep}`) && path.basename(c) === f), `no AI hub copy of ${f}`);
+});
+
 test('every copy under apps/ (found by content) equals the canonical file apart from its package line', () => {
   for (const copy of copies) {
     const text = fs.readFileSync(copy, 'utf8');

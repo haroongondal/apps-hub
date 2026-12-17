@@ -1,9 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { summaryLine } from '../../../shared/dry-run'
+import { describeRule, type Schedule } from '../../../shared/schedule'
 import { requiredParams } from '../../../shared/routines'
 import type { DryRunResult, RoutineDefinition, SystemRoutine, UserRoutine } from '../../../shared/types'
 import type { AutomationsState } from '../state/useAutomations'
 import type { StartRoutineInput } from '../state/useRuns'
+import { scheduleKey, useSchedules } from '../state/useSchedules'
+import { AllowedSites } from './AllowedSites'
+import { SchedulePanel } from './SchedulePanel'
 import { Button, EmptyState, Eyebrow, Field } from './ui'
 import shell from './app.module.css'
 import styles from './automations.module.css'
@@ -29,6 +33,7 @@ export function AutomationRail({
   onExport,
   onImport
 }: RailProps): ReactNode {
+  const schedules = useSchedules()
   return (
     <nav className={shell.rail} aria-label="Automations">
       <div className={shell.railHeader}>
@@ -74,6 +79,7 @@ export function AutomationRail({
                 routine={routine}
                 kind="system"
                 canRun={canRun}
+                schedule={schedules.get(scheduleKey('system', routine.id)) ?? null}
                 pending={0}
                 onRun={onRun}
                 onReview={onReview}
@@ -95,6 +101,7 @@ export function AutomationRail({
                 routine={routine}
                 kind="user"
                 canRun={canRun}
+                schedule={schedules.get(scheduleKey('user', routine.id)) ?? null}
                 pending={pendingRepairs.get(routine.id) ?? 0}
                 onRun={onRun}
                 onReview={onReview}
@@ -137,6 +144,7 @@ interface RowProps {
   routine: SystemRoutine | UserRoutine
   kind: 'system' | 'user'
   canRun: boolean
+  schedule: Schedule | null
   pending: number
   onRun: (input: StartRoutineInput) => void
   onReview: (routineId: string) => void
@@ -148,6 +156,7 @@ function AutomationRow({
   routine,
   kind,
   canRun,
+  schedule,
   pending,
   onRun,
   onReview,
@@ -160,6 +169,8 @@ function AutomationRow({
   const [dryRunning, setDryRunning] = useState(false)
   const [dryRun, setDryRun] = useState<DryRunResult | null>(null)
   const [dryRunError, setDryRunError] = useState<string | null>(null)
+  const [showingSites, setShowingSites] = useState(false)
+  const [showingSchedule, setShowingSchedule] = useState(false)
   const specs = Object.entries(routine.definition.params ?? {})
 
   const run = (): void => {
@@ -194,6 +205,7 @@ function AutomationRow({
     <article className={styles.row}>
       <h3 className={styles.name}>{routine.name}</h3>
       {routine.description ? <p className={styles.description}>{routine.description}</p> : null}
+      {schedule?.enabled ? <p className={styles.hint}>Scheduled: {describeRule(schedule.rule)}</p> : null}
 
       {pending > 0 ? (
         <button type="button" className={styles.pending} onClick={() => onReview(routine.id)}>
@@ -228,6 +240,26 @@ function AutomationRow({
         </Button>
         <span className={styles.grow} />
         {confirmingDelete ? null : (
+          <Button
+            variant="quiet"
+            size="sm"
+            aria-expanded={showingSites}
+            onClick={() => setShowingSites((shown) => !shown)}
+          >
+            Sites
+          </Button>
+        )}
+        {confirmingDelete ? null : (
+          <Button
+            variant="quiet"
+            size="sm"
+            aria-expanded={showingSchedule}
+            onClick={() => setShowingSchedule((shown) => !shown)}
+          >
+            Schedule
+          </Button>
+        )}
+        {confirmingDelete ? null : (
           <Button variant="quiet" size="sm" onClick={() => onExport(kind, routine.id)}>
             Export
           </Button>
@@ -250,6 +282,8 @@ function AutomationRow({
         ) : null}
       </div>
 
+      {showingSites ? <AllowedSites routine={routine} editable={kind === 'user'} params={params} /> : null}
+      {showingSchedule ? <SchedulePanel routine={routine} kind={kind} params={params} schedule={schedule} /> : null}
       {problem ? <p className={styles.rowError}>{problem}</p> : null}
       {dryRunError ? <p className={styles.rowError}>{dryRunError}</p> : null}
       {dryRun ? (

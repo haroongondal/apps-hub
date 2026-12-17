@@ -253,9 +253,22 @@ export function ftsQuery(input: string): string | null;
 - **Arabic and Urdu normalisation, in v1 (owner, 2026-10-31).** `normalizeForSearch(text)`
   runs on the query tokens in `ftsQuery`, on the body that `setBody` or `createItem` writes,
   and on the title that `createItem` and `updateItem` write to `items_fts`. In order: NFKC; strip harakat
-  U+064B–U+065F and U+0670, tatweel U+0640, ZWNJ U+200C and ZWJ U+200D; map ي (U+064A) → ی
-  (U+06CC) and ك (U+0643) → ک (U+06A9). Latin text passes through unchanged apart from NFKC
-  folding (ligatures such as "ﬁ", full-width forms). It is pure TS, so `node --test` covers it.
+  U+064B–U+065F and U+0670, tatweel U+0640, the soft hyphen U+00AD, ZWNJ U+200C and ZWJ U+200D;
+  map ي (U+064A) and ى (U+0649) → ی (U+06CC); map ه (U+0647), ھ (U+06BE), ة (U+0629), ۃ (U+06C3),
+  ۂ (U+06C2) and ۀ (U+06C0) → ہ (U+06C1); map ك (U+0643) → ک (U+06A9); map Arabic-Indic digits
+  U+0660–U+0669 and Extended Arabic-Indic digits U+06F0–U+06F9 → ASCII 0–9; then NFKC again (a
+  joiner taken out from between a letter and its mark lets them compose). The heh, yeh, digit and
+  soft-hyphen folds were added on 2026-12-02 (owner): Urdu keyboards type ہ and ی, Arabic text has ه,
+  ة and ى, so each missed the other. Barree yeh ے (U+06D2) and yeh with hamza ئ (U+0626) stay apart.
+  Folding folded text changes nothing. Latin text passes through unchanged apart from NFKC folding
+  (ligatures such as "ﬁ", full-width forms) and the soft hyphen. It is pure TS, so `node --test`
+  covers it. Clipboard's `ClipSearch.fold` follows the same rules (shared `search-vectors.json`).
+- **Refold (library step 8).** The step lists every indexed row in `fts_refold` (a foreign key to
+  `items.rid`, cascading, so a deleted item drops off). `refoldSearch`, started by `openLibrary`
+  without being awaited, folds each listed row's title (from `items.title`) and body (from its
+  indexed body, which folds to the same text as its source) again, 100 rows per transaction, and
+  takes a row off the list in the transaction that rewrites it, so a kill loses nothing and the next
+  start carries on. Until it finishes, an old row is found only by queries spelled its old way.
   - Hermes is assumed to implement `String.prototype.normalize`; Phase 1 checks it on the
     emulator. If it is missing, `normalizeForSearch` skips NFKC, keeps the explicit maps and
     the handoff records the gap.

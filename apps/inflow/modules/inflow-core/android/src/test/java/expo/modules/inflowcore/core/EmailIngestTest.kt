@@ -1,6 +1,7 @@
 package expo.modules.inflowcore.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -105,6 +106,35 @@ class EmailIngestTest {
     assertEquals(1, ingest.onEmail(email(text = ibft), "Gmail"))
     assertEquals(1, store.items.size)
     assertTrue(ledgerStore.txns.isEmpty())
+  }
+
+  // Wave 9 red team: a code email whose subject names no code ("Sign in to Daraz") was saved and queued for the AI.
+  @Test fun aCodeStatedInTheBodyIsDroppedWhateverTheSubject() {
+    val ai = Ingest(store, "com.haroon.inflow", { t0 }, ledger = Ledger(ledgerStore, { null }), aiOn = { true })
+    for ((i, body) in listOf(
+      "Your verification code is 482913. Do not share it with anyone.",
+      "Hi Haroon,\n\nUse this code to sign in: your OTP is 482 913.\n\nThe Daraz team",
+      "482913 is your one-time password",
+    ).withIndex()) {
+      assertEquals(body, 0, ai.onEmail(email(subject = "Sign in to Daraz", text = body, id = "<c$i>"), "Gmail"))
+    }
+    assertTrue(store.items.isEmpty())
+    assertTrue(store.queue.isEmpty())
+  }
+
+  @Test fun noBankEmailSampleStatesACode() {
+    val samples = listOf(Samples.UBL_EMAIL, Samples.ALFALAH_EMAIL, posEmail.replace("POS", "IBFT"))
+    for (s in samples) assertFalse(s.take(40), OtpDetector.statesCode(gm, s))
+    assertEquals(1, ingest.onEmail(email(text = posEmail.replace("POS", "IBFT")), "Gmail"))
+    assertEquals(1, ingest.onEmail(email(subject = "Funds transfer", text = Samples.UBL_EMAIL, id = "<u1>"), "Gmail"))
+  }
+
+  // A subject that asks for a code drops a body that only reads like one (not stated outright): the subject check alone catches it.
+  @Test fun aCodeSubjectDropsABodyThatOnlyReadsLikeACode() {
+    val body = "Your one-time sign in PIN 482913, valid for 10 minutes."
+    assertFalse(OtpDetector.statesCode(gm, body))
+    assertEquals(0, ingest.onEmail(email(subject = "Sign-in code", text = body), "Gmail"))
+    assertTrue(store.items.isEmpty())
   }
 
   @Test fun otpSubjectAndBodyStillDropped() {

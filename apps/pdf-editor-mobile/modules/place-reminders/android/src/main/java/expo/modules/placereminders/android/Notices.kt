@@ -7,12 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
+import expo.modules.placereminders.core.PlaceNotice
 
 object Notices {
   private const val CHANNEL = "place-reminders"
 
-  /** Private visibility keeps the item title off the lock screen. */
-  fun post(context: Context, itemId: String, title: String) {
+  /** Generic words only (PlaceNotice): private alone does not keep the item title off a default lock screen. The tap opens the item. */
+  fun post(context: Context, itemId: String) {
     val manager = context.getSystemService(NotificationManager::class.java)
     if (manager.getNotificationChannel(CHANNEL) == null) {
       manager.createNotificationChannel(NotificationChannel(CHANNEL, "Place reminders", NotificationManager.IMPORTANCE_HIGH))
@@ -22,8 +23,8 @@ object Notices {
     val tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val notice = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_dialog_map)
-      .setContentTitle("Reminder")
-      .setContentText(title)
+      .setContentTitle(PlaceNotice.TITLE)
+      .setContentText(PlaceNotice.TEXT)
       .setContentIntent(tap)
       .setAutoCancel(true)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

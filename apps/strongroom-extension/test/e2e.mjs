@@ -763,7 +763,7 @@ try {
   await popup.getByRole('button', { name: /OTP test/ }).click();
   await popup.getByRole('heading', { name: 'OTP test' }).waitFor();
   await popup.getByRole('button', { name: 'Remove code' }).click();
-  await popup.getByRole('button', { name: 'Tap again to remove' }).click();
+  await popup.getByRole('button', { name: 'Click again to remove' }).click();
   // The old screen stays up until the service answers, so wait for the code section itself to go.
   await popup.getByText('Authenticator code').waitFor({ state: 'detached' });
   check('removing the code keeps the login and hides the code section', !(await popup.innerText('body')).includes('Authenticator code'));

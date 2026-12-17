@@ -74,3 +74,11 @@ test('pageTexts gives an empty string for a pending page', async () => {
   assert.deepEqual(await store.pageTexts(id), ['', 'hello']);
   assert.equal(await store.nextPosition('nope'), 0);
 });
+
+test('setPageText saves the text and marks the page done; an unknown page changes nothing', async () => {
+  const { store, id } = await setup(2);
+  assert.equal(await store.setPageText(id, 'p1', 'سلام hello'), true);
+  assert.equal(await store.setPageText(id, 'gone', 'x'), false);
+  assert.deepEqual(await store.pageTexts(id), ['', 'سلام hello']);
+  assert.deepEqual((await store.pages(id)).map((p) => p.ocrState), ['pending', 'done']);
+});

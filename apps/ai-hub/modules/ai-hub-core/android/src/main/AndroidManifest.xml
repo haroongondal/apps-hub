@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Only apps signed with the shared release key can hold it; AiHubService still checks each caller. -->
     <permission android:name="com.haroon.permission.AI_HUB" android:protectionLevel="signature" />
+    <!-- Same definition in every app that takes part in the links, so install order doesn't matter. -->
+    <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
+    <uses-permission android:name="com.haroon.permission.AUTOPILOT" />
     <application>
         <service
             android:name="expo.modules.aihubcore.android.AiHubService"
@@ -10,5 +13,12 @@
                 <action android:name="com.haroon.aihub.BIND" />
             </intent-filter>
         </service>
+        <!-- The hub's health row for the Store; read-only, same-key apps only. -->
+        <provider
+            android:name="expo.modules.aihubcore.android.HubLinkProvider"
+            android:authorities="com.haroon.aihub.applink"
+            android:exported="true"
+            android:readPermission="com.haroon.permission.AUTOPILOT"
+            android:writePermission="com.haroon.permission.AUTOPILOT" />
     </application>
 </manifest>

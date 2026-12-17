@@ -17,7 +17,7 @@ import org.junit.Test
 // No store-level SQL harness (R32): the filter text is run in sqlite3 by hand; this pins that it carries R44 and the shared package list.
 class AiFilterTest {
   @Test fun neverSendFilterKeepsOnlySmsAndEmail() {
-    val f = SqlItemStore.NEVER_SEND_FILTER
+    val f = ItemSql.NEVER_SEND_FILTER
     assertTrue(f.contains("i.sms_hash IS NOT NULL OR i.email_hash IS NOT NULL OR i.pkg IN (${AiChannels.SQL_LIST})"))
     AiChannels.PKGS.forEach { assertTrue(it, f.contains("'$it'")) }
     assertEquals(4, AiChannels.PKGS.size)
@@ -25,25 +25,25 @@ class AiFilterTest {
 
   // R44 and its one exception (owner, 2026-11-18): the queue may also take a conversation the owner picked; Ask AI never does.
   @Test fun queueFilterAddsOnlyThePickedConversationsAndBindsThem() {
-    val none = SqlItemStore.queueFilter(0)
+    val none = ItemSql.queueFilter(0)
     assertTrue(none.contains("(i.sms_hash IS NOT NULL OR i.email_hash IS NOT NULL OR i.pkg IN (${AiChannels.SQL_LIST}) OR 0)"))
-    val two = SqlItemStore.queueFilter(2)
+    val two = ItemSql.queueFilter(2)
     assertTrue(two.contains("OR (i.pkg || '|' || i.conversation_key) IN (?,?))"))
     assertEquals(2, two.count { it == '?' })
     // Everything else NEVER_SEND_FILTER demands stays: no OTP, record on, app and sender not blocked.
     assertTrue(two.startsWith("i.otp_expires_at IS NULL AND "))
     // Strongroom and Inflow never go to the AI, even in a picked chat.
     AutopilotAccess.NEVER_SHARE.forEach { assertTrue(it, two.contains("i.pkg NOT IN (${AutopilotAccess.SQL_LIST})") && it in AutopilotAccess.SQL_LIST) }
-    assertTrue(two.endsWith(SqlItemStore.SENDABLE))
+    assertTrue(two.endsWith(ItemSql.SENDABLE))
   }
 
   // Nexus gets what Ask AI could read (saved after the first AI key), never the queue's picked chats, never Strongroom or Inflow (NexusShareSqlTest runs it where sqlite3 exists).
   @Test fun nexusAskFilterIsTheNeverSendFilterWithoutStrongroomOrInflow() =
-    assertEquals("i.id > ? AND i.posted_at >= ? AND i.pkg NOT IN (${AutopilotAccess.SQL_LIST}) AND ${SqlItemStore.NEVER_SEND_FILTER}", SqlItemStore.NEXUS_ASK_WHERE)
+    assertEquals("i.id > ? AND i.posted_at >= ? AND i.pkg NOT IN (${AutopilotAccess.SQL_LIST}) AND ${ItemSql.NEVER_SEND_FILTER}", ItemSql.NEXUS_ASK_WHERE)
 
   @Test fun neverSendFilterKnowsNothingOfPickedChats() {
-    assertFalse(SqlItemStore.NEVER_SEND_FILTER.contains("conversation_key"))
-    assertFalse(SqlItemStore.NEVER_SEND_FILTER.contains("?"))
+    assertFalse(ItemSql.NEVER_SEND_FILTER.contains("conversation_key"))
+    assertFalse(ItemSql.NEVER_SEND_FILTER.contains("?"))
   }
 
   // askItems, askTxns and the ledger's never-sent bookkeeping run SQL that cannot run here, so this reads the sources: only queued() and queuedCount() may use queueFilter.
@@ -51,12 +51,17 @@ class AiFilterTest {
     val dir = File("src/main/java/expo/modules/inflowcore")
     val users = dir.walkTopDown().filter { it.extension == "kt" }
       .filter { f -> f.readLines().any { l -> "queueFilter" in l && !l.trimStart().startsWith("*") && !l.trimStart().startsWith("//") } }.map { it.name }.toSet()
-    assertEquals(setOf("SqlItemStore.kt"), users)
-    val store = File(dir, "android/SqlItemStore.kt").readText()
-    val ask = store.substringAfter("fun askItems(").substringBefore("\n  }\n")
+    assertEquals(setOf("ItemSql.kt"), users)
+    val sql = File(dir, "android/ItemSql.kt").readText()
+    val ask = sql.substringAfter("fun askItems(").substringBefore("\n  }\n")
     assertTrue(ask.contains("NEVER_SEND_FILTER"))
     assertFalse(ask.contains("queueFilter"))
-    assertTrue(File(dir, "android/SqlLedgerStore.kt").readText().contains("NEVER_SEND_FILTER"))
+    assertTrue(sql.substringAfter("object LedgerSql").substringAfter("val ASK_TXNS_WHERE").contains("NEVER_SEND_FILTER"))
+    // The stores run these builders, not their own copies of the text.
+    val store = File(dir, "android/SqlItemStore.kt").readText()
+    for (b in listOf("queuePrune(since, picked)", "queued(since, picked, limit, fastOnly)", "queuedCount(enabledSince(), ", "autopilotItem(id, now, ", "askItems(from, to, pkgs, since, limit, words, sender)", "nexusAskItems(sinceId, enabledSince(), limit)", "nexusAskIds(sinceId, enabledSince(), limit)", "billPayee(itemId)", "keepNeverSent(where)", "otpSweepCandidates()", "otpStatedCandidates()")) assertTrue(b, store.contains("ItemSql.$b"))
+    val ledger = File(dir, "android/SqlLedgerStore.kt").readText()
+    assertTrue(ledger.contains("LedgerSql.askTxns(from, to, limit)") && ledger.contains("LedgerSql.nexusDebits(sinceId, from, limit)"))
   }
 
   // The fake mirrors queued(); the real SQL was run in sqlite3 (see the T6 report).

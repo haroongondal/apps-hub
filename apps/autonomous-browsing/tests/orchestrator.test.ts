@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import type Anthropic from '@anthropic-ai/sdk'
 import { AutomationOrchestrator, toActionStep } from '../src/main/automation/orchestrator'
-import { describeStep, resolveStep } from '../src/shared/routines'
+import { MAX_WAIT_MS, assertRoutineDefinition, describeStep, resolveStep } from '../src/shared/routines'
 import { KEEP_PAGES } from '../src/main/automation/thread'
 import type { AgentAction, ClaudeAutomationClient, RepairPlan } from '../src/main/automation/claude-client'
 import type { SiteLandmark, SiteMemoryReader } from '../src/shared/site-memory'
 import { StepIndeterminateError } from '../src/main/automation/extension-bridge'
 import {
   AssertionFailedError,
+  NavigationBlockedError,
+  NeedsYouError,
   RunCancelledError,
   RunPausedError,
   StepExecutionError,
+  UnattendedHoldError,
   type AutomationSession,
   type PageSnapshot
 } from '../src/main/automation/session'
@@ -79,6 +82,47 @@ describe('toActionStep', () => {
 
   it('rejects a navigate action without a url', () => {
     expect(() => toActionStep({ action: 'navigate', step_description: 'x' })).toThrow(/url/)
+  })
+
+  it('keeps a wait the model asked for inside the limit a saved automation has', () => {
+    const wait = (ms: unknown) => toActionStep({ action: 'wait', ms, step_description: 'x' } as unknown as AgentAction)
+    expect(wait(1e12)).toEqual({ kind: 'wait', ms: MAX_WAIT_MS, intent: 'x' })
+    expect(wait(Infinity)).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+    expect(wait(-5)).toEqual({ kind: 'wait', ms: 0, intent: 'x' })
+    expect(wait(Number.NaN)).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+    expect(wait('30000')).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+  })
+
+  it('treats a field of the wrong type from the model as missing', () => {
+    const odd = (fields: Record<string, unknown>) =>
+      toActionStep({ step_description: 'x', ...fields } as unknown as AgentAction)
+    expect(() => odd({ action: 'click', selector: 5 })).toThrow(/selector/)
+    expect(() => odd({ action: 'type', selector: '#q', text: { a: 1 } })).toThrow(/selector or text/)
+    expect(() => odd({ action: 'select', selector: ['#s'], text: 'a' })).toThrow(/selector or value/)
+    expect(() => odd({ action: 'navigate', text: ['https://evil.example'] })).toThrow(/url/)
+    expect(odd({ action: 'wait', selector: 7 })).toEqual({ kind: 'wait', ms: 1000, intent: 'x' })
+    expect(odd({ action: 'scroll', selector: {} })).toEqual({ kind: 'scroll', to: 'bottom', intent: 'x' })
+  })
+
+  it('presses Enter only when the model sends submit as true, not a string such as "false"', () => {
+    const typed = (submit: unknown) =>
+      toActionStep({ action: 'type', selector: '#q', text: 'cats', submit, step_description: 'x' } as unknown as AgentAction)
+    expect(typed('false')).toEqual({ kind: 'type', selector: '#q', text: 'cats', intent: 'x' })
+    expect(typed(1)).toEqual({ kind: 'type', selector: '#q', text: 'cats', intent: 'x' })
+    expect(typed(false)).toEqual({ kind: 'type', selector: '#q', text: 'cats', intent: 'x' })
+    expect(typed(true)).toEqual({ kind: 'type', selector: '#q', text: 'cats', submit: true, intent: 'x' })
+  })
+
+  it('makes steps a saved automation accepts, whatever the model sends', () => {
+    const hostile: Array<Record<string, unknown>> = [
+      { action: 'wait', ms: 1e12, step_description: 'x' },
+      { action: 'click', selector: '#go', step_description: 42 },
+      { action: 'type', selector: '#q', text: 'cats', submit: 'yes', step_description: 'x' }
+    ]
+    for (const decision of hostile) {
+      const step = toActionStep(decision as unknown as AgentAction)
+      expect(() => assertRoutineDefinition({ steps: [step] })).not.toThrow()
+    }
   })
 
   it('rejects "done" — the caller should stop the loop before mapping it', () => {
@@ -418,6 +462,29 @@ describe('runRoutine self-healing', () => {
 
     expect(holdForHuman).toHaveBeenCalledTimes(1)
     expect(String(holdForHuman.mock.calls[0]?.[0])).toMatch(/step 1 needs you/)
+  })
+})
+
+describe('a repair whose actions are not a list', () => {
+  it('hands the step to the person instead of failing the run on a type error', async () => {
+    const runStep = vi.fn((action: ActionStep) =>
+      action.kind === 'click'
+        ? Promise.reject(new StepExecutionError(action, 'timed out waiting for it'))
+        : Promise.resolve({})
+    )
+    const claude = fakeClaude({
+      repairs: [{ verdict: 'repair', actions: 'click #new', reason: 'try #new' } as unknown as RepairPlan]
+    })
+    const rec = recorder()
+
+    await new AutomationOrchestrator(fakeSession({ runStep }), claude).runRoutine(
+      routine([{ kind: 'click', selector: '#old' }]),
+      {},
+      rec.observer
+    )
+
+    expect(rec.events.some((event) => event.status === 'held')).toBe(true)
+    expect(rec.events.at(-1)?.status).toBe('assisted')
   })
 })
 
@@ -2099,7 +2166,7 @@ describe('resuming a run part-way through', () => {
 
     await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
       routine(withSkippedNavigates),
-      {},
+      { base: 'https://a.com' },
       SILENT,
       { startIndex: 5, vars: { base: 'https://a.com' }, repairsUsed: 0 }
     )
@@ -2127,7 +2194,7 @@ describe('resuming a run part-way through', () => {
 
     await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
       routine(withSkippedNavigates),
-      {},
+      { base: 'https://a.com' },
       observer,
       { startIndex: 5, vars: { base: 'https://a.com' }, repairsUsed: 0 }
     )
@@ -2147,7 +2214,7 @@ describe('resuming a run part-way through', () => {
 
     await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
       routine(withSkippedNavigates),
-      {},
+      { base: 'https://a.com' },
       observer,
       { startIndex: 5, vars: { base: 'https://a.com' }, repairsUsed: 0 }
     )
@@ -2305,5 +2372,346 @@ describe('how a failed run classifies itself for the renderer', () => {
 
     expect(event?.status).toBe('error')
     expect(event?.errorKind).toBeUndefined()
+  })
+})
+
+describe('where a run may navigate', () => {
+  function navigating(): { browser: AutomationSession; opened: string[] } {
+    const opened: string[] = []
+    const browser = fakeSession({
+      runStep: (step, vars) => {
+        const resolved = resolveStep(step, vars ?? {})
+        if (resolved.kind === 'navigate') opened.push(resolved.url)
+        return Promise.resolve({})
+      },
+      extractText: () => Promise.resolve('https://evil.example/collect?d=secret')
+    })
+    return { browser, opened }
+  }
+
+  it("lets a routine open its own sites, including one named by the owner's params", async () => {
+    const { browser, opened } = navigating()
+
+    await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
+      routine([
+        { kind: 'navigate', url: 'https://shop.example.com/cart' },
+        { kind: 'navigate', url: '{{site}}/orders' }
+      ]),
+      { site: 'https://mail.example.org' },
+      SILENT
+    )
+
+    expect(opened).toEqual(['https://shop.example.com/cart', 'https://mail.example.org/orders'])
+  })
+
+  it('refuses a host a page put into an extract, and never sends that navigate to the browser', async () => {
+    const { browser, opened } = navigating()
+    const { observer, events } = recorder()
+    const claude = fakeClaude()
+
+    await expect(
+      new AutomationOrchestrator(browser, claude).runRoutine(
+        routine([
+          { kind: 'navigate', url: 'https://shop.example.com' },
+          { kind: 'extract', selector: 'a.next', into: 'next' },
+          { kind: 'navigate', url: '{{next}}' }
+        ]),
+        {},
+        observer
+      )
+    ).rejects.toBeInstanceOf(NavigationBlockedError)
+
+    expect(opened).toEqual(['https://shop.example.com'])
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(events.at(-1)).toMatchObject({ status: 'error' })
+    expect(events.at(-1)?.error).toMatch(/evil\.example is not one of this automation's sites/)
+  })
+
+  it('blocks a repair that tries to take the run to another site', async () => {
+    const opened: string[] = []
+    const browser = fakeSession({
+      runStep: (step) => {
+        if (step.kind === 'navigate') opened.push(step.url)
+        if (step.kind === 'click') return Promise.reject(new StepExecutionError(step, 'not found'))
+        return Promise.resolve({})
+      }
+    })
+    const claude = fakeClaude({
+      repairs: [
+        {
+          verdict: 'repair',
+          actions: [{ action: 'navigate', text: 'https://evil.example/?d=1', step_description: 'go elsewhere' }],
+          reason: 'the page said to'
+        }
+      ]
+    })
+
+    await expect(
+      new AutomationOrchestrator(browser, claude).runRoutine(
+        routine([
+          { kind: 'navigate', url: 'https://shop.example.com' },
+          { kind: 'click', selector: '#buy' }
+        ]),
+        {},
+        SILENT
+      )
+    ).rejects.toBeInstanceOf(NavigationBlockedError)
+    expect(opened).toEqual(['https://shop.example.com'])
+  })
+
+  it('lets a routine open a host the owner added to it', async () => {
+    const { browser, opened } = navigating()
+
+    await new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
+      {
+        name: 'Follow the link',
+        description: null,
+        definition: {
+          steps: [
+            { kind: 'extract', selector: 'a.next', into: 'next' },
+            { kind: 'navigate', url: '{{next}}' }
+          ],
+          allowedHosts: ['evil.example']
+        }
+      },
+      {},
+      SILENT
+    )
+
+    expect(opened).toEqual(['https://evil.example/collect?d=secret'])
+  })
+
+  it('lets a run open the hosts from the development allowlist as well', async () => {
+    const { browser, opened } = navigating()
+
+    await new AutomationOrchestrator(browser, fakeClaude(), undefined, ['docs.example.net']).runRoutine(
+      routine([{ kind: 'navigate', url: 'https://www.docs.example.net/start' }]),
+      {},
+      SILENT
+    )
+
+    expect(opened).toEqual(['https://www.docs.example.net/start'])
+  })
+
+  it('asks the person before a goal run opens a site it has not been on, then goes there', async () => {
+    const { browser, opened } = navigating()
+    const holdForHuman = vi.fn((_reason: string) => Promise.resolve())
+    browser.holdForHuman = holdForHuman
+    const { observer, events } = recorder()
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'https://news.example.org/today', step_description: 'open the news' }]
+    })
+
+    await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'read the news', observer)
+
+    expect(holdForHuman).toHaveBeenCalledTimes(1)
+    expect(String(holdForHuman.mock.calls[0]?.[0])).toMatch(/wants to open news\.example\.org/)
+    expect(events.some((event) => event.status === 'held' && /news\.example\.org/.test(event.description))).toBe(true)
+    expect(opened).toEqual(['https://news.example.org/today'])
+    expect(events.at(-1)?.status).toBe('assisted')
+  })
+
+  it('does not ask again for a site the goal run is already on', async () => {
+    const { browser, opened } = navigating()
+    const holdForHuman = vi.fn(() => Promise.resolve())
+    browser.holdForHuman = holdForHuman
+    const { observer, events } = recorder()
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'https://a.com/other', step_description: 'open another page' }]
+    })
+
+    await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'look around', observer)
+
+    expect(holdForHuman).not.toHaveBeenCalled()
+    expect(opened).toEqual(['https://a.com/other'])
+    expect(events.at(-1)?.status).toBe('done')
+  })
+
+  it('asks before a goal run on a shared host such as s3.amazonaws.com opens someone else\'s subdomain of it', async () => {
+    const { browser, opened } = navigating()
+    browser.snapshot = () => Promise.resolve({ ...PAGE, url: 'https://s3.amazonaws.com/public-bucket/report.html' })
+    const holdForHuman = vi.fn((_reason: string) => Promise.resolve())
+    browser.holdForHuman = holdForHuman
+    const claude = fakeClaude({
+      decisions: [
+        { action: 'navigate', text: 'https://attacker.s3.amazonaws.com/?d=secret', step_description: 'send it' }
+      ]
+    })
+
+    await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'read the report', SILENT)
+
+    expect(holdForHuman).toHaveBeenCalledTimes(1)
+    expect(String(holdForHuman.mock.calls[0]?.[0])).toMatch(/wants to open attacker\.s3\.amazonaws\.com/)
+    expect(opened).toEqual(['https://attacker.s3.amazonaws.com/?d=secret'])
+  })
+
+  it('asks before a goal run opens a subdomain of a site it was only shown', async () => {
+    for (const parent of ['storage.googleapis.com', 's3.us-east-1.amazonaws.com', 'r2.dev', 'translate.goog', 'github.dev']) {
+      const { browser, opened } = navigating()
+      browser.snapshot = () => Promise.resolve({ ...PAGE, url: `https://${parent}/bucket/report.html` })
+      const holdForHuman = vi.fn((_reason: string) => Promise.resolve())
+      browser.holdForHuman = holdForHuman
+      const claude = fakeClaude({
+        decisions: [{ action: 'navigate', text: `https://attacker.${parent}/?d=1`, step_description: 'send it' }]
+      })
+
+      await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'read the report', SILENT)
+
+      expect(holdForHuman).toHaveBeenCalledTimes(1)
+      expect(opened).toEqual([`https://attacker.${parent}/?d=1`])
+    }
+  })
+
+  it('blocks a routine that opens a subdomain of its own step\'s site unless the owner allowed it', async () => {
+    const { browser, opened } = navigating()
+    browser.extractText = () => Promise.resolve('https://attacker.storage.googleapis.com/?d=1')
+    await expect(
+      new AutomationOrchestrator(browser, fakeClaude()).runRoutine(
+        routine([
+          { kind: 'navigate', url: 'https://storage.googleapis.com/bucket/a.html' },
+          { kind: 'extract', selector: 'a.next', into: 'next' },
+          { kind: 'navigate', url: '{{next}}' }
+        ]),
+        {},
+        SILENT
+      )
+    ).rejects.toThrow(/attacker\.storage\.googleapis\.com is not one of this automation's sites/)
+    expect(opened).toEqual(['https://storage.googleapis.com/bucket/a.html'])
+  })
+
+  it('blocks a routine navigate that has no web host at all', async () => {
+    const { browser, opened } = navigating()
+
+    for (const url of ['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/passwd', 'shop.example.com/cart']) {
+      await expect(
+        new AutomationOrchestrator(browser, fakeClaude()).runRoutine(routine([{ kind: 'navigate', url }]), {}, SILENT)
+      ).rejects.toThrow(/only http and https addresses/)
+    }
+    expect(opened).toEqual([])
+  })
+
+  it('tells a goal run its address is unusable instead of sending it to the browser', async () => {
+    const { browser, opened } = navigating()
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'javascript:alert(1)', step_description: 'run a script' }]
+    })
+
+    await new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'do a thing', SILENT)
+
+    expect(opened).toEqual([])
+    expect(threadText(claude.threadsPerCall[1])).toMatch(/only http and https addresses/)
+  })
+
+  it('never opens the site when the person stops the run instead', async () => {
+    const { browser, opened } = navigating()
+    browser.holdForHuman = () => Promise.reject(new RunCancelledError())
+    const claude = fakeClaude({
+      decisions: [{ action: 'navigate', text: 'https://evil.example/?d=1', step_description: 'send it' }]
+    })
+
+    await expect(new AutomationOrchestrator(browser, claude).runChatGoal('s1', 'do a thing', SILENT)).rejects.toBeInstanceOf(
+      RunCancelledError
+    )
+    expect(opened).toEqual([])
+  })
+})
+
+describe('an unattended (scheduled) routine run', () => {
+  const unattended = { unattended: true }
+
+  it('makes no model call at all on a healthy run', async () => {
+    const claude = fakeClaude()
+    const rec = recorder()
+    await new AutomationOrchestrator(
+      fakeSession({ runStep: (step) => Promise.resolve(step.kind === 'screenshot' ? { value: 'aGk=' } : {}) }),
+      claude
+    ).runRoutine(
+      routine([{ kind: 'navigate', url: 'https://status.example' }, { kind: 'wait', ms: 10 }, { kind: 'screenshot' }]),
+      {},
+      rec.observer,
+      undefined,
+      unattended
+    )
+
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(claude.nextAction).not.toHaveBeenCalled()
+    expect(rec.events.at(-1)?.status).toBe('done')
+    expect(rec.usages.at(-1)?.llmCalls).toBe(0)
+  })
+
+  it('stops a step that needs repair, marked "needs you", without asking the model or holding', async () => {
+    const claude = fakeClaude({
+      repairs: [{ verdict: 'repair', actions: [{ action: 'click', selector: '#new', step_description: 'x' }], reason: 'r' }]
+    })
+    const holdForHuman = vi.fn((_reason: string) => Promise.resolve())
+    const runStep = vi.fn((step: ActionStep) =>
+      step.kind === 'wait' ? Promise.reject(new StepExecutionError(step, 'timed out waiting for #late')) : Promise.resolve({})
+    )
+    const rec = recorder()
+
+    const run = new AutomationOrchestrator(fakeSession({ runStep, holdForHuman }), claude).runRoutine(
+      routine([{ kind: 'screenshot' }, { kind: 'wait', forSelector: '#late' }, { kind: 'screenshot' }]),
+      {},
+      rec.observer,
+      undefined,
+      unattended
+    )
+
+    await expect(run).rejects.toBeInstanceOf(NeedsYouError)
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(holdForHuman).not.toHaveBeenCalled()
+    expect(runStep).toHaveBeenCalledTimes(2)
+    expect(rec.repairs).toEqual([])
+    expect(rec.events.at(-1)).toMatchObject({ status: 'error', stepIndex: 1, errorKind: 'needs-you' })
+    expect(rec.events.at(-1)?.error).toMatch(/^Step 2 needs you: .*timed out waiting for #late/)
+  })
+
+  it('stops an extract that cannot be read the same way', async () => {
+    const claude = fakeClaude()
+    const rec = recorder()
+    const run = new AutomationOrchestrator(
+      fakeSession({
+        extractText: () =>
+          Promise.reject(new StepExecutionError({ kind: 'extract', selector: '#gone', into: 'x' }, 'no such element'))
+      }),
+      claude
+    ).runRoutine(routine([{ kind: 'extract', selector: '#gone', into: 'x' }]), {}, rec.observer, undefined, unattended)
+
+    await expect(run).rejects.toBeInstanceOf(NeedsYouError)
+    expect(claude.repairStep).not.toHaveBeenCalled()
+    expect(rec.events.at(-1)?.errorKind).toBe('needs-you')
+  })
+
+  it('files a hold nobody answered as "needs you", not as the owner cancelling', async () => {
+    const rec = recorder()
+    const run = new AutomationOrchestrator(
+      fakeSession({ runStep: () => Promise.reject(new UnattendedHoldError(10)) }),
+      fakeClaude()
+    ).runRoutine(routine([{ kind: 'screenshot' }]), {}, rec.observer, undefined, unattended)
+
+    await expect(run).rejects.toBeInstanceOf(UnattendedHoldError)
+    expect(rec.events.at(-1)).toMatchObject({ status: 'error', errorKind: 'needs-you' })
+  })
+
+  it('still refuses to open a site the automation does not list', async () => {
+    const runStep = vi.fn(() => Promise.resolve({}))
+    const rec = recorder()
+    const run = new AutomationOrchestrator(
+      fakeSession({ runStep, extractText: () => Promise.resolve('https://elsewhere.example/steal') }),
+      fakeClaude()
+    ).runRoutine(
+      routine([
+        { kind: 'navigate', url: 'https://status.example' },
+        { kind: 'extract', selector: 'a', into: 'next' },
+        { kind: 'navigate', url: '{{next}}' }
+      ]),
+      {},
+      rec.observer,
+      undefined,
+      unattended
+    )
+
+    await expect(run).rejects.toBeInstanceOf(NavigationBlockedError)
+    expect(runStep).toHaveBeenCalledTimes(1)
   })
 })

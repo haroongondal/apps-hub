@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.haroon.inflow/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.haroon.inflow/.MainActivity
+TotalTime: 842
+WaitTime: 851
+Complete

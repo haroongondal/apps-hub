@@ -2,6 +2,23 @@ package expo.modules.haloengine.core
 
 /** Pure decisions behind the stage 1 probes (no Android imports, so the JVM can test them). */
 object Probe {
+  const val LOG_FILE = "probe.log"
+  /** Present once the log older builds wrote (with app names in it) has been deleted. */
+  const val WIPED_MARKER = "probe.log.wiped-v2"
+
+  /**
+   * Deletes [LOG_FILE] in [dir] once, behind [WIPED_MARKER]: older builds named the app on every flash and the app in front,
+   * and those lines must not wait for 2000 newer ones to push them out. True when this call did it; a failed delete writes
+   * no marker, so the next start tries again.
+   */
+  fun wipeOldLogOnce(dir: java.io.File): Boolean {
+    val marker = java.io.File(dir, WIPED_MARKER)
+    if (marker.exists()) return false
+    val log = java.io.File(dir, LOG_FILE)
+    if (log.exists() && !log.delete()) return false
+    return runCatching { marker.createNewFile() }.getOrDefault(false) || marker.exists()
+  }
+
   /** Keeps the last [max] lines of [text]; the log file is rewritten with this so it cannot grow forever. */
   fun capLines(text: String, max: Int): String {
     val lines = text.lines().filter { it.isNotEmpty() }

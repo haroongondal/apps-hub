@@ -31,6 +31,28 @@ class HubLimitsTest {
     assertEquals(Checked("audio-1", 1, "transcribe"), HubLimits.check(req("transcribe"), 1_000))
     assertEquals(Checked("audio-2", 2, "transcribe"), HubLimits.check(req("transcribeSegments"), 1_000))
     assertEquals(Checked("chat-3", 3, "chat"), HubLimits.check(req("chatV3"), null))
+    assertEquals(Checked("audio-3", 3, "transcribe"), HubLimits.check(req("transcribeLanguage"), 1_000))
+  }
+
+  @Test fun aTranscriptionWithALanguageNeedsAVersionThreeHubAndOneWithoutStillGoesToAnOlderHub() {
+    val withLanguage = HubLimits.check(req("transcribeLanguage"), 1_000)
+    try {
+      HubLimits.requireHub(2, withLanguage)
+      fail("a version 2 hub was sent a language")
+    } catch (e: AiHubException) {
+      assertEquals(Kinds.VERSION, e.kind)
+    }
+    HubLimits.requireHub(3, withLanguage)
+    HubLimits.requireHub(2, HubLimits.check(req("transcribeSegments"), 1_000))
+    HubLimits.requireHub(1, HubLimits.check(req("transcribe"), 1_000))
+  }
+
+  @Test fun aLanguageMustBeKnownAndRideVersionThree() {
+    val base = { lang: String, v: Int -> """{"apiVersion":$v,"requestId":"a","job":"transcribe","priority":"foreground","fileName":"n.m4a","mime":"audio/mp4","language":$lang}""" }
+    HubLimits.check(base("\"ar\"", 3), 10)
+    refused(Kinds.INVALID, base("\"fr\"", 3), 10)
+    refused(Kinds.INVALID, base("7", 3), 10)
+    refused(Kinds.INVALID, base("\"en\"", 2), 10)
   }
 
   @Test fun requestJsonIsCountedInBytesNotCharacters() {

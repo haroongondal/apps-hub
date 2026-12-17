@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { plainError } from '../media/errors.ts';
-import { jobText } from '../media/status.ts';
+import { jobText, lastMade } from '../media/status.ts';
 
 const job = (over: Partial<Parameters<typeof jobText>[0]>) => ({ state: 'running' as const, tool: 'size' as const, progress: 0.43, attempt: 1, outputs: [], ...over });
 
@@ -30,4 +30,19 @@ test('a wrapped native error shows only the sentence a person can read', () => {
   assert.equal(plainError(new Error("Call to function 'DesignMedia.probe' has been rejected.\n→ Caused by: java.lang.RuntimeException: setDataSource failed: status = 0x80000000"), 'Try again.'), 'Try again.');
   assert.equal(plainError(new Error('That file did not open. Pick a design saved from this editor.'), 'x'), 'That file did not open. Pick a design saved from this editor.');
   assert.equal(plainError(undefined, 'Try again.'), 'Try again.');
+});
+
+test('Last made is the newest finished job that saved a file, never the photo scan or a failed job', () => {
+  const out = [{ name: 'a.mp4', ref: 'content://a', bytes: 1 }];
+  const jobs = [
+    { id: 'old', state: 'done' as const, tool: 'size' as const, outputs: out, finishedAt: 10 },
+    { id: 'scan', state: 'done' as const, tool: 'photo-index' as const, outputs: out, finishedAt: 50 },
+    { id: 'new', state: 'done' as const, tool: 'compose' as const, outputs: out, finishedAt: 40 },
+    { id: 'empty', state: 'done' as const, tool: 'gif' as const, outputs: [], finishedAt: 60 },
+    { id: 'bad', state: 'failed' as const, tool: 'size' as const, outputs: out, finishedAt: 70 },
+    { id: 'run', state: 'running' as const, tool: 'size' as const, outputs: [], finishedAt: undefined },
+  ];
+  assert.equal(lastMade(jobs)?.id, 'new');
+  assert.equal(lastMade(jobs.filter(j => j.id === 'scan' || j.id === 'bad')), null);
+  assert.equal(lastMade([]), null);
 });

@@ -37,3 +37,19 @@ test('every confirmation is sentence case with a confirm label and no emoji', ()
     assert.notEqual(c.confirmLabel, c.confirmLabel.toUpperCase());
   }
 });
+
+test('a likely scam has a chip and a warning that says what to do, and anything else has none', () => {
+  assert.equal(records.SCAM_CHIP, 'Looks like a scam');
+  for (const r of ['brand', 'threat'] as const) {
+    const w = records.scamWarning(r) ?? '';
+    assert.match(w, /Don’t open/);
+    assert.match(w, /number on your card/);
+  }
+  assert.match(records.scamWarning('brand') ?? '', /ordinary phone number/);
+  assert.match(records.scamWarning('threat') ?? '', /block/);
+  const prize = records.scamWarning('prize') ?? '';
+  assert.match(prize, /ordinary phone number/);
+  assert.match(prize, /8171/);
+  assert.match(prize, /Don’t open its link, call the number in it or pay anything/);
+  assert.equal(records.scamWarning(null), null);
+});

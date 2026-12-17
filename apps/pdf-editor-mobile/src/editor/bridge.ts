@@ -38,3 +38,13 @@ export function injectCommand(webRef: RefObject<WebView | null>, cmd: WebCommand
   // decodes to the JSON text, which the page parses back to the object.
   webRef.current?.injectJavaScript(`if (window.__editorCommand) { const c = JSON.parse(${literal}); window.__editorCommand(c.type, c); } true;`);
 }
+
+// What the owner reads when the page could not open a PDF. The engine's detail is a parser message ("Invalid PDF
+// structure.", "bad XRef entry") that says neither what happened in plain words nor what to do, so it only picks
+// between the two plain sentences.
+export function openFailedText(detail?: string): string {
+  if (detail && /password|encrypt/i.test(detail)) {
+    return "This PDF is locked with a password, so it couldn't be opened. Remove the password in another app, then try again.";
+  }
+  return "This file couldn't be opened as a PDF. It may be damaged: check that it opens in another app, then try again.";
+}

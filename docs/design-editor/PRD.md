@@ -336,6 +336,7 @@ These lift parts of the list above; the owner's message is the yes. They are the
 3. "Share to Design Editor" from the gallery's share sheet on Android. (Built 2026-11-23, ecosystem E3: JPEG, PNG and video, copied into the app first, an "Add to Design Editor" screen before anything is queued; see `docs/handoffs/design-editor-media.md`.)
 4. Merge clips with the same codecs losslessly (LosslessCut does this).
 5. A "compress PDF to fit" in PDF Editor reusing `media-core`'s presets and fit check.
+6. Add music on the Mac, like the phone's Freesound panel. (A half-merged Mac version was removed on 2026-12-02; `planMusic` and the music FFmpeg arguments stay in `media-core`, tested and called by nothing.)
 
 ## 9. Risks
 

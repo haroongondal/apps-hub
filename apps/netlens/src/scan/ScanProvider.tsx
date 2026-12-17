@@ -11,6 +11,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   TcpScanEngine,
   applyDeviceNames,
+  addServiceType,
   cleanMdnsInstanceName,
   computeSubnetForHost,
   hashNetworkId,
@@ -29,13 +30,14 @@ import {
   type NetLensNativeBinding,
   type ReconciledDevice,
   type ServiceEvent,
+  type StoredDevice,
   type StoredNetwork,
   type SubnetPlan,
   type TagCarry,
 } from '@apps-hub/core';
 import { createNetLensNativeBinding } from 'netlens-core';
 
-import { openDeviceStore, type SettingsStore } from '../db/device-store-sqlite';
+import { openDeviceStore, type NetLensStore } from '../db/device-store-sqlite';
 import { useHomeWatch, type HomeWatch } from './useHomeWatch';
 
 export type Phase = 'idle' | 'scanning' | 'reconciling' | 'done' | 'error';
@@ -56,7 +58,7 @@ export interface NetworkScan {
   mdnsTypes: string[];
   errorNote: string | null;
   locationsByIp: ReadonlyMap<string, string[]>;
-  store: (DeviceStore & SettingsStore) | null;
+  store: NetLensStore | null;
   runScan(): Promise<void>;
   stopScan(): Promise<void>;
   /** Merges the patch onto the latest row of that device (names may have arrived since the caller read it) and saves it. */
@@ -81,6 +83,8 @@ export interface NetworkScan {
   /** Rows that only call themselves "<person>'s …": the tag moves only when the owner confirms. */
   tagSuggestions: TagCarry[];
   moveTag(suggestion: TagCarry): void;
+  /** Saves rows an import changed and puts the new names, tags and trusted flags onto the devices on screen; false when the store refused. */
+  applyImported(rows: StoredDevice[]): Promise<boolean>;
 }
 
 const ScanContext = createContext<NetworkScan | null>(null);
@@ -104,7 +108,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [tagReasons, setTagReasons] = useState<ReadonlyMap<number, string>>(new Map());
   const [tagSuggestions, setTagSuggestions] = useState<TagCarry[]>([]);
 
-  const [store, setStore] = useState<(DeviceStore & SettingsStore) | null>(null);
+  const [store, setStore] = useState<NetLensStore | null>(null);
   const [iface, setIfaceState] = useState<InterfaceInfo | null>(null);
   // An unchanged address keeps the same object, so effects that depend on iface (the open device sheet's remotes) do not re-run.
   const setIface = useCallback((info: InterfaceInfo | null): void => {
@@ -230,7 +234,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         'onServiceDiscovered',
         (event: ServiceEvent): void => {
           if (event.kind === 'mdns') {
-            if (typeof event.serviceName === 'string') mdns.add(event.serviceName);
+            addServiceType(mdns, event.serviceName);
             return;
           }
           if (typeof event.host !== 'string' || !event.host) return;
@@ -463,6 +467,27 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
 
   const homeWatch = useHomeWatch(devices, currentNetworkId, iface, networkName, phase === 'done', bindingProxy, locationsByIp);
 
+  const applyImported = useCallback(
+    async (rows: StoredDevice[]): Promise<boolean> => {
+      if (!store) return false;
+      try {
+        for (const row of rows) await store.updateDevice(row);
+      } catch (e: unknown) {
+        setErrorNote(`HomeNet could not save the imported devices: ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+      }
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      commitDevices(
+        devicesRef.current.map((d) => {
+          const r = byId.get(d.id);
+          return r ? { ...d, customName: r.customName, person: r.person, isTrusted: r.isTrusted } : d;
+        }),
+      );
+      return true;
+    },
+    [commitDevices, store],
+  );
+
   const value = useMemo<NetworkScan>(
     () => ({
       iface,
@@ -489,8 +514,10 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       tagReasons,
       tagSuggestions,
       moveTag,
+      applyImported,
     }),
     [
+      applyImported,
       bindingProxy,
       homeWatch,
       tagReasons,

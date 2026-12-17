@@ -1,13 +1,13 @@
 {
   "name": "strongroom",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
-    "test": "node --test tools/__tests__/redact-google-csv.test.mjs tools/__tests__/backup-rules.test.mjs tools/__tests__/react-native-start.test.mjs src/__tests__/forms.test.ts src/__tests__/pass-forms.test.ts src/__tests__/brightness.test.ts src/__tests__/call.test.ts src/__tests__/manifest.test.ts src/__tests__/sync.test.ts src/__tests__/recovery.test.ts src/__tests__/health.test.ts src/__tests__/expiry-share.test.ts",
+    "test": "node --test tools/__tests__/redact-google-csv.test.mjs tools/__tests__/backup-rules.test.mjs tools/__tests__/react-native-start.test.mjs src/__tests__/forms.test.ts src/__tests__/vault-db-upgrade.test.ts src/__tests__/pass-forms.test.ts src/__tests__/brightness.test.ts src/__tests__/call.test.ts src/__tests__/manifest.test.ts src/__tests__/sync.test.ts src/__tests__/recovery.test.ts src/__tests__/health.test.ts src/__tests__/expiry-share.test.ts src/__tests__/recovery-check.test.ts src/__tests__/backup-flow.test.ts src/__tests__/a11y.test.ts src/__tests__/single-flight.test.ts src/__tests__/vault-hints.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

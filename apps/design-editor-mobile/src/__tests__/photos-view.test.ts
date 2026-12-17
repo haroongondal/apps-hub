@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { photosView, scanDecision, scanLine, toolResultText, waitingText } from '../photos/view.ts';
+import { photosView, reelRowText, REEL_NEEDS_TOOL, scanDecision, scanLine, toolResultText, waitingText } from '../photos/view.ts';
 
 const base = { access: 'all' as const, modelsReady: true, gettingTool: false, indexed: 10, scanning: false };
 
@@ -46,4 +46,12 @@ test('scanDecision waits for the app to come back, and never scans without acces
   assert.equal(scanDecision({ ...scan, access: 'none', force: true }), 'none');
   assert.equal(scanDecision({ ...scan, access: 'blocked', force: true }), 'none');
   assert.equal(scanDecision({ ...scan, modelsReady: false, force: true }), 'none');
+});
+
+test('the reel row shows before the search tool is in, and says what works without it', () => {
+  assert.match(reelRowText('get-tool')!, /dates now/);
+  assert.equal(reelRowText('getting-tool'), reelRowText('get-tool'));
+  assert.match(reelRowText('preparing')!, /once your photos are ready/);
+  for (const v of ['ask', 'blocked', 'search'] as const) assert.equal(reelRowText(v), null);
+  assert.match(REEL_NEEDS_TOOL, /Photos tab/);
 });

@@ -4,7 +4,9 @@ const PREVIEW = 80;
 
 export function draftRow(d: Pick<Draft, 'instruction' | 'text' | 'subject'> & { source?: string | null }): { title: string; subtitle: string } {
   const first = (d.subject ?? d.text).split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
-  const preview = first.length > PREVIEW ? `${first.slice(0, PREVIEW - 1).trimEnd()}…` : first;
+  // Like SharedText.cap: never end on the first half of an emoji.
+  const end = PREVIEW - 1 - (/[\uD800-\uDBFF]/.test(first.charAt(PREVIEW - 2)) ? 1 : 0);
+  const preview = first.length > PREVIEW ? `${first.slice(0, end).trimEnd()}…` : first;
   return { title: d.instruction.trim() || 'No task written yet', subtitle: d.source ? `Suggested by ${d.source}` : `Shared text: ${preview}` };
 }
 

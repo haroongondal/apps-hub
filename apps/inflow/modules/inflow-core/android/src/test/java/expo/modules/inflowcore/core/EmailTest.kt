@@ -136,6 +136,13 @@ JVBERi0xLjQK
     override fun writeTo(os: java.io.OutputStream) { throw error() }
   }
 
+  // G3: a failed download is tried again later; a message gone or too big is dropped at once.
+  @Test fun aFailedDownloadIsWorthAnotherTryButGoneOrTooBigIsNot() {
+    assertEquals(Email.Download.Failed, Email.download(failing { jakarta.mail.MessagingException("bad part") }, 1000))
+    assertEquals(Email.Download.Dropped, Email.download(failing { jakarta.mail.MessageRemovedException("gone") }, 1000))
+    assertEquals(Email.Download.Dropped, Email.download(failing { jakarta.mail.MessagingException("bad part") }, 5))
+  }
+
   @Test fun anUndownloadableMessageIsSkipped() {
     assertNull(Email.fromMessage(failing { jakarta.mail.MessagingException("bad part") }, 1000))
     assertNull(Email.fromMessage(failing { jakarta.mail.MessageRemovedException("gone") }, 1000))
@@ -155,5 +162,39 @@ JVBERi0xLjQK
     val body = Samples.ALFALAH_EMAIL.replace("PKR 1,700.00/-", "PKR\u00A01,700.00/-")
     val raw = "From: a@b.example\nSubject: s\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n$body"
     assertEquals(170000L, BankParser.parse(Email.read(raw.toByteArray(Charsets.UTF_8), at)!!.text)?.amountMinor)
+  }
+
+  private fun nested(levels: Int): ByteArray {
+    val sb = StringBuilder("From: UBL <admin.ebanking@ubl.com.pk>\r\nSubject: alert\r\nMIME-Version: 1.0\r\n")
+    for (i in 0 until levels) sb.append("Content-Type: multipart/mixed; boundary=b$i\r\n\r\n--b$i\r\n")
+    sb.append("Content-Type: text/plain\r\n\r\nhi\r\n")
+    for (i in levels - 1 downTo 0) sb.append("--b$i--\r\n")
+    return sb.toString().toByteArray()
+  }
+
+  // Each multipart level makes the parser scan the rest of the message again, so deep nesting was quadratic.
+  @Test fun deeplyNestedMultipartIsRefusedQuickly() {
+    val raw = nested(20_000)
+    assertTrue(raw.size < 2 * 1024 * 1024)
+    val t0 = System.nanoTime()
+    val r = try { Email.read(raw, at) } catch (t: Throwable) { throw AssertionError("read threw ${t.javaClass.name}", t) }
+    val ms = (System.nanoTime() - t0) / 1_000_000
+    assertNull(r)
+    assertTrue("took $ms ms", ms < 5_000)
+  }
+
+  @Test fun eightLevelsOfMultipartStillRead() {
+    assertEquals("hi", Email.read(nested(8), at)?.text)
+    assertNull(Email.read(nested(9), at))
+  }
+
+  // Wave 16 fuzz: an encoded word put a NUL and an ESC into the shown subject, and a plain part kept its CRLF line ends and raw controls.
+  @Test fun theNameSubjectAndTextHoldNoControlCharacter() {
+    val raw = "From: =?UTF-8?Q?Ali=07_Khan?= <a@b.pk>\r\nSubject: =?UTF-8?Q?a=00b=1Bc=0Ad?=\r\nMIME-Version: 1.0\r\n" +
+      "Content-Type: text/plain; charset=UTF-8\r\n\r\nDear customer,\r\nPKR 5\u0000 paid\r\n"
+    val e = Email.read(raw.toByteArray(Charsets.ISO_8859_1), at)!!
+    assertEquals("Ali Khan", e.fromName)
+    assertEquals("abc d", e.subject)
+    assertEquals("Dear customer,\nPKR 5 paid", e.text)
   }
 }

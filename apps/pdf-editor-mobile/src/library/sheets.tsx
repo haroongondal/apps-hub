@@ -114,6 +114,7 @@ export function FolderPickerSheet({
           title="Library (top level)"
           leading={<RowIcon name="library-outline" />}
           trailing={<Check on={currentId === null} />}
+          accessibilityState={{ selected: currentId === null }}
           onPress={() => pick(null)}
         />
         {choices.map((choice) => (
@@ -122,6 +123,7 @@ export function FolderPickerSheet({
             title={choice.label}
             leading={<RowIcon name="folder-outline" />}
             trailing={<Check on={currentId === choice.id} />}
+            accessibilityState={{ selected: currentId === choice.id }}
             onPress={() => pick(choice.id)}
           />
         ))}
@@ -146,13 +148,14 @@ export function TagFilterSheet({
   return (
     <Sheet visible title="Filter by tag" onClose={onClose}>
       <Group>
-        <Row title="All tags" trailing={<Check on={selected === null} />} onPress={() => onPick(null)} />
+        <Row title="All tags" trailing={<Check on={selected === null} />} accessibilityState={{ selected: selected === null }} onPress={() => onPick(null)} />
         {tags.map((tag) => (
           <Row
             key={tag.id}
             title={tag.name}
             subtitle={plural(tag.itemCount, 'item')}
             trailing={<Check on={selected === tag.id} />}
+            accessibilityState={{ selected: selected === tag.id }}
             onPress={() => onPick(tag.id)}
           />
         ))}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, View } from 'react-native';
 import {
   Button,
@@ -23,9 +23,15 @@ import {
 import { SIGNING_CERT_SHA256, androidPackageFor, type StoreApp, type StoreManifest } from '@apps-hub/store-manifest';
 import StoreInstaller, { type InstallProgress, type InstallStatusEvent } from 'store-installer';
 import { fetchManifest, signUrl, type Credentials } from './src/api';
-import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
-import { appStatus, type Installed } from './src/status';
-import { HealthScreen } from './src/HealthScreen';
+import { freshActive } from './src/active-installs';
+import { formatSize, meteredAsk } from './src/download-size';
+import { descriptionLine, descriptions, downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
+import { appStatus, openablePackage, rowPackage, type Installed } from './src/status';
+import { needsLookIds, needsLookNotice } from './src/health';
+import { acceptResult, nextRequestId } from './src/read-order';
+import { UPDATE_ALL_NOTE, abortQueue, canUpdateAll, onStatus, resumeQueue, startQueue, updatePlan, type QueueState, type Step } from './src/update-queue';
+import { HealthScreen, readHealth, type Snapshot } from './src/HealthScreen';
+import { LinksScreen } from './src/LinksScreen';
 
 const CHECK_INTERVALS = [
   { key: '0', label: 'Off' },
@@ -121,7 +127,7 @@ function Monogram({ name }: { name: string }) {
       importantForAccessibility="no-hide-descendants"
       style={{ width: 44, height: 44, borderRadius: radius.control + 2, backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}
     >
-      <Text variant="heading" style={{ fontFamily: fonts.heavy }}>
+      <Text variant="heading" style={{ fontFamily: fonts.heavy }} maxFontSizeMultiplier={1.5}>
         {name.charAt(0).toUpperCase()}
       </Text>
     </View>
@@ -139,6 +145,19 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const [hours, setHours] = useState(() => StoreInstaller.getUpdateCheckHours());
   const [showHealth, setShowHealth] = useState(false);
   const closeHealth = useCallback(() => setShowHealth(false), []);
+  const [showLinks, setShowLinks] = useState(false);
+  // ST1: the same health read as Setup and health, so a row can say "Needs a look" without opening that screen.
+  const [health, setHealth] = useState<Snapshot | null>(null);
+  const healthReads = useRef(0);
+  const checkHealth = useCallback(() => {
+    const id = nextRequestId(healthReads);
+    readHealth().then(
+      (next) => acceptResult(healthReads.current, id) && setHealth(next),
+      () => undefined,
+    );
+  }, []);
+  const closeLinks = useCallback(() => setShowLinks(false), []);
+  const openLinks = useCallback(() => setShowLinks(true), []);
 
   const setBusy = (pkg: string, b: Busy | null) => setProgress(({ [pkg]: _, ...rest }) => (b ? { ...rest, [pkg]: b } : rest));
   const report = (pkg: string, p: Problem | null) =>
@@ -147,7 +166,10 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const readInstalled = useCallback((m: StoreManifest | null) => {
     if (!m) return;
     const next: Record<string, Installed | null> = {};
-    for (const app of m.apps) if (app.android) next[app.id] = StoreInstaller.getInstalledVersion(app.android.packageName);
+    for (const app of m.apps) {
+      const pkg = rowPackage(app);
+      if (app.android && pkg) next[app.id] = StoreInstaller.getInstalledVersion(pkg);
+    }
     setInstalled(next);
   }, []);
 
@@ -174,61 +196,148 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
     return () => sub.remove();
   }, [manifest, readInstalled]);
 
+  // Read again on coming back to the list (from Setup and health or another app) and whenever installs change.
   useEffect(() => {
+    if (showHealth) return;
+    checkHealth();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && checkHealth());
+    return () => sub.remove();
+  }, [showHealth, installed, checkHealth]);
+
+  // Packages heard from since the active installs read started: their events are newer than that read.
+  const heardSinceRead = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    let live = true;
     const downloading = (e: InstallProgress) =>
       setBusy(e.packageName, { label: downloadLabel(e.bytes, e.total), value: e.total > 0 ? e.bytes / e.total : null });
-    StoreInstaller.getActiveInstalls().then((list) => list.forEach(downloading));
-    const sub = StoreInstaller.addListener('onInstallProgress', downloading);
-    return () => sub.remove();
+    const heard = new Set<string>();
+    heardSinceRead.current = heard;
+    StoreInstaller.getActiveInstalls().then(
+      (list) => {
+        if (heardSinceRead.current === heard) heardSinceRead.current = null;
+        if (live) freshActive(list, heard).forEach(downloading);
+      },
+      () => undefined,
+    );
+    const sub = StoreInstaller.addListener('onInstallProgress', (e: InstallProgress) => {
+      heardSinceRead.current?.add(e.packageName);
+      downloading(e);
+    });
+    return () => {
+      live = false;
+      sub.remove();
+    };
   }, []);
 
   useEffect(() => {
     const sub = StoreInstaller.addListener('onInstallStatus', (e: InstallStatusEvent) => {
       const pkg = e.packageName ?? '';
+      heardSinceRead.current?.add(pkg);
       if (e.status === 'PENDING_USER_ACTION' || e.status === 'INSTALLING') {
         setBusy(pkg, { label: e.status === 'INSTALLING' ? 'Installing' : 'Waiting for you to confirm', value: null });
         return;
       }
       setBusy(pkg, null);
       readInstalled(manifest);
+      const q = queueRef.current;
+      const step = q ? onStatus(q, { packageName: e.packageName, status: e.status, message: e.message }) : null;
+      if (step && q && q.current?.packageName === pkg) {
+        // The queue owns this result: it reports one plain message when it stops.
+        void runStep(step);
+        return;
+      }
+      // Another app's result: a waiting app updated from its own button leaves the queue.
+      if (step) queueRef.current = step.state;
       const body = installFailure(e.status, e.message);
       if (body) report(pkg, { title: 'Install failed', body });
     });
     return () => sub.remove();
   }, [manifest, readInstalled]);
 
-  const install = async (app: StoreApp) => {
+  const queueRef = useRef<QueueState | null>(null);
+
+  const runStep = async (step: Step) => {
+    queueRef.current = step.finished ? null : step.state;
+    if (step.message) report('', { title: 'Update all stopped', body: step.message });
+    if (!step.start) return;
+    const next = manifest?.apps.find((a) => a.id === step.start!.id);
+    const started = next ? await install(next, true) : false;
+    if (!started && queueRef.current) {
+      const stop = abortQueue(queueRef.current, step.start.name, 'Try again from its own button.');
+      queueRef.current = null;
+      report('', { title: 'Update all stopped', body: stop.message! });
+    }
+  };
+
+  // On a metered network the owner decides before anything downloads. One question covers a whole update queue.
+  const allowMetered = (list: StoreApp[]): Promise<boolean> =>
+    new Promise((resolve) => {
+      const ask = meteredAsk(
+        StoreInstaller.isActiveNetworkMetered(),
+        list.map((a) => ({ name: a.name, sizeBytes: a.android?.sizeBytes ?? null })),
+      );
+      if (!ask) return resolve(true);
+      Alert.alert(
+        ask.title,
+        ask.message,
+        [
+          { text: ask.cancel, style: 'cancel', onPress: () => resolve(false) },
+          { text: ask.confirm, onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+
+  const updateAll = async () => {
+    const paused = queueRef.current;
+    if (paused) {
+      // Paused on a download that finished in the background: Update all installs it and carries on.
+      if (paused.current && !progress[paused.current.packageName]) void runStep(resumeQueue(paused));
+      return;
+    }
+    const pending = plan;
+    const due = apps.filter((a) => pending.some((p) => p.id === a.id));
+    report('', null);
+    if (!(await allowMetered(due))) return;
+    void runStep(startQueue(pending));
+  };
+
+  const install = async (app: StoreApp, alreadyAsked = false): Promise<boolean> => {
     const release = app.android!;
     if (!StoreInstaller.canRequestPackageInstalls()) {
       Alert.alert('Allow installs', 'Turn on "Install unknown apps" for Store, then come back and tap again.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Open settings', onPress: () => StoreInstaller.openInstallPermissionSettings() },
       ]);
-      return;
+      return false;
     }
     if (release.signingCertSha256 !== SIGNING_CERT_SHA256) {
-      report(release.packageName, {
+      report(rowPackage(app)!, {
         title: 'Install blocked',
         body: 'The server lists a signing key this Store does not trust, so Store will not install it. Republish it with the apps-hub release key.',
       });
-      return;
+      return false;
     }
     const pkg = androidPackageFor(app.id);
     if (!pkg) {
-      report(release.packageName, {
+      report(rowPackage(app)!, {
         title: 'Install blocked',
         body: 'This version of Store does not know this app. Update Store, then try again.',
       });
-      return;
+      return false;
     }
+    if (!alreadyAsked && !(await allowMetered([app]))) return false;
     report(pkg, null);
     setBusy(pkg, { label: 'Downloading', value: null });
     try {
       const url = await signUrl(creds, release.apkPath);
       StoreInstaller.installApk(url, pkg, app.name, release.sha256, SIGNING_CERT_SHA256);
+      return true;
     } catch (e) {
       setBusy(pkg, null);
       report(pkg, { title: 'Install failed', body: String((e as Error).message) });
+      return false;
     }
   };
 
@@ -252,10 +361,17 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
 
   const apps = manifest?.apps ?? [];
   const statuses = apps.map((a) => appStatus(a, installed[a.id] ?? null));
+  const plan = updatePlan(apps, statuses);
   const subtitle = manifest ? listSummary(statuses) : error ? undefined : 'Loading your apps';
+  const names = Object.fromEntries(apps.map((a) => [a.id, a.name]));
+  const about = descriptions(apps);
+  const lookIds = health ? needsLookIds(health.apps, health.settings, health.reports, names) : [];
+  const lookOrdered = apps.filter((a) => lookIds.includes(a.id)).map((a) => a.id);
+  const look = needsLookNotice(lookOrdered, names);
   const retry = <Button label="Try again" variant="secondary" size="sm" onPress={refresh} busy={refreshing} />;
 
-  if (showHealth) return <HealthScreen names={Object.fromEntries(apps.map((a) => [a.id, a.name]))} onBack={closeHealth} />;
+  if (showHealth && showLinks) return <LinksScreen onBack={closeLinks} />;
+  if (showHealth) return <HealthScreen names={names} about={about} onBack={closeHealth} onOpenLinks={openLinks} />;
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={refresh}>
@@ -272,6 +388,12 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
         </Notice>
       )}
 
+      {look && (
+        <Notice tone="warn" title={look.title} action={<Button label="Open" size="sm" variant="secondary" onPress={() => setShowHealth(true)} accessibilityHint="Opens Setup and health" />}>
+          {look.body}
+        </Notice>
+      )}
+
       {manifest && apps.length === 0 && (
         <Empty
           title="No apps yet"
@@ -280,15 +402,27 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
         />
       )}
 
+      {canUpdateAll(plan) && (
+        <Notice
+          tone="accent"
+          title={`${plan.length} updates ready`}
+          action={<Button label="Update all" size="sm" onPress={updateAll} busy={Object.keys(progress).length > 0} />}
+        >
+          {UPDATE_ALL_NOTE}
+        </Notice>
+      )}
+
       {apps.length > 0 && (
         <Group title="Apps">
           {apps.map((item, i) => {
             const status = statuses[i];
             const pill = statusPill(status);
-            const pkg = item.android?.packageName;
+            const pkg = rowPackage(item);
             const busy = pkg ? progress[pkg] : undefined;
             const problem = pkg ? problems[pkg] : undefined;
             const lines = versionLines(item, installed[item.id] ?? null);
+            const openPkg = openablePackage(item, status);
+            const description = descriptionLine(item);
             return (
               <Row
                 key={item.id}
@@ -297,16 +431,32 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
                   <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm }}>
                     <Text variant="bodyStrong">{item.name}</Text>
                     <Pill label={pill.label} tone={pill.tone} />
+                    {lookIds.includes(item.id) && <Pill label="Needs a look" tone="warn" />}
                   </View>
                 }
-                subtitle={lines.map((l) => (
+                subtitle={[
+                  description ? (
+                    <Text key="about" variant="meta">
+                      {description}
+                    </Text>
+                  ) : null,
+                  ...lines.map((l) => (
                   <Text key={l.label} variant="meta" tone="muted">
                     {`${l.label} `}
                     <Text variant="data" tone={l.label === 'Available' && status.kind === 'update' ? 'text' : 'muted'}>
                       {l.version}
                     </Text>
                   </Text>
-                ))}
+                  )),
+                  status.action && item.android ? (
+                    <Text key="size" variant="meta" tone="muted">
+                      {'Download size '}
+                      <Text variant="data" tone="muted">
+                        {formatSize(item.android.sizeBytes)}
+                      </Text>
+                    </Text>
+                  ) : null,
+                ]}
                 trailing={
                   !busy && status.action ? (
                     <Button
@@ -315,6 +465,16 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
                       variant={status.action === 'Reinstall' ? 'secondary' : 'primary'}
                       onPress={() => install(item)}
                       accessibilityHint={`${status.action}s ${item.name}`}
+                    />
+                  ) : !busy && openPkg ? (
+                    <Button
+                      label="Open"
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => {
+                        if (!StoreInstaller.openApp(openPkg)) report(openPkg, { title: 'Could not open', body: `${item.name} did not open. Open it from your home screen.` });
+                      }}
+                      accessibilityHint={`Opens ${item.name}`}
                     />
                   ) : undefined
                 }

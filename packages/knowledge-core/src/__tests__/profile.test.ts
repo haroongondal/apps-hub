@@ -12,6 +12,11 @@ test('broad questions about the owner are profile questions; specific ones are n
   assert.ok(!wantsCvs('where is my parcel') && !wantsCvs('what skills does the course teach') && !wantsCvs('how much experience does kafka need'));
 });
 
+test('a CV word with an accent, such as résumé, sends the CVs', () => {
+  for (const q of ['Write my résumé', 'update my Résumé please', 'what is on my résumé?']) assert.ok(wantsCvs(q), q);
+  assert.ok(!wantsCvs('résuméx is a word I made up'));
+});
+
 test('citations written as 【2†source】 become [2]', () => {
   assert.equal(normaliseCitations('He asked 【1†source】 【3†L5-L9】 and left.'), 'He asked [1] [3] and left.');
 });

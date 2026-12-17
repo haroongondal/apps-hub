@@ -29,7 +29,7 @@ class ReportRunTest {
   private val prompts = mutableListOf<String>()
   private var spent = 0
   private val allNotified = mutableListOf<Pair<Long, String>>()
-  private val notified get() = allNotified.filter { it.second.startsWith("Week") }   // an empty month is also "ready", and tells the owner too
+  private val notified get() = allNotified.filter { it.second.startsWith("Week") }
   private var txnId = 1L
 
   /** A reply valid for the period in the request: it names the period's second day. */
@@ -61,7 +61,7 @@ class ReportRunTest {
   private val provider = FakeHub.ai(hub = ::post)
 
   private fun run() = ReportRun(
-    store, { if (aiOn) provider else null }, { spent++ }, { cap }, { "Haroon" }, { listOf("Alfalah 2310") }, { clock }, karachi,
+    store, { if (aiOn) provider else null }, { spent++ }, { cap }, { clock }, karachi,
   ) { id, headline -> allNotified += id to headline }
 
   private fun addTxn(local: String, minor: Long = 150_050) {
@@ -69,6 +69,44 @@ class ReportRunTest {
   }
 
   private val week1 = ReportSchedule.lastWeek(at("2025-11-16T21:30:00"), karachi)   // 9 Nov 21:00 .. 16 Nov 21:00
+
+  // Last week's report waited for the AI limit; meanwhile the owner made "this week so far". When last week's report is ready at last,
+  // only partials of the week it covers go: the owner's report of the new week stays.
+  @Test fun aLateWeeklyKeepsTheSoFarReportOfTheWeekAfterIt() {
+    addTxn("2025-11-12T12:00:00")
+    addTxn("2025-11-17T12:00:00")
+    cap = true
+    run().runDue()
+    assertEquals("waiting", store.row(week1)!!.status)
+    clock = at("2025-11-17T18:00:00")
+    cap = false
+    val soFar = ReportSchedule.weekSoFar(clock, karachi)
+    assertTrue(run().make(soFar, manual = true).first)
+    run().runDue()
+    assertEquals("ready", store.row(week1)!!.status)
+    assertEquals(listOf(soFar.start), store.rows.filter { it.partial }.map { it.periodStart })
+  }
+
+  // The owner flies from Karachi to London after the week's report: in London the same week ends five hours later, and it is not
+  // made or announced again.
+  @Test fun aWeekAlreadyReportedIsNotReportedAgainAfterATimeZoneChange() {
+    addTxn("2025-11-12T12:00:00")
+    run().runDue()
+    assertEquals(1, notified.size)
+    clock = at("2025-11-17T02:30:00")   // 16 Nov 21:30 in London
+    val london = ZoneId.of("Europe/London")
+    val inLondon = ReportSchedule.lastWeek(clock, london)
+    assertTrue(inLondon.start != week1.start)
+    ReportRun(store, { provider }, { spent++ }, { cap }, { clock }, london) { id, headline -> allNotified += id to headline }.runDue()
+    assertNull(store.row(inLondon))
+    assertEquals(1, store.rows.count { it.kind == ReportKind.WEEKLY })
+    assertEquals(1, notified.size)
+    // The week after is made in London as usual.
+    addTxn("2025-11-20T12:00:00")
+    clock = at("2025-11-24T02:30:00")
+    ReportRun(store, { provider }, { spent++ }, { cap }, { clock }, london) { id, headline -> allNotified += id to headline }.runDue()
+    assertEquals(2, notified.size)
+  }
 
   // ---- Review Focus 1
 
@@ -99,6 +137,18 @@ class ReportRunTest {
     val monthly = store.rows.single { it.kind == ReportKind.MONTHLY }
     assertEquals(at("2025-11-01T00:00:00"), monthly.periodStart)   // the October txn belongs to a month nobody asked for
     assertTrue(prompts.isEmpty())   // November had no transactions
+  }
+
+  // An empty month is still made (the Reports list shows it) but never tells the owner: there is nothing to read.
+  @Test fun anEmptyMonthIsReadyButNotNotified() {
+    clock = at("2025-12-01T00:10:00")
+    run().runDue()
+    assertEquals("ready", store.rows.single { it.kind == ReportKind.MONTHLY }.status)
+    assertTrue(allNotified.none { it.second.startsWith("November") })
+    addTxn("2025-12-10T12:00:00")
+    clock = at("2026-01-01T00:10:00")
+    run().runDue()
+    assertEquals(1, allNotified.count { it.second.startsWith("December 2025: out PKR 1,500.50") })
   }
 
   // ---- Review Focus 5
@@ -237,25 +287,61 @@ class ReportRunTest {
     assertTrue(notified.isEmpty())   // a manual one never notifies
   }
 
-  @Test fun tooManyTransactionsFailAtOnce() {
-    repeat(ReportJson.MAX_TXNS + 1) { addTxn("2025-11-10T12:00:00") }
+  // P26: the model only sees figures, so a busy week is one ordinary request, not a failure.
+  @Test fun manyTransactionsStillMakeOneReport() {
+    repeat(1_001) { addTxn("2025-11-10T12:00:00", minor = 100) }
     run().runDue()
-    val row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("failed", row.status)
-    assertEquals(ReportRun.TOO_MANY, row.message)
-    assertEquals(3, row.tries)
-    assertTrue(prompts.isEmpty())
-    run().runDue()
-    assertTrue(prompts.isEmpty())
+    val s = store.stored.first { it.row.kind == ReportKind.WEEKLY }
+    assertEquals("ready", s.row.status)
+    assertEquals(1, prompts.size)
+    assertTrue(prompts.single().length < 4_000)
+    assertEquals("1001", currency(s.json!!)["totals"]!!.jsonObject["count"]!!.jsonPrimitive.content)
   }
 
-  @Test fun aiOffMakesNothing() {
+  @Test fun aiOffMakesANumbersOnlyReportOnScheduleWithoutACall() {
     addTxn("2025-11-10T12:00:00")
     aiOn = false
     run().runDue()
-    assertTrue(store.rows.isEmpty())
-    assertEquals(false to ReportRun.AI_OFF, run().make(week1, manual = true))
+    val s = store.stored.first { it.row.kind == ReportKind.WEEKLY }
+    assertEquals("ready", s.row.status)
+    assertEquals("Week of 10–16 Nov: out PKR 1,500.50, top Food & dining", s.row.headline)
+    assertEquals("150050", currency(s.json!!)["totals"]!!.jsonObject["out"]!!.jsonPrimitive.content)
+    assertTrue(Json.parseToJsonElement(s.json!!).jsonObject["insights"]!!.jsonArray.isEmpty())
+    assertTrue(bodies.isEmpty())
+    assertEquals(0, spent)
+    assertEquals(1, notified.size)   // on schedule it tells the owner like any report
+    // A tick later makes nothing again; by hand it works too, still with no call.
+    run().runDue()
+    assertEquals(1, notified.size)
+    assertEquals(true to null, run().make(week1, manual = true))
+    assertTrue(bodies.isEmpty())
   }
+
+  // P26: a reply that makes up its own numbers keeps only its sentences; every stored number is the ledger's.
+  @Test fun aLyingReplyKeepsOnlyItsSentences() {
+    addTxn("2025-11-10T12:00:00")
+    addTxn("2025-11-11T12:00:00", minor = 49_950)
+    answer = { _ ->
+      """{"currencies":[{"currency":"PKR","totals":{"in":99999,"out":1,"net":99998,"count":42},"own":{"in":0,"out":0,"transfers":[]},
+        "categories":[{"name":"Travel","direction":"out","amount":1,"count":1,"share":100,"change":-99}],"parties":[{"name":"Casino","in":0,"out":1,"count":1}],
+        "accounts":[],"daily":[],"largest":[],"fees":{"amount":5,"count":1},"cash":{"amount":0,"count":0}}],
+        "insights":["You spent most on food this week."]}"""
+    }
+    run().runDue()
+    val s = store.stored.first { it.row.kind == ReportKind.WEEKLY }
+    val c = currency(s.json!!)
+    assertEquals("200000", c["totals"]!!.jsonObject["out"]!!.jsonPrimitive.content)
+    assertEquals("0", c["totals"]!!.jsonObject["in"]!!.jsonPrimitive.content)
+    assertEquals("2", c["totals"]!!.jsonObject["count"]!!.jsonPrimitive.content)
+    assertEquals(listOf("Food & dining"), c["categories"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+    assertEquals(listOf("KFC"), c["parties"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+    assertEquals("0", c["fees"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
+    assertFalse(s.json!!.contains("Casino") || s.json!!.contains("Travel"))
+    assertEquals(listOf("You spent most on food this week."), Json.parseToJsonElement(s.json!!).jsonObject["insights"]!!.jsonArray.map { it.jsonPrimitive.content })
+    assertEquals("Week of 10–16 Nov: out PKR 2,000.00, top Food & dining", s.row.headline)
+  }
+
+  private fun currency(json: String) = Json.parseToJsonElement(json).jsonObject["currencies"]!!.jsonArray.single().jsonObject
 
   // ---- ready: partial, notify, prune
 
@@ -287,7 +373,7 @@ class ReportRunTest {
     addTxn("2025-11-18T12:00:00")
     assertTrue(run().make(ReportSchedule.weekSoFar(clock, karachi), manual = false).first)
     assertTrue(notified.isEmpty())
-    assertTrue(prompts.single().contains("Previous report of the same kind: none."))
+    assertTrue(prompts.single().contains("\"change\":null"))   // a partial compares with nothing
   }
 
   @Test fun theNextWeekGetsThePreviousOne() {
@@ -297,9 +383,8 @@ class ReportRunTest {
     clock = at("2025-11-23T21:30:00")
     run().runDue()
     assertEquals(2, prompts.size)
-    assertFalse(prompts[0].contains("Previous report of the same kind: [{"))
-    assertTrue(prompts[1].contains("Previous report of the same kind: [{"))
-    assertTrue(prompts[1].contains("\"Food & dining\""))
+    assertTrue(prompts[0].contains("\"change\":null"))
+    assertTrue(prompts[1].contains("\"name\":\"Food & dining\",\"direction\":\"out\",\"amount\":1500.50,\"count\":1,\"share\":100.0,\"change\":0.0"))
   }
 
   @Test fun theHeadlineAndJsonAreStored() {

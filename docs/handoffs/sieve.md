@@ -714,3 +714,5 @@ The owner said to proceed with the stated defaults, so the plan proceeds with ev
 3. **Right-click downloads open the Add dialog** (decision 12) instead of starting at once. Keep?
 4. **Delete on a finished row leaves the file in Downloads** (decision 25). Keep?
 5. **Backup:** Phase 2's backup file will not include the Downloads settings until a small follow-up after the merge (Merge notes). Is that acceptable meanwhile?
+
+- 2026-12-02 Wave 4: Backup version 2 (adds the Downloads settings) and a notice when the filter lists are old. Not checked on a device or in Chrome; see phone-checks.md, Wave 4.

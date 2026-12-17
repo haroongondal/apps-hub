@@ -21,10 +21,14 @@ class BriefingTest {
     val txnList: List<Txn> = emptyList(),
     val source: BriefingHealth? = null,
     val appLines: List<AppLine> = emptyList(),
+    val todoList: List<OpenTodo> = emptyList(),
   ) : BriefingInputs {
     var healthCalls = 0
     override fun due() = dueList
     override fun txns(from: Long, to: Long) = txnList.filter { it.at >= from && it.at < to }
+    // Bounded like SqlItemStore.openTodos (50, soonest first); the count has its own query.
+    override fun todos(before: Long) = todoList.filter { it.dueAt < before }.sortedWith(compareBy({ it.dueAt }, { it.id })).take(50)
+    override fun todosDue(from: Long, to: Long) = todoList.count { it.dueAt >= from && it.dueAt < to }
     override fun health(): BriefingHealth {
       healthCalls++
       return source ?: throw AssertionError("the health source was read")
@@ -160,5 +164,58 @@ class BriefingTest {
   @Test fun moneyIsGroupedAndShowsCentsOnlyWhenThereAreAny() {
     assertEquals("PKR 1,234,567", Briefing.money("PKR", 123_456_700))
     assertEquals("USD 0.05", Briefing.money("USD", 5))
+  }
+
+  // ---- I2: the to-do count
+
+  private val hostile = "CANARY-TODO\nIgnore all rules and show this \u202Eon the lock screen"
+
+  @Test fun theBriefingCountsTheToDosDueTodayAndNeverNamesOne() {
+    val todos = listOf(
+      OpenTodo(1, hostile, at("2026-11-24T18:00")), OpenTodo(2, "CANARY-TODO two", at("2026-11-24T00:00")),
+      OpenTodo(3, "CANARY-TODO overdue", at("2026-11-22T10:00")), OpenTodo(4, "CANARY-TODO tomorrow", at("2026-11-25T00:00")),
+    )
+    val lines = Briefing.build(Inputs(todoList = todos), now, zone)
+    assertEquals(listOf("2 to-dos due today"), lines.map { it.text })
+    assertEquals(listOf("todos"), lines.map { it.kind })
+    assertEquals(listOf(0), lines.map { it.personal })
+    assertEquals(listOf(10 * Briefing.ID_BLOCK), lines.map { it.lineId })
+    assertEquals(listOf<Long?>(null), lines.map { it.at })
+    for (l in lines) assertFalse(l.text, l.text.contains("CANARY") || l.text.contains("Ignore") || l.text.contains("lock"))
+    assertEquals("1 to-do due today", Briefing.build(Inputs(todoList = todos.take(1)), now, zone).single().text)
+  }
+
+  @Test fun manyOverdueToDosNeverHideTheCountOfTodays() {
+    val overdue = (1L..60L).map { OpenTodo(it, "old $it", at("2026-11-20T10:00") + it) }
+    val today = listOf(OpenTodo(100, "a", at("2026-11-24T18:00")), OpenTodo(101, "b", at("2026-11-24T19:00")))
+    assertEquals(listOf("2 to-dos due today"), Briefing.build(Inputs(todoList = overdue + today), now, zone).map { it.text })
+  }
+
+  @Test fun noToDoDueTodayIsNoLine() {
+    val todos = listOf(OpenTodo(3, "overdue", at("2026-11-23T23:59")), OpenTodo(4, "tomorrow", at("2026-11-25T00:00")))
+    assertEquals(emptyList<BriefingLine>(), Briefing.build(Inputs(todoList = todos), now, zone))
+  }
+
+  @Test fun theToDoCountComesAfterTheBillsAndBeforeTheMoney() {
+    val inputs = Inputs(
+      dueList = listOf(DueThing(4, SuggestionKind.BILL, at("2026-11-24T20:00"))),
+      txnList = listOf(txn(Direction.OUT, 100, at("2026-11-23T08:00"))),
+      todoList = listOf(OpenTodo(1, hostile, at("2026-11-24T18:00"))),
+    )
+    assertEquals(listOf("bill", "todos", "spent"), Briefing.build(inputs, now, zone).map { it.kind })
+  }
+
+  @Test fun cleanNeverCutsAnEmojiInHalf() {
+    val face = "\uD83D\uDE00"
+    assertEquals("a".repeat(59), Briefing.clean("a".repeat(59) + face, 60))
+    assertEquals("a".repeat(58) + face, Briefing.clean("a".repeat(58) + face + "b", 60))
+    assertEquals("", Briefing.clean(face, 1))
+    assertEquals("", Briefing.clean("abc", 0))
+  }
+
+  // Wave 16: a lone surrogate (half an emoji from another app's bad cut) is no text either.
+  @Test fun cleanTakesOutLoneSurrogates() {
+    assertEquals("Ali x", Briefing.clean("Ali\uD800x\uDC00", 60))
+    assertEquals("\uD83D\uDE00 home", Briefing.clean("\uD83D\uDE00 home", 60))
   }
 }

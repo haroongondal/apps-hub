@@ -25,7 +25,7 @@ class InflowListener : NotificationListenerService() {
     GmailSync.startPeriodic(applicationContext)
     AiRunner.startPeriodic(applicationContext)
     StoreHolder.backfill(applicationContext)
-    // The system starts the listener at boot, so this re-arms medicine reminders after a reboot without a boot receiver.
+    // The system starts the listener at boot; DigestBootReceiver re-arms medicine reminders too (rearm is idempotent), so they come back even while notification access is off.
     MedicineReminders.rearm(applicationContext)
   }
 

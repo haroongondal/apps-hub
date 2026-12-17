@@ -18,12 +18,15 @@ const ELLIPSIS = '…';
 
 const tidy = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
 
-// Cuts whole characters (code points), so an emoji is never split into half a surrogate pair.
+// Cuts whole characters (code points), so an emoji is never split into half a surrogate pair. One pass: a pasted caption can be long.
 function fit(text: string, room: number): string {
   if (text.length <= room) return text;
-  const chars = Array.from(text);
-  while (chars.length && chars.join('').length + ELLIPSIS.length > room) chars.pop();
-  return chars.join('').trimEnd() + ELLIPSIS;
+  let end = 0;
+  for (const ch of text) {
+    if (end + ch.length + ELLIPSIS.length > room) break;
+    end += ch.length;
+  }
+  return text.slice(0, end).trimEnd() + ELLIPSIS;
 }
 
 export type DeputyDraft = { ok: true; extras: { task: string; apps?: string[] } } | { ok: false; reason: string };

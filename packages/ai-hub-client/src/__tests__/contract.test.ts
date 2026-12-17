@@ -14,6 +14,7 @@ import {
   parseEmbed,
   parseTranscribe,
   transcribeJson,
+  TRANSCRIBE_LANGUAGES,
   type ChatMessage,
 } from '../contract.ts';
 
@@ -35,6 +36,21 @@ test('builders write exactly the requests the hub is tested against', () => {
   const audio = { file: '/n.m4a', fileName: 'note.m4a', mime: 'audio/mp4' };
   assert.deepEqual(JSON.parse(transcribeJson(audio, 'audio-1')), req.transcribe);
   assert.deepEqual(JSON.parse(transcribeJson({ ...audio, segments: true }, 'audio-2')), req.transcribeSegments);
+  assert.deepEqual(JSON.parse(transcribeJson({ ...audio, segments: true, language: 'ur' }, 'audio-3')), req.transcribeLanguage);
+});
+
+test('a transcription with a language asks for apiVersion 3; without one it stays at 1 or 2 and sends no language', () => {
+  const audio = { file: '/n.m4a', fileName: 'note.m4a', mime: 'audio/mp4' };
+  const out = (extra: object) => JSON.parse(transcribeJson({ ...audio, ...extra }, 'r'));
+  assert.equal(out({}).apiVersion, 1);
+  assert.equal(out({ segments: true }).apiVersion, 2);
+  assert.equal('language' in out({ segments: true }), false);
+  for (const language of TRANSCRIBE_LANGUAGES) {
+    assert.equal(out({ language }).apiVersion, 3);
+    assert.equal(out({ language }).language, language);
+  }
+  assert.equal('language' in out({ language: undefined }), false);
+  assert.throws(() => transcribeJson({ ...audio, language: 'fr' as never }, 'r'), (e: unknown) => e instanceof AiHubError && e.kind === 'invalid');
 });
 
 test('only requests that use dimensions or segments ask for apiVersion 2', () => {
@@ -120,10 +136,23 @@ test('a reply that does not match the contract is a provider error, never a sile
   bad(() => parseEmbed(reply('embed'), 3));
   bad(() => parseEmbed('{"vectorsB64":["AAAA"],"dims":2,"model":"m"}', 1));
   bad(() => parseEmbed('{"vectorsB64":["AAA"],"dims":0,"model":"m"}', 1));
+  // An empty vector from an older hub: every length matches dims 0, but it is no embedding.
+  bad(() => parseEmbed('{"vectorsB64":[""],"dims":0,"model":"m"}', 1));
+  bad(() => parseEmbed('{"vectorsB64":["",""],"dims":0,"model":"m"}', 2));
   bad(() => parseTranscribe(reply('transcribe'), true));
   bad(() => parseTranscribe('{"text":"x","segments":[{"start":"0","end":1,"text":"x"}]}', true));
   bad(() => mergeEmbeds([]));
   bad(() => mergeEmbeds([{ vectors: [], dims: 2, model: 'm' }, { vectors: [], dims: 3, model: 'm' }]));
+});
+
+test('embed batches from two models never merge: vectors from different models cannot be compared', () => {
+  // A request of more than 8 texts goes out in batches; if the owner changes the Embeddings model in AI hub between two
+  // batches (same dimensions), the reply would say only the first model and Nexus's model check would store both kinds.
+  const a = { vectors: [new Float32Array(2)], dims: 2, model: 'gemini-embedding-001' };
+  const b = { vectors: [new Float32Array(2)], dims: 2, model: 'text-embedding-004' };
+  assert.throws(() => mergeEmbeds([a, b]), (e: unknown) => e instanceof AiHubError && e.kind === 'provider-error');
+  assert.throws(() => mergeEmbeds([a, a, b]), AiHubError);
+  assert.equal(mergeEmbeds([a, a]).model, 'gemini-embedding-001');
 });
 
 test('embed batches merge in order', () => {

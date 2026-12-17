@@ -44,3 +44,9 @@ test('a proposed task reaches the screen only as a sheet: nothing outside the St
   const take = app.slice(app.indexOf('const takeProposal'), app.indexOf('}, [open]);', app.indexOf('const takeProposal')));
   assert.match(take, /if \(p\) open\(\{ id: null, instruction: p\.instruction, text: p\.text, subject: null, cut: false, source: p\.source, apps: p\.apps, proposalId: p\.id \}\)/);
 });
+
+test('the preview never cuts an emoji in half', () => {
+  const subtitle = draftRow({ instruction: '', text: `${'a'.repeat(78)}😀😀 and more`, subject: null }).subtitle;
+  assert.equal(subtitle, `Shared text: ${'a'.repeat(78)}…`);
+  assert.doesNotMatch(subtitle, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});

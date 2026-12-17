@@ -1,0 +1,180 @@
+{
+  "about": "Nexus Minutes action items going to Inflow. Producers: Nexus addTodoExtras and addMedicineExtras (TypeScript); the bridge: nexus-links Links.plan (Kotlin, numbers arrive as doubles); consumers: Inflow AddTodo.parse with AddTodoFlow, AddMedicine.parse with AddMedicineFlow (Kotlin). `extras` null means Nexus shows no button. `inflow` is what Inflow's screen opens with; nothing is saved before the owner's tap.",
+  "addTodo": [
+    {
+      "name": "owner, spoken due date and a real due date",
+      "input": {
+        "text": "Send the signed lease to the landlord",
+        "minutesLabel": "Minutes: Flat meeting",
+        "owner": "Ali",
+        "spokenDue": "Friday",
+        "dueAt": 1796410800000
+      },
+      "extras": {
+        "title": "Send the signed lease to the landlord",
+        "source": "Nexus",
+        "note": "Minutes: Flat meeting\nOwner: Ali. Due: Friday.",
+        "dueAt": 1796410800000
+      },
+      "inflow": {
+        "title": "Send the signed lease to the landlord",
+        "dueAt": 1796410800000,
+        "note": "Minutes: Flat meeting\nOwner: Ali. Due: Friday."
+      }
+    },
+    {
+      "name": "Urdu and emoji over 200 characters",
+      "input": {
+        "text": "دفتر کے لیے نئی کرسیاں خریدنی ہیں اور پرانی کرسیاں واپس کرنی ہیں 🪑 and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout of the office and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout of the office ",
+        "minutesLabel": "Minutes: Office move"
+      },
+      "extras": {
+        "title": "دفتر کے لیے نئی کرسیاں خریدنی ہیں اور پرانی کرسیاں واپس کرنی ہیں 🪑 and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout",
+        "source": "Nexus",
+        "note": "Minutes: Office move\nدفتر کے لیے نئی کرسیاں خریدنی ہیں اور پرانی کرسیاں واپس کرنی ہیں 🪑 and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout of the office and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout of the office"
+      },
+      "inflow": {
+        "title": "دفتر کے لیے نئی کرسیاں خریدنی ہیں اور پرانی کرسیاں واپس کرنی ہیں 🪑 and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout",
+        "dueAt": null,
+        "note": "Minutes: Office move\nدفتر کے لیے نئی کرسیاں خریدنی ہیں اور پرانی کرسیاں واپس کرنی ہیں 🪑 and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout of the office and confirm the delivery window with the shop before the end of next week, then tell everyone in the group chat about the new layout of the office"
+      }
+    },
+    {
+      "name": "only spaces gives no button",
+      "input": {
+        "text": "   \n\t  "
+      },
+      "extras": null,
+      "inflow": null
+    }
+  ],
+  "addMedicine": [
+    {
+      "name": "Take Panadol 500mg twice a day after food",
+      "input": {
+        "text": "Take Panadol 500mg twice a day after food",
+        "minutesLabel": "Doctor visit, 2 Dec"
+      },
+      "extras": {
+        "name": "Panadol",
+        "source": "Nexus",
+        "dose": "500mg",
+        "timesPerDay": 2,
+        "note": "Doctor visit, 2 Dec\nTake Panadol 500mg twice a day after food"
+      },
+      "inflow": {
+        "name": "Panadol",
+        "dose": "500mg",
+        "times": [
+          "09:00",
+          "21:00"
+        ],
+        "note": "Doctor visit, 2 Dec\nTake Panadol 500mg twice a day after food"
+      }
+    },
+    {
+      "name": "Brufen din mein 2 baar khana ke baad",
+      "input": {
+        "text": "Brufen din mein 2 baar khana ke baad",
+        "minutesLabel": "Doctor visit, 2 Dec"
+      },
+      "extras": {
+        "name": "Brufen",
+        "source": "Nexus",
+        "timesPerDay": 2,
+        "note": "Doctor visit, 2 Dec\nBrufen din mein 2 baar khana ke baad"
+      },
+      "inflow": {
+        "name": "Brufen",
+        "dose": "",
+        "times": [
+          "09:00",
+          "21:00"
+        ],
+        "note": "Doctor visit, 2 Dec\nBrufen din mein 2 baar khana ke baad"
+      }
+    },
+    {
+      "name": "Augmentin subah shaam lena hai",
+      "input": {
+        "text": "Augmentin subah shaam lena hai",
+        "minutesLabel": "Doctor visit, 2 Dec"
+      },
+      "extras": {
+        "name": "Augmentin",
+        "source": "Nexus",
+        "times": [
+          "09:00",
+          "20:00"
+        ],
+        "note": "Doctor visit, 2 Dec\nAugmentin subah shaam lena hai"
+      },
+      "inflow": {
+        "name": "Augmentin",
+        "dose": "",
+        "times": [
+          "09:00",
+          "20:00"
+        ],
+        "note": "Doctor visit, 2 Dec\nAugmentin subah shaam lena hai"
+      }
+    },
+    {
+      "name": "Take Vitamin D3 1 tablet daily at 9 pm",
+      "input": {
+        "text": "Take Vitamin D3 1 tablet daily at 9 pm",
+        "minutesLabel": "Doctor visit, 2 Dec"
+      },
+      "extras": {
+        "name": "Vitamin D3",
+        "source": "Nexus",
+        "dose": "1 tablet",
+        "times": [
+          "21:00"
+        ],
+        "note": "Doctor visit, 2 Dec\nTake Vitamin D3 1 tablet daily at 9 pm"
+      },
+      "inflow": {
+        "name": "Vitamin D3",
+        "dose": "1 tablet",
+        "times": [
+          "21:00"
+        ],
+        "note": "Doctor visit, 2 Dec\nTake Vitamin D3 1 tablet daily at 9 pm"
+      }
+    },
+    {
+      "name": "Cap. Omeprazole 20mg 3 baar, last one raat ko 💊",
+      "input": {
+        "text": "Cap. Omeprazole 20mg 3 baar, last one raat ko 💊",
+        "minutesLabel": "Doctor visit, 2 Dec"
+      },
+      "extras": {
+        "name": "Omeprazole",
+        "source": "Nexus",
+        "dose": "20mg",
+        "timesPerDay": 3,
+        "note": "Doctor visit, 2 Dec\nCap. Omeprazole 20mg 3 baar, last one raat ko 💊"
+      },
+      "inflow": {
+        "name": "Omeprazole",
+        "dose": "20mg",
+        "times": [
+          "08:00",
+          "14:00",
+          "20:00"
+        ],
+        "note": "Doctor visit, 2 Dec\nCap. Omeprazole 20mg 3 baar, last one raat ko 💊"
+      }
+    },
+    {
+      "name": "Take Ali to school on Monday",
+      "input": {
+        "text": "Take Ali to school on Monday",
+        "minutesLabel": "Doctor visit, 2 Dec"
+      },
+      "extras": null,
+      "inflow": null
+    }
+  ]
+}

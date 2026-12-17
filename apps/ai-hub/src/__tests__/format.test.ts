@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCount, keysUnreadable, lastUsedText, plainError, requestText, servicesFor, usageText } from '../format.ts';
+import { clockText, formatCount, jobCountsText, keyHealthText, keysUnreadable, periodText, lastUsedText, plainError, requestText, servicesFor, usageText } from '../format.ts';
 
 test('formatCount shortens thousands and millions', () => {
   assert.equal(formatCount(0), '0');
@@ -8,6 +8,15 @@ test('formatCount shortens thousands and millions', () => {
   assert.equal(formatCount(1000), '1k');
   assert.equal(formatCount(1234), '1.2k');
   assert.equal(formatCount(2_500_000), '2.5M');
+});
+
+test('formatCount rounds up into the next unit instead of showing 1000k', () => {
+  assert.equal(formatCount(999_949), '999.9k');
+  assert.equal(formatCount(999_950), '1M');
+  assert.equal(formatCount(999_999), '1M');
+  assert.equal(formatCount(1_000_000), '1M');
+  assert.equal(formatCount(1_049_999), '1M');
+  assert.equal(formatCount(1_050_000), '1.1M');
 });
 
 test('lastUsedText speaks in the largest whole unit', () => {
@@ -72,4 +81,33 @@ test('requestText says why a request failed: kind, HTTP status and whether the o
   );
   assert.equal(requestText({ job: 'embed', service: 'gemini', time, error: 'offline' }, now), 'Embeddings with Gemini failed: no connection. Used just now');
   assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'something_new' }, now), 'Chat with Groq failed: unexpected error. Used just now');
+});
+
+test('keyHealthText names ok, limited with a clock time, refused and unknown', () => {
+  const now = Date.parse('2026-12-02T10:00:00');
+  const until = Date.parse('2026-12-02T14:20:00');
+  assert.equal(clockText(until), '14:20');
+  assert.equal(keyHealthText(undefined, now), 'Not checked yet');
+  assert.equal(keyHealthText({ state: 'unknown' }, now), 'Not checked yet');
+  assert.equal(keyHealthText({ state: 'ok', at: now - 5 * 60_000 }, now), 'Working. Checked 5 min ago');
+  assert.equal(keyHealthText({ state: 'limited', at: now, until }, now), 'Limited until 14:20');
+  assert.equal(keyHealthText({ state: 'limited', at: now, until: now - 1 }, now), 'Limited');
+  assert.equal(keyHealthText({ state: 'limit_passed', at: now - 1 }, now), 'Was limited. The wait is over, not tried since');
+  assert.equal(keyHealthText({ state: 'refused', at: now, code: 401 }, now), 'Refused (HTTP 401). Check this key');
+  assert.equal(keyHealthText({ state: 'refused', at: now }, now), 'Refused. Check this key');
+});
+
+test('jobCountsText and periodText count by job in plain words', () => {
+  const base = { calls: 0, inputTokens: 0, outputTokens: 0, images: 0, texts: 0, audioSeconds: 0 };
+  assert.equal(jobCountsText('chat', { ...base, calls: 1, inputTokens: 1200, outputTokens: 40 }), '1 call, 1.2k in, 40 out');
+  assert.equal(jobCountsText('vision', { ...base, calls: 2, inputTokens: 10, outputTokens: 5, images: 2 }), '2 calls, 10 in, 5 out, 2 images');
+  assert.equal(jobCountsText('embed', { ...base, calls: 2, texts: 40 }), '2 calls, 40 texts');
+  assert.equal(jobCountsText('transcribe', { ...base, calls: 1, audioSeconds: 150 }), '1 call, 3 min of audio');
+  assert.equal(jobCountsText('transcribe', { ...base, calls: 1, audioSeconds: 0 }), '1 call');
+  assert.equal(periodText(undefined), 'No calls');
+  assert.equal(periodText({ ...base, byJob: {} }), 'No calls');
+  assert.equal(
+    periodText({ ...base, calls: 3, byJob: { embed: { ...base, calls: 2, texts: 40 }, chat: { ...base, calls: 1, inputTokens: 5, outputTokens: 1 } } }),
+    'Chat 1 call, 5 in, 1 out. Embeddings 2 calls, 40 texts',
+  );
 });

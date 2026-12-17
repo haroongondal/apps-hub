@@ -32,7 +32,10 @@ clip from anywhere.
   time is a setting on the home screen (7 days, 30 days, 90 days, 1 year;
   default 30), pin/unpin from a clip's menu, pinned clips listed first (app
   and bubble). Expired clips are deleted when a clip is saved or the list is
-  read (`core/Expiry.kt`, JVM-tested); there is no background job.
+  read (`core/Expiry.kt`, JVM-tested); there is no background job. The whole
+  store is swept at the first save or read in a process, then at most once an
+  hour (and after the clock went back); in between, only expired codes are
+  deleted, by an indexed query, so the 10 minutes stay exact (Wave 14).
 - **Smart actions** (2026-11-23): a text clip's row shows one button per kind
   of thing found in it: a link ("Open link", http/https only), a phone number
   ("Call", E.164 or Pakistani 03xx-xxxxxxx / +92; opens the dialer with
@@ -53,7 +56,9 @@ clip from anywhere.
   link, number, tracking number or address to the browser, dialer or map app.
   Clipboard itself has no INTERNET permission in release.
 - **Floating bubble** (owner, refined 2026-11-01): shown **only while the
-  keyboard is open**, by default at the right edge 72 dp above the keyboard's
+  keyboard is open** and never while the phone is locked (the lock screen's
+  password keyboard would otherwise show the clip list to anyone holding the
+  phone; Wave 14), by default at the right edge 72 dp above the keyboard's
   top (`TYPE_WINDOWS_CHANGED` + the `TYPE_INPUT_METHOD` window's bounds). It
   is draggable: a drag moves it anywhere on screen (on screen, under the
   status bar, never under the keyboard) and the spot persists for the next
@@ -64,7 +69,8 @@ clip from anywhere.
   `ACTION_PASTE` on `findFocus(FOCUS_INPUT)`; if that fails the clip stays on
   the clipboard with a toast). Both windows are `FLAG_NOT_FOCUSABLE` so the
   field keeps focus; an outside tap closes the panel. Rows swipe to delete with
-  Undo, as in the app. Colours: the app sends `{light, dark}` palettes, kept in
+  Undo, as in the app. The open panel closes when the screen size changes (a
+  turn), since it is laid out for the screen it opened on. Colours: the app sends `{light, dark}` palettes, kept in
   prefs. Shortcut: text clips only until images and hidden clips can be pasted.
 - Gboard stays the keyboard (owner chose the bubble over a keyboard of our own).
 - The app screen shows the full history (search, pin, delete, copy) and setup.

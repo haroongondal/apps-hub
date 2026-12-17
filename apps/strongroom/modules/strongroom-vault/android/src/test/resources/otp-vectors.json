@@ -176,5 +176,28 @@
    "t": 240,
    "code": "359152"
   }
+ ],
+ "refusals": [
+  {"why": "ASCII digits read", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8&period=60", "refusal": null},
+  {"why": "a plus sign is still a number, on both sides", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=+6", "refusal": null},
+  {"why": "Arabic-Indic digit count", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=٨", "refusal": "The QR's digit count is not a number"},
+  {"why": "fullwidth digit count", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=８", "refusal": "The QR's digit count is not a number"},
+  {"why": "Persian digit period", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&period=۳۰", "refusal": "The QR's period is not a number"},
+  {"why": "fullwidth period", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&period=３０", "refusal": "The QR's period is not a number"},
+  {"why": "percent-escaped Arabic-Indic digit", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=%D9%A8", "refusal": "The QR's digit count is not a number"},
+  {"why": "a percent escape in Arabic-Indic digits", "uri": "otpauth://totp/Ex%٤١:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "refusal": "This QR is malformed"},
+  {"why": "a percent escape in fullwidth hex", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=%ＡＢ", "refusal": "This QR is malformed"},
+  {"why": "a signed ASCII percent escape still reads, on both sides", "uri": "otpauth://totp/Ex%+41:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "refusal": null}
+ ],
+ "names": [
+  {"why": "plain names", "uri": "otpauth://totp/Ex:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "Ex", "account": "al"},
+  {"why": "escaped NUL and BEL are dropped from the account", "uri": "otpauth://totp/Ex:a%00l%07?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "Ex", "account": "al"},
+  {"why": "a raw tab and C1 control are dropped from the issuer parameter", "uri": "otpauth://totp/x:y?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=A%09%C2%85B", "issuer": "AB", "account": "y"},
+  {"why": "a name of only control characters is no name", "uri": "otpauth://totp/%01:%7F?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": null, "account": null},
+  {"why": "a control character between spaces leaves no stray space", "uri": "otpauth://totp/%01%20Ex%20%02:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "Ex", "account": "al"},
+  {"why": "a right-to-left mark is dropped too (format characters, Cf)", "uri": "otpauth://totp/E%E2%80%8Fx:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "Ex", "account": "al"},
+  {"why": "a right-to-left override cannot reverse the name shown", "uri": "otpauth://totp/%E2%80%AEelgoog:%E2%80%AEme?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "elgoog", "account": "me"},
+  {"why": "a byte-order mark and a tag character are dropped", "uri": "otpauth://totp/%EF%BB%BFEx%F3%A0%80%81:al?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "Ex", "account": "al"},
+  {"why": "Urdu names stay as written", "uri": "otpauth://totp/%DA%AF%D9%88%DA%AF%D9%84:%D9%85%DB%8C%D8%B1%D8%A7?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "گوگل", "account": "میرا"}
  ]
 }

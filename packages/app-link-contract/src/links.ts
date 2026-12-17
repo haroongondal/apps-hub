@@ -38,6 +38,50 @@ export const ADD_TODO_RESULTS = {
   cancelled: { status: 'cancelled', code: 'cancelled' },
 } as const satisfies Record<string, ActionResult>;
 
+// Inbound only: another app hands Inflow a medicine to add; nothing about the owner's medicines leaves Inflow (NEVER_SHARE_DATA).
+// `timesPerDay` (1 to 4) fills in usual times when `times` ("HH:MM", at most 4) is absent. `note` is shown on the screen, not saved.
+export const ADD_MEDICINE = defineAction({
+  app: 'inflow',
+  name: 'ADD_MEDICINE',
+  screen: true,
+  extras: {
+    name: { type: 'string', max: 80, required: true },
+    dose: { type: 'string', max: 40 },
+    timesPerDay: { type: 'long' },
+    times: { type: 'stringArray', max: 4 },
+    note: { type: 'string', max: 200 },
+    source: { type: 'string', max: 40 },
+  },
+  description: 'Opens Inflow with a filled-in medicine; it is saved only when the owner taps Add',
+});
+
+export const ADD_MEDICINE_RESULTS = {
+  added: { status: 'done', code: 'added' },
+  cancelled: { status: 'cancelled', code: 'cancelled' },
+} as const satisfies Record<string, ActionResult>;
+
+// After Nexus's confirmed "Match to Inflow" on a receipt: Inflow links that Nexus item to that money-out transaction, only on the owner's Link tap.
+// Two opaque ids only, never an amount or shop text: `nexusItem` is a Nexus library item id (16 lower-case base-36 characters) and `txnId` the
+// id of the transaction Nexus read from Inflow's `debits` share. Inflow shows the transaction from its own data and refuses any other shape.
+export const LINK_RECEIPT = defineAction({
+  app: 'inflow',
+  name: 'LINK_RECEIPT',
+  screen: true,
+  extras: {
+    nexusItem: { type: 'string', max: 16, required: true },
+    txnId: { type: 'long', required: true },
+  },
+  description: 'Opens Inflow on one payment and links a Nexus receipt to it; the link is saved only when the owner taps Link',
+});
+
+export const LINK_RECEIPT_RESULTS = {
+  linked: { status: 'done', code: 'linked' },
+  cancelled: { status: 'cancelled', code: 'cancelled' },
+} as const satisfies Record<string, ActionResult>;
+
+/** The shape Inflow accepts for `nexusItem` (library-core's ITEM_ID). */
+export const NEXUS_ITEM_ID = /^[0-9a-z]{16}$/;
+
 // Data-free on purpose: no extras ever, so receivers re-read the shares, which keep their own guard.
 export const CHANGED_PING = Object.freeze({
   action: 'com.haroon.autopilot.CHANGED',

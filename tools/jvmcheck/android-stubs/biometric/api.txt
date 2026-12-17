@@ -1,0 +1,2 @@
+# androidx.biometric:biometric 1.1.0 (api: fragment, core, annotation)
+stub:fragment

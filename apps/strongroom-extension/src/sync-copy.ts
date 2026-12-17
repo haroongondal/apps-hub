@@ -1,5 +1,15 @@
 import type { SyncStatus } from './service.ts';
 
+// The time alone for a sync earlier today; from an earlier day the date too, and the year when it is not this one.
+export function syncedAt(at: number, now: number): string {
+  const then = new Date(at);
+  const today = new Date(now);
+  const time = then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (then.toDateString() === today.toDateString()) return time;
+  const day = then.toLocaleDateString([], { day: 'numeric', month: 'short', ...(then.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
+  return `${time} on ${day}`;
+}
+
 const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 
 export function syncLines(sync: SyncStatus, time: (at: number) => string): string[] {

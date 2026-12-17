@@ -2,12 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Electron shell for the PDF editor. `main.js` is 13 lines: it opens a window on `packages/pdf-editor-engine/desktop.html` over `file://`. All editor code lives in that package, and the mobile shell is `apps/pdf-editor-mobile`.
+Electron shell for the PDF editor. `main.js` is about 20 lines: it opens a window on `packages/pdf-editor-engine/desktop.html` over `file://` and refuses every permission but full screen. All editor code lives in that package, and the mobile shell is `apps/pdf-editor-mobile`.
 
 ## Commands
 
 ```bash
 pnpm --filter pdf-editor-desktop start
+pnpm --filter pdf-editor-desktop test       # main.js with Electron faked (test/stubs), part of pnpm test
 pnpm --filter pdf-editor-desktop test:e2e   # e2e.mjs && electron.mjs && mobile.mjs
 ```
 

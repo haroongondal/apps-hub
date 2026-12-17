@@ -4,7 +4,7 @@ import { onCommand } from './commands.ts';
 import { initBadge, onMatched, onNavigated, onTabRemoved } from './counts.ts';
 import { forgetStored, onCommitted } from './inject.ts';
 import { onPanelConnect } from './panels.ts';
-import { onMessage } from './pick-handler.ts';
+import { onMessage, onWindowRemoved } from './pick-handler.ts';
 import { onYouTubeMessage } from './yt-handler.ts';
 import { initDownloads } from './dl/background-dl.ts';
 
@@ -16,7 +16,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 chrome.runtime.onStartup.addListener(applyBlockingSoon);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && ('settings' in changes || 'myCosmetic' in changes)) forgetStored();
+  if ((area === 'local' && ('settings' in changes || 'myCosmetic' in changes)) || (area === 'session' && 'privateCosmetic' in changes)) forgetStored();
   if (area === 'local' && ('settings' in changes || 'myRules' in changes || 'myCosmetic' in changes)) applyBlockingSoon();
 });
 chrome.runtime.onMessage.addListener(onMessage);
@@ -29,4 +29,5 @@ initBadge();
 chrome.declarativeNetRequest.onRuleMatchedDebug?.addListener(onMatched);
 chrome.webNavigation.onCommitted.addListener(onNavigated);
 chrome.tabs.onRemoved.addListener(onTabRemoved);
+chrome.windows.onRemoved.addListener(() => void onWindowRemoved().catch((e) => console.error('Sieve could not forget the picks made in private windows', e)));
 initDownloads();

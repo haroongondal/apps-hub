@@ -72,7 +72,7 @@ object AiBatch {
     val parts = mutableListOf<MutableList<AiInput>>()
     var size = 0
     for (item in items) {
-      val n = item.text.take(MAX_ITEM_CHARS).length
+      val n = TextCut.take(item.text, MAX_ITEM_CHARS).length
       if (parts.isEmpty() || size + n > MAX_REQUEST_CHARS || parts.last().size >= MAX_ITEMS) {
         parts += mutableListOf<AiInput>()
         size = 0
@@ -116,12 +116,12 @@ Rules:
         buildJsonObject {
           put("id", it.itemId)
           put("app", it.app)
-          it.sender?.let { s -> put("sender", s) }
-          it.title?.let { t -> put("title", t) }
-          it.conversation?.let { c -> put("conversation", c) }
+          it.sender?.let { s -> put("sender", PromptText.drawn(s)) }
+          it.title?.let { t -> put("title", PromptText.drawn(t)) }
+          it.conversation?.let { c -> put("conversation", PromptText.drawn(c)) }
           put("own", it.own)
           put("time", DUE.format(Instant.ofEpochMilli(it.at).atZone(zone)))
-          put("text", it.text.take(MAX_ITEM_CHARS))
+          put("text", PromptText.drawn(TextCut.take(it.text, MAX_ITEM_CHARS)))
         }
       },
     )
@@ -136,7 +136,7 @@ Rules:
     val to = reply.lastIndexOf('}')
     if (from < 0 || to <= from) return emptyList()
     val entries = runCatching { (Json.parseToJsonElement(reply.substring(from, to + 1)).jsonObject["items"] as? JsonArray) }.getOrNull() ?: return emptyList()
-    val texts = batch.associate { it.itemId to it.text.take(MAX_ITEM_CHARS) }
+    val texts = batch.associate { it.itemId to TextCut.take(it.text, MAX_ITEM_CHARS) }
     // An id answered twice is dropped whole: which of the two is the model's own answer cannot be told, so that item is retried.
     val twice = entries.mapNotNull { (it as? JsonObject)?.long("id") }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     val parsed = entries.mapNotNull { e ->
@@ -156,7 +156,7 @@ Rules:
   private fun result(id: Long, o: JsonObject, text: String, zone: ZoneId): AiResult? {
     val kind = enumOf<Kind>(o.str("kind")) ?: return null
     val importance = enumOf<Importance>(o.str("importance")) ?: return null
-    val summary = o.str("summary")?.trim()?.take(MAX_SUMMARY)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val summary = o.str("summary")?.trim()?.let { TextCut.take(it, MAX_SUMMARY) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val todos = (o["todos"] as? JsonArray).orEmpty().mapNotNull { todo(it, zone) }.take(MAX_TODOS)
     val tags = (o["tags"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
       .map { it.replace(',', ' ').replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() && it.length <= MAX_TAG }
@@ -168,13 +168,13 @@ Rules:
   private fun suggest(e: JsonElement?, zone: ZoneId): AiSuggest? {
     val o = e as? JsonObject ?: return null
     val type = enumOf<SuggestType>(o.str("type")) ?: return null
-    val detail = o.str("detail")?.trim()?.take(MAX_SUMMARY)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val detail = o.str("detail")?.trim()?.let { TextCut.take(it, MAX_SUMMARY) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     return AiSuggest(type, due(o, zone), detail)
   }
 
   private fun todo(e: JsonElement, zone: ZoneId): AiTodo? {
     val o = e as? JsonObject ?: return null
-    val text = o.str("text")?.trim()?.take(MAX_SUMMARY)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val text = o.str("text")?.trim()?.let { TextCut.take(it, MAX_SUMMARY) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     return AiTodo(text, due(o, zone))
   }
 
@@ -199,7 +199,7 @@ Rules:
     return AiMoney(direction, o["own"].let { (it as? JsonPrimitive)?.booleanOrNull } == true, minor, currency, name(o.str("account")), name(o.str("counterparty")), category)
   }
 
-  private fun name(s: String?) = s?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_NAME)?.ifEmpty { null }
+  private fun name(s: String?) = s?.replace(Regex("\\s+"), " ")?.trim()?.let { TextCut.take(it, MAX_NAME) }?.ifEmpty { null }
 
   private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.contentOrNull
 

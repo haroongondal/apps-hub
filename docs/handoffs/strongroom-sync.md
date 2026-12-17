@@ -311,3 +311,5 @@ State (2026-11-06): **the build is done; Task 8 waits for the owner.** Branch `s
 4. set `SyncConfig.BASE_URL` + `sync-url.ts` (test they are equal) and delete the release INTERNET removal;
 5. push/merge with `[skip ci]`, then `pnpm release strongroom` (0.2.0), owner installs from the Store;
 6. live checks with the owner; 7. update `docs/handoffs/strongroom.md` and `strongroom-extension.md`.
+
+- 2026-12-02 Wave 8: vault-api caps open-route bodies at 16 KiB, keeps up to 5 lost-access requests side by side with 1 per hour per network (migration 0004, applied by the deploy workflow), and mails the code only after every refusal is decided; the phone matches usernames exact first, then the single case-insensitive match. Not deployed or phone-checked; see phone-checks.md, Wave 8.

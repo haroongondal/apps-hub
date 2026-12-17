@@ -1,8 +1,9 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage, session } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { openMediaWindow, registerMedia } from './media.js';
-import { createSender, labelOf, serviceOf } from './ai-keys.js';
+import { aiSanitise, createSender, labelOf, serviceOf } from './ai-keys.js';
+import { denyPermissions, webPreferences } from './windows.js';
 
 if (process.env.DESIGN_EDITOR_DATA) app.setPath('userData', process.env.DESIGN_EDITOR_DATA);
 const autosavePath = () => path.join(app.getPath('userData'), 'autosave.json');
@@ -136,13 +137,6 @@ ipcMain.handle('ai-remove-key', async (_, index) => {
   return { ok: true };
 });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
-// The page picks the prompt and the tool, not the model, the spend or a server tool. Keep this in step with aiSanitise in apps/design-editor-mobile/src/editor/ai.ts.
-function aiSanitise(body) {
-  if (!isObj(body) || !Array.isArray(body.messages)) return null;
-  if (body.tools !== undefined && (!Array.isArray(body.tools) || body.tools.some(t => !isObj(t) || t.type !== 'function' || !isObj(t.function)))) return null;
-  const { model, stream, ...clean } = body; // the model comes from the key's service (ai-keys.js)
-  return { ...clean, max_completion_tokens: Math.min(Number(body.max_completion_tokens) || 8000, 8000) };
-}
 const postToService = async (url, key, body) => {
   try {
     const res = await net.fetch(url, {
@@ -176,9 +170,10 @@ ipcMain.on('doc-state', (_, { title, dirty, filePath }) => {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(menu);
+  denyPermissions(session.defaultSession);
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 600, title: 'Design Editor',
-    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
+    webPreferences: webPreferences(),
   });
   // a stray drop or link would navigate away from the editor and lose the open design
   win.webContents.on('will-navigate', e => e.preventDefault());

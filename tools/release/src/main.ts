@@ -1,10 +1,11 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { MANIFEST_PATH, StoreManifestSchema, emptyManifest, nextVersionCode, type StoreManifest } from '@apps-hub/store-manifest';
+import { nextVersionCode, type StoreManifest } from '@apps-hub/store-manifest';
 import { APPS } from './apps.ts';
 import { checkReleasable, readHead } from './guard.ts';
 import { releaseAndroid } from './release-android.ts';
+import { makeManifestApi, publishManifest } from './publish.ts';
 import { makeUploader } from './upload.ts';
 import { formatPlan, gateRollback, installDeps, planRollback, rollbackFlagError, rolledBackFrom, storeTarget, withWorktree } from './rollback.ts';
 
@@ -54,14 +55,11 @@ process.loadEnvFile(ENV_FILE);
 const API = process.env.STORE_API_URL?.replace(/\/$/, '');
 const TOKEN = process.env.RELEASE_TOKEN;
 if (!API || !TOKEN) throw new Error(`STORE_API_URL and RELEASE_TOKEN must be set in ${ENV_FILE}`);
-const auth = { authorization: `Bearer ${TOKEN}` };
-
-async function fetchManifest(): Promise<StoreManifest> {
-  const res = await fetch(`${API}/${MANIFEST_PATH}`, { headers: auth });
-  if (res.status === 404) return emptyManifest();
-  if (!res.ok) throw new Error(`GET manifest: ${res.status} ${await res.text()}`);
-  return StoreManifestSchema.parse(await res.json());
-}
+const manifestApi = makeManifestApi(API, TOKEN);
+const fetchManifest = async (): Promise<StoreManifest> => (await manifestApi.read()).manifest;
+// Each release writes the manifest only over the version it read, re-reading on a conflict, so two releases of
+// different apps at once both keep their entries.
+const publish = (change: (live: StoreManifest) => StoreManifest) => publishManifest(manifestApi, change);
 
 const upload = makeUploader(API, TOKEN);
 
@@ -87,17 +85,16 @@ if (values.rollback) {
       commit: plan.toCommit,
       rolledBackFrom: rolledBackFrom(plan),
       upload,
+      publish,
     });
   });
-  await upload(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'application/json');
   console.log(`✔ ${id} rolled back to ${plan.toVersionName} (commit ${plan.toCommit.slice(0, 7)}) from ${plan.fromVersionName} (${plan.fromVersionCode}), published as versionCode ${plan.newVersionCode}`);
   process.exit(0);
 }
 
 const commit = readHead(ROOT);
 for (const id of ids) {
-  manifest = await releaseAndroid({ root: ROOT, id, fetchManifest, versionCode: nextVersionCode(manifest, id), changelog, commit, upload });
-  // Publish after each app so a later failure never strands an uploaded build.
-  await upload(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'application/json');
+  // Published after each app (inside releaseAndroid) so a later failure never strands an uploaded build.
+  manifest = await releaseAndroid({ root: ROOT, id, fetchManifest, versionCode: nextVersionCode(manifest, id), changelog, commit, upload, publish });
   console.log(`✔ ${id} ${manifest.apps.find((a) => a.id === id)?.android?.versionCode} published`);
 }

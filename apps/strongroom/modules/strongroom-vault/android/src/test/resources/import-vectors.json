@@ -1,0 +1,82 @@
+{
+ "note": "Google import rows both importers read alike (Kotlin GoogleImport.parse, TS parseGoogleExport): logins as [name, note] in file order, and how many rows merged.",
+ "cases": [
+  {
+   "why": "a name of only a byte-order mark takes the site's name",
+   "csv": "name,url,username,password,note\r\n﻿,https://example.com,me,pw,\r\n",
+   "logins": [
+    [
+     "example.com",
+     ""
+    ]
+   ],
+   "merged": 0
+  },
+  {
+   "why": "a name of only bidi and zero-width marks takes the site's name",
+   "csv": "name,url,username,password,note\r\n​‮ ‏,https://accounts.google.com,me,pw,\r\n",
+   "logins": [
+    [
+     "google.com",
+     ""
+    ]
+   ],
+   "merged": 0
+  },
+  {
+   "why": "a note of only a byte-order mark is dropped",
+   "csv": "name,url,username,password,note\r\nEx,https://example.com,me,pw,﻿\r\n",
+   "logins": [
+    [
+     "Ex",
+     ""
+    ]
+   ],
+   "merged": 0
+  },
+  {
+   "why": "a note with a letter beside the mark is kept",
+   "csv": "name,url,username,password,note\r\nEx,https://example.com,me,pw,a﻿\r\n",
+   "logins": [
+    [
+     "Ex",
+     "a﻿"
+    ]
+   ],
+   "merged": 0
+  },
+  {
+   "why": "an information separator counts as whitespace, as Kotlin trims it",
+   "csv": "name,url,username,password,note\r\n\u001c,https://example.com,me,pw,\u001f\r\n",
+   "logins": [
+    [
+     "example.com",
+     ""
+    ]
+   ],
+   "merged": 0
+  },
+  {
+   "why": "two unlinked rows whose names are blank in different ways merge, under an empty name",
+   "csv": "name,url,username,password,note\r\n﻿,,me,pw,\r\n,,me,pw,\r\n",
+   "logins": [
+    [
+     "",
+     ""
+    ]
+   ],
+   "merged": 1
+  },
+  {
+   "why": "a tag character (outside the BMP) is invisible too",
+   "csv": "name,url,username,password,note\r\n󠀁,https://example.com,me,pw,󠀁\r\n",
+   "logins": [
+    [
+     "example.com",
+     ""
+    ]
+   ],
+   "merged": 0
+  }
+ ]
+}

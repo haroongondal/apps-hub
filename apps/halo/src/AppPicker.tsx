@@ -37,8 +37,9 @@ export function AppIcon({ pkg, label }: { pkg: string; label: string }) {
   }, [pkg]);
   if (uri) return <Image source={{ uri }} style={{ width: 36, height: 36 }} accessibilityIgnoresInvertColors />;
   return (
-    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' }}>
-      <Text variant="bodyStrong" tone="muted">
+    // A stand-in for the app icon: the row already names the app, and the letter must fit the 36 dp circle at large text.
+    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' }}>
+      <Text variant="bodyStrong" tone="muted" maxFontSizeMultiplier={1.5}>
         {label.charAt(0).toUpperCase()}
       </Text>
     </View>

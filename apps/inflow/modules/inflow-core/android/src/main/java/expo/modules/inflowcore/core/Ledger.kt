@@ -16,7 +16,8 @@ data class Txn(
 
 interface LedgerStore {
   fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long): List<Txn>
-  fun byTxId(txId: String): Txn?
+  /** The first transaction with this Tx ID moving money this way: both legs of a Raast transfer share one ID. */
+  fun byTxId(txId: String, direction: Direction): Txn?
   fun get(id: Long): Txn?
   /** Every transaction carrying this pairId, so unlinking reaches the partner whichever side the owner tapped. */
   fun paired(pairId: Long): List<Txn>
@@ -43,8 +44,12 @@ interface LedgerStore {
   /** The categoriser sent these and did not categorise them: one more try each. */
   fun categoryTried(ids: List<Long>)
   fun sourceCount(txnId: Long): Int
-  /** Removes the transaction and its source rows. */
+  /** Removes the transaction, its source rows and its receipt link. */
   fun deleteTxn(id: Long)
+  /** The Nexus receipt linked to this transaction (LINK_RECEIPT), or null. */
+  fun receiptLink(txnId: Long): ReceiptLink?
+  /** Replaces the receipt link of link.txnId. */
+  fun putReceiptLink(link: ReceiptLink)
   /** A pattern source confirmed an AI transaction: it stops being "by AI". */
   fun clearByAi(id: Long)
   /** The owner's own clean name, written as given (null clears). */
@@ -65,7 +70,8 @@ object Dedup {
   const val COMPLETE_WINDOW_MS = 2 * 60_000L
 
   fun match(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>, byTxId: Txn?): Long? {
-    if (p.txId != null && byTxId != null) return byTxId.id
+    // Raast gives both legs of one transfer the same ID, so an ID match must also be the same money moving the same way.
+    if (p.txId != null && byTxId != null && byTxId.direction == p.direction && byTxId.amountMinor == p.amountMinor && byTxId.currency == p.currency) return byTxId.id
     return candidates
       .filter {
         it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency && it.account == p.account &&
@@ -110,15 +116,17 @@ class Ledger(
     val p = Accounts.resolve(BankParser.parse(text) ?: return null, store.accounts())
     // An AI-only transaction on this item would block the pattern: the bank's numbers replace it (unless the owner decided on it).
     var replaced: Txn? = null   // its category, label and own mark carry over to the transaction that takes its place
+    var link: ReceiptLink? = null   // and its Nexus receipt link, read before deleteTxn takes it
     store.txnOfItem(itemId)?.let { existing ->
       val t = store.get(existing)
       if (t == null || !t.byAi || t.ownSet || store.sourceCount(existing) != 1) return null
       replaced = t
+      link = store.receiptLink(existing)
       store.deleteTxn(existing)
     }
     val w = Dedup.MERGE_WINDOW_MS
     val near = store.near(p.direction, p.amountMinor, p.currency, at - w, at + w)
-    val hit = Dedup.match(p, channel, at, near, p.txId?.let(store::byTxId)) ?: completes(p, at, near)
+    val hit = Dedup.match(p, channel, at, near, p.txId?.let { store.byTxId(it, p.direction) }) ?: completes(p, at, near)
     val id = if (hit != null) {
       store.addSource(hit, itemId, channel, p.txId, at)
       if (store.get(hit)?.byAi == true) store.clearByAi(hit)
@@ -143,6 +151,8 @@ class Ledger(
         if (r.categorySet) store.setCategory(id, r.category)   // the owner's choice wins over a category the target already has
       }
       if (r.own && !target.own && !target.ownSet) store.setOwn(id, true, false, target.pairId)
+      // The receipt goes with the payment that took its place, unless that one has its own link or can no longer be linked (money in, own transfer).
+      link?.let { l -> if (store.receiptLink(id) == null && LinkReceipt.linkable(store.get(id))) store.putReceiptLink(l.copy(txnId = id)) }
     }
     return id
   }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Switch, View } from 'react-native';
+import { Linking, Switch, View } from 'react-native';
 import { Button, Group, Notice, Row, Segmented, Text, space, useTheme } from '@apps-hub/ui';
-import { NEW_DEVICE_HOURS, type HomeWatchSettings } from '@apps-hub/core';
+import { CHECKS_AUTOSTART_STEPS, NEW_DEVICE_HOURS, isCheckStale, lastCheckText, type HomeWatchSettings } from '@apps-hub/core';
 
 import { useNetworkScan } from '../scan/ScanProvider';
 
@@ -46,6 +46,9 @@ export function BackgroundChecks() {
     });
   };
   const where = s.home ? s.home.label : 'your home Wi-Fi';
+  const checking = s.home !== null && (s.whoIsHome || s.newDevices || (s.homeNow && s.share));
+  const now = Date.now();
+  const stale = isCheckStale(s, status.lastCheckAt, now);
 
   return (
     <View style={{ gap: space.md }}>
@@ -90,7 +93,32 @@ export function BackgroundChecks() {
           disabled={saving}
           onChange={(share) => change({ share })}
         />
+        <SwitchRow
+          title="Tell my other apps when I'm on my home Wi-Fi"
+          subtitle={
+            s.share
+              ? 'Lets TunnelWall trust your home Wi-Fi without the location permission. Only on or off and when HomeNet last checked, never the Wi-Fi name, addresses or router ID.'
+              : 'Needs "Share with my other Haroon apps" on too. Only on or off, never the Wi-Fi name, addresses or router ID.'
+          }
+          value={s.homeNow}
+          disabled={saving}
+          onChange={(homeNow) => change({ homeNow })}
+        />
       </Group>
+      {checking ? (
+        <Text variant="meta" tone="muted">
+          {lastCheckText(status.lastCheckAt, now)}
+        </Text>
+      ) : null}
+      {stale ? (
+        <Notice
+          tone="warn"
+          title="Background checks look stuck"
+          action={<Button label="Open app settings" variant="secondary" size="sm" onPress={() => void Linking.openSettings()} />}
+        >
+          {`HomeNet's checks have not run for a while. ${CHECKS_AUTOSTART_STEPS}`}
+        </Notice>
+      ) : null}
       {note !== null ? <Notice tone="danger">{note}</Notice> : null}
       {s.newDevices && !notificationsAllowed ? (
         <Notice

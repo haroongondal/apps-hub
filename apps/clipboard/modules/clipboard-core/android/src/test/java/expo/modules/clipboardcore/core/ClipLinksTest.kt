@@ -133,6 +133,14 @@ class ClipLinksTest {
     assertNull(InflowTodo.extras("t", "From Clipboard", "x".repeat(41)))
   }
 
+  @Test fun `a text clip's to-do carries 200 characters, the Clipboard note and no due date`() {
+    val title = "a".repeat(200)
+    val extras = InflowTodo.extras(title, "From Clipboard", "Clipboard")
+    assertEquals(mapOf("title" to title, "note" to "From Clipboard", "source" to "Clipboard"), extras)
+    assertFalse(extras!!.containsKey("dueAt"))
+    assertNull(InflowTodo.extras("a".repeat(201), "From Clipboard", "Clipboard"))
+  }
+
   @Test fun `Inflow result codes`() {
     var started = 0
     assertEquals("not_installed", InflowTodo.launch(false) { started++ })
@@ -147,5 +155,13 @@ class ClipLinksTest {
     assertEquals("refused", InflowTodo.outcome(true, "something_else"))
     assertEquals("com.haroon.inflow.action.ADD_TODO", InflowTodo.ACTION)
     assertTrue(InflowTodo.REQUEST_CODE in 0..0xffff)
+  }
+
+  // Older builds saved some codes as text (Urdu digits, "482 913", direction marks). A pinned one must not reach Nexus.
+  @Test fun `a code an older build stored as text never crosses`() {
+    for (t in listOf("۴۸۲۹۱۳", "482 913", "482-913", "\u200F482913\u200F", "482913\u00A0", "48 21 93")) {
+      assertNull(t, ClipLinks.pinnedRow(1, "text", t, true, 1, null))
+    }
+    assertEquals("Your code is 482913", ClipLinks.pinnedRow(1, "text", "Your code is 482913", true, 1, null)!![1])
   }
 }

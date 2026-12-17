@@ -21,6 +21,8 @@ import org.junit.Test
 class LinksTest {
   private val addTodo = "com.haroon.inflow.action.ADD_TODO"
   private val proposeTask = "com.haroon.deputy.action.PROPOSE_TASK"
+  private val addMedicine = "com.haroon.inflow.action.ADD_MEDICINE"
+  private val linkReceipt = "com.haroon.inflow.action.LINK_RECEIPT"
 
   private fun fixture(name: String): String {
     val f = File("../../../../../packages/app-link-contract/fixtures/$name")
@@ -69,8 +71,21 @@ class LinksTest {
 
   @Test fun proposeTaskExtrasGetTheContractVerdicts() = runCases("propose-task-extras.json", proposeTask)
 
-  @Test fun onlyTheTwoActionsAreAllowedEachToItsOwnApp() {
-    assertEquals(mapOf(addTodo to "com.haroon.inflow", proposeTask to "com.haroon.deputy"), Links.TARGETS.mapValues { it.value.pkg })
+  @Test fun addMedicineExtrasGetTheContractVerdicts() = runCases("add-medicine-extras.json", addMedicine)
+
+  @Test fun linkReceiptExtrasGetTheContractVerdicts() = runCases("link-receipt-extras.json", linkReceipt)
+
+  @Test fun theReceiptLinkTravelsAsTwoIdsOnly() {
+    val plan = Links.plan(linkReceipt, mapOf("nexusItem" to "0lq3x9k2a7b4c8d1", "txnId" to 42.0)) as Links.Plan.Start
+    assertEquals(Links.Plan.Start("com.haroon.inflow", linkReceipt, mapOf("nexusItem" to "0lq3x9k2a7b4c8d1", "txnId" to 42L)), plan)
+    assertEquals(Links.Plan.Answer(Links.Result(Links.FAILED, "bad_extras")), Links.plan(linkReceipt, mapOf("nexusItem" to "0lq3x9k2a7b4c8d1", "txnId" to 42L, "amount" to 125000L)))
+  }
+
+  @Test fun onlyTheFourActionsAreAllowedEachToItsOwnApp() {
+    assertEquals(
+      mapOf(addTodo to "com.haroon.inflow", addMedicine to "com.haroon.inflow", linkReceipt to "com.haroon.inflow", proposeTask to "com.haroon.deputy"),
+      Links.TARGETS.mapValues { it.value.pkg },
+    )
     assertEquals(Links.Plan.Answer(Links.Result(Links.FAILED, "unknown_action")), Links.plan("com.haroon.inflow.action.DELETE_ALL", mapOf()))
     assertEquals(Links.Plan.Answer(Links.Result(Links.FAILED, "unknown_action")), Links.plan("android.intent.action.VIEW", mapOf("title" to "t")))
   }
@@ -78,6 +93,11 @@ class LinksTest {
   @Test fun aBridgeDoubleBecomesALongExtra() {
     val plan = Links.plan(addTodo, mapOf("title" to "Renew", "dueAt" to 1764000000000.0)) as Links.Plan.Start
     assertEquals(Links.Plan.Start("com.haroon.inflow", addTodo, mapOf("title" to "Renew", "dueAt" to 1764000000000L)), plan)
+  }
+
+  @Test fun medicineTimesTravelAsAListAndTheCountAsALong() {
+    val plan = Links.plan(addMedicine, mapOf("name" to "Panadol", "times" to listOf("09:00", "21:00"), "timesPerDay" to 2.0)) as Links.Plan.Start
+    assertEquals(Links.Plan.Start("com.haroon.inflow", addMedicine, mapOf("name" to "Panadol", "timesPerDay" to 2L, "times" to listOf("09:00", "21:00"))), plan)
   }
 
   @Test fun theResultReadsStatusAndCodeFromTheReceiver() {

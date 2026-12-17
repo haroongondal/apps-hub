@@ -72,4 +72,19 @@ class OutputNameTest {
     assertEquals("Shot (lossless) 2.jpg", imageOutputName("Shot.jpeg", "jpg") { it in taken })
     assertEquals("Image (lossless).png", imageOutputName("", "png", none))
   }
+
+  @Test
+  fun aLongNameIsCutByWholeCharactersNeverThroughAnEmoji() {
+    val emoji = "\uD83D\uDE00"
+    val long = outputName("a" + emoji.repeat(120) + ".mp4", "compressed", "mp4", none)
+    assertEquals("a" + emoji.repeat(99) + " (compressed).mp4", long)
+    val label = outputName("Trip.mp4", "x" + emoji.repeat(60), "m4a", none)
+    assertEquals("Trip (x" + emoji.repeat(49) + ").m4a", label)
+    for (name in listOf(long, label)) {
+      for (i in name.indices) {
+        if (name[i].isHighSurrogate()) org.junit.Assert.assertTrue(i + 1 < name.length && name[i + 1].isLowSurrogate())
+        if (name[i].isLowSurrogate()) org.junit.Assert.assertTrue(i > 0 && name[i - 1].isHighSurrogate())
+      }
+    }
+  }
 }

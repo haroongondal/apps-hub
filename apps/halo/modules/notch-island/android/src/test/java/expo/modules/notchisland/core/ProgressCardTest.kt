@@ -72,4 +72,18 @@ class ProgressCardTest {
     assertFalse(Progress.show(false, p, emptyList()))
     assertFalse(Progress.show(true, null, emptyList()))
   }
+
+  // A private notification's card was snapshotted with its full title while unlocked and kept it when the phone locked.
+  @Test fun aPrivateCardShowsOnlyItsPublicTitleWhileLockedAndNothingWithoutOne() {
+    val p = ProgressSnapshot("k", "com.ride", "Ride to Dr Khan's clinic", 40, 1, lockedTitle = "Ride in progress")
+    assertEquals("Ride to Dr Khan's clinic", Progress.forLock(p, locked = false)?.title)
+    assertEquals("Ride in progress", Progress.forLock(p, locked = true)?.title)
+    assertEquals("Ride in progress", Progress.forLock(p, locked = null)?.title)
+    val noPublic = p.copy(lockedTitle = null)
+    assertNull(Progress.forLock(noPublic, locked = true))
+    assertEquals(p.title, Progress.forLock(noPublic, locked = false)?.title)
+    assertNull(Progress.forLock(null, locked = false))
+    val open = snap("o", 1)
+    assertEquals(open, Progress.forLock(open, locked = true))
+  }
 }

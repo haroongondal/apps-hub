@@ -249,6 +249,7 @@ function SaveAction({
   return (
     <div className={styles.saveRow}>
       <input
+        aria-label="Automation name"
         className={styles.saveInput}
         value={name}
         autoFocus
@@ -262,7 +263,7 @@ function SaveAction({
       <Button variant="quiet" size="sm" onClick={() => setNaming(false)}>
         Cancel
       </Button>
-      {problem ? <p className={styles.actionError}>{problem}</p> : null}
+      {problem ? <p className={styles.actionError} role="alert">{problem}</p> : null}
     </div>
   )
 }

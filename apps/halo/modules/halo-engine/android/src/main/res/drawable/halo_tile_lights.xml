@@ -1,0 +1,5 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <!-- A phone outline with a lit edge: the edge lights tile. -->
+  <path android:fillColor="#FFFFFFFF" android:pathData="M8,2h8a3,3 0,0 1,3 3v14a3,3 0,0 1,-3 3h-8a3,3 0,0 1,-3 -3v-14a3,3 0,0 1,3 -3zM8,4a1,1 0,0 0,-1 1v14a1,1 0,0 0,1 1h8a1,1 0,0 0,1 -1v-14a1,1 0,0 0,-1 -1z" />
+  <path android:fillColor="#FFFFFFFF" android:pathData="M2,7h1.5v10h-1.5zM20.5,7h1.5v10h-1.5z" />
+</vector>

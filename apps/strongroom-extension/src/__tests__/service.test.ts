@@ -8,7 +8,7 @@ import {
 import type { Header, RecordStore, StoredRecord, SyncReport, TotpState } from 'strongroom-core';
 import { COMMON_PASSWORDS } from '../common-passwords.ts';
 import { createService } from '../service.ts';
-import type { Ctx, Detail, EmailRecoveryStatus, Fingerprint, FingerprintStatus, ImportPreview, KV, Pending, Row, Status, SyncStatus } from '../service.ts';
+import type { Ctx, Deps, Detail, EmailRecoveryStatus, Fingerprint, FingerprintStatus, ImportPreview, KV, PasswordCheck, Pending, Row, Status, SyncStatus } from '../service.ts';
 import { createLocalStore, localKv } from '../storage.ts';
 import { createDeviceVault } from '../device-vault.ts';
 import type { DeviceVault, KeyStore } from '../device-vault.ts';
@@ -48,13 +48,13 @@ function deviceVault(): DeviceVault {
   return createDeviceVault(memoryKv(), keys);
 }
 
-function setup(device?: DeviceVault, fingerprint?: Fingerprint) {
+function setup(device?: DeviceVault, fingerprint?: Fingerprint, extra: Partial<Deps> = {}) {
   const store = new MemoryStore();
   const session = memoryKv();
   const settings = memoryKv();
   const clock = { t: 1_000_000 };
   const timer = { resets: 0 };
-  const service = createService({ store, session, settings, now: () => clock.t, resetAutoLock: () => timer.resets++, device, fingerprint, ...LOW });
+  const service = createService({ store, session, settings, now: () => clock.t, resetAutoLock: () => timer.resets++, device, fingerprint, ...LOW, ...extra });
   const call = <T>(req: object, ctx?: Ctx) => service.handle(req as never, ctx) as Promise<T>;
   return { store, session, settings, clock, timer, service, call };
 }
@@ -492,6 +492,41 @@ test('records that cannot be read are reported and left in place', async () => {
   assert.equal(list.rows.length, 1);
   assert.equal(list.unreadable, 1);
   assert.ok(s.store.records.has('broken'));
+});
+
+test('password check lists flagged logins by site and username, never a password, and reads the common list only when asked', async () => {
+  let reads = 0;
+  const s = setup(undefined, undefined, { commonPasswords: async () => (reads++, new Set(['sunshine'])) });
+  await s.call({ type: 'setup', password: PASSWORD });
+  const shared = 'Same-Pass-word!93x';
+  const a = await add(s, { name: 'Bank', username: 'me', password: shared, websites: 'https://login.bank.com' });
+  const b = await add(s, { name: 'Mail', username: 'me@mail.example', password: shared, websites: 'https://mail.example' });
+  const c = await add(s, { name: 'Shop', username: 'sam', password: 'Sunshine24!', websites: 'https://shop.example' });
+  await add(s, { name: 'Strong', username: 'sam', password: 'Wv7!qRz2-1234-pXmT8&kL', websites: 'https://strong.example' });
+  assert.equal(reads, 0);
+  const resets = s.timer.resets;
+
+  const r = await s.call<PasswordCheck>({ type: 'passwordCheck' });
+
+  assert.equal(reads, 1);
+  assert.deepEqual([r.checked, r.weak, r.reused, r.common], [4, 0, 2, 1]);
+  const byId = Object.fromEntries(r.logins.map((l) => [l.id, l]));
+  assert.deepEqual(byId[a.id], { id: a.id, site: 'login.bank.com', username: 'me', flags: ['reused'], group: 1 });
+  assert.deepEqual(byId[b.id], { id: b.id, site: 'mail.example', username: 'me@mail.example', flags: ['reused'], group: 1 });
+  assert.deepEqual(byId[c.id], { id: c.id, site: 'shop.example', username: 'sam', flags: ['common'], group: 0 });
+  assert.equal(r.logins.length, 3);
+  const text = JSON.stringify(r);
+  for (const secret of [shared, 'Sunshine24!', 'Wv7!qRz2-1234-pXmT8&kL']) assert.equal(text.includes(secret), false);
+  assert.equal(s.timer.resets, resets + 1);
+});
+
+test('password check needs an unlocked vault and is never answered to a page', async () => {
+  const s = await unlocked();
+  await add(s);
+  await assert.rejects(s.call({ type: 'passwordCheck' }, page('https://login.bank.com/')), /isn't allowed/);
+  assert.deepEqual((await s.call<PasswordCheck>({ type: 'passwordCheck' })).checked, 1); // without the list nothing is well known, the rest still runs
+  await s.call({ type: 'lock', manual: true });
+  await assert.rejects(s.call({ type: 'passwordCheck' }), /locked/);
 });
 
 test('setupRejectsCommonPassword', async () => {
@@ -1499,4 +1534,117 @@ test('candidates say the fingerprint is on, so the page does not preview codes, 
   const plain = await unlocked(deviceVault());
   await add(plain);
   assert.equal('gated' in (await plain.call<object>({ type: 'candidates' }, BANK)), false);
+});
+
+// The page script asks for codes on focus to preview them, and a page can focus a field from script: that is no sign the
+// owner is at the browser, so it must not keep the popup's session unlocked.
+test('a page asking for codes never holds off the auto-lock', async () => {
+  const s = await unlocked(deviceVault());
+  const id = await addWithCode(s);
+  const base = s.timer.resets;
+  for (let i = 0; i < 3; i++) assert.ok(await s.call<TotpState | null>({ type: 'totpCode', id }, page('https://login.bank.com/')));
+  assert.equal(s.timer.resets, base);
+});
+
+// The detail screen asks again for the code at every rollover by itself: left open (the Import tab is a full tab), that must
+// not keep the vault unlocked for good, while opening a login is still the owner's action.
+test("the popup's code refresh never holds off the auto-lock, and opening a login still does", async () => {
+  const s = await unlocked();
+  const id = await addWithCode(s);
+  const base = s.timer.resets;
+  for (let i = 0; i < 3; i++) assert.ok((await s.call<Detail>({ type: 'get', id, refresh: true })).code);
+  assert.equal(s.timer.resets, base);
+  await s.call<Detail>({ type: 'get', id });
+  assert.equal(s.timer.resets, base + 1);
+});
+
+// The worker answers messages concurrently: two tabs signing in at once, or a save on one tab while another is forgotten, must each keep the other's capture.
+test('captures from two tabs at once are both kept, and forgetting one never drops another', async () => {
+  const s = await unlocked();
+  await Promise.all([
+    s.call({ type: 'capture', username: 'ann', password: 'secret-1' }, page('https://shop.example.com/', 21)),
+    s.call({ type: 'capture', username: 'bob', password: 'secret-2' }, page('https://mail.example.org/', 22)),
+  ]);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 21 }))?.username, 'ann');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  await Promise.all([
+    s.call({ type: 'resolvePending', tabId: 21, action: 'dismiss' }),
+    s.call({ type: 'capture', username: 'cy', password: 'secret-3' }, page('https://news.example.net/', 23)),
+  ]);
+  assert.equal(await s.call({ type: 'pending', tabId: 21 }), null);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 22 }))?.username, 'bob');
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 23 }))?.username, 'cy');
+});
+
+// The phone's Saves.decide uses the same rule (username-cases.json), so a sign-in saved on either end updates the one synced login.
+test('a captured username is matched as on the phone: case and edge spaces ignored, nothing else', async () => {
+  const s = await unlocked();
+  await add(s, { username: 'Me@Bank.com' });
+  const at = page('https://login.bank.com/', 31);
+  await s.call({ type: 'capture', username: ' me@bank.com\t', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'update');
+  await s.call({ type: 'capture', username: 'me@bank.com​', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 31 })).intent, 'new');
+});
+
+// capture-rules.ts picks the new password in the page; the worker then puts it on the login the form belongs to.
+test('a changed password from a form with no username updates the site\'s one login, and never adds a login without a name', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/account/password', 41);
+  await s.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
+  assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 41 }), { intent: 'update', host: 'login.bank.com', username: 'me', name: 'Bank', locked: false });
+  await s.call({ type: 'resolvePending', tabId: 41, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW2);
+  assert.equal((await s.call<{ rows: Row[] }>({ type: 'list' })).rows.length, 1);
+
+  // A named account still goes by its username; with two logins for the site and no name, it is offered as new, not guessed.
+  await s.call({ type: 'capture', username: 'ME', password: 'pw-3', change: true }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'update');
+  await add(s, { username: 'other' });
+  await s.call({ type: 'capture', username: '', password: 'pw-4', change: true, current: 'pw-3' }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+  // Without the change flag an empty username is an ordinary sign-in, as before.
+  const lone = await unlocked();
+  await add(lone);
+  await lone.call({ type: 'capture', username: '', password: PW2, change: 'yes' }, at);
+  assert.equal((await lone.call<Pending>({ type: 'pending', tabId: 41 })).intent, 'new');
+});
+
+// Same rule as the phone (username-cases.json "pick"): a case twin is never overwritten by a guess.
+test('with "Bob" and "bob" saved, a sign-in updates the exact one, and a third spelling is offered as new', async () => {
+  const s = await unlocked();
+  const { id: lower } = await add(s, { username: 'bob' });
+  const { id: upper } = await add(s, { username: 'Bob' });
+  const at = page('https://login.bank.com/', 51);
+  await s.call({ type: 'capture', username: 'Bob', password: PW2 }, at);
+  await s.call({ type: 'resolvePending', tabId: 51, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id: upper })).password, PW2);
+  assert.equal((await s.call<Detail>({ type: 'get', id: lower })).password, PW1);
+  await s.call({ type: 'capture', username: 'BOB', password: 'pw-3' }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 51 })).intent, 'new');
+});
+
+// A page can add hidden current- and new-password boxes of its own: without the saved password typed in, it gets only the "new login" card.
+test('a change with no username names the site\'s login only when the typed current password is that login\'s saved one', async () => {
+  const s = await unlocked();
+  const { id } = await add(s);
+  const at = page('https://login.bank.com/', 61);
+  for (const current of [undefined, '', 'not-the-password', 42]) {
+    await s.call({ type: 'capture', username: '', password: PW2, change: true, ...(current !== undefined && { current }) }, at);
+    assert.deepEqual(await s.call<Pending>({ type: 'pending', tabId: 61 }), { intent: 'new', host: 'login.bank.com', username: '', name: null, locked: false }, String(current));
+  }
+  await s.call({ type: 'resolvePending', tabId: 61, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW1);
+  // The current password alone, without the change flag, proves nothing either.
+  const fresh = await unlocked();
+  await add(fresh);
+  await fresh.call({ type: 'capture', username: '', password: PW2, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'new');
+  await fresh.call({ type: 'capture', username: '', password: PW2, change: true, current: PW1 }, at);
+  assert.equal((await fresh.call<Pending>({ type: 'pending', tabId: 61 })).intent, 'update');
+  // A change form that names someone else is that person's new login, even when its current password is the saved one's.
+  await fresh.call({ type: 'capture', username: 'someone-else', password: PW2, change: true, current: PW1 }, at);
+  const other = await fresh.call<Pending>({ type: 'pending', tabId: 61 });
+  assert.deepEqual([other.intent, other.username], ['new', 'someone-else']);
 });

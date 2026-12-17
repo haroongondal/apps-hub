@@ -11,6 +11,7 @@ import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.AtomicFile
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
+import expo.modules.strongroomvault.core.Backup
 import expo.modules.strongroomvault.core.EmailRecovery
 import expo.modules.strongroomvault.core.ImportResult
 import expo.modules.strongroomvault.core.MigrationImport
@@ -62,6 +63,9 @@ object VaultHolder {
 
   @Volatile internal var pendingImport: ImportResult? = null
   @Volatile internal var pendingImportName: String? = null
+
+  /** A backup file the owner picked on Setup, read but not yet opened; dropped on restore or cancel. Holds only sealed data. */
+  @Volatile internal var pendingBackup: Backup? = null
 
   /** The Authenticator export (§15.5): raw batch URIs by batch index, the export's batch size, and the review. */
   @Volatile internal var pendingMigration: MutableMap<Int, String>? = null

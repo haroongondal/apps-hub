@@ -169,6 +169,10 @@ export interface NetworkInfo {
   wifi: boolean;
   ssid: string | null;
   bssid: string | null;
+  /** Opaque id of this connection (Android's network handle), so a switch between two unnamed Wi-Fis is a change. Kept in memory only; never stored or shared. */
+  connection: string | null;
+  /** Android's metered flag for this connection (mobile data, or a Wi-Fi the owner marked metered); false when unknown or offline. Kept in memory only. */
+  metered: boolean;
 }
 
 export interface ProtectionNativeApi {
@@ -176,10 +180,26 @@ export interface ProtectionNativeApi {
   startNetworkWatch(): Promise<null>;
   stopNetworkWatch(): Promise<null>;
   publishShield(on: boolean, untrustedNow: boolean): Promise<null>;
+  /** HomeNet's home_now row ({on_home, since, checked_at}) or null; Android only, never rejects for a missing or untrusted HomeNet. */
+  readHomeNow(): Promise<unknown>;
+  /** Android's metered flag for the active network; absent on a runtime that cannot say. */
+  isNetworkMetered?(): Promise<unknown>;
   addListener(event: 'onKillSwitchChanged' | 'onNetworkChanged', listener: (payload: unknown) => void): { remove(): void };
 }
 
-export interface OpenTunnelNativeApi extends FirewallNativeApi, ProtectionNativeApi {
+/**
+ * B2 sealed settings file, Android only. Kotlin seals and opens (PBKDF2-HMAC-SHA256 600,000 rounds + AES-256-GCM); the owner
+ * picks every file in the system file picker. False from a picker means nothing was picked.
+ */
+export interface BackupNativeApi {
+  saveSealedExport(json: string, passphrase: string, fileName: string): Promise<unknown>;
+  pickSealedImport(): Promise<unknown>;
+  /** The opened JSON, or null for a wrong passphrase or a changed file (checked by the GCM tag before anything is returned). */
+  openSealedImport(passphrase: string): Promise<unknown>;
+  cancelSealedImport(): Promise<null>;
+}
+
+export interface OpenTunnelNativeApi extends FirewallNativeApi, ProtectionNativeApi, BackupNativeApi {
   startTunnel(config: VpnTunnelConfig): Promise<null>;
   stopTunnel(): Promise<null>;
   getState(): Promise<VpnStatusState>;
@@ -218,6 +238,12 @@ export const OPEN_TUNNEL_ERROR_CODES = {
   NOT_SUPPORTED: 'ERR_NOT_SUPPORTED',
   /** Android could not save the Shields state the link provider serves. */
   LINK_FAILED: 'ERR_LINK_FAILED',
+  /** The settings file could not be sealed, written, read or opened. */
+  BACKUP_FAILED: 'ERR_BACKUP_FAILED',
+  /** The picked file is not a TunnelWall settings file, or it is broken. */
+  BACKUP_FORMAT: 'ERR_BACKUP_FORMAT',
+  /** The picked file was made by a newer TunnelWall. */
+  BACKUP_NEWER: 'ERR_BACKUP_NEWER',
 } as const;
 
 export type OpenTunnelErrorCode =

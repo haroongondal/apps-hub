@@ -177,4 +177,10 @@ class SharedTextTest {
     val query = provider.substringAfter("override fun query(")
     assertTrue("the provider checks its caller first", query.lines().drop(1).take(2).joinToString().contains("if (!AppLinkCaller.allowed(c)) throw SecurityException"))
   }
+
+  // Wave 16: a lone surrogate is half a character (another app's bad cut, or a hand-edited tasks file), so it goes like a control.
+  @Test fun cleanDropsLoneSurrogatesAndKeepsWholeEmoji() {
+    assertEquals("Send hi \uD83D\uDE00", SharedText.clean("Send\uD800 hi \uDC00\uD83D\uDE00"))
+    assertEquals("ok", SharedText.clean("\uDBFFok\uD83D"))
+  }
 }

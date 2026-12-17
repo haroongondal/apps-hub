@@ -11,6 +11,20 @@ export const serviceOf = key => (key.startsWith('gsk_') ? 'groq' : key.startsWit
 // What the page may see of a key: the service and the last four characters, never the key.
 export const labelOf = key => `${SERVICES[serviceOf(key)].name} key ending ${key.slice(-4)}`;
 
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+// What the page may ask for (ai-layout.js buildRequest). Anything else, such as max_tokens, n or a service tier,
+// would let the page pick the spend, so it is dropped rather than passed on.
+const PAGE_FIELDS = ['messages', 'tools', 'tool_choice', 'reasoning_effort'];
+
+// The page picks the prompt and the tool, not the model, the spend or a server tool. Keep this in step with aiSanitise
+// in apps/design-editor-mobile/src/editor/ai.ts.
+export function aiSanitise(body) {
+  if (!isObj(body) || !Array.isArray(body.messages)) return null;
+  if (body.tools !== undefined && (!Array.isArray(body.tools) || body.tools.some(t => !isObj(t) || t.type !== 'function' || !isObj(t.function)))) return null;
+  const clean = Object.fromEntries(PAGE_FIELDS.filter(k => body[k] !== undefined).map(k => [k, body[k]]));
+  return { ...clean, max_completion_tokens: Math.min(Number(body.max_completion_tokens) || 8000, 8000) };
+}
+
 // `body` is the page's request after aiSanitise. Gemini's OpenAI endpoint takes max_tokens and has no reasoning_effort here (as in Inflow).
 export function requestFor(service, body) {
   const out = { ...body, model: SERVICES[service].model };

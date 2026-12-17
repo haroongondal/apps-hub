@@ -124,8 +124,32 @@ export function appHealth(app: HealthApp, name: string, settings: { accessibilit
   return { lines, needsLook: lines.some((l) => l.tone === 'warn') };
 }
 
+/** Apps whose background work HyperOS may stop without Autostart. Strongroom has no background job and stays out. */
+export const AUTOSTART_APPS: readonly string[] = [...Object.keys(SERVICES), 'netlens', 'open-tunnel'];
+
 export function needsAutostart(app: HealthApp): boolean {
-  return Object.hasOwn(SERVICES, app.id);
+  return AUTOSTART_APPS.includes(app.id);
 }
 
 export const AUTOSTART_STEPS = 'Tap Open app settings, turn on Autostart, then open Battery saver and choose No restrictions.';
+
+/** ST1 (Wave 26): the release ids of installed apps whose health says "Needs a look", from one health read. */
+export function needsLookIds(
+  apps: readonly HealthApp[],
+  settings: { accessibility: string | null; listeners: string | null },
+  reports: readonly (AppHealthRow | null)[],
+  names: Readonly<Record<string, string>>,
+): string[] {
+  return apps.filter((app, i) => appHealth(app, names[app.id] ?? app.id, settings, reports[i] ?? null).needsLook).map((a) => a.id);
+}
+
+/** ST1: the notice at the top of the Store list, or null when every app is set. Names in the Store's order. */
+export function needsLookNotice(ids: readonly string[], names: Readonly<Record<string, string>>): { title: string; body: string } | null {
+  if (ids.length === 0) return null;
+  const list = ids.map((id) => names[id] ?? id);
+  const who = list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+  return {
+    title: ids.length === 1 ? '1 app needs a setting' : `${ids.length} apps need a setting`,
+    body: `${who} ${ids.length === 1 ? 'is' : 'are'} missing a setting on this phone. Open Setup and health to see what to turn on.`,
+  };
+}

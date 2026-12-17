@@ -52,7 +52,19 @@ export interface StabilizePlan { tool: 'stabilize'; level: 'minimum' | 'recommen
 export interface ComposeClip { uri: string; name: string; inS: number; outS: number; hasAudio: boolean; volume: number; still?: true; fps?: number }
 // startS is the place on the video's timeline; inS and outS are times in the audio file, already cut to the video's end.
 export interface ComposeMusic { uri: string; name: string; inS: number; outS: number; startS: number; volume: number }
-export interface ComposePlan { tool: 'compose'; clips: ComposeClip[]; music: ComposeMusic[]; width: number; height: number; fps: number; videoBps: number; plannedBytes: number; ext: 'mp4' }
+export interface ComposePlan { tool: 'compose'; clips: ComposeClip[]; music: ComposeMusic[]; width: number; height: number; fps: number; videoBps: number; plannedBytes: number; ext: 'mp4'; reel?: ReelBlock }
+// A reel's motion, sent only for a reel (reel-plan.ts). shots and the clips are the same length; transitions[i] joins clip i and
+// clip i + 1. Rectangles are [x, y, w, h] as shares of the photo's displayed size: the part of the photo the frame shows.
+export type ReelEase = 'inout' | 'out' | 'linear';
+export type ReelLook = 'natural' | 'warm' | 'vivid' | 'film' | 'mono';
+export type ReelTransitionKind = 'cut' | 'dip-black' | 'dip-white' | 'crossfade' | 'slide' | 'zoom' | 'whip';
+export interface ReelShot { from: number[]; to: number[]; ease: ReelEase; title?: true }
+export interface ReelBlock {
+  version: 1; look: ReelLook; shots: ReelShot[]; transitions: { kind: ReelTransitionKind; durS: number }[];
+  title?: { text: string; sub: string; font: 'atkinson' | 'atkinson-bold' | 'playfair'; durS: number };
+  outro?: { durS: number; color: 'black' | 'white' };
+  fadeInS: number; fadeOutS: number;
+}
 export interface PhotoIndexPlan { tool: 'photo-index' }
 // Lossless: PNG is re-packed, JPEG loses its metadata. The picture's pixels never change.
 export interface ImagePlan { tool: 'image'; format: 'png' | 'jpg'; ext: 'png' | 'jpg' }

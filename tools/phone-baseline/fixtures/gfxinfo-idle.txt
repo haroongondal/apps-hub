@@ -1,0 +1,4 @@
+Applications Graphics Acceleration Info:
+Uptime: 123456789 Realtime: 123456789
+
+No process found for: com.haroon.clipboard

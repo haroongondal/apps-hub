@@ -1,9 +1,12 @@
-import type { SongHit } from '@apps-hub/media-core';
-import { Button, Field, Group, Notice, Row, Text } from '@apps-hub/ui';
-import { useEffect, useState } from 'react';
+import { FREESOUND_KEY_PAGE, isFreesoundUrl, songKeyFrom, type SongHit } from '@apps-hub/media-core';
+import { Button, Field, Group, Notice, Row, Text, space } from '@apps-hub/ui';
+import DesignMedia, { type SongPreviewEvent } from 'design-media';
+import { useEffect, useRef, useState } from 'react';
+import { Linking, View } from 'react-native';
 
 import { plainError } from './errors';
 import { downloadSong, loadToken, saveToken, searchSongs } from './songs';
+import { newestOnly } from '../timeline/latest';
 import { timeText } from './tools';
 
 export interface PickedSong { uri: string; name: string; durationS: number }
@@ -21,8 +24,28 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<number | null>(null);
+  const [heard, setHeard] = useState<SongPreviewEvent | null>(null); // the song Play is on, and how far it got
 
   useEffect(() => { loadToken().then(setToken, () => setToken('')); }, []);
+
+  // Play streams the preview only while this panel is open; leaving it (or the app going to the background) stops it.
+  useEffect(() => {
+    const sub = DesignMedia.addListener('onSongPreview', e => {
+      // a late "stopped" for the song before must not clear the one now loading
+      setHeard(h => (e.state === 'loading' || e.state === 'playing' ? e : h && h.id !== e.id ? h : null));
+      if (e.state === 'error') setError("This song couldn't play. Check the internet and try again, or try another song.");
+    });
+    return () => { sub.remove(); DesignMedia.stopSong().catch(() => undefined); };
+  }, []);
+
+  function listen(hit: SongHit) {
+    setError(null);
+    const id = String(hit.id);
+    if (heard?.id === id) { DesignMedia.stopSong().catch(() => undefined); setHeard(null); return; }
+    if (!isFreesoundUrl(hit.previewUrl)) return setError("This song can't be played. Try another one.");
+    setHeard({ id, state: 'loading' });
+    DesignMedia.playSong(id, hit.previewUrl).catch(e => { setHeard(null); setError(say(e)); });
+  }
 
   async function run(job: () => Promise<void>) {
     setError(null);
@@ -30,16 +53,31 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
     try { await job(); } catch (e) { setError(say(e)); } finally { setBusy(false); }
   }
 
+  // The keyboard's search key works while a search runs (the opening popular list, or More songs): only the newest
+  // search may fill the list, and page 2 adds to the list it was asked for.
+  const searches = useRef(newestOnly()).current;
+
+  const keep = async (key: string) => { await saveToken(key); setToken(key); setKeyDraft(''); };
+
   const saveKey = () => run(async () => {
     if (!keyDraft.trim()) throw new Error('Paste your Freesound key first.');
-    await saveToken(keyDraft);
-    setToken(keyDraft.trim());
-    setKeyDraft('');
+    await keep(keyDraft.trim());
   });
 
+  // Reads the clipboard only on this tap, and keeps what it read only when it looks like a key.
+  const pasteKey = () => run(async () => {
+    const key = songKeyFrom(await DesignMedia.pasteText());
+    if (!key) throw new Error("What you copied doesn't look like a Freesound key. Copy the key on Freesound's page, then tap Paste again.");
+    await keep(key);
+  });
+
+  const openKeyPage = () => { Linking.openURL(FREESOUND_KEY_PAGE).catch(() => setError("Couldn't open Freesound. Open freesound.org/apiv2/apply in your browser.")); };
+
   const search = (next: number) => run(async () => {
+    const current = searches.take();
     const got = await searchSongs(query, token ?? '', next);
-    setHits(next === 1 ? got.hits : [...hits, ...got.hits]);
+    if (!current()) return;
+    setHits(prev => (next === 1 ? got.hits : [...prev, ...got.hits]));
     setPage(next);
     setHasMore(got.hasMore);
   });
@@ -48,6 +86,7 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
   useEffect(() => { if (token) search(1); }, [token]);
 
   const add = (hit: SongHit) => run(async () => {
+    if (heard) { DesignMedia.stopSong().catch(() => undefined); setHeard(null); }
     setAdding(hit.id);
     try { await onPick(await downloadSong(hit)); } finally { setAdding(null); }
   });
@@ -55,10 +94,14 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
   if (token === null) return null;
   if (!token) {
     return (
-      <Group title="Free songs" footer="Free songs come from Freesound. The key stays on this phone.">
-        <Notice tone="accent">No songs show until you add a free key. Make a free account at freesound.org, open its key page, copy your key and paste it below. Then the songs appear here.</Notice>
-        <Field label="Freesound key" value={keyDraft} onChangeText={setKeyDraft} autoCapitalize="none" autoCorrect={false} secureTextEntry />
-        <Button label="Save key" variant="secondary" busy={busy} onPress={saveKey} />
+      <Group title="Free songs" footer="Free songs come from Freesound. The key stays on this phone; Paste reads what you copied only when you tap it.">
+        <Notice tone="accent" title="Add a free Freesound key once">Open Freesound's key page, sign up or sign in, and copy the key it shows. Then come back and tap Paste.</Notice>
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <View style={{ flex: 1 }}><Button label="Open Freesound's key page" variant="secondary" block onPress={openKeyPage} accessibilityHint="Opens freesound.org in your browser" /></View>
+          <View style={{ flex: 1 }}><Button label="Paste" block busy={busy} onPress={pasteKey} accessibilityHint="Reads the key you copied and saves it on this phone" /></View>
+        </View>
+        <Field label="Or type the key" value={keyDraft} onChangeText={setKeyDraft} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+        {keyDraft.trim() ? <Button label="Save key" variant="secondary" busy={busy} onPress={saveKey} /> : null}
         {error ? <Notice tone="warn">{error}</Notice> : null}
       </Group>
     );
@@ -69,14 +112,22 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
       <Button label="Search" variant="secondary" busy={busy} onPress={() => search(1)} accessibilityHint="Finds free songs that match the words" />
       {error ? <Notice tone="warn">{error}</Notice> : null}
       {page > 0 && !hits.length ? <Text tone="muted">No free songs match that. Try other words.</Text> : null}
-      {hits.map(hit => (
-        <Row
-          key={hit.id}
-          title={hit.name}
-          subtitle={adding === hit.id ? 'Getting this song. This can take a moment.' : timeText(hit.durationS)}
-          trailing={<Button label="Add" variant="secondary" size="sm" busy={busy} onPress={() => add(hit)} accessibilityHint="Adds this song at the line" />}
-        />
-      ))}
+      {hits.map(hit => {
+        const on = heard?.id === String(hit.id) ? heard.state : null;
+        return (
+          <Row
+            key={hit.id}
+            title={hit.name}
+            subtitle={adding === hit.id ? 'Getting this song. This can take a moment.' : on === 'loading' ? 'Loading the song' : on === 'playing' ? `Playing · ${timeText(hit.durationS)}` : timeText(hit.durationS)}
+            trailing={(
+              <View style={{ flexDirection: 'row', gap: space.xs }}>
+                <Button label={on ? 'Stop' : 'Play'} variant="ghost" size="sm" onPress={() => listen(hit)} accessibilityHint={on ? 'Stops this song' : 'Plays this song from Freesound before you add it'} />
+                <Button label="Add" variant="secondary" size="sm" busy={busy} onPress={() => add(hit)} accessibilityHint="Adds this song at the line" />
+              </View>
+            )}
+          />
+        );
+      })}
       {hasMore ? <Button label="More songs" variant="ghost" busy={busy} onPress={() => search(page + 1)} /> : null}
     </Group>
   );

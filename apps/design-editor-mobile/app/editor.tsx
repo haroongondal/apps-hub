@@ -1,11 +1,11 @@
-import { Button, Empty, fonts, Text, useTheme } from '@apps-hub/ui';
+import { Button, Empty, fonts, rtlIconTransform, Text, useTheme } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Asset } from 'expo-asset';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, I18nManager, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
@@ -15,6 +15,9 @@ import { aiRequest } from '../src/editor/ai';
 import TextOcr, { allText, pickLine } from 'text-ocr';
 import { injectCommand, parseMessage, replyError, replyOk, type PageEvent } from '../src/editor/bridge';
 import { createVisionHost, type VisionHost } from '../src/editor/vision-host';
+import { isDesignCopy } from '../src/editor/design-intake.ts';
+import { savedFrom, savedLabel, SHARE_BAR_MS, type SavedFile } from '../src/editor/saved-share.ts';
+import { plainError } from '../src/media/errors';
 import { getSearchTool } from '../src/photos/search-tool';
 import { realVisionToolDeps } from '../src/photos/vision-tool-deps';
 import {
@@ -32,13 +35,19 @@ const mirrorId = () => Date.now().toString(36) + Math.random().toString(36).slic
 const picking = { current: false };
 
 export default function EditorScreen() {
-  const params = useLocalSearchParams<{ name?: string }>();
+  const params = useLocalSearchParams<{ name?: string; shared?: string }>();
   const { c } = useTheme();
   const [assetUri, setAssetUri] = useState<string | null>(null);
   const [assetError, setAssetError] = useState<string | null>(null);
   const [title, setTitle] = useState(params.name ?? 'Design Editor');
   const [dirty, setDirty] = useState(false);
+  const [saved, setSaved] = useState<SavedFile | null>(null);
   const webRef = useRef<WebView>(null);
+  // A design another app shared, after the owner tapped Open: the page asks for it through its own Open
+  // (openDesign), once the page has booted (its first docState), so unsaved changes still get the page's question.
+  const shared = useRef<{ uri: string; name: string; asked: boolean } | null>(null);
+  const booted = useRef(false);
+  const handled = useRef<string | null>(null);
   const docState = useRef({ title: params.name ?? 'Design Editor', dirty: false, filePath: null as string | null });
   const visionRef = useRef<VisionHost | null>(null);
   visionRef.current ??= realVisionHost(webRef);
@@ -48,6 +57,22 @@ export default function EditorScreen() {
     void visionRef.current?.dispose();
     void imagesRef.current?.dispose();
   }, []);
+
+  useEffect(() => {
+    const uri = params.shared;
+    if (!uri || uri === handled.current || !isDesignCopy(uri, FileSystem.documentDirectory ?? '')) return;
+    handled.current = uri;
+    dropShared(shared);
+    shared.current = { uri, name: params.name ?? 'Shared design', asked: false };
+    if (booted.current) askShared(shared, webRef);
+  }, [params.shared, params.name]);
+
+  // the Share bar goes away by itself after a while
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(null), SHARE_BAR_MS);
+    return () => clearTimeout(t);
+  }, [saved]);
 
   // The inlined editor page ships as a metro asset; downloadAsync pins localUri (PDF Editor pattern).
   useEffect(() => {
@@ -100,7 +125,8 @@ export default function EditorScreen() {
           }
           case 'confirm': {
             Alert.alert('Design Editor', msg.message, [
-              { text: 'Keep editing', style: 'cancel', onPress: () => injectCommand(webRef, replyOk(msg.reqId, false)) },
+              // keeping the changes also drops a shared design waiting to open, so a later Open shows the file chooser
+              { text: 'Keep editing', style: 'cancel', onPress: () => { if (shared.current?.asked) dropShared(shared); injectCommand(webRef, replyOk(msg.reqId, false)); } },
               { text: 'Discard', style: 'destructive', onPress: () => injectCommand(webRef, replyOk(msg.reqId, true)) },
             ]);
             break;
@@ -108,10 +134,11 @@ export default function EditorScreen() {
           case 'saveFile': {
             const path = await saveFileMsg(msg);
             injectCommand(webRef, replyOk(msg.reqId, path));
+            setSaved(savedFrom(msg.ext, path));
             break;
           }
           case 'openDesign': {
-            const design = await pickDesign();
+            const design = shared.current?.asked ? await takeShared(shared) : await pickDesign();
             injectCommand(webRef, replyOk(msg.reqId, design));
             break;
           }
@@ -171,6 +198,10 @@ export default function EditorScreen() {
             docState.current = { title: msg.title, dirty: msg.dirty, filePath: msg.filePath };
             setTitle(msg.title);
             setDirty(msg.dirty);
+            if (!booted.current) {
+              booted.current = true;
+              if (shared.current) askShared(shared, webRef);
+            }
             break;
           }
         }
@@ -195,6 +226,15 @@ export default function EditorScreen() {
     injectCommand(webRef, { type: 'menu', cmd });
   }, []);
 
+  async function shareSaved() {
+    if (!saved) return;
+    try {
+      await DesignMedia.shareSaved(saved.path);
+    } catch (e) {
+      Alert.alert("Couldn't share", plainError(e, "Couldn't share that file. Save it again, then tap Share."));
+    }
+  }
+
   const allowLoad = useCallback(
     (req: WebViewNavigation) => (req.url ?? '').startsWith('file:') || (req.url ?? '').startsWith('about:'),
     [],
@@ -210,12 +250,12 @@ export default function EditorScreen() {
             accessibilityLabel="Back"
             style={({ pressed }) => [host.iconBtn, pressed && { backgroundColor: c.raised }]}
           >
-            <Ionicons name="chevron-back" size={24} color={c.text} />
+            <Ionicons name="chevron-back" size={24} color={c.text} style={rtlIconTransform('chevron-back', I18nManager.isRTL)} />
           </Pressable>
         </View>
         <View style={host.docName}>
           <Text variant="bodyStrong" align="center" numberOfLines={1}>{title}</Text>
-          {dirty ? <View style={[host.dot, { backgroundColor: c.accent }]} accessibilityLabel="Not saved yet" /> : null}
+          {dirty ? <View style={[host.dot, { backgroundColor: c.accent }]} accessible accessibilityLabel="Not saved yet" /> : null}
         </View>
         <View style={[host.side, host.sideEnd]}>
           <Pressable onPress={() => menu('save')} accessibilityRole="button" accessibilityLabel="Save" style={({ pressed }) => [host.pillBtn, pressed && { backgroundColor: c.raised }]}>
@@ -257,6 +297,16 @@ export default function EditorScreen() {
         <View style={[host.center, { backgroundColor: c.bg }]}><ActivityIndicator size="large" color={c.accent} /></View>
       )}
 
+      {saved && assetUri && !assetError ? (
+        <View style={[host.savedBar, { borderTopColor: c.line, backgroundColor: c.surface }]}>
+          <Text variant="meta" numberOfLines={1} style={host.savedText}>{savedLabel(saved)}</Text>
+          <Button label="Share" size="sm" variant="secondary" onPress={shareSaved} accessibilityHint="Opens the share sheet for the file you just saved" />
+          <Pressable onPress={() => setSaved(null)} accessibilityRole="button" accessibilityLabel="Close" style={({ pressed }) => [host.iconBtn, pressed && { backgroundColor: c.raised }]}>
+            <Ionicons name="close" size={20} color={c.text} />
+          </Pressable>
+        </View>
+      ) : null}
+
       {assetUri && !assetError ? (
         <View style={[host.toolbar, { borderTopColor: c.line }]}>
           {(
@@ -284,6 +334,33 @@ export default function EditorScreen() {
       ) : null}
     </SafeAreaView>
   );
+}
+
+type SharedRef = RefObject<{ uri: string; name: string; asked: boolean } | null>;
+
+// the page opens it through its own Open, so unsaved changes get the page's question first
+function askShared(shared: SharedRef, webRef: RefObject<WebView | null>) {
+  if (!shared.current) return;
+  shared.current.asked = true;
+  injectCommand(webRef, { type: 'menu', cmd: 'open' });
+}
+
+// the copy is read once and deleted; the page checks it is a design and says so when it is not
+async function takeShared(shared: SharedRef): Promise<{ text: string; filePath: string } | null> {
+  const s = shared.current;
+  shared.current = null;
+  if (!s) return null;
+  try {
+    return { text: await FileSystem.readAsStringAsync(s.uri), filePath: `${s.name}.json` };
+  } finally {
+    await FileSystem.deleteAsync(s.uri, { idempotent: true }).catch(() => undefined);
+  }
+}
+
+function dropShared(shared: SharedRef) {
+  const s = shared.current;
+  shared.current = null;
+  if (s) void FileSystem.deleteAsync(s.uri, { idempotent: true }).catch(() => undefined);
 }
 
 // saveFile json → a real file in Documents/Design Editor, mirrored for the Designs list.
@@ -386,4 +463,6 @@ const host = StyleSheet.create({
     minHeight: 52,
   },
   toolBtn: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  savedBar: { borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 4, minHeight: 52 },
+  savedText: { flex: 1 },
 });

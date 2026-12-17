@@ -91,16 +91,17 @@ test('the three Nexus shares equal the fixtures the Kotlin provider is tested ag
   }
 });
 
-// Copied from what Nexus reads (eco/nexus: apps/pdf-editor-mobile/modules/nexus-links/fixtures/reader-shares.json and Readers.SPECS): Nexus drops rows whose columns differ.
-const NEXUS_READS = {
-  ask_items: { columns: [['id', 'long'], ['app', 'string'], ['sender', 'string?'], ['text', 'string'], ['at', 'long']], maxRows: 200 },
-  ask_ids: { columns: [['id', 'long']], maxRows: 200 },
-  debits: { columns: [['id', 'long'], ['amount_minor', 'long'], ['at', 'long'], ['merchant', 'string'], ['account', 'string']], maxRows: 200 },
-};
+// What Nexus reads (its Readers.SPECS is bound to this fixture by ReadersTest): Nexus drops rows whose columns differ.
+const NEXUS_READS: Record<string, { columns: [string, string][]; maxRows: number }> = Object.fromEntries(
+  Object.entries<{ path: string; columns: [string, string][]; maxRows: number }>(json('apps/pdf-editor-mobile/modules/nexus-links/fixtures/reader-shares.json'))
+    .filter(([id]) => id.startsWith('inflow.'))
+    .map(([, r]) => [r.path, { columns: r.columns, maxRows: r.maxRows }]),
+);
 
 test("the Nexus shares serve exactly the columns, types, paths and row cap Nexus's reader expects", () => {
   for (const [, share] of nexusShares) {
-    const want = NEXUS_READS[share.path as keyof typeof NEXUS_READS];
+    const want = NEXUS_READS[share.path];
+    assert.ok(want, `Nexus does not read ${share.path}`);
     assert.equal(share.authority, 'com.haroon.inflow.autopilot');
     assert.deepEqual(share.columns.map((c) => [c, share.types[c]]), want.columns, share.path);
     assert.equal(share.maxRows, want.maxRows);
@@ -118,4 +119,20 @@ test('a debit row with a card number for an account, a fractional amount or a mi
   const asks: { text: string }[] = json('packages/autopilot-contract/fixtures/ask-items-rows.sample.json');
   assert.ok(asks.every((r) => r.text.length <= 4000));
   assert.throws(() => assertRowShape(INFLOW_ASK_ITEMS_SHARE, { id: 1, app: 'Messages', sender: undefined, text: 'x', at: 1 }), /sender must be string\?/);
+});
+
+test('the briefing and debit rows in the cross-app flow fixtures fit the shares Halo and Nexus read', () => {
+  const briefing = json('packages/app-link-contract/fixtures/flows/briefing.json');
+  assert.deepEqual(briefing.columns, [...INFLOW_BRIEFING_SHARE.columns]);
+  for (const row of briefing.rows) {
+    assertRowShape(INFLOW_BRIEFING_SHARE, row);
+    assert.ok(row.text.length <= 60 && (row.personal === 0 || row.personal === 1));
+    // Spend, medicine, steps and who is home are always served as personal.
+    if (['medicine', 'steps', 'spent', 'home'].includes(row.kind)) assert.equal(row.personal, 1, row.kind);
+  }
+  assert.ok(briefing.rows.length <= INFLOW_BRIEFING_SHARE.maxRows);
+  for (const row of json('packages/app-link-contract/fixtures/flows/receipt-link.json').debits) {
+    assertRowShape(INFLOW_DEBITS_SHARE, row);
+    assert.doesNotMatch(row.account, /\d{5,}/, 'at most the last four digits');
+  }
 });

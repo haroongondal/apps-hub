@@ -9,6 +9,8 @@ import { EditScreen } from './src/EditScreen.tsx';
 import { EntryScreen } from './src/EntryScreen.tsx';
 import { ImportScreen } from './src/ImportScreen.tsx';
 import { PasswordCheckScreen } from './src/PasswordCheckScreen.tsx';
+import { RecoveryCheckScreen } from './src/RecoveryCheckScreen.tsx';
+import { SaveBackupScreen } from './src/BackupScreens.tsx';
 import { AuthenticatorImportScreen } from './src/AuthenticatorImportScreen.tsx';
 import { SettingsScreen, type SettingsFlow } from './src/SettingsScreen.tsx';
 import { ChangePasswordScreen, FingerprintScreen, NewRecoveryKeyScreen } from './src/SettingsFlows.tsx';
@@ -16,12 +18,15 @@ import { SetupScreen } from './src/SetupScreen.tsx';
 import { SyncScreen } from './src/SyncScreen.tsx';
 import { UnlockScreen } from './src/UnlockScreen.tsx';
 import { VaultScreen, type VaultView } from './src/VaultScreen.tsx';
+import { forgetSessionCheck } from './src/vault-hints.ts';
 
 type Tab = 'vault' | 'settings';
 type Route =
   | { name: 'tabs' }
-  | { name: 'entry'; id: string; fromCheck?: boolean }
+  | { name: 'entry'; id: string; fromCheck?: boolean; notice?: string | null }
   | { name: 'check' }
+  | { name: 'backIn' }
+  | { name: 'backup' }
   | { name: 'edit'; id: string | null }
   | { name: 'import' }
   | { name: 'authenticator' }
@@ -52,6 +57,8 @@ const FLOW_ROUTES: Record<SettingsFlow, Route> = {
   imports: { name: 'imports' },
   deleteAll: { name: 'deleteAll' },
   check: { name: 'check' },
+  backIn: { name: 'backIn' },
+  backup: { name: 'backup' },
 };
 const NO_VIEW: VaultView = { kind: 'login', query: '' };
 const DISCARDED = 'Strongroom locked, so your unsaved changes were discarded.';
@@ -87,15 +94,18 @@ function Home() {
   const settingUp = inSetup || (status !== null && !status.setUp);
 
   // Never while a key derivation is pending: the bridge's sync calls would wait on it.
-  const refresh = useCallback(() => {
+  const reread = useCallback((read: () => Status) => {
     if (deriving()) return;
     try {
-      setStatus(Vault.getStatus());
+      setStatus(read());
       setFault(null);
     } catch (e) {
       setFault(messageOf(e));
     }
   }, []);
+  const refresh = useCallback(() => reread(() => Vault.getStatus()), [reread]);
+  // After a background sync: not the owner's use, so it doesn't push back the auto-lock.
+  const refreshQuietly = useCallback(() => reread(() => Vault.peekStatus()), [reread]);
 
   useEffect(() => {
     Vault.setPalette(JSON.stringify({ light: palette('strongroom', 'light'), dark: palette('strongroom', 'dark') }));
@@ -118,6 +128,7 @@ function Home() {
       setDiscarded(false);
       return;
     }
+    forgetSessionCheck(); // the next unlock runs Password check again
     setDiscarded(route.name === 'edit');
     setRoute(TABS_ROUTE);
     setTab('vault');
@@ -175,13 +186,15 @@ function Home() {
 
   if (route.name === 'entry') {
     const back = route.fromCheck ? () => setRoute(FLOW_ROUTES.check) : home;
-    return <EntryScreen id={route.id} onBack={back} onEdit={() => setRoute({ name: 'edit', id: route.id })} onLocked={refresh} />;
+    return <EntryScreen id={route.id} notice={route.notice ?? null} onBack={back} onEdit={() => setRoute({ name: 'edit', id: route.id })} onLocked={refresh} />;
   }
   if (route.name === 'check') return <PasswordCheckScreen onBack={home} onOpen={(id) => setRoute({ name: 'entry', id, fromCheck: true })} onLocked={refresh} />;
   if (route.name === 'edit') {
     const { id } = route;
-    return <EditScreen id={id} onBack={() => setRoute(id === null ? TABS_ROUTE : { name: 'entry', id })} onSaved={(saved) => setRoute({ name: 'entry', id: saved })} onLocked={refresh} />;
+    return <EditScreen id={id} onBack={() => setRoute(id === null ? TABS_ROUTE : { name: 'entry', id })} onSaved={(saved, notice) => setRoute({ name: 'entry', id: saved, notice })} onLocked={refresh} />;
   }
+  if (route.name === 'backup') return <SaveBackupScreen onBack={home} onDone={finishFlow} onLocked={refresh} />;
+  if (route.name === 'backIn') return <RecoveryCheckScreen onBack={home} onLocked={refresh} />;
   if (route.name === 'import') return <ImportScreen onBack={home} onDone={home} onLocked={refresh} />;
   if (route.name === 'authenticator') return <AuthenticatorImportScreen onBack={home} onDone={home} onLocked={refresh} />;
   if (route.name === 'imports') return <ImportsScreen onBack={home} onLocked={refresh} />;
@@ -204,12 +217,14 @@ function Home() {
           <VaultScreen
             status={status}
             refresh={refresh}
+            refreshQuietly={refreshQuietly}
             view={view}
             onView={setView}
             onOpen={(id) => setRoute({ name: 'entry', id })}
             onEdit={(id) => setRoute({ name: 'edit', id })}
             onAdd={() => setRoute({ name: 'edit', id: null })}
             onOpenSync={() => openFlow('sync')}
+            onOpenCheck={() => openFlow('check')}
           />
         ) : (
           <SettingsScreen status={status} refresh={refresh} notice={notice} onOpen={openFlow} />

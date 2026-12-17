@@ -48,6 +48,13 @@ test('a negated domain exempts that site from the selector', async () => {
   assert.deepEqual(out.cosmetic.unhide, { 'foo.com': ['.ad'], 'sub.bar.com': ['.zzz'] });
 });
 
+test('an exception that leaves out sites with ~ is skipped: it must not unhide or allow everywhere else', async () => {
+  const out = await compileFilters('##.ad\n~foo.com#@#.ad\n~foo.com#@#+js()', { firstId: 1 });
+  assert.deepEqual(out.cosmetic.unhide, {});
+  assert.deepEqual(out.cosmetic.scriptletExcept, {});
+  assert.deepEqual(out.skipped.map((e) => [e.line, e.reason]), [[2, 'negated-exception'], [3, 'negated-exception']]);
+});
+
 test('filter domains are keyed the way Chrome gives hostnames, and * means every site', async () => {
   const out = await compileFilters('Пример.рф##.ad\nExample.COM##.x\n*##.all\n||пример.рф^', { firstId: 1 });
   assert.deepEqual(out.cosmetic.hide, { 'xn--e1afmkfd.xn--p1ai': ['.ad'], 'example.com': ['.x'] });
@@ -249,4 +256,64 @@ test('stripSections drops the named sections up to the next one', () => {
     stripSections('a\n! easylist_cookie_general_block.txt\nb\n! fanboy_social_general_block.txt\nc', ['easylist_cookie_']),
     'a\n! fanboy_social_general_block.txt\nc',
   );
+});
+
+test('$badfilter cancels a hide or $document exception wherever it comes, with the options in any order', async () => {
+  const out = await compileFilters(
+    [
+      '@@||c.com^$generichide,badfilter',
+      '@@||c.com^$generichide',
+      '@@||a.com^$document',
+      '@@||a.com^$document,badfilter',
+      '@@||e.com^$third-party,elemhide',
+      '@@||e.com^$badfilter,elemhide,third-party',
+      '@@||kept.com^$elemhide',
+      '@@||kept.com^$generichide,badfilter',
+    ].join('\n'),
+    { firstId: 1 },
+  );
+  assert.deepEqual(out.cosmetic.generichide, []);
+  assert.deepEqual(out.cosmetic.elemhide, ['kept.com']);
+  assert.deepEqual(out.cosmetic.scriptletExcept, {}, 'a cancelled $document exception leaves scriptlets on');
+  assert.deepEqual(out.rules, []);
+  assert.deepEqual(out.errors, []);
+});
+
+test('a $removeparam name that is not ASCII is an error on its line, since Chrome refuses a urlFilter that is not ASCII', async () => {
+  const out = await compileFilters(['||a.com^', '$removeparam=ü,domain=a.com', '||x.com^$removeparam=ref', '||x.com^$removeparam=név'].join('\n'), { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [2, 4]);
+  assert.match(out.errors[0].reason, /plain ASCII/);
+  assert.deepEqual(out.rules.map((r) => r.id), [1, 2], 'ids stay contiguous');
+  for (const r of out.rules) assert.doesNotMatch(String(r.condition.urlFilter), /[^\x00-\x7f]/);
+  assert.equal(out.sources[2], '||x.com^$removeparam=ref');
+});
+
+test('a repeated filter Chrome would refuse is an error on each of its lines, not only the last', async () => {
+  const out = await compileFilters('||x.example^$removeparam=über\n||ok.example^\n||x.example^$removeparam=über', { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [1, 3]);
+  assert.equal(out.rules.length, 1);
+});
+
+test('a block filter whose address is only | * and ^ is too general too: ^ matches the end of every address', async () => {
+  const out = await compileFilters(['||*^', '*^$script', '||*^*$third-party', '|*^|$image', '^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image'].join('\n'), { firstId: 1 });
+  assert.deepEqual(out.errors.map((e) => e.line), [1, 2, 3, 4]);
+  for (const e of out.errors) assert.match(e.reason, /too general: add an address/);
+  assert.deepEqual(Object.values(out.sources), ['^ad^', '||a.com^', '*^$script,domain=a.com', '@@||*^$image']);
+});
+
+// Edges a hand-run mutation pass (Wave 19) found untested.
+test('with no regexLimit, Chrome\'s own cap of 1000 regex rules applies', async () => {
+  const lines = Array.from({ length: 1001 }, (_, i) => `/ban${i}er[0-9]/`).join('\n');
+  const out = await compileFilters(lines, { firstId: 1 });
+  assert.deepEqual(out.errors, []);
+  assert.equal(out.rules.filter((r) => r.condition.regexFilter).length, 1000);
+  assert.deepEqual(out.dropped, { 'regex-limit': 1 });
+});
+
+test('a rule that matches every address is still allowed when $to= limits where the request goes', async () => {
+  for (const line of ['||*^$to=example.com', '*$to=example.com', '$to=example.com']) {
+    const out = await compileFilters(line, { firstId: 1 });
+    assert.deepEqual(out.errors, [], line);
+    assert.equal(out.rules.length, 1, line);
+  }
 });

@@ -272,6 +272,10 @@ export class ScanService {
     return this.d.store.pageTexts(itemId);
   }
 
+  setPageText(itemId: string, pageId: string, text: string): Promise<boolean> {
+    return this.d.store.setPageText(itemId, pageId, text);
+  }
+
   async imagePaths(itemId: string, pageIds?: string[]): Promise<string[]> {
     const all = await this.d.store.pages(itemId);
     if (pageIds) {

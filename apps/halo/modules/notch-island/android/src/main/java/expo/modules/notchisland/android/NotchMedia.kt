@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import expo.modules.notchisland.core.AlarmSnapshot
+import expo.modules.notchisland.core.LinkCardRow
 import expo.modules.notchisland.core.MessageSnapshot
 import expo.modules.notchisland.core.ProgressSnapshot
 import expo.modules.notchisland.core.RingShown
@@ -29,6 +30,8 @@ object NotchMedia {
   @Volatile var message: MessageInfo? = null
   // Wall-clock time the open pill last folded; a message posted before it has been seen.
   @Volatile var messageSeenUntil = 0L
+  // I9: set by Halo's links; built at each bind from what Halo already read, and null while the phone is locked.
+  @Volatile var links: (() -> LinkCardRow?)? = null
   @Volatile var onChange: (() -> Unit)? = null
 
   private val main = Handler(Looper.getMainLooper())

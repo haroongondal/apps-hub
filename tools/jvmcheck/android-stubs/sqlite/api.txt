@@ -1,0 +1,2 @@
+# androidx.sqlite:sqlite 2.5.0
+stub:annotation

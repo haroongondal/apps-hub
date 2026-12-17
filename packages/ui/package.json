@@ -13,7 +13,7 @@
   },
   "scripts": {
     "build:css": "node scripts/build-css.ts",
-    "test": "node --test src/__tests__/tokens.test.ts src/__tests__/web-css.test.ts",
+    "test": "node --test src/__tests__/tokens.test.ts src/__tests__/web-css.test.ts src/__tests__/script.test.ts src/__tests__/undo.test.ts src/__tests__/a11y.test.ts src/__tests__/screens-static.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {

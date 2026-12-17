@@ -188,20 +188,24 @@
   });
 
   window.native = {
-    saveFile: ({ name, ext, data, filePath }) => {
+    saveFile: async ({ name, ext, data, filePath }) => {
       // binary exports (png/jpg/pdf) cross as base64; json and svg are strings. The page refuses
       // exports over 30 MB (SPEC §14.3), because the bridge stalls around 40 MB.
-      let base64 = null, text = null;
-      if (data instanceof Uint8Array) {
-        if (data.length > 30_000_000) {
-          toast('This image is too big to save. Choose a smaller size.');
-          return Promise.resolve(null);
-        }
-        base64 = b64(data);
-      } else {
-        text = String(data);
+      // All pages hands over one image per page: each is saved as its own file, "Poster-1.png",
+      // "Poster-2.png" and so on (the Mac's naming), one after another; the first path comes back.
+      const list = Array.isArray(data) ? data : [data];
+      if (list.some(d => d instanceof Uint8Array && d.length > 30_000_000)) {
+        toast('This image is too big to save. Choose a smaller size.');
+        return null;
       }
-      return call('saveFile', { name, ext, base64, text, filePath: filePath ?? null });
+      const names = list.length > 1 ? list.map((_, i) => name.replace(/(\.\w+)?$/, `-${i + 1}$1`)) : [name];
+      let first = null;
+      for (let i = 0; i < list.length; i++) {
+        const d = list[i], bytes = d instanceof Uint8Array;
+        const path = await call('saveFile', { name: names[i], ext, base64: bytes ? b64(d) : null, text: bytes ? null : String(d), filePath: list.length > 1 ? null : filePath ?? null });
+        if (i === 0) first = path;
+      }
+      return first;
     },
     openDesign: () => call('openDesign'),
     readAutosave: () => call('readAutosave'),

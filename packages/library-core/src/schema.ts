@@ -45,8 +45,9 @@ CREATE TRIGGER items_ad AFTER DELETE ON items BEGIN
   DELETE FROM items_fts WHERE rowid = old.rid;
 END;
 `,  // Nexus: adds note, audio and image items. SQLite can't alter a CHECK, so items is rebuilt with
-  // the same rid (items_fts.rowid). DROP TABLE cascades every table that references items (only
-  // item_tags at this step; a later rebuild must also keep aside the kn_* and feature tables).
+  // the same rid (items_fts.rowid). migrate runs steps with foreign keys off, so the DROP deletes no
+  // referencing rows (scan_pages, item_tags); the tags it keeps aside are then still there, hence OR IGNORE.
+  // Edited after shipping: only a database still at version 1 runs it, so no phone past it is affected.
   `
 CREATE TEMP TABLE keep_item_tags AS SELECT item_id, tag_id FROM item_tags;
 CREATE TABLE items_new (
@@ -69,7 +70,7 @@ CREATE INDEX items_updated ON items (updated_at DESC);
 CREATE TRIGGER items_ad AFTER DELETE ON items BEGIN
   DELETE FROM items_fts WHERE rowid = old.rid;
 END;
-INSERT INTO item_tags (item_id, tag_id) SELECT item_id, tag_id FROM temp.keep_item_tags;
+INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, tag_id FROM temp.keep_item_tags;
 DROP TABLE temp.keep_item_tags;
 `,
   `
@@ -100,5 +101,27 @@ CREATE TABLE item_due (
   due_at  INTEGER NOT NULL                  -- ms since epoch, UTC
 );
 CREATE INDEX item_due_at ON item_due (due_at);
+`,  // Later rebuilds of items must keep this table too (DROP cascades it).
+  `
+-- When a scanned document (an ID card, a licence, car papers) expires, as the owner typed or confirmed it. A calendar day, not a time.
+CREATE TABLE item_expiry (
+  item_id    TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  expires_on TEXT NOT NULL                  -- YYYY-MM-DD
+);
+`,  // Later rebuilds of items must keep this table too (DROP cascades it).
+  `
+-- Deletes take a word out of the index segments at once, instead of leaving it there until a merge; optimize clears what
+-- earlier deletes left behind (copies of other apps' messages the owner has since turned off).
+INSERT INTO items_fts (items_fts, rank) VALUES ('secure-delete', 1);
+INSERT INTO items_fts (items_fts) VALUES ('optimize');
+`,
+  `
+-- The search fold grew (owner, 2026-12-02: heh and yeh forms, native digits, the soft hyphen; §4.3). Every row indexed
+-- before is listed here and folded again by refoldSearch in the background, a batch per transaction; a row leaves the
+-- list only in the transaction that rewrites it, so a kill loses nothing and the next start carries on.
+CREATE TABLE fts_refold (
+  rid INTEGER PRIMARY KEY REFERENCES items(rid) ON DELETE CASCADE
+);
+INSERT INTO fts_refold (rid) SELECT rid FROM items;
 `,  // Later rebuilds of items must keep this table too (DROP cascades it).
 ];

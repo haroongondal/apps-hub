@@ -2,6 +2,8 @@ import type { Item } from '@apps-hub/library-core';
 import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 
+import { emit } from '../nexus/worker';
+
 import { newId } from './ids';
 import { openLibrary } from './open-library';
 import { exportDir, itemDir, itemFile } from './paths';
@@ -32,7 +34,9 @@ export async function addPdf(uri: string, folderId: string | null, name?: string
     tmp.move(itemFile(id, 'document.pdf'));
     const title = titleOf(name ?? decodeURIComponent(source.uri.split('/').pop() ?? ''));
     // Files first, row second: a crash in between leaves a directory the start-up sweep removes.
-    return await lib.createItem({ id, kind: 'pdf', title, folderId, sizeBytes: dirSize(id) });
+    const item = await lib.createItem({ id, kind: 'pdf', title, folderId, sizeBytes: dirSize(id) });
+    emit(); // the PDF text reader listens for this, so a PDF nobody opens is read at once
+    return item;
   } catch (error) {
     dir.delete();
     throw error;

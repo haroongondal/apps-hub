@@ -26,7 +26,8 @@ describe('schema registry', () => {
   it('lists every file in the repo that declares or opens a database', () => {
     const declares = /SQLiteOpenHelper\(|PRAGMA user_version\s*=|SCHEMA_VERSION\s*=|\bDB_VERSION\s*=|export const \w+_STEPS: readonly string\[\]|openDatabaseAsync\(|openOrCreateDatabase\(/;
     const skip = /node_modules|\/__tests__\/|\/test\/|\.test\.|^apps\/(autonomous-browsing|sieve|strongroom-extension|pdf-editor-desktop|design-editor)\//;
-    const known = new Set(Object.values(SCHEMAS).flat().map((s) => s.file));
+    // A database opened in one file with its version kept in another names the opener in `openedIn`.
+    const known = new Set(Object.values(SCHEMAS).flat().flatMap((s) => [s.file, ...(s.kind === 'const' && s.openedIn ? [s.openedIn] : [])]));
     const files = execFileSync('git', ['ls-files', 'apps', 'packages'], { cwd: ROOT, encoding: 'utf8' })
       .split('\n')
       .filter((f) => /\.(kt|java|swift|ts|tsx)$/.test(f) && !skip.test(f));
@@ -45,6 +46,21 @@ describe('countSteps', () => {
   });
 });
 
+describe('countSteps against the real migration lists', () => {
+  // The rollback guard reads the step count from source text; the app migrates by the array's real length. A string
+  // joined with `+`, a spread or a computed entry would make the two differ, so compare them for every steps source.
+  it('counts exactly as many steps as each array really holds', async () => {
+    const steps = Object.values(SCHEMAS).flat().filter((s): s is Extract<SchemaSource, { kind: 'steps' }> => s.kind === 'steps');
+    assert.ok(steps.length >= 3);
+    for (const s of steps) {
+      const mod = (await import(join(ROOT, s.file))) as Record<string, unknown>;
+      const list = mod[s.name];
+      assert.ok(Array.isArray(list), `${s.file}: ${s.name} is not exported as an array`);
+      assert.equal(countSteps(readFileSync(join(ROOT, s.file), 'utf8'), s.name), list.length, `${s.file}: ${s.name}`);
+    }
+  });
+});
+
 describe('readVersion', () => {
   const pragma: SchemaSource = { kind: 'const', db: 'd', file: 'f', pattern: /PRAGMA user_version = (\d+)/g, version: 0 };
   it('takes the highest match and null when nothing matches', () => {
@@ -59,7 +75,7 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM:
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim();
 
 const CLIP = (SCHEMAS.clipboard[0] as Extract<SchemaSource, { kind: 'const' }>).file;
-const clipSource = (v: number) => `class ClipStore : SQLiteOpenHelper(context, "clips.db", null, ${v}) {}\n`;
+const clipSource = (v: number) => `object ClipSchema {\n  const val VERSION = ${v}\n}\n`;
 function commit(repo: string, files: Record<string, string>): string {
   for (const [f, text] of Object.entries(files)) {
     mkdirSync(join(repo, f, '..'), { recursive: true });
@@ -160,6 +176,56 @@ describe('checkSchemas', () => {
   it('has nothing to check for an app without a database or an unknown id', () => {
     assert.deepEqual(checkSchemas(repo, 'deputy', v1, [v2]), []);
     assert.deepEqual(checkSchemas(repo, 'nope', v1, [v2]), []);
+  });
+
+  it('reads a Clipboard build from before ClipSchema, where ClipStore held the version', () => {
+    const clip = SCHEMAS.clipboard[0] as Extract<SchemaSource, { kind: 'const' }>;
+    const former = clip.formerly?.[0];
+    assert.ok(former, 'Clipboard names where the clips.db version lived before ClipSchema.kt');
+    assert.equal(clip.openedIn, former.file);
+    const store = (v: number) => `class ClipStore : SQLiteOpenHelper(context, "clips.db", null, ${v}) {}\n`;
+    const moved = newRepo('clip-moved');
+    const o2 = commit(moved, { [former.file]: store(2) });
+    const m3 = commit(moved, { [former.file]: 'class ClipStore : SQLiteOpenHelper(context, "clips.db", null, ClipSchema.VERSION) {}\n', [clip.file]: clipSource(3) });
+    assert.deepEqual(checkSchemas(moved, 'clipboard', o2, [m3])[0], { app: 'clipboard', db: 'clips.db', target: 2, current: 3, verdict: 'newer' });
+    assert.equal(checkSchemas(moved, 'clipboard', m3, [o2])[0].verdict, 'ok');
+  });
+
+  it('reads an older build where it kept the constant before it moved (Inflow before InflowMigration)', () => {
+    const inflow = SCHEMAS.inflow[0] as Extract<SchemaSource, { kind: 'const' }>;
+    const former = inflow.formerly?.[0];
+    assert.ok(former, 'Inflow names where SCHEMA_VERSION lived before InflowMigration.kt');
+    const store = (v: number) => `class SqlItemStore {\n  companion object {\n    private const val SCHEMA_VERSION = ${v}\n  }\n}\n`;
+    const moved = newRepo('moved');
+    const o11 = commit(moved, { [former.file]: store(11) });
+    const o12 = commit(moved, { [former.file]: store(12) });
+    const m12 = commit(moved, { [former.file]: 'class SqlItemStore {}\n', [inflow.file]: 'object InflowMigration {\n  const val SCHEMA_VERSION = 12\n}\n' });
+    const m13 = commit(moved, { [inflow.file]: 'object InflowMigration {\n  const val SCHEMA_VERSION = 13\n}\n' });
+    const check = (target: string, refs: string[]) => checkSchemas(moved, 'inflow', target, refs)[0];
+    assert.deepEqual(check(o12, [m12]), { app: 'inflow', db: inflow.db, target: 12, current: 12, verdict: 'ok' });
+    assert.deepEqual(check(o11, [m12]), { app: 'inflow', db: inflow.db, target: 11, current: 12, verdict: 'newer' });
+    assert.deepEqual(check(m12, [o11, m13]), { app: 'inflow', db: inflow.db, target: 12, current: 13, verdict: 'newer' });
+    // Where the file was moved, the old location is never read, even if it still holds a stale constant.
+    const stale = commit(moved, { [former.file]: store(99) });
+    assert.equal(check(stale, [m13]).target, 13);
+    // An old location without the constant still cannot be read.
+    const gone = newRepo('gone');
+    const g = commit(gone, { [former.file]: 'class SqlItemStore {}\n' });
+    const g2 = commit(gone, { [inflow.file]: 'object InflowMigration {\n  const val SCHEMA_VERSION = 12\n}\n' });
+    assert.equal(checkSchemas(gone, 'inflow', g, [g2])[0].verdict, 'unknown');
+  });
+
+  it('reads the real Inflow build from just before its upgrade moved (when this checkout has it)', (t) => {
+    const before = '7a5a975d^';
+    try {
+      execFileSync('git', ['cat-file', '-e', `${before}:apps/inflow`], { cwd: ROOT, stdio: 'ignore' });
+    } catch {
+      t.skip('commit 7a5a975d is not in this checkout');
+      return;
+    }
+    const [c] = checkSchemas(ROOT, 'inflow', before, ['HEAD']);
+    assert.equal(c.target, 12);
+    assert.equal(c.verdict, 'ok');
   });
 
   it('reads the real tree: every registered database is readable at HEAD', () => {

@@ -51,7 +51,10 @@ class AiHubService : Service() {
       }
       val c = caller()
       val deny = c.decision as? Decision.Deny
-      if (deny == null) return worker.submit(c, requestJson, attachment, callback)
+      if (deny == null) {
+        Heartbeat.beat(this@AiHubService)
+        return worker.submit(c, requestJson, attachment, callback)
+      }
       runCatching { attachment?.close() }
       try {
         callback.onError(Request.idOf(requestJson), "denied", deny.reason)

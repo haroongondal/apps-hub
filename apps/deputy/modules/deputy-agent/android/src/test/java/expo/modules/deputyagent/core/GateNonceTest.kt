@@ -33,14 +33,14 @@ class GateNonceTest {
 
   @Test fun anAnswerAtTheDeadlineIsDroppedEvenWithNoRunWaiting() {
     var now = 0L
-    val gates = Gates { now }
+    val gates = Gates(now = { now })
     val gate = gates.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send")
     now = gate.expiresAt
     assertFalse(gates.resolve(gate.id, approve = true, text = null))
   }
 
   @Test fun aLongDraftIsCutWithAMark() {
-    val gate = Gates { 0L }.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send", draftText = "a".repeat(250))
+    val gate = Gates(now = { 0L }).open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send", draftText = "a".repeat(250))
     assertEquals(200, gate.draftText!!.length)
     assertTrue(gate.draftText!!.endsWith("…"))
   }
@@ -82,5 +82,28 @@ class GateNonceTest {
     runCurrent()
     assertTrue(gates.resolve(gate.id, approve = true, text = "Ali K"))
     assertEquals(Answer(approved = false, text = "Ali K"), answer.await())
+  }
+
+  @Test fun aNewGateEndsTheWaitOnTheOneBeforeIt() = runTest {
+    val gates = Gates(now = { testScheduler.currentTime })
+    val first = gates.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send")
+    val waiting = async { runCatching { gates.await(first) }.getOrNull() }
+    runCurrent()
+    gates.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Pay")
+    runCurrent()
+    assertTrue("the first wait must end now, not after five minutes", waiting.isCompleted)
+    assertNull(waiting.await())
+    assertFalse(gates.resolve(first.id, approve = true, text = null))
+  }
+
+  @Test fun waitingOnAReplacedGateNeverTakesTheNewGatesApproval() = runTest {
+    val gates = Gates(now = { testScheduler.currentTime })
+    val old = gates.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Send")
+    val new = gates.open("r1", GateKind.CONFIRM, "Chat", "Tap", "Pay")
+    val stale = async { gates.await(old) }
+    runCurrent()
+    assertTrue(gates.resolve(new.id, approve = true, text = null))
+    runCurrent()
+    assertNull(stale.await())
   }
 }

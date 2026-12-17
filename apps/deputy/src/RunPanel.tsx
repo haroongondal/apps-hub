@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Keyboard, Pressable, View } from 'react-native';
-import { Button, Field, Group, Notice, Pill, Readout, Row, Text, space, useTheme, type Tone } from '@apps-hub/ui';
+import { Keyboard, View } from 'react-native';
+import { Button, Field, Group, Notice, Pill, Readout, Row, Text, space, type Tone } from '@apps-hub/ui';
 import DeputyAgent, { type Gate, type RunEvent, type RunSnapshot, type RunStatus, type ServiceState } from 'deputy-agent';
+import { ENDING_LABELS, costLabel, endingActions, stepDetails, stepLine, type EndingAction } from './runText';
 import { canRun } from './setup';
+import { SpeakTask } from './SpeakTask';
+import { UntrustedWifiLine } from './UntrustedWifiLine';
 
 const VERDICTS: Record<Extract<RunEvent, { type: 'step' }>['verdict'], { label: string; tone: Tone }> = {
   allow: { label: 'Allowed', tone: 'neutral' },
@@ -21,12 +24,15 @@ const ENDINGS: Record<RunStatus, { title: string; tone: Tone }> = {
   interrupted: { title: 'The task was cut off', tone: 'warn' },
 };
 
-export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () => void }) {
+// The run the Task field started and its exact text: only that one gets Try again (see endingActions). Kept outside the
+// component so it outlives a tab switch, and only in memory: it is gone when Deputy's process ends.
+const own: { last: { runId: string; task: string } | null } = { last: null };
+
+export function RunPanel({ state, refresh, onRaiseLimit }: { state: ServiceState; refresh: () => void; onRaiseLimit: () => void }) {
   const [task, setTask] = useState('');
   const [run, setRun] = useState<RunSnapshot>(() => DeputyAgent.getRun());
   const [error, setError] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  const [speechError, setSpeechError] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
 
   useEffect(() => setRun(DeputyAgent.getRun()), [state]);
   useEffect(() => {
@@ -35,29 +41,25 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
   }, []);
 
   const start = (text: string) => {
-    const { error } = DeputyAgent.startRun(text.trim());
+    const { runId, error } = DeputyAgent.startRun(text.trim());
+    if (runId) own.last = { runId, task: text.trim() };
     setError(error);
     setRun(DeputyAgent.getRun());
     refresh();
   };
 
-  // Any installed app can answer the speech request, so what it heard waits in the field for the owner's Run tap.
-  const speak = async () => {
-    setListening(true);
-    setSpeechError(null);
-    try {
-      const heard = await DeputyAgent.listen('What should Deputy do?');
-      if (heard?.trim()) setTask(heard);
-    } catch (e) {
-      setSpeechError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setListening(false);
-    }
-  };
-
   const steps = run.events.filter((e) => e.type === 'step');
   const end = run.events.find((e) => e.type === 'finished');
   const cost = run.events.reduce((usd, e) => ('costUsd' in e ? e.costUsd : usd), 0);
+  const ownStart = own.last !== null && own.last.runId === run.runId;
+  // The text of the last run, for Change the task: this field's own, else History's record of it.
+  const lastText = () => (ownStart ? own.last?.task : DeputyAgent.listRuns(5).find((r) => r.runId === run.runId)?.task) ?? '';
+  const act = (a: EndingAction) => {
+    if (a === 'retry') start(own.last?.task ?? '');
+    else if (a === 'edit') setTask(lastText());
+    else onRaiseLimit();
+  };
+  const actions = end?.type === 'finished' && !run.active ? endingActions(end.status, ownStart) : [];
 
   return (
     <>
@@ -66,7 +68,7 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
         footer={state.runActive ? 'Deputy is doing a task. Stop it to start another.' : canRun(state) ? undefined : 'Finish the setup rows marked To do first.'}
       >
         <View style={{ padding: space.lg, gap: space.md }}>
-          <MicButton onPress={speak} listening={listening} disabled={!canRun(state)} error={speechError} />
+          <SpeakTask onHeard={setTask} disabled={!canRun(state)} />
           <Field label="Or type it" value={task} onChangeText={setTask} placeholder="Open the clock app and tell me my next alarm" multiline />
           <Button label="Run" onPress={() => start(task)} disabled={!canRun(state) || task.trim() === ''} block />
           {error && (
@@ -85,60 +87,47 @@ export function RunPanel({ state, refresh }: { state: ServiceState; refresh: () 
                 {end.summary ?? ''}
               </Notice>
             )}
-            <Readout value={`$${cost.toFixed(4)}`} label={run.active ? 'Cost so far' : 'Cost'} />
+            {actions.length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                {actions.map((a, i) => (
+                  <Button
+                    key={a}
+                    label={ENDING_LABELS[a]}
+                    variant={i === 0 ? 'primary' : 'secondary'}
+                    onPress={() => act(a)}
+                    disabled={a === 'retry' && (!canRun(state) || state.runActive)}
+                  />
+                ))}
+              </View>
+            )}
+            <Readout value={costLabel(cost)} label={run.active ? 'Cost so far' : 'Cost'} />
             {run.active && <Button label="Stop" variant="danger" onPress={() => DeputyAgent.stopRun()} block />}
           </View>
-          {steps.map((s, i) => (s.type === 'step' ? <StepRow key={i} step={s} /> : null))}
+          {steps.map((s, i) => (s.type === 'step' ? <StepRow key={i} step={s} details={details} /> : null))}
+          {steps.length > 0 && <DetailsRow open={details} onToggle={() => setDetails((d) => !d)} />}
         </Group>
       )}
     </>
   );
 }
 
-const MIC = 112;
-
-function MicButton({ onPress, listening, disabled, error }: { onPress: () => void; listening: boolean; disabled: boolean; error: string | null }) {
-  const { c } = useTheme();
-  const off = disabled || listening;
-  return (
-    <View style={{ alignItems: 'center', gap: space.sm, paddingVertical: space.md }}>
-      <Pressable
-        onPress={onPress}
-        disabled={off}
-        accessibilityRole="button"
-        accessibilityLabel="Speak a task"
-        accessibilityHint="Deputy puts what you say in the task box for you to check and run"
-        accessibilityState={{ disabled: off, busy: listening }}
-        style={({ pressed }) => ({
-          width: MIC,
-          height: MIC,
-          borderRadius: MIC / 2,
-          backgroundColor: c.accent,
-          alignItems: 'center',
-          justifyContent: 'center',
-          opacity: off ? 0.5 : pressed ? 0.8 : 1,
-          transform: [{ scale: pressed && !off ? 0.96 : 1 }],
-        })}
-      >
-        {/* Drawn from Views: the app has no icon set, and emoji icons are off-limits. */}
-        <View style={{ alignItems: 'center' }}>
-          <View style={{ width: 20, height: 32, borderRadius: 10, backgroundColor: c.onAccent }} />
-          <View style={{ width: 32, height: 16, marginTop: -8, borderWidth: 3, borderTopWidth: 0, borderColor: c.onAccent, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }} />
-          <View style={{ width: 3, height: 6, backgroundColor: c.onAccent }} />
-          <View style={{ width: 16, height: 3, borderRadius: 1.5, backgroundColor: c.onAccent }} />
-        </View>
-      </Pressable>
-      <Text tone={error ? 'danger' : 'muted'} align="center">
-        {error ?? (listening ? 'Listening…' : 'Tap and say the task, then check it and tap Run.')}
-      </Text>
-    </View>
-  );
+/** A step as the owner reads it: the action and its result. With Details open, how long it took as a second line. */
+export function StepRow({ step: s, details = false }: { step: Extract<RunEvent, { type: 'step' }>; details?: boolean }) {
+  const timing = details ? stepDetails(s) : '';
+  return <Row title={`${s.n}. ${s.action}`} subtitle={timing ? `${stepLine(s)}\n${timing}` : stepLine(s)} trailing={<Pill {...VERDICTS[s.verdict]} />} />;
 }
 
-export function StepRow({ step: s }: { step: Extract<RunEvent, { type: 'step' }> }) {
-  const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-  const timing = s.modelMs > 0 ? ` (model ${secs(s.modelMs)}, action ${secs(s.actMs)})` : '';
-  return <Row title={`${s.n}. ${s.action}`} subtitle={`${s.app}: ${s.result}${timing}`} trailing={<Pill {...VERDICTS[s.verdict]} />} />;
+/** The one row that shows or hides the step timings (P2: developer numbers stay out of the owner's first view). */
+export function DetailsRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <Row
+      title={open ? 'Hide details' : 'Details'}
+      subtitle={open ? undefined : 'How long each step took'}
+      onPress={onToggle}
+      accessibilityState={{ expanded: open }}
+      accessibilityHint={open ? 'Hides the step timings' : 'Shows how long Deputy thought and acted at each step'}
+    />
+  );
 }
 
 function GateCard({ gate, onAnswered }: { gate: Gate; onAnswered: () => void }) {
@@ -174,6 +163,8 @@ function GateCard({ gate, onAnswered }: { gate: Gate; onAnswered: () => void }) 
         {gate.reason && <Text tone="muted">{`Deputy says: ${gate.reason}`}</Text>}
         <Button label="Approve" onPress={() => answer(true, null)} block />
         <Button label="Deny" variant="secondary" onPress={() => answer(false, null)} block />
+        {/* Below the buttons, so the line appearing never moves Approve or Deny under a finger. */}
+        {gate.payment === true && <UntrustedWifiLine />}
         {stale && <Text tone="muted">That request has expired or was already answered.</Text>}
       </View>
     </Notice>

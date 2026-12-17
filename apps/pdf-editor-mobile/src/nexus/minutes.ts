@@ -10,7 +10,7 @@ export function makeMinutes(itemId: string): Promise<void> {
   const running = making.get(itemId);
   if (running) return running;
   const run = openKnowledge()
-    .then((kn) => kn.makeMinutes(itemId, (system, user) => ai.complete(system, user, true)))
+    .then((kn) => kn.makeMinutes(itemId, (system, user) => ai.complete(system, user, true), { nonce: ai.nonce }))
     .then(() => void kick().catch(() => {})) // embeds the new minutes for Ask; if this fails the queued job runs on the next start
     .finally(() => {
       making.delete(itemId);

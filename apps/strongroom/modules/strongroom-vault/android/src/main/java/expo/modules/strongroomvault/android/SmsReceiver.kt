@@ -14,6 +14,8 @@ class SmsReceiver : BroadcastReceiver() {
   // disk, logs, or contacts anything, so it works while the vault is locked (a code is not
   // vault content).
   override fun onReceive(context: Context, intent: Intent) {
+    // An explicit intent skips the filter: only the incoming-message broadcast is read (the manifest also requires BROADCAST_SMS).
+    if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
     if (context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) return
     if (!SmsToggle.on(context)) return
     runCatching {

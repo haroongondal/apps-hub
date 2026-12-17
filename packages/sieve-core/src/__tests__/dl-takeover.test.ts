@@ -258,3 +258,13 @@ test('categoryOf', () => {
 test('savePath', () => {
   assert.equal(savePath({ id: 'video', folder: 'Video', extensions: [] }, 'a.mp4'), 'Video/a.mp4');
 });
+test('sanitizeFileName: what chrome.downloads refuses is replaced or dropped, and Urdu, Arabic and emoji names stay', () => {
+  const cases: [string, string][] = [
+    ['~$report.docx', '_$report.docx'], ['v1~final.pdf', 'v1_final.pdf'],
+    ['رپورٹ‏.pdf', 'رپورٹ.pdf'], ['می‌خواهم.zip', 'میخواهم.zip'], ['‮gpj.exe', 'gpj.exe'], ['a﻿b.txt', 'ab.txt'],
+    ['ab.txt', 'a_b.txt'], ['a￾b.txt', 'a_b.txt'], ['a\ud800b.txt', 'a_b.txt'], ['a\u0085b.txt', 'a_b.txt'],
+    ['con', '_con'], ['NUL.txt', '_NUL.txt'], ['com3.tar.gz', '_com3.tar.gz'], ['Desktop.ini', '_Desktop.ini'],
+    ['console.log', 'console.log'], ['conference.pdf', 'conference.pdf'], ['تقرير 2026.pdf', 'تقرير 2026.pdf'], ['🎵 song.mp3', '🎵 song.mp3'],
+  ];
+  for (const [i, o] of cases) assert.equal(sanitizeFileName(i), o, JSON.stringify(i));
+});

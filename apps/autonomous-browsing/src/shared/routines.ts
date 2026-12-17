@@ -1,3 +1,5 @@
+import { MAX_ALLOWED_HOSTS, normaliseHost } from './nav-scope'
+import { fillTemplate, ownText } from './template'
 import type { ActionStep, RoutineDefinition, RoutineFile, StepRepair } from './types'
 
 type FieldSpec = 'string' | 'string?' | 'number?' | 'boolean?'
@@ -44,7 +46,7 @@ function checkFields(value: Record<string, unknown>, fields: Record<string, Fiel
     if (typeof found !== expected) throw new Error(`${at}.${key} must be a ${expected}`)
   }
   for (const key of Object.keys(value)) {
-    if (!skip.includes(key) && !(key in fields)) throw new Error(`${at} has unknown key "${key}"`)
+    if (!skip.includes(key) && !Object.hasOwn(fields, key)) throw new Error(`${at} has unknown key "${key}"`)
   }
 }
 
@@ -56,7 +58,8 @@ function assertStep(step: unknown, index: number): void {
   const at = `steps[${index}]`
   if (!isRecord(step) || typeof step['kind'] !== 'string') throw new Error(`${at} must be an object with a string "kind"`)
   const kind = step['kind']
-  const fields = STEP_FIELDS[kind]
+  // Own keys only: "constructor" or "__proto__" would otherwise find Object's own members.
+  const fields = Object.hasOwn(STEP_FIELDS, kind) ? STEP_FIELDS[kind] : undefined
   if (!fields) throw new Error(`${at} has unknown kind "${kind}"`)
   checkFields(step, fields, at, ['kind'])
   if (kind === 'wait' && step['ms'] === undefined && step['forSelector'] === undefined) {
@@ -85,7 +88,7 @@ function assertStep(step: unknown, index: number): void {
 
 export function assertRoutineDefinition(value: unknown): RoutineDefinition {
   if (!isRecord(value)) throw new Error('definition must be an object')
-  const extras = Object.keys(value).filter((k) => k !== 'steps' && k !== 'params')
+  const extras = Object.keys(value).filter((k) => k !== 'steps' && k !== 'params' && k !== 'allowedHosts')
   if (extras.length > 0) throw new Error(`definition has unknown keys: ${extras.join(', ')}`)
   const steps = value['steps']
   if (!Array.isArray(steps) || steps.length === 0) throw new Error('definition.steps must be a non-empty array')
@@ -98,7 +101,20 @@ export function assertRoutineDefinition(value: unknown): RoutineDefinition {
       checkFields(param, PARAM_FIELDS, `params.${name}`)
     }
   }
+  if (value['allowedHosts'] !== undefined) assertAllowedHosts(value['allowedHosts'])
   return value as unknown as RoutineDefinition
+}
+
+function assertAllowedHosts(hosts: unknown): void {
+  if (!Array.isArray(hosts)) throw new Error('definition.allowedHosts must be an array of hosts')
+  if (hosts.length > MAX_ALLOWED_HOSTS) {
+    throw new Error(`definition.allowedHosts can name at most ${MAX_ALLOWED_HOSTS} hosts`)
+  }
+  hosts.forEach((host, i) => {
+    if (typeof host !== 'string' || normaliseHost(host) !== host) {
+      throw new Error(`definition.allowedHosts[${i}] must be a bare host in lower case with a site name, such as example.com, and not a shared suffix such as co.uk`)
+    }
+  })
 }
 
 export const ROUTINE_FILE_FORMAT_VERSION = 1
@@ -184,14 +200,23 @@ export function describeStep(step: ActionStep): string {
   }
 }
 
+// Params arrive from the window and are stored with the run, so each must be text.
+export function assertParamValues(value: unknown): Record<string, string> {
+  if (!isRecord(value)) throw new Error('params must be an object')
+  for (const [name, param] of Object.entries(value)) {
+    if (typeof param !== 'string') throw new Error(`param "${name}" must be text`)
+  }
+  return value as Record<string, string>
+}
+
 export function requiredParams(definition: RoutineDefinition, params: Record<string, string>): string[] {
   const specs = Object.entries(definition.params ?? {})
-  const blank = specs.filter(([name, spec]) => spec.required && !params[name]?.trim())
+  const blank = specs.filter(([name, spec]) => spec.required && !ownText(params, name)?.trim())
   return blank.map(([name]) => name)
 }
 
 export function resolveStep(step: ActionStep, vars: Record<string, string>): ActionStep {
-  const fill = (value: string): string => value.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? '')
+  const fill = (value: string): string => fillTemplate(value, vars)
 
   switch (step.kind) {
     case 'navigate':

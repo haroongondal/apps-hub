@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { parseSongPage, songSearchUrl, type SongHit, type SongPage } from '@apps-hub/media-core';
+import type { SongHit, SongPage } from '@apps-hub/media-core';
+import { searchSongPage } from './song-search.ts';
 
 // The token is the person's own Freesound key, kept in the app's private folder. It is never built into the app.
 const TOKEN_FILE = () => `${FileSystem.documentDirectory}freesound.json`;
@@ -17,18 +18,7 @@ export async function loadToken(): Promise<string> {
 export const saveToken = (token: string) =>
   FileSystem.writeAsStringAsync(TOKEN_FILE(), JSON.stringify({ token: token.trim() }));
 
-export async function searchSongs(query: string, token: string, page: number): Promise<SongPage> {
-  let res: Response;
-  try {
-    res = await fetch(songSearchUrl(query, token, page));
-  } catch {
-    throw new Error("Couldn't reach Freesound. Check the connection and try again.");
-  }
-  if (res.status === 401 || res.status === 403) throw new Error('Freesound did not accept this key. Check it and try again.');
-  if (res.status === 429) throw new Error('Freesound is busy. Wait a minute and try again.');
-  if (!res.ok) throw new Error("Couldn't search Freesound. Try again.");
-  return parseSongPage(await res.json());
-}
+export const searchSongs = (query: string, token: string, page: number): Promise<SongPage> => searchSongPage(fetch, query, token, page);
 
 // A song is kept by its Freesound id, so picking it again reuses the file instead of downloading it twice.
 export async function downloadSong(hit: SongHit): Promise<{ uri: string; name: string; durationS: number }> {

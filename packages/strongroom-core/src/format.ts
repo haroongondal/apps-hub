@@ -1,7 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { KDF_DEFAULT, KDF_FLOOR, argon2id, hkdf, kdfInRange, kdfWeaker, open, randomBytes, seal, utf8 } from './crypto.ts';
 import type { KdfParams } from './crypto.ts';
-import { decodeEntry, encodeEntry } from './entry.ts';
+import { decodeEntry, encodeEntry, isInt32, parseStrictJson } from './entry.ts';
 import type { Entry } from './entry.ts';
 import { generateRecoveryKey } from './recovery-key.ts';
 
@@ -43,7 +43,12 @@ const READ_LABEL = 'strongroom/v1/read';
 const PASSWORD_WRAP_AAD = utf8('strongroom/v1/password-wrap');
 const RECOVERY_WRAP_AAD = utf8('strongroom/v1/recovery-wrap');
 
-export const toBase64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b));
+// In chunks: spreading a whole large record into one call overflows the stack (about 120 KB in V8).
+export function toBase64(b: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < b.length; i += 0x8000) binary += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
 
 export function fromBase64(s: string): Uint8Array {
   if (s.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new SyntaxError('bad base64');
@@ -63,7 +68,7 @@ export const headerToJson = (h: Header): string =>
 export function headerFromJson(text: string): Header | null {
   if (text.length > MAX_HEADER_CHARS) return null;
   try {
-    const o = JSON.parse(text);
+    const o = parseStrictJson(text) as any;
     const { memoryKiB, iterations, parallelism } = o.kdf;
     const h: Header = {
       version: o.version,
@@ -74,7 +79,7 @@ export function headerFromJson(text: string): Header | null {
     };
     if (o.accountKey === true) h.accountKey = true;
     else if (o.accountKey !== undefined) return null;
-    const ints = [h.version, memoryKiB, iterations, parallelism].every(Number.isInteger);
+    const ints = [h.version, memoryKiB, iterations, parallelism].every(isInt32);
     return ints && h.version === VERSION && h.salt.length === SALT_BYTES ? h : null;
   } catch {
     return null; // a SyntaxError, a missing field or a bad type all mean "not a header"

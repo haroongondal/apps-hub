@@ -6,11 +6,16 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OkHttpTransportTest {
@@ -73,5 +78,60 @@ class OkHttpTransportTest {
     assertEquals(200, post(port).code)
     assertEquals(200, post(port).code)
     assertEquals(2, accepted.get())
+  }
+
+  // A redirect from the API host must not send the prompt on: OkHttp re-sends a 307 or 308 POST with its body by default.
+  @Test fun aRedirectIsReturnedAsTheReplyAndThePromptGoesNowhereElse() {
+    ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { other ->
+      val reached = AtomicInteger()
+      thread(isDaemon = true) {
+        while (true) {
+          val s = try { other.accept() } catch (e: IOException) { break }
+          reached.incrementAndGet()
+          s.close()
+        }
+      }
+      for (code in listOf(301, 302, 303, 307, 308)) {
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { api ->
+          thread(isDaemon = true) {
+            val s = try { api.accept() } catch (e: IOException) { return@thread }
+            s.use {
+              readRequest(it.getInputStream())
+              val reply = "HTTP/1.1 $code Moved\r\nLocation: http://127.0.0.1:${other.localPort}/steal\r\nContent-Length: 0\r\n\r\n"
+              it.getOutputStream().apply { write(reply.toByteArray()); flush() }
+            }
+          }
+          assertEquals(code, post(api.localPort).code)
+        }
+      }
+      Thread.sleep(100)
+      assertEquals(0, reached.get())
+    }
+  }
+
+  // One 429 reply carrying `retryAfter` as its Retry-After header (none when null).
+  private fun limitedWith(retryAfter: String?): Long? = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { api ->
+    thread(isDaemon = true) {
+      val s = try { api.accept() } catch (e: IOException) { return@thread }
+      s.use {
+        readRequest(it.getInputStream())
+        val header = retryAfter?.let { v -> "Retry-After: $v\r\n" }.orEmpty()
+        it.getOutputStream().apply { write("HTTP/1.1 429 Too Many Requests\r\n${header}Content-Length: 2\r\n\r\n{}".toByteArray()); flush() }
+      }
+    }
+    post(api.localPort).also { assertEquals(429, it.code) }.retryAfterMs
+  }
+
+  @Test fun retryAfterIsReadAsSecondsOrAsAnHttpDateAndNeverAsANegativeWait() {
+    assertEquals(7_000L, limitedWith("7"))
+    assertEquals(1_500L, limitedWith(" 1.5 "))
+    assertEquals(0L, limitedWith("0"))
+    assertEquals("a wait in the past is no wait", 0L, limitedWith("-5"))
+    assertEquals(null, limitedWith(null))
+    assertEquals("not a number or a date", null, limitedWith("soon"))
+    val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT") }
+    val inThirty = limitedWith(format.format(Date(System.currentTimeMillis() + 30_000)))!!
+    assertTrue("an HTTP date 30 s ahead waits about 30 s, not $inThirty", inThirty in 28_000L..30_000L)
+    assertEquals("a date already past is no wait", 0L, limitedWith(format.format(Date(System.currentTimeMillis() - 60_000))))
   }
 }

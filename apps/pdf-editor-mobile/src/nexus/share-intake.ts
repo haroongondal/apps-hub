@@ -11,7 +11,7 @@ export interface SharedFile {
   mime: string;
   sniffed: Sniffed;
   size: number;
-  refused: 'too-big' | 'unreadable' | 'not-allowed' | null;
+  refused: 'too-big' | 'share-too-big' | 'unreadable' | 'not-allowed' | null;
 }
 
 export interface SharedPayload {
@@ -39,6 +39,7 @@ export type Refusal = Extract<IntakeEntry, { ok: false }>;
 
 export const MAX_ITEMS = 10;
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_SHARE_BYTES = 250 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_TEXT = 100_000;
@@ -50,6 +51,7 @@ const LABEL: Record<IntakeKind, string> = { pdf: 'PDF', link: 'Link', image: 'Ph
 export const SAY = {
   tooMany: `You can add up to ${MAX_ITEMS} files at a time. Share fewer and try again.`,
   tooBig: `This file is over ${MAX_FILE_BYTES / 1024 / 1024} MB, too big to add.`,
+  shareTooBig: `The files shared together are over ${MAX_SHARE_BYTES / 1024 / 1024} MB, so this one was left out. Share it on its own.`,
   imageTooBig: `This photo is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB, too big to add.`,
   unreadable: "Nexus couldn't read this file. Try sharing it again.",
   notAllowed: 'Nexus only takes files that another app shares with it.',
@@ -80,10 +82,18 @@ export function displayName(raw: string | null | undefined, fallback = 'Shared f
 export const titleOf = (name: string, fallback: string) => name.replace(/\.[^.\s]{1,8}$/, '').trim() || fallback;
 
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"'`]+/gi;
-const TRAILING = /[.,;:!?)\]}'"]+$/;
+const TRAILING = new Set('.,;:!?)]}\'"');
 const HOST = /^[\p{L}\p{N}.-]+(:\d{1,5})?$/u;
 
-export const linksIn = (text: string): string[] => (text.match(URL_IN_TEXT) ?? []).map((u) => u.replace(TRAILING, ''));
+// Trailing punctuation is cut by a walk from the end: a pattern ending in +$ is tried from every
+// position, so a long run of dots inside a link took quadratic time.
+const trimTrailing = (u: string) => {
+  let end = u.length;
+  while (end > 0 && TRAILING.has(u[end - 1])) end--;
+  return u.slice(0, end);
+};
+
+export const linksIn = (text: string): string[] => (text.match(URL_IN_TEXT) ?? []).map(trimTrailing);
 
 export function isSafeLink(url: string): boolean {
   const m = /^https?:\/\/([^/?#]*)/i.exec(url);
@@ -134,6 +144,7 @@ function classifyFile(f: SharedFile): IntakeEntry {
   const name = displayName(f.name);
   const no = (label: string, reason: string): IntakeEntry => ({ ok: false, label, name, reason });
   if (f.refused === 'too-big') return no('File', SAY.tooBig);
+  if (f.refused === 'share-too-big') return no('File', SAY.shareTooBig);
   if (f.refused === 'not-allowed') return no('File', SAY.notAllowed);
   if (f.refused !== null || f.file === null) return no('File', SAY.unreadable);
   if (f.size <= 0) return no('File', SAY.empty);
@@ -228,15 +239,17 @@ export interface LoadedShare {
 export const payloadFor = (loaded: LoadedShare | undefined, id: string | null): SharedPayload | null | undefined =>
   loaded && loaded.id === id ? loaded.payload : undefined;
 
+// An inbox dated more than a day ahead was written while the clock ran ahead: its age is unknown, so it goes too, rather than
+// keeping another app's files until the clock catches up with that date.
 export function staleInboxes(names: string[], now: number): string[] {
   return names.filter((n) => {
     const m = INBOX_ID.exec(n);
-    return !m || now - parseInt(m[1], 36) > INBOX_MAX_AGE_MS;
+    return !m || Math.abs(now - parseInt(m[1], 36)) > INBOX_MAX_AGE_MS;
   });
 }
 
 const SNIFFED = new Set<string>(Object.keys(SNIFFED_FAMILY));
-const REFUSED = new Set<unknown>([null, 'too-big', 'unreadable', 'not-allowed']);
+const REFUSED = new Set<unknown>([null, 'too-big', 'share-too-big', 'unreadable', 'not-allowed']);
 const str = (v: unknown): v is string => typeof v === 'string';
 const optStr = (v: unknown) => (str(v) ? v : null);
 

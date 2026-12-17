@@ -11,6 +11,7 @@ import { SystemRoutineStore } from '../src/main/db/system-routines'
 import { MAX_REVISIONS_PER_ROUTINE, RoutineNameConflictError, UserRoutineStore } from '../src/main/db/user-routines'
 import { RepairProposalStore, asStepRepair } from '../src/main/db/repair-proposals'
 import { MAX_LANDMARKS_PER_ORIGIN, SiteMemoryStore } from '../src/main/db/site-landmarks'
+import { ScheduleStore } from '../src/main/db/schedules'
 import { MAX_LANDMARK_FIELD_CHARS } from '../src/shared/site-memory'
 import { ROUTINE_FILE_FORMAT_VERSION, applyRepairs, assertRoutineFile, isLikeForLike } from '../src/shared/routines'
 import type { AutomationProgressEvent, ProgressStatus } from '../src/shared/types'
@@ -1179,6 +1180,42 @@ function refusedFacts(): Array<[string, Record<string, unknown>]> {
   assert(store.origins().length === 0, 'purge empties every origin')
   store.prune()
   assert(store.origins().length === 0, 'prune on an empty table is a no-op')
+}
+
+{
+  const store = new ScheduleStore(db)
+  const now = Date.UTC(2026, 5, 10, 7, 0)
+  const input = {
+    routineKind: 'system',
+    routineId: 'sys.a',
+    rule: { every: 'day', hour: 9, minute: 0 },
+    params: { url: 'https://status.example' }
+  }
+  const saved = store.save(input, 'UTC', now)
+  assert.equal(saved.nextDueAt, Date.UTC(2026, 5, 10, 9, 0), 'a new schedule counts from now')
+  assert.equal(saved.enabled, true, 'a new schedule is on')
+  assert.deepEqual(saved.params, { url: 'https://status.example' }, 'params round-trip')
+
+  const again = store.save({ ...input, rule: { every: 'hour', minute: 30 } }, 'UTC', now)
+  assert.equal(again.id, saved.id, 'one schedule per automation: saving again updates it')
+  assert.equal(store.list().length, 1, 'and adds no second row')
+  assert.throws(() => store.save({ ...input, rule: { every: 'day', hour: 9 } }, 'UTC', now), /minute/, 'the store validates')
+  assert.throws(() => store.save({ ...input, extra: 1 }, 'UTC', now), /unknown field/, 'unknown keys are refused')
+  assert.throws(() => store.save(input, 'Mars/Olympus', now), /time zone/, 'an unknown zone is refused')
+
+  system.syncFromDir(updatesDir)
+  assert.equal(store.list().length, 1, 'a system sync does not take schedules with it')
+
+  store.recordOutcome(saved.id, 'needs-you', 'Step 2 needs you', now + 1)
+  assert.equal(store.get(saved.id)?.lastOutcome, 'needs-you', 'the last outcome is kept')
+  store.turnOff(saved.id, 'Turned off: the automation is gone', now + 2)
+  const off = store.get(saved.id)
+  assert.equal(off?.enabled, false, 'turning off disables')
+  assert.equal(off?.nextDueAt, null, 'and clears the next time')
+  assert.equal(store.enabled().length, 0, 'an off schedule is not ticked')
+  assert.equal(store.setEnabled(saved.id, true, now).nextDueAt, Date.UTC(2026, 5, 10, 7, 30), 'turning on counts from now')
+  assert.equal(store.removeForRoutine('system', 'sys.a'), true, 'removing by automation works')
+  assert.equal(store.list().length, 0, 'and leaves nothing')
 }
 
 db.close()

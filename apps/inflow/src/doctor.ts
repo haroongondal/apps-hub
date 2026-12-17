@@ -20,8 +20,8 @@ export const SECTION_OPTIONS: ReadonlyArray<{ key: Section; label: string }> = [
 ];
 
 export const PICK_SOMETHING = 'Pick at least one thing to include.';
-export const SEND_FAILED = "Inflow couldn't send that. Close and reopen the app, then try again.";
-export const PREVIEW_FAILED = "Inflow couldn't prepare that. Close and reopen the app, then try again.";
+export const SEND_FAILED = "Inflow couldn't send that. Try again, and if it keeps happening, close and reopen the app.";
+export const PREVIEW_FAILED = "Inflow couldn't prepare that. Try again, and if it keeps happening, close and reopen the app.";
 export const PDF_FAILED = "Inflow couldn't save the PDF. Try again, or pick another folder.";
 export const HEALTH_PRIVACY = 'Your health text goes to Groq or Gemini, whichever AI hub uses for chat, through AI hub. AI hub keeps only counts, never the text.';
 export const SENDS_NOTICE = `Inflow will send exactly this text and nothing else. ${HEALTH_PRIVACY} ${FREE_TIER_NOTE} Nothing is sent until you tap Send.`;

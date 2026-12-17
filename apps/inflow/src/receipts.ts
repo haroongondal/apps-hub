@@ -31,3 +31,23 @@ export function matchReceipt(text: string, txn: { amount: number; counterparty: 
   const nameMatch = txn.counterparty !== null && nameWords(txn.counterparty).some((w) => lower.includes(w));
   return { amountMatch, nameMatch, score: (amountMatch ? 2 : 0) + (nameMatch ? 1 : 0) };
 }
+
+// I12: a receipt the owner linked from Nexus (LINK_RECEIPT). It sits beside the screenshot receipts above; both can show on one payment.
+export type NexusOpen = 'opened' | 'missing' | 'none';
+
+export const NEXUS_RECEIPT_TITLE = 'Receipt in Nexus';
+export const NEXUS_RECEIPT_SUBTITLE = 'You linked a receipt to this payment in Nexus. Tap to open it there.';
+export const NEXUS_MISSING = "Nexus isn't on this phone, so the receipt can't open. You can remove the link.";
+export const NEXUS_LINK_GONE = 'This link is no longer saved.';
+export const NEXUS_REMOVE = 'Remove link';
+
+export const removeNexusLinkConfirm = () => ({
+  title: 'Remove the link?',
+  message: 'The receipt stays in Nexus. Only the link on this payment in Inflow goes.',
+  confirmLabel: NEXUS_REMOVE,
+});
+
+/** What the sheet says after "Receipt in Nexus" was tapped: null when Nexus opened. 'missing' also shows Remove link. */
+export function nexusOpenLine(result: NexusOpen): string | null {
+  return result === 'opened' ? null : result === 'missing' ? NEXUS_MISSING : NEXUS_LINK_GONE;
+}

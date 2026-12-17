@@ -52,7 +52,8 @@ object LinkRows {
     RunRow(id, r.task, r.status, finished)
   }.take(RUNS_MAX_ROWS)
 
-  fun runsReader(callerPackages: List<String>) = NEXUS_PACKAGE in callerPackages
+  /** The calling uid's packages: exactly one, and it is Nexus. A shared uid is refused, as Inflow and TunnelWall refuse it. */
+  fun runsReader(callerPackages: List<String>) = callerPackages == listOf(NEXUS_PACKAGE)
 
   private fun runNumber(runId: String) = runId.takeIf { it.length in 1..15 }?.toLongOrNull(16)
 }

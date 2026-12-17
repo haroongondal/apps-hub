@@ -33,7 +33,9 @@ export function makeUploader(api: string, token: string, send: Send = httpsSend,
       await call('PUT', key, { 'content-type': contentType }, bytes);
       return;
     }
-    const { uploadId } = JSON.parse(await call('POST', `${key}?uploads`, { 'content-type': contentType }, Buffer.alloc(0))) as { uploadId: string };
+    const { uploadId: rawId } = JSON.parse(await call('POST', `${key}?uploads`, { 'content-type': contentType }, Buffer.alloc(0))) as { uploadId: string };
+    // R2's id may hold +, / or =, which a bare query string would turn into something else.
+    const uploadId = encodeURIComponent(rawId);
     const parts: Part[] = [];
     for (let at = 0, n = 1; at < bytes.length; at += partBytes, n++) {
       const text = await call('PUT', `${key}?uploadId=${uploadId}&part=${n}`, {}, bytes.subarray(at, at + partBytes));

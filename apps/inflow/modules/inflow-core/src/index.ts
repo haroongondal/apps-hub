@@ -37,6 +37,9 @@ export interface Item {
   // What the AI made of it; null until it has been read. The original text is never changed.
   ai: AiInfo | null;
   mediaCount: number;
+  // An SMS from an ordinary phone number that local rules read as a likely scam (no AI): it names a bank or wallet, or threatens a block, with a link,
+  // or promises BISP or Benazir aid or a prize and asks for a link, a call, a claim or a fee.
+  scam: 'brand' | 'threat' | 'prize' | null;
 }
 
 export interface MediaInfo {
@@ -184,6 +187,22 @@ export interface CategoryTotal {
   count: number;
 }
 
+// A payee paid at a regular interval (F18), worked out on the phone from the ledger. amount is the usual payment in minor units;
+// day is the usual day of the month (monthly) or ISO day of the week, 1 = Monday (weekly); next (YYYY-MM-DD) is only a likely date.
+export interface Repeat {
+  name: string;
+  currency: string;
+  cadence: 'monthly' | 'weekly';
+  amount: number;
+  day: number;
+  next: string;
+  count: number;
+  lastAt: number;
+}
+
+// this month, this month and the two before, since 1 January, or everything.
+export type ExportRange = 'month' | 'three_months' | 'year' | 'all';
+
 export type ReportKind = 'weekly' | 'monthly';
 
 export interface ReportRow {
@@ -217,6 +236,7 @@ export interface ReportCurrency {
 
 export interface ReportData {
   currencies: ReportCurrency[];
+  // Sentences from the AI; empty when AI was off (a numbers-only report). Since P26 every number comes from the ledger, not the model.
   insights: string[];
 }
 
@@ -235,6 +255,8 @@ export interface GmailStatus {
   error: string | null;
   // Download emails from these senders (address or name substring, lowercase).
   senders: string[];
+  // Emails that failed to download on the first try and on the 3 syncs after it, since Gmail was connected.
+  unreadable: number;
 }
 
 // What Autopilot may do, as Kotlin stores it (AutopilotSettings.toJson). Amounts are minor units (x100).
@@ -251,6 +273,15 @@ export interface AutopilotSettings {
   lookIn: string[];
   bankApp: string | null;
   alarmBefore: boolean;
+}
+
+// A money-out that may have paid a waiting bill: same amount, within 7 days of its due date, not an own transfer. A prompt only.
+export interface PaidHint {
+  suggestionId: number;
+  txnId: number;
+  amountMinor: number;
+  currency: string;
+  at: number;
 }
 
 export interface PickableChat {
@@ -393,6 +424,8 @@ export interface InflowCoreApi {
   money(from: number, to: number): MoneySummary;
   // Newest first, paged like listItems.
   listTxns(account: string | null, before: number | null, limit: number, beforeId: number | null): Txn[];
+  // Money > All's search, every month: each word must match the name, account, category, currency or amount ("8000", "8,000.50"). Newest first, paged like listTxns; blank lists all.
+  searchTxns(query: string, before: number | null, limit: number, beforeId: number | null): Txn[];
   setOwnTransfer(txnId: number, own: boolean): void;
   // Paged on the lastAt and key of the last row shown, null for the first page. promo false = the main list, true = the Promotions list only.
   contacts(pkg: string, startOfDay: number, before: number | null, beforeKey: string | null, limit: number, promo: boolean): ContactRow[];
@@ -404,6 +437,8 @@ export interface InflowCoreApi {
   setPromotion(key: string, promotional: boolean): void;
   // All time, per currency. own true = transfers between the owner's accounts (name ignored).
   partyTotals(name: string | null, own: boolean): { currency: string; moneyIn: number; moneyOut: number; count: number }[];
+  // Payees paid monthly or weekly (at least 3 times, amounts within 15%), soonest next date first; own transfers left out.
+  repeats(): Repeat[];
   // Newest first, paged like listTxns.
   listPartyTxns(name: string | null, own: boolean, before: number | null, limit: number, beforeId: number | null): Txn[];
   // null when the keep-for period removed the item.
@@ -416,6 +451,12 @@ export interface InflowCoreApi {
   setTxnLabel(txnId: number, label: string | null): string | null;
   // Removes the transaction; the messages it came from stay and are not read into a transaction again. False when it was already gone.
   deleteTxn(txnId: number): boolean;
+  // I12: the Nexus receipt the owner linked to this payment (LINK_RECEIPT, saved only on the Link tap in Inflow's own screen), or null.
+  receiptLink(txnId: number): { nexusItem: string; linkedAt: number } | null;
+  // The owner's "Remove link". False when there was none.
+  removeReceiptLink(txnId: number): boolean;
+  // "Receipt in Nexus": opens the linked receipt in Nexus by an explicit intent after the signature check. 'missing' = Nexus is not on this phone or not signed like Inflow (nothing opened), 'none' = no link.
+  openNexusReceipt(txnId: number): 'opened' | 'missing' | 'none';
   getOwnerName(): string | null;
   // Blank or null clears it.
   setOwnerName(name: string | null): void;
@@ -475,6 +516,12 @@ export interface InflowCoreApi {
   // The owner's Run: the text to tell them when it could not start, null once it did.
   runSuggestion(id: number): string | null;
   skipSuggestion(id: number): void;
+  // "Looks paid?": at most one hint per waiting bill. Nothing is closed until the owner taps Done.
+  looksPaid(): PaidHint[];
+  // The owner's Done on a waiting bill: the existing done move. false = it was not a waiting bill, nothing moved.
+  doneSuggestion(id: number): boolean;
+  // Not yet: that one transaction is not offered for that bill again. Ignored for an id that is not a waiting bill.
+  notYetPaid(suggestionId: number, txnId: number): void;
   // Pay with Deputy (Android; Inflow has no iOS build): hands a waiting bill to Deputy's draft screen. 'handed_over' = it is in Deputy's draft, 'cancelled' = the owner backed out, 'unavailable' = Deputy is not on this phone or is not the Deputy with our signature. Rejects with BILL_GONE when the bill is no longer waiting.
   proposeToDeputy(suggestionId: number): Promise<'handed_over' | 'cancelled' | 'unavailable'>;
   autopilotSettings(): AutopilotSettings;
@@ -514,6 +561,8 @@ export interface InflowCoreApi {
   doctorSummarize(fromDay: string, toDay: string, include: DoctorInclude, hash: string): Promise<DoctorSummary>;
   // false = the owner closed the file picker.
   saveDoctorPdf(summary: string, fromDay: string, toDay: string): Promise<boolean>;
+  // P4: only on the owner's tap after the plain-text warning; opens the system file picker. null = the picker was closed, else how many rows were saved.
+  exportMoneyCsv(range: ExportRange): Promise<number | null>;
   healthInAsk(): boolean;
   setHealthInAsk(on: boolean): void;
   healthInBriefing(): boolean;

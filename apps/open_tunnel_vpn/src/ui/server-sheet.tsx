@@ -7,6 +7,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
+  Button,
   Empty,
   Field,
   Group,
@@ -18,12 +19,19 @@ import {
 
 import type { VpnNode } from 'open-tunnel-core';
 import type { TunnelSnapshot } from '../tunnel/tunnel-client.ts';
-import { countryLabel, fitnessLabel, rttLabel, speedLabel } from './format.ts';
+import { countryLabel, emptyServers, fitnessLabel, rttLabel, speedLabel } from './format.ts';
 
 export interface ServerSheetProps {
   visible: boolean;
   onClose(): void;
+  /** Relays in the chosen country (all relays for any country). */
   nodes: readonly VpnNode[];
+  /** Relays in the whole list, whatever the country: "No servers yet" only when this is 0. */
+  totalCount: number;
+  /** The chosen country's label, or null for any country. */
+  countryName: string | null;
+  /** Closes the sheet and opens the home screen's country list. */
+  onPickCountry(): void;
   /** Node the tunnel client is currently attached to (pill marker). */
   activeId: string | null;
   /** True while the native state is live (connected family or busy). */
@@ -32,6 +40,9 @@ export interface ServerSheetProps {
   /** Disabled while the tunnel client is mid-transition. */
   busy: boolean;
   onConnect(node: VpnNode): void;
+  /** The same refresh as the home screen's Refresh button. */
+  onRefresh(): void;
+  refreshing: boolean;
 }
 
 interface CountryGroup {
@@ -55,7 +66,7 @@ function pillLabelFor(tunnel: TunnelSnapshot): string {
   }
 }
 
-export function ServerSheet({ visible, onClose, nodes, activeId, live, tunnel, busy, onConnect }: ServerSheetProps) {
+export function ServerSheet({ visible, onClose, nodes, totalCount, countryName, onPickCountry, activeId, live, tunnel, busy, onConnect, onRefresh, refreshing }: ServerSheetProps) {
   const [filter, setFilter] = useState('');
 
   // A fresh sheet starts with an unfiltered list.
@@ -86,6 +97,8 @@ export function ServerSheet({ visible, onClose, nodes, activeId, live, tunnel, b
     return [...byCode.values()];
   }, [nodes, filter]);
 
+  const empty = emptyServers(totalCount, countryName);
+
   return (
     <Sheet visible={visible} onClose={onClose} title="Choose a server">
       <Field
@@ -96,15 +109,21 @@ export function ServerSheet({ visible, onClose, nodes, activeId, live, tunnel, b
         autoCapitalize="none"
         autoCorrect={false}
       />
-      {groups.length === 0 ? (
+      {nodes.length === 0 ? (
+        // A refresh cannot help an empty country while the filter stays on, so only an empty list offers it.
         <Empty
-          title={nodes.length === 0 ? 'No servers cached yet' : 'No servers match'}
-          body={
-            nodes.length === 0
-              ? 'Pull down on the home screen to load the VPN Gate list.'
-              : 'Try another host name or country code.'
+          title={empty.title}
+          body={empty.body}
+          action={
+            empty.noList ? (
+              <Button label="Get the server list" busy={refreshing} onPress={onRefresh} />
+            ) : (
+              <Button label="Pick another country" onPress={onPickCountry} />
+            )
           }
         />
+      ) : groups.length === 0 ? (
+        <Empty title="No servers match" body="Try another host name or country code." />
       ) : (
         groups.map((group) => (
           <Group

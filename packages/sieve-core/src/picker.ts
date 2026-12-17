@@ -68,7 +68,8 @@ function escapedLetter(escape: string): string {
 }
 
 function isBuiltSelector(selector: string): boolean {
-  if (selector.length > MAX_SELECTOR || /[\u0000-\u001f\u007f]/.test(selector)) return false;
+  // Whitespace other than a space is escaped by the picker, and a trimmed filter line would drop it.
+  if (selector.length > MAX_SELECTOR || /[\u0000-\u001f\u007f]|[^\S ]/.test(selector)) return false;
   const plain = selector.replace(ESCAPE, escapedLetter);
   return BUILT.test(plain) && !/^(?:html|body)[.:]/i.test(plain.split(' > ').pop() as string);
 }

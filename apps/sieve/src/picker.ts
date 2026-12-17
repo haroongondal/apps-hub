@@ -45,6 +45,8 @@ const button = (text: string, onclick: () => void, extra = '') => h('button', { 
 
 const box = h('div', { class: 'box', hidden: true });
 const hint = h('p', { class: 'ui-meta' }, 'Click the item you want to block. Esc cancels.');
+// A pick in a private window is kept in memory only (pick-handler.ts), so the owner is told it does not stay.
+const privateNote = h('p', { class: 'ui-meta', hidden: !chrome.extension?.inIncognitoContext }, 'Picks in private windows last until you close them.');
 const code = h('code', { class: 'selector', hidden: true });
 const count = h('p', { class: 'ui-heading', hidden: true, 'aria-live': 'polite' });
 const error = h('p', { class: 'error', role: 'alert', hidden: true });
@@ -54,7 +56,7 @@ const cancel = button('Cancel', close);
 const block = button('Block it', () => void send(), ' ui-btn--primary');
 const choice = [less, more, block];
 // The panel moves only when the owner clicks this, never when the pointer reaches it. It covers a fixed item (a chat bubble, a toast) in the bottom-right corner, which scrolling cannot clear.
-const panel = h('section', { class: 'panel ui-group', role: 'dialog', 'aria-label': 'Block an item on this page' }, hint, code, count, error);
+const panel = h('section', { class: 'panel ui-group', role: 'dialog', 'aria-label': 'Block an item on this page' }, hint, privateNote, code, count, error);
 const move = button('Move panel', () => void panel.classList.toggle('top'), ' ui-btn--ghost');
 panel.append(h('div', { class: 'row' }, less, more, h('span', { class: 'gap' }), move), h('div', { class: 'row' }, h('span', { class: 'gap' }), cancel, block));
 shadow.append(h('div', { class: 'root', 'data-brand': 'sieve' }, box, panel));

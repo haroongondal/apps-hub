@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import expo.modules.deputyagent.core.AgentLoop
 import expo.modules.deputyagent.core.Gate
+import expo.modules.deputyagent.core.GateKind
 import expo.modules.deputyagent.core.Gates
 import expo.modules.deputyagent.core.Guard
 import expo.modules.deputyagent.core.HubFirst
@@ -13,6 +14,7 @@ import expo.modules.deputyagent.core.LiveGate
 import expo.modules.deputyagent.core.Msgs
 import expo.modules.deputyagent.core.ObservationBuilder
 import expo.modules.deputyagent.core.OpenAiCompatProvider
+import expo.modules.deputyagent.core.PaymentGate
 import expo.modules.deputyagent.core.Policy
 import expo.modules.deputyagent.core.Prompt
 import expo.modules.deputyagent.core.ProviderError
@@ -39,7 +41,7 @@ object AgentRuntime {
 
   private lateinit var app: Context
   private var store: RunStore? = null
-  private val gates = Gates(System::currentTimeMillis)
+  private val gates = Gates(System::currentTimeMillis) { HaloPing.changed(app) }
   private val hubPause = HubPause(System::currentTimeMillis)
   private val events = ArrayList<RunEvent>()
   @Volatile private var job: Job? = null
@@ -207,7 +209,6 @@ object AgentRuntime {
     store?.record(e)
     when (e) {
       is RunEvent.Step -> {
-        Notifier.progress(app, "Step ${e.n}: ${e.action}")
         StopChip.step(e.n)
       }
       is RunEvent.GateOpened -> {
@@ -235,5 +236,7 @@ object AgentRuntime {
   private fun toMap(g: Gate): Map<String, Any?> = mapOf(
     "id" to g.id, "kind" to g.kind.name.lowercase(), "app" to g.app, "action" to g.action, "target" to g.target,
     "draftText" to g.draftText, "reason" to g.reason, "options" to g.options, "expiresAt" to g.expiresAt.toDouble(),
+    // For the OK screen only: whether it asks TunnelWall for "This Wi-Fi isn't trusted". The gate itself is unchanged.
+    "payment" to PaymentGate.isPayment(g.kind == GateKind.CONFIRM, g.app, g.action, g.target),
   )
 }

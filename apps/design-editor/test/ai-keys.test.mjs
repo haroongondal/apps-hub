@@ -55,3 +55,26 @@ test('every key out: a limit is answered over a refusal', async () => {
 test('no keys', async () => {
   assert.deepEqual(await createSender()([], {}, net({}).post), { ok: false, status: 0, error: 'nokey' });
 });
+
+test('the page cannot raise the spend past 8000 tokens or pick the model, the count or a server tool', async () => {
+  const { aiSanitise } = await import('../ai-keys.js');
+  const page = {
+    model: 'openai/gpt-oss-120b', stream: true, messages: [{ role: 'user', content: 'a poster' }],
+    max_completion_tokens: 8000, max_tokens: 131072, n: 8, service_tier: 'flex', reasoning_effort: 'low',
+    tools: [{ type: 'function', function: { name: 'place' } }], tool_choice: 'auto',
+  };
+  for (const service of ['groq', 'gemini']) {
+    const sent = requestFor(service, aiSanitise(page));
+    assert.equal(sent.model, SERVICES[service].model);
+    assert.equal(sent.n, undefined);
+    assert.equal(sent.stream, undefined);
+    assert.equal(sent.service_tier, undefined);
+    assert.ok(Math.max(sent.max_tokens ?? 0, sent.max_completion_tokens ?? 0) <= 8000, service);
+    assert.deepEqual(sent.messages, page.messages);
+    assert.deepEqual(sent.tools, page.tools);
+  }
+  assert.equal(aiSanitise({ ...page, max_completion_tokens: 1e9 }).max_completion_tokens, 8000);
+  assert.equal(aiSanitise({ ...page, tools: [{ type: 'browser_search' }] }), null);
+  assert.equal(aiSanitise({ messages: 'nope' }), null);
+  assert.equal(aiSanitise(null), null);
+});

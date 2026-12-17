@@ -2,19 +2,21 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Empty, Field, Group, Header, Notice, Readout, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { SuggestionRow } from '@apps-hub/autopilot-contract';
-import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type Status } from 'inflow-core';
+import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type PaidHint, type Status } from 'inflow-core';
 import { dueLabel } from './ai.ts';
-import { waitingSummary } from './autopilot.ts';
+import { TRY_AGAIN, waitingSummary } from './autopilot.ts';
+import { AutopilotSettings } from './AutopilotSettings.tsx';
 import { Bar } from './Bar.tsx';
 import { startOfToday, whenLabel } from './format.ts';
 import { ItemRow } from './ItemRow.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import { healthNotice } from './health.ts';
+import { homeHealthLines, todayKey } from './medicines.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthOverview, monthRange } from './money.ts';
 import { ConversationMenu, ItemMenu, itemRenameTarget } from './RecordMenus.tsx';
 import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
-import { SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
+import { ActionNotice, loadPaidHints, SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
 
 const WAITING_SHOWN = 3;
 const EMPTY_TEXT = "New notifications will appear here as they arrive. Inflow can't read ones that came before it was set up.";
@@ -28,6 +30,7 @@ export function HomeScreen({
   onOpenApps,
   onOpenTodos,
   onOpenHealth,
+  onOpenMedicines,
 }: {
   status: Status;
   refreshStatus: () => void;
@@ -37,6 +40,7 @@ export function HomeScreen({
   onOpenApps: () => void;
   onOpenTodos: () => void;
   onOpenHealth: () => void;
+  onOpenMedicines: () => void;
 }) {
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [money, setMoney] = useState<MoneySummary | null>(null);
@@ -46,16 +50,23 @@ export function HomeScreen({
   const [selected, setSelected] = useState<Item | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [waiting, setWaiting] = useState<SuggestionRow[]>([]);
+  const [paid, setPaid] = useState<Map<number, PaidHint>>(new Map());
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [healthLine, setHealthLine] = useState<string | null>(null);
+  const [medicineLine, setMedicineLine] = useState<string | null>(null);
+  const [showAutopilot, setShowAutopilot] = useState(false);
 
   const loadWaiting = useCallback(() => {
     try {
-      setWaiting(InflowCore.suggestions(['waiting'], 50));
+      const rows = InflowCore.suggestions(['waiting'], 50);
+      setWaiting(rows);
+      setPaid(loadPaidHints(rows));
     } catch {
       setError(LOAD_ERROR);
     }
   }, []);
-  const { run, skip, pay, message } = useSuggestionActions(loadWaiting);
+  const actions = useSuggestionActions(loadWaiting);
+  const { message } = actions;
 
   const load = useCallback(() => {
     try {
@@ -66,6 +77,17 @@ export function HomeScreen({
       setError(null);
     } catch {
       setError(LOAD_ERROR);
+    }
+    // The Health row's line; a failed read only means the plain line.
+    try {
+      const at = Date.now();
+      const day = todayKey(at);
+      const lines = homeHealthLines(InflowCore.dosesBetween(day, day), InflowCore.healthDays(day, day)[0]?.steps ?? null, at);
+      setHealthLine(lines.health);
+      setMedicineLine(lines.medicine);
+    } catch {
+      setHealthLine(null);
+      setMedicineLine(null);
     }
   }, []);
 
@@ -97,6 +119,13 @@ export function HomeScreen({
       waitingSub.remove();
     };
   }, [load, loadWaiting, importSms, syncGmail]);
+
+  // Wave 27 cross-app pass: a load that failed can be repeated safely from the notice.
+  const retryLoad = () => {
+    setError(null);
+    load();
+    loadWaiting();
+  };
 
   const pull = () => {
     setRefreshing(true);
@@ -147,6 +176,11 @@ export function HomeScreen({
   // The card shows one currency (PKR is the only one so far).
   const overview = money === null ? null : (monthOverview(money)[0] ?? null);
 
+  // One row each inside the nearest group, not a group of one row (ux-audit I4).
+  const healthRow = <Row title="Health" subtitle={healthLine ?? 'Steps, sleep, medicines and journal'} onPress={onOpenHealth} />;
+  const allApps = <Row title="All apps" subtitle="Every app Inflow saves from" onPress={onOpenApps} />;
+
+  if (showAutopilot) return <AutopilotSettings onBack={() => setShowAutopilot(false)} />;
   if (showSuggestions) {
     return (
       <SuggestionsScreen
@@ -154,6 +188,7 @@ export function HomeScreen({
           setShowSuggestions(false);
           loadWaiting();
         }}
+        onOpenAutopilot={() => setShowAutopilot(true)}
       />
     );
   }
@@ -161,7 +196,11 @@ export function HomeScreen({
   return (
     <Screen scroll refreshing={refreshing} onRefresh={pull}>
       <Header title="Inflow" />
-      {error !== null && <Notice tone="danger">{error}</Notice>}
+      {error !== null && (
+        <Notice tone="danger" action={error === LOAD_ERROR ? <Button label={TRY_AGAIN} size="sm" onPress={retryLoad} /> : undefined}>
+          {error}
+        </Notice>
+      )}
       {notice && (
         <Notice
           tone={notice.tone}
@@ -176,12 +215,12 @@ export function HomeScreen({
       {count > 0 && (
         <Group title="Waiting" footer={headline}>
           {waiting.slice(0, WAITING_SHOWN).map((r) => (
-            <SuggestionRowItem key={r.id} row={r} now={now} onRun={run} onSkip={skip} onPay={pay} />
+            <SuggestionRowItem key={r.id} row={r} now={now} actions={actions} paid={paid.get(r.id)} />
           ))}
           <Row title="See all" onPress={() => setShowSuggestions(true)} />
         </Group>
       )}
-      {message !== null && <Notice tone={message.tone}>{message.text}</Notice>}
+      {message !== null && <ActionNotice message={message} />}
       <Field label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
       <Group title="Money">
         {!status.smsGranted ? (
@@ -220,6 +259,7 @@ export function HomeScreen({
               onPress={() => onOpenContacts(a.pkgs[0], a.label)}
             />
           ))}
+          {allApps}
         </Group>
       )}
       {summary !== null && summary.important.length > 0 && (
@@ -237,7 +277,8 @@ export function HomeScreen({
       )}
       {summary !== null && (
         <Group title="Coming up">
-          {summary.comingUp.length === 0 ? (
+          {medicineLine !== null && <Row title={medicineLine} onPress={onOpenMedicines} accessibilityHint="Opens Medicines" />}
+          {summary.comingUp.length === 0 && medicineLine === null ? (
             <Row title={<Text tone="muted">Nothing coming up.</Text>} />
           ) : (
             summary.comingUp.map((t) => (
@@ -251,8 +292,10 @@ export function HomeScreen({
             ))
           )}
           <Row title="See all" onPress={onOpenTodos} />
+          {healthRow}
         </Group>
       )}
+      {summary === null && <Group>{healthRow}</Group>}
       {empty && <Empty title="Nothing saved yet" body={EMPTY_TEXT} />}
       {summary !== null && summary.hasItems && (
         <Group title="Recent chats">
@@ -277,14 +320,7 @@ export function HomeScreen({
             />
           ))}
           <Row title="See all" onPress={() => onOpen({ kind: 'all' }, 'Everything')} />
-        </Group>
-      )}
-      <Group title="Health">
-        <Row title="Health" subtitle="Steps, sleep and heart rate" onPress={onOpenHealth} />
-      </Group>
-      {summary !== null && summary.hasItems && (
-        <Group title="All apps">
-          <Row title="See every app" onPress={onOpenApps} />
+          {summary.inbox.length === 0 && allApps}
         </Group>
       )}
       <ItemSheet

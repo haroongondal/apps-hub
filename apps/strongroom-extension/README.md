@@ -18,6 +18,7 @@ Chrome → `chrome://extensions` → turn on Developer mode → Load unpacked �
 - **Save:** after you sign in on a site with a new or changed password, the toolbar icon shows a badge. Open it and choose Save or Update.
 - **Import:** Google Password Manager export (CSV), once. Opens in its own tab. Delete the file afterwards; it is plain text.
 - **Export:** a CSV Chrome's own password importer accepts, behind your master password. Delete the file afterwards; it is plain text.
+- **Password check** (Settings): lists logins whose password is reused, easy to guess or on the phone's bundled list of well-known passwords (SecLists 10k, MIT), by site and username only. The same rules as the phone (`packages/strongroom-core/src/password-health.ts`, checked against the phone's own cases); worked out in memory when you open it, never stored or sent.
 - **Email recovery** (opt-in, off by default): turn it on in Settings to get back in by email if you forget your master password. See `docs/handoffs/strongroom-extension-security.md` for the flow and its disclosed risk.
 - **Locks** the popup after 5 minutes without use, and with the Lock button.
 

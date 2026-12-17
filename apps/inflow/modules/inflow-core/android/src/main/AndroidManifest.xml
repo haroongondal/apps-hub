@@ -6,7 +6,7 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <!-- The "your report is ready" notification, suggestion cards and medicine reminders. A runtime permission (Android 13+); without it reports are still made and listed, and medicines are saved and logged. -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  <!-- Arms the 08:00 and 20:00 summary alarm again after a restart (a normal permission; it re-arms that alarm only). -->
+  <!-- Arms Inflow's alarms again after a restart: the 08:00 and 20:00 summary, medicine and bill reminders, and the keep-alive (a normal permission). -->
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <!-- Signature level: only apps signed with the same key (Deputy, later Halo) can hold it. Inflow declares it so it can reach Deputy's RunSuggestionActivity. -->
   <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
@@ -22,6 +22,8 @@
     <package android:name="com.haroon.strongroom" />
     <package android:name="com.haroon.pdfeditor" />
     <package android:name="com.haroon.halo" />
+    <!-- TunnelWall, for the shield share read before Pay with Deputy (I11). -->
+    <package android:name="com.opentunnel.open_tunnel_vpn" />
     <!-- The Store, opened by "Install AI hub" when AI hub is missing. -->
     <package android:name="com.haroon.store" />
     <!-- The morning briefing reads these shares of the owner's other apps (HomeNet, Strongroom, Deputy, Nexus): query only, signature-guarded on their side. -->
@@ -106,13 +108,37 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </activity>
+    <!-- ADD_MEDICINE: another app of the owner's (Nexus, from a doctor visit's minutes) asks Inflow to add a medicine. Same guard and order as ADD_TODO: signature permission, the calling package checked in code, the fingerprint prompt, then a screen; it saves only when the owner taps Add. Inbound only: the answer is a status and a code. -->
+    <activity
+      android:name=".android.AddMedicineActivity"
+      android:exported="true"
+      android:permission="com.haroon.permission.AUTOPILOT"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight">
+      <intent-filter>
+        <action android:name="com.haroon.inflow.action.ADD_MEDICINE" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+    <!-- LINK_RECEIPT: Nexus, after the owner confirmed "Match to Inflow" on a receipt, asks Inflow to link that receipt to the payment. Same guard and order as ADD_TODO: signature permission, the calling package checked in code, the fingerprint prompt, then a screen showing the payment from Inflow's own ledger; it saves only when the owner taps Link. Two opaque ids in, a status and a code out. -->
+    <activity
+      android:name=".android.LinkReceiptActivity"
+      android:exported="true"
+      android:permission="com.haroon.permission.AUTOPILOT"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight">
+      <intent-filter>
+        <action android:name="com.haroon.inflow.action.LINK_RECEIPT" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
     <receiver android:name=".android.SuggestionSkipReceiver" android:exported="false" />
     <receiver android:name=".android.SuggestionReminderReceiver" android:exported="false" />
     <!-- Medicine reminders: the one alarm, and Taken, Skip and Snooze on a reminder. Not exported: only Inflow's own PendingIntents reach them. -->
     <receiver android:name=".android.MedicineAlarmReceiver" android:exported="false" />
     <receiver android:name=".android.MedicineActionReceiver" android:exported="false" />
-    <!-- The 08:00 and 20:00 summary: the alarm, and the restart that arms it again. Not exported: only Inflow's own PendingIntent and the system's boot broadcast reach them. -->
+    <!-- The 08:00 and 20:00 summary: the alarm, and the restart that arms it again (with the medicine and bill reminders and the keep-alive). Not exported: only Inflow's own PendingIntent and the system's boot broadcast reach them. -->
     <receiver android:name=".android.DigestAlarmReceiver" android:exported="false" />
+    <!-- The keep-alive, about every 3 hours: asks for the listener again and runs a missed Gmail sync or AI batch. Posts nothing. Not exported: only Inflow's own PendingIntent reaches it. -->
+    <receiver android:name=".android.KeepAliveReceiver" android:exported="false" />
     <receiver android:name=".android.DigestBootReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

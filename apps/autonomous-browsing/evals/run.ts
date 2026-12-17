@@ -72,7 +72,7 @@ function select(dataset: Dataset, options: Options): Dataset {
 }
 
 async function runDecision(apiKey: string | undefined, pagesDir: string, kase: DecisionCase, trial: number): Promise<TrialRecord> {
-  const client = new CountingClient(apiKey)
+  const client = new CountingClient(() => apiKey)
   const page = loadPage(pagesDir, kase.page)
   const thread = decisionThread(kase.goal, toSnapshot(page), kase.prior ?? [], kase.avoid ?? [])
   const turn = await client.nextAction(thread)
@@ -109,7 +109,7 @@ async function runRepair(client: ClaudeAutomationClient, pagesDir: string, kase:
 }
 
 async function runGoal(apiKey: string | undefined, pagesDir: string, kase: GoalCase, trial: number): Promise<TrialRecord> {
-  const client = new CountingClient(apiKey)
+  const client = new CountingClient(() => apiKey)
   const world = new FakeSession(pagesDir, kase)
   const orchestrator = new AutomationOrchestrator(world, client)
   let terminal: { status: string; error?: string; description?: string } | null = null
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
     `${cases.length} cases × ${options.trials} trials — ${singleCalls} single calls plus ${goalRuns} goal runs (several calls each)\n`
   )
 
-  const repairClient = new ClaudeAutomationClient(apiKey)
+  const repairClient = new ClaudeAutomationClient(() => apiKey)
   const jobs: Array<() => Promise<TrialRecord>> = []
   for (let trial = 1; trial <= options.trials; trial++) {
     for (const kase of dataset.decisions) jobs.push(() => runDecision(apiKey, pagesDir, kase, trial))

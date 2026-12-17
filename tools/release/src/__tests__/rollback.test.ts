@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { SIGNING_CERT_SHA256, emptyManifest, upsertAndroidRelease, type AndroidRelease, type StoreManifest } from '@apps-hub/store-manifest';
+import { APPS } from '../apps.ts';
 import { androidEntry, assertVersionStillFree, releaseAndroid } from '../release-android.ts';
 import { blockingSchemas, formatPlan, gateRollback, planRollback, rollbackFlagError, rolledBackFrom, storeTarget, withWorktree, type RollbackPlan } from '../rollback.ts';
 
@@ -269,7 +270,7 @@ describe('rollback over a database', () => {
     assert.deepEqual(plan.files.app.sort(), [DB_FILE, 'apps/netlens/app.json'].sort());
     assert.equal(plan.files.other, 0);
     const out = formatPlan(plan, 'store.example');
-    assert.ok(out.includes('apps/netlens/android/42.apk is uploaded and manifest.json now points netlens at it'));
+    assert.ok(out.includes('a new APK for versionCode 42 is uploaded under apps/netlens/android/ and manifest.json now points netlens at it'));
     assert.ok(out.includes(`commit ${c2.slice(0, 7)}, rolled back from 0.3.0 (41)`));
     assert.match(out, /files in apps\/netlens that change: 2$/m);
     assert.equal(planRollback({ repoDir: clone, id: 'netlens', manifest: published(41, c3), to: c1 }).schemas[0].target, 1);
@@ -362,7 +363,25 @@ describe('releaseAndroid refuses a versionCode another release took during the b
   it('uploads and publishes when the live manifest is still below it', async () => {
     const { result, uploads } = run(published(24));
     assert.equal((await result).apps[0].android?.versionCode, 25);
-    assert.deepEqual(uploads, ['apps/netlens/android/25.apk']);
+    assert.equal((await result).apps[0].description, APPS.netlens.description, 'the release config carries the description');
+    assert.deepEqual(uploads, [`apps/netlens/android/25-${'c'.repeat(16)}.apk`]);
+  });
+
+  // Two releases of one app that both passed the check (both started from versionCode 24) upload different builds: each
+  // goes under its own key, so the one that loses the publish can never replace the bytes the published manifest lists.
+  it('gives each build its own key, so a release that loses the race never overwrites the published APK', async () => {
+    const keys: string[] = [];
+    const results: StoreManifest[] = [];
+    for (const hash of ['c', 'd']) {
+      results.push(await releaseAndroid({
+        root, id: 'netlens', versionCode: 25, changelog: '', commit: 'a'.repeat(40),
+        build: { ...build, sha256File: async () => hash.repeat(64) },
+        fetchManifest: async () => published(24),
+        upload: async (key) => { keys.push(key); },
+      }));
+    }
+    assert.equal(new Set(keys).size, 2);
+    assert.deepEqual(results.map((m) => m.apps[0].android?.apkPath), keys);
   });
 });
 

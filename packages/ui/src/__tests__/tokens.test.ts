@@ -30,3 +30,62 @@ for (const brand of Object.keys(brands) as BrandKey[]) {
     });
   }
 }
+
+/** `fg` (#RRGGBB or #RRGGBBAA) painted over the opaque `bg`. */
+function over(fg: string, bg: string): string {
+  const a = fg.length === 9 ? parseInt(fg.slice(7), 16) / 255 : 1;
+  const ch = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+  return '#' + [1, 3, 5].map((i) => Math.round(ch(fg, i) * a + ch(bg, i) * (1 - a)).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+// Pill and Notice (toneColors) put the tone's text colour on its own soft tint, which sits on bg or surface.
+// Accent text there uses accentOnSoft; the tint and every fill keep the launcher accent.
+for (const brand of Object.keys(brands) as BrandKey[]) {
+  for (const scheme of ['light', 'dark'] as Scheme[]) {
+    test(`${brand}/${scheme}: tone text on its soft tint (Pill, Notice) meets WCAG AA`, () => {
+      const p = palette(brand, scheme);
+      const pairs = [['ok', p.ok, p.okSoft], ['warn', p.warn, p.warnSoft], ['danger', p.danger, p.dangerSoft], ['accent', p.accentOnSoft, p.accentSoft]];
+      for (const base of [p.bg, p.surface]) {
+        for (const [k, fg, soft] of pairs) {
+          const bg = over(soft, base);
+          assert.ok(contrast(fg, bg) >= 4.5, `${k} ${fg} on ${soft} over ${base}: ${contrast(fg, bg).toFixed(2)}`);
+        }
+      }
+      // Neutral tone: muted text on raised.
+      assert.ok(contrast(p.muted, p.raised) >= 4.5, `muted on raised: ${contrast(p.muted, p.raised).toFixed(2)}`);
+    });
+  }
+}
+
+test('accentOnSoft keeps the launcher accent where it passes, and is otherwise a darker shade of the same hue', () => {
+  const hue = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const mx = Math.max(r, g, b);
+    const d = mx - Math.min(r, g, b);
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  for (const brand of Object.keys(brands) as BrandKey[]) {
+    for (const scheme of ['light', 'dark'] as Scheme[]) {
+      const p = palette(brand, scheme);
+      assert.equal(p.accentSoft.slice(0, 7), p.accent, `${brand}/${scheme}: the tint stays the launcher accent`);
+      if (p.accentOnSoft === p.accent) continue;
+      assert.ok(luminance(p.accentOnSoft) < luminance(p.accent), `${brand}/${scheme}: darker`);
+      assert.ok(Math.abs(hue(p.accentOnSoft) - hue(p.accent)) < 3, `${brand}/${scheme}: same hue`);
+      // Only where the accent itself falls short.
+      assert.ok([p.bg, p.surface].some((b) => contrast(p.accent, over(p.accentSoft, b)) < 4.5), `${brand}/${scheme}: accentOnSoft is not needed`);
+    }
+  }
+});
+
+for (const brand of Object.keys(brands) as BrandKey[]) {
+  for (const scheme of ['light', 'dark'] as Scheme[]) {
+    test(`${brand}/${scheme}: faint (placeholders, which WCAG counts as text) reaches 4.5:1 and stays quieter than muted`, () => {
+      const p = palette(brand, scheme);
+      for (const bg of [p.bg, p.surface]) {
+        assert.ok(contrast(p.faint, bg) >= 4.5, `faint ${p.faint} on ${bg}: ${contrast(p.faint, bg).toFixed(2)}`);
+        assert.ok(contrast(p.muted, bg) > contrast(p.faint, bg), `muted must stay stronger than faint on ${bg}`);
+      }
+    });
+  }
+}

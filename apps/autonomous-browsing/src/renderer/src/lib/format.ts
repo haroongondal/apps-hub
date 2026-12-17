@@ -11,10 +11,11 @@ export function relativeTime(at: number, now = Date.now()): string {
 export function duration(from: number, to: number | null): string {
   const ms = Math.max(0, (to ?? Date.now()) - from)
   if (ms < 1000) return `${ms}ms`
-  const seconds = ms / 1000
-  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`
-  const minutes = Math.floor(seconds / 60)
-  return `${minutes}m ${Math.round(seconds - minutes * 60)}s`
+  // Rounded once, before it is split, so 59.6s is "1m 0s" and never "60s" or "1m 60s".
+  if (ms < 9_950) return `${(ms / 1000).toFixed(1)}s`
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 60) return `${seconds}s`
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
 export function clockTime(at: number): string {

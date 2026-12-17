@@ -27,7 +27,14 @@ export interface HomeWatchSettings {
   newDevices: boolean;
   newDeviceHours: number;
   share: boolean;
+  /** "Tell my other apps when I'm on my home Wi-Fi": the home_now share, served only while share is on too. */
+  homeNow: boolean;
   home: HomeNetworkRef | null;
+}
+
+/** A home is pinned while any switch that checks it is on; with all three off it is forgotten. Twin of HomeSettings.pinsHome (Kotlin). */
+export function pinsHome(s: Pick<HomeWatchSettings, 'whoIsHome' | 'newDevices' | 'homeNow'>): boolean {
+  return s.whoIsHome || s.newDevices || s.homeNow;
 }
 
 export const DEFAULT_HOME_WATCH_SETTINGS: HomeWatchSettings = {
@@ -35,6 +42,7 @@ export const DEFAULT_HOME_WATCH_SETTINGS: HomeWatchSettings = {
   newDevices: false,
   newDeviceHours: DEFAULT_NEW_DEVICE_HOURS,
   share: false,
+  homeNow: false,
   home: null,
 };
 
@@ -49,6 +57,7 @@ export interface HomeWatchNewDevice {
   firstSeenAt: number;
   label: string;
   acknowledged: boolean;
+  acknowledgedAt: number | null;
 }
 
 export type HomeWatchStatus =
@@ -58,6 +67,8 @@ export type HomeWatchStatus =
       settings: HomeWatchSettings;
       people: HomeWatchPerson[];
       newDevices: HomeWatchNewDevice[];
+      /** When a background worker last ran (any network), or null before the first run. Written only by the workers, never by opening the app. */
+      lastCheckAt: number | null;
     };
 
 export interface SnapshotPerson {
@@ -144,7 +155,7 @@ export function postScanSyncHome(
   networkName: string | null,
 ): HomeNetworkRef | null {
   const saved = latest?.home;
-  if (!latest || !saved || !(latest.whoIsHome || latest.newDevices)) return null;
+  if (!latest || !saved || !pinsHome(latest)) return null;
   // Another router at the same address is not home.
   if (router.routerId !== saved.routerId) return null;
   return { ...saved, label: networkName ?? saved.label, routerUrl: router.routerUrl };
@@ -197,13 +208,16 @@ export function parseHomeWatchStatus(raw: unknown): HomeWatchStatus {
           routerUrl: str(h.routerUrl) ?? '',
         }
       : null;
+  const lastCheck = num(r.lastCheckAt);
   return {
     supported: true,
+    lastCheckAt: lastCheck > 0 ? lastCheck : null,
     settings: {
       whoIsHome: s.whoIsHome === true,
       newDevices: s.newDevices === true,
       newDeviceHours: (NEW_DEVICE_HOURS as readonly number[]).includes(hours) ? hours : DEFAULT_NEW_DEVICE_HOURS,
       share: s.share === true,
+      homeNow: s.homeNow === true,
       home,
     },
     people: list(r.people).flatMap((p) =>
@@ -211,7 +225,7 @@ export function parseHomeWatchStatus(raw: unknown): HomeWatchStatus {
     ),
     newDevices: list(r.newDevices).flatMap((d) =>
       str(d.ip)
-        ? [{ ip: str(d.ip)!, firstSeenAt: num(d.firstSeenAt), label: str(d.label) ?? 'Unknown device', acknowledged: d.acknowledged === true }]
+        ? [{ ip: str(d.ip)!, firstSeenAt: num(d.firstSeenAt), label: str(d.label) ?? 'Unknown device', acknowledged: d.acknowledged === true, acknowledgedAt: num(d.acknowledgedAt) > 0 ? num(d.acknowledgedAt) : null }]
         : [],
     ),
   };

@@ -86,6 +86,13 @@ test('the native refusals, empty files and oversize photos are explained', () =>
   assert.equal(SAY.tooBig, `This file is over ${MAX_FILE_BYTES / MB} MB, too big to add.`);
 });
 
+test('a file refused because the share as a whole passed 250 MB says so, not that it is over 100 MB', () => {
+  assert.equal(kindOf({ file: null, refused: 'share-too-big' }), SAY.shareTooBig);
+  assert.equal(SAY.shareTooBig, 'The files shared together are over 250 MB, so this one was left out. Share it on its own.');
+  const read = parseInbox(JSON.stringify({ v: 1, createdAt: 1, text: null, subject: null, count: 1, files: [{ file: null, name: 'c.pdf', mime: '', sniffed: 'unknown', size: 0, refused: 'share-too-big' }] }));
+  assert.equal(read?.files[0].refused, 'share-too-big');
+});
+
 test('more than ten files is one refusal and nothing else', () => {
   const files = Array.from({ length: 11 }, (_, i) => file({ file: String(i), sniffed: 'pdf' }));
   const all = classifyShared(share({ count: 11, files: [], text: 'hello' }));
@@ -267,4 +274,68 @@ test('the share screen uses a payload only for the inbox it was read from', () =
   assert.equal(payloadFor(loaded, 'mi0abc13-abcd1234'), undefined, 'a newer share waits for its own inbox');
   assert.equal(payloadFor(undefined, 'mi0abc12-abcd1234'), undefined);
   assert.equal(payloadFor({ id: 'mi0abc12-abcd1234', payload: null }, 'mi0abc12-abcd1234'), null);
+});
+
+// Shared text is another app's: a link ending in a long run of punctuation and one more letter took the
+// trailing-punctuation pattern quadratic time (9 s on a laptop for 99,000 dots, far longer on the phone).
+test('a link with a long run of punctuation inside is classified in linear time', () => {
+  const started = Date.now();
+  const [e] = classifyShared({ createdAt: 0, text: `http://a${'.'.repeat(99_000)}x`, subject: null, count: 0, files: [] });
+  assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+  assert.equal(e.ok, true);
+  // the trailing punctuation still goes
+  assert.deepEqual(classifyShared({ createdAt: 0, text: 'see https://example.com/a?b=1).,', subject: null, count: 0, files: [] })[0], {
+    ok: true, kind: 'link', label: 'Link', name: 'https://example.com/a?b=1', title: 'see', url: 'https://example.com/a?b=1', text: 'see\nhttps://example.com/a?b=1',
+  });
+});
+
+// Edges a hand-run mutation pass (Wave 19) found untested: each fails if its check is loosened.
+test('a file with no copy is unreadable even when nothing refused it', () => {
+  for (const sniffed of ['pdf', 'jpeg', 'mp4'] as const) {
+    const e = one({ files: [file({ file: null, refused: null, sniffed, mime: '' })] });
+    assert.deepEqual(e.ok ? e : e.reason, SAY.unreadable, sniffed);
+  }
+});
+
+test('a size that JSON reads as Infinity counts as no size, so the file is empty', () => {
+  const p = parseInbox('{"v":1,"createdAt":1,"count":1,"files":[{"file":"0","name":"a.pdf","mime":"application/pdf","sniffed":"pdf","size":1e999,"refused":null}]}');
+  assert.equal(p?.files[0].size, 0);
+  const e = classifyShared(p!)[0];
+  assert.equal(e.ok, false);
+});
+
+test('an inbox is stale only once it is more than a day old', () => {
+  const made = 1_700_000_000_000;
+  const id = `${made.toString(36)}-abcdefgh`;
+  assert.deepEqual(staleInboxes([id], made + 24 * 3_600_000), []);
+  assert.deepEqual(staleInboxes([id], made + 24 * 3_600_000 + 1), [id]);
+});
+
+test('an inbox dated more than a day ahead of the clock is swept, not kept until that date', () => {
+  const made = 1_700_000_000_000;
+  const id = `${made.toString(36)}-abcdefgh`;
+  // Shared while the clock ran a year ahead, then the clock was put right.
+  assert.deepEqual(staleInboxes([id], made - 365 * 24 * 3_600_000), [id]);
+  assert.deepEqual(staleInboxes([id], made - 24 * 3_600_000 - 1), [id]);
+  assert.deepEqual(staleInboxes([id], made - 24 * 3_600_000), []);
+});
+
+test('isSafeLink wants http(s):// at the very start and a host that does not start with a dash', () => {
+  for (const url of ['https://-evil.example/', 'http://-x/', 'javascript:https://example.com/', 'xhttps://example.com/', ' https://example.com/', 'file:///https://example.com/']) {
+    assert.equal(isSafeLink(url), false, url);
+  }
+  assert.equal(isSafeLink('https://a-b.example/'), true);
+});
+
+test('a link keeps up to 200 characters of other text, and more makes it a note', () => {
+  const url = 'https://example.com/page';
+  assert.equal((one({ text: `${url} ${'a'.repeat(200)}` }) as { kind: string }).kind, 'link');
+  assert.equal((one({ text: `${url} ${'a'.repeat(201)}` }) as { kind: string }).kind, 'note');
+});
+
+test('control characters other than tab, line feed and carriage return are removed from shared text', () => {
+  const bad = ['\u000b', '\u000c', '\u000e', '\u001b', '\u001f', '\u007f'];
+  const e = one({ text: `a${bad.join('')}b\tc\nd` }) as { kind: string; text: string };
+  assert.equal(e.kind, 'note');
+  assert.equal(e.text, 'ab\tc\nd');
 });

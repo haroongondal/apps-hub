@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <!-- Nexus has no network code: AI goes through AI hub's bound service and shared links are never fetched. Debug keeps
+       INTERNET for Metro; release drops it, so the library, its WebView and any dependency have nowhere to send anything. -->
+  <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+</manifest>

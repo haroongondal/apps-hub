@@ -104,6 +104,15 @@ test('Arabic and Urdu names match only when one holds the other', () => {
   assert.equal(matchReceipt(r, [debit(1, { merchant: 'کیفے کارنے' })]).kind, 'weak');
 });
 
+test('an Urdu name written with Arabic yeh, kaf or a zero-width joiner is the same name', () => {
+  // The bank SMS and the receipt photo may use different keyboards: کریم (Urdu kaf and yeh) and كريم (Arabic kaf and yeh).
+  assert.equal(merchantScore('\u{06A9}\u{0631}\u{06CC}\u{0645} \u{0633}\u{0679}\u{0648}\u{0631}', '\u{0643}\u{0631}\u{064A}\u{0645} \u{0633}\u{0679}\u{0648}\u{0631}'), 1);
+  assert.equal(merchantScore('\u{0645}\u{06CC}\u{200C}\u{0631}\u{0627}', '\u{0645}\u{06CC}\u{0631}\u{0627} \u{0645}\u{0627}\u{0631}\u{0679}'), 1);
+  const r = { ...receipt, merchant: '\u{06A9}\u{0631}\u{06CC}\u{0645} \u{0633}\u{0679}\u{0648}\u{0631}' };
+  const d = debit(1, { merchant: '\u{0643}\u{0631}\u{064A}\u{0645} \u{0633}\u{0679}\u{0648}\u{0631}' });
+  assert.deepEqual(matchReceipt(r, [d]), { kind: 'match', debit: d });
+});
+
 test('inputs are never changed', () => {
   const list = [debit(2, { merchant: 'Zed' }), debit(1)];
   const copy = structuredClone(list);

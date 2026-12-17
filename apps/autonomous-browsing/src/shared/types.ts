@@ -29,6 +29,7 @@ export interface RoutineParam {
 export interface RoutineDefinition {
   steps: ActionStep[]
   params?: Record<string, RoutineParam>
+  allowedHosts?: string[]
 }
 
 export interface SystemRoutine {
@@ -363,7 +364,13 @@ export type QueueDisposition =
   | 'dropped-app-quit'
 
 export type QueueWork =
-  | { kind: 'routine'; target: RunRoutineInput; resume?: { fromRunId: string; startIndex: number }; dryRun?: true }
+  | {
+      kind: 'routine'
+      target: RunRoutineInput
+      resume?: { fromRunId: string; startIndex: number }
+      dryRun?: true
+      scheduled?: true
+    }
   | { kind: 'chat'; input: ChatSendInput }
   | { kind: 'lease'; label: string }
 
@@ -398,4 +405,13 @@ export interface SiteOriginSummary {
   origin: string
   landmarks: number
   lastSeen: number
+}
+
+export type AiKeySource = 'environment' | 'stored' | 'none'
+
+export interface AiKeyStatus {
+  source: AiKeySource
+  saved: boolean
+  unreadable: boolean
+  canSave: boolean
 }

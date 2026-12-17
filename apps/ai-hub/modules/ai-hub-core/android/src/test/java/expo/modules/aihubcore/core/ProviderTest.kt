@@ -3,6 +3,7 @@ package expo.modules.aihubcore.core
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -106,6 +107,16 @@ class ProviderTest {
     assertEquals(listOf(m1, m2), http.keysUsed)
   }
 
+  // A truncated paste kept beside the full key: masking the short one first left the long one's tail in the text sent to the calling app.
+  @Test fun aKeyThatStartsWithAnotherKeyIsMaskedWhole() {
+    val long = g1 + "Zq9Xw7Vb5Nm3"
+    val http = Fake(HttpReply(400, """{"error":"$long is invalid for model"}"""))
+    val e = failure { provider(http, g1, long).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.BAD_REQUEST, e.kind)
+    assertFalse(e.message, e.message!!.contains("Zq9Xw7Vb5Nm3"))
+    assertTrue(e.message, e.message!!.contains("[key] is invalid for model"))
+  }
+
   @Test fun anOrdinary400StopsWithoutTryingAnotherKeyAndNeverShowsAKey() {
     val http = Fake(HttpReply(400, """{"error":"$g1 and $g2 are invalid for model"}"""), ok)
     val e = failure { provider(http, g1, g2).chat(groqChat, history, maxTokens = 100) }
@@ -116,6 +127,15 @@ class ProviderTest {
     assertTrue(e.message, e.message!!.contains("are invalid for model"))
     assertFalse(e.message, e.message!!.contains(g1) || e.message!!.contains(g2))
     assertEquals(1, http.calls.size)
+  }
+
+  // The keys are hidden before the text is cut to 2,000 characters, so a key that sits across the cut never shows in part.
+  @Test fun aLongRejectionIsCutAfterTheKeysAreHidden() {
+    val body = "x".repeat(1_996) + g1 + m1 + "y".repeat(500)
+    val e = failure { provider(Fake(HttpReply(400, body)), g1, m1).chat(groqChat, history, maxTokens = 100) }
+    val tail = e.message!!.substringAfter("(HTTP 400): ")
+    assertEquals(2_000, tail.length)
+    for (k in listOf(g1, m1)) for (i in 0..k.length - 3) assertFalse(k.substring(i, i + 3), tail.contains(k.substring(i, i + 3)))
   }
 
   @Test fun aServerErrorStopsWithoutTryingAnotherKeyOrService() {
@@ -203,6 +223,50 @@ class ProviderTest {
     val e = failure { provider(http, m1).embed(Job.EMBED.default, listOf("a")) }
     assertEquals(AiError.Kind.RATE, e.kind)
     assertEquals(30_000L, e.retryAfterMs)
+  }
+
+  @Test fun aRateLimitNamesTheServicesThatAnswered429NotTheOneTheChatWasSetTo() {
+    // Chat is set to Groq, but the phone has only a Gemini key: Gemini is the service at its limit.
+    val geminiOnly = failure { provider(Fake(*Array(3) { HttpReply(429, "") }), m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.RATE, geminiOnly.kind)
+    assertEquals(setOf(Service.GEMINI), geminiOnly.limited)
+    val both = failure { provider(Fake(*Array(6) { HttpReply(429, "") }), g1, m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(setOf(Service.GROQ, Service.GEMINI), both.limited)
+    val refusedThenLimited = Fake(HttpReply(401, ""), HttpReply(429, ""), HttpReply(429, ""), HttpReply(429, ""))
+    val e = failure { provider(refusedThenLimited, g1, m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals("a refused Groq key is no reason to hold Groq", setOf(Service.GEMINI), e.limited)
+    assertEquals(setOf(Service.GEMINI), failure { provider(Fake(*Array(3) { HttpReply(429, "") }), m1).embed(Job.EMBED.default, listOf("a")) }.limited)
+  }
+
+  @Test fun aCancelledRequestIsNotSentAgainAfterARateLimitWaitOrAConnectRetry() {
+    for (first in listOf<Any>(HttpReply(429, "", retryAfterMs = 30_000), ConnectException("Connection refused"))) {
+      var cancelled = false
+      val http = Fake(first, ok)
+      val p = Provider(KeyRing(listOf(g1)), http.transport, sleep = { http.sleeps += it; cancelled = true }, stop = { cancelled })
+      try {
+        p.chat(groqChat, history, maxTokens = 100)
+        fail("a cancelled request must not return a reply")
+      } catch (e: CancellationException) {
+        assertEquals("only the first send went out", 1, http.calls.size)
+      }
+    }
+    val never = Fake(ok)
+    try {
+      Provider(KeyRing(listOf(g1)), never.transport, stop = { true }).chat(groqChat, history, maxTokens = 100)
+      fail("a request cancelled before it started must not be sent")
+    } catch (e: CancellationException) {
+      assertTrue(never.calls.isEmpty())
+    }
+  }
+
+  @Test fun aWaitEndsEarlyOnceTheRequestIsCancelled() {
+    val slept = mutableListOf<Long>()
+    var stop = false
+    pauseUnless(60_000, { stop }) { slept += it; if (slept.size == 3) stop = true }
+    assertEquals(listOf(250L, 250L, 250L), slept)
+    val whole = mutableListOf<Long>()
+    pauseUnless(600, { false }) { whole += it }
+    assertEquals(listOf(250L, 250L, 100L), whole)
   }
 
   @Test fun aToolCallGroqCouldNotParseIsRetriedOnce() {
@@ -336,6 +400,24 @@ class ProviderTest {
     assertEquals("Gemini sent a reply AI hub couldn't read. Try again later.", e.message)
   }
 
+  // The reply names one `dims` for every vector (the first one's size), so an empty or a shorter vector must not pass as a result.
+  @Test fun anEmptyOrUnevenEmbeddingIsAnUnreadableReply() {
+    for (data in listOf("""[{"index":0,"embedding":[]}]""", """[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3]}]""")) {
+      val texts = if (data.contains("\"index\":1")) listOf("a", "b") else listOf("a")
+      val e = failure { provider(Fake(HttpReply(200, """{"data":$data}""")), m1).embed(Job.EMBED.default, texts) }
+      assertEquals(data, AiError.Kind.SERVER, e.kind)
+      assertEquals(200, e.httpCode)
+    }
+  }
+
+  // A number past float range reads as Infinity (and "NaN" as NaN): such a vector poisons every similarity the app works out.
+  @Test fun anEmbeddingWithANumberThatIsNotFiniteIsAnUnreadableReply() {
+    for (v in listOf("1e39", "-1e999", "\"NaN\"", "\"Infinity\"")) {
+      val e = failure { provider(Fake(HttpReply(200, """{"data":[{"index":0,"embedding":[0.1,$v]}]}""")), m1).embed(Job.EMBED.default, listOf("a")) }
+      assertEquals(v, AiError.Kind.SERVER, e.kind)
+    }
+  }
+
   @Test fun transcribeUploadsAMultipartForm() {
     val http = Fake(HttpReply(200, """{"text":"hi there"}"""))
     val audio = byteArrayOf(0, 1, 2, -1)
@@ -417,14 +499,154 @@ class ProviderTest {
     assertTrue(String(http.calls.single().body).contains("--$b\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n"))
   }
 
+  // A JSON null read with .content is the word "null", and 1e999 or "NaN" read as a double is not finite, which the reply to the
+  // app cannot even carry as JSON: each is an unreadable reply, not a transcript that says "null".
+  @Test fun aTranscriptWithNullTextOrTimesThatAreNotFiniteIsAnUnreadableReply() {
+    for (reply in listOf(
+      """{"text":null}""",
+      """{"text":"hi","segments":[{"start":0,"end":1,"text":null}]}""",
+      """{"text":"hi","segments":[{"start":1e999,"end":1,"text":"hi"}]}""",
+      """{"text":"hi","segments":[{"start":0,"end":"NaN","text":"hi"}]}""",
+    )) {
+      val e = failure { provider(Fake(HttpReply(200, reply)), g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "a.m4a", "audio/mp4", segments = true) }
+      assertEquals(reply, AiError.Kind.SERVER, e.kind)
+    }
+  }
+
+  @Test fun aToolCallWhoseNameIsNullIsAnUnreadableReply() {
+    val e = failure { ProviderJson.parseChat("""{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"c","function":{"name":null,"arguments":"{}"}}]}}]}""", groqChat) }
+    assertEquals(AiError.Kind.SERVER, e.kind)
+  }
+
   @Test fun transcribeWithoutSegmentsLeavesTheFormatAlone() {
     val http = Fake(HttpReply(200, """{"text":"hi"}"""))
     provider(http, g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "note.m4a", "audio/mp4")
     assertFalse(String(http.calls.single().body).contains("response_format"))
   }
 
+  @Test fun transcribeSendsTheLanguageFieldOnlyWhenTheCallerSetOne() {
+    val http = Fake(HttpReply(200, """{"text":"salaam","segments":[]}"""))
+    provider(http, g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "note.m4a", "audio/mp4", segments = true, language = "ur")
+    val call = http.calls.single()
+    val b = call.contentType.substringAfter("boundary=")
+    val head = "--$b\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-large-v3-turbo\r\n" +
+      "--$b\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n" +
+      "--$b\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nur\r\n" +
+      "--$b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
+    assertTrue(String(call.body), String(call.body).startsWith(head))
+    val plain = Fake(HttpReply(200, """{"text":"hi"}"""))
+    provider(plain, g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "note.m4a", "audio/mp4")
+    assertFalse(String(plain.calls.single().body).contains("name=\"language\""))
+  }
+
   @Test fun segmentsMissingFromTheReplyIsAServerError() {
     val e = failure { provider(Fake(HttpReply(200, """{"text":"hi"}""")), g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "a.m4a", "audio/mp4", segments = true) }
     assertEquals(AiError.Kind.SERVER, e.kind)
+  }
+}
+
+class ProviderKeyHealthTest {
+  private val g1 = "gsk_aaaa1111"
+  private val g2 = "gsk_bbbb2222"
+  private val ok = HttpReply(200, """{"choices":[{"message":{"role":"assistant","content":"done"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}""")
+
+  private class Run(vararg replies: HttpReply) {
+    val queue = ArrayDeque(replies.toList())
+    val bodies = mutableListOf<String>()
+    val seen = mutableListOf<Pair<String, KeyEvent>>()
+    val transport = Transport { _, _, body, _ -> bodies += String(body); queue.removeFirst() }
+  }
+
+  private fun provider(run: Run, vararg keys: String) =
+    Provider(KeyRing(keys.toList()), run.transport, {}, onKey = { l, e -> run.seen += l to e })
+
+  @Test fun sendReportsEachKeyItTriedByLabel() {
+    val run = Run(HttpReply(401, "no"), HttpReply(429, "slow", retryAfterMs = 7_000), ok)
+    provider(run, g1, g2, "gsk_cccc3333").chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10)
+    assertEquals(
+      listOf(
+        labelOf(g1) to KeyEvent(KeyStatus.REFUSED, 401),
+        labelOf(g2) to KeyEvent(KeyStatus.LIMITED, 429, 7_000),
+        labelOf("gsk_cccc3333") to KeyEvent(KeyStatus.OK),
+      ),
+      run.seen,
+    )
+  }
+
+  // OkHttp's header check throws IllegalArgumentException (not an IOException) for a value outside visible ASCII, so such a key
+  // used to fail every request as an internal error before the owner's other keys were tried.
+  @Test fun aPastedKeyWithAZeroWidthSpaceIsNeverSentAndTheNextKeyAnswers() {
+    val bad = "gsk_aaaa1111\u200b"
+    val calls = mutableListOf<String>()
+    val strict = Transport { _, headers, _, _ ->
+      val v = headers.getValue("Authorization")
+      require(v.all { it == '\t' || it in ' '..'~' }) { "Unexpected char in Authorization value" }
+      calls += v.removePrefix("Bearer ")
+      ok
+    }
+    val turn = Provider(KeyRing(listOf(bad, g2)), strict, {}).chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10, allowFallback = false)
+    assertEquals("done", turn.text)
+    assertEquals(listOf(g2), calls)
+  }
+
+  @Test fun aRejectedRequestSaysNothingAboutTheKey() {
+    val run = Run(HttpReply(500, "boom"))
+    try {
+      provider(run, g1).chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10, allowFallback = false)
+    } catch (e: AiError) {
+    }
+    assertEquals(emptyList<Pair<String, KeyEvent>>(), run.seen)
+  }
+
+  @Test fun reportsNeverCarryTheKeyText() {
+    val run = Run(HttpReply(401, "no"))
+    try {
+      provider(run, g1).chat(Job.CHAT.default, listOf(Msgs.user("T")), maxTokens = 10, allowFallback = false)
+    } catch (e: AiError) {
+    }
+    assertFalse(run.seen.toString().contains(g1))
+  }
+
+  @Test fun probeSendsOneTokenOfChatWithOnlyThatKey() {
+    val run = Run(ok)
+    val event = provider(run, g1, g2).probe(Service.GROQ, g2)
+    assertEquals(KeyEvent(KeyStatus.OK), event)
+    assertEquals(1, run.bodies.size)
+    val body = Json.parseToJsonElement(run.bodies[0]).jsonObject
+    assertEquals(Job.CHAT.default.model, body["model"]!!.jsonPrimitive.content)
+    assertTrue(run.bodies[0].contains("\"max_tokens\":1") || run.bodies[0].contains("\"max_completion_tokens\":1"))
+    assertEquals(listOf(labelOf(g2) to KeyEvent(KeyStatus.OK)), run.seen)
+  }
+
+  @Test fun probeUsesTheGeminiChatModelForAGeminiKey() {
+    val run = Run(ok)
+    provider(run, "AIzacccc3333").probe(Service.GEMINI, "AIzacccc3333")
+    assertEquals(Job.CHAT.fallback!!.model, Json.parseToJsonElement(run.bodies[0]).jsonObject["model"]!!.jsonPrimitive.content)
+  }
+
+  @Test fun probeNamesARefusedAndALimitedKey() {
+    val refused = Run(HttpReply(403, "no"))
+    assertEquals(KeyEvent(KeyStatus.REFUSED, 403), provider(refused, g1).probe(Service.GROQ, g1))
+    val gemini = Run(HttpReply(400, """{"error":{"message":"API key not valid. Please pass a valid API key."}}"""))
+    assertEquals(KeyEvent(KeyStatus.REFUSED, 400), provider(gemini, "AIzacccc3333").probe(Service.GEMINI, "AIzacccc3333"))
+    val limited = Run(HttpReply(429, "slow", retryAfterMs = 12_000))
+    assertEquals(KeyEvent(KeyStatus.LIMITED, 429, 12_000), provider(limited, g1).probe(Service.GROQ, g1))
+  }
+
+  @Test fun probeTreatsAnOddRequestErrorAsAWorkingKeyAndAServerErrorAsNoAnswer() {
+    assertEquals(KeyEvent(KeyStatus.OK), provider(Run(HttpReply(422, "x")), g1).probe(Service.GROQ, g1))
+    val run = Run(HttpReply(503, "busy"))
+    assertEquals(null, provider(run, g1).probe(Service.GROQ, g1))
+    assertEquals(emptyList<Pair<String, KeyEvent>>(), run.seen)
+  }
+
+  @Test fun probeThrowsWhenTheServiceCannotBeReached() {
+    val p = Provider(KeyRing(listOf(g1)), { _, _, _, _ -> throw java.io.IOException("down") }, {})
+    try {
+      p.probe(Service.GROQ, g1)
+      fail("expected an AiError")
+    } catch (e: AiError) {
+      assertEquals(AiError.Kind.OFFLINE, e.kind)
+    }
   }
 }

@@ -1,0 +1,106 @@
+{
+  "about": "HomeNet's who_is_home and new_devices shares. Producer: HomeNet HomeShareRows over `state` (Kotlin). Consumers: Halo LinkShares.home and newDevices with LinkSurfaces (a count, never names; new devices only for the red pulse), and Inflow BriefingReaders.home (the owner's tags, in a personal line). No address, MAC, hostname or port crosses.",
+  "now": 1796184000000,
+  "state": {
+    "settings": {
+      "share": true,
+      "whoIsHome": true,
+      "newDevices": true
+    },
+    "people": [
+      {
+        "label": "Ali",
+        "ips": [
+          "192.168.1.23",
+          "192.168.1.24"
+        ],
+        "present": true,
+        "misses": 0,
+        "lastSeenAt": 1796183700000
+      },
+      {
+        "label": "Sara",
+        "ips": [
+          "192.168.1.40"
+        ],
+        "present": true,
+        "misses": 0,
+        "lastSeenAt": 1796183400000
+      },
+      {
+        "label": "Omar",
+        "ips": [
+          "192.168.1.41"
+        ],
+        "present": false,
+        "misses": 3,
+        "lastSeenAt": 1796166000000
+      }
+    ],
+    "alerts": [
+      {
+        "ip": "192.168.1.77",
+        "firstSeenAt": 1796180400000,
+        "label": "iPhone or iPad",
+        "acknowledged": false,
+        "acknowledgedAt": null
+      },
+      {
+        "ip": "192.168.1.80",
+        "firstSeenAt": 1796011200000,
+        "label": "Computer",
+        "acknowledged": true,
+        "acknowledgedAt": 1796097600000
+      }
+    ]
+  },
+  "whoIsHome": {
+    "columns": [
+      "person",
+      "present",
+      "last_seen_at"
+    ],
+    "rows": [
+      {
+        "person": "Ali",
+        "present": 1,
+        "last_seen_at": 1796183700000
+      },
+      {
+        "person": "Sara",
+        "present": 1,
+        "last_seen_at": 1796183400000
+      },
+      {
+        "person": "Omar",
+        "present": 0,
+        "last_seen_at": 1796166000000
+      }
+    ]
+  },
+  "newDevices": {
+    "columns": [
+      "first_seen_at",
+      "label",
+      "acknowledged"
+    ],
+    "rows": [
+      {
+        "first_seen_at": 1796180400000,
+        "label": "iPhone or iPad",
+        "acknowledged": 0
+      },
+      {
+        "first_seen_at": 1796011200000,
+        "label": "Computer",
+        "acknowledged": 1
+      }
+    ]
+  },
+  "inflowLine": {
+    "kind": "home",
+    "text": "Ali and Sara are home",
+    "personal": 1
+  },
+  "haloPrivateLine": "2 people at home"
+}

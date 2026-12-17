@@ -4,7 +4,7 @@
  * per-hop groups (RTT / jitter / loss) and the plain-English verdict.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Linking, View } from 'react-native';
+import { AccessibilityInfo, Linking, Platform, Share, View } from 'react-native';
 import {
   Button,
   Empty,
@@ -21,8 +21,18 @@ import {
 } from '@apps-hub/ui';
 
 import {
+  CONNECTION_LOG_KEEP,
+  CONNECTION_LOG_SHOW,
   DEFAULT_DIAGNOSTIC_THRESHOLDS,
   DnsBenchmark,
+  MAX_SWEEP_PREFIX,
+  VERDICT_LABEL,
+  buildProviderSummary,
+  formatRunTime,
+  hashNetworkId,
+  usualBefore,
+  usualText,
+  type ConnectionRun,
   PingEngine,
   diagnose,
   isDnsSlow,
@@ -35,6 +45,9 @@ import {
   type PingReport,
 } from '@apps-hub/core';
 import { createNetLensNativeBinding } from 'netlens-core';
+
+import { DeputyRestartCard } from '../components/DeputyRestartCard';
+import { useNetworkScan } from '../scan/ScanProvider';
 
 type Phase = 'idle' | 'running' | 'done' | 'error';
 
@@ -67,11 +80,28 @@ function Readouts({ children }: { children: React.ReactNode }) {
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xl }}>{children}</View>;
 }
 
-export default function DiagnosticsScreen() {
+// onRestartRouter opens the Router tab at the Deputy card (Android only; Deputy has no iOS build).
+export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter?: () => void } = {}) {
   const bindingProxy = useRef(createNetLensNativeBinding()).current;
   const [phase, setPhase] = useState<Phase>('idle');
   const [output, setOutput] = useState<RunOutput | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const { store } = useNetworkScan();
+  const [log, setLog] = useState<ConnectionRun[]>([]);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+
+  const loadLog = useCallback(async (): Promise<void> => {
+    if (!store) return;
+    try {
+      setLog(await store.listConnectionRuns(CONNECTION_LOG_KEEP));
+    } catch {
+      setLog([]);
+    }
+  }, [store]);
+
+  useEffect(() => {
+    void loadLog();
+  }, [loadLog]);
 
   const runDiagnostics = useCallback(async (): Promise<void> => {
     if (phase === 'running') return;
@@ -95,11 +125,36 @@ export default function DiagnosticsScreen() {
       ]);
       setOutput({ report, dns: dnsResult });
       setPhase('done');
+      // Save the run on this phone only; a failed save never hides the result.
+      if (store) {
+        try {
+          const iface = await bindingProxy.detectInterface();
+          const wanHopMetrics = report.hops.filter((hop) => hop.hop !== 'gateway').map((hop) => hop.metrics);
+          const gw = report.gateway?.metrics ?? null;
+          const wanSummary = summarizeWan(wanHopMetrics);
+          const run: ConnectionRun = {
+            id: null,
+            at: Date.now(),
+            networkId: iface === null ? 'net_unknown' : hashNetworkId(iface.gatewayIp ?? iface.localIp, MAX_SWEEP_PREFIX),
+            gatewayMs: gw?.avgRttMs ?? null,
+            gatewayJitterMs: gw?.jitterMs ?? null,
+            gatewayLossPct: gw?.packetLossPct ?? null,
+            wanMs: wanSummary.avgRttMs,
+            wanLossPct: wanHopMetrics.length === 0 ? null : wanSummary.packetLossPct,
+            dnsMs: dnsResult.resolveMs,
+            verdict: diagnose({ gateway: gw, wan: wanHopMetrics, dnsResolveMs: dnsResult.resolveMs }).verdict,
+          };
+          await store.appendConnectionRun(run, CONNECTION_LOG_KEEP);
+          await loadLog();
+        } catch {
+          // The log is a convenience; the result on screen stands.
+        }
+      }
     } catch (error: unknown) {
       setNote(error instanceof Error ? error.message : String(error));
       setPhase('error');
     }
-  }, [bindingProxy, phase]);
+  }, [bindingProxy, loadLog, phase, store]);
 
   const gateway: HopMetrics | null = output?.report.gateway?.metrics ?? null;
   const wanResults = useMemo(
@@ -115,6 +170,19 @@ export default function DiagnosticsScreen() {
       : null;
 
   const running = phase === 'running';
+
+  const copySummary = useCallback(async (): Promise<void> => {
+    const text = buildProviderSummary(log);
+    if (text === null) return;
+    setShareNote(null);
+    try {
+      await Share.share({ message: text, title: 'Connection checks' });
+    } catch {
+      setShareNote("The share sheet didn't open. Try again.");
+    }
+  }, [log]);
+
+  const shownLog = log.slice(0, CONNECTION_LOG_SHOW);
 
   useEffect(() => {
     if (verdict !== null) AccessibilityInfo.announceForAccessibility(verdict.title);
@@ -169,6 +237,11 @@ export default function DiagnosticsScreen() {
             ))}
           </Notice>
 
+          {Platform.OS === 'android' &&
+          (verdict.verdict === 'ISP_WAN_DEGRADATION' || verdict.verdict === 'LOCAL_WIFI_CONGESTION') ? (
+            <DeputyRestartCard />
+          ) : null}
+
           <Group
             title="Wi-Fi to router"
             trailing={
@@ -222,7 +295,21 @@ export default function DiagnosticsScreen() {
             footer="Speed is judged on the faster server, loss on the worse one."
           >
             {unreachable(wan) ? (
-              <Row title="No internet server answered" subtitle="Your router may be offline. Restart it and run again." />
+              <Row
+                title="No internet server answered"
+                subtitle="Your router may be offline. Restart it and run again."
+                trailing={
+                  Platform.OS === 'android' && onRestartRouter ? (
+                    <Button
+                      label="Restart the router"
+                      variant="secondary"
+                      size="sm"
+                      onPress={onRestartRouter}
+                      accessibilityHint="Opens the Router tab at Restart the router with Deputy"
+                    />
+                  ) : undefined
+                }
+              />
             ) : (
               <Row title={
                 <Readouts>
@@ -269,6 +356,48 @@ export default function DiagnosticsScreen() {
             ) : null}
           </Group>
         </>
+      ) : null}
+
+      {shownLog.length > 0 ? (
+        <Group
+          title="Recent checks"
+          footer="Kept on this phone only. Checks are grouped by router address, so usual can include another Wi-Fi with the same router address. HomeNet keeps your last 100 manual checks and shows 20. Nothing runs in the background."
+        >
+          {shownLog.map((entry) => {
+            const usual = usualBefore(log, entry);
+            const wanUsual = usualText(usual?.wanMs ?? null, 'ms');
+            const dnsUsual = usualText(usual?.dnsMs ?? null, 'ms');
+            const gwUsual = usualText(usual?.gatewayMs ?? null, 'ms');
+            const lines = [
+              `Router ${fmt(entry.gatewayMs)} ms${gwUsual ? ` (${gwUsual})` : ''}`,
+              `Internet ${fmt(entry.wanMs)} ms${wanUsual ? ` (${wanUsual})` : ''}`,
+              `DNS ${fmt(entry.dnsMs)} ms${dnsUsual ? ` (${dnsUsual})` : ''}`,
+            ];
+            return (
+              <Row
+                key={entry.id ?? entry.at}
+                title={VERDICT_LABEL[entry.verdict]}
+                subtitle={`${formatRunTime(entry.at)}\n${lines.join('\n')}`}
+              />
+            );
+          })}
+        </Group>
+      ) : null}
+
+      {log.length > 0 ? (
+        <View style={{ gap: space.sm }}>
+          <Button
+            label="Copy summary for my provider"
+            variant="secondary"
+            block
+            onPress={() => void copySummary()}
+            accessibilityHint="Opens the share sheet with a plain-text summary of your recent checks"
+          />
+          <Text variant="meta" tone="muted">
+            The summary has times, speeds and the result only. It has no device names, addresses or Wi-Fi names, and can include another Wi-Fi that uses the same router address, and nothing is sent until you pick where to share it.
+          </Text>
+          {shareNote !== null ? <Notice tone="warn">{shareNote}</Notice> : null}
+        </View>
       ) : null}
     </Screen>
   );

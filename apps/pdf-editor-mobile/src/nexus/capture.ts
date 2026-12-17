@@ -52,7 +52,7 @@ export const addRecording = (uri: string) =>
 const WHOLE_MS = 7 * 24 * 3_600_000; // past any meeting's end, so the cut copies all of it without asking ADTS for its length
 
 /** The meeting's ADTS recording becomes a normal voice note's `audio.m4a` (same samples, MPEG-4 box), so playing, seeking and transcribing work unchanged. */
-export const addMeeting = (recordingUri: string, id: string, startedAt: Date, saved: () => void) =>
+export const addMeeting = (recordingUri: string, id: string, startedAt: Date) =>
   addItem(
     'audio',
     captureTitle('meeting', startedAt),
@@ -61,7 +61,7 @@ export const addMeeting = (recordingUri: string, id: string, startedAt: Date, sa
       await AudioChunks.cut(recordingUri, 0, WHOLE_MS, itemFile(itemId, 'audio.m4a').uri);
     },
     undefined,
-    saved,
+    undefined,
     id,
   );
 

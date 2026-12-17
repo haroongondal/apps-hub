@@ -1,0 +1,209 @@
+{
+ "comment": "fold(in) must equal out. The TS side is packages/library-core/src/normalize.ts normalizeForSearch; the Kotlin side is core/ClipSearch.kt fold. Latin is only NFKC folded; the search lowercases on top.",
+ "fold": [
+  {
+   "in": "كِتابي",
+   "out": "کتابی"
+  },
+  {
+   "in": "کتابی",
+   "out": "کتابی"
+  },
+  {
+   "in": "پـاک‌ستا‍ن",
+   "out": "پاکستان"
+  },
+  {
+   "in": "پاکستان",
+   "out": "پاکستان"
+  },
+  {
+   "in": "اردو",
+   "out": "اردو"
+  },
+  {
+   "in": "عربي",
+   "out": "عربی"
+  },
+  {
+   "in": "ك",
+   "out": "ک"
+  },
+  {
+   "in": "ي",
+   "out": "ی"
+  },
+  {
+   "in": "ی",
+   "out": "ی"
+  },
+  {
+   "in": "ک",
+   "out": "ک"
+  },
+  {
+   "in": "مُحَمَّد",
+   "out": "محمد"
+  },
+  {
+   "in": "محمد",
+   "out": "محمد"
+  },
+  {
+   "in": "سلامٰ",
+   "out": "سلام"
+  },
+  {
+   "in": "Bank ALFALAH",
+   "out": "Bank ALFALAH"
+  },
+  {
+   "in": "Ｆｕｌｌｗｉｄｔｈ １２３",
+   "out": "Fullwidth 123"
+  },
+  {
+   "in": "ﻻ",
+   "out": "لا"
+  },
+  {
+   "in": "ﻛﻱ",
+   "out": "کی"
+  },
+  {
+   "in": "ﷲ",
+   "out": "اللہ"
+  },
+  {
+   "in": "IBAN PK36 SCBL",
+   "out": "IBAN PK36 SCBL"
+  },
+  {
+   "in": "é",
+   "out": "é"
+  },
+  {
+   "in": "",
+   "out": ""
+  },
+  {
+   "in": "ھے",
+   "out": "ہے"
+  },
+  {
+   "in": "هٰذا",
+   "out": "ہذا"
+  },
+  {
+   "in": "مدرسة",
+   "out": "مدرسہ"
+  },
+  {
+   "in": "مدرسہ",
+   "out": "مدرسہ"
+  },
+  {
+   "in": "بھائی",
+   "out": "بہائی"
+  },
+  {
+   "in": "على",
+   "out": "علی"
+  },
+  {
+   "in": "ھ",
+   "out": "ہ"
+  },
+  {
+   "in": "ۃ",
+   "out": "ہ"
+  },
+  {
+   "in": "۲۰۲۵",
+   "out": "2025"
+  },
+  {
+   "in": "٢٠٢٥",
+   "out": "2025"
+  },
+  {
+   "in": "park­ing",
+   "out": "parking"
+  },
+  {
+   "in": "خانۂ",
+   "out": "خانہ"
+  }
+ ],
+ "match": [
+  {
+   "clip": "كِتابي نئی",
+   "query": "کتابی",
+   "hit": true
+  },
+  {
+   "clip": "کتابی",
+   "query": "كتابي",
+   "hit": true
+  },
+  {
+   "clip": "مُحَمَّد علی",
+   "query": "محمد",
+   "hit": true
+  },
+  {
+   "clip": "پـاک‌ستان",
+   "query": "پاکستان",
+   "hit": true
+  },
+  {
+   "clip": "Bank ALFALAH account",
+   "query": "alfalah BANK",
+   "hit": true
+  },
+  {
+   "clip": "Bank ALFALAH account",
+   "query": "meezan",
+   "hit": false
+  },
+  {
+   "clip": "Ｆｕｌｌ １２３",
+   "query": "full 123",
+   "hit": true
+  },
+  {
+   "clip": "سلام دنیا",
+   "query": "سلام   ",
+   "hit": true
+  },
+  {
+   "clip": "50% off_now",
+   "query": "50%",
+   "hit": true
+  },
+  {
+   "clip": "50 off",
+   "query": "50%",
+   "hit": false
+  },
+  {
+   "clip": "a_b",
+   "query": "a%b",
+   "hit": false
+  },
+  {
+   "clip": "anything",
+   "query": "   ",
+   "hit": false
+  },
+  {
+   "clip": "مدرسة الحكمة",
+   "query": "مدرسہ",
+   "hit": true
+  },
+  {
+   "clip": "Invoice ۲۲۳۱",
+   "query": "2231",
+   "hit": true
+  }
+ ]
+}

@@ -73,7 +73,7 @@ object LinkShares {
     is Int -> v.toLong()
     is Double -> v.takeIf { it.isFinite() && it == Math.floor(it) && abs(it) <= MAX_SAFE }?.toLong()
     else -> null
-  }?.takeIf { abs(it) <= MAX_SAFE }
+  }?.takeIf { it in -MAX_SAFE..MAX_SAFE }
 
   private fun optLong(r: RawRow, k: String): Long? = if (r[k] == null) null else need(long(r, k))
 
@@ -91,6 +91,8 @@ object LinkShares {
     return cut.ifEmpty { null }
   }
 
-  private val CONTROL = Regex("[\\p{Cc}\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u2028\\u2029]")
+  // Controls, every format character (direction marks, joiners, U+2060 to U+206F, the tag characters U+E0000 to U+E007F that can
+  // spell text no screen draws), lone surrogates and line or paragraph separators.
+  private val CONTROL = Regex("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]")
   private val SPACES = Regex("\\s+")
 }

@@ -1,9 +1,13 @@
 package com.opentunnel.open_tunnel_vpn.engines
 
 import android.content.Context
+import android.content.Intent
+import android.net.VpnService
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
+import expo.modules.opentunnelnative.KillSwitch
+import expo.modules.opentunnelnative.ServiceContracts
 import expo.modules.opentunnelnative.TunnelEventBus
 import expo.modules.opentunnelnative.TunnelStateRegistry
 import expo.modules.opentunnelnative.TunnelStatus
@@ -25,22 +29,27 @@ import java.io.StringReader
  *
  * Traffic comes from real `GoBackend.getStatistics` byte totals.
  *
- * Kill-switch note (honest semantics — every reported state mirrors the
- * real device state): with library-owned
- * hosting there is no app-side Builder over which to block packets, so
- * `enableKillSwitch` is not honoured engine-side on this path in phase 2.
- * The OS-level "Block connections without VPN" switch remains reachable via
- * `openSystemVpnSettings()`; this limitation is recorded in the session
- * log. The VpnService bypass opt-out is never called anywhere in this
+ * Kill switch: with library-owned hosting there is no app-side Builder in
+ * this engine, so, as with OpenVPN, OpenTunnelVpnService holds the block. A
+ * tunnel that was up and goes down by itself (GoBackend's own VpnService
+ * ended) sends the service a RELEASE (KillSwitch.onWireGuardDown), which
+ * raises the block while the switch is armed; a stop the service asked for
+ * sends none. The VpnService bypass opt-out is never called anywhere in this
  * codebase (grep gate in the phase acceptance list).
  */
 class WireGuardEngine(context: Context) : TunnelEngine {
 
   override val hostsThroughAppService = false
 
+  override val session = ServiceContracts.nextEngineSession()
+
   private val appContext = context.applicationContext
   private val tunnel = ActiveTunnel("TunnelWall")
   private var backend: GoBackend? = null
+  // Set before a stop the service asked for, so the DOWN it causes is not taken for a drop.
+  @Volatile private var stopping = false
+  // Set when the tunnel came up; a DOWN before that is start() failing, which the service already handles.
+  @Volatile private var wasUp = false
 
   override fun start(config: EngineConfig): EngineStart {
     val engineBackend = engine()
@@ -61,6 +70,7 @@ class WireGuardEngine(context: Context) : TunnelEngine {
   }
 
   override fun stop() {
+    stopping = true
     val engineBackend = backend ?: return
     // Best effort DOWN; ActiveTunnel.onStateChange reports the resulting
     // disconnect through the registry, and stopTunnel() converges the state
@@ -88,6 +98,23 @@ class WireGuardEngine(context: Context) : TunnelEngine {
       }
     }
     return current!!
+  }
+
+  // Another VPN app, or Disconnect in the system settings, takes the slot away: this app then needs consent again. A failed check
+  // counts as still allowed, so the service tries the block (Android refuses it if the consent is really gone).
+  private fun consentLost(): Boolean = runCatching { VpnService.prepare(appContext) != null }.getOrDefault(false)
+
+  private fun release(ended: KillSwitch.EngineRelease) {
+    runCatching {
+      appContext.startService(
+        Intent()
+          .setClassName(appContext, ServiceContracts.SERVICE_CLASS_NAME)
+          .setAction(ServiceContracts.ACTION_RELEASE)
+          .putExtra(ServiceContracts.EXTRA_HOLD, ended.hold)
+          .putExtra(ServiceContracts.EXTRA_REVOKED, ended.revoked)
+          .putExtra(ServiceContracts.EXTRA_ENGINE, session),
+      )
+    }
   }
 
   private fun mergeDisallowedApps(configText: String, disallowedApps: List<String>): String {
@@ -118,6 +145,7 @@ class WireGuardEngine(context: Context) : TunnelEngine {
     }
 
     private fun reportConnected() {
+      wasUp = true
       TunnelStateRegistry.setStatus(TunnelStatus.CONNECTED)
       TunnelEventBus.postStatus(TunnelStatus.CONNECTED, null)
       TrafficTicker.start {
@@ -132,6 +160,9 @@ class WireGuardEngine(context: Context) : TunnelEngine {
       TrafficTicker.stop()
       TunnelStateRegistry.setStatus(TunnelStatus.DISCONNECTED)
       TunnelEventBus.postStatus(TunnelStatus.DISCONNECTED, null)
+      val ended = KillSwitch.onWireGuardDown(wasUp, stopping, consentLost())
+      wasUp = false
+      if (ended != null) release(ended)
     }
   }
 }

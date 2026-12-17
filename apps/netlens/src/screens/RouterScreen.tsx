@@ -5,7 +5,7 @@
  * here talks to the network directly. States: finding, no-wifi, no-upnp, ready.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Switch, View } from 'react-native';
+import { Linking, Platform, Switch, View, type ScrollView } from 'react-native';
 import {
   Button,
   Empty,
@@ -27,7 +27,6 @@ import {
   computeSubnetForHost,
   deletePortMapping,
   collectServiceEvents,
-  deputyOutcomeMessage,
   discoverIgd,
   displayNameFor,
   getRouterFacts,
@@ -35,9 +34,7 @@ import {
   listPortMappings,
   rateBps,
   readByteCounters,
-  routerRestartProposal,
   type ByteCounters,
-  type DeputyProposalOutcome,
   type GuestWifi,
   type IgdServices,
   type InterfaceInfo,
@@ -45,8 +42,9 @@ import {
   type RouterFacts,
   wifiQrText,
 } from '@apps-hub/core';
-import { createDeputyBinding, createNetLensNativeBinding } from 'netlens-core';
+import { createNetLensNativeBinding } from 'netlens-core';
 
+import { DeputyRestartCard } from '../components/DeputyRestartCard';
 import { QrCode } from '../components/QrCode';
 import { useNetworkScan } from '../scan/ScanProvider';
 
@@ -240,39 +238,15 @@ function GuestWifiCard() {
   );
 }
 
-// Opens a draft in Deputy from this screen; Deputy starts nothing until the owner taps Start there.
-function DeputyRestartCard() {
-  const deputy = useRef(createDeputyBinding()).current;
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<DeputyProposalOutcome | null>(null);
-  const message = outcome === null ? null : deputyOutcomeMessage(outcome);
-
-  const propose = async (): Promise<void> => {
-    setBusy(true);
-    setOutcome(null);
-    setOutcome(await deputy.proposeDeputyTask(routerRestartProposal()));
-    setBusy(false);
-  };
-
-  return (
-    <View style={{ gap: space.sm }}>
-      <Button
-        label="Restart the router with Deputy"
-        variant="secondary"
-        block
-        busy={busy}
-        onPress={() => void propose()}
-        accessibilityHint="Opens Deputy with the restart task ready for you to check"
-      />
-      <Text variant="meta" tone="muted">
-        Deputy shows you the task first. Nothing happens until you tap Start in Deputy.
-      </Text>
-      {message !== null ? <Notice tone={outcome === 'handed_over' ? 'ok' : 'warn'}>{message}</Notice> : null}
-    </View>
-  );
-}
-
-export default function RouterScreen() {
+// at 'deputy' scrolls to the Deputy card once it shows (Checks' "Restart the router"); onAt says it got there.
+export default function RouterScreen({ at = null, onAt }: { at?: 'deputy' | null; onAt?: () => void } = {}) {
+  const scroller = useRef<ScrollView>(null);
+  const [deputyY, setDeputyY] = useState<number | null>(null);
+  useEffect(() => {
+    if (at !== 'deputy' || deputyY === null) return;
+    scroller.current?.scrollTo({ y: Math.max(0, deputyY - 16), animated: true });
+    onAt?.();
+  }, [at, deputyY, onAt]);
   const bindingProxy = useRef(createNetLensNativeBinding()).current;
   // Bumped on every load and on unmount; results from an older run see a mismatch and do nothing.
   const generation = useRef(0);
@@ -445,7 +419,7 @@ export default function RouterScreen() {
   const retry = <Button label="Try again" variant="secondary" size="sm" onPress={() => void load()} />;
 
   return (
-    <Screen scroll>
+    <Screen scroll scrollRef={scroller}>
       <Header title="Router" subtitle="What your router says about your internet connection." />
 
       {phase === 'finding' ? (
@@ -562,7 +536,11 @@ export default function RouterScreen() {
         </>
       ) : null}
 
-      {phase !== 'finding' && Platform.OS === 'android' ? <DeputyRestartCard /> : null}
+      {phase !== 'finding' && Platform.OS === 'android' ? (
+        <View onLayout={(e) => setDeputyY(e.nativeEvent.layout.y)}>
+          <DeputyRestartCard />
+        </View>
+      ) : null}
 
       <GuestWifiCard />
 

@@ -26,6 +26,7 @@ class ClientContractTest {
     assertEquals(768, parse("embedDimensions").dimensions)
     assertEquals(listOf("note.m4a", "audio/mp4", false), parse("transcribe").let { listOf(it.fileName, it.mime, it.segments) })
     assertEquals(true, parse("transcribeSegments").segments)
+    assertEquals(listOf(3, true, "ur"), parse("transcribeLanguage").let { listOf(it.apiVersion, it.segments, it.language) })
     val v3 = parse("chatV3")
     assertEquals(listOf(3, "required", "low", Service.GEMINI, true), listOf(v3.apiVersion, v3.toolChoice, v3.reasoningEffort, v3.service, v3.needsGemini))
   }

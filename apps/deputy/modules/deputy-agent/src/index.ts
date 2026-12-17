@@ -3,6 +3,8 @@ import { requireNativeModule } from 'expo';
 export interface ServiceState {
   /** Switched on in Settings; it may not be bound yet right after a boot. */
   accessibilityEnabled: boolean;
+  /** The service is bound and running now. Enabled but not connected means Android or the phone stopped it. */
+  connected: boolean;
   notificationsAllowed: boolean;
   batteryUnrestricted: boolean;
   keySet: boolean;
@@ -38,6 +40,8 @@ export interface Gate {
   reason: string | null;
   options: string[];
   expiresAt: number;
+  /** Whether the OK screen asks TunnelWall for "This Wi-Fi isn't trusted". Screen only: never part of the gate's decision. */
+  payment?: boolean;
 }
 
 export type RunEvent =
@@ -121,6 +125,16 @@ export interface SavedTask {
   apps: string[];
 }
 
+/** What an import would add, task by task, so the owner reads the text before Add. Days run 1 (Monday) to 7 (Sunday). */
+export interface TaskImportPreview {
+  tasks: number;
+  schedules: number;
+  skipped: number;
+  summary: string;
+  taskItems: { name: string; task: string; apps: string[] }[];
+  scheduleItems: { name: string; task: string; hour: number; minute: number; days: number[] }[];
+}
+
 /** A task Deputy starts by itself. Days run from 1 (Monday) to 7 (Sunday); every day, weekdays and weekly are all day sets. */
 export interface Schedule {
   id: string;
@@ -179,12 +193,22 @@ export interface Proposal {
   apps: AppRef[];
 }
 
+/**
+ * What the Quick Settings tile or a pinned saved-task shortcut asked to show: an empty task, a saved task's text (looked up in Deputy by
+ * the shortcut's id), or that the saved task was deleted. It only fills the screen; Start there is the owner's tap.
+ */
+export type QuickDraft =
+  | { kind: 'new' }
+  | { kind: 'task'; id: string; name: string; task: string; apps: AppRef[] }
+  | { kind: 'deleted' };
+
 export interface LinkShares {
   waiting: boolean;
   runs: boolean;
 }
 
-export type DraftInput = Omit<Draft, 'id' | 'createdAt'> & { id: string | null };
+/** `proposalId` is set only for a draft that another app proposed: the Start tap then tells that app (Inflow: a bill was started). */
+export type DraftInput = Omit<Draft, 'id' | 'createdAt'> & { id: string | null; proposalId?: string | null };
 
 interface DeputyAgentApi {
   getServiceState(): ServiceState;
@@ -198,6 +222,8 @@ interface DeputyAgentApi {
   /** False when the gate is unknown, already answered or expired. A question's answer never counts as approval. */
   resolveGate(gateId: string, approve: boolean, text: string | null): boolean;
   getRun(): RunSnapshot;
+  /** True only while TunnelWall's Shields is on and says this network is not trusted; false on any refusal, timeout (2 s) or bad row. */
+  untrustedWifi(): Promise<boolean>;
   listRuns(limit: number): RunSummary[];
   getRunLog(runId: string): RunEvent[];
   /** Deletes one finished run; false when it is unknown or still running. Today's spend still counts toward the daily limit. */
@@ -213,7 +239,12 @@ interface DeputyAgentApi {
   setSettings(settings: Settings): string | null;
   listSavedTasks(): SavedTask[];
   saveTask(task: Omit<SavedTask, 'id'> & { id: string | null }): { id: string | null; error: string | null };
+  /** Also switches off that task's home screen shortcut, which then says "This task was deleted". */
   deleteTask(id: string): void;
+  /** Asks the launcher to add a shortcut that opens this saved task as a draft. Null once asked; copy for the screen when it can't. */
+  pinTask(id: string): string | null;
+  /** The tile's or a shortcut's request since the last call, once; null when there is none. Starts nothing. */
+  takeQuickDraft(): QuickDraft | null;
   /** The text shared with Deputy since the last call, once; null when there is none. */
   takeSharedText(): SharedText | null;
   /** The proposed task since the last call, once; null when there is none. */
@@ -229,9 +260,22 @@ interface DeputyAgentApi {
   getLinkShares(): LinkShares;
   setLinkShare(name: keyof LinkShares, on: boolean): void;
   listSchedules(): Schedule[];
-  /** Copy for the screen when a value isn't valid, or null error once saved; saving also sets the next start. */
-  saveSchedule(schedule: Omit<Schedule, 'id' | 'createdAt' | 'nextRunAt'> & { id: string | null }): { id: string | null; error: string | null };
+  /**
+   * Copy for the screen when a value isn't valid, or null error once saved; saving also sets the next start. `notice` is one
+   * sentence for the Repeating tab when the task reads like a payment: Deputy never starts it by itself, only on Run now.
+   */
+  saveSchedule(schedule: Omit<Schedule, 'id' | 'createdAt' | 'nextRunAt'> & { id: string | null }): { id: string | null; error: string | null; notice: string | null };
   deleteSchedule(id: string): void;
+  /**
+   * Opens the system "save as" picker, then writes one JSON file of the saved tasks and repeating tasks (text, apps, time, days, on/off).
+   * Never the AI key, run history or anything a run saw. Resolves null when the owner cancels the picker.
+   */
+  exportTasks(): Promise<{ tasks: number; schedules: number } | null>;
+  /** Opens the system file picker and reads the file; adds nothing. Resolves null on cancel, rejects with plain copy for a file Deputy refuses. */
+  pickTaskImport(): Promise<TaskImportPreview | null>;
+  /** Adds what `pickTaskImport` read. Imported repeating tasks arrive switched off. Only the owner's Add tap may call this. */
+  commitTaskImport(): { tasks: number; schedules: number };
+  cancelTaskImport(): void;
   /** Newest first, up to 30 from the last 30 days. */
   listScheduleRuns(id: string): ScheduleRun[];
   /** The keys for the current address, in the order a run tries them; when one reaches its limit, the next takes over. */
@@ -241,7 +285,11 @@ interface DeputyAgentApi {
   removeApiKey(id: string): void;
   testProvider(keyId: string): Promise<{ ok: boolean; message: string }>;
   setPalette(json: string): void;
+  /** Listens in the language from `getSpeechLanguage`. Resolves null when nothing was heard; rejects with plain copy when the phone can't listen. */
   listen(prompt: string): Promise<string | null>;
+  /** 'en', 'ur' or 'ar'; English until the owner picks another. */
+  getSpeechLanguage(): string;
+  setSpeechLanguage(id: string): void;
   /** Debug: waits so the owner can switch apps, then dumps the app in front. Never dumps Deputy's own screens. */
   dumpForegroundTree(delaySeconds: number): Promise<TreeDump>;
   copyToClipboard(text: string): void;
@@ -250,6 +298,8 @@ interface DeputyAgentApi {
   addListener(event: 'onShare', listener: () => void): { remove(): void };
   /** Another app proposed a task while Deputy is open: call `takeProposal`. */
   addListener(event: 'onProposal', listener: () => void): { remove(): void };
+  /** The tile or a pinned shortcut was tapped while Deputy is open: call `takeQuickDraft`. */
+  addListener(event: 'onQuickDraft', listener: () => void): { remove(): void };
 }
 
 export default requireNativeModule<DeputyAgentApi>('DeputyAgent');
