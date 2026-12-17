@@ -101,11 +101,12 @@ class EmailIngestTest {
     assertEquals(Channel.EMAIL, ledgerStore.txns.values.single().channels.single())
   }
 
+  // Every outgoing type of the Alfalah template is a transaction now (it used to be POS only and left the rest to the AI).
   @Test fun nonPosAlfalahEmailIsSavedNotLostAsOtp() {
     val ibft = posEmail.replace("POS", "IBFT")
     assertEquals(1, ingest.onEmail(email(text = ibft), "Gmail"))
     assertEquals(1, store.items.size)
-    assertTrue(ledgerStore.txns.isEmpty())
+    assertEquals(1, ledgerStore.txns.size)
   }
 
   // Wave 9 red team: a code email whose subject names no code ("Sign in to Daraz") was saved and queued for the AI.

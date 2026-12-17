@@ -1,5 +1,10 @@
 package expo.modules.inflowcore.core
 
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatterBuilder
+import java.util.Locale
+
 enum class Direction { IN, OUT }
 
 data class Parsed(
@@ -8,6 +13,7 @@ data class Parsed(
   val counterparty: String?,
   val txId: String?,
   val accountPartial: Boolean = false,   // account = "<Bank> <fewer than 4 digits>"
+  val at: Long? = null,   // when the message says the money moved (an email can arrive hours or days later); null = it does not say
 )
 
 object Accounts {
@@ -44,11 +50,19 @@ object BankParser {
     "You\\s+paid\\s+$EMAIL_AMT\\s+to\\s+(?>(.+?)\\s+via\\s+Raast)(?>.*?Account\\s+Details:)(?>.*?-\\s*(\\d*\\*+\\d{1,4})(?![\\d*])).*?Transaction\\s+ID:\\s*(\\d+)",
     FLAGS,
   )
-  // Only POS is known (R18); Tax/Charges also shows "PKR 0.0000/-", so the amount must follow the Amount label. The first POS line is atomic, as above.
-  private val ALFALAH_POS = Regex(
-    "Account/IBAN\\s+[\\d*]*?(\\d{4})(?![\\d*])(?>.*?Transaction\\s+Type\\s+POS\\b).*?\\bAmount\\s+$EMAIL_AMT\\s*/-",
+  // Alfalah's "Account Transaction Details" email, any type (POS, Funds Transfer, Bill Payment, IBFT ...): Tax/Charges also shows "PKR 0.0000/-",
+  // so the amount must follow the Amount label. The masked number may carry a dash (****0847-1******2310). Each part is atomic, as above.
+  private val ALFALAH_EMAIL = Regex(
+    "Account/IBAN\\s+[\\d*\\-]*?(\\d{4})(?![\\d*\\-])(?>.*?Transaction\\s+Type\\s+([A-Za-z][A-Za-z &/\\-]*?)\\s*(?:\\n|Tax\\b|Orbits\\b|Amount\\b))" +
+      ".*?\\bAmount\\s+$EMAIL_AMT\\s*/-",
     FLAGS,
   )
+  // Money coming in is not known in this template yet: the AI reads it rather than the pattern guessing a direction.
+  private val INBOUND_TYPE = Regex("credit|receiv|inward|deposit|refund|revers", RegexOption.IGNORE_CASE)
+  // "Thursday, December 17, 2026 | 2:52 PM": Pakistan time, as the bank writes it.
+  private val EMAIL_TIME = Regex("([A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4})\\s*\\|\\s*(\\d{1,2}:\\d{2}\\s*[AP]M)", RegexOption.IGNORE_CASE)
+  private val EMAIL_TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("MMMM d, yyyy h:mm a").toFormatter(Locale.ENGLISH)
+  private val PAKISTAN = ZoneId.of("Asia/Karachi")
   // Alfalah SMS (stage 4b): "BAF"/"BAFL" before A/C is optional; UBL stays with UBL_RAAST.
   private const val FROM_ACCT = "(?:BAFL?\\s+)?$ACCT"
   private val ALFALAH_DEBITED = Regex("$AMT\\s+Debited\\s+from\\s+your\\s+$FROM_ACCT", FLAGS)
@@ -57,7 +71,8 @@ object BankParser {
   )
   private val ALFALAH_IN = Regex("$AMT\\s+received\\s+from\\s+(.+?)\\s+in\\s+your\\s+$FROM_ACCT(.*)", FLAGS)
   private val TX_ID = Regex("\\bTx\\b(?:\\s+ID\\b)?\\s*:?\\s*([A-Za-z0-9]{6,})", RegexOption.IGNORE_CASE)
-  private val MASKED_IBAN = Regex("\\s*PK\\*+\\d+$", RegexOption.IGNORE_CASE)
+  // "... Raast ID PK***0012", "... Raast ID PK***: 1006" and a name saved before this rule ("... Raast ID"): the masked IBAN and its label are not part of the name.
+  private val MASKED_IBAN = Regex("\\s*(?:Raast\\s+ID\\b\\s*(?:PK\\*+:?\\s*\\d+)?|PK\\*+:?\\s*\\d+)$", RegexOption.IGNORE_CASE)
   private val CONSUMER_ID = Regex("\\s+Consumer\\s+ID\\b.*$", FLAGS)
   private val ALFALAH_REF = Regex("Ref#\\s*([A-Za-z0-9]+)")
   private val SPACES = Regex("\\s+")
@@ -79,8 +94,10 @@ object BankParser {
       if (digits.isEmpty()) return null
       return parsed(Direction.OUT, m.groupValues[1], "UBL $digits", ublName(m.groupValues[2]), m.groupValues[4], digits.length < 4)
     }
-    ALFALAH_POS.find(text)?.let { m ->
-      return parsed(Direction.OUT, m.groupValues[2], "Alfalah ${m.groupValues[1]}", null, ALFALAH_REF.find(text)?.groupValues?.get(1))
+    ALFALAH_EMAIL.find(text)?.let { m ->
+      if (INBOUND_TYPE.containsMatchIn(m.groupValues[2])) return null
+      return parsed(Direction.OUT, m.groupValues[3], "Alfalah ${m.groupValues[1]}", null, ALFALAH_REF.find(text)?.groupValues?.get(1))
+        ?.copy(at = emailTime(text))
     }
     ALFALAH_DEBITED.find(text)?.let { m ->
       return parsed(Direction.OUT, m.groupValues[1], "Alfalah ${m.groupValues[2]}", null, null)
@@ -92,10 +109,18 @@ object BankParser {
     return null
   }
 
+  private fun emailTime(text: String): Long? {
+    val m = EMAIL_TIME.find(text) ?: return null
+    val clock = m.groupValues[2].replace(SPACES, "").let { it.dropLast(2) + " " + it.takeLast(2) }
+    val words = m.groupValues[1].replace(SPACES, " ") + " " + clock
+    return runCatching { LocalDateTime.parse(words, EMAIL_TIME_FORMAT).atZone(PAKISTAN).toInstant().toEpochMilli() }.getOrNull()
+  }
+
   // A name of only spaces ("received from   in your UBL A/C") is no name: a blank one would show empty and keep a later message's name out.
   private fun ublName(raw: String): String? = raw.replace(SPACES, " ").trim().ifEmpty { null }
 
-  private fun cleanName(raw: String): String? =
+  /** A bank name as the SMS patterns clean it; Ledger.repairDuplicates uses it on names saved by an older pattern. */
+  fun cleanName(raw: String): String? =
     raw.replace(SPACES, " ").trim().replace(CONSUMER_ID, "").replace(MASKED_IBAN, "").trim().ifEmpty { null }
 
   private fun parsed(

@@ -102,6 +102,20 @@ class MemoryLedgerStore : LedgerStore {
   override fun knownCounterparties(excludeId: Long) =
     txns.values.filter { it.id != excludeId }.flatMap { listOfNotNull(it.counterparty, it.label) }.toSet()
 
+  override fun all() = txns.values.sortedWith(compareBy<Txn>({ it.at }, { it.id }))
+
+  override fun moveSources(from: Long, to: Long) {
+    val moved = sources.filterValues { it == from }.keys
+    if (moved.isEmpty()) return
+    val f = txns.getValue(from)
+    moved.forEach { sources[it] = to }
+    txns[to] = txns.getValue(to).let { it.copy(channels = it.channels + f.channels, at = minOf(it.at, f.at)) }
+  }
+
+  override fun setCounterparty(id: Long, counterparty: String) {
+    txns[id] = txns.getValue(id).copy(counterparty = counterparty)
+  }
+
   override fun clearByAi(id: Long) {
     txns[id] = txns.getValue(id).copy(byAi = false)
   }

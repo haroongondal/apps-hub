@@ -88,10 +88,28 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   override fun sourceCount(txnId: Long): Int =
     db.rawQuery("SELECT COUNT(*) FROM txn_sources WHERE txn_id = ?", txnId).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
+  // A money suggestion about a transaction that is gone (merged or deleted) would point at nothing: it stops waiting.
   override fun deleteTxn(id: Long) {
+    run("UPDATE suggestions SET state = 'EXPIRED', updated_at = ? WHERE dedupe_key = ? AND state = 'WAITING'", System.currentTimeMillis(), "money:$id")
     run("DELETE FROM txn_sources WHERE txn_id = ?", id)
     run(SqlReceiptLinkStore.DELETE, id)   // a txns id can come back, so its receipt link goes with it
     run("DELETE FROM txns WHERE id = ?", id)
+  }
+
+  override fun all(): List<Txn> = txns("1 = 1 ORDER BY t.at, t.id")
+
+  override fun moveSources(from: Long, to: Long) {
+    run("UPDATE txns SET at = MIN(at, COALESCE((SELECT MIN(at) FROM txn_sources WHERE txn_id = ?), at)) WHERE id = ?", from, to)
+    run("UPDATE txn_sources SET txn_id = ? WHERE txn_id = ?", to, from)
+  }
+
+  // The waiting suggestion's title was made from the old name (SuggestionTitle): it shows the new one.
+  override fun setCounterparty(id: Long, counterparty: String) {
+    run(
+      "UPDATE suggestions SET title = replace(title, (SELECT counterparty FROM txns WHERE id = ?), ?) WHERE dedupe_key = ? AND state = 'WAITING'",
+      id, counterparty, "money:$id",
+    )
+    run("UPDATE txns SET counterparty = ? WHERE id = ?", counterparty, id)
   }
 
   override fun receiptLink(txnId: Long): ReceiptLink? =

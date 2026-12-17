@@ -61,6 +61,12 @@ interface LedgerStore {
   fun outHistory(category: String, currency: String, from: Long, excludeId: Long): List<Long>
   /** Every distinct counterparty and clean name of the other transactions: the names already seen. */
   fun knownCounterparties(excludeId: Long): Set<String>
+  /** Every transaction, oldest first. */
+  fun all(): List<Txn>
+  /** Moves every source of `from` onto `to` (to keeps its earliest source's time). */
+  fun moveSources(from: Long, to: Long)
+  /** Replaces the bank name (a waiting suggestion's title that shows it follows). */
+  fun setCounterparty(id: Long, counterparty: String)
 }
 
 const val OTHER_ACCOUNT = "Other account"
@@ -68,6 +74,30 @@ const val OTHER_ACCOUNT = "Other account"
 object Dedup {
   const val MERGE_WINDOW_MS = 10 * 60_000L
   const val COMPLETE_WINDOW_MS = 2 * 60_000L
+  /** The AI's reading of a bank message (an SMS, a push) may land a while from the bank's own text. */
+  const val AI_WINDOW_MS = 48 * 3_600_000L
+  /** A bank email can come days after the payment (it is synced when the owner marks it), never before it. */
+  const val EMAIL_LATE_MS = 7 * 86_400_000L
+  val EMAIL_CHANNELS = setOf(Channel.EMAIL, Channel.EMAIL_NOTIFICATION)
+
+  /** Where a copy of a payment read from these channels at `at` can sit: before an email by up to a week, else two days either way. */
+  fun lateWindow(channels: Set<Channel>, at: Long): LongRange =
+    if (channels.any { it in EMAIL_CHANNELS }) (at - EMAIL_LATE_MS)..(at + MERGE_WINDOW_MS) else (at - AI_WINDOW_MS)..(at + AI_WINDOW_MS)
+
+  /**
+   * The AI read a payment that the bank's own text (an SMS or email pattern) already made: same money, same way, an account the AI
+   * did not know (OTHER_ACCOUNT) or the same one, inside lateWindow, from a channel that transaction does not have yet.
+   */
+  fun aiMatch(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>): Long? {
+    val window = lateWindow(setOf(channel), at)
+    return candidates
+      .filter {
+        !it.byAi && it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency &&
+          (p.account == OTHER_ACCOUNT || it.account == p.account) && it.at in window && channel !in it.channels
+      }
+      .minWithOrNull(compareBy<Txn>({ abs(at - it.at) }, { it.id }))
+      ?.id
+  }
 
   fun match(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>, byTxId: Txn?): Long? {
     // Raast gives both legs of one transfer the same ID, so an ID match must also be the same money moving the same way.
@@ -111,7 +141,12 @@ class Ledger(
   private val store: LedgerStore, private val ownerName: () -> String?,
   private val onNewTxn: (txnId: Long, itemId: Long) -> Unit = { _, _ -> },
 ) {
-  fun onItem(itemId: Long, text: String, channel: Channel, at: Long): Long? {
+  private companion object {
+    /** One bank reference is one payment: copies sharing it fold together if they are within a month. */
+    const val REF_WINDOW_MS = 31 * 86_400_000L
+  }
+
+  fun onItem(itemId: Long, text: String, channel: Channel, arrived: Long): Long? {
     if (store.sourceBlocked(itemId)) return null
     val p = Accounts.resolve(BankParser.parse(text) ?: return null, store.accounts())
     // An AI-only transaction on this item would block the pattern: the bank's numbers replace it (unless the owner decided on it).
@@ -124,9 +159,15 @@ class Ledger(
       link = store.receiptLink(existing)
       store.deleteTxn(existing)
     }
+    // An email states when the money moved and may arrive days later: that time is the payment's. A stated time after arrival is a wrong clock.
+    val stated = p.at?.takeIf { it < arrived }
+    val at = stated ?: arrived
     val w = Dedup.MERGE_WINDOW_MS
-    val near = store.near(p.direction, p.amountMinor, p.currency, at - w, at + w)
-    val hit = Dedup.match(p, channel, at, near, p.txId?.let { store.byTxId(it, p.direction) }) ?: completes(p, at, near)
+    fun hitNear(t: Long, byTxId: Txn?): Long? {
+      val near = store.near(p.direction, p.amountMinor, p.currency, t - w, t + w)
+      return Dedup.match(p, channel, t, near, byTxId) ?: completes(p, t, near)
+    }
+    val hit = hitNear(at, p.txId?.let { store.byTxId(it, p.direction) }) ?: stated?.let { hitNear(arrived, null) }
     val id = if (hit != null) {
       store.addSource(hit, itemId, channel, p.txId, at)
       if (store.get(hit)?.byAi == true) store.clearByAi(hit)
@@ -141,7 +182,7 @@ class Ledger(
       val added = store.add(p, at, OwnTransfer.nameMatches(p.counterparty, ownerName()))
       store.addSource(added, itemId, channel, p.txId, at)
       pair(added, p, at)
-      if (replaced == null) runCatching { onNewTxn(added, itemId) }   // a replaced AI transaction was already checked
+      runCatching { onNewTxn(added, itemId) }   // a replaced AI transaction's suggestion went with it (deleteTxn), so this one is checked afresh
       added
     }
     replaced?.let { r ->
@@ -211,6 +252,7 @@ class Ledger(
     val p = Parsed(money.direction, money.amountMinor, money.currency, account, money.counterparty, null)
     val w = Dedup.MERGE_WINDOW_MS
     val hit = Dedup.match(p, channel, at, store.near(p.direction, p.amountMinor, p.currency, at - w, at + w), null)
+      ?: Dedup.lateWindow(setOf(channel), at).let { r -> Dedup.aiMatch(p, channel, at, store.near(p.direction, p.amountMinor, p.currency, r.first, r.last)) }
     if (hit != null) {
       store.addSource(hit, itemId, channel, null, at)
       money.counterparty?.let { store.setCounterpartyIfNull(hit, it) }
@@ -231,6 +273,54 @@ class Ledger(
   }
 
   fun addChannel(itemId: Long, channel: Channel) = store.addChannel(itemId, channel)
+
+  /**
+   * One pass over saved data, run when the backfill finishes a pattern version. A transaction the AI made, or one that only an email
+   * made, that copies a bank transaction (same bank reference at any time, else same money in Dedup.lateWindow) is folded into it:
+   * its sources, reference, name, category and receipt move over and it goes. Hand-decided own marks and pairs are left alone.
+   * Names an older pattern saved with "Raast ID", and placeholder clean names ("Others"), are cleaned on the way. Returns how many went.
+   */
+  fun repairDuplicates(): Int {
+    var merged = 0
+    for (seen in store.all()) {
+      val t = store.get(seen.id) ?: continue
+      t.counterparty?.let { c -> BankParser.cleanName(c)?.takeIf { it != c }?.let { store.setCounterparty(t.id, it) } }
+      if (PlaceholderName.matches(t.label)) store.setOwnerLabel(t.id, null)   // an AI "Others" or "Bank Alfalah" hid the bank's own name
+      val emailOnly = !t.byAi && t.channels.isNotEmpty() && t.channels.all { it in Dedup.EMAIL_CHANNELS }
+      if (t.ownSet || t.pairId != null || !(t.byAi || emailOnly)) continue
+      val into = twinOf(t) ?: continue
+      fold(t, into)
+      merged++
+    }
+    return merged
+  }
+
+  private fun twinOf(t: Txn): Txn? {
+    t.txId?.let { ref ->
+      store.near(t.direction, t.amountMinor, t.currency, t.at - REF_WINDOW_MS, t.at + REF_WINDOW_MS).firstOrNull { it.id != t.id && it.txId == ref }?.let { return it }
+    }
+    val window = Dedup.lateWindow(t.channels, t.at)
+    return store.near(t.direction, t.amountMinor, t.currency, window.first, window.last)
+      .filter {
+        it.id != t.id && !it.byAi && it.channels.none { c -> c in t.channels } &&
+          (t.account == OTHER_ACCOUNT || it.account == t.account) && !(t.txId != null && it.txId != null && t.txId != it.txId)
+      }
+      .minWithOrNull(compareBy<Txn>({ abs(t.at - it.at) }, { it.id }))
+  }
+
+  private fun fold(t: Txn, into: Txn) {
+    val link = store.receiptLink(t.id)
+    store.moveSources(t.id, into.id)
+    t.txId?.let { store.setTxIdIfNull(into.id, it) }
+    t.counterparty?.let { store.setCounterpartyIfNull(into.id, it) }
+    if (t.category != null) {
+      if (into.category == null) store.setAiDetails(into.id, t.category, t.label?.takeUnless(PlaceholderName::matches))
+      if (t.categorySet && !into.categorySet) store.setCategory(into.id, t.category)
+    }
+    if (into.byAi && !t.byAi) store.clearByAi(into.id)
+    link?.let { l -> if (store.receiptLink(into.id) == null && LinkReceipt.linkable(store.get(into.id))) store.putReceiptLink(l.copy(txnId = into.id)) }
+    store.deleteTxn(t.id)
+  }
 
   /** The owner's edit of a transaction's clean name. A later AI reading of another source may still change it. */
   fun editLabel(txnId: Long, label: String?): Boolean {

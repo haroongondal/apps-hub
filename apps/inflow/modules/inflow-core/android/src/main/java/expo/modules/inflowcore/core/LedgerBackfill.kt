@@ -36,6 +36,7 @@ class LedgerBackfill(private val store: BackfillStore, private val ledger: Ledge
     if (batch.size == limit) return true
     store.inTransaction {
       ledger.ownerNameChanged(null)   // own-name matching for the transactions just added
+      ledger.repairDuplicates()   // copies the old patterns and the AI left beside a bank transaction fold into it
       store.setMeta(CURSOR_KEY, "")
       store.setMeta(DONE_AT_KEY, now().toString())
       store.setMeta(VERSION_KEY, VERSION.toString())
@@ -45,7 +46,8 @@ class LedgerBackfill(private val store: BackfillStore, private val ledger: Ledge
 
   companion object {
     /** Bump whenever BankParser's patterns change: every saved item without a ledger source is then read once more. */
-    const val VERSION = 2
+    // 3: every Alfalah transaction email (not only POS) with its Ref# and stated time, and the duplicate repair.
+    const val VERSION = 3
     const val VERSION_KEY = "ledgerPatternsVersion"
     const val CURSOR_KEY = "backfillCursor"
     private const val DONE_AT_KEY = "backfillDoneAt"

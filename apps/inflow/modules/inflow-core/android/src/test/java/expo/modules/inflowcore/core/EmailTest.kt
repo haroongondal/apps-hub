@@ -35,7 +35,7 @@ class EmailTest {
     assertFalse(e.text.contains("View this email in HTML"))
     assertEquals(
       Parsed(Direction.OUT, 170000, "PKR", "Alfalah 2310", null, "FT263160G6MC4S12"),
-      BankParser.parse(e.text),
+      BankParser.parse(e.text)?.copy(at = null),
     )
   }
 

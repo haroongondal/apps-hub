@@ -99,7 +99,7 @@ Rules:
   {"direction":"in|out","own":false,"amount":<the amount exactly as written in the item, in main units, for example 1500.50>,"currency":"PKR","account":"...","counterparty":"...","category":"..."}
   own is true only when the item says the owner moved money between their own accounts.
   account: copy one of the known accounts listed in the request when the item clearly belongs to it, else null.
-  counterparty: the shop or person, as a short clean name (no codes, city or branch), else null.
+  counterparty: the shop or person, as a short clean name (no codes, city or branch), else null. Never a payment purpose such as "Others" and never the bank that sent the message.
   category: for money out one of ${Categories.OUT.joinToString(", ")}; for money in one of ${Categories.IN.joinToString(", ")}.
 - todos: things the owner has to do, each with "due" as local time in the stated time zone written YYYY-MM-DDTHH:MM, or null when no time is given. Work out words like "tomorrow" from the current time in the request.
 - tags: up to 5 short lowercase words.
@@ -196,7 +196,7 @@ Rules:
     val currency = o.str("currency")?.trim()?.uppercase(Locale.ROOT)?.ifEmpty { null } ?: "PKR"
     if (currency.length != 3 || !currency.all { it in 'A'..'Z' }) return null
     val category = Categories.match(o.str("category"), direction)
-    return AiMoney(direction, o["own"].let { (it as? JsonPrimitive)?.booleanOrNull } == true, minor, currency, name(o.str("account")), name(o.str("counterparty")), category)
+    return AiMoney(direction, o["own"].let { (it as? JsonPrimitive)?.booleanOrNull } == true, minor, currency, name(o.str("account")), name(o.str("counterparty"))?.takeUnless(PlaceholderName::matches), category)
   }
 
   private fun name(s: String?) = s?.replace(Regex("\\s+"), " ")?.trim()?.let { TextCut.take(it, MAX_NAME) }?.ifEmpty { null }
@@ -209,4 +209,14 @@ Rules:
     val n = s?.trim()?.uppercase(Locale.ROOT)?.replace(Regex("[ -]"), "_") ?: return null
     return enumValues<E>().firstOrNull { it.name == n }
   }
+}
+
+/** A word a bank or the model puts where a name goes ("Purpose of Payment: Others", the sending bank): it names nobody. */
+object PlaceholderName {
+  private val WORDS = setOf(
+    "others", "other", "unknown", "n/a", "na", "none", "null", "bill", "bills", "payment", "purchase", "money out", "money in",
+    "transfer", "funds transfer", "fund transfer", "bank", "bank alfalah", "alfalah", "ubl",
+  )
+
+  fun matches(name: String?): Boolean = name != null && name.trim().lowercase() in WORDS
 }
