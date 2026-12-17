@@ -1515,6 +1515,9 @@ test('signing in with replace turns the fingerprint off, so no stale sealed key 
   await x.call({ type: 'fingerprintOn' });
   await signIn(x, { replace: true });
   assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).on, false);
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).dropped, true, 'the popup is told it was turned off');
+  await x.call({ type: 'fingerprintOn' });
+  assert.equal((await x.call<FingerprintStatus>({ type: 'fingerprintStatus' })).dropped, undefined, 'turning it on again clears the note');
 });
 
 test('totpCode asks for the fingerprint too, and a refused check returns no code', async () => {

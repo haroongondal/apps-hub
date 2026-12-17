@@ -5,6 +5,8 @@ export interface Status {
   setUp: boolean;
   unlocked: boolean;
   biometricEnabled: boolean;
+  // Strongroom turned fingerprint unlock off itself (Android dropped its key after a fingerprint was added); cleared when it is turned on again.
+  biometricDropped: boolean;
   autofillSelected: boolean;
   autoLockMinutes: 1 | 5 | 15;
   unreadable: number;

@@ -33,6 +33,10 @@ const otp_html = `<!doctype html><title>Verify</title><body style="font:16px san
 <p><label>Verification code <input id="otp" name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label></p>
 <button id="go" type="submit">Sign in</button></form>
 <form id="card"><p><label>Card code <input id="cvc" name="cardCvc" inputmode="numeric" maxlength="3"></label></p></form></body>`;
+// A 2FA step with six one-digit boxes; only the first names itself a code box, the way many sites build it.
+const split_html = `<!doctype html><title>Verify</title><body style="font:16px sans-serif;padding:40px"><form id="f" action="/welcome">
+<p>Enter the security code from your app</p>${[0, 1, 2, 3, 4, 5].map((i) => `<input id="d${i}" ${i === 0 ? 'autocomplete="one-time-code" ' : ''}inputmode="numeric" maxlength="1" style="width:2em">`).join('')}
+<button type="submit">Verify</button></form></body>`;
 // Two-step sign-in in one document; the page's own window-capture listener stops Enter before any later listener sees it.
 const swallow_html = `<!doctype html><title>Sign in</title><body style="font:16px sans-serif;padding:40px"><div id="root"></div><script>
 window.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.type === 'password') { e.stopImmediatePropagation(); e.preventDefault(); location.assign('/welcome'); } }, true);
@@ -42,7 +46,7 @@ document.getElementById('id').addEventListener('keydown', (e) => { if (e.key ===
 </script>`;
 const serve = (req, res) => {
   res.setHeader('content-type', 'text/html');
-  res.end(req.url.startsWith('/swallow') ? swallow_html : req.url.startsWith('/otp') ? otp_html : req.url.startsWith('/login') ? page_html : '<h1>Welcome</h1>');
+  res.end(req.url.startsWith('/swallow') ? swallow_html : req.url.startsWith('/otp') ? otp_html : req.url.startsWith('/split') ? split_html : req.url.startsWith('/login') ? page_html : '<h1>Welcome</h1>');
 };
 const server = http.createServer(serve);
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -757,6 +761,18 @@ try {
   await otpPage.locator('#cvc').click();
   await otpPage.waitForTimeout(1_000);
   check('a card CVC field is never treated as a code field', !(await menuShown(otpPage)));
+
+  await otpPage.goto(`${OTP_SITE}/split`);
+  await otpPage.locator('#d0').click();
+  await otpPage.waitForTimeout(1_500);
+  check('the code menu opens on the first of six one-digit boxes', await menuShown(otpPage));
+  const splitBox = await otpPage.locator('#d0').boundingBox();
+  const beforeSplit = Math.floor(Date.now() / 1000);
+  await otpPage.mouse.click(splitBox.x + 30, splitBox.y + splitBox.height + 18);
+  await otpPage.waitForTimeout(600);
+  const afterSplit = Math.floor(Date.now() / 1000);
+  const spread = (await Promise.all([0, 1, 2, 3, 4, 5].map((i) => otpPage.inputValue(`#d${i}`)))).join('');
+  check('one-digit boxes get one digit each', [expectedCode(beforeSplit), expectedCode(afterSplit)].includes(spread), spread);
 
   await popup.reload();
   await popup.getByRole('heading', { name: 'Strongroom', exact: true }).waitFor();
