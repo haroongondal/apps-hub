@@ -69,3 +69,9 @@ test('locator labels read as page numbers and minutes:seconds', () => {
   assert.equal(locatorLabel({ startSec: 202.7, endSec: 210 }), '3:22');
   assert.equal(locatorLabel(null), '');
 });
+
+test('a time past the first hour reads as hours:minutes:seconds, as the minutes show it', () => {
+  assert.equal(locatorLabel({ startSec: 3725, endSec: 3730 }), '1:02:05');
+  assert.equal(locatorLabel({ startSec: 3599.9, endSec: 3600 }), '59:59');
+  assert.equal(locatorLabel({ startSec: 7200, endSec: 7201 }), '2:00:00');
+});

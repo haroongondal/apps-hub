@@ -83,6 +83,23 @@ object PhotoSearch {
 
   fun release() = ClipSessions.releaseText()
 
+  // For the reel picker: text vectors for fixed prompts or the query words (null without the search tool), and the
+  // stored vectors and Clean up scores by photo id. All on the phone.
+  fun ready(ctx: Context): Boolean = modelsReady(ctx)
+
+  fun textVectors(ctx: Context, texts: List<String>): List<FloatArray>? {
+    if (!modelsReady(ctx)) return null
+    return texts.map { t ->
+      val ids = synchronized(tokenizerLock) { tokenizer(ctx).encode(t) }
+      ClipSessions.embedQuery(ctx, ids)
+    }
+  }
+
+  fun queryVector(ctx: Context, query: String): FloatArray? =
+    if (query.isBlank()) null else textVectors(ctx, listOf(searchText(query)))?.first()
+
+  fun rows(ctx: Context): Map<Long, PhotoRow> = index(ctx).associateBy { it.key.id }
+
   @Synchronized private fun index(ctx: Context): List<PhotoRow> {
     val file = indexFile(ctx)
     val stamp = file.lastModified()

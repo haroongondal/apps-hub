@@ -7,12 +7,15 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import expo.modules.notchisland.core.LinkCard
 import expo.modules.notchisland.core.PillGeometry
 import expo.modules.notchisland.core.Progress
 import expo.modules.notchisland.core.ProgressSnapshot
@@ -26,6 +29,18 @@ class ProgressRow(context: Context, density: Float) : LinearLayout(context) {
   private var pkg: String? = null
   private var label = ""
   private var appIcon: Drawable? = null
+  private var raw: ProgressSnapshot? = null
+  private var shown: ProgressSnapshot? = null
+  private var accent = Color.WHITE
+  /** The phone locked and this card has no public title, so the row emptied itself. */
+  var onLocked: (() -> Unit)? = null
+  private val main = Handler(Looper.getMainLooper())
+  // A Lockdown lock keeps the screen on and sends no broadcast, so the lock is read at every bind and every WATCH_MS while bound.
+  private val watcher = object : Runnable {
+    override fun run() {
+      if (refresh()) main.postDelayed(this, LinkCard.WATCH_MS)
+    }
+  }
 
   init {
     orientation = HORIZONTAL
@@ -49,12 +64,51 @@ class ProgressRow(context: Context, density: Float) : LinearLayout(context) {
       appIcon = runCatching { pm.getApplicationIcon(p.pkg) }.getOrNull()
     }
     icon.setImageDrawable(appIcon)
-    val t = Progress.text(p, label)
-    title.text = t.title
-    subtitle.text = t.subtitle
-    subtitle.visibility = if (t.subtitle.isEmpty()) GONE else VISIBLE
-    bar.bind(p.percent, accent)
-    contentDescription = listOf(t.title, t.subtitle).filter { it.isNotEmpty() }.joinToString(", ")
+    raw = p
+    this.accent = accent
+    shown = null
+    main.removeCallbacks(watcher)
+    if (refresh()) main.postDelayed(watcher, LinkCard.WATCH_MS)
+  }
+
+  /** Stops the lock check and empties the row; the card calls it when the row goes and when it folds. */
+  fun clear() {
+    main.removeCallbacks(watcher)
+    raw = null
+    blank()
+  }
+
+  /** Shows what the lock state allows now (Progress.forLock); false, with the row emptied and onLocked called, when nothing may show. */
+  private fun refresh(): Boolean {
+    val r = raw ?: return false
+    val p = Progress.forLock(r, LinkRow.lockedNow(context))
+    if (p == null) {
+      blank()
+      onLocked?.invoke()
+      return false
+    }
+    if (p != shown) {
+      shown = p
+      val t = Progress.text(p, label)
+      title.text = t.title
+      subtitle.text = t.subtitle
+      subtitle.visibility = if (t.subtitle.isEmpty()) GONE else VISIBLE
+      bar.bind(p.percent, accent)
+      contentDescription = listOf(t.title, t.subtitle).filter { it.isNotEmpty() }.joinToString(", ")
+    }
+    return true
+  }
+
+  private fun blank() {
+    shown = null
+    title.text = ""
+    subtitle.text = ""
+    contentDescription = null
+  }
+
+  override fun onDetachedFromWindow() {
+    main.removeCallbacks(watcher)
+    super.onDetachedFromWindow()
   }
 
   private fun line(size: Float, colour: Int) = TextView(context).apply {

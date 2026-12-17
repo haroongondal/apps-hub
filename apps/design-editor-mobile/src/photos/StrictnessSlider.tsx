@@ -39,7 +39,8 @@ export function StrictnessSlider({ value, blur, onChange }: { value: number; blu
   const x = fraction * width;
 
   return (
-    <View style={{ gap: space.xs }}>
+    // The thumb sits at physical x and a drag reads physical x, so the slider stays left to right on an Urdu phone.
+    <View style={{ gap: space.xs, direction: 'ltr' }}>
       <Text variant="bodyStrong">How blurry</Text>
       <View
         {...pan.panHandlers}

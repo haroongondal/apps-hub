@@ -11,6 +11,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import expo.modules.notchisland.R
+import expo.modules.notchisland.core.AlarmCard
 import expo.modules.notchisland.core.PillGeometry
 import expo.modules.notchisland.core.clockText
 import java.util.Calendar
@@ -43,7 +44,8 @@ class AlarmRow(context: Context, density: Float) : LinearLayout(context) {
   fun bind(alarm: AlarmInfo, clock: String, accent: Int) {
     info = alarm
     val at = Calendar.getInstance().apply { timeInMillis = alarm.snap.at }
-    title.text = alarm.snap.title
+    // The lock is read here, not when the alarm was posted: a private alarm that began on an unlocked phone shows only its public title once locked.
+    title.text = AlarmCard.shownTitle(alarm.snap, LinkRow.lockedNow(context))
     time.text = clockText(at.get(Calendar.HOUR_OF_DAY), at.get(Calendar.MINUTE), clock)
     icon.imageTintList = ColorStateList.valueOf(accent)
     snooze.visibility = if (alarm.snooze != null) VISIBLE else GONE

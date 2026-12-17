@@ -46,9 +46,7 @@ class AiHubClient(
   suspend fun submit(requestJson: String, attachment: File? = null): String {
     val req = HubLimits.check(requestJson, attachment?.let { if (it.isFile) it.length() else -1L })
     return withHub { hub, link ->
-      if (call { hub.apiVersion() } < req.apiVersion) {
-        throw AiHubException(Kinds.VERSION, "This needs a newer AI hub. Update AI hub from the Store.")
-      }
+      HubLimits.requireHub(call { hub.apiVersion() }, req)
       val pfd = try {
         attachment?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
       } catch (e: FileNotFoundException) {

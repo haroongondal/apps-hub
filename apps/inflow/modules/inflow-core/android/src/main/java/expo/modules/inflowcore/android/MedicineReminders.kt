@@ -13,12 +13,14 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import expo.modules.inflowcore.R
+import expo.modules.inflowcore.core.LockScreenNotice
 import expo.modules.inflowcore.core.Dose
 import expo.modules.inflowcore.core.Medicine
 import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ReminderState
 import java.time.ZoneId
 import java.util.Date
+import java.util.concurrent.TimeUnit
 
 object MedicineReminders {
   const val CHANNEL = "medicines"
@@ -28,6 +30,7 @@ object MedicineReminders {
   const val ACTION_SKIP = "expo.modules.inflowcore.medicine.SKIP"
   const val ACTION_SNOOZE = "expo.modules.inflowcore.medicine.SNOOZE"
   private const val LOG_TAG = "MedicineReminders"
+  private const val BOOT_WAIT_S = 8L
   private const val CONTENT_CODE = 2_000_000   // clear of ReportNotifier's and SuggestionNotifier's request codes
   private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
@@ -37,6 +40,16 @@ object MedicineReminders {
   fun rearm(ctx: Context) {
     val app = ctx.applicationContext
     InflowListener.executor.execute { run(app) }
+  }
+
+  /** At boot: the sweep on its own thread, waited for (at most 8 s) so the receiver's goAsync is not finished before it runs. */
+  fun rearmAndWait(ctx: Context) {
+    val app = ctx.applicationContext
+    try {
+      InflowListener.executor.submit { run(app) }.get(BOOT_WAIT_S, TimeUnit.SECONDS)
+    } catch (e: Exception) {
+      Log.w(LOG_TAG, "boot re-arm did not finish: ${e.javaClass.simpleName}")
+    }
   }
 
   internal fun run(ctx: Context) {
@@ -78,12 +91,13 @@ object MedicineReminders {
     if (!ReportNotifier.allowed(ctx)) return
     val manager = NotificationManagerCompat.from(ctx)
     manager.createNotificationChannel(NotificationChannel(CHANNEL, "Medicine reminders", NotificationManager.IMPORTANCE_HIGH))
-    val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle("Medicine reminder").build()
+    // No medicine name or dose: private content still shows on a lock screen that shows sensitive content (LockScreenNotice).
+    val notice = LockScreenNotice.medicine(DateFormat.getTimeFormat(ctx).format(Date(d.dueAt)))
+    val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(LockScreenNotice.MEDICINE_TITLE).build()
     val b = NotificationCompat.Builder(ctx, CHANNEL)
-      .setSmallIcon(R.drawable.inflow_report).setContentTitle("Take ${m.name}")
-      .setContentText("${m.dose} at ${DateFormat.getTimeFormat(ctx).format(Date(d.dueAt))}")
+      .setSmallIcon(R.drawable.inflow_report).setContentTitle(notice.title).setContentText(notice.text)
       .setWhen(d.dueAt).setShowWhen(true).setCategory(NotificationCompat.CATEGORY_REMINDER)
-      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+      .setVisibility(notice.visibility).setPublicVersion(public)
       .setOnlyAlertOnce(true).setTimeoutAfter(d.windowEnd - now)
       .addAction(0, "Taken", action(ctx, ACTION_TAKEN, d)).addAction(0, "Skip", action(ctx, ACTION_SKIP, d))
     if (Medicines.canSnooze(state, d.medicineId, d.dueAt, d.windowEnd, now)) b.addAction(0, "Snooze", action(ctx, ACTION_SNOOZE, d))

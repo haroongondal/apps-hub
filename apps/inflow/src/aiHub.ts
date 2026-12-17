@@ -31,7 +31,7 @@ export function issueOfAvailability(a: Availability): HubIssue | null {
   return a.kind === 'hub-missing' ? 'missing' : a.kind === 'not-allowed' ? 'not-allowed' : a.kind === 'version' ? 'version' : null;
 }
 
-export const AI_OFF_ASK = 'Turn on AI in Settings to ask questions.';
+export const AI_OFF_ASK = 'AI is off, so Ask AI cannot answer. Turn it on in Settings, under Use AI.';
 export const AI_OFF_NOTE = 'AI is off. Turn it on to send what Inflow saves from now on.';
 export const FIRST_ON_NOTE = 'Inflow sends only what it saves from now on. Older items stay as they are.';
 

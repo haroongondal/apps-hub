@@ -16,6 +16,9 @@ export interface JobProgressEvent { id: string; fraction: number; attempt: numbe
 export interface QueueEvent { jobs: NativeJobStatus[] }
 // takeShare: copies of what other apps shared since the last call (already in the app's own folder); overCap and blocked count streams left out.
 export interface ShareRead { items: RawShare[]; overCap: number; blocked: number }
+// takeDesign: the one design file (.json) another app shared or opened with Design Editor, copied into the app's own folder;
+// problem is blocked, too_big, no_space, not_design or unreadable (then uri is ''). null when none is waiting.
+export interface DesignRead { uri: string; name: string; bytes: number; problem: string | null }
 export interface VisionToolEntry { tool: 'person' | 'object' | 'upscale'; name: string; url: string; bytes: number; ready: boolean }
 export interface VisionProgressEvent { id: string; fraction: number }
 export type CleanupKind = 'blurry' | 'copies' | 'lookalikes' | 'screenshots' | 'dark';
@@ -23,6 +26,17 @@ export interface CleanupPhoto { uri: string; name: string; bytes: number; takenA
 export interface CleanupGroup { kind: CleanupKind; key: string; photos: CleanupPhoto[]; bytes: number } // bytes of the photos suggested for removal (all of them, or all but the keeper)
 export interface CleanupResult {
   groups: CleanupGroup[]; blur: { min: number; max: number; default: number }; lookalike: { default: number; strict: number }; indexed: number;
+}
+// The reel picker's raw candidate (ReelCandidates.kt); toReelCandidate in the app turns vec and faces into ReelCandidate.
+export interface RawReelCandidate {
+  uri: string; takenAt: number; width: number; height: number; mime: string; folder: string; camera: boolean; screenSized: boolean;
+  sharpness: number | null;
+  pixels: { paper: number; colour: number; edges: number; rhythm: number; flat: number } | null;
+  kinds: { document: number; screen: number; graphic: number; people: number; place: number; event: number } | null;
+  relevance: number | null;
+  verdict: { blurry: boolean; dark: boolean; group: string | null; best: boolean } | null;
+  vec: string | null; // base64 of the 512 int8 CLIP values
+  faces: number[][] | null; // [x, y, w, h] shares of the displayed photo; null until looked for
 }
 export interface RemovedPhoto { uri: string; name: string; bytes: number; trashedAt: number; expiresAt: number }
 
@@ -58,7 +72,15 @@ export interface DesignMediaModule {
   searchPhotos(query: string): Promise<string[]>; // content URIs, best first, at most 60
   similarPhotos(uri: string): Promise<string[]>; // photos that look like this one, not including it
   releasePhotoSearch(): Promise<void>; // frees the text model's memory
-  photosTaken(fromMs: number, toMs: number, uris: string[] | null): Promise<{ uri: string; takenAt: number }[]>; // gallery photos taken in [fromMs, toMs), oldest first, at most 500; uris narrows to those
+  photoDayCounts(fromMs: number, toMs: number): Promise<{ day: number; count: number }[]>; // photos per local day (day: local midnight in ms) in [fromMs, toMs), every photo counted; Android only (the screen asks only there)
+  photosTaken(fromMs: number, toMs: number, uris: string[] | null): Promise<{ uri: string; takenAt: number }[]>; // gallery photos taken in [fromMs, toMs), oldest first, at most 500 spread across the window; uris narrows to those
+  // The reel picker: photos in [fromMs, toMs) (or just uris), at most 500, newest kept, oldest first, each measured on the
+  // phone (cached in the app's folder); query scores relevance when the search tool is installed. Nothing leaves the phone.
+  reelCandidates(fromMs: number, toMs: number, uris: string[] | null, query: string | null): Promise<RawReelCandidate[]>;
+  // The song's beats, found on the phone from its first 180 s and cached in the app's folder (core/Beats.kt); null when the
+  // file has no sound or is under 8 s. media-core's beatGridFrom checks the numbers before the planner uses them.
+  reelBeats(uri: string): Promise<{ bpm: number; beats: number[]; downbeat: number; confidence: number; bestStartS: number } | null>;
+  reelFaces(uris: string[]): Promise<{ uri: string; faces: number[][] }[]>; // FaceDetector on a 512 px copy, at most 200 photos
   // Hand-offs: each opens a screen in the other app, where the owner decides. Deputy's answer is one of handed_over, cancelled, not_installed, refused, busy.
   proposeDeputyTask(task: string, apps: string[]): Promise<'handed_over' | 'cancelled' | 'not_installed' | 'refused' | 'busy'>;
   sendToNexus(uris: string[]): Promise<'sent' | 'not_installed'>; // 1 to 10 gallery photos, read-only grants, Nexus asks before it adds them
@@ -67,6 +89,7 @@ export interface DesignMediaModule {
   openApp(target: string): Promise<'opened' | 'not_installed' | 'refused'>;
   // Clean up: groups from the photo index. A photo leaves the gallery only through Android's own trash dialog.
   cleanupGroups(options?: { blurThreshold?: number; lookalikeCosine?: number }): Promise<CleanupResult>; // photos still in the gallery only
+  reelQuality(uris: string[]): Promise<{ uri: string; blurry: boolean; dark: boolean; group: string | null; best: boolean }[]>; // for a reel: Clean up's blur, dark and copy or look-alike verdict per indexed photo; unindexed photos are left out
   trashPhotos(uris: string[]): Promise<{ moved: number; uris: string[]; noted: boolean }>; // opens Android's dialog; 0 and [] when the owner says no; uris: the ones sent, for Undo; noted false: in Android's trash but not in Recently removed
   recentlyRemoved(): Promise<RemovedPhoto[]>; // trashed here in the last 30 days and still in Android's trash
   restorePhotos(uris: string[]): Promise<{ restored: number; uris: string[] }>; // opens Android's dialog; 0 and [] when the owner says no
@@ -81,11 +104,22 @@ export interface DesignMediaModule {
   takeShare(): Promise<ShareRead>; // from the intent the app was opened with, or the one that arrived while it was open
   saveJson(name: string, text: string, filePath: string | null): Promise<string>;
   saveExport(name: string, ext: string, base64: string): Promise<string>;
+  takeDesign(): Promise<DesignRead | null>;
+  // Free songs (src/media/FreeSongs.tsx): Play streams the Freesound preview Add would download (refused for any other
+  // host), one at a time, stopped when the app goes to the background; Paste reads the clipboard only on that tap.
+  playSong(id: string, url: string): Promise<void>;
+  stopSong(): Promise<void>;
+  pasteText(): Promise<string | null>; // short plain text (at most 200 characters) or null
+  shareSaved(path: string): Promise<void>; // the share sheet for the file saveJson or saveExport saved last (that path only), with a read grant
   addListener(name: 'onJobProgress', fn: (e: JobProgressEvent) => void): { remove(): void };
   addListener(name: 'onQueue', fn: (e: QueueEvent) => void): { remove(): void };
   addListener(name: 'onShare', fn: () => void): { remove(): void };
+  addListener(name: 'onDesign', fn: () => void): { remove(): void };
   addListener(name: 'onVisionProgress', fn: (e: VisionProgressEvent) => void): { remove(): void };
+  addListener(name: 'onSongPreview', fn: (e: SongPreviewEvent) => void): { remove(): void };
 }
+
+export interface SongPreviewEvent { id: string; state: 'loading' | 'playing' | 'ended' | 'error' | 'stopped' }
 
 export default requireNativeModule<DesignMediaModule>('DesignMedia');
 export { CompositionView, type CompositionViewHandle, type CompositionViewProps } from './CompositionView';

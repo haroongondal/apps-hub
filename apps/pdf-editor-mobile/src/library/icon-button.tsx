@@ -1,7 +1,7 @@
-import { radius, useTheme } from '@apps-hub/ui';
+import { radius, rtlIconTransform, useTheme } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { Pressable } from 'react-native';
+import { I18nManager, Pressable } from 'react-native';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -17,7 +17,7 @@ export function IconButton({ icon, label, onPress }: { icon: IconName; label: st
         pressed && { backgroundColor: c.raised },
       ]}
     >
-      <Ionicons name={icon} size={24} color={c.text} />
+      <Ionicons name={icon} size={24} color={c.text} style={rtlIconTransform(icon, I18nManager.isRTL)} />
     </Pressable>
   );
 }

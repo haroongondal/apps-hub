@@ -1,0 +1,87 @@
+{
+  "about": "A Nexus receipt matched to an Inflow payment. Producer: Inflow NexusShares.debitRow over `txns` (Kotlin) gives `debits`; Nexus reads them (readDebits), matches `receipt` (matchReceipt) and builds `extras` (linkReceiptExtras); Inflow parses them (LinkReceipt.parse) and links only on the owner's tap. Two opaque ids cross, never an amount or shop text.",
+  "now": 1796184000000,
+  "txns": [
+    {
+      "id": 501,
+      "direction": "out",
+      "amountMinor": 245000,
+      "currency": "PKR",
+      "account": "HBL 1234-5678-9012",
+      "counterparty": "IMTIAZ SUPER MARKET",
+      "label": null,
+      "at": 1796022000000,
+      "own": false
+    },
+    {
+      "id": 502,
+      "direction": "out",
+      "amountMinor": 245000,
+      "currency": "PKR",
+      "account": "PK36SCBL0000001123456702",
+      "counterparty": "Ali Khan",
+      "label": null,
+      "at": 1796011200000,
+      "own": true
+    },
+    {
+      "id": 503,
+      "direction": "in",
+      "amountMinor": 245000,
+      "currency": "PKR",
+      "account": "HBL 1234-5678-9012",
+      "counterparty": "Imtiaz",
+      "label": null,
+      "at": 1796011200000,
+      "own": false
+    },
+    {
+      "id": 504,
+      "direction": "out",
+      "amountMinor": 99900,
+      "currency": "PKR",
+      "account": "Meezan ****4455",
+      "counterparty": "KFC‮ DHA",
+      "label": "KFC DHA",
+      "at": 1790136000000,
+      "own": false
+    },
+    {
+      "id": 505,
+      "direction": "out",
+      "amountMinor": 120000,
+      "currency": "PKR",
+      "account": "Meezan ****4455",
+      "counterparty": "کراچی بیکری",
+      "label": null,
+      "at": 1796097600000,
+      "own": false
+    }
+  ],
+  "debits": [
+    {
+      "id": 501,
+      "amount_minor": 245000,
+      "at": 1796022000000,
+      "merchant": "IMTIAZ SUPER MARKET",
+      "account": "HBL ****9012"
+    },
+    {
+      "id": 505,
+      "amount_minor": 120000,
+      "at": 1796097600000,
+      "merchant": "کراچی بیکری",
+      "account": "Meezan ****4455"
+    }
+  ],
+  "receipt": {
+    "itemId": "k3x9q2m8w1z7p4a0",
+    "amountMinor": 245000,
+    "date": "2026-11-30",
+    "merchant": "Imtiaz Super Market Pvt Ltd"
+  },
+  "extras": {
+    "nexusItem": "k3x9q2m8w1z7p4a0",
+    "txnId": 501
+  }
+}

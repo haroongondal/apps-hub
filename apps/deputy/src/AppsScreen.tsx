@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { Button, Empty, Field, Group, Header, Notice, Pill, Row, Screen, Segmented, Sheet, Text, type Tone } from '@apps-hub/ui';
 import DeputyAgent, { type AppTrust, type TrustLevel } from 'deputy-agent';
+import { acceptResult, nextRequestId } from './readOrder';
 
 const LEVELS: Record<TrustLevel, { label: string; tone: Tone; detail: string }> = {
   blocked: { label: 'Blocked', tone: 'danger', detail: "Deputy won't open this app or send its screens to the model." },
@@ -8,17 +10,39 @@ const LEVELS: Record<TrustLevel, { label: string; tone: Tone; detail: string }> 
   standard: { label: 'Standard', tone: 'neutral', detail: "Deputy can use this app, and asks you first before a step that can't be undone." },
 };
 
+const LOAD_ERROR = "Deputy couldn't list your apps. Leave this tab and open it again.";
+const SAVE_ERROR = "Deputy couldn't save that. Try again.";
+
 const OPTIONS = (['blocked', 'read_only', 'standard'] as const).map((key) => ({ key, label: LEVELS[key].label }));
 
 export function AppsScreen() {
   const [apps, setApps] = useState<AppTrust[] | null>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<AppTrust | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
 
+  // Only the newest list shows: an older one landing late would undo a trust change on screen.
   const load = useCallback(() => {
-    DeputyAgent.listApps().then(setApps);
+    const mine = nextRequestId(latest);
+    DeputyAgent.listApps().then(
+      (list) => {
+        if (!acceptResult(latest.current, mine)) return;
+        setApps(list);
+        setError(null);
+      },
+      () => acceptResult(latest.current, mine) && setError(LOAD_ERROR),
+    );
   }, []);
-  useEffect(load, [load]);
+  // Again on coming back, so an app installed meanwhile shows up.
+  useEffect(() => {
+    load();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && load());
+    return () => {
+      sub.remove();
+      nextRequestId(latest);
+    };
+  }, [load]);
 
   const q = query.trim().toLowerCase();
   const shown = (apps ?? []).filter((a) => a.label.toLowerCase().includes(q) || a.pkg.includes(q));
@@ -27,8 +51,9 @@ export function AppsScreen() {
     <Screen scroll>
       <Header title="Apps" subtitle="Choose what Deputy may do in each app." />
       <Field label="Find an app" value={query} onChangeText={setQuery} autoCorrect={false} />
+      {error && apps === null && <Notice tone="danger">{error}</Notice>}
       {apps === null ? (
-        <Empty title="Loading your apps" />
+        error ? null : <Empty title="Loading your apps" />
       ) : (
         <Group footer="Money apps start read-only. Password managers, authenticators, installers and the Store start blocked.">
           {shown.map((a) => (
@@ -54,20 +79,24 @@ function TrustSheet({ app, onClose, onSaved }: { app: AppTrust; onClose: () => v
   const [error, setError] = useState<string | null>(null);
   const needsTyping = app.financial && level === 'standard' && app.trust !== 'standard';
 
-  const save = async () => {
-    if (level === app.trust) return onClose();
-    const e = await DeputyAgent.setAppTrust(app.pkg, level, needsTyping ? typed : null);
+  const apply = async (next: TrustLevel, typedConfirmation: string | null) => {
+    let e: string | null;
+    try {
+      e = await DeputyAgent.setAppTrust(app.pkg, next, typedConfirmation);
+    } catch {
+      e = SAVE_ERROR;
+    }
     if (e) return setError(e);
     onSaved();
     onClose();
   };
 
-  const reset = async () => {
-    const e = await DeputyAgent.setAppTrust(app.pkg, app.defaultTrust, null);
-    if (e) return setError(e);
-    onSaved();
-    onClose();
+  const save = async () => {
+    if (level === app.trust) return onClose();
+    await apply(level, needsTyping ? typed : null);
   };
+
+  const reset = () => apply(app.defaultTrust, null);
 
   return (
     <Sheet visible onClose={onClose} title={app.label} doneLabel="Save" onDone={save}>

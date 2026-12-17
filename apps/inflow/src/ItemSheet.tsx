@@ -6,7 +6,7 @@ import { importanceLabel, kindLabel } from './ai.ts';
 import { exactTime } from './format.ts';
 import { mediaKindLabel, sizeLabel } from './media.ts';
 import { SAVE_ERROR } from './messages.ts';
-import { deleteItemConfirm, keepBlockConfirm } from './records.ts';
+import { SCAM_CHIP, deleteItemConfirm, keepBlockConfirm, scamWarning } from './records.ts';
 
 const OPEN_ERROR = 'This file could not be opened.';
 const INLINE_MAX = 8 * 1024 * 1024;   // as readMedia allows in Kotlin
@@ -151,6 +151,11 @@ export function ItemSheet({
     <Sheet visible={item !== null} onClose={onClose} title={item?.title ?? item?.appLabel ?? 'Notification'}>
       {item && (
         <>
+          {item.scam !== null && (
+            <Notice tone="danger" title={SCAM_CHIP}>
+              {scamWarning(item.scam)}
+            </Notice>
+          )}
           <View style={{ gap: space.sm }}>
             <Text selectable>{item.text}</Text>
           </View>

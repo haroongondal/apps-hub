@@ -5,6 +5,7 @@ import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import {
   createHomeWatchController,
   orderHomeWatch,
+  pinsHome,
   readHomeRouter,
   type HomeWatchPatch,
   type HomeWatchStatus,
@@ -75,7 +76,7 @@ export function useHomeWatch(
 
   const settings = status?.supported ? status.settings : null;
   const onHome = settings?.home != null && settings.home.networkId === currentNetworkId;
-  const watching = settings !== null && (settings.whoIsHome || settings.newDevices);
+  const watching = settings !== null && pinsHome(settings);
 
   useEffect(() => {
     if (!settings?.home || !iface || !onHome || !scanDone || !watching) return;

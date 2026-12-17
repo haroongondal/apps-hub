@@ -67,6 +67,33 @@
                 <action android:name="com.haroon.autopilot.CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- Quick Settings tiles: each flips one of Halo's own switches. Only the system can bind them. -->
+        <service
+            android:name="expo.modules.haloengine.android.LightsTile"
+            android:exported="true"
+            android:icon="@drawable/halo_tile_lights"
+            android:label="Edge lights"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+        <service
+            android:name="expo.modules.haloengine.android.AodTile"
+            android:exported="true"
+            android:icon="@drawable/halo_tile_aod"
+            android:label="Always-on screen"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
         <!-- Halo's health row for the Store; read-only, same-key apps only. -->
         <provider
             android:name="expo.modules.haloengine.android.HaloLinkProvider"

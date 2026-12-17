@@ -1,0 +1,3 @@
+# Files the harness drops before compiling, one per line: <module>/android/<path from the module's android folder>  # reason
+# For a file that compiles against stubs/ but whose test reaches a stand-in at run time (it needs real Android).
+# Empty on 2026-12-02: no test in any module called a stand-in (every RESULT line had stubcalls=0).

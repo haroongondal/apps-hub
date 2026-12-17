@@ -10,6 +10,7 @@ import expo.modules.notchisland.android.NotchAccessibilityService
 import expo.modules.notchisland.android.NotchPrefs
 import expo.modules.notchisland.core.NotchSettings
 import expo.modules.notchisland.core.listenerEnabled
+import expo.modules.notchisland.core.serviceEnabled
 
 class NotchIslandModule : Module() {
   private val context: Context
@@ -19,6 +20,15 @@ class NotchIslandModule : Module() {
     Name("NotchIsland")
 
     Function("isRunning") { NotchAccessibilityService.running }
+
+    // Whether Settings lists the Notch accessibility service as switched on, even when the phone has stopped it.
+    Function("isServiceEnabled") {
+      serviceEnabled(
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+        context.packageName,
+        NotchAccessibilityService::class.java.name,
+      )
+    }
 
     Function("openAccessibilitySettings") {
       context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

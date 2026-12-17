@@ -24,7 +24,8 @@ fun walkLadder(width: Int, height: Int, fps: Int, videoBps: Int, encoder: String
   val shortSrc = min(width, height)
   val fitting = LADDER.filter { it.shortSide <= shortSrc }
   val walks = fitting.ifEmpty { listOf(LADDER.last()) }.map { r ->
-    val shortSide = min(r.shortSide, shortSrc)
+    // even, as budget.ts: yuv420p needs even sides, and a source under 240 px may be odd
+    val shortSide = 2 * (min(r.shortSide, shortSrc) / 2)
     val rungFps = min(r.fps, fps)
     val (w, h) = dimsFor(width, height, shortSide)
     val bpp = videoBps.toDouble() / (w.toDouble() * h * rungFps)

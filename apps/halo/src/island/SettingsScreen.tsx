@@ -73,15 +73,17 @@ export function SettingsScreen({
     <>
       <Group title="Look">
         <Row title="Accent" subtitle={`${value.accent[0].toUpperCase()}${value.accent.slice(1)}`} />
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Accent" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
           {ACCENTS.map((a) => {
             const selected = value.accent === a;
             return (
               <Pressable
                 key={a}
                 accessibilityRole="radio"
-                accessibilityState={{ selected }}
+                accessibilityState={{ checked: selected }}
                 accessibilityLabel={`${a} accent`}
+                // A 32 dp swatch with a 12 dp gap: 6 dp of slop each side makes a 44 dp target without overlapping the next one.
+                hitSlop={6}
                 onPress={() => set({ accent: a })}
                 style={{
                   width: 32,

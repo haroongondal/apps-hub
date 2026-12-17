@@ -9,7 +9,7 @@ import {
   type SQLiteBindValue,
   type SQLiteDatabase,
 } from 'expo-sqlite';
-import type { DeviceStore, StoredDevice, StoredNetwork } from '@apps-hub/core';
+import type { ConnectionLogStore, ConnectionRun, DeviceStore, StoredDevice, StoredNetwork } from '@apps-hub/core';
 
 export interface SettingsStore {
   getSetting(key: string): Promise<string | null>;
@@ -140,7 +140,22 @@ function serialized<T>(write: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function createStore(db: SQLiteDatabase): DeviceStore & SettingsStore {
+export type NetLensStore = DeviceStore & SettingsStore & ConnectionLogStore;
+
+interface ConnectionRunRow {
+  id: number;
+  at: number;
+  network_id: string;
+  gateway_ms: number | null;
+  gateway_jitter_ms: number | null;
+  gateway_loss_pct: number | null;
+  wan_ms: number | null;
+  wan_loss_pct: number | null;
+  dns_ms: number | null;
+  verdict: string;
+}
+
+function createStore(db: SQLiteDatabase): NetLensStore {
   return {
     upsertNetwork(network: StoredNetwork): Promise<void> {
       return serialized(async () => {
@@ -182,6 +197,7 @@ function createStore(db: SQLiteDatabase): DeviceStore & SettingsStore {
       return serialized(async () => {
         await db.withTransactionAsync(async () => {
           await db.runAsync(`DELETE FROM devices WHERE network_id = ?`, [networkId]);
+          await db.runAsync(`DELETE FROM connection_runs WHERE network_id = ?`, [networkId]);
           await db.runAsync(`DELETE FROM networks WHERE network_id = ?`, [networkId]);
         });
       });
@@ -236,6 +252,55 @@ function createStore(db: SQLiteDatabase): DeviceStore & SettingsStore {
       });
     },
 
+    appendConnectionRun(run: ConnectionRun, keep: number): Promise<void> {
+      return serialized(async () => {
+        await db.withTransactionAsync(async () => {
+          await db.runAsync(
+            `INSERT INTO connection_runs (
+               at, network_id, gateway_ms, gateway_jitter_ms, gateway_loss_pct,
+               wan_ms, wan_loss_pct, dns_ms, verdict
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              run.at,
+              run.networkId,
+              run.gatewayMs,
+              run.gatewayJitterMs,
+              run.gatewayLossPct,
+              run.wanMs,
+              run.wanLossPct,
+              run.dnsMs,
+              run.verdict,
+            ],
+          );
+          await db.runAsync(
+            `DELETE FROM connection_runs WHERE id NOT IN (
+               SELECT id FROM connection_runs ORDER BY id DESC LIMIT ?
+             )`,
+            [Math.max(1, Math.floor(keep))],
+          );
+        });
+      });
+    },
+
+    async listConnectionRuns(limit: number): Promise<ConnectionRun[]> {
+      const rows = await db.getAllAsync<ConnectionRunRow>(
+        `SELECT * FROM connection_runs ORDER BY id DESC LIMIT ?`,
+        [Math.max(1, Math.floor(limit))],
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        at: row.at,
+        networkId: row.network_id,
+        gatewayMs: row.gateway_ms,
+        gatewayJitterMs: row.gateway_jitter_ms,
+        gatewayLossPct: row.gateway_loss_pct,
+        wanMs: row.wan_ms,
+        wanLossPct: row.wan_loss_pct,
+        dnsMs: row.dns_ms,
+        verdict: row.verdict as ConnectionRun['verdict'],
+      }));
+    },
+
     async getSetting(key: string): Promise<string | null> {
       const row = await db.getFirstAsync<{ value: string | null }>(
         'SELECT value FROM settings WHERE key = ?',
@@ -261,7 +326,7 @@ function createStore(db: SQLiteDatabase): DeviceStore & SettingsStore {
 }
 
 /**
- * Version 1 adds the four name columns; version 2 adds person, mac and the settings table.
+ * Version 1 adds the four name columns; version 2 adds person, mac and the settings table; version 3 adds the connection log.
  * They stay out of SCHEMA_SQL on purpose: fresh installs get them through here too.
  */
 async function migrate(db: SQLiteDatabase): Promise<void> {
@@ -283,6 +348,24 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
       await db.execAsync('PRAGMA user_version = 2');
     });
   }
+  if (version < 3) {
+    // Version 3: the Checks connection log (numbers and verdict only; kept to the newest 100 rows).
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`CREATE TABLE IF NOT EXISTS connection_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        network_id TEXT NOT NULL,
+        gateway_ms REAL,
+        gateway_jitter_ms REAL,
+        gateway_loss_pct REAL,
+        wan_ms REAL,
+        wan_loss_pct REAL,
+        dns_ms REAL,
+        verdict TEXT NOT NULL
+      )`);
+      await db.execAsync('PRAGMA user_version = 3');
+    });
+  }
 }
 
 /**
@@ -290,7 +373,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
  * implementation. The connection is kept for the app's lifetime; closing is
  * handled by the OS on process exit, which is acceptable for a scanner tool.
  */
-export async function openDeviceStore(): Promise<DeviceStore & SettingsStore> {
+export async function openDeviceStore(): Promise<NetLensStore> {
   const db = await openDatabaseAsync(DATABASE_NAME);
   await db.execAsync(SCHEMA_SQL);
   await migrate(db);

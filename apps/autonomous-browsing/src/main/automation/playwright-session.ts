@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import pageCoreSource from '../../../extension/page-core.js?raw'
 import { resolveStep } from '../../shared/routines'
+import { developmentHosts } from '../../shared/nav-scope'
 import type { ActionStep } from '../../shared/types'
 import { filterDom, optimizeScreenshot } from '../lib/TokenOptimizer'
 import type { ChromeEndpoint, ChromeProcess } from './chrome-process'
@@ -309,7 +310,10 @@ export class PlaywrightSession extends EventEmitter implements AutomationSession
   }
 
   cancel(): void {
-    const error = new RunCancelledError()
+    this.abandon(new RunCancelledError())
+  }
+
+  abandon(error: Error): void {
     this.cancelError = error
     const wasHeld = this.paused
     this.paused = false
@@ -416,11 +420,11 @@ export class PlaywrightSession extends EventEmitter implements AutomationSession
   private async execute(step: ActionStep): Promise<ExecResult> {
     if (step.kind === 'navigate') {
       try {
-        assertNavigable(step.url)
+        assertNavigable(step.url, [])
         await this.raceCancel(this.requirePage().goto(step.url, { waitUntil: 'load', timeout: NAV_TIMEOUT_MS }))
         return { ok: true }
       } catch (error) {
-        if (error instanceof RunCancelledError) throw error
+        if (error instanceof RunCancelledError || error === this.cancelError) throw error
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }
     }
@@ -445,6 +449,7 @@ export class PlaywrightSession extends EventEmitter implements AutomationSession
       return await this.raceCancel(this.withTimeout(exec, step))
     } catch (error) {
       if (error instanceof RunCancelledError || error instanceof StepIndeterminateError) throw error
+      if (error === this.cancelError) throw error
       if (error instanceof UntrustedPageError) throw error
       const message = error instanceof Error ? error.message : String(error)
       if (DESTROYED.test(message)) return this.departedResult(step, message)
@@ -637,11 +642,7 @@ function isMissing(value: unknown): boolean {
 }
 
 export function navAllowlist(raw = process.env['AUTOMATION_NAV_ALLOWLIST']): string[] {
-  if (!raw) return []
-  return raw
-    .split(',')
-    .map((host) => host.trim().toLowerCase())
-    .filter((host) => host.length > 0)
+  return developmentHosts(false, raw)
 }
 
 function hostAllowed(hostname: string, allowed: string[]): boolean {

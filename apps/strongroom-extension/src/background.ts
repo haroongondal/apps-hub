@@ -1,4 +1,4 @@
-import { fetchTransport, loadPublicSuffixList } from 'strongroom-core';
+import { fetchTransport, loadPublicSuffixList, parseCommonPasswords } from 'strongroom-core';
 import { UserError, createService } from './service.ts';
 import type { Ctx, Fingerprint, Pending, Request } from './service.ts';
 import { SYNC_URL } from './sync-url.ts';
@@ -62,6 +62,16 @@ const browserFingerprint: Fingerprint = {
   },
 };
 
+// Read on the first Password check and kept for the worker's life; a failed read is tried again next time.
+let commonList: Promise<ReadonlySet<string>> | null = null;
+const commonPasswords = () => (commonList ??= fetch(chrome.runtime.getURL('common_passwords.txt'))
+  .then((r) => (r.ok ? r.text() : Promise.reject(new Error('missing'))))
+  .then(parseCommonPasswords)
+  .catch((e) => {
+    commonList = null;
+    throw e;
+  }));
+
 const service = createService({
   store: localStore,
   session: sessionKv,
@@ -72,6 +82,7 @@ const service = createService({
   sync: SYNC_URL ? { store: localStore, transport: fetchTransport(SYNC_URL) } : undefined,
   device,
   fingerprint: browserFingerprint,
+  commonPasswords,
 });
 
 // storage.local is readable from content scripts by default; the ciphertext and header should stay with the extension's own pages.

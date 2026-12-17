@@ -31,6 +31,13 @@ class AmountsTest {
     assertTrue(100L in Amounts.inText("tax 1.000"))
   }
 
+  @Test fun urduAndArabicDigitAmountsReadAsAscii() {
+    assertEquals(Amounts.inText("PKR 1,500.00 at SHOP"), Amounts.inText("PKR ۱,۵۰۰.۰۰ at SHOP"))
+    assertTrue(150_000L in Amounts.inText("روپے ١,٥٠٠ ادا کیے"))
+    assertTrue(15_000_000L in Amounts.inText("PKR ۱,۵۰,۰۰۰"))
+    assertTrue(Amounts.inText("کوئی رقم نہیں").isEmpty())
+  }
+
   @Test fun hugeNumbersAreSkippedNotWrapped() {
     assertTrue(Amounts.inText("ref 99999999999999999999999").isEmpty())
   }
@@ -50,5 +57,11 @@ class AmountsTest {
     assertEquals(1_000 * 0.30 / 1e6 + 100 * 2.50 / 1e6, prices.cost(Usage(0, 0, 0), inputChars = 4_000, outputChars = 400), 1e-12)
     // Usage the model did report is never replaced by the estimate.
     assertEquals(Prices(0.30, 0.03, 2.50).cost(Usage(10, 0, 0)), prices.cost(Usage(10, 0, 0), inputChars = 4_000, outputChars = 400), 1e-12)
+  }
+
+  @Test fun arabicDecimalAndThousandsSeparatorsJoinTheNumber() {
+    assertEquals(setOf(1_250L), Amounts.inText("Bill ١٢٫٥٠ due"))
+    assertEquals(setOf(150_000L), Amounts.inText("واجب الادا ۱٬۵۰۰ روپے"))
+    assertEquals(setOf(123_456L), Amounts.inText("Rs ۱٬۲۳۴٫۵۶"))
   }
 }

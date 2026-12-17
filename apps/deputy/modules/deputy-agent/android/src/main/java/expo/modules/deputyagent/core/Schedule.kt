@@ -44,6 +44,12 @@ data class Schedule(
       .first { it > now }
   }
 
+  /** Whether `at` is one of this task's run times in `zone`; a run queued before the time zone changed is not. */
+  fun isRunTime(at: Instant, zone: ZoneId): Boolean = nextRun(at.minusMillis(1), zone) == at
+
+  /** The run after the one due at `dueAt`: never that one again, even when the clock was set back while it waited. */
+  fun nextAfter(dueAt: Instant, now: Instant, zone: ZoneId): Instant? = nextRun(maxOf(now, dueAt), zone)
+
   companion object {
     fun toJson(list: List<Schedule>): String = JsonArray(
       list.map { s ->
@@ -82,17 +88,29 @@ enum class Outcome { RUNNING, WAITING, FINISHED, STOPPED, FAILED, SKIPPED;
 data class ScheduleRun(val at: Long, val outcome: Outcome, val summary: String, val runId: String?)
 
 object ScheduledRun {
-  // Owner's decision pending: false refuses repeating tasks that read like a payment; true lets them run up to the gate.
-  const val PAYMENTS_ALLOWED = true
+  /**
+   * Owner decision 2026-12-03: false. A repeating task that reads like a payment never starts on its schedule: that time is
+   * skipped with the "Run now" notification, and it runs only from the owner's Run now tap, through the unchanged gate.
+   */
+  const val PAYMENTS_ALLOWED = false
 
   const val LATE_MS = 30 * 60_000L
 
   const val CANT_START = "Deputy couldn't start this task."
-  const val NO_PAYMENTS = "Repeating tasks can't pay for anything. Run this task yourself when you need it."
+  const val NO_PAYMENTS = "This task reads like a payment, so Deputy didn't start it by itself. Tap Run now to start it; Deputy still asks you before it pays."
+  /** The Repeating tab's one sentence when the owner saves a task that reads like a payment. */
+  const val PAYMENT_NOTICE = "This task reads like a payment, so Deputy won't start it by itself: at its time you get a notification, and it runs only when you tap Run now."
   private val MONEY = Regex("\\b(pay|pays|paying|payment|payments|transfer|send money|buy|purchase|order|checkout|recharge|top up)\\b", RegexOption.IGNORE_CASE)
   private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 
-  fun paymentRefusal(task: String, allowed: Boolean = PAYMENTS_ALLOWED): String? = if (allowed || !MONEY.containsMatchIn(task)) null else NO_PAYMENTS
+  fun readsLikePayment(task: String): Boolean = MONEY.containsMatchIn(task) || PaymentGate.readsLikePayment(task)
+
+  /** Why a scheduled start of [task] is skipped, or null when it may start by itself. The owner's Run now tap never asks this. */
+  fun paymentRefusal(task: String, allowed: Boolean = PAYMENTS_ALLOWED): String? =
+    if (allowed || !readsLikePayment(task)) null else NO_PAYMENTS
+
+  /** What the Repeating tab says after a save: null unless [task] reads like a payment and so will not start by itself. */
+  fun paymentNotice(task: String, allowed: Boolean = PAYMENTS_ALLOWED): String? = paymentRefusal(task, allowed)?.let { PAYMENT_NOTICE }
 
   fun blocker(serviceOn: Boolean, keySet: Boolean, busy: Boolean, unlocked: Boolean): String? = when {
     !serviceOn -> "The Deputy accessibility service was off. Open Deputy and turn it on in Setup."
@@ -109,12 +127,14 @@ object ScheduledRun {
     zone: ZoneId,
     blocker: String?,
     allowPayments: Boolean = PAYMENTS_ALLOWED,
+    /** True only for the owner's Run now tap: a payment-like task may start then, and still meets the gate at every pay step. */
+    byOwner: Boolean = false,
     start: (task: String, apps: Set<String>?, untrusted: List<String>) -> String,
   ): Begin {
     if (now - dueAt > LATE_MS) {
       return Begin.Failed("Your phone was off or asleep at ${HHMM.format(Instant.ofEpochMilli(dueAt).atZone(zone))}, so Deputy skipped this one.")
     }
-    paymentRefusal(s.task, allowPayments)?.let { return Begin.Failed(it) }
+    if (!byOwner) paymentRefusal(s.task, allowPayments)?.let { return Begin.Failed(it) }
     blocker?.let { return Begin.Failed(it) }
     return try {
       Begin.Started(start(s.task, null, emptyList()))

@@ -2,9 +2,22 @@ const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2
 const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const fmt = x => String(+x.toFixed(3));
 const TEXT_OPS = new Set(['Tj', 'TJ', "'", '"']);
+// The operands of each operator that places or shows text: n a finite number, / a name, s a string, a an array.
+const OPERANDS = { cm: 'nnnnnn', Tc: 'n', Tw: 'n', Tz: 'n', TL: 'n', Ts: 'n', Tf: '/n', Td: 'nn', TD: 'nn', Tm: 'nnnnnn', Tj: 's', "'": 's', '"': 'nns', TJ: 'a' };
+const operandsFit = (want, args) => args.length === want.length && [...want].every((k, i) => {
+  const v = args[i];
+  return k === 'n' ? typeof v === 'number' && Number.isFinite(v) : k === '/' ? !!v?.name : k === 's' ? !!v?.str : Array.isArray(v);
+});
+// Hebrew, Arabic (Urdu, Persian), Syriac, Thaana, N'Ko and their presentation forms. A content stream holds
+// right-to-left text in drawing order and already shaped, so a line in these scripts would show back to front
+// in the edit box and save back to front and unjoined: such lines are not offered, and such text is never
+// written with the page's own font.
+const RTL_SCRIPT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
 function lexContent(b) {
-  const ops = [], stack = [];
+  // starts[k] is where the array or dictionary on stack[k] opened, so an operator whose first operand
+  // is one (a TJ array) starts at its "[" and not at its "]"
+  const ops = [], stack = [], starts = [];
   let args = [], argStart = -1, i = 0;
   const ws = c => c === 0 || c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
   const delim = c => c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
@@ -39,8 +52,8 @@ function lexContent(b) {
       push({ str: Uint8Array.from(out) }, s);
       continue;
     }
-    if (c === 60 && b[i + 1] === 60) { i += 2; if (!stack.length && !args.length) argStart = s; stack.push([]); continue; }
-    if (c === 62 && b[i + 1] === 62) { i += 2; const d = stack.pop() || []; push({ dict: d }, s); continue; }
+    if (c === 60 && b[i + 1] === 60) { i += 2; stack.push([]); starts.push(s); continue; }
+    if (c === 62 && b[i + 1] === 62) { i += 2; const d = stack.pop() || []; push({ dict: d }, starts.pop() ?? s); continue; }
     if (c === 60) {
       let hex = '';
       i++;
@@ -50,8 +63,8 @@ function lexContent(b) {
       push({ str: Uint8Array.from(hex.match(/../g) || [], h => parseInt(h, 16)) }, s);
       continue;
     }
-    if (c === 91) { i++; if (!stack.length && !args.length) argStart = s; stack.push([]); continue; }
-    if (c === 93) { i++; const a = stack.pop() || []; push(a, s); continue; }
+    if (c === 91) { i++; stack.push([]); starts.push(s); continue; }
+    if (c === 93) { i++; const a = stack.pop() || []; push(a, starts.pop() ?? s); continue; }
     if (c === 62 || c === 41) { i++; continue; }
     i++;
     while (i < b.length && !ws(b[i]) && !delim(b[i])) i++;
@@ -60,6 +73,7 @@ function lexContent(b) {
     if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(tok)) { push(+tok, s); continue; }
     if (tok === 'true' || tok === 'false' || tok === 'null') { push(tok, s); continue; }
     stack.length = 0;
+    starts.length = 0;
     ops.push({ op: tok, args, start: args.length ? argStart : s, end: i });
     args = [];
     if (tok === 'BI') {
@@ -98,6 +112,9 @@ function pdfjsShows(opl) {
   return shows;
 }
 
+// `'` and `"` move to the next line (and `"` sets spacing) before they show, so a replacement keeps that part.
+const showPrefix = r => r.op === "'" ? 'T* ' : r.op === '"' ? `${fmt(r.args[0])} Tw ${fmt(r.args[1])} Tc T* ` : '';
+
 const strBytes = (op, a) => op === 'TJ' ? (Array.isArray(a[0]) ? a[0] : []).reduce((n, x) => n + (x.str ? x.str.length : 0), 0) : ((op === '"' ? a[2] : a[0])?.str?.length ?? 0);
 
 async function analyzePageText(pdfPage, lib, index, vp) {
@@ -106,10 +123,27 @@ async function analyzePageText(pdfPage, lib, index, vp) {
   const shows = pdfjsShows(await pdfPage.getOperatorList({ annotationMode: pdfjsLib.AnnotationMode.DISABLE }));
   const textOps = ops.filter(o => TEXT_OPS.has(o.op));
   if (textOps.length !== shows.length) throw new Error(`found ${textOps.length} text operators but PDF.js decoded ${shows.length}`);
+  // a graphics state can set the font and size too (ExtGState /Font); this reader only follows Tf, so it
+  // would measure the text wrong: such a page can't be read
+  const gstates = lib.getPage(index).node.Resources()?.lookupMaybe(PDFLib.PDFName.of('ExtGState'), PDFLib.PDFDict);
+  for (const o of ops) {
+    const d = o.op === 'gs' && gstates && o.args[0]?.name && gstates.lookup(PDFLib.PDFName.of(o.args[0].name));
+    if (d instanceof PDFLib.PDFDict && d.has(PDFLib.PDFName.of('Font'))) throw new Error('a font is set through a graphics state');
+    // PDF.js skips an operator with too few operands and uses the last ones when there are more; this
+    // reader takes them as written, so it would place the text somewhere PDF.js does not draw it
+    const want = OPERANDS[o.op];
+    if (want !== undefined && !operandsFit(want, o.args)) throw new Error(`the operator ${o.op} has the wrong operands`);
+  }
 
   const fonts = new Map();
   for (const key of new Set(shows.map(s => s.font))) {
-    const face = await new Promise(r => pdfPage.commonObjs.get(key, r));
+    // PDF.js names no font for text shown before any font is set; asking for it would wait forever
+    if (!key) throw new Error('text is shown with no font');
+    let timer;
+    const face = await Promise.race([
+      new Promise(r => pdfPage.commonObjs.get(key, r)),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('a font did not load')), 10000); }),
+    ]).finally(() => clearTimeout(timer));
     fonts.set(key, { face, map: new Map(), bpc: face.composite ? undefined : 1 });
   }
 
@@ -142,11 +176,14 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     const show = shows[t++], fi = fonts.get(show.font);
     const fm = fi.face.fontMatrix?.[0] ?? 0.001;
     let th = 0, text = '', nG = 0, nSp = 0;
+    // items keeps the show in order (TJ offsets as numbers, glyphs as advances) so Black out can place each glyph
+    const items = [];
     for (const g of show.glyphs) {
-      if (typeof g === 'number') { th -= g; if (g < -180 && text && !text.endsWith(' ')) text += ' '; continue; }
+      if (typeof g === 'number') { th -= g; items.push(g); if (g < -180 && text && !text.endsWith(' ')) text += ' '; continue; }
       if (!g) continue;
       const w = (g.width || 0) * fm * 1000;
       th += w; nG++;
+      items.push({ adv: w + (st.size ? 1000 * (st.Tc + (g.isSpace ? st.Tw : 0)) / st.size : 0), w });
       if (g.isSpace) nSp++;
       text += g.unicode;
       if (g.unicode && !fi.map.has(g.unicode) && g.isInFont !== false) fi.map.set(g.unicode, { code: g.originalCharCode, w, space: g.isSpace });
@@ -158,18 +195,21 @@ async function analyzePageText(pdfPage, lib, index, vp) {
       fi.bpc = fi.bpc === undefined && Number.isInteger(bpc) ? bpc : fi.bpc === bpc ? bpc : null;
     }
     if (st.size) th += 1000 * (st.Tc * nG + st.Tw * nSp) / st.size;
-    const tx = th / 1000 * st.size * st.Th;
+    // at size 0 the glyphs have no width, but character and word spacing still move each one
+    const tx = st.size ? th / 1000 * st.size * st.Th : (st.Tc * nG + st.Tw * nSp) * st.Th;
     const M = mul(Tm, st.ctm);
     const lo = st.Ts - 0.25 * st.size, hi = st.Ts + 0.9 * st.size;
     const pts = [[0, lo], [tx, lo], [0, hi], [tx, hi]].map(([x, y]) => vp.convertToViewportPoint(...apply(M, x, y)));
     const dir = [M[0], M[1]], dl = Math.hypot(...dir) || 1;
     runs.push({
       op: o.op, args: a, start: o.start, end: o.end, fontKey: show.font, fontName: st.font, size: st.size,
-      Tc: st.Tc, Tw: st.Tw, th, text,
+      Tc: st.Tc, Tw: st.Tw, Th: st.Th, th, text,
       origin: apply(M, 0, st.Ts), endPt: apply(M, tx, st.Ts), dir: [dir[0] / dl, dir[1] / dl],
       em: Math.abs(st.size) * Math.hypot(M[2], M[3]),
       box: [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],
-      locked: !!(fi.face.vertical || !st.size || !st.font),
+      locked: !!(fi.face.vertical || !st.size || !st.font), vertical: !!fi.face.vertical,
+      // Black out tests each glyph against a taller box than the edit box, so a box over only the tops of tall letters still counts
+      M, lo, hi, glo: st.Ts - 0.3 * st.size, ghi: st.Ts + 1.1 * st.size, scale: st.size * st.Th / 1000, items, nBytes: bytes,
     });
     Tm = mul([1, 0, 0, 1, tx, 0], Tm);
   }
@@ -195,7 +235,7 @@ async function analyzePageText(pdfPage, lib, index, vp) {
     }
   }
   groups.forEach(g => { g.text = g.text.trim(); });
-  return { content, fonts, groups };
+  return { content, fonts, groups: groups.filter(g => !RTL_SCRIPT.test(g.text)), runs };
 }
 
 function standardFontFor(face) {
@@ -212,11 +252,12 @@ const cssFontFor = face => {
 };
 
 // Each replacement keeps its operator's original advance, so text drawn after it on the line does not move.
-async function rewritePageText(info, out, outPage, fontCache) {
+// `plan` (from redact.js, only when the page has Black out boxes) adds the redacted runs and drops edits under a box.
+async function rewritePageText(info, out, outPage, fontCache, plan) {
   const reps = [], pageFonts = new Map();
 
   async function encodeLine(text, r, fi) {
-    if (fi.bpc && [...text].every(c => c === ' ' || fi.map.has(c))) {
+    if (fi.bpc && !RTL_SCRIPT.test(text) && [...text].every(c => c === ' ' || fi.map.has(c))) {
       const parts = [];
       let hex = '', th = 0, nG = 0, nSp = 0;
       for (const c of text) {
@@ -241,11 +282,15 @@ async function rewritePageText(info, out, outPage, fontCache) {
   }
 
   for (const g of info.groups) {
-    if (g.newText === undefined || g.newText === g.text) continue;
+    if (g.newText === undefined || g.newText === g.text || plan?.dropGroups.has(g)) continue;
     for (const [k, r] of g.runs.entries()) {
-      const pre = r.op === "'" ? 'T* ' : r.op === '"' ? `${fmt(r.args[0])} Tw ${fmt(r.args[1])} Tc T* ` : '';
-      reps.push({ start: r.start, end: r.end, text: pre + (k === 0 ? await encodeLine(g.newText, r, info.fonts.get(r.fontKey)) : `[${fmt(-r.th)}] TJ`) });
+      reps.push({ start: r.start, end: r.end, text: showPrefix(r) + (k === 0 ? await encodeLine(g.newText, r, info.fonts.get(r.fontKey)) : `[${fmt(-r.th)}] TJ`) });
     }
+  }
+  if (plan) {
+    const taken = new Set(reps.map(r => r.start));
+    for (const [r, text] of plan.runReps) if (!taken.has(r.start)) reps.push({ start: r.start, end: r.end, text });
+    reps.push(...plan.extra);
   }
 
   reps.sort((a, b) => a.start - b.start);
@@ -258,3 +303,6 @@ async function rewritePageText(info, out, outPage, fontCache) {
   for (const c of chunks) { bytes.set(c, o); o += c.length; }
   return bytes;
 }
+
+// node:test reaches the pure parts through CommonJS; in the page this file stays a classic script.
+if (typeof module !== 'undefined' && module.exports) module.exports = { lexContent, mul, apply, fmt, showPrefix, TEXT_OPS, RTL_SCRIPT };

@@ -9,6 +9,7 @@ export interface ReaderStatus {
   title?: string;
   pages?: number;
   chars?: number;
+  gaveUp?: number; // PDFs left unread after three tries
   detail?: string;
 }
 
@@ -54,7 +55,9 @@ export function readerLine(status: ReaderStatus | null, now: number): string {
     case 'started':
       return `The PDF reader started ${when}.`;
     case 'idle':
-      return `No PDFs are waiting to be read. Checked ${when}.`;
+      return status.gaveUp
+        ? `Nothing left to read except ${plural(status.gaveUp, 'PDF')} it gave up on after three tries${status.detail ? `: ${status.detail}` : ''}. Checked ${when}.`
+        : `No PDFs are waiting to be read. Checked ${when}.`;
     case 'read':
       return `Read ${name}: ${plural(status.pages ?? 0, 'page')}, ${plural(status.chars ?? 0, 'character')}. ${when}.`;
     case 'empty':

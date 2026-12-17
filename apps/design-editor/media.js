@@ -11,6 +11,7 @@ import {
   DESTINATIONS, ffmpegArgs, ffprobeArgs, fromFfprobe, keyframeArgs, loudnormMeasureArgs, nextGifAttempt, nextRunnable, nextSizeAttempt, optimizeImage, outputName,
   parseKeyframe, parseLoudnorm, parseProgress, planAudio, planClip, planConvert, planFrame, planGif, planImage, planQuality, planReverse, planSize, planStabilize, planVolume, reduce, thumbArgs, validateSpec,
 } from './vendor/media-core/index.ts';
+import { webPreferences } from './windows.js';
 
 // Electron cannot run a binary inside app.asar; the packager unpacks vendor/ffmpeg beside it.
 const BIN = path.join(import.meta.dirname, 'vendor/ffmpeg').replace('app.asar', 'app.asar.unpacked');
@@ -47,7 +48,7 @@ export function openMediaWindow() {
   }
   mediaWin = new BrowserWindow({
     width: 1120, height: 780, minWidth: 900, minHeight: 600, title: 'Media tools',
-    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
+    webPreferences: webPreferences(),
   });
   mediaWin.webContents.on('will-navigate', e => e.preventDefault());
   mediaWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -89,15 +90,6 @@ export function registerMedia() {
       picked.push(info);
     }
     return picked;
-  });
-  // The song stays in the main process like any input; the renderer only gets its id and length.
-  ipcMain.handle('media-pick-song', async () => {
-    const r = await showOpen({ properties: ['openFile'], filters: [{ name: 'Audio', extensions: SONG_EXTENSIONS }] });
-    if (r.canceled) return null;
-    const file = r.filePaths[0];
-    const info = fromFfprobe(JSON.parse(await execText(FFPROBE, ffprobeArgs(file), file)), randomUUID(), path.basename(file));
-    inputs.set(info.id, { path: file, info });
-    return info;
   });
   ipcMain.handle('media-pick-folder', async () => {
     const r = await showOpen({ properties: ['openDirectory', 'createDirectory'] });
@@ -166,11 +158,11 @@ async function enqueue(items) {
     if (!folder) throw new Error('Pick an output folder first.');
     const plan = await planFor(item.spec);
     if (!plan.ok) throw new Error(refusalText(plan));
-    planned.push({ input: inputs.get(item.spec.inputId), plan: plan.plan, folder, song: inputs.get(item.spec.musicInputId)?.path });
+    planned.push({ input: inputs.get(item.spec.inputId), plan: plan.plan, folder });
   }
-  const jobs = planned.map(({ input, plan, folder, song }) => {
+  const jobs = planned.map(({ input, plan, folder }) => {
     const job = { id: randomUUID(), inputId: input.info.id, inputName: input.info.name, plan, state: 'queued', progress: 0, attempt: 1, outputs: [] };
-    meta.set(job.id, { input: input.path, song, folder, inputName: input.info.name, label: labelFor(plan, input.info) });
+    meta.set(job.id, { input: input.path, folder, inputName: input.info.name, label: labelFor(plan, input.info) });
     return job;
   });
   dispatch({ type: 'enqueue', jobs });
@@ -195,16 +187,23 @@ async function runJob(job) {
   try {
     await fs.mkdir(tmp, { recursive: true });
     let plan = job.plan;
-    if (plan.tool === 'volume' && plan.mode === 'normalize') plan = { ...plan, measured: await measureLoudness(input.path) };
+    if (plan.tool === 'volume' && plan.mode === 'normalize') plan = { ...plan, measured: await measureLoudness(job.id, input.path) };
     for (let attempt = 1; ; attempt++) {
       const out = path.join(tmp, `attempt-${attempt}.${extOf(plan)}`);
-      await encode(job.id, plan, input, out, tmp, m.song);
+      await encode(job.id, plan, input, out, tmp);
       const bytes = (await fs.stat(out)).size;
       if (plan.tool === 'size' && plan.attempt === 1) await recordRatio(plan, bytes);
       const next = checkOutput(plan, bytes);
       if (!next.ok) throw new Error(refusalText(next));
+      // A cancel that landed after FFmpeg ended (between attempts, or before the move) stops here: no retry, no file.
+      if (cancelled.has(job.id)) throw new Error('Cancelled');
       if (next.plan === plan) {
         const output = await publish(job, out, m);
+        // A cancel that landed while the file was moved in: the owner asked for no file, so the one just made goes.
+        if (cancelled.has(job.id)) {
+          await fs.rm(output.ref, { force: true });
+          throw new Error('Cancelled');
+        }
         if (plan.tool === 'image') output.note = `${Math.round((1 - output.bytes / input.info.bytes) * 100)}% smaller`;
         dispatch({ type: 'done', id: job.id, outputs: [output], at: Date.now() });
         return;
@@ -241,12 +240,17 @@ async function encode(jobId, plan, input, out, tmp) {
     await runFfmpeg(jobId, ffmpegArgs(plan, input.path, out, { n: 1, log: passlog }), input.info.durationS, [0, 0.5]);
     await runFfmpeg(jobId, ffmpegArgs(plan, input.path, out, { n: 2, log: passlog }), input.info.durationS, [0.5, 1]);
   } else {
-    await runFfmpeg(jobId, ffmpegArgs(plan, input.path, out, undefined, song), input.info.durationS, [0, 1]);
+    await runFfmpeg(jobId, ffmpegArgs(plan, input.path, out), input.info.durationS, [0, 1]);
   }
 }
 
+// A cancel with no FFmpeg running (before the first pass, between the two passes) is seen here, so no new child starts.
 function runFfmpeg(jobId, args, durationS, [from, to]) {
   return new Promise((resolve, reject) => {
+    if (cancelled.has(jobId)) {
+      reject(new Error('Cancelled'));
+      return;
+    }
     const child = spawn(FFMPEG, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     children.set(jobId, child);
     child.stdin.on('error', () => {});
@@ -273,7 +277,8 @@ function runFfmpeg(jobId, args, durationS, [from, to]) {
   });
 }
 
-// .part: a half-copied file never takes the real name, even when the copy crosses volumes.
+// .part: a half-copied file never takes the real name, even when the copy crosses volumes. A cancel during the copy leaves
+// nothing in the folder; one before the move is caught by runJob's check just before this (no wait between the two).
 async function publish(job, out, m) {
   const name = outputName(m.inputName, m.label, extOf(job.plan), n => existsSync(path.join(m.folder, n)) || path.join(m.folder, n) === m.input);
   const dest = path.join(m.folder, name);
@@ -284,6 +289,7 @@ async function publish(job, out, m) {
     if (err.code !== 'EXDEV') throw err;
     try {
       await fs.copyFile(out, `${dest}.part`);
+      if (cancelled.has(job.id)) throw new Error('Cancelled');
       await fs.rename(`${dest}.part`, dest);
     } catch (copyErr) {
       await fs.rm(`${dest}.part`, { force: true });
@@ -392,14 +398,25 @@ function showMessageSync(options) {
   return win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options);
 }
 
-// loudnorm's first pass prints its measurements to stderr, so this reads stderr.
-function measureLoudness(file) {
+// loudnorm's first pass prints its measurements to stderr, so this reads stderr. It decodes the whole file, so it is the job's
+// child while it runs (a cancel stops it like an encode), and a job already cancelled never starts it.
+function measureLoudness(jobId, file) {
   return new Promise((resolve, reject) => {
-    execFile(FFMPEG, loudnormMeasureArgs(file), { encoding: 'utf8', maxBuffer: 64 << 20 }, (err, _stdout, stderr) => {
+    if (cancelled.has(jobId)) {
+      reject(new Error('Cancelled'));
+      return;
+    }
+    const child = execFile(FFMPEG, loudnormMeasureArgs(file), { encoding: 'utf8', maxBuffer: 64 << 20 }, (err, _stdout, stderr) => {
+      if (children.get(jobId) === child) children.delete(jobId);
+      if (cancelled.has(jobId)) {
+        reject(new Error('Cancelled'));
+        return;
+      }
       const measured = err ? undefined : parseLoudnorm(stderr);
       if (measured) resolve(measured);
       else reject(new Error("Couldn't measure this file's loudness."));
     });
+    children.set(jobId, child);
   });
 }
 

@@ -162,4 +162,24 @@ class BankParserTest {
   @Test fun alfalahOffersAreNotMoney() {
     assertNull(BankParser.parse("Dear Customer, PKR 500 has been transferred to your wallet as cashback. Offer valid till 30-Nov-26"))
   }
+
+  // Wave 16 fuzz: a long email repeating a pattern's start with no end ("You paid … via Raast … Account Details: … - 28*33" with no
+  // "Transaction ID", or POS blocks with no Amount) made the nested lazy gaps backtrack for minutes and stalled the Gmail sync.
+  @Test fun aRepeatedStartWithNoEndStaysQuick() {
+    val texts = listOf(
+      "You paid PKR. 1 to A via Raast. Account Details: x - 28*33 ".repeat(60),
+      "Account/IBAN *2310 Transaction Type POS Amount ".repeat(300),
+    )
+    Fuzz.each("repeated start", texts, limitMs = 500) { assertNull(BankParser.parse(it)) }
+    // The whole pattern still reads, also after a part that has no end.
+    assertEquals(BankParser.parse(ublEmail), BankParser.parse("Account Details: x - 28*44 Transaction Type POS\n" + ublEmail + ublEmail))
+    assertEquals(BankParser.parse(alfalahEmail), BankParser.parse(alfalahEmail.replace("Amount\n\nPKR 1,700.00/-", "Amount\n\nPKR 1,700.00/-\nTransaction Type\nPOS")))
+  }
+
+  // Wave 16 fuzz: the UBL patterns kept a name of only spaces as the counterparty " ".
+  @Test fun aUblNameOfOnlySpacesIsNoName() {
+    assertNull(BankParser.parse("PKR 5 received from   in your UBL A/C *1733 on 01-OCT-2026")!!.counterparty)
+    assertNull(BankParser.parse("You paid PKR. 5 to   via Raast. Account Details: x - 28*33 Transaction ID: 1")!!.counterparty)
+    assertEquals("HAROON MUKHTAR*", BankParser.parse("PKR 5 received from  HAROON  MUKHTAR*  in your UBL A/C *1733")!!.counterparty)
+  }
 }

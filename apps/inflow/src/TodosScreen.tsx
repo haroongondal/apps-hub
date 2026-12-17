@@ -8,6 +8,7 @@ import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { itemRenameTarget } from './RecordMenus.tsx';
 import { deleteTodoConfirm } from './records.ts';
 import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
+import { EMPTY } from './empty.ts';
 import { TodoSheet, type TodoTarget } from './TodoSheet.tsx';
 
 // Every to-do, open ones first and done ones after, so a to-do marked done is never lost. Edit, mark done or not done, and delete from each row.
@@ -103,7 +104,7 @@ export function TodosScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (f
             </Group>
           );
         }}
-        ListEmptyComponent={loaded && error === null ? <Empty title="No to-dos yet" body="Inflow adds to-dos it finds in your messages. You can add your own with Add." /> : null}
+        ListEmptyComponent={loaded && error === null ? <Empty title={EMPTY.todos.title} body={EMPTY.todos.body} action={<Button label={EMPTY.todos.action} onPress={() => setEditing('new')} />} /> : null}
       />
       <TodoSheet
         target={editing}

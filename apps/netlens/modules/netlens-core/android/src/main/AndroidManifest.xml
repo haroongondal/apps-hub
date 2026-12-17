@@ -1,7 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
@@ -19,6 +18,10 @@
             android:writePermission="com.haroon.permission.AUTOPILOT" />
         <receiver
             android:name=".ThisIsMineReceiver"
+            android:exported="false" />
+        <!-- Woken by ConnectivityManager (a PendingIntent) when a Wi-Fi comes up, only while the home Wi-Fi share is on. -->
+        <receiver
+            android:name=".HomeNowNetworkReceiver"
             android:exported="false" />
     </application>
 </manifest>

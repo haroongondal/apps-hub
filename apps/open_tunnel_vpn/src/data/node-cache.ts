@@ -132,6 +132,31 @@ export class VpnNodeCache {
     });
   }
 
+  /**
+   * Puts remembered relays back without touching anything else: a row already cached is kept as it is,
+   * and an added row counts as never fetched (stamp 0), so it cannot make a stale cache look fresh.
+   */
+  async restoreNodes(nodes: readonly VpnNode[]): Promise<void> {
+    await this.open();
+    await this.driver.transaction(async () => {
+      for (const node of nodes) {
+        await this.driver.run(
+          `INSERT OR IGNORE INTO vpn_nodes (
+            id, host_name, ip, port, transport_proto, score, ping_ms,
+            speed_bps, country_long, country_short, num_sessions, uptime_ms,
+            operator_name, ovpn_config_raw, protocol, measured_rtt_ms,
+            fitness_score, fetched_at_ms, probed_at_ms
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
+          [
+            node.id, node.hostName, node.ip, node.port, node.transportProto, node.score, node.pingMs,
+            node.speedBps, node.countryLong, node.countryShort, node.numSessions, node.uptimeMs,
+            node.operatorName, node.ovpnConfigRaw, node.protocol, node.measuredRttMs, node.fitnessScore,
+          ],
+        );
+      }
+    });
+  }
+
   /** Loads cached nodes, highest fitness first. */
   async loadNodes(options: LoadNodesOptions = {}): Promise<VpnNode[]> {
     await this.open();

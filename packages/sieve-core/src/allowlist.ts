@@ -4,6 +4,9 @@ import { pageUrl, validateSettings, type AllowEntry } from './settings.ts';
 export const ALLOW_FIRST_ID = 1_000_000; // my-filter rules use ids from 1
 
 const IP = /^[\d.]+$/;
+// A leading `www.` goes only when what stays cannot be a public suffix: three labels or more, or two whose last has 3+ letters.
+// `www.co.uk` and `www.com.au` keep it (`co.uk` would cover every .co.uk site); so does `www.example.de`, the safe way to miss.
+const WWW = /^www\.(?=(?:[^.]+\.){2,}[^.]|[^.]+\.[^.]{3,}\.?$)/;
 
 export function isAllowed(url: string, entries: AllowEntry[]): boolean {
   const page = pageUrl(url);
@@ -17,7 +20,7 @@ export function isAllowed(url: string, entries: AllowEntry[]): boolean {
 export function tabSite(url: string | undefined): { host: string; page: string } | null {
   const page = url === undefined ? null : pageUrl(url);
   if (page === null) return null;
-  return { host: new URL(page).hostname.replace(/\.$/, '').replace(/^www\./, ''), page };
+  return { host: new URL(page).hostname.replace(/\.$/, '').replace(WWW, ''), page };
 }
 
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
@@ -31,7 +34,7 @@ export function allowEntry(input: string): AllowEntry | null {
   let entry: AllowEntry;
   try {
     const url = new URL(full ? text : `https://${text}`);
-    entry = full || url.pathname !== '/' || url.search ? { kind: 'page', url: url.href } : { kind: 'site', host: url.hostname.replace(/^www\./, '') };
+    entry = full || url.pathname !== '/' || url.search ? { kind: 'page', url: url.href } : { kind: 'site', host: url.hostname.replace(WWW, '') };
   } catch {
     return null;
   }

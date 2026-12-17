@@ -50,13 +50,16 @@ class SqlReportStore(private val db: SQLiteDatabase) : ReportStore {
     }
   }
 
-  override fun deletePartial(kind: ReportKind) {
-    run("DELETE FROM reports WHERE kind = ? AND partial = 1", kind.name)
+  override fun deletePartialsBefore(kind: ReportKind, before: Long) {
+    run("DELETE FROM reports WHERE kind = ? AND partial = 1 AND period_start < ?", kind.name, before)
   }
 
   override fun deletePartialsExcept(kind: ReportKind, keepId: Long) {
     run("DELETE FROM reports WHERE kind = ? AND partial = 1 AND id != ?", kind.name, keepId)
   }
+
+  override fun overlapping(kind: ReportKind, from: Long, to: Long): List<ReportRow> =
+    rows("kind = ? AND partial = 0 AND period_start < ? AND period_end > ?", kind.name, to, from)
 
   fun get(id: Long): ReportRow? = rows("id = ?", id).firstOrNull()
 

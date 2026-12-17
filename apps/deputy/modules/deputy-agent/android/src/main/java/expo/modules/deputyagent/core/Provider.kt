@@ -15,7 +15,12 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** `inputTokens` includes `cachedTokens`, as OpenAI-style `prompt_tokens` does. */
-data class Usage(val inputTokens: Long, val cachedTokens: Long, val outputTokens: Long)
+data class Usage(val inputTokens: Long, val cachedTokens: Long, val outputTokens: Long) {
+  companion object {
+    /** A count the reply leaves out is estimated at about 4 characters a token, rounded up, so leaving usage out can't skip the cost limits. */
+    fun estimate(chars: Int): Long = (chars.toLong() + 3) / 4
+  }
+}
 
 data class Msg(val role: String, val json: JsonObject)
 
@@ -82,8 +87,9 @@ object ProviderJson {
   /**
    * The assistant message is replayed with its standard fields only, since Groq refuses unknown ones. Gemini's thought
    * signature rides inside `tool_calls` and OpenRouter's in `reasoning_details`, so both come back untouched (SPEC §9.3).
+   * `request` is the body that was sent: a count the reply leaves out is estimated from it and from the reply's message.
    */
-  fun parse(body: String): ModelTurn = try {
+  fun parse(body: String, request: String = ""): ModelTurn = try {
     val root = Json.parseToJsonElement(body).jsonObject
     val message = root["choices"]!!.jsonArray.first().jsonObject["message"]!!.jsonObject
     val calls = (message["tool_calls"] as? JsonArray).orEmpty().map { tc ->
@@ -98,11 +104,17 @@ object ProviderJson {
       ToolCall(tc.jsonObject["id"]?.jsonPrimitive?.contentOrNull.orEmpty(), name, args ?: JsonObject(emptyMap()))
     }
     val usage = root["usage"] as? JsonObject
-    fun count(o: JsonObject?, k: String) = (o?.get(k) as? JsonPrimitive)?.longOrNull ?: 0
+    fun count(o: JsonObject?, k: String) = ((o?.get(k) as? JsonPrimitive)?.longOrNull ?: 0).coerceAtLeast(0)
+    fun has(k: String) = (usage?.get(k) as? JsonPrimitive)?.longOrNull != null
+    val prompt = if (has("prompt_tokens")) count(usage, "prompt_tokens") else Usage.estimate(request.length)
+    // Gemini's OpenAI-compatible endpoint can leave thinking tokens out of completion_tokens but not out of total_tokens;
+    // they are billed as output, so the cost limits count whichever is larger.
+    val output = if (has("completion_tokens") || has("total_tokens")) maxOf(count(usage, "completion_tokens"), count(usage, "total_tokens") - prompt)
+      else Usage.estimate(message.toString().length)
     ModelTurn(
       raw = Msg("assistant", JsonObject(message.filterKeys { it in REPLAYED })),
       toolCalls = calls,
-      usage = Usage(count(usage, "prompt_tokens"), count(usage?.get("prompt_tokens_details") as? JsonObject, "cached_tokens"), count(usage, "completion_tokens")),
+      usage = Usage(prompt, count(usage?.get("prompt_tokens_details") as? JsonObject, "cached_tokens"), output),
       text = (message["content"] as? JsonPrimitive)?.contentOrNull,
     )
   } catch (e: RuntimeException) {
@@ -146,7 +158,7 @@ class OpenAiCompatProvider(
       }
       when {
         reply == null -> Unit
-        reply.code in 200..299 -> return ProviderJson.parse(reply.body)
+        reply.code in 200..299 -> return ProviderJson.parse(reply.body, body)
         reply.code == 401 || reply.code == 403 -> throw ProviderError(
           ProviderError.Kind.AUTH,
           "The model refused ${if (keys.size > 1) "API key ${current + 1} of ${keys.size}" else "the API key"} (HTTP ${reply.code}). Check your API key in Settings.",

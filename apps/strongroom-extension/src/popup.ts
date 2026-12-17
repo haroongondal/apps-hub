@@ -1,5 +1,7 @@
-import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, Pending, Request, Row, Status, SyncStatus } from './service.ts';
-import { syncLines } from './sync-copy.ts';
+import type { Detail, EmailRecoveryStatus, FingerprintStatus, ImportPreview, LostAccessState, PageRef, PasswordCheck, Pending, Request, Row, Status, SyncStatus } from './service.ts';
+import { checkSections, checkSummary } from './password-check.ts';
+import { importCopy } from './import-copy.ts';
+import { syncLines, syncedAt } from './sync-copy.ts';
 
 type Child = Node | string | null | false | undefined;
 
@@ -265,7 +267,7 @@ function syncCard(sync: SyncStatus, refresh: () => unknown) {
     await refresh();
   }));
   const signIn = (text: string) => button(text, () => signInScreen(refresh), 'ui-btn--primary');
-  const lines = syncLines(sync, (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  const lines = syncLines(sync, (at) => syncedAt(at, Date.now()));
   const action = !sync.available ? null : sync.state === 'off' ? signIn('Sign in to sync') : sync.state === 'needsSignIn' ? signIn('Sign in again') : now;
   const card = h('div', { class: 'ui-group card', id: 'sync' }, h('p', { class: 'ui-caption' }, 'Sync'), ...lines.map((l) => h('p', {}, l)), action, msg);
   if (sync.state === 'syncing') void whenSyncDone(card, refresh);
@@ -358,7 +360,26 @@ async function settingsScreen() {
     call<FingerprintStatus>({ type: 'fingerprintStatus' }),
     fingerprintBlocker(),
   ]);
-  screen('Settings', vaultScreen, h('p', { class: 'ui-muted' }, PROFILE_NOTICE), fingerprintGroup(fp, blocker, settingsScreen), emailRecoveryGroup(s, settingsScreen));
+  const checkMsg = msgBox();
+  const check = h('div', { class: 'ui-group card' }, h('p', { class: 'ui-caption' }, 'Password check'),
+    h('p', { class: 'ui-muted' }, 'Find passwords that are reused, easy to guess or well known. Checked on this computer; nothing is sent anywhere.'),
+    button('Check my passwords', () => guarded(checkMsg, [], passwordCheckScreen)), checkMsg);
+  screen('Settings', vaultScreen, h('p', { class: 'ui-muted' }, PROFILE_NOTICE), check, fingerprintGroup(fp, blocker, settingsScreen), emailRecoveryGroup(s, settingsScreen));
+}
+
+// Worked out in the service from the unlocked vault and dropped once shown: rows carry the site and username only, never a password.
+async function passwordCheckScreen() {
+  const r = await call<PasswordCheck>({ type: 'passwordCheck' });
+  const back = () => passwordCheckScreen();
+  const n = r.logins.length;
+  screen('Password check', settingsScreen,
+    h('p', {}, checkSummary(r)),
+    n > 0 && h('p', { class: 'ui-meta' }, `${n} ${n === 1 ? 'login' : 'logins'} to look at. Open one to change its password.`),
+    ...checkSections(r).map((sec) => h('div', { class: 'stack' },
+      h('p', { class: 'ui-caption' }, sec.title),
+      h('div', { class: 'list' }, ...sec.rows.map((row) => h('button', { class: 'row', type: 'button', onclick: () => detailScreen(row.id, back) },
+        h('span', { class: 'name' }, row.title), row.subtitle && h('span', { class: 'ui-meta' }, row.subtitle)))),
+      sec.footer && h('p', { class: 'ui-meta' }, sec.footer))));
 }
 
 function recoveryScreen(key: string) {
@@ -481,7 +502,7 @@ async function vaultScreen() {
     toast, msg);
 }
 
-async function detailScreen(id: string) {
+async function detailScreen(id: string, back: () => unknown = vaultScreen) {
   const d = await call<Detail>({ type: 'get', id });
   const toast = h('p', { class: 'ui-meta', role: 'status' });
   const msg = msgBox();
@@ -496,7 +517,7 @@ async function detailScreen(id: string) {
   const del = button('Delete', () => guarded(msg, [del], async () => {
     if (!sure) {
       sure = true;
-      del.textContent = 'Tap again to delete';
+      del.textContent = 'Click again to delete';
       del.disabled = false;
       return;
     }
@@ -514,7 +535,7 @@ async function detailScreen(id: string) {
   const removeCode = button('Remove code', () => guarded(msg, [removeCode], async () => {
     if (!removeSure) {
       removeSure = true;
-      removeCode.textContent = 'Tap again to remove';
+      removeCode.textContent = 'Click again to remove';
       removeCode.disabled = false;
       return;
     }
@@ -527,16 +548,17 @@ async function detailScreen(id: string) {
     const left = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
     codeLeft.textContent = secondsLeftText(left);
     if (Date.now() < deadline) return;
-    void call<Detail>({ type: 'get', id }).then((fresh) => {
+    void call<Detail>({ type: 'get', id, refresh: true }).then((fresh) => {
       if (!codeText.isConnected) return;
       currentCode = fresh.code?.code ?? '';
       deadline = fresh.code ? Date.now() + fresh.code.secondsLeft * 1000 : 0;
       codeText.textContent = currentCode ? groupedCode(currentCode) : 'None';
       codeLeft.textContent = fresh.code ? secondsLeftText(fresh.code.secondsLeft) : '';
-    }).catch(() => {});
+      // Locked meanwhile (auto-lock), or the login is gone: the password on this screen must not stay up.
+    }).catch(() => (codeText.isConnected ? route() : undefined));
   }, 1_000);
 
-  screen(d.name, vaultScreen,
+  screen(d.name, back,
     line('Username', h('span', { class: 'grow' }, d.username || 'None'), d.username && button('Copy', () => copy(d.username, 'Username', toast))),
     line('Password', h('span', { class: 'grow' }, shown), toggle, button('Copy', () => copy(d.password, 'Password', toast))),
     d.code && line('Authenticator code', codeText, codeLeft,
@@ -577,13 +599,16 @@ function importScreen() {
   const file = h('input', { type: 'file', accept: '.csv,text/csv', class: 'ui-input' });
   const out = h('div', { class: 'stack' });
   file.addEventListener('change', () => guarded(msg, [], async () => {
-    const csv = await file.files![0].text();
-    const preview = await call<ImportPreview>({ type: 'import', csv, commit: false });
-    const go = button(`Import ${preview.added} logins`, () => guarded(msg, [go], async () => {
+    // Cancelling the picker after a first pick fires change with no file: the screen goes back to asking for one.
+    const picked = file.files?.[0];
+    if (!picked) return void out.replaceChildren();
+    const csv = await picked.text();
+    const copy = importCopy(await call<ImportPreview>({ type: 'import', csv, commit: false }));
+    const go: HTMLButtonElement | false = copy.button !== null && button(copy.button, () => guarded(msg, [go as HTMLButtonElement], async () => {
       await call({ type: 'import', csv, commit: true });
-      out.replaceChildren(h('p', {}, `Imported ${preview.added} logins.`), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
+      out.replaceChildren(h('p', {}, copy.done), h('p', { class: 'ui-muted' }, 'Delete the exported file now. It holds your passwords in plain text.'), button('Done', vaultScreen, 'ui-btn--primary'));
     }), 'ui-btn--primary');
-    out.replaceChildren(h('p', {}, `${preview.added + preview.merged} logins found, ${preview.merged} duplicates merged${preview.flagged ? `, ${preview.flagged} need review` : ''}.`), go);
+    out.replaceChildren(h('p', {}, copy.found), ...(go ? [go] : []));
   }));
   screen('Import from Google', vaultScreen,
     h('p', { class: 'ui-muted' }, 'In Google Password Manager choose Settings, then Export passwords, and pick the file here. Import it once: importing twice adds every login again.'),

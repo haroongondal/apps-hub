@@ -122,8 +122,11 @@ object SyncClient {
           conflicted = true
           break
         }
-        val revs = (res as PushResponse).revs.toMap()
-        val done = chunk.mapNotNull { c -> revs[c.id]?.let { SyncRow(c.id, seen.getValue(c.id), it) } }
+        val latest = (res as PushResponse).latestRev
+        val revs = res.revs.toMap()
+        // The server gives each upload a rev above its base and at most its own latestRev; any other rev in a reply is not
+        // taken (the entry stays waiting and the next pull finds the server's copy), since a rev too high would hide later changes.
+        val done = chunk.mapNotNull { c -> revs[c.id]?.takeIf { it > c.baseRev && it <= latest }?.let { SyncRow(c.id, seen.getValue(c.id), it) } }
         store.markPushed(done)
         pushed += done.size
       }

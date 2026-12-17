@@ -16,11 +16,13 @@ import expo.modules.inflowcore.core.HealthForAsk
 import expo.modules.inflowcore.core.Period
 import expo.modules.inflowcore.core.ReportRun
 import expo.modules.inflowcore.core.ReportSchedule
+import expo.modules.inflowcore.core.TextCut
 import expo.modules.inflowcore.core.TxnCategorize
 import expo.modules.inflowcore.core.suggestionHook
 import java.time.ZoneId
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -49,6 +51,12 @@ object AiRunner {
   fun runIfDue(ctx: Context) {
     if (!waiting.compareAndSet(false, true)) return
     executor.execute { waiting.set(false); runIfDueNow(ctx) }
+  }
+
+  /** The keep-alive's one-shot: [runIfDue], then a marker on the same thread it can wait on (bounded) until that run is over. */
+  fun runIfDueSoon(ctx: Context): Future<*> {
+    runIfDue(ctx)
+    return executor.submit {}
   }
 
   /** "Send now": waits for any run in progress, then runs. Call it off the main thread. */
@@ -86,7 +94,10 @@ object AiRunner {
   private fun runIfDueNow(ctx: Context) {
     try {
       val store = StoreHolder.get(ctx).getOrNull() ?: return
-      if (!AiConfig(store).on()) return
+      if (!AiConfig(store).on()) {
+        runReports(ctx, store, AiConfig(store))   // P26: with AI off a report that came due is still made, numbers only, with no AI call
+        return
+      }
       val last = store.meta(AiMeta.LAST_RUN_AT)?.toLongOrNull()
       if (last == null || System.currentTimeMillis() - last >= DUE_MS) execute(ctx)
       else runReports(ctx, store, AiConfig(store))   // Home opened between ticks: a report that came due still gets made
@@ -142,9 +153,7 @@ object AiRunner {
   }
 
   private fun reportRun(ctx: Context, store: SqlItemStore, cfg: AiConfig) = ReportRun(
-    SqlReportStore(store.db), { cfg.provider(ctx) }, cfg::spend, cfg::capReached,
-    { store.meta(StoreHolder.OWNER_NAME)?.takeIf { it.isNotBlank() } }, { SqlLedgerStore(store.db).accounts() },
-    System::currentTimeMillis, ZoneId.systemDefault(),
+    SqlReportStore(store.db), { cfg.provider(ctx) }, cfg::spend, cfg::capReached, System::currentTimeMillis, ZoneId.systemDefault(),
   ) { id, headline -> SqlReportStore(store.db).get(id)?.let { ReportNotifier.notify(ctx, id, headline, it.kind) } }
 
   /** Makes the weekly and monthly report that came due, if any. A failure here never reaches the item run. */
@@ -187,7 +196,7 @@ object AiRunner {
   /** R29: a planning call, then an answering call over what the plan picked, both through AI hub. Only what the queue may send goes out; nothing is stored. */
   fun ask(ctx: Context, question: String): Map<String, Any?> {
     fun reply(r: AskReply) = mapOf("answer" to r.answer, "error" to r.error, "from" to r.from, "to" to r.to, "items" to r.items, "txns" to r.txns)
-    val q = question.trim().take(1_000)
+    val q = TextCut.take(question.trim(), 1_000)
     if (q.isEmpty()) return reply(AskReply(null, "Type a question first."))
     val store = StoreHolder.get(ctx).getOrNull() ?: return reply(AskReply(null, FAILED))
     val cfg = AiConfig(store)
@@ -202,7 +211,7 @@ object AiRunner {
         AskRun(
           ai, cfg::spend, cfg::capReached,
           { val blocks = cfg.blocks(); store.allAppSettings().filter { it.record && it.pkg in eligible && "app:${it.pkg}" !in blocks }.map { it.pkg to it.label } },
-          { plan, pkgs -> store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS) },
+          { plan, pkgs -> store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS, Ask.wordTerms(plan), Ask.senderTerms(plan)) },
           { plan -> SqlLedgerStore(store.db).askTxns(plan.from, plan.to, Ask.MAX_TXNS) },
           { from, to -> HealthForAsk.context(healthOn, SqlHealthStore(store.db), SqlMedicineStore(store), from, to, System.currentTimeMillis(), zone) },
           System::currentTimeMillis, zone,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COMMON_PASSWORDS } from '../common-passwords.ts';
-import { exportedNotice, filterRows, groupCode, importConfirm, importRow, keyboardNotice, pickGroupIndex, recoveryGroupMatches, validateMasterPassword } from '../forms.ts';
+import { EXPORT_SCREENSHOT_NOTICE, SCREENSHOT_NOTICE, exportedNotice, filterRows, groupCode, importConfirm, importRow, keyboardNotice, pickGroupIndex, recoveryGroupMatches, savedTotpNotice, validateMasterPassword } from '../forms.ts';
 
 test('an import shows its file name, or its date when the phone has no log of it', () => {
   const at = new Date(2026, 10, 6, 14, 2).getTime();
@@ -103,4 +103,16 @@ test('groupCode splits a code the way Authenticator apps show it', () => {
   assert.equal(groupCode('012345'), '012 345');
   assert.equal(groupCode('12345'), '12345');
   assert.equal(groupCode(''), '');
+});
+
+test('a code saved from a picture asks the owner to delete the screenshot', () => {
+  const raw = 'otpauth://totp/Acme:ana?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  assert.equal(SCREENSHOT_NOTICE, "Delete the screenshot from your gallery; it holds the code's secret.");
+  assert.equal(savedTotpNotice(raw, 'picture'), SCREENSHOT_NOTICE);
+  // A camera scan, an untouched code and a removed code leave no screenshot behind.
+  assert.equal(savedTotpNotice(raw, 'camera'), null);
+  assert.equal(savedTotpNotice(null, 'picture'), null);
+  assert.equal(savedTotpNotice('', 'picture'), null);
+  assert.equal(savedTotpNotice(null, null), null);
+  assert.match(EXPORT_SCREENSHOT_NOTICE, /^Delete the export screenshots from your gallery/);
 });

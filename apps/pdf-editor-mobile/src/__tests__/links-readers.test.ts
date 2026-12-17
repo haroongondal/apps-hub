@@ -145,6 +145,16 @@ test('debits keep only valid rows and map status the same way', async () => {
   assert.deepEqual(await readDebits(fake({ 'inflow.debits': { status: 'failed', rows: [] } })), { status: 'failed', rows: [] });
 });
 
+test('debits: shop and account names lose control, direction and lone-surrogate characters and are cut, and a time past any date is dropped', async () => {
+  const good = { id: 9, amount_minor: 125000, at: 1764000000000, merchant: 'Daraz', account: 'Meezan card' };
+  const r = await readDebits(fake({ 'inflow.debits': ok([
+    { ...good, merchant: '\u0000Imtiaz\u202E\nSuper\uD800 Market\u2028', account: 'HBL\u0007 ****9012' },
+    { ...good, id: 10, merchant: 'م'.repeat(300), account: '' },
+    { ...good, id: 11, at: 8.64e15 + 1 },
+  ]) }));
+  assert.deepEqual(r.rows.map((d) => [d.merchant, d.account]), [['Imtiaz Super Market', 'HBL ****9012'], ['م'.repeat(80), '']]);
+});
+
 test('startLink drops undefined and null extras, keeps a valid code and fails closed on odd answers', async () => {
   const calls: unknown[][] = [];
   const add = 'com.haroon.inflow.action.ADD_TODO';

@@ -112,7 +112,8 @@ export function utf8DecodeTolerant(bytes: Uint8Array): string {
 
 function validSequence(b0: number, cp: number): boolean {
   if (b0 >= 0xc2 && b0 <= 0xdf) return true;
-  if (b0 >= 0xe0 && b0 <= 0xef) return cp >= 0x800; // rejects overlong 3-byte
+  // Rejects overlong 3-byte forms and encoded UTF-16 surrogates (U+D800..U+DFFF), which UTF-8 never carries.
+  if (b0 >= 0xe0 && b0 <= 0xef) return cp >= 0x800 && (cp < 0xd800 || cp > 0xdfff);
   if (b0 >= 0xf0 && b0 <= 0xf4) return cp >= 0x10000 && cp <= 0x10ffff;
   return false;
 }

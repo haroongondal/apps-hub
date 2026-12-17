@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeNet",
     "slug": "netlens",
-    "version": "0.2.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "netlens",
@@ -31,7 +31,9 @@
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.CHANGE_WIFI_STATE",
+        "android.permission.VIBRATE"
       ],
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -39,9 +41,7 @@
         "INTERNET",
         "ACCESS_NETWORK_STATE",
         "ACCESS_WIFI_STATE",
-        "CHANGE_WIFI_STATE",
-        "CHANGE_WIFI_MULTICAST_STATE",
-        "NEARBY_WIFI_DEVICES"
+        "CHANGE_WIFI_MULTICAST_STATE"
       ]
     },
     "plugins": [

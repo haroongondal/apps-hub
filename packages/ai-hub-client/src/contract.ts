@@ -98,11 +98,17 @@ export interface EmbedRequest {
   dimensions?: number;
 }
 
+/** Whisper's codes for the languages the owner's apps offer. Left out, the service detects the language itself. */
+export type TranscribeLanguage = 'en' | 'ur' | 'ar';
+export const TRANSCRIBE_LANGUAGES: readonly TranscribeLanguage[] = ['en', 'ur', 'ar'];
+
 export interface TranscribeRequest extends Common {
   file: string;
   fileName: string;
   mime: string;
   segments?: boolean;
+  // apiVersion 3. A request with a language goes out as version 3, so a hub too old to use it fails with `version` instead of quietly guessing the language.
+  language?: TranscribeLanguage;
 }
 
 export interface ToolCall {
@@ -190,14 +196,18 @@ export function embedJsons(req: EmbedRequest, ids: () => string = newRequestId):
 }
 
 export function transcribeJson(req: TranscribeRequest, requestId?: string): string {
+  if (req.language !== undefined && !TRANSCRIBE_LANGUAGES.includes(req.language)) {
+    throw new AiHubError('invalid', 'The language must be en, ur or ar, or left out.');
+  }
   return JSON.stringify({
-    apiVersion: req.segments ? 2 : 1,
+    apiVersion: req.language !== undefined ? 3 : req.segments ? 2 : 1,
     requestId: idOf(requestId ?? req.requestId),
     job: 'transcribe',
     priority: req.priority ?? 'foreground',
     fileName: req.fileName,
     mime: req.mime,
     ...(req.segments ? { segments: true } : {}),
+    ...(req.language !== undefined ? { language: req.language } : {}),
   });
 }
 
@@ -260,13 +270,18 @@ export function parseEmbed(json: string, expected: number): EmbedReply {
     return decodeVector(v);
   });
   const dims = num(o.dims);
-  if (vectors.some((v) => v.length !== dims)) throw unreadable();
+  if (dims <= 0 || vectors.some((v) => v.length !== dims)) throw unreadable();
   return { vectors, dims, model: o.model };
 }
 
+// One reply, one model: if the hub's Embeddings model changed between two batches of one request, the vectors cannot be
+// compared and the merged reply could name only one of the models, so the request fails and the caller tries again.
 export function mergeEmbeds(parts: EmbedReply[]): EmbedReply {
   const first = parts[0];
   if (!first || parts.some((p) => p.dims !== first.dims)) throw unreadable();
+  if (parts.some((p) => p.model !== first.model)) {
+    throw new AiHubError('provider-error', 'The embedding model in AI hub changed during this request. Try again.');
+  }
   return { vectors: parts.flatMap((p) => p.vectors), dims: first.dims, model: first.model };
 }
 

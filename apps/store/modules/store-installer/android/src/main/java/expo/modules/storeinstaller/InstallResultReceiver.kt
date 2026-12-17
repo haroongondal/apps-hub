@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 
 class InstallResultReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -14,7 +15,11 @@ class InstallResultReceiver : BroadcastReceiver() {
     val name = intent.getStringExtra(EXTRA_NAME) ?: pkg
     val foreground = Installer.isForeground()
     when (status) {
-      PackageInstaller.STATUS_SUCCESS -> Installer.clearDownloads(context)
+      PackageInstaller.STATUS_SUCCESS -> {
+        Installer.clearAfterInstall(context, intent.getStringExtra(EXTRA_FILE))
+        // The app's "ready to install", "Finish installing" or "was not installed" notice (same id) is out of date once it is in.
+        NotificationManagerCompat.from(context).cancel(pkg.hashCode())
+      }
       PackageInstaller.STATUS_PENDING_USER_ACTION -> confirmIntent(intent)?.let {
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // Android blocks starting an activity from the background, so hand the prompt to a notification instead.

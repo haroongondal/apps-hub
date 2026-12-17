@@ -13,8 +13,14 @@ object ProbeLog {
   private const val MAX = 2000
   private const val TRIM_EVERY = 200
   private var writes = 0
+  private var wipeChecked = false
 
-  private fun file(ctx: Context) = File(ctx.applicationContext.filesDir, "probe.log")
+  // The first use in each process deletes a log an older build wrote (it named apps), once per install.
+  private fun file(ctx: Context): File {
+    val dir = ctx.applicationContext.filesDir
+    if (!wipeChecked) wipeChecked = runCatching { Probe.wipeOldLogOnce(dir); File(dir, Probe.WIPED_MARKER).exists() }.getOrDefault(false)
+    return File(dir, Probe.LOG_FILE)
+  }
 
   @Synchronized
   fun log(ctx: Context, tag: String, msg: String) {

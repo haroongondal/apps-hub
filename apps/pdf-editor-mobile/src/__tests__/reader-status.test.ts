@@ -42,6 +42,10 @@ test('each outcome is a plain sentence with how long ago it was', () => {
   assert.match(readerLine(null, now), /has not started/);
   assert.equal(readerLine({ kind: 'started', at: now - 30_000 }, now), 'The PDF reader started just now.');
   assert.equal(readerLine({ kind: 'idle', at: now - 5 * 60_000 }, now), 'No PDFs are waiting to be read. Checked 5 min ago.');
+  assert.equal(
+    readerLine({ kind: 'idle', at: now, gaveUp: 2, detail: 'A, B' }, now),
+    'Nothing left to read except 2 PDFs it gave up on after three tries: A, B. Checked just now.',
+  );
   assert.equal(readerLine({ kind: 'read', at: now, title: 'CV', pages: 1, chars: 1 }, now), 'Read "CV": 1 page, 1 character. just now.');
   assert.match(readerLine({ kind: 'empty', at: now, title: 'Scan' }, now), /"Scan" has no text to read\. It may be a scan\./);
   assert.match(readerLine({ kind: 'timeout', at: now - 2 * 3600_000, title: 'Big' }, now), /"Big" took longer than a minute.*2 h ago/);

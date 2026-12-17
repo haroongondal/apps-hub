@@ -15,7 +15,7 @@ export const MOODS: ReadonlyArray<{ value: number; label: string }> = [
 ];
 
 export const DELETE_ENTRY_MESSAGE = "This can't be undone.";
-export const LOAD_FAILED = "Inflow couldn't load your journal. Close and reopen the app, then try again.";
+export const LOAD_FAILED = "Inflow couldn't load your journal. Try again, and if it keeps happening, close and reopen the app.";
 
 const two = (n: number): string => (n < 10 ? `0${n}` : String(n));
 

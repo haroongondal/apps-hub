@@ -27,9 +27,23 @@ data class SharedText(val text: String, val subject: String?, val cut: Boolean) 
       return SharedText(body, oneLine(subject?.toString()), cut)
     }
 
-    fun clean(s: String): String = s.replace("\r\n", "\n").replace('\r', '\n')
-      .filter { it == '\n' || it == '\t' || !(it.isISOControl() || it in BIDI) }
-      .trim()
+    /**
+     * Keeps line breaks and tabs; drops other control characters, direction marks and every format character (Cf), by code point:
+     * zero-width spaces, joiners, an inner BOM and the tag characters U+E0000-U+E007F, which can spell text no screen draws.
+     * ZWNJ goes too: Persian and Urdu read the same without it (the letters only join), and nothing here needs it.
+     * A lone surrogate (half a character) goes too.
+     */
+    fun clean(s: String): String {
+      val t = s.replace("\r\n", "\n").replace('\r', '\n')
+      val out = StringBuilder(t.length)
+      t.codePoints().forEach { cp ->
+        val drop = cp != '\n'.code && cp != '\t'.code &&
+          (Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT.toInt() || Character.getType(cp) == Character.SURROGATE.toInt() ||
+            (cp <= 0xFFFF && cp.toChar() in BIDI))
+        if (!drop) out.appendCodePoint(cp)
+      }
+      return out.toString().trim()
+    }
 
     fun oneLine(s: String?): String? = s?.let { cap(clean(it).replace(Regex("\\s+"), " "), SUBJECT_MAX).first.ifEmpty { null } }
 

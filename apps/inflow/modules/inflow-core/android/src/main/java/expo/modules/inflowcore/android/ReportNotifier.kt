@@ -9,9 +9,10 @@ import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import expo.modules.inflowcore.R
+import expo.modules.inflowcore.core.LockScreenNotice
 import expo.modules.inflowcore.core.ReportKind
 
-/** The "your report is ready" notification. On the lock screen it says only that a report is ready; the amounts show once the phone is unlocked. */
+/** The "your report is ready" notification. Secret while it holds amounts (nothing on a secure lock screen); the amounts show once the phone is unlocked. */
 object ReportNotifier {
   const val CHANNEL = "reports"
   const val EXTRA = "inflow.reportId"
@@ -26,10 +27,12 @@ object ReportNotifier {
     val tap = PendingIntent.getActivity(ctx, reportId.toInt(), launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val ready = "Your ${if (kind == ReportKind.WEEKLY) "weekly" else "monthly"} report is ready"
     val public = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.inflow_report).setContentTitle(ready).build()
+    // The headline holds amounts, so the notification is secret (LockScreenNotice); private alone shows it on a default lock screen.
+    val notice = LockScreenNotice.report(ready, headline)
     val n = NotificationCompat.Builder(ctx, CHANNEL)
-      .setSmallIcon(R.drawable.inflow_report).setContentTitle(ready).setContentText(headline)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(headline))
-      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+      .setSmallIcon(R.drawable.inflow_report).setContentTitle(notice.title).setContentText(notice.text)
+      .also { b -> notice.text?.let { b.setStyle(NotificationCompat.BigTextStyle().bigText(it)) } }
+      .setVisibility(notice.visibility).setPublicVersion(public)
       .setContentIntent(tap).setAutoCancel(true).build()
     manager.notify(reportId.toInt(), n)
   }

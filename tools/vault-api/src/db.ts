@@ -19,6 +19,8 @@ export const getAccount = (db: Db) =>
 export type EscrowSet = { email: string; blob: string; now: number; signinBlob?: string };
 export type EscrowChange = { clear: boolean; set: EscrowSet | null };
 
+export const setupDone = async (db: Db): Promise<boolean> => (await db.prepare("SELECT 1 AS done FROM meta WHERE k = 'setup_done'").first()) !== null;
+
 // The primary key on setup_done is the once-ever guard: a second create fails here even after the account row is deleted.
 export async function createAccount(db: Db, a: AccountCreate, escrow?: EscrowSet): Promise<boolean> {
   try {
@@ -33,7 +35,7 @@ export async function createAccount(db: Db, a: AccountCreate, escrow?: EscrowSet
     await db.batch(stmts);
     return true;
   } catch (e) {
-    if (await db.prepare("SELECT 1 AS done FROM meta WHERE k = 'setup_done'").first()) return false;
+    if (await setupDone(db)) return false;
     throw e;
   }
 }
@@ -44,8 +46,8 @@ export async function updateAccount(db: Db, a: Omit<AccountUpdate, 'ifRev'>, ifR
   const unmoved = 'EXISTS (SELECT 1 FROM account WHERE id = 1 AND header_rev = ?)';
   const stmts: Stmt[] = [];
   if (escrow.clear) {
-    for (const table of ['escrow', 'lost_request', 'signin']) stmts.push(db.prepare(`DELETE FROM ${table} WHERE id = 1 AND ${unmoved}`).bind(ifRev));
-    stmts.push(db.prepare(`DELETE FROM signin_request WHERE ${unmoved}`).bind(ifRev));
+    for (const table of ['escrow', 'signin']) stmts.push(db.prepare(`DELETE FROM ${table} WHERE id = 1 AND ${unmoved}`).bind(ifRev));
+    for (const table of ['lost_request', 'signin_request']) stmts.push(db.prepare(`DELETE FROM ${table} WHERE ${unmoved}`).bind(ifRev));
   }
   if (escrow.set) {
     stmts.push(
@@ -118,39 +120,63 @@ export const setEscrow = (db: Db, email: string, blob: string, now: number) =>
     .all();
 
 export const clearEscrow = (db: Db) =>
-  db.batch([...['escrow', 'lost_request', 'signin'].map((table) => db.prepare(`DELETE FROM ${table} WHERE id = 1`)), db.prepare('DELETE FROM signin_request')]);
+  db.batch([...['escrow', 'signin'].map((table) => db.prepare(`DELETE FROM ${table} WHERE id = 1`)), ...['lost_request', 'signin_request'].map((table) => db.prepare(`DELETE FROM ${table}`))]);
 
 export type LostRequest = { claimHash: string; confirmHash: string; requestedAt: number; releaseAt: number | null; cancelled: number };
-export const getLostRequest = (db: Db) =>
+export const getLostRequest = (db: Db, claimHash: string) =>
   db
-    .prepare('SELECT claim_hash AS claimHash, confirm_hash AS confirmHash, requested_at AS requestedAt, release_at AS releaseAt, cancelled FROM lost_request WHERE id = 1')
+    .prepare('SELECT claim_hash AS claimHash, confirm_hash AS confirmHash, requested_at AS requestedAt, release_at AS releaseAt, cancelled FROM lost_request WHERE claim_hash = ?')
+    .bind(claimHash)
     .first<LostRequest>();
 
-// Atomic claim-or-skip, one write per race. A confirmed row is replaceable only graceMs after release_at — not the
-// instant it releases — so a stranger can't wipe it out from under the real claimant before they call /lost/release.
-export const claimLostRequest = async (db: Db, claimHash: string, confirmHash: string, now: number, cooldownMs: number, graceMs: number): Promise<boolean> =>
+// Binds: ?1 now, ?2 how long an unconfirmed request lives, ?3 how long a confirmed one stays after its release time.
+// A living request is not cancelled, and is either unconfirmed and young, or confirmed and not yet past its grace.
+const LOST_LIVING = '(cancelled = 0 AND ((release_at IS NULL AND ?1 - requested_at < ?2) OR (release_at IS NOT NULL AND ?1 < release_at + ?3)))';
+
+export const livingLostRequests = async (db: Db, now: number, ttlMs: number, graceMs: number): Promise<{ releaseAt: number | null }[]> =>
+  (await db.prepare(`SELECT release_at AS releaseAt FROM lost_request WHERE ${LOST_LIVING} ORDER BY id`).bind(now, ttlMs, graceMs).all<{ releaseAt: number | null }>()).results;
+
+// One turn an hour per source; one statement, so parallel requests from one network get one turn between them.
+export async function takeLostSourceTurn(db: Db, source: string, now: number, windowMs: number): Promise<boolean> {
+  await db.prepare('DELETE FROM lost_source WHERE ?1 - last_at >= ?2').bind(now, windowMs).all();
+  return (
+    (await db
+      .prepare('INSERT INTO lost_source (source, last_at) VALUES (?1, ?2) ON CONFLICT (source) DO UPDATE SET last_at = excluded.last_at WHERE ?2 - lost_source.last_at >= ?3 RETURNING source')
+      .bind(source, now, windowMs)
+      .first()) !== null
+  );
+}
+
+// Drops requests that are no longer living, then adds this one only while fewer than `cap` unconfirmed ones are living.
+// Nothing is ever replaced, so a stranger's request can't take the owner's place or break the owner's link.
+export async function claimLostRequest(db: Db, claimHash: string, confirmHash: string, now: number, ttlMs: number, graceMs: number, cap: number): Promise<boolean> {
+  await db.prepare(`DELETE FROM lost_request WHERE NOT ${LOST_LIVING}`).bind(now, ttlMs, graceMs).all();
+  return (
+    (await db
+      .prepare(
+        `INSERT OR IGNORE INTO lost_request (claim_hash, confirm_hash, requested_at) SELECT ?4, ?5, ?1
+         WHERE (SELECT COUNT(*) FROM lost_request WHERE release_at IS NULL AND ${LOST_LIVING}) < ?6 RETURNING id`,
+      )
+      .bind(now, ttlMs, graceMs, claimHash, confirmHash, cap)
+      .first()) !== null
+  );
+}
+
+// Bound to its own request by its confirm hash. release_at IS NULL means not yet confirmed: a second confirm of an
+// already-confirmed (or already-released) request is a no-op, not a fresh 24-hour wait. Only while the request is younger than ttlMs.
+export const confirmLostRequest = async (db: Db, confirmHash: string, now: number, releaseAt: number, ttlMs: number): Promise<boolean> =>
   (await db
-    .prepare(
-      `INSERT INTO lost_request (id, claim_hash, confirm_hash, requested_at, release_at, cancelled) VALUES (1, ?, ?, ?, NULL, 0)
-       ON CONFLICT (id) DO UPDATE SET claim_hash = excluded.claim_hash, confirm_hash = excluded.confirm_hash, requested_at = excluded.requested_at, release_at = NULL, cancelled = 0
-       WHERE lost_request.cancelled = 1
-          OR (lost_request.release_at IS NULL AND ? - lost_request.requested_at >= ?)
-          OR (lost_request.release_at IS NOT NULL AND ? >= lost_request.release_at + ?)
-       RETURNING id`,
-    )
-    .bind(claimHash, confirmHash, now, now, cooldownMs, now, graceMs)
+    .prepare('UPDATE lost_request SET release_at = ? WHERE confirm_hash = ? AND cancelled = 0 AND release_at IS NULL AND ? - requested_at < ? RETURNING id')
+    .bind(releaseAt, confirmHash, now, ttlMs)
     .first()) !== null;
 
-// release_at IS NULL means not yet confirmed: a second confirm of an already-confirmed (or already-released) request is a no-op, not a fresh 24-hour wait.
-export const confirmLostRequest = async (db: Db, confirmHash: string, releaseAt: number): Promise<boolean> =>
-  (await db.prepare('UPDATE lost_request SET release_at = ? WHERE id = 1 AND confirm_hash = ? AND cancelled = 0 AND release_at IS NULL RETURNING id').bind(releaseAt, confirmHash).first()) !== null;
-
 export const cancelLostRequestByToken = async (db: Db, confirmHash: string): Promise<void> => {
-  await db.prepare('UPDATE lost_request SET cancelled = 1 WHERE id = 1 AND confirm_hash = ?').bind(confirmHash).all();
+  await db.prepare('UPDATE lost_request SET cancelled = 1 WHERE confirm_hash = ?').bind(confirmHash).all();
 };
 
+// A signed-in device stops every request at once.
 export const cancelLostRequest = async (db: Db): Promise<void> => {
-  await db.prepare('UPDATE lost_request SET cancelled = 1 WHERE id = 1').all();
+  await db.prepare('UPDATE lost_request SET cancelled = 1').all();
 };
 
 export const getSigninBlob = async (db: Db): Promise<string | null> => (await db.prepare('SELECT blob FROM signin WHERE id = 1').first<{ blob: string }>())?.blob ?? null;

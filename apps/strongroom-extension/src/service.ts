@@ -1,11 +1,11 @@
 import {
-  AccountKeyRequired, FLAG_PREFIX, ImportError, KdfOutOfRange, SyncAuthError, SyncHttpError, SyncOfflineError, SyncRollbackError, adoptHeader,
+  AccountKeyRequired, FLAG_PREFIX, checkPasswords, ImportError, KdfOutOfRange, SyncAuthError, SyncHttpError, SyncOfflineError, SyncRollbackError, adoptHeader,
   equalBytes, exportForChrome, formatEmailCode, fromBase64, formatRecoveryKey, generateEmailCode, headerFromJson, headerToJson, kdfWeaker, matches,
   newId, open, openEntry, openEscrow, openSignin, openWithPassword, parseAccountKey, parseEmailCode, parseGoogleExport, parseRecoveryKey, parseTotp, randomBytes, readEntries,
-  recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
+  recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, pickUsername, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
   signInWithRecovery, siteFromUrl, syncOnce, toBase64, tokenHash, totpState, unlockWithRecovery, utf8, withNewPassword, writeEntries,
 } from 'strongroom-core';
-import type { Entry, Header, KdfParams, Login, RecordStore, Site, SignedIn, SyncReport, SyncStore, TotpState, Transport } from 'strongroom-core';
+import type { Entry, Header, HealthFlag, KdfParams, Login, RecordStore, Site, SignedIn, SyncReport, SyncStore, TotpState, Transport } from 'strongroom-core';
 import { COMMON_PASSWORDS } from './common-passwords.ts';
 import type { DeviceVault } from './device-vault.ts';
 
@@ -31,6 +31,8 @@ export type FingerprintStatus = { available: boolean; on: boolean; sealed: boole
 export type Deps = {
   store: RecordStore; session: KV; settings: KV; now(): number; resetAutoLock(): void; syncAlarm?(on: boolean): void; sync?: SyncDeps; kdf?: KdfParams;
   floor?: KdfParams; device?: DeviceVault; fingerprint?: Fingerprint;
+  // The phone's bundled list of well-known passwords, read only when the owner opens Password check; without it nothing is flagged as well known.
+  commonPasswords?: () => Promise<ReadonlySet<string>>;
 };
 export type PageRef = { url: string; tabId: number };
 export type Ctx = PageRef;
@@ -44,7 +46,9 @@ export type Request =
   | { type: 'recover'; recoveryKey: string; password: string }
   | { type: 'lock'; manual?: boolean }
   | { type: 'list' }
-  | { type: 'get'; id: string }
+  | { type: 'passwordCheck' }
+  // refresh: the detail screen asking again at a code rollover by itself, not the owner opening the login.
+  | { type: 'get'; id: string; refresh?: boolean }
   | { type: 'save'; id: string | null; login: LoginInput }
   | { type: 'removeTotp'; id: string }
   | { type: 'remove'; id: string }
@@ -57,7 +61,7 @@ export type Request =
   | { type: 'candidates'; page?: PageRef }
   | { type: 'fill'; id: string }
   | { type: 'totpCode'; id: string }
-  | { type: 'capture'; username: string; password: string }
+  | { type: 'capture'; username: string; password: string; change?: boolean; current?: string }
   | { type: 'pending'; tabId: number }
   | { type: 'resolvePending'; tabId: number; action: 'save' | 'dismiss' }
   | { type: 'syncStatus' }
@@ -81,6 +85,9 @@ export type Status = { state: 'no-vault' | 'locked' | 'unlocked'; recoveryKey: s
 export type Row = { id: string; name: string; username: string; sites: string[]; apps: number; flagged: boolean; totp: boolean };
 // Computed at read time from the stored otpauth URI; the URI itself never leaves the service.
 export type Detail = { id: string; name: string; username: string; password: string; websites: string; note: string; code: TotpState | null };
+// Password check: site and username only, with flag kinds and the reuse group; never a password or anything derived from one.
+export type CheckedLogin = { id: string; site: string; username: string; flags: HealthFlag[]; group: number };
+export type PasswordCheck = { checked: number; weak: number; reused: number; common: number; logins: CheckedLogin[] };
 export type ImportPreview = { added: number; merged: number; flagged: number };
 export type SyncStatus = {
   available: boolean; state: 'off' | 'idle' | 'syncing' | 'needsSignIn' | 'error'; lastSyncAt: number | null; blocked: number; quarantined: number;
@@ -96,7 +103,9 @@ export type LostAccessState = { state: 'none' } | { state: 'waiting'; releaseAt:
 
 export class UserError extends Error {}
 
-type Captured = { url: string; username: string; password: string; at: number };
+// change: the password came from a change-password form (capture-rules.ts), so it replaces a saved one rather than being a sign-in;
+// current: what the person typed in that form's current-password box, the proof that names the login when the page shows no username.
+type Captured = { url: string; username: string; password: string; at: number; change?: boolean; current?: string };
 type Found = { id: string; login: Login };
 
 const MIN_PASSWORD_CHARS = 12;
@@ -253,14 +262,31 @@ export function createService(deps: Deps) {
     const all: Record<string, Captured> = JSON.parse((await session.get('pending')) ?? '{}');
     return Object.fromEntries(Object.entries(all).filter(([, c]) => now() - c.at <= PENDING_TTL_MS));
   };
-  const writePending = (all: Record<string, Captured>) => session.set('pending', JSON.stringify(all));
-  const dropPending = async (tabId: number) => {
-    const { [String(tabId)]: _gone, ...rest } = await pendingMap();
-    await writePending(rest);
+  // Messages are answered concurrently and each change rewrites the whole map, so changes run one at a time: two tabs signing in at once both stay.
+  let pendingTail: Promise<unknown> = Promise.resolve();
+  const editPending = (change: (all: Record<string, Captured>) => Record<string, Captured> | null): Promise<void> => {
+    const next = pendingTail.then(async () => {
+      const all = change(await pendingMap());
+      await (all === null ? session.remove('pending') : session.set('pending', JSON.stringify(all)));
+    });
+    pendingTail = next.catch(noop);
+    return next;
   };
+  const dropPending = (tabId: number) => editPending(({ [String(tabId)]: _gone, ...rest }) => rest);
 
-  const existingFor = (all: Found[], site: Site, username: string): Found | undefined =>
-    all.find((f) => matches(f.login.sites, site) && f.login.username.trim().toLowerCase() === username.trim().toLowerCase());
+  // As the phone's Saves.decide: "Bob" and "bob" can be two accounts, so the exact one first, a near match only when it is the only one.
+  const existingFor = (all: Found[], site: Site, username: string): Found | undefined => {
+    const forSite = all.filter((f) => matches(f.login.sites, site));
+    return forSite[pickUsername(forSite.map((f) => f.login.username), username)];
+  };
+  // A change form often shows no username: its new password then goes to the site's one login, but only when the current password
+  // typed in the form is that login's saved one, so a page that adds boxes of its own cannot get an update card for the owner's login.
+  const existingForCapture = (all: Found[], site: Site, c: Captured): Found | undefined => {
+    const found = existingFor(all, site, c.username);
+    if (found || !c.change || c.current === undefined || c.username.trim() !== '') return found;
+    const forSite = all.filter((f) => matches(f.login.sites, site));
+    return forSite.length === 1 && forSite[0].login.password === c.current ? forSite[0] : undefined;
+  };
 
   async function save(id: string | null, input: LoginInput): Promise<{ id: string }> {
     const key = await requireKey();
@@ -739,7 +765,7 @@ export function createService(deps: Deps) {
         }
         case 'lock':
           await session.remove('vaultKey');
-          await session.remove('pending');
+          await editPending(() => null);
           await session.remove('loginToken');
           // A non-manual lock (auto-lock) leaves the device-held keys in place, so background sync keeps answering from them; only stop the alarm when it won't.
           if (req.manual || !deps.device) deps.syncAlarm?.(false);
@@ -797,10 +823,25 @@ export function createService(deps: Deps) {
           deps.resetAutoLock();
           return { rows: found.map(row).sort(byName), unreadable };
         }
+        // In memory only, like the phone's: the report is built, returned to the popup and dropped. Nothing is stored or sent.
+        case 'passwordCheck': {
+          const { found } = await logins(await requireKey());
+          const common = (await deps.commonPasswords?.()) ?? new Set<string>();
+          const report = checkPasswords(found.map(({ id, login }) => ({ id, entry: login })), common);
+          const byId = new Map(found.map((f) => [f.id, f.login]));
+          deps.resetAutoLock();
+          return {
+            checked: report.checked, weak: report.weak, reused: report.reused, common: report.common,
+            logins: report.items.map(({ id, flags, group }) => {
+              const l = byId.get(id)!;
+              return { id, site: l.sites[0]?.host ?? l.name, username: l.username, flags, group };
+            }),
+          } satisfies PasswordCheck;
+        }
         case 'get': {
           const target = (await logins(await requireKey())).found.find((f) => f.id === req.id);
           if (!target) throw new UserError('That login no longer exists.');
-          deps.resetAutoLock();
+          if (req.refresh !== true) deps.resetAutoLock();
           const l = target.login;
           return {
             id: target.id, name: l.name, username: l.username, password: l.password, websites: l.sites.map(siteLine).join('\n'), note: l.note,
@@ -878,7 +919,7 @@ export function createService(deps: Deps) {
           if (!site) throw new UserError(NOT_ALLOWED);
           const target = (await logins(await fillKeyChecked())).found.find((f) => f.id === req.id);
           if (!target || !matches(target.login.sites, site)) throw new UserError("That login isn't saved for this website.");
-          deps.resetAutoLock();
+          // No auto-lock reset: the page script previews codes on focus, and a page can focus a field from script.
           return codeStateOf(target.login);
         }
         case 'capture': {
@@ -886,9 +927,11 @@ export function createService(deps: Deps) {
           const username = String(req.username);
           const password = String(req.password);
           if (!site || !password || username.length > MAX_USERNAME_CHARS || password.length > MAX_PASSWORD_CHARS) return null;
-          const all = await pendingMap();
-          all[String(ctx!.tabId)] = { url: ctx!.url, username, password, at: now() };
-          await writePending(all);
+          const change = req.change === true;
+          const current = change && typeof req.current === 'string' && req.current !== '' && req.current.length <= MAX_PASSWORD_CHARS ? req.current : undefined;
+          await editPending((all) => ({
+            ...all, [String(ctx!.tabId)]: { url: ctx!.url, username, password, at: now(), ...(change && { change }), ...(current !== undefined && { current }) },
+          }));
           return null;
         }
         case 'pending': {
@@ -897,12 +940,14 @@ export function createService(deps: Deps) {
           if (!captured || !site) return null;
           const key = await keyOrNull();
           if (!key) return { intent: null, host: site.host, username: captured.username, name: null, locked: true } satisfies Pending;
-          const existing = existingFor((await logins(key)).found, site, captured.username);
+          const existing = existingForCapture((await logins(key)).found, site, captured);
           if (existing?.login.password === captured.password) {
             await dropPending(req.tabId);
             return null;
           }
-          return { intent: existing ? 'update' : 'new', host: site.host, username: captured.username, name: existing?.login.name ?? null, locked: false } satisfies Pending;
+          // With no username on the page, the card names the login's own, so the owner sees which account changes.
+          const username = existing && captured.username.trim() === '' ? existing.login.username : captured.username;
+          return { intent: existing ? 'update' : 'new', host: site.host, username, name: existing?.login.name ?? null, locked: false } satisfies Pending;
         }
         case 'resolvePending': {
           if (req.action === 'dismiss') {
@@ -913,7 +958,7 @@ export function createService(deps: Deps) {
           const captured = (await pendingMap())[String(req.tabId)];
           const site = captured && siteFromUrl(captured.url);
           if (!captured || !site) throw new UserError('That sign-in is no longer waiting to be saved.');
-          const existing = existingFor((await logins(key)).found, site, captured.username);
+          const existing = existingForCapture((await logins(key)).found, site, captured);
           if (existing) {
             await writeEntries(store, key, [{ id: existing.id, entry: { ...existing.login, password: captured.password, updatedAt: now() } }]);
           } else {

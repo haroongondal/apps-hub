@@ -18,6 +18,26 @@ object BubblePlace {
     dx.coerceIn(0, (screenW - size).coerceAtLeast(0)) to
       dy.coerceIn(0, (screenH - above - size - top).coerceAtLeast(0))
 
+  /**
+   * Whether the bubble shows: only while a keyboard is open, and never while the phone is locked. The lock screen's password keyboard is a
+   * keyboard too, and an accessibility overlay draws over the lock screen, so without this anyone holding the locked phone could open the
+   * clip list (and delete clips) from it.
+   */
+  fun shows(keyboardTop: Int?, locked: Boolean): Boolean = keyboardTop != null && !locked
+
+  /**
+   * The open clip list is sized for the screen it opened on (its width and its height above the keyboard), so after a rotation or a
+   * resize it would hang off the screen; it closes instead, and the next tap opens it at the new size.
+   */
+  fun panelStale(openedW: Int, openedH: Int, screenW: Int, screenH: Int): Boolean = openedW != screenW || openedH != screenH
+
+  /**
+   * The rows the bubble's list shows: the first [limit] text clips in list order (pinned first, then newest). Filtering after a cut of
+   * [limit] rows of every kind left the list short, or empty with "Nothing to paste yet", when images, passwords or codes came first.
+   */
+  fun <T> panelRows(rows: Sequence<T>, kindOf: (T) -> String, limit: Int): List<T> =
+    rows.filter { kindOf(it) == ClipKind.TEXT.id }.take(limit.coerceAtLeast(0)).toList()
+
   /** Any direction past the slop starts a drag; the row swipe is sideways only, the bubble goes anywhere. */
   fun isDrag(dxFinger: Float, dyFinger: Float, slop: Int) = abs(dxFinger) > slop || abs(dyFinger) > slop
 }

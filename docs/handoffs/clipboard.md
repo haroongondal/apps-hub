@@ -304,3 +304,9 @@ Next:
    `apps/store/modules/store-installer/.../Installer.kt:88` so Store installs
    aren't restricted (affects Deputy and Strongroom too). Consider renaming the
    service label, which collides with Clipboard Manager's "Clipboard".
+
+- 2026-12-02 Wave 1: Add to Inflow on any plain text clip; clip search with Arabic and Urdu folding; Save and Pin in the text-selection menu (`SaveTextActivity`, saves only on a tap, 2,000 cap, codes keep no text). Gates: TS 41/41, harness 48/0/0. Not phone-checked; Android code not compiled in the cloud run, Mac gates required.
+- 2026-12-02 Wave 3: Pause saving and never-save apps (CapturePolicy.kt), plus the in-memory refused-copy flag so an app-open read cannot save a refused clip (limit: lost if HyperOS kills the app in between). Harness 61/0/0. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
+
+- 2026-12-02 Wave 4: Image clips (PNG, JPEG, WebP up to 25 MB) with a thumbnail, pasted back through a non-exported FileProvider; `content://` only; read off the main thread with a 5 s limit. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
+- 2026-12-02 Wave 7 (test-and-fix): codes in Urdu, Arabic or full-width digits, or wrapped in direction marks or no-break spaces, are now codes; a code dated in the future after the clock went back goes at once; image clips refuse every com.haroon.clipboard authority, with or without a "<user>@" prefix (expo-file-system's provider was open); the refused-copy flag is kept in prefs, which closes the Wave 3 limit (not compiled); links before Urdu or Arabic punctuation or inside <> open. Harness 92/0 (ClipLinks.kt is dropped by the harness for `android.content.ActivityNotFoundException`; its 12 tests pass with a local stub).

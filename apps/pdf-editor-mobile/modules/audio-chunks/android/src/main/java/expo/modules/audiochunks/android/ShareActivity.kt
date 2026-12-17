@@ -20,13 +20,13 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.SecureRandom
 
-// No UI: copies what was shared into the inbox while it still holds the read grant, then opens Nexus's Intake screen
-// with only the inbox id. Nothing is added until the user taps Add there.
+// No UI: copies what was shared, or the PDF opened with Nexus, into the inbox while it still holds the read grant, then
+// opens Nexus's Intake screen with only the inbox id. Nothing is added until the user taps Add there.
 class ShareActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val received = intent
-    if (savedInstanceState != null || (received.action != Intent.ACTION_SEND && received.action != Intent.ACTION_SEND_MULTIPLE)) {
+    if (savedInstanceState != null || !ShareRules.acceptsAction(received.action)) {
       finish()
       return
     }
@@ -52,20 +52,14 @@ object ShareInbox {
     check(dir.mkdirs()) { "Could not make the inbox." }
     try {
       val files = JSONArray()
-      if (streams.size <= ShareRules.MAX_ITEMS) {
-        var budget = ShareRules.MAX_SHARE_BYTES
-        val own = OwnStorage(context)
-        streams.forEachIndexed { i, uri ->
-          val entry = copyOne(context, own, uri, dir, i.toString(), minOf(ShareRules.MAX_ITEM_BYTES, budget))
-          budget -= entry.optLong("size", 0)
-          files.put(entry)
-        }
-      }
+      val own by lazy { OwnStorage(context) }
+      ShareRules.copyEach(streams, sizeOf = { it.optLong("size", 0) }) { i, uri, cap -> copyOne(context, own, uri, dir, i.toString(), cap) }
+        .forEach { files.put(it) }
       val manifest = JSONObject()
         .put("v", 1)
         .put("createdAt", System.currentTimeMillis())
-        .put("text", ShareRules.truncate(intent.getCharSequenceExtra(Intent.EXTRA_TEXT), ShareRules.MAX_TEXT + 1) ?: JSONObject.NULL)
-        .put("subject", ShareRules.truncate(intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT), ShareRules.MAX_SUBJECT) ?: JSONObject.NULL)
+        .put("text", textExtra(intent, Intent.EXTRA_TEXT, ShareRules.MAX_TEXT + 1) ?: JSONObject.NULL)
+        .put("subject", textExtra(intent, Intent.EXTRA_SUBJECT, ShareRules.MAX_SUBJECT) ?: JSONObject.NULL)
         .put("count", streams.size)
         .put("files", files)
       val tmp = File(dir, "inbox.json.tmp")
@@ -78,12 +72,16 @@ object ShareInbox {
     }
   }
 
+  private fun textExtra(intent: Intent, key: String, max: Int): String? =
+    if (ShareRules.readsText(intent.action)) ShareRules.truncate(intent.getCharSequenceExtra(key), max) else null
+
   private fun streamsOf(intent: Intent): List<Uri> =
-    if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
-      IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
-    } else {
-      listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-    }
+    ShareRules.streams(
+      intent.action,
+      single = { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) },
+      multiple = { IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) },
+      data = { intent.data },
+    )
 
   private fun copyOne(context: Context, own: OwnStorage, uri: Uri, dir: File, name: String, cap: Long): JSONObject {
     val entry = JSONObject().put("file", JSONObject.NULL).put("name", "Shared file").put("mime", "").put("sniffed", "unknown").put("size", 0).put("refused", JSONObject.NULL)
@@ -94,13 +92,15 @@ object ShareInbox {
       entry.put("mime", resolver.getType(uri) ?: "")
       entry.put("name", ShareRules.displayName(nameOf(context, uri)))
       // The same call openInputStream makes, kept open so the bytes copied come from the descriptor whose path was checked.
+      var reported: Long? = null
       val size = resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
         if (!own.allows(uri, realPath(afd.parcelFileDescriptor))) return entry.put("refused", "not-allowed")
+        reported = afd.length.takeIf { it >= 0 } ?: sizeOf(context, uri)
         afd.createInputStream().use { input -> FileOutputStream(out).use { ShareRules.copyCapped(input, it, cap) } }
       } ?: return entry.put("refused", "unreadable")
       if (size < 0) {
         out.delete()
-        return entry.put("refused", "too-big")
+        return entry.put("refused", ShareRules.tooBigReason(cap, reported))
       }
       val head = ByteArray(ShareRules.HEAD_BYTES)
       val read = FileInputStream(out).use { it.read(head) }
@@ -117,6 +117,14 @@ object ShareInbox {
         if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
       }
     }.getOrNull() ?: uri.lastPathSegment
+
+  // The size the sending app reports, when the descriptor has none; only used to word a refusal.
+  private fun sizeOf(context: Context, uri: Uri): Long? =
+    runCatching {
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+      }
+    }.getOrNull()
 
   private fun realPath(fd: ParcelFileDescriptor): String? = runCatching { Os.readlink("/proc/self/fd/${fd.fd}") }.getOrNull()
 

@@ -14,6 +14,7 @@ import expo.modules.designmedia.core.expiredBatches
 import expo.modules.designmedia.core.fitsOnDisk
 import expo.modules.designmedia.core.headOf
 import expo.modules.designmedia.core.insidePrivateDirs
+import expo.modules.designmedia.core.isDesignIntent
 import expo.modules.designmedia.core.isOwnAuthority
 import expo.modules.designmedia.core.problemOf
 import expo.modules.designmedia.core.shareRecord
@@ -37,6 +38,8 @@ object Shares {
   @Synchronized
   fun capture(context: Context, intent: Intent?) {
     if (intent == null || intent.getBooleanExtra(TAKEN, false)) return
+    // a design file goes to DesignIntake, never into the pictures and videos inbox
+    if (isDesignIntent(intent.action, intent.type)) return
     if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
     val uris = streams(intent)
     if (uris.isEmpty()) return
@@ -111,21 +114,21 @@ object Shares {
   private fun failed(uri: Uri, name: String, problem: String, mime: String = ""): Map<String, Any?> =
     mapOf("uri" to "", "name" to name.ifEmpty { uri.lastPathSegment.orEmpty() }, "mime" to mime, "bytes" to 0L, "head" to emptyList<Int>(), "problem" to problem)
 
-  private fun ownAuthorities(context: Context): Set<String> = context.packageManager
+  internal fun ownAuthorities(context: Context): Set<String> = context.packageManager
     .getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PROVIDERS.toLong()))
     .providers.orEmpty().flatMap { it.authority.orEmpty().split(';') }.filter { it.isNotEmpty() }.toSet()
 
-  private fun ownerOf(context: Context, authority: String): String? =
+  internal fun ownerOf(context: Context, authority: String): String? =
     context.packageManager.resolveContentProvider(authority, PackageManager.ComponentInfoFlags.of(0))?.packageName
 
   // Where the descriptor really points; a pipe or socket has no path, so it is not a file of ours. Null when /proc cannot be read.
-  private fun realPath(fd: android.os.ParcelFileDescriptor): String? = try {
+  internal fun realPath(fd: android.os.ParcelFileDescriptor): String? = try {
     Os.readlink("/proc/self/fd/${fd.fd}").takeIf { it.startsWith("/") }?.let { File(it).canonicalPath }
   } catch (e: Exception) {
     null
   }
 
-  private fun privateDirs(context: Context): List<String> {
+  internal fun privateDirs(context: Context): List<String> {
     val roots = listOfNotNull(context.dataDir, context.createDeviceProtectedStorageContext().dataDir) +
       context.externalCacheDirs.filterNotNull().mapNotNull { it.parentFile } + context.obbDirs.filterNotNull()
     return roots.flatMap { listOf(it.absolutePath, runCatching { it.canonicalPath }.getOrDefault(it.absolutePath)) }.distinct()

@@ -87,8 +87,27 @@ object PhotoTimes {
 
   fun takenAt(dateTakenMs: Long?, modifiedS: Long): Long = dateTakenMs?.takeIf { it > 0 } ?: (modifiedS * 1000)
 
-  fun within(rows: List<Pair<Long, Long>>, fromMs: Long, toMs: Long, only: Set<Long>?): List<Pair<Long, Long>> =
-    rows.filter { (id, at) -> at in fromMs until toMs && (only == null || id in only) }
+  // Oldest first. Over the limit, an even spread across the window: taking the first 500 made a "last year" reel
+  // out of January alone.
+  fun within(rows: List<Pair<Long, Long>>, fromMs: Long, toMs: Long, only: Set<Long>?): List<Pair<Long, Long>> {
+    val sorted = rows.filter { (id, at) -> at in fromMs until toMs && (only == null || id in only) }
       .sortedWith(compareBy({ it.second }, { it.first }))
-      .take(LIMIT)
+    if (sorted.size <= LIMIT) return sorted
+    return List(LIMIT) { sorted[(it.toLong() * sorted.size / LIMIT).toInt()] }
+  }
+
+  // The reel picker's photos (ReelCandidates.gallery): the same even spread, also when the search narrowed them to `only`.
+  fun forReel(rows: List<Pair<Long, Long>>, fromMs: Long, toMs: Long, only: Set<Long>?): List<Long> =
+    within(rows, if (only != null) Long.MIN_VALUE else fromMs, if (only != null) Long.MAX_VALUE else toMs, only).map { it.first }
+
+  // Photos per local day in [fromMs, toMs), every photo counted (the suggested reels' chips): day is the local midnight in ms.
+  fun dayCounts(times: List<Long>, fromMs: Long, toMs: Long, zone: java.time.ZoneId): List<Pair<Long, Int>> {
+    val by = java.util.TreeMap<Long, Int>()
+    for (t in times) {
+      if (t < fromMs || t >= toMs) continue
+      val day = java.time.Instant.ofEpochMilli(t).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+      by[day] = (by[day] ?: 0) + 1
+    }
+    return by.map { it.key to it.value }
+  }
 }

@@ -11,9 +11,9 @@ class TotpUri internal constructor(
   val algorithm: Otp.Digest,
   val digits: Int,
   val period: Int,
-  /** From the `issuer` parameter, else the label's prefix. */
+  /** From the `issuer` parameter, else the label's prefix; control and format characters dropped (the [raw] URI keeps them). */
   val issuer: String?,
-  /** The label's account part, if any. */
+  /** The label's account part, if any; control and format characters dropped (the [raw] URI keeps them). */
   val account: String?,
 ) {
   override fun toString() = "TotpUri(issuer=$issuer, account=$account, algorithm=$algorithm, digits=$digits, period=$period, secret=***)"
@@ -40,6 +40,24 @@ object Otp {
   const val MAX_PERIOD = 120
 
   private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+  // toIntOrNull alone also reads Arabic-Indic and fullwidth digits, which the extension's parser refuses: ASCII only, so both agree.
+  private val ASCII_INT = Regex("[+-]?[0-9]+")
+
+  private val ASCII_HEX = Regex("[+-]?[0-9a-fA-F]+")
+
+  /**
+   * A name as the screens show it: control (Cc) and format (Cf) characters dropped, so neither a NUL nor a bidi override such as
+   * U+202E reaches a screen, then trimmed; the stored URI keeps them.
+   */
+  private fun shown(text: String): String? = buildString {
+    text.codePoints().forEach { cp ->
+      val type = Character.getType(cp)
+      if (type != Character.CONTROL.toInt() && type != Character.FORMAT.toInt()) appendCodePoint(cp)
+    }
+  }.trim().ifEmpty { null }
+
+  private fun asciiInt(text: String): Int? = if (ASCII_INT.matches(text)) text.toIntOrNull() else null
 
   /** Null when [uri] is not a valid TOTP URI; [refusal] says why. */
   fun parse(uri: String): TotpUri? = try {
@@ -87,15 +105,15 @@ object Otp {
       when (key.lowercase()) {
         "secret" -> if (secretText == null) secretText = value.replace(" ", "")
         "algorithm" -> if (algorithm == null) algorithm = value.takeIf { it.isNotEmpty() }?.let { Digest.of(it) ?: bad("The QR names an algorithm Strongroom doesn't know") }
-        "digits" -> if (digitsText == null) digitsText = value.toIntOrNull() ?: bad("The QR's digit count is not a number")
-        "period" -> if (periodText == null) periodText = value.toIntOrNull() ?: bad("The QR's period is not a number")
-        "issuer" -> if (issuerParam == null) issuerParam = value.trim().ifEmpty { null }
+        "digits" -> if (digitsText == null) digitsText = asciiInt(value) ?: bad("The QR's digit count is not a number")
+        "period" -> if (periodText == null) periodText = asciiInt(value) ?: bad("The QR's period is not a number")
+        "issuer" -> if (issuerParam == null) issuerParam = shown(value)
         else -> {} // unknown parameters are ignored (§15.1)
       }
     }
     val label = percentDecode(body.take(queryStart)).trim()
     var issuer = issuerParam
-    if (issuer == null && ':' in label) issuer = label.take(label.indexOf(':')).trim().ifEmpty { null }
+    if (issuer == null && ':' in label) issuer = shown(label.take(label.indexOf(':')))
 
     val secret = base32(secretText ?: bad("The QR holds no secret key")) ?: bad("The QR's secret is not valid base32")
     if (secret.size < MIN_SECRET_BYTES) bad("The secret is too short (needs at least 80 bits)")
@@ -105,7 +123,7 @@ object Otp {
     if (digits != 6 && digits != 8) bad("Digits must be 6 or 8")
     if (period < MIN_PERIOD || period > MAX_PERIOD) bad("The period must be $MIN_PERIOD–$MAX_PERIOD seconds")
 
-    val account = if (':' in label) label.substring(label.indexOf(':') + 1).trim().ifEmpty { null } else label.trim().ifEmpty { null }
+    val account = shown(if (':' in label) label.substring(label.indexOf(':') + 1) else label)
     return TotpUri(uri, secret, algorithm ?: Digest.SHA1, digits, period, issuer, account)
   }
 
@@ -166,7 +184,11 @@ object Otp {
     return out
   }
 
-  /** Percent-decoding for the label and parameter values; `+` stays a plus and malformed escapes fail. */
+  /**
+   * Percent-decoding for the label and parameter values; `+` stays a plus and malformed escapes fail. A character that is not
+   * escaped keeps its UTF-8 bytes (a lone surrogate becomes U+FFFD, as the extension's TextEncoder does), so a raw "ü" or Urdu
+   * letter beside an escape stays readable.
+   */
   private fun percentDecode(text: String): String {
     if ('%' !in text) return text
     val bytes = ArrayList<Byte>(text.length)
@@ -174,12 +196,16 @@ object Otp {
     while (i < text.length) {
       val c = text[i]
       if (c != '%') {
-        bytes.add(c.code.toByte())
-        i++
+        val cp = text.codePointAt(i)
+        val char = if (cp in 0xD800..0xDFFF) "�" else String(Character.toChars(cp))
+        for (b in char.toByteArray(Charsets.UTF_8)) bytes.add(b)
+        i += Character.charCount(cp)
         continue
       }
       if (i + 2 >= text.length) throw IllegalArgumentException("This QR is malformed")
-      val hex = text.substring(i + 1, i + 3).toIntOrNull(16) ?: throw IllegalArgumentException("This QR is malformed")
+      // ASCII only: toIntOrNull(16) alone also reads Arabic-Indic and fullwidth digits, which the extension refuses.
+      val escape = text.substring(i + 1, i + 3)
+      val hex = escape.takeIf { ASCII_HEX.matches(it) }?.toIntOrNull(16) ?: throw IllegalArgumentException("This QR is malformed")
       bytes.add(hex.toByte())
       i += 3
     }

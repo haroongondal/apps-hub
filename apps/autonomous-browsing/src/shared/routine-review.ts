@@ -24,6 +24,7 @@ export interface RoutineReview {
   requiredParams: string[]
   commits: CommitFlag[]
   opaqueClicks: number
+  allowedHosts: string[]
 }
 
 export function reviewRoutineFile(file: RoutineFile): RoutineReview {
@@ -35,7 +36,8 @@ export function reviewRoutineFile(file: RoutineFile): RoutineReview {
     destinations: steps.filter(isNavigate).map((step) => classifyUrl(step.url)),
     requiredParams: requiredParamsOf(file.definition),
     commits: steps.flatMap(commitFlag),
-    opaqueClicks: steps.filter((step) => step.kind === 'click' && !mentionsCommit(step.selector)).length
+    opaqueClicks: steps.filter((step) => step.kind === 'click' && !mentionsCommit(step.selector)).length,
+    allowedHosts: file.definition.allowedHosts ?? []
   }
 }
 

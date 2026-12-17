@@ -10,7 +10,7 @@ class HealthSqlWiringTest {
   @Test fun v9AddsOnlyTheDailyTable() {
     assertEquals(
       listOf("CREATE TABLE health_daily(day TEXT PRIMARY KEY, steps INTEGER, sleep_minutes INTEGER, hr_avg INTEGER, hr_low INTEGER, updated_at INTEGER NOT NULL)"),
-      SqlItemStore.SCHEMA_V9,
+      InflowSchema.SCHEMA_V9,
     )
   }
 
@@ -25,7 +25,7 @@ class HealthSqlWiringTest {
     val src = File("src/main/java")   // Gradle runs module unit tests from the module's android/ folder
     assertTrue("sources not found from ${File(".").absoluteFile}", src.isDirectory)
     val users = src.walk().filter { it.isFile && it.extension == "kt" && it.readText().contains("health_daily") }.map { it.name }.toSet()
-    assertEquals(setOf("SqlItemStore.kt", "SqlHealthStore.kt", "HealthTables.kt"), users)
-    assertEquals(1, File(src, "expo/modules/inflowcore/android/SqlItemStore.kt").readLines().count { it.contains("health_daily") && !it.trimStart().startsWith("//") })
+    assertEquals(setOf("InflowSchema.kt", "SqlHealthStore.kt", "HealthTables.kt"), users)
+    assertEquals(1, File(src, "expo/modules/inflowcore/android/InflowSchema.kt").readLines().count { it.contains("health_daily") && !it.trimStart().startsWith("//") })
   }
 }

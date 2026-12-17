@@ -1,4 +1,4 @@
-import type { ItemSource, SourceApp } from '@apps-hub/library-core';
+import { normalizeForSearch, type ItemSource, type SourceApp } from '@apps-hub/library-core';
 
 import { pruneConcepts, type Knowledge } from './knowledge.ts';
 
@@ -45,12 +45,30 @@ const NAMES: Record<SourceApp, { app: string; thing: string }> = {
   clipboard: { app: 'Clipboard', thing: 'pin' },
   deputy: { app: 'Deputy', thing: 'run' },
 };
-const LINE_BREAKS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
+const LINE_BREAKS = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu;
+// A lone surrogate (half an emoji from a bad cut in another app) is no text; a whole pair is one code point and stays.
+const LONE_SURROGATE = /\p{Cs}/gu;
+// Date's own limit: a later time has no day to show.
+const MAX_DATE_MS = 8.64e15;
 const CONTROL_BUT_LINES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const OTP_WORDS = 'otp|one[- ]?time|verification|verify|passcode|pass code|security code|log[- ]?in code|sign[- ]?in code|auth(?:entication)? code|2fa|code';
-const DIGITS = '\\b\\d{4,8}\\b';
-const OTP_NEAR = new RegExp(`\\b(?:${OTP_WORDS})\\b[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}\\b(?:${OTP_WORDS})\\b`, 'i');
+// A code alone or split once by a space or dash ("482 913", "482-913"), as Inflow and Clipboard read it; spaces and dashes are folded first.
+// Owner ruling (Wave 9): one space or dash between every digit ("4 8 2 9 1 3") counts too, next to a code word.
+const DIGITS = '(?<!\\d)(?:\\d{4,8}|\\d{2,4}[- ]\\d{2,4}|(?<!\\d[- ])\\d(?:[- ]\\d){3,7}(?![- ]\\d))(?!\\d)';
+// A code word may touch the code ("OTP482913", "otp_482913", "482913OTP"): only a letter on either side makes it part of a longer word.
+const OTP_WORD = `(?<![a-z])(?:${OTP_WORDS})(?![a-z])`;
+const OTP_NEAR = new RegExp(`${OTP_WORD}[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}${OTP_WORD}`, 'i');
 const BARE_CODE = /^\s*(?:[a-z]{1,3}-)?\d{4,8}\s*\.?\s*$/i;
+// The same split forms as DIGITS, alone (Clipboard's ClipKind and Inflow's rule): split once by a space or dash, or three groups of two or
+// three split by spaces (three dash groups read as dates), 4 to 8 digits in all.
+const BARE_SPLIT = /^\s*(?:\d{2,4} ?- ?\d{2,4}|\d{2,4} \d{2,4}|\d{2,3} \d{2,3} \d{2,3})\s*\.?\s*$/;
+const bareSplit = (text: string) => BARE_SPLIT.test(text) && (text.match(/\d/g) ?? []).length <= 8;
+// "code" in Urdu (کوڈ, کود) and Arabic (كود, رمز), as whole words, with و, ال, بال, ل or لل before and ك or كم after. The text is folded
+// first like the Library's search (NFKC, so full-width digits too; tatweel and marks off; Arabic kaf and yeh to Urdu's).
+const LOCAL_WORDS = '(?<![\\p{L}\\p{M}])\u0648?(?:\u0627\u0644|\u0628\u0627\u0644|\u0644\u0644|\u0644)?(?:\u06A9\u0648\u0688|\u06A9\u0648\u062F|\u0631\u0645\u0632|\u0627\u0648\\s*\u0679\u06CC\\s*\u067E\u06CC)(?:\u06A9\u0645|\u06A9)?(?![\\p{L}\\p{M}])';
+const LOCAL_NEAR = new RegExp(`${LOCAL_WORDS}[\\s\\S]{0,40}${DIGITS}|${DIGITS}[\\s\\S]{0,40}${LOCAL_WORDS}`, 'u');
+const NATIVE_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
+const asciiDigits = (text: string) => text.replace(NATIVE_DIGITS, (d) => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
 
 const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 const markKey = (app: SourceApp) => `source_mark:${app}`;
@@ -73,10 +91,13 @@ export function sourceTitle(app: SourceApp, row: SourceRow): string {
 export const sourceBody = (app: SourceApp, row: SourceRow) =>
   `${sourceLabel({ app, sourceAt: row.at })}${row.from ? `, from ${row.from}` : ''}\n\n${row.text}`;
 
-export const looksLikeOneTimeCode = (text: string) => BARE_CODE.test(text) || OTP_NEAR.test(text);
+export const looksLikeOneTimeCode = (raw: string) => {
+  const text = asciiDigits(normalizeForSearch(raw)).replace(/\p{Cf}+/gu, '').replace(/[\p{Zs}\t]+/gu, ' ').replace(/[\u2010-\u2015\u2212]/g, '-');
+  return BARE_CODE.test(text) || bareSplit(text) || OTP_NEAR.test(text) || LOCAL_NEAR.test(text);
+};
 
-function cutText(text: string): string {
-  const cut = text.slice(0, MAX_SOURCE_TEXT);
+function cutText(text: string, max = MAX_SOURCE_TEXT): string {
+  const cut = text.slice(0, max);
   const last = cut.charCodeAt(cut.length - 1);
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
@@ -84,11 +105,11 @@ function cutText(text: string): string {
 export function cleanRow(raw: unknown): SourceRow | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const { id, text, at, from } = raw as Record<string, unknown>;
-  if (!isId(id) || typeof text !== 'string' || !Number.isSafeInteger(at) || (at as number) < 0) return null;
+  if (!isId(id) || typeof text !== 'string' || !Number.isSafeInteger(at) || (at as number) < 0 || (at as number) > MAX_DATE_MS) return null;
   if (from !== undefined && from !== null && typeof from !== 'string') return null;
-  const body = cutText(text.replace(CONTROL_BUT_LINES, ' ').trim()).trim();
+  const body = cutText(text.replace(CONTROL_BUT_LINES, ' ').replace(LONE_SURROGATE, ' ').trim()).trim();
   if (!body) return null;
-  const sender = typeof from === 'string' ? from.replace(LINE_BREAKS, ' ').trim().slice(0, MAX_FROM).trim() : '';
+  const sender = typeof from === 'string' ? cutText(from.replace(LINE_BREAKS, ' ').trim(), MAX_FROM).trim() : '';
   return { id, text: body, at: at as number, from: sender || null };
 }
 
@@ -117,8 +138,13 @@ export class SourceSync {
 
   private epoch = (app: SourceApp) => this.epochs.get(app) ?? 0;
 
-  turnOn(app: SourceApp): Promise<void> {
-    return this.switches.set(app, true);
+  // A switch-off that failed after its copies went can leave a read mark behind; switched on again before any run
+  // finished it, the next run would read only rows above the mark, so a mark with no copies is cleared first.
+  async turnOn(app: SourceApp): Promise<void> {
+    if (!(await this.switches.get(app)) && !(await this.kn.lib.listSourceIds(app)).length) {
+      await this.kn.lib.db.run('DELETE FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
+    }
+    await this.switches.set(app, true);
   }
 
   async turnOff(app: SourceApp): Promise<number> {
@@ -129,9 +155,10 @@ export class SourceSync {
 
   private async wipe(app: SourceApp): Promise<number> {
     const db = this.kn.lib.db;
+    // The marks go first: copies left by a failed delete are only read again, never skipped.
+    await db.run('DELETE FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
     const removed = await this.kn.lib.deleteAllFromSource(app);
     await pruneConcepts(db);
-    await db.run('DELETE FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
     return removed;
   }
 
@@ -158,10 +185,12 @@ export class SourceSync {
     return report;
   }
 
-  // A switch reads Off but copies are still here: an earlier turnOff saved the switch and then failed to delete.
+  // A switch reads Off but copies or the read marks are still here: an earlier turnOff saved the switch and then failed
+  // to delete. A mark left alone would make the next switch-on skip every row below it.
   private async wipeLeftovers(app: SourceApp, report: SyncReport): Promise<SyncReport> {
     try {
-      if (!(await this.kn.lib.listSourceIds(app)).length) return report;
+      const marks = await this.kn.lib.db.first('SELECT 1 FROM kn_meta WHERE key IN (?, ?)', [markKey(app), rescanKey(app)]);
+      if (!(await this.kn.lib.listSourceIds(app)).length && !marks) return report;
       return { ...report, removed: await this.wipe(app) };
     } catch (e) {
       return { ...report, status: 'failed', error: e instanceof Error ? e.message : String(e) };

@@ -24,7 +24,7 @@ import {
 import type { VpnNode } from 'open-tunnel-core';
 import type { KillSwitchView } from '../tunnel/kill-switch.ts';
 import type { TunnelSnapshot } from '../tunnel/tunnel-client.ts';
-import { countryLabel, formatBytes, formatDuration, type CountryOption } from './format.ts';
+import { countryLabel, formatBytes, formatDuration, serversLabel, type CountryOption } from './format.ts';
 import { SMOOTHED_SAMPLE_COUNT, sparklineBars, type TrafficSample } from './traffic-samples.ts';
 import { forgetPublicIp, fetchPublicIp } from './public-ip.ts';
 import { useTrafficRing } from './use-traffic-ring.ts';
@@ -38,7 +38,10 @@ export interface HomeScreenProps {
   countries: readonly CountryOption[];
   /** Selected country code, or null for any country. */
   country: string | null;
-  onSelectCountry(code: string | null): void;
+  onSelectCountry(code: string | null, label: string): void;
+  /** The country list is open (App owns it, so the server sheet can open it when a country has no relays). */
+  countryOpen: boolean;
+  onCountryOpenChange(open: boolean): void;
   /** Relay-list refresh in progress (manual, pull-to-refresh, or auto). */
   refreshing: boolean;
   onRefreshList(): void;
@@ -48,9 +51,7 @@ export interface HomeScreenProps {
   actionError: string | null;
   killSwitch: KillSwitchView;
   onStopBlocking(): void;
-  onAutoSelect(): void;
   onOpenServers(): void;
-  onOpenSettings(): void;
   onOpenSystemSettings(): void;
 }
 
@@ -61,21 +62,20 @@ export function HomeScreen({
   countries,
   country,
   onSelectCountry,
+  countryOpen,
+  onCountryOpenChange,
   refreshing,
   onRefreshList,
   loadError,
   actionError,
   killSwitch,
   onStopBlocking,
-  onAutoSelect,
   onOpenServers,
-  onOpenSettings,
   onOpenSystemSettings,
 }: HomeScreenProps) {
   const busy = tunnel.state === 'connecting' || tunnel.state === 'disconnecting';
   const live = tunnel.state === 'connected' || tunnel.state === 'reasserting' || busy;
   const { ring } = useTrafficRing(live ? tunnel.traffic : null);
-  const [countryOpen, setCountryOpen] = useState(false);
   const countryName = country === null ? 'Any country' : countries.find((option) => option.code === country)?.label ?? country;
   const countryChoices: readonly { code: string | null; label: string; count: number }[] = [
     { code: null, label: 'Any country', count: countries.reduce((sum, option) => sum + option.count, 0) },
@@ -128,7 +128,7 @@ export function HomeScreen({
           title="Country"
           subtitle={countryName}
           trailing={<Text variant="meta" tone="accent">{countryOpen ? 'Close' : 'Change'}</Text>}
-          onPress={() => setCountryOpen((open) => !open)}
+          onPress={() => onCountryOpenChange(!countryOpen)}
           accessibilityLabel={`Country, ${countryName}, ${countryOpen ? 'expanded' : 'collapsed'}`}
           accessibilityHint="Lists the countries that have relays"
         />
@@ -145,8 +145,8 @@ export function HomeScreen({
                 )
               }
               onPress={() => {
-                onSelectCountry(option.code);
-                setCountryOpen(false);
+                onSelectCountry(option.code, option.label);
+                onCountryOpenChange(false);
               }}
               accessibilityLabel={`${option.label}, ${option.count} relays`}
             />
@@ -156,57 +156,28 @@ export function HomeScreen({
           subtitle={
             activeNode && live
               ? `${countryLabel(activeNode)} · ${activeNode.hostName}`
-              : 'Browse the cached VPN Gate relays'
+              : 'Pick a VPN Gate relay yourself'
           }
-          trailing={<Pill label={`${nodeCount} cached`} tone="accent" />}
+          trailing={<Pill label={serversLabel(nodeCount)} tone="accent" />}
           onPress={busy ? undefined : onOpenServers}
           accessibilityHint="Opens the filterable server list"
         />
-        {/* Refresh keeps its own warn accent so an in-flight VPN Gate
-            fetch never reads like a scan or a plain secondary action; the
-            spinner carries the in-flight state, so the button stays
-            enabled and a second tap re-enters the same guarded path. */}
+        {/* The docked shield is the one way to connect (Wave 27, T1). Refresh is a plain secondary action; its
+            spinner carries the in-flight state, so a second tap re-enters the same guarded path. */}
         <Row
-          title="Refresh relay list"
-          subtitle="Fetches a fresh VPN Gate list and re-measures every relay"
+          title="Refresh the server list"
+          subtitle="Gets a fresh VPN Gate list and measures every relay again"
           trailing={
             <Button
               label="Refresh"
               variant="secondary"
               size="sm"
-              tone="warn"
               busy={refreshing}
               onPress={onRefreshList}
             />
           }
         />
-        <Row
-          title="Connect to the best relay"
-          subtitle={
-            country === null
-              ? 'Checks which relays answer fastest and connects to the best one'
-              : `Checks the relays in ${countryName} and connects to the best one`
-          }
-          trailing={
-            <Button
-              label="Connect"
-              variant="primary"
-              size="sm"
-              disabled={busy || nodeCount === 0}
-              onPress={onAutoSelect}
-            />
-          }
-        />
         <PublicIpRow tunnelState={tunnel.state} />
-      </Group>
-
-      <Group title="Settings">
-        <Row
-          title="Settings"
-          subtitle="Blocking without the VPN, trusted Wi-Fi, apps outside the VPN, and privacy notes"
-          onPress={onOpenSettings}
-          accessibilityHint="Opens the settings sheet"
-        />
       </Group>
 
       <Button
@@ -277,6 +248,9 @@ function PublicIpRow({ tunnelState }: { tunnelState: TunnelSnapshot['state'] }) 
   // The in-memory cache is dropped whenever the tunnel state changes, so a
   // connect or disconnect always re-measures on the next tap.
   useEffect(() => {
+    // A check still running was made on the old route: drop it, or it would show under the new route's label.
+    abortRef.current?.abort();
+    abortRef.current = null;
     forgetPublicIp();
     setBadge({ checking: false, value: null, error: null });
   }, [tunnelState]);

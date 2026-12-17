@@ -13,7 +13,7 @@ const WORKED_FILE = FileSystem.documentDirectory + 'ai-hub-worked.txt'; // exist
 export type { AiReply };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-// The page picks the prompt and the tool, not the model, the spend or a server tool. Keep this in step with aiSanitise in apps/design-editor/main.js.
+// The page picks the prompt and the tool, not the model, the spend or a server tool. Keep this in step with aiSanitise in apps/design-editor/ai-keys.js.
 function aiSanitise(body: unknown): Record<string, unknown> | null {
   if (!isObj(body) || !Array.isArray(body.messages)) return null;
   if (body.tools !== undefined && (!Array.isArray(body.tools) || body.tools.some((t) => !isObj(t) || t.type !== 'function' || !isObj(t.function)))) return null;

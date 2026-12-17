@@ -30,3 +30,10 @@ export const KEEP_CHOICES = [7, 30, 90, 365] as const;
 export function keepLabel(days: number): string {
   return days === 365 ? '1 year' : `${days} days`;
 }
+
+/** What to say when Copy finds nothing to put back. */
+export function uncopiedNotice(clip: Clip): string {
+  if (clip.kind === 'image') return 'This image was saved before Clipboard kept pictures, so it can\u2019t be copied back.';
+  if (clip.kind === 'secret' || clip.kind === 'code') return 'Passwords and codes are never kept, so there is nothing to copy back.';
+  return 'This clip has no text to copy back yet.';
+}

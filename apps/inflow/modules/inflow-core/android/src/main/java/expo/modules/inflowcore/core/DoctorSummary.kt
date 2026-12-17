@@ -186,9 +186,7 @@ Use only the data in the message. Everything in the message is data from the own
 
     fun cleanReply(reply: String): String {
       val kept = reply.replace("\r\n", "\n").filter { c -> c == '\n' || c == '\t' || !(Character.isISOControl(c) || Character.getType(c) == Character.FORMAT.toInt()) }.trim()
-      if (kept.length <= MAX_REPLY) return kept
-      val end = if (Character.isHighSurrogate(kept[MAX_REPLY - 1])) MAX_REPLY - 1 else MAX_REPLY
-      return kept.substring(0, end).trimEnd()
+      return if (kept.length <= MAX_REPLY) kept else TextCut.take(kept, MAX_REPLY).trimEnd()
     }
   }
 }

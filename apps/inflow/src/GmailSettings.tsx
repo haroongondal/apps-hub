@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Field, Group, Notice, Row, Text, confirmAction } from '@apps-hub/ui';
 import InflowCore, { addCapturedListener, type GmailStatus } from 'inflow-core';
-import { cleanAppPassword, gmailFormError, syncLabel } from './gmail.ts';
+import { cleanAppPassword, gmailFormError, syncLabel, unreadableLabel } from './gmail.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { disconnectGmailConfirm, removeGmailSenderConfirm, type Confirm } from './records.ts';
 
@@ -97,6 +97,7 @@ export function GmailSettings() {
         {connected ? <Row title={gmail.address} subtitle={syncLabel(gmail.lastSyncAt, Date.now())} /> : <Row title={<Text tone="muted">Not connected</Text>} />}
       </Group>
       {shownError !== null && <Notice tone="danger">{shownError}</Notice>}
+      {connected && unreadableLabel(gmail.unreadable) !== null && <Notice tone="warn">{unreadableLabel(gmail.unreadable)}</Notice>}
       {connected ? (
         <>
           <Button label="Check now" variant="secondary" busy={busy === 'sync'} onPress={check} block />

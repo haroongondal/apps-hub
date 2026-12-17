@@ -78,21 +78,47 @@ data class Settings(
         url, model, prices,
         Caps(
           maxSteps = steps.toInt(),
-          maxCostUsd = number(m, "maxCostUsd", "The cost limit per task", 0.01, 20.0),
+          maxCostUsd = number(m, "maxCostUsd", "The cost limit per task", MIN_COST, MAX_TASK_COST),
           maxMillis = whole(m, "maxMinutes", "The time limit", 60.0).toLong() * 60_000,
-          dailyCostUsd = number(m, "dailyCostUsd", "The daily cost limit", 0.01, 100.0),
+          dailyCostUsd = number(m, "dailyCostUsd", "The daily cost limit", MIN_COST, MAX_DAILY_COST),
         ),
       )
     }
 
-    /** Stored settings that no longer validate fall back to the defaults rather than stopping every run. */
-    fun fromJson(json: String): Settings = runCatching {
-      fromMap(
+    /**
+     * Stored settings: a part that no longer validates falls back to its default, and every part that does is kept, rather than
+     * one bad value resetting them all or stopping every run. The model, its address and its prices are one part (they are
+     * checked together); each limit is its own. A cost limit that falls back never goes above the number the owner stored.
+     */
+    fun fromJson(json: String): Settings {
+      val m = runCatching {
         Json.parseToJsonElement(json).jsonObject.mapValues { (_, v) ->
           (v as? JsonPrimitive)?.let { p -> if (p.isString) p.content else p.booleanOrNull ?: p.doubleOrNull }
-        },
+        }
+      }.getOrNull() ?: return Settings()
+      runCatching { fromMap(m) }.onSuccess { return it }
+      val d = Settings().caps
+      val defaultCaps = mapOf("maxSteps" to d.maxSteps.toDouble(), "maxCostUsd" to d.maxCostUsd, "maxMinutes" to (d.maxMillis / 60_000).toDouble(), "dailyCostUsd" to d.dailyCostUsd)
+      val model = runCatching { fromMap(m + defaultCaps) }.getOrDefault(Settings())
+      return model.copy(
+        caps = Caps(
+          maxSteps = runCatching { whole(m, "maxSteps", "The step limit", 100.0).toInt() }.getOrDefault(d.maxSteps),
+          maxCostUsd = runCatching { number(m, "maxCostUsd", "", MIN_COST, MAX_TASK_COST) }.getOrElse { notAbove(m["maxCostUsd"], d.maxCostUsd) },
+          maxMillis = runCatching { whole(m, "maxMinutes", "The time limit", 60.0).toLong() * 60_000 }.getOrDefault(d.maxMillis),
+          dailyCostUsd = runCatching { number(m, "dailyCostUsd", "", MIN_COST, MAX_DAILY_COST) }.getOrElse { notAbove(m["dailyCostUsd"], d.dailyCostUsd) },
+        ),
       )
-    }.getOrDefault(Settings())
+    }
+
+    // The default, or the owner's stored number when that is lower (raised to the smallest limit allowed, MIN_COST).
+    private fun notAbove(stored: Any?, default: Double): Double {
+      val v = (stored as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return default
+      return minOf(default, maxOf(v, MIN_COST))
+    }
+
+    private const val MIN_COST = 0.01
+    private const val MAX_TASK_COST = 20.0
+    private const val MAX_DAILY_COST = 100.0
 
     private fun price(m: Map<String, Any?>, key: String, name: String, min: Double) = number(m, key, "The $name price", min, 1000.0)
 

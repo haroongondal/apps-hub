@@ -131,9 +131,10 @@ class RunStore(root: File, private val now: () -> Long, zone: ZoneId = ZoneId.sy
         val lines = f.readLines().map { Json.parseToJsonElement(it).jsonObject }
         val past = lines.first().str("task")!!
         val shared = (words(past) intersect want).size
-        // Labels came from other apps' screens: cut to one short line, `<` escaped as on a screen, and apps blocked since then left out.
+        // Labels came from other apps' screens: cut to one short line, `<` escaped and unseen characters dropped as on a screen, and
+        // apps blocked since then left out.
         val steps = lines.filter { it.str("type") == "step" && it.str("verdict") in RAN && it.str("app") !in blocked && !failed(it.str("result").orEmpty()) }
-          .map { it.str("action")!!.replace(MESSAGE, "$1…").replace(SPACE, " ").replace(LONG_LABEL) { m -> "\"${m.groupValues[1].take(LABEL_MAX)}…\"" }.replace("<", "&lt;") }
+          .map { TreeDump.unseen(it.str("action")!!).replace(MESSAGE, "$1…").replace(SPACE, " ").replace(LONG_LABEL) { m -> "\"${m.groupValues[1].take(LABEL_MAX)}…\"" }.replace("<", "&lt;") }
           .distinct().take(15)
         if (lines.last().str("status") != "done" || shared < 2 || shared * 2 < minOf(want.size, words(past).size) || steps.isEmpty()) null
         else Triple(shared.toDouble() / minOf(want.size, words(past).size), past.replace("<", "&lt;"), steps)
@@ -144,7 +145,8 @@ class RunStore(root: File, private val now: () -> Long, zone: ZoneId = ZoneId.sy
       routes.joinToString("") { (_, past, steps) -> "- \"$past\": ${steps.joinToString("; ")}\n" } + "</memory>"
   }
 
-  private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 && it !in STOP }.toSet()
+  // Combining marks (Devanagari vowel signs, Arabic vowel marks) and ZWNJ/ZWJ are part of a word, not a break in it.
+  private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}\\u200C\\u200D]+")).filter { it.length >= 3 && it !in STOP }.toSet()
 
   private fun failed(result: String) = result == "waiting for the owner" || result == "declined" ||
     listOf("denied", "stale_screen", "not run").any { result.startsWith(it) }

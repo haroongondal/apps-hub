@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { AiError } from '@apps-hub/knowledge-core';
+import { AiError, makeFence } from '@apps-hub/knowledge-core';
 
 import type { ImageFile } from '../nexus/hub-ai.ts';
-import { RECEIPT_PROMPT } from '../nexus/receipt-parse.ts';
+import { receiptPrompt } from '../nexus/receipt-parse.ts';
 import { READ_FAILED, readFailure, readReceipt, readScanReceipt } from '../nexus/receipt-read.ts';
 
 const NOW = new Date(2026, 10, 24, 10).getTime();
@@ -15,6 +15,7 @@ function fake(reply: string) {
   return {
     calls,
     port: {
+      nonce: () => 'aaaabbbbccccdddd',
       readImage: async (f: ImageFile) => {
         calls.read.push(f);
         return 'CORNER CAFE\nTotal 12.50\n20/11/2026';
@@ -33,7 +34,7 @@ test('the photo is read once, the text goes out in the fixed prompt, and the fie
   assert.deepEqual(r, { ok: true, receipt: { amountMinor: 1250, date: '2026-11-20', merchant: 'Corner Cafe' } });
   assert.deepEqual(f.calls.read, [file]);
   assert.equal(f.calls.complete.length, 1);
-  assert.equal(f.calls.complete[0].system, RECEIPT_PROMPT);
+  assert.equal(f.calls.complete[0].system, receiptPrompt(makeFence('RECEIPT', () => 'aaaabbbbccccdddd')));
   assert.equal(f.calls.complete[0].json, true);
   assert.ok(f.calls.complete[0].user.includes('CORNER CAFE'));
 });

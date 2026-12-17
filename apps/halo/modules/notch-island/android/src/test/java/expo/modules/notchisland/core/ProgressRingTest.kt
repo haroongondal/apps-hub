@@ -153,4 +153,21 @@ class ProgressRingTest {
     r.clear()
     assertNull(r.shown(0))
   }
+
+  // A finished ring holds after its notification goes, but one that turns secret is gone at once: secret never rings.
+  @Test fun aFinishedRingThatTurnsSecretDropsAtOnce() {
+    val r = ring()
+    r.posted(note("a", 100, progress = 100), ongoing = true, secret = false, now = 1_000)
+    r.posted(note("a", 200, progress = 100), ongoing = true, secret = true, now = 1_100)
+    assertNull(r.shown(1_100))
+    assertNull(r.nextExpiry(1_100))
+  }
+
+  @Test fun hugeAndNegativeNumbersStayAFraction() {
+    assertEquals(1f, ProgressRing.fraction(note("a", 1, progress = Int.MAX_VALUE, max = 1)))
+    assertEquals(0f, ProgressRing.fraction(note("a", 1, progress = Int.MIN_VALUE, max = Int.MAX_VALUE)))
+    assertEquals(0f, ProgressRing.fraction(note("a", 1, progress = -5, max = 10)))
+    assertNull(ProgressRing.fraction(note("a", 1, progress = 5, max = Int.MIN_VALUE)))
+    assertEquals(1f, ProgressRing.fraction(note("a", 1, progress = Int.MAX_VALUE, max = Int.MAX_VALUE)))
+  }
 }

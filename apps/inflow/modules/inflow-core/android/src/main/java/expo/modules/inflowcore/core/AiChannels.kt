@@ -5,7 +5,7 @@ package expo.modules.inflowcore.core
  * `sms_hash` or `email_hash`, which covers the default SMS app's items whatever its package (the importer sets the hash).
  *
  * The one exception (owner, 2026-11-18): items from conversations the owner picked for Autopilot go to the AI, for Autopilot only.
- * That widening lives in `SqlItemStore.queueFilter`, used by the send queue alone. Ask AI (`askItems`, `askTxns`) and the ledger
+ * That widening lives in `ItemSql.queueFilter`, used by the send queue alone. Ask AI (`askItems`, `askTxns`) and the ledger
  * keep `NEVER_SEND_FILTER`, so a picked WhatsApp chat is never offered to a question.
  */
 object AiChannels {

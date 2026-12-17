@@ -8,6 +8,18 @@ import { pendingBanner } from './recovery-flow.ts';
 import { SyncFooter } from './SyncScreen.tsx';
 import { syncSettled } from './sync-flow.ts';
 import { useEmailRecovery } from './useEmailRecovery.ts';
+import {
+  checkGeneration,
+  checkNotice,
+  countsOf,
+  dismissCheckNotice,
+  forgetSessionCheck,
+  isCheckNoticeDismissed,
+  keepSessionCheck,
+  sessionCheckCounts,
+  type CheckCounts,
+  type CheckNotice,
+} from './vault-hints.ts';
 
 export interface VaultView {
   kind: VaultRow['type'];
@@ -35,37 +47,79 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 interface Props {
   status: Status;
   refresh: () => void;
+  refreshQuietly: () => void;
   view: VaultView;
   onView: (v: VaultView) => void;
   onOpen: (id: string) => void;
   onEdit: (id: string) => void;
   onAdd: () => void;
   onOpenSync: () => void;
+  onOpenCheck: () => void;
 }
 
-export function VaultScreen({ status, refresh, view, onView, onOpen, onEdit, onAdd, onOpenSync }: Props) {
+export function VaultScreen({ status, refresh, refreshQuietly, view, onView, onOpen, onEdit, onAdd, onOpenSync, onOpenCheck }: Props) {
   const { c } = useTheme();
   const [rows, setRows] = useState<VaultRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const recovery = useEmailRecovery();
   const [cancelling, setCancelling] = useState(false);
   const banner = pendingBanner(recovery.status, recovery.now);
+  const [check, setCheck] = useState<CheckNotice | null>(null);
+
+  // S1: Password check runs in Kotlin on the unlocked vault; only its counts are kept here (countsOf), never the
+  // report's ids or flags. A failure only means no notice: it is not logged and shows nothing.
+  // Wave 28: it runs once per unlock. Returning from an entry, an edit or Settings reuses the counts kept for this
+  // session; a lock or a change that can change a password forgets them (vault-hints.ts), and the check runs again.
+  useEffect(() => {
+    let live = true;
+    const show = (counts: CheckCounts) => {
+      const notice = checkNotice(counts);
+      if (live) setCheck(notice && !isCheckNoticeDismissed(notice.key) ? notice : null);
+    };
+    const kept = sessionCheckCounts();
+    if (kept) {
+      show(kept);
+      return () => {
+        live = false;
+      };
+    }
+    const started = checkGeneration();
+    Vault.passwordCheck()
+      .then((report) => {
+        const counts = countsOf(report);
+        keepSessionCheck(counts, started);
+        show(counts);
+      })
+      .catch((e: unknown) => {
+        if (live && isLocked(e)) refresh();
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const dismissCheck = () => {
+    if (check) dismissCheckNotice(check.key);
+    setCheck(null);
+  };
 
   useEffect(() => {
-    const load = () => {
+    const load = (read: () => VaultRow[]) => {
       try {
-        setRows(Vault.rows());
+        setRows(read());
       } catch (e) {
         if (isLocked(e)) refresh();
         else setError(messageOf(e));
       }
     };
-    load();
-    // What a sync pulled shows as soon as the run ends; refresh re-reads the unreadable count too.
+    load(() => Vault.rows());
+    // What a sync pulled shows as soon as the run ends; the status re-read picks up the unreadable count too.
+    // A sync isn't the owner using the vault, so these re-reads don't push back the auto-lock.
     const sub = addSyncListener((s) => {
       if (!syncSettled(s)) return;
-      load();
-      refresh();
+      forgetSessionCheck(); // a sync can bring in changed passwords
+      load(() => Vault.peekRows());
+      refreshQuietly();
     });
     return () => sub.remove();
   }, []);
@@ -94,6 +148,7 @@ export function VaultScreen({ status, refresh, view, onView, onOpen, onEdit, onA
   const remove = (id: string) => {
     try {
       Vault.remove(id);
+      forgetSessionCheck();
       setRows(Vault.rows());
       refresh();
     } catch (e) {
@@ -130,12 +185,27 @@ export function VaultScreen({ status, refresh, view, onView, onOpen, onEdit, onA
         </Notice>
       )}
       {error && <Notice tone="danger">{error}</Notice>}
+      {check && !searching && (
+        <Notice
+          tone="warn"
+          title={check.title}
+          action={
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <Button label="Review" size="sm" onPress={onOpenCheck} accessibilityHint="Opens Password check" />
+              <Button label="Dismiss" size="sm" variant="ghost" onPress={dismissCheck} />
+            </View>
+          }
+        >
+          {check.body}
+        </Notice>
+      )}
       <Field label="Search" placeholder="Search logins, cards, notes, passes" value={view.query} onChangeText={(query) => onView({ ...view, query })} autoCapitalize="none" autoCorrect={false} />
       {!searching && <Segmented options={KINDS} value={view.kind} onChange={(kind) => onView({ ...view, kind })} accessibilityLabel="Entry type" />}
       {shown && shown.length === 0 && (
         <Empty
           title={searching ? 'Nothing found' : NONE[view.kind]}
           body={searching ? 'Check the spelling, or search for a site or username.' : EMPTY_BODY[view.kind]}
+          action={searching ? <Button label="Clear search" variant="secondary" onPress={() => onView({ ...view, query: '' })} /> : undefined}
         />
       )}
     </View>
@@ -172,8 +242,9 @@ export function VaultScreen({ status, refresh, view, onView, onOpen, onEdit, onA
         title={r.name}
         subtitle={r.subtitle}
         leading={
-          <View style={{ width: 36, height: 36, borderRadius: radius.control, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Text variant="bodyStrong" tone="accent">
+          // The row already reads the name, so the letter is not read again; it must fit the 36 dp box at large text.
+          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 36, height: 36, borderRadius: radius.control, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Text variant="bodyStrong" tone="accent" maxFontSizeMultiplier={1.5}>
               {r.name.trim().charAt(0).toUpperCase() || '?'}
             </Text>
           </View>

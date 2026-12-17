@@ -56,6 +56,13 @@ class InstallWorker(context: Context, params: WorkerParameters) : CoroutineWorke
       Result.success()
     } catch (e: CancellationException) {
       throw e
+    } catch (e: VerifyFailed) {
+      // A refusal, not a network problem: the file is gone and nothing was installed.
+      report("FAILURE_VERIFY", e.message)
+      if (!Installer.isForeground()) {
+        UpdateCheckWorker.postNotification(applicationContext, pkg.hashCode(), "$name was not installed", "Open Store to see why.")
+      }
+      Result.failure()
     } catch (e: Exception) {
       report("FAILURE_DOWNLOAD", e.message ?: e.javaClass.simpleName)
       if (!Installer.isForeground()) {

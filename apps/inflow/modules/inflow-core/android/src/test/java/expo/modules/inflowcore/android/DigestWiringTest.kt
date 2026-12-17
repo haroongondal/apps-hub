@@ -51,7 +51,28 @@ class DigestWiringTest {
     }
     assertTrue("readers never run on the main thread", t.contains("DigestAlarm.executor.execute"))
     assertTrue(t.contains("if (intent.action != Intent.ACTION_BOOT_COMPLETED) return"))
-    assertTrue("the boot receiver arms the summary only", text("android/DigestAlarm.kt").substringAfter("class DigestBootReceiver").let { it.contains("DigestAlarm.arm(app)") && !it.contains("MedicineReminders") })
+    // Decision P1 (wave 1): boot re-arms the medicine reminders too, through their own idempotent rearm. P11 (wave 2) adds the bill reminders Run set and the keep-alive, and nothing else.
+    val boot = text("android/DigestAlarm.kt").substringAfter("class DigestBootReceiver")
+    assertTrue(
+      "the boot receiver arms the summary, the medicines, the bills and the keep-alive, once each",
+      boot.contains("BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearmAndWait(app) }, { BillReminderAlarm.rearmNow(app) }, { KeepAliveAlarm.arm(app) })"),
+    )
+    // The medicine sweep runs on the capture thread; the receiver waits for it (bounded) before pending.finish().
+    val wait = text("android/MedicineReminders.kt").substringAfter("fun rearmAndWait(").substringBefore("internal fun run(")
+    assertTrue(wait, wait.contains("InflowListener.executor.submit { run(app) }.get(BOOT_WAIT_S, TimeUnit.SECONDS)") && wait.contains("catch (e: Exception)"))
+    assertTrue(boot.indexOf("BootRearm.onBoot") < boot.indexOf("pending.finish()"))
+    assertEquals(1, Regex("DigestAlarm\\.arm\\(").findAll(boot).count())
+    assertEquals(1, Regex("MedicineReminders\\.").findAll(boot).count())
+    assertEquals(1, Regex("BillReminderAlarm\\.").findAll(boot).count())
+    assertEquals(1, Regex("KeepAliveAlarm\\.").findAll(boot).count())
+    assertTrue("no other reminders are re-armed at boot", !boot.contains("SuggestionNotifier") && !boot.contains("ReportNotifier") && !boot.contains("MedicineReminders.run"))
+    assertTrue("the boot receiver runs no sync or AI batch itself", !boot.contains("GmailSync") && !boot.contains("AiRunner") && !boot.contains("KeepAliveAlarm.fire"))
+  }
+
+  @Test fun theSummarysToDoLineReadsOnlyTheToDos() {
+    val todo = text("core/Digest.kt").substringAfter("fun todoLine(").substringBefore("\n  }\n")
+    assertEquals(listOf("inputs.todos("), Regex("inputs\\.\\w+\\(").findAll(todo).map { it.value }.toList())
+    assertTrue(todo, !todo.contains("health") && !todo.contains("Health"))
   }
 
   @Test fun theSwitchTheHeartbeatAndTheModuleArmTheAlarm() {

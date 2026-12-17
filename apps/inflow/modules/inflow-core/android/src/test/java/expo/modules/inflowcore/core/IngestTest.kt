@@ -105,6 +105,21 @@ class IngestTest {
     assertTrue(store.queue.isEmpty())
   }
 
+  // Owner ruling (Wave 9): a chat app is exempt from the OTP mark (its text is kept forever), but a code in a picked chat never reaches the AI.
+  @Test fun aCodeInAPickedWhatsAppChatIsKeptButNeverQueued() {
+    val fast = mutableListOf<Unit>()
+    val ing = aiIngest(setOf(ammiKey), fast)
+    for ((i, t) in listOf("Your OTP is 482913. Do not share it.", "code 4829 hai", "Your OTP is 482\u00A0913", "OTP: 4 8 2 9 1 3", "الكود 4821").withIndex()) {
+      assertEquals(t, 1, ing.onNotification(chat(RawMessage("Ammi", t, clock + 1 + i))))
+    }
+    assertEquals(5, store.items.size)
+    assertTrue(store.items.values.all { it.otpExpiresAt == null })
+    assertTrue(store.queue.isEmpty())
+    assertTrue(fast.isEmpty())
+    ing.onNotification(chat(RawMessage("Ammi", "dinner at 8?", clock + 10)))
+    assertEquals(1, store.queue.size)
+  }
+
   @Test fun aPickedNumberChatInAnotherAppIsNotQueued() {
     // Both apps give an all-digit chat name the same conversation key (num:...), so the pick must carry the package.
     val fast = mutableListOf<Unit>()

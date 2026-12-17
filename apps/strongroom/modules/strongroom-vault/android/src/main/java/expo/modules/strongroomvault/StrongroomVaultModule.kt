@@ -29,6 +29,9 @@ import expo.modules.strongroomvault.android.KeepAliveService
 import expo.modules.strongroomvault.android.MODE_MIGRATION
 import expo.modules.strongroomvault.android.MODE_TOTP
 import expo.modules.strongroomvault.android.SCAN_MODE
+import expo.modules.strongroomvault.android.SCAN_SOURCE
+import expo.modules.strongroomvault.android.SOURCE_CAMERA
+import expo.modules.strongroomvault.android.SOURCE_PICTURE
 import expo.modules.strongroomvault.android.SCAN_TOTP_EXTRA
 import expo.modules.strongroomvault.android.ScanActivity
 import expo.modules.strongroomvault.android.PassImage
@@ -39,6 +42,9 @@ import expo.modules.strongroomvault.android.SyncJobService
 import expo.modules.strongroomvault.android.VaultHolder
 import expo.modules.strongroomvault.core.AccountKey
 import expo.modules.strongroomvault.core.AccountKeyRequired
+import expo.modules.strongroomvault.core.BackupError
+import expo.modules.strongroomvault.core.BackupFormat
+import expo.modules.strongroomvault.core.VaultBackup
 import expo.modules.strongroomvault.core.AppId
 import expo.modules.strongroomvault.core.Barcode
 import expo.modules.strongroomvault.core.BarcodeResult
@@ -46,6 +52,7 @@ import expo.modules.strongroomvault.core.Browsers
 import expo.modules.strongroomvault.core.CommonPasswords
 import expo.modules.strongroomvault.core.CsvExport
 import expo.modules.strongroomvault.core.Entry
+import expo.modules.strongroomvault.core.EntryCounts
 import expo.modules.strongroomvault.core.GoogleImport
 import expo.modules.strongroomvault.core.HealthReport
 import expo.modules.strongroomvault.core.HEADER_CHECK
@@ -55,6 +62,7 @@ import expo.modules.strongroomvault.core.ImportResult
 import expo.modules.strongroomvault.core.KdfOutOfRange
 import expo.modules.strongroomvault.core.MigrationImport
 import expo.modules.strongroomvault.core.Otp
+import expo.modules.strongroomvault.core.PasswordGenerator
 import expo.modules.strongroomvault.core.PasswordHealth
 import expo.modules.strongroomvault.core.LostState
 import expo.modules.strongroomvault.core.RecoveryKey
@@ -83,6 +91,8 @@ private const val SYNC_EVENT = "onSync"
 private const val PICK_CSV = 7401
 private const val SAVE_CSV = 7402
 private const val SCAN_QR = 7403
+private const val SAVE_BACKUP = 7404
+private const val PICK_BACKUP = 7405
 private const val MAX_PASS_PX = 2048
 private const val MAX_CSV_BYTES = 5 * 1024 * 1024
 internal const val KDF_REFUSED =
@@ -116,6 +126,23 @@ class StrongroomVaultModule : Module() {
 
   // Vault.touch() runs the expiry check before it refreshes, so a session that has run out is locked, not revived.
   private fun vault(): Vault = VaultHolder.get(context).also { VaultHolder.touch() }
+
+  private fun statusOf(v: Vault) =
+    mapOf(
+      "setUp" to v.isSetUp,
+      "unlocked" to v.isUnlocked,
+      "biometricEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.BIOMETRIC, false),
+      "autofillSelected" to (context.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true),
+      "autoLockMinutes" to v.autoLockMinutes,
+      "unreadable" to v.unreadable,
+      "lostSaves" to VaultHolder.lostSaves,
+      "keepAliveEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.KEEP_ALIVE, true),
+      "smsFillEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.SMS_FILL, false),
+      "expiryShare" to ExpiryShare.enabled(context),
+      "expiryNames" to ExpiryShare.names(context),
+    )
+
+  private fun rowsOf(v: Vault) = v.rows().map { mapOf("id" to it.id, "type" to it.type, "name" to it.name, "subtitle" to it.subtitle) }
 
   private fun activity(): FragmentActivity =
     appContext.currentActivity as? FragmentActivity ?: throw CodedException("NO_ACTIVITY", "Open Strongroom and try again.", null)
@@ -172,22 +199,10 @@ class StrongroomVaultModule : Module() {
       OnViewDidUpdateProps { view: SecretFieldView -> view.update() }
     }
 
-    Function("getStatus") {
-      val v = vault()
-      mapOf(
-        "setUp" to v.isSetUp,
-        "unlocked" to v.isUnlocked,
-        "biometricEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.BIOMETRIC, false),
-        "autofillSelected" to (context.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true),
-        "autoLockMinutes" to v.autoLockMinutes,
-        "unreadable" to v.unreadable,
-        "lostSaves" to VaultHolder.lostSaves,
-        "keepAliveEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.KEEP_ALIVE, true),
-        "smsFillEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.SMS_FILL, false),
-        "expiryShare" to ExpiryShare.enabled(context),
-        "expiryNames" to ExpiryShare.names(context),
-      )
-    }
+    Function("getStatus") { statusOf(vault()) }
+
+    // Re-reads after a background sync: the vault's expiry check still runs, but they are not the owner's use, so no touch.
+    Function("peekStatus") { statusOf(VaultHolder.get(context)) }
 
     Function("generateRecoveryKey") {
       vault()
@@ -197,6 +212,12 @@ class StrongroomVaultModule : Module() {
       } finally {
         key.fill(0)
       }
+    }
+
+    // A new password for the Generate button. Needs an unlocked vault like the other secret calls; the result is never logged or kept.
+    Function("generatePassword") { length: Int, symbols: Boolean ->
+      vault()
+      PasswordGenerator.generate(length, symbols)
     }
 
     AsyncFunction("setUp") Coroutine { password: String, recoveryKey: String ->
@@ -259,17 +280,18 @@ class StrongroomVaultModule : Module() {
       VaultHolder.pendingImport = null
     }
 
-    Function("rows") {
-      guard { vault().rows().map { mapOf("id" to it.id, "type" to it.type, "name" to it.name, "subtitle" to it.subtitle) } }
-    }
+    Function("rows") { guard { rowsOf(vault()) } }
+
+    Function("peekRows") { guard { rowsOf(VaultHolder.get(context)) } }
 
     Function("entry") { id: String -> guard { vault().get(id)?.let { view(id, it) } } }
 
     Function("reveal") { id: String, field: String -> guard { secret(vault(), id, field) } }
 
     // §15.5: the entry screen's live code and countdown. The code is derived here, never stored.
+    // The screen asks every second, so this is not use: no touch, or the vault never locks while a code is on screen.
     Function("totpCode") { id: String ->
-      guard { currentTotp(vault(), id).let { mapOf("code" to it.code, "secondsLeft" to it.secondsLeft, "period" to it.period) } }
+      guard { currentTotp(VaultHolder.get(context), id).let { mapOf("code" to it.code, "secondsLeft" to it.secondsLeft, "period" to it.period) } }
     }
 
     Function("copy") { id: String, field: String ->
@@ -335,39 +357,18 @@ class StrongroomVaultModule : Module() {
 
     // §15.4: the scan screen owns the camera and the parsed confirmation; this only ferries the scanned URI,
     // which is stored by Add/Edit's save. Null when the scan is cancelled.
-    AsyncFunction("scanQr") Coroutine { ->
-      val raw = awaitScan(MODE_TOTP) ?: return@Coroutine null
-      val totp = Otp.parse(raw) ?: throw CodedException("SCAN_BAD_URI", "That QR is not an authenticator code.", null)
-      mapOf("raw" to raw, "issuer" to totp.issuer, "account" to totp.account, "algorithm" to totp.algorithm.name, "digits" to totp.digits, "period" to totp.period)
-    }
+    AsyncFunction("scanQr") Coroutine { -> scanTotp(SOURCE_CAMERA) }
+
+    // §15.4, owner's decision 2026-12-02: the same scan from a picture picked in the system photo picker.
+    // The scan screen reads the picture in memory and shows the same preview; nothing keeps the picture.
+    AsyncFunction("scanQrFromPicture") Coroutine { -> scanTotp(SOURCE_PICTURE) }
 
     // §15.5: one Authenticator export batch. Each call scans, decodes and accumulates one batch;
     // the returned progress says where the sequence stands. Null when the scan is cancelled.
-    AsyncFunction("scanAuthenticatorBatch") Coroutine { ->
-      val raw = awaitScan(MODE_MIGRATION) ?: return@Coroutine null
-      val batch = withContext(Dispatchers.IO) {
-        try {
-          MigrationImport.parse(raw)
-        } catch (e: MigrationImport.ImportError) {
-          throw CodedException("MIGRATION_BAD", e.message ?: "That QR is not an Authenticator export code.", e)
-        }
-      }
-      val known = VaultHolder.pendingMigrationSize
-      if (known != null && known != batch.batchSize) {
-        throw CodedException("MIGRATION_STATE", "This export's batch count changed between QRs. Start the export again.", null)
-      }
-      // A re-scanned index replaces its batch — the natural fix for a mis-scanned QR.
-      val batches = VaultHolder.pendingMigration ?: HashMap<Int, String>().also { VaultHolder.pendingMigration = it }
-      batches[batch.batchIndex] = raw
-      if (known == null) VaultHolder.pendingMigrationSize = batch.batchSize
-      val parsed = batches.values.map { MigrationImport.parse(it) }
-      mapOf(
-        "scanned" to batches.size,
-        "total" to batch.batchSize,
-        "entries" to parsed.sumOf { it.entries.size },
-        "hotp" to parsed.sumOf { p -> p.entries.count { q -> q.type == 1L } },
-      )
-    }
+    AsyncFunction("scanAuthenticatorBatch") Coroutine { -> scanBatch(SOURCE_CAMERA) }
+
+    // The same batch read from a screenshot of the export's QR (2026-12-02).
+    AsyncFunction("scanAuthenticatorBatchFromPicture") Coroutine { -> scanBatch(SOURCE_PICTURE) }
 
     // §15.5: the review list, once every batch is scanned — which logins the codes attach to,
     // which become new logins, and the dropped counts. The commit writes exactly this.
@@ -453,7 +454,7 @@ class StrongroomVaultModule : Module() {
         if (cont.isActive) cont.resume(result.data?.getStringExtra(SCAN_TOTP_EXTRA)?.takeIf { result.resultCode == Activity.RESULT_OK })
         return@OnActivityResult
       }
-      if (result.requestCode != PICK_CSV && result.requestCode != SAVE_CSV) return@OnActivityResult
+      if (result.requestCode !in listOf(PICK_CSV, SAVE_CSV, SAVE_BACKUP, PICK_BACKUP)) return@OnActivityResult
       val cont = pendingPick ?: return@OnActivityResult
       pendingPick = null
       if (cont.isActive) cont.resume(result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK })
@@ -540,6 +541,84 @@ class StrongroomVaultModule : Module() {
         }
       }
     }
+
+    // P8: the sealed backup file, written only where the owner picks. Needs the vault unlocked; nothing from it is logged.
+    // Null for a wrong master password, checked before the picker opens, as Export all does: the file allows offline guessing.
+    AsyncFunction("saveBackup") Coroutine { password: String ->
+      if (!passwordOk(vault(), password)) return@Coroutine null
+      val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("application/octet-stream")
+        .putExtra(Intent.EXTRA_TITLE, "Strongroom backup ${LocalDate.now()}.strongroom")
+      val uri = awaitDocument(intent, SAVE_BACKUP)
+        ?: throw CodedException("BACKUP_CANCELLED", "No backup was saved because no place to save it was picked. Tap Save a backup file and choose where to save it.", null)
+      withContext(Dispatchers.IO) {
+        try {
+          val v = vault()
+          val bytes = guard { v.backup() }
+          context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw IOException("no stream")
+          EntryCounts.of(guard { v.all().values }).toMap()
+        } catch (e: Exception) {
+          // The picker already made the file: don't leave an empty or half-written one behind.
+          runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+          throw if (e is IOException || e is SecurityException) {
+            CodedException("BACKUP_FAILED", "Strongroom couldn't write the backup file. Try again and pick another place to save it.", e)
+          } else {
+            e
+          }
+        }
+      }
+    }
+
+    // Setup only: reads the picked file's shape and holds it until restoreBackup or cancelRestore. Refuses on a phone that has a vault.
+    AsyncFunction("pickBackup") Coroutine { ->
+      withContext(Dispatchers.IO) { if (VaultHolder.get(context).isSetUp) throw vaultExists() }
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+      val uri = awaitDocument(intent, PICK_BACKUP)
+      if (uri == null) {
+        null
+      } else {
+        withContext(Dispatchers.IO) {
+          val bytes = try {
+            context.contentResolver.openInputStream(uri)?.use { it.readNBytes(BackupFormat.MAX_BYTES + 1) } ?: throw IOException("no stream")
+          } catch (e: Exception) {
+            throw CodedException("BACKUP_UNREADABLE", "Strongroom couldn't read that file. Pick it again.", e)
+          }
+          val b = backupCall { BackupFormat.decode(bytes) }
+          val needsAccountKey = backupCall { VaultBackup.needsAccountKey(b) }
+          VaultHolder.pendingBackup = b
+          mapOf("needsAccountKey" to needsAccountKey)
+        }
+      }
+    }
+
+    // Null for a wrong master password or account key, else how many entries don't open on this version (kept unchanged). Everything is
+    // checked before anything is written; sync stays off afterwards.
+    AsyncFunction("restoreBackup") Coroutine { password: String, accountKey: String? ->
+      val b = VaultHolder.pendingBackup ?: throw CodedException("NO_BACKUP", "Pick the backup file again.", null)
+      val ak = accountKey?.let {
+        AccountKey.parse(it) ?: throw CodedException("BAD_ACCOUNT_KEY", "That account key isn't complete. Check it and try again.", null)
+      }
+      if (ak == null && backupCall { VaultBackup.needsAccountKey(b) }) {
+        throw CodedException("ACCOUNT_KEY_NEEDED", "This backup needs your account key as well as your master password. Type it, then try again.", null)
+      }
+      val pw = password.toCharArray()
+      try {
+        withContext(Dispatchers.IO) {
+          if (VaultHolder.get(context).isSetUp) throw vaultExists()
+          backupCall { derive { VaultHolder.sync(context).restore(b, pw, ak) } }?.let { unreadable ->
+            VaultHolder.pendingBackup = null
+            VaultHolder.afterUnlock(context, byPassword = true)
+            mapOf("unreadable" to unreadable)
+          }
+        }
+      } finally {
+        pw.fill('\u0000')
+        ak?.fill(0)
+      }
+    }
+
+    Function("cancelRestore") { VaultHolder.pendingBackup = null }
 
     AsyncFunction("setBiometric") Coroutine { enabled: Boolean, password: String? ->
       val v = vault()
@@ -873,6 +952,33 @@ class StrongroomVaultModule : Module() {
       }
     }
 
+    // "Can I get back in?" (P19), read only: the server copy pulled with the read token and opened with this phone's key, beside this phone's own counts.
+    // Nothing is uploaded, merged or recorded, and a refused or failed check leaves sync as it was.
+    AsyncFunction("checkServerCopy") Coroutine { ->
+      val v = vault()
+      withContext(Dispatchers.IO) {
+        syncCall {
+          val server = VaultHolder.sync(context).checkServerCopy()
+          val local = EntryCounts.of(v.all().values)
+          mapOf(
+            "opens" to (server.opened > 0), "server" to server.counts.toMap(), "local" to local.toMap(),
+            "unreadable" to server.unreadable, "sameHeader" to server.sameHeader,
+          )
+        }
+      }
+    }
+
+    // "Prove my recovery key" (P19): true when the typed key opens this vault's header to the key in use. Changes nothing; the key is wiped after.
+    AsyncFunction("proveRecoveryKey") Coroutine { recoveryKey: String ->
+      val v = vault()
+      val rk = RecoveryKey.parse(recoveryKey) ?: throw CodedException("BAD_RECOVERY_KEY", "That recovery key isn't complete. Check it and try again.", null)
+      try {
+        withContext(Dispatchers.Default) { guard { v.recoveryKeyOpens(rk) } }
+      } finally {
+        rk.fill(0)
+      }
+    }
+
     AsyncFunction("syncNow") Coroutine { ->
       vault()
       val r = withContext(Dispatchers.IO) { syncCall { VaultHolder.syncNow(context) } }
@@ -892,7 +998,7 @@ class StrongroomVaultModule : Module() {
     try {
       if (bytes.size > MAX_CSV_BYTES) throw CodedException("IMPORT_TOO_BIG", "That file is too big to be a Google Passwords export.", null)
       return try {
-        GoogleImport.parse(String(bytes, Charsets.UTF_8), System.currentTimeMillis())
+        GoogleImport.parse(GoogleImport.text(bytes), System.currentTimeMillis())
       } catch (e: ImportError) {
         throw CodedException("IMPORT_ERROR", e.message, e)
       }
@@ -909,10 +1015,42 @@ class StrongroomVaultModule : Module() {
     }
   }
 
-  private suspend fun awaitScan(mode: String): String? = withContext(Dispatchers.Main) {
+  private suspend fun scanTotp(source: String): Map<String, Any?>? {
+    val raw = awaitScan(MODE_TOTP, source) ?: return null
+    val totp = Otp.parse(raw) ?: throw CodedException("SCAN_BAD_URI", "That QR is not an authenticator code.", null)
+    return mapOf("raw" to raw, "issuer" to totp.issuer, "account" to totp.account, "algorithm" to totp.algorithm.name, "digits" to totp.digits, "period" to totp.period)
+  }
+
+  private suspend fun scanBatch(source: String): Map<String, Any?>? {
+    val raw = awaitScan(MODE_MIGRATION, source) ?: return null
+    val batch = withContext(Dispatchers.IO) {
+      try {
+        MigrationImport.parse(raw)
+      } catch (e: MigrationImport.ImportError) {
+        throw CodedException("MIGRATION_BAD", e.message ?: "That QR is not an Authenticator export code.", e)
+      }
+    }
+    val known = VaultHolder.pendingMigrationSize
+    if (known != null && known != batch.batchSize) {
+      throw CodedException("MIGRATION_STATE", "This export's batch count changed between QRs. Start the export again.", null)
+    }
+    // A re-scanned index replaces its batch — the natural fix for a mis-scanned QR.
+    val batches = VaultHolder.pendingMigration ?: HashMap<Int, String>().also { VaultHolder.pendingMigration = it }
+    batches[batch.batchIndex] = raw
+    if (known == null) VaultHolder.pendingMigrationSize = batch.batchSize
+    val parsed = batches.values.map { MigrationImport.parse(it) }
+    return mapOf(
+      "scanned" to batches.size,
+      "total" to batch.batchSize,
+      "entries" to parsed.sumOf { it.entries.size },
+      "hotp" to parsed.sumOf { p -> p.entries.count { q -> q.type == 1L } },
+    )
+  }
+
+  private suspend fun awaitScan(mode: String, source: String): String? = withContext(Dispatchers.Main) {
     suspendCancellableCoroutine { cont ->
       appContext.throwingActivity.startActivityForResult(
-        Intent(context, ScanActivity::class.java).putExtra(SCAN_MODE, mode),
+        Intent(context, ScanActivity::class.java).putExtra(SCAN_MODE, mode).putExtra(SCAN_SOURCE, source),
         SCAN_QR,
       )
       pendingScan?.let { if (it.isActive) it.resume(null) }
@@ -1001,6 +1139,22 @@ internal fun coded(e: IllegalStateException): Exception = when (e.message) {
   else -> e
 }
 
+private fun vaultExists() = CodedException(
+  "VAULT_EXISTS",
+  "This phone already has a vault, so a backup can't be restored over it. Delete this phone's vault first (clear Strongroom's storage in Android settings), then restore. Strongroom never merges a backup into a vault.",
+  null,
+)
+
+internal inline fun <T> backupCall(block: () -> T): T = try {
+  block()
+} catch (e: BackupError) {
+  throw when (e.message) {
+    BackupError.NEWER -> CodedException("BACKUP_NEWER", "That backup was made by a newer Strongroom. Update Strongroom, then try again.", e)
+    BackupError.DAMAGED -> CodedException("BACKUP_DAMAGED", "That backup file is damaged or was changed, so nothing was restored. Try another copy.", e)
+    else -> CodedException("NOT_A_BACKUP", "That file isn't a Strongroom backup. Pick the file you saved with Save a backup file.", e)
+  }
+}
+
 internal inline fun <T> guard(block: () -> T): T = try {
   block()
 } catch (e: IllegalStateException) {
@@ -1040,6 +1194,8 @@ private fun HealthReport.toMap() = mapOf(
   "common" to common,
   "items" to items.map { mapOf("id" to it.id, "flags" to it.flags.map { f -> f.id }, "group" to it.reuseGroup) },
 )
+
+private fun EntryCounts.toMap() = mapOf("logins" to logins, "cards" to cards, "notes" to notes, "passes" to passes)
 
 private fun SyncStatus.toMap() =
   mapOf("state" to state, "lastSyncAt" to lastSyncAt, "blocked" to blocked, "quarantined" to quarantined, "available" to available)

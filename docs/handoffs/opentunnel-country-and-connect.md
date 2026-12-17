@@ -118,3 +118,13 @@ verified facts below and do not redo that work. Follow the same handoff contract
   (auto-mode blocked it as a production deploy). Then update OpenTunnel through the Store
   on the phone and check: Country dropdown, big button connects in the chosen country.
 - Not done: commit (user didn't ask), country choice not persisted across launches.
+
+- 2026-12-02 Wave 2 (TunnelWall): "Trust my home Wi-Fi as HomeNet sees it" (off, fails closed, Wi-Fi only, waits up to about 10 s, Trusted Wi-Fi without precise location when on, `<queries>` app.netlens); the VPN notification's Disconnect or Stop blocking button needs an unlocked phone on Android 12+. The HomeNet to TunnelWall link needs Store-signed builds. Not phone-checked; Android code not compiled in the cloud run; Mac gates required.
+- 2026-12-02 Wave 3: TunnelWall relay memory and last-10 restore, no automatic list refresh on mobile data, data budget by billing day, blocked unused permissions, split-tunnel app picker. open_tunnel_vpn 199, open-tunnel-core 66. Not phone-checked; Android code not compiled in the cloud run; Mac gates required (see phone-checks.md, Wave 3).
+
+- 2026-12-02 Wave 4: Settings > Move to a new phone: settings sealed with a passphrase (PBKDF2-HMAC-SHA256 600k, AES-256-GCM). Import never turns on the VPN, Shields, Trusted Wi-Fi or the firewall; the kill switch changes only on an explicit Yes; no Wi-Fi names leave. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
+- 2026-12-02 Wave 5: the `shield` share is served only to Halo, Inflow and Deputy (single calling package). Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 5).
+- 2026-12-02 Wave 6: TunnelWall Quick Settings tile (Disconnect only after unlock; while blocking, a tap only opens the app). Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 6).
+- 2026-12-02 Wave 7 (test-and-fix): relay ranking keeps probe-answering relays first (a recent connect still counts), NaN fitness and bad VPN Gate rows fixed; auto-select moves on after a start failure. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 7).
+- 2026-12-02 Wave 9 (red team): VPN Gate download caps: 64 KB per line, 16 MB per body. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 9).
+- 2026-12-02 Wave 10: traffic meter ticks only while shown and listened to; iOS database and App Group preferences excluded from backup. Not phone-checked; Android and Swift code not compiled in the cloud run (see phone-checks.md, Wave 10).

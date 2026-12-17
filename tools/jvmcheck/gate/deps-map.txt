@@ -1,0 +1,50 @@
+# How gate builds map each dependency a module's build.gradle declares (group:artifact) to compile-only jars.
+#   maven          the declared coordinates, from Maven Central (Gradle resolves them, with their own dependencies)
+#   maven:g:a:v    other Maven Central coordinates
+#   lib:<prefix>   a jar that fetch.sh took from Maven Central into the lib folder (aar classes.jar; deps.txt lists it)
+#   stub:<name>    a signature-only stand-in set in tools/jvmcheck/android-stubs/<name> (Google Maven is blocked here)
+#   skip           nothing (a run-time-only library, or one behind a build switch that is off)
+# A file jar does not bring its dependencies, so a lib line also lists what its POM exposes at compile scope.
+# A declared dependency with no line here stops the gate: add a line, never drop the dependency.
+
+org.jetbrains.kotlinx:kotlinx-serialization-json   maven
+org.jetbrains.kotlinx:kotlinx-coroutines-core      maven
+org.jetbrains.kotlinx:kotlinx-coroutines-android   maven
+org.jetbrains.kotlin:kotlin-stdlib                 maven
+com.squareup.okhttp3:okhttp                        maven
+org.bouncycastle:bcprov-jdk18on                    maven
+com.google.zxing:core                              maven
+org.eclipse.angus:angus-mail                       maven
+
+com.facebook.react:react-android    lib:react-android maven:com.squareup.okhttp3:okhttp-urlconnection:4.9.2 lib:fbjni lib:soloader lib:nativeloader lib:annotation lib:infer-annotation lib:proguard-annotations lib:jsr305 lib:javax.inject maven:com.squareup.okhttp3:okhttp:4.9.2 stub:appcompat stub:core stub:autofill stub:tracing
+net.zetetic:sqlcipher-android       lib:sqlcipher-android stub:sqlite
+com.microsoft.onnxruntime:onnxruntime-android   lib:onnxruntime-android
+dev.ffmpegkit-maintained:ffmpeg-kit-min         lib:ffmpeg-kit-min
+com.journeyapps:zxing-android-embedded          lib:zxing-android-embedded maven:com.google.zxing:core:3.5.3
+cz.adaptech.tesseract4android:tesseract4android stub:tesseract4android
+
+androidx.work:work-runtime-ktx                  stub:work
+androidx.media3:media3-transformer              stub:media3
+androidx.media3:media3-effect                   stub:media3
+androidx.media3:media3-inspector                stub:media3
+androidx.biometric:biometric                    stub:biometric
+androidx.appcompat:appcompat                    stub:appcompat
+androidx.autofill:autofill                      stub:autofill
+androidx.sqlite:sqlite                          stub:sqlite
+androidx.health.connect:connect-client          stub:health-connect
+androidx.camera:camera-core                     stub:camera
+androidx.camera:camera-camera2                  stub:camera
+androidx.camera:camera-lifecycle                stub:camera
+androidx.camera:camera-view                     stub:camera
+
+androidx.core:core-splashscreen                  stub:core-splashscreen
+com.wireguard.android:tunnel                    lib:tunnel
+com.celzero:firestack                           lib:firestack
+# Run-time only, or behind switches that are off (expo.gif.enabled, expo.webp.enabled): nothing to compile against.
+com.facebook.react:hermes-android               skip
+com.facebook.fresco:animated-gif                skip
+com.facebook.fresco:webpsupport                 skip
+com.facebook.fresco:animated-webp               skip
+
+# expo-modules-core 3.0.30's own build.gradle (Compose off), as config=target pairs.
+@expo-modules-core  implementation=maven:org.jetbrains.kotlin:kotlin-reflect:2.1.20 implementation=stub:annotation api=maven:org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3 api=maven:org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3 api=stub:core implementation=stub:tracing implementation=lib:react-android implementation=lib:soloader implementation=lib:nativeloader implementation=lib:annotation implementation=lib:infer-annotation implementation=lib:proguard-annotations implementation=lib:jsr305 implementation=lib:javax.inject implementation=maven:com.squareup.okhttp3:okhttp:4.9.2 implementation=stub:appcompat compileOnly=lib:fbjni

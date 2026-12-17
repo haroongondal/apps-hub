@@ -216,7 +216,37 @@ class Vault(
   /** For sync, which runs without the password: a copy the caller zeroes, null while locked. Not a use, so it doesn't hold the vault open. */
   @Synchronized fun keyCopy(): ByteArray? = live()?.copyOf()
 
-  @Synchronized fun opensWith(vaultKey: ByteArray): Boolean = store.all().any { (id, s) -> VaultFormat.openEntry(vaultKey, id, s) != null }
+  /** The sealed backup file (P8): the stored header and the records as they are sealed, with a MAC under the vault key. Needs the vault unlocked. */
+  @Synchronized fun backup(): ByteArray {
+    val k = requireKey()
+    val header = store.header() ?: throw IllegalStateException("not set up")
+    return VaultBackup.write(header, store.all(), k)
+  }
+
+  /**
+   * Installs a backup the caller has opened with VaultBackup.open, on a phone with no vault, and unlocks it; returns how many records don't
+   * open on this version (kept unchanged). One atomic write replaces everything, so orphans from an earlier failed restore never mix in.
+   * A backup without the key-check record gets one.
+   */
+  @Synchronized fun installRestored(headerJson: String, records: Map<String, ByteArray>, vaultKey: ByteArray): Int {
+    check(store.header() == null) { "already set up" }
+    val k = vaultKey.copyOf()
+    return zeroOnThrow(k) {
+      val keyCheck = if (KEY_CHECK_ID in records) emptyMap() else mapOf(KEY_CHECK_ID to VaultFormat.sealEntry(k, KEY_CHECK_ID, Entry.Deleted(clock())))
+      store.replaceAll(headerJson, records + keyCheck)
+      val bad = countUnreadable(k)
+      install(k, bad)
+      bad
+    }
+  }
+
+  /** "Prove my recovery key": whether [recoveryKey] opens this vault's header to the key in use. Reads only; needs the vault unlocked. */
+  @Synchronized fun recoveryKeyOpens(recoveryKey: ByteArray): Boolean {
+    val k = requireKey() // first, so a locked vault unwraps nothing
+    return RecoveryCheck.proves(VaultFormat.unlockWithRecovery(header(), recoveryKey), k)
+  }
+
+  @Synchronized fun opensWith(vaultKey: ByteArray): Boolean =store.all().any { (id, s) -> VaultFormat.openEntry(vaultKey, id, s) != null }
 
   // The account key goes in only for a flagged header (DESIGN §10), and its copy is zeroed after the one use. [typed] stands in only when the Keystore has none.
   private inline fun <T> keyed(h: Header, typed: ByteArray? = null, block: (ByteArray?) -> T): T {

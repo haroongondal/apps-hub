@@ -150,3 +150,30 @@ test('computeSubnetForHost rejects malformed hosts and prefixes', () => {
   assert.throws(() => computeSubnetForHost('192.168.1.77', 33), RangeError);
   assert.throws(() => computeSubnetForHost('192.168.1.77', 0.5), RangeError);
 });
+
+test('/31 and /32 hosts at either end of their /24 sweep the same 254 neighbours, never the network or broadcast address', () => {
+  for (const [ip, prefix] of [['10.1.2.0', 31], ['10.1.2.1', 31], ['10.1.2.254', 31], ['10.1.2.255', 32], ['10.1.2.0', 32]] as const) {
+    const plan = computeSubnetForHost(ip, prefix);
+    assert.equal(plan.prefix, 24);
+    assert.equal(plan.clamped, true);
+    assert.equal(plan.networkIp, '10.1.2.0');
+    assert.equal(plan.broadcastIp, '10.1.2.255');
+    assert.equal(plan.hosts.length, 254);
+    assert.equal(plan.hosts[0], '10.1.2.1');
+    assert.equal(plan.hosts[253], '10.1.2.254');
+  }
+});
+
+test('the first and last addresses of the IPv4 space plan without wrapping past 32 bits', () => {
+  const low = computeSubnetForHost('0.0.0.0', 0);
+  assert.deepEqual([low.networkIp, low.broadcastIp, low.hosts[0], low.hosts.at(-1), low.hosts.length], ['0.0.0.0', '0.0.0.255', '0.0.0.1', '0.0.0.254', 254]);
+  const high = computeSubnetForHost('255.255.255.255', 32);
+  assert.deepEqual([high.networkIp, high.broadcastIp, high.hosts[0], high.hosts.at(-1), high.hosts.length], ['255.255.255.0', '255.255.255.255', '255.255.255.1', '255.255.255.254', 254]);
+  assert.ok(high.hosts.every((h) => parseIpv4(h) !== null));
+});
+
+test('a prefix that is not a whole number from 0 to 32 is refused, and so is an address with spaces or a fifth part', () => {
+  for (const p of [24.5, Number.NaN, Infinity, -1, 33]) assert.throws(() => computeSubnetForHost('192.168.1.5', p), RangeError, String(p));
+  for (const ip of [' 192.168.1.5', '192.168.1.5 ', '192.168.1.5.6', '192.168.1', '', '192.168.1.-5', '192.168.1.+5', '١٩٢.١٦٨.١.٥', '192.168.1.0x5'])
+    assert.throws(() => computeSubnetForHost(ip, 24), TypeError, ip);
+});

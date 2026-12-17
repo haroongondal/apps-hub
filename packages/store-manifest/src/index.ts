@@ -28,7 +28,9 @@ export function androidPackageFor(id: string): string | undefined {
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/, 'lowercase hex SHA-256');
 const gitSha = z.string().regex(/^[0-9a-f]{40}$/, 'lowercase 40-hex git commit');
 
-export const AndroidReleaseSchema = z.object({
+// Loose objects: a field this package does not know (written by a newer release tool) is kept on parse and on upsert, so
+// a publish never wipes it; every known field is still checked as strictly as before.
+export const AndroidReleaseSchema = z.looseObject({
   packageName: z.string().min(1),
   versionCode: z.number().int().positive(),
   versionName: z.string().min(1),
@@ -45,7 +47,7 @@ export const AndroidReleaseSchema = z.object({
     .optional(),
 });
 
-export const IosReleaseSchema = z.object({
+export const IosReleaseSchema = z.looseObject({
   bundleId: z.string().min(1),
   buildNumber: z.string().regex(/^\d+$/),
   versionName: z.string().min(1),
@@ -54,19 +56,43 @@ export const IosReleaseSchema = z.object({
   sha256: hex64,
 });
 
-export const StoreAppSchema = z.object({
+/** Longest one-line description the Store shows under an app's name. */
+export const DESCRIPTION_MAX = 120;
+
+/**
+ * One plain-text line saying what an app does. Refused before trimming, so a description is always one visible line:
+ * control and format characters (line breaks, tabs, bidi overrides, zero-width marks), surrogates, private-use and
+ * unassigned code points, line and paragraph separators, every default-ignorable code point (Hangul fillers, the
+ * grapheme joiner, variation selectors), the blank braille pattern U+2800, and more than three combining marks in a row
+ * (Urdu and Arabic need at most a vowel mark and a shadda). The trimmed text must be 1 to DESCRIPTION_MAX characters.
+ */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u3164]/u;
+const STACKED_MARKS = /\p{M}{4,}/u;
+
+export const DescriptionSchema = z
+  .string()
+  .refine((s) => !INVISIBLE.test(s), 'a description is one line of plain text, with no control or invisible characters')
+  .refine((s) => !STACKED_MARKS.test(s), 'a description cannot stack more than three combining marks on one letter')
+  .trim()
+  .min(1, 'a description cannot be empty')
+  .max(DESCRIPTION_MAX, `a description is at most ${DESCRIPTION_MAX} characters`);
+
+export const StoreAppSchema = z.looseObject({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string().min(1),
+  /** What the app does, in one line. Absent on manifests written before Wave 29; an older Store drops it. */
+  description: DescriptionSchema.optional(),
   iconUrl: z.url().optional(),
   changelog: z.string(),
   android: AndroidReleaseSchema.optional(),
   ios: IosReleaseSchema.optional(),
 });
 
-export const StoreManifestSchema = z.object({
+export const StoreManifestSchema = z.looseObject({
   schemaVersion: z.literal(1),
   generatedAt: z.iso.datetime(),
-  apps: z.array(StoreAppSchema),
+  // One entry per id, as upsertAndroidRelease writes it: a second one would be a row the release tool never updates.
+  apps: z.array(StoreAppSchema).refine((apps) => new Set(apps.map((a) => a.id)).size === apps.length, 'an app id is listed twice'),
 });
 
 export type AndroidRelease = z.infer<typeof AndroidReleaseSchema>;
@@ -85,7 +111,7 @@ export function nextVersionCode(manifest: StoreManifest, appId: string): number 
 
 export function upsertAndroidRelease(
   manifest: StoreManifest,
-  app: { id: string; name: string; changelog: string },
+  app: { id: string; name: string; changelog: string; description?: string },
   android: AndroidRelease,
   now = new Date(),
 ): StoreManifest {
@@ -93,7 +119,10 @@ export function upsertAndroidRelease(
   if (existing?.android && android.versionCode <= existing.android.versionCode) {
     throw new Error(`${app.id}: versionCode ${android.versionCode} must exceed published ${existing.android.versionCode}`);
   }
-  const updated: StoreApp = { ...existing, ...app, android };
+  // A release that brings no description keeps the published one (an undefined key must not erase it).
+  const description = app.description ?? existing?.description;
+  const updated: StoreApp = { ...existing, ...app, android, ...(description === undefined ? {} : { description }) };
+  if (description === undefined) delete updated.description;
   const apps = existing ? manifest.apps.map((a) => (a.id === app.id ? updated : a)) : [...manifest.apps, updated];
   return StoreManifestSchema.parse({ ...manifest, generatedAt: now.toISOString(), apps });
 }

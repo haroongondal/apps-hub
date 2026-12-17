@@ -1,3 +1,4 @@
+import { normalizeForSearch } from '@apps-hub/library-core';
 import type { DebitRow } from 'nexus-links';
 
 import { middayOf, type Receipt } from './receipt-parse.ts';
@@ -15,8 +16,9 @@ const DAY_MS = 86_400_000;
 const LEGAL = new Set(['ltd', 'limited', 'llc', 'pvt', 'private', 'inc', 'incorporated', 'corp', 'corporation', 'co', 'llp', 'plc', 'gmbh', 'sa', 'srl', 'the']);
 const ARABIC = /\p{Script=Arabic}/u;
 
+// The Library's search fold first, so Arabic and Urdu spellings that differ only in yeh, kaf, marks or joiners are one name.
 const normalise = (name: string): string[] =>
-  name
+  normalizeForSearch(name)
     .normalize('NFD')
     .replace(/\p{M}+/gu, '')
     .toLowerCase()

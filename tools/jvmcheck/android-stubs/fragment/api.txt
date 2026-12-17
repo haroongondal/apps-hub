@@ -1,0 +1,2 @@
+# androidx.fragment:fragment (api: activity, core, lifecycle)
+stub:activity

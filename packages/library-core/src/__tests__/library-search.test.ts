@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { Library } from '../library.ts';
+import { serialPort } from '../sql.ts';
 import { openLibrary, titles } from './helpers.ts';
+import { nodeRawSql } from './node-sql.ts';
 
 const ids = (hits: readonly { id: string }[]) => hits.map((h) => h.id);
 
@@ -115,6 +118,20 @@ test('OCR text with direction marks around English runs is found by every word',
   }
 });
 
+// Owner, 2026-12-02: Urdu keyboards type ہ and ی, Arabic text has ه, ة and ى; either may use its own digits.
+test('Urdu heh and yeh find the Arabic forms and the reverse; native digits find ASCII digits', async () => {
+  const { lib } = await openLibrary();
+  const arabic = await lib.createItem({ kind: 'scan', title: 'A', body: '\u{0645}\u{062F}\u{0631}\u{0633}\u{0629} \u{0639}\u{0644}\u{0649}' }); // مدرسة على
+  const urdu = await lib.createItem({ kind: 'scan', title: 'U', body: '\u{0628}\u{06BE}\u{0627}\u{0626}\u{06CC} \u{06F2}\u{06F0}\u{06F2}\u{06F5}' }); // بھائی ۲۰۲۵
+  const latin = await lib.createItem({ kind: 'pdf', title: 'L', body: 'Invoice 2231 park\u{00AD}ing' });
+  assert.deepEqual(ids(await lib.search('\u{0645}\u{062F}\u{0631}\u{0633}\u{06C1}')), [arabic.id]); // مدرسہ
+  assert.deepEqual(ids(await lib.search('\u{0639}\u{0644}\u{06CC}')), [arabic.id]); // علی
+  assert.deepEqual(ids(await lib.search('\u{0628}\u{0647}\u{0627}\u{0626}\u{064A}')), [urdu.id]); // بهائي
+  assert.deepEqual(ids(await lib.search('2025')), [urdu.id]);
+  assert.deepEqual(ids(await lib.search('\u{0662}\u{0662}\u{0663}\u{0661}')), [latin.id]); // ٢٢٣١
+  assert.deepEqual(ids(await lib.search('parking')), [latin.id]);
+});
+
 test('list: scope, kind, sort and paging', async () => {
   const { lib } = await openLibrary();
   const work = await lib.createFolder('Work', null);
@@ -160,4 +177,14 @@ test('searching a word answers in under 300 ms on 500 items of 20 pages each', a
   const ms = performance.now() - started;
   assert.ok(hits.length > 0);
   assert.ok(ms < 300, `search took ${ms.toFixed(0)} ms`);
+});
+
+test('a full tie (same words, same time) lists the newest first, as list does', async () => {
+  let n = 0;
+  const lib = await Library.open(serialPort(nodeRawSql()), { now: () => 5_000, newId: () => (++n).toString(36).padStart(16, '0') });
+  const made = [];
+  for (let i = 0; i < 3; i++) made.push((await lib.createItem({ kind: 'scan', title: 'Same', body: 'same words' })).id);
+  const listed = ids(await lib.list({ everywhere: true }));
+  assert.deepEqual(listed, [...made].reverse());
+  assert.deepEqual(ids(await lib.search('same')), listed);
 });

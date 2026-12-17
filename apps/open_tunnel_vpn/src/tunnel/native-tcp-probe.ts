@@ -9,7 +9,7 @@
  * input (AGENTS: probing failure keeps static ping as fallback). The socket
  * itself is destroyed by the native side immediately after the attempt.
  */
-import { createFirewallBinding, createOpenTunnelBinding, createProtectionBinding } from 'open-tunnel-native';
+import { createBackupBinding, createFirewallBinding, createOpenTunnelBinding, createProtectionBinding } from 'open-tunnel-native';
 
 /** Shared live binding for this app run (typed fail-fast on iOS). */
 export const openTunnelBinding = createOpenTunnelBinding();
@@ -18,6 +18,9 @@ export const openTunnelBinding = createOpenTunnelBinding();
 export const firewallBinding = createFirewallBinding();
 
 export const protectionBinding = createProtectionBinding();
+
+/** B2 sealed settings file: typed `NOT_SUPPORTED` rejects off Android. */
+export const backupBinding = createBackupBinding();
 
 export const nativeTcpProbe: (ip: string, port: number, timeoutMs: number) => Promise<number | null> =
   async (ip, port, timeoutMs) => {

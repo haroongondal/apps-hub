@@ -37,6 +37,8 @@ data class Request(
   val toolChoice: String? = null,
   val reasoningEffort: String? = null,
   val service: Service? = null,
+  // apiVersion 3 only: the spoken language for Whisper (en, ur or ar); null lets the service detect it.
+  val language: String? = null,
 ) {
   // A picture in the messages, or a Gemini thought signature in an earlier assistant turn, only Gemini can take.
   val needsGemini: Boolean
@@ -83,6 +85,7 @@ data class Request(
     private val TOOL_CHOICES = setOf("auto", "required", "none")
     private val PART_TYPES = setOf("text", "image_url")
     private val EFFORTS = setOf("low", "medium", "high")
+    val LANGUAGES = setOf("en", "ur", "ar")
     private val ROLES = setOf("system", "user", "assistant", "tool")
     private val JOBS = mapOf("chat" to Job.CHAT, "vision" to Job.VISION, "embed" to Job.EMBED, "transcribe" to Job.TRANSCRIBE)
     private val PRIORITIES = mapOf("foreground" to Priority.FOREGROUND, "background" to Priority.BACKGROUND)
@@ -96,6 +99,7 @@ data class Request(
       if (json.toByteArray().size > MAX_JSON_BYTES) {
         throw BadRequest("", "The request is over 512 KB. Send images and audio as the attachment.")
       }
+      if (tooDeep(json)) throw BadRequest("", "The request is nested more than $MAX_DEPTH levels deep.")
       val root = rootOf(json) ?: throw BadRequest("", "The request isn't a JSON object.")
       val id = root.str("requestId")?.takeIf { ID.matches(it) }
         ?: throw BadRequest("", "The requestId must be 1 to 64 letters, digits, - or _.")
@@ -148,15 +152,39 @@ data class Request(
           val segments = if (root["segments"] == null) false else {
             (root["segments"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: bad("segments must be true or false.")
           }
-          Request(id, job, priority, fileName = fileName, mime = mime, segments = segments)
+          // Like the other version 3 fields, an older request's language is ignored; the client sends version 3 whenever it sets one.
+          val language = if (version < 3 || root["language"] == null) null else root.str("language")?.takeIf { it in LANGUAGES } ?: bad("language must be en, ur or ar, or left out.")
+          Request(id, job, priority, fileName = fileName, mime = mime, segments = segments, apiVersion = version, language = language)
         }
       }
     }
 
     private fun rootOf(json: String?): JsonObject? = try {
-      Json.parseToJsonElement(json ?: "") as? JsonObject
+      if (json == null || tooDeep(json)) null else Json.parseToJsonElement(json) as? JsonObject
     } catch (e: Exception) {
       null
+    }
+
+    // kotlinx-serialization reads nested arrays by recursion, and a stack overflow is an Error nothing on the binder thread catches,
+    // so the hub counts the nesting first (brackets inside strings are text) and refuses a request deeper than any real one.
+    const val MAX_DEPTH = 64
+
+    private fun tooDeep(json: String): Boolean {
+      var depth = 0
+      var inString = false
+      var escaped = false
+      for (c in json) {
+        if (inString) {
+          if (escaped) escaped = false else if (c == '\\') escaped = true else if (c == '"') inString = false
+          continue
+        }
+        when (c) {
+          '"' -> inString = true
+          '[', '{' -> if (++depth > MAX_DEPTH) return true
+          ']', '}' -> depth--
+        }
+      }
+      return false
     }
 
     private fun messagesOf(e: JsonElement?): List<Msg>? {

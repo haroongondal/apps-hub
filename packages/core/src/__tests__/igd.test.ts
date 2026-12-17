@@ -373,6 +373,21 @@ test('listPortMappings skips an entry that is ok but malformed and carries on', 
   assert.equal(b.calls.length, 5);
 });
 
+// Any LAN device can add a mapping with any description, and the Close confirmation shows it in a sentence.
+test('listPortMappings cleans the description and client like device names (bidi overrides, line breaks, length)', async () => {
+  const b = fakeBinding((_a, request) =>
+    indexOf(request) === 0
+      ? entry(0, { NewPortMappingDescription: 'Xbox\u202E\n\nsafe, keep it ' + 'x'.repeat(100), NewInternalClient: '192.168.1.30\u2066' })
+      : indexOf(request) === 1
+        ? entry(1, { NewPortMappingDescription: '\u202E\u200B ' })
+        : soapFault(713),
+  );
+  const [first, second] = await listPortMappings(b, iface, igd);
+  assert.equal(first.description, 'Xbox safe, keep it ' + 'x'.repeat(45));
+  assert.equal(first.internalClient, '192.168.1.30');
+  assert.equal(second.description, '');
+});
+
 test('listPortMappings is empty for an off-LAN router', async () => {
   const b = fakeBinding((_a, request) => entry(indexOf(request)));
   const off = { ...igd, wan: { ...igd.wan, control: { ip: '203.0.113.9', port: 80, path: '/ctl' } } };

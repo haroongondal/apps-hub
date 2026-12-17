@@ -12,8 +12,12 @@ object Callers {
   // `uid` must come from Binder.getCallingUid() on the binder thread.
   fun identify(context: Context, uid: Int, switches: Map<String, Boolean>): Caller {
     val pm = context.packageManager
-    val pkgs = pm.getPackagesForUid(uid)?.toList().orEmpty()
-    val same = pm.checkSignatures(Process.myUid(), uid) == PackageManager.SIGNATURE_MATCH
-    return Caller(uid, pkgs.firstOrNull().orEmpty(), decideCallers(pkgs, same, switches, context.packageName))
+    return from(uid, pm.getPackagesForUid(uid)?.toList(), pm.checkSignatures(Process.myUid(), uid), switches, context.packageName)
+  }
+
+  /** What identify decides from Android's answers: the uid's packages and checkSignatures(hub, uid). Pure, so JVM tests drive it. */
+  fun from(uid: Int, packages: List<String>?, signatureResult: Int, switches: Map<String, Boolean>, hubPackage: String): Caller {
+    val pkgs = packages.orEmpty()
+    return Caller(uid, pkgs.firstOrNull().orEmpty(), decideCallers(pkgs, signatureResult == PackageManager.SIGNATURE_MATCH, switches, hubPackage))
   }
 }

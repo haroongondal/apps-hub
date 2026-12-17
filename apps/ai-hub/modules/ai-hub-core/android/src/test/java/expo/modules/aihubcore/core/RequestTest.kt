@@ -168,6 +168,18 @@ class RequestTest {
     rejects(json("transcribe", "$base,\"segments\":1"), "true or false")
   }
 
+  @Test fun transcribeLanguageRidesVersionThreeAndIsOneOfTheOffered() {
+    val base = "\"fileName\":\"n.m4a\",\"mime\":\"audio/mp4\""
+    for (lang in listOf("en", "ur", "ar")) assertEquals(lang, Request.parse(json("transcribe", "$base,\"language\":\"$lang\"", version = "3")).language)
+    assertNull(Request.parse(json("transcribe", base, version = "3")).language)
+    assertNull(Request.parse(json("transcribe", "$base,\"segments\":true", version = "2")).language)
+    // An older request never had a language: the field is ignored, as the other version 3 fields are.
+    assertNull(Request.parse(json("transcribe", "$base,\"language\":\"ur\"", version = "2")).language)
+    rejects(json("transcribe", "$base,\"language\":\"fr\"", version = "3"), "en, ur or ar")
+    rejects(json("transcribe", "$base,\"language\":\"ur\\r\\nX: y\"", version = "3"), "en, ur or ar")
+    rejects(json("transcribe", "$base,\"language\":7", version = "3"), "en, ur or ar")
+  }
+
   @Test fun rejectsUnknownApiVersion() {
     rejects(json(version = "0"), "unknown")
     rejects(json(version = "\"1\""), "no apiVersion")
@@ -191,7 +203,47 @@ class RequestTest {
     rejects(big, "512 KB", id = "")
   }
 
+  // Urdu and Arabic letters are 2 bytes in UTF-8 and an emoji is 4, so the cap counts bytes, never characters.
+  @Test fun urduArabicAndEmojiAreCountedInBytesAtTheLimit() {
+    fun chat(text: String) = json(extra = """"messages":[{"role":"user","content":"$text"}]""")
+    val room = Request.MAX_JSON_BYTES - chat("").toByteArray().size
+    val urdu = "کیا حال ہے؟ مرحبا"
+    val fill = { bytes: Int -> "\uD83D\uDE00".repeat(bytes / 4) + "a".repeat(bytes % 4) }
+    val atCap = chat(urdu + fill(room - urdu.toByteArray().size))
+    assertEquals(Request.MAX_JSON_BYTES, atCap.toByteArray().size)
+    val parsed = Request.parse(atCap)
+    assertTrue((parsed.messages.last().json["content"] as JsonPrimitive).content.startsWith(urdu))
+    rejects(chat(urdu + fill(room - urdu.toByteArray().size + 1)), "512 KB", id = "")
+    // Fewer characters than the cap, but more bytes.
+    rejects(chat("ک".repeat(room / 2 + 1)), "512 KB", id = "")
+  }
+
+  @Test fun embedKeepsRtlTextAndEmojiAsSentButRefusesAnEmptyOne() {
+    val texts = listOf("مرحبا بالعالم", "آج موسم اچھا ہے \u200F!", "\uD83D\uDC4D\uD83C\uDFFD")
+    val r = Request.parse(json("embed", "\"texts\":[${texts.joinToString(",") { "\"$it\"" }}]"))
+    assertEquals(texts, r.texts)
+    rejects(json("embed", "\"texts\":[\"a\",\"\"]"), "non-empty")
+    rejects(json("embed", "\"texts\":[\"a\",null]"), "non-empty")
+    rejects(json("embed", "\"texts\":\"a\""), "non-empty")
+  }
+
   @Test fun rejectsNotJson() = rejects("not json", "JSON object", id = "")
+
+  // kotlinx-serialization reads nested arrays by recursion: a request of many [ used to overflow the stack, an Error that nothing on the
+  // binder thread catches, so one app's bad request (or a refused app's, through idOf) stopped the hub for every app.
+  @Test fun aDeeplyNestedRequestIsABadRequestNotAStackOverflow() {
+    val n = 250_000
+    val deep = "[".repeat(n) + "]".repeat(n)
+    rejects(deep, "nested", id = "")
+    rejects(json(extra = """"messages":[{"role":"user","content":${deep.take(2 * 200)}}]"""), "nested", id = "")
+    rejects(json(extra = """"messages":[{"role":"user","content":${"[".repeat(n / 2)}${"]".repeat(n / 2)}}]"""), "nested", id = "")
+    assertEquals("", Request.idOf(deep))
+    assertEquals("", Request.idOf("""{"requestId":"r1","x":${deep}}"""))
+    // Brackets inside strings are text, and a tool schema nested a few dozen levels still parses.
+    val schema = (1..40).fold("""{"type":"string"}""") { inner, _ -> """{"type":"array","items":$inner}""" }
+    val ok = Request.parse(json(extra = """"messages":[{"role":"user","content":"${"[".repeat(1000)}\\\"{"}],"tools":[{"name":"t","parameters":$schema}]"""))
+    assertEquals(1, ok.tools.size)
+  }
 
   @Test fun rejectsChatWithoutMessages() {
     rejects(json(extra = ""), "needs messages")

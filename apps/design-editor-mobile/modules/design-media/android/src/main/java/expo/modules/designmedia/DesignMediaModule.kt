@@ -5,8 +5,10 @@ import android.net.Uri
 import expo.modules.designmedia.android.Access
 import expo.modules.designmedia.android.CleanupTool
 import expo.modules.designmedia.android.CleanupTrash
+import expo.modules.designmedia.android.ReelCandidates
 import expo.modules.designmedia.android.CodecReport
 import expo.modules.designmedia.android.CompositionView
+import expo.modules.designmedia.android.DesignIntake
 import expo.modules.designmedia.android.DesignSaves
 import expo.modules.designmedia.android.Handoffs
 import expo.modules.designmedia.android.Heartbeat
@@ -15,6 +17,8 @@ import expo.modules.designmedia.android.MediaJobService
 import expo.modules.designmedia.android.PhotoSearch
 import expo.modules.designmedia.android.Probe
 import expo.modules.designmedia.android.Shares
+import expo.modules.designmedia.android.SongBeats
+import expo.modules.designmedia.android.SongPreview
 import expo.modules.designmedia.android.Thumbs
 import expo.modules.designmedia.android.Waveform
 import expo.modules.designmedia.vision.Vision
@@ -45,7 +49,7 @@ class DesignMediaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DesignMedia")
 
-    Events(MediaJobService.EVENT_PROGRESS, MediaJobService.EVENT_QUEUE, Vision.EVENT_PROGRESS, Shares.EVENT)
+    Events(MediaJobService.EVENT_PROGRESS, MediaJobService.EVENT_QUEUE, Vision.EVENT_PROGRESS, Shares.EVENT, DesignIntake.EVENT, SongPreview.EVENT)
 
     View(CompositionView::class) {
       Events("onPosition", "onEnded", "onError")
@@ -58,11 +62,14 @@ class DesignMediaModule : Module() {
 
     OnCreate {
       MediaJobService.listener = { name, body -> sendEvent(name, body) }
+      SongPreview.listener = { name, body -> sendEvent(name, body) }
       appContext.reactContext?.let(Heartbeat::touch)
     }
 
     OnDestroy {
       MediaJobService.listener = null
+      SongPreview.stop()
+      SongPreview.listener = null
       Handoffs.dropDeputy()
     }
 
@@ -71,10 +78,15 @@ class DesignMediaModule : Module() {
       readScope.launch {
         runCatching { Shares.capture(context, intent) }
         if (Shares.hasPending()) sendEvent(Shares.EVENT, emptyMap<String, Any?>())
+        runCatching { DesignIntake.capture(context, intent) }
+        if (DesignIntake.hasPending()) sendEvent(DesignIntake.EVENT, emptyMap<String, Any?>())
       }
     }
 
-    OnActivityEntersBackground { CompositionView.pauseAll() }
+    OnActivityEntersBackground {
+      CompositionView.pauseAll()
+      SongPreview.stop()
+    }
 
     OnActivityResult { _, result ->
       CleanupTrash.onResult(context, result.requestCode, result.resultCode)
@@ -86,7 +98,15 @@ class DesignMediaModule : Module() {
       appContext.reactContext?.let(Heartbeat::touch)
     }
 
+    // Free songs: Play streams a Freesound preview (checked by SongHost), Stop ends it; Paste reads the clipboard once.
+    AsyncFunction("playSong") { id: String, url: String -> SongPreview.play(id, url) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopSong") { SongPreview.stop() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("pasteText") { SongPreview.paste(context) }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("takeShare") { Shares.take(context, appContext.currentActivity?.intent) }.runOnQueue(readScope)
+
+    // A design file shared or opened with the app: the copy in the app's own folder, or null; the editor opens it on the owner's tap
+    AsyncFunction("takeDesign") { DesignIntake.take(context, appContext.currentActivity?.intent) }.runOnQueue(readScope)
 
     AsyncFunction("probe") { uri: String -> Probe.read(context, Uri.parse(uri)) }
 
@@ -159,8 +179,23 @@ class DesignMediaModule : Module() {
 
     AsyncFunction("releasePhotoSearch") { PhotoSearch.release() }
 
+    // The reel picker's candidates and faces (ReelCandidates): measured on the phone, kept in the app's own folder.
+    AsyncFunction("reelCandidates") { fromMs: Double, toMs: Double, uris: List<String>?, query: String? ->
+      ReelCandidates.list(context, fromMs.toLong(), toMs.toLong(), uris, query)
+    }.runOnQueue(readScope)
+
+    // The reel's song: its beats, found and cached on the phone (SongBeats); null when it has no sound or is too short.
+    AsyncFunction("reelBeats") { uri: String -> SongBeats.find(context, uri) }.runOnQueue(readScope)
+
+    AsyncFunction("reelFaces") { uris: List<String> -> ReelCandidates.faces(context, uris) }.runOnQueue(readScope)
+
     AsyncFunction("photosTaken") { fromMs: Double, toMs: Double, uris: List<String>? ->
       Handoffs.photosTaken(context, fromMs.toLong(), toMs.toLong(), uris)
+    }.runOnQueue(readScope)
+
+    // The reel screen's suggestions: photos per local day, all of them counted.
+    AsyncFunction("photoDayCounts") { fromMs: Double, toMs: Double ->
+      Handoffs.photoDayCounts(context, fromMs.toLong(), toMs.toLong())
     }.runOnQueue(readScope)
 
     AsyncFunction("proposeDeputyTask") { task: String, apps: List<String>, promise: Promise ->
@@ -172,6 +207,8 @@ class DesignMediaModule : Module() {
     AsyncFunction("openApp") { target: String -> Handoffs.openApp(appContext.currentActivity, context, target) }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("cleanupGroups") { options: Map<String, Any?>? -> CleanupTool.groups(context, options) }.runOnQueue(readScope)
+
+    AsyncFunction("reelQuality") { uris: List<String> -> CleanupTool.reelQuality(context, uris) }.runOnQueue(readScope)
 
     AsyncFunction("trashPhotos") { uris: List<String>, promise: Promise ->
       CleanupTrash.start(context, appContext.currentActivity, TrashAction.TRASH, uris, promise)
@@ -208,5 +245,8 @@ class DesignMediaModule : Module() {
     AsyncFunction("saveExport") { name: String, ext: String, base64: String ->
       DesignSaves.publish(context, name, ext, null, base64, null)
     }
+
+    // Share after Save: only the file this app saved last, named by the path saveJson or saveExport returned
+    AsyncFunction("shareSaved") { path: String -> Intents.share(context, DesignSaves.lastSaved(path)) }
   }
 }

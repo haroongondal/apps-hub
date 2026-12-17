@@ -175,6 +175,24 @@ export interface EmailRecoveryStatus {
   keyUnseen: boolean;
 }
 
+export interface EntryCounts {
+  logins: number;
+  cards: number;
+  notes: number;
+  passes: number;
+}
+
+// "Can I get back in?": the server copy, pulled with the read token and opened with this phone's key, beside this phone's own counts. Counts only.
+// opens is false when no row of it opens with this phone's key; unreadable counts the rows that don't; sameHeader is false when the server holds other vault settings
+// (usually a new master password or recovery key that hasn't synced yet).
+export interface ServerCopyCheck {
+  opens: boolean;
+  server: EntryCounts;
+  local: EntryCounts;
+  unreadable: number;
+  sameHeader: boolean;
+}
+
 // What a lost-access (or email sign-in) claim on this phone has reached; releaseAt is null until the owner opens the emailed link.
 export type LostAccessState = { state: 'none' } | { state: 'waiting'; releaseAt: number | null } | { state: 'ready' };
 
@@ -192,7 +210,11 @@ export interface SyncReport {
 // WRONG_SETUP_TOKEN, BAD_ACCOUNT_KEY, BAD_EMAIL, SYNC_FIRST, NOT_WAITING_FOR_CODE, LOST_STILL_ALIVE, LOST_NOT_READY, LOST_DIFFERENT_ACCOUNT, MAIL_FAILED, VAULT_MOVED, ...) and an owner-ready message.
 export interface StrongroomVaultApi {
   getStatus(): Status;
+  // getStatus and rows for re-reads the owner didn't ask for (after a background sync): same expiry check, but not counted as use.
+  peekStatus(): Status;
   generateRecoveryKey(): string;
+  // A random password of length 8 to 64 (other values are clamped); symbols false gives letters and digits only. Needs an unlocked vault.
+  generatePassword(length: number, symbols: boolean): string;
   setUp(password: string, recoveryKey: string): Promise<void>;
   unlock(password: string): Promise<boolean>;
   unlockWithBiometric(): Promise<boolean>;
@@ -200,6 +222,7 @@ export interface StrongroomVaultApi {
   recover(recoveryKey: string, newPassword: string, accountKey?: string): Promise<boolean>;
   lock(): void;
   rows(): Row[];
+  peekRows(): Row[];
   entry(id: string): EntryView | null;
   reveal(id: string, field: 'password' | 'number' | 'cvc' | 'code'): string;
   copy(id: string, field: 'username' | 'password' | 'number' | 'cvc' | 'totp'): void;
@@ -212,10 +235,15 @@ export interface StrongroomVaultApi {
   // Opens the camera and shows the parsed code for confirmation; null when the scan is cancelled.
   // The raw URI is stored by the following save. It carries the secret, so nothing but save holds it.
   scanQr(): Promise<(TotpInfo & { raw: string }) | null>;
+  // §15.4 (owner, 2026-12-02): the same scan from a picture picked in the system photo picker, read in
+  // memory on the phone and never kept; the same preview, and null when the picker or the screen is cancelled.
+  scanQrFromPicture(): Promise<(TotpInfo & { raw: string }) | null>;
   pickGoogleCsv(): Promise<ImportPreview | null>;
   commitImport(): number;
   // §15.5: scan the Authenticator export's batch QRs one by one, then review and commit once.
   scanAuthenticatorBatch(): Promise<AuthenticatorProgress | null>;
+  // One export batch read from a screenshot of its QR, the same way as scanQrFromPicture.
+  scanAuthenticatorBatchFromPicture(): Promise<AuthenticatorProgress | null>;
   authenticatorReview(): AuthenticatorReview;
   commitAuthenticatorImport(): AuthenticatorCommit;
   cancelAuthenticatorImport(): void;
@@ -252,6 +280,20 @@ export interface StrongroomVaultApi {
   // accountKey is needed only on a phone that holds none (a new phone, or one whose Keystore lost it); nothing can check it, so ask for it twice.
   recoverSync(recoveryKey: string, newPassword: string, accountKey?: string): Promise<void>;
   syncNow(): Promise<SyncReport>;
+  // P8: writes the sealed backup file (header and sealed records, never plaintext) where the owner picks; the counts are what it holds.
+  // Null for a wrong master password, checked before the picker opens. Rejects with BACKUP_CANCELLED when no place was picked, BACKUP_FAILED when the file couldn't be written (the half-made file is deleted), LOCKED.
+  saveBackup(password: string): Promise<EntryCounts | null>;
+  // Setup only: null when no file was picked. Rejects with VAULT_EXISTS on a phone that has a vault, NOT_A_BACKUP, BACKUP_NEWER, BACKUP_DAMAGED.
+  pickBackup(): Promise<{ needsAccountKey: boolean } | null>;
+  // Null for a wrong master password or account key. Checks everything before writing, then installs and unlocks the vault with sync off;
+  // unreadable counts entries this version can't open, kept unchanged.
+  // Rejects with BACKUP_DAMAGED, ACCOUNT_KEY_NEEDED, BAD_ACCOUNT_KEY, VAULT_EXISTS, NO_BACKUP, KDF_OUT_OF_RANGE.
+  restoreBackup(password: string, accountKey?: string): Promise<{ unreadable: number } | null>;
+  cancelRestore(): void;
+  // Read only: uploads, merges and records nothing, and a failure leaves sync as it was. Rejects with SYNC_OFF, SYNC_SIGN_IN, SYNC_OFFLINE, SYNC_SERVER or LOCKED.
+  checkServerCopy(): Promise<ServerCopyCheck>;
+  // True when the typed key opens this vault's header to the key in use; changes nothing. BAD_RECOVERY_KEY for one that isn't 32 characters of the key alphabet.
+  proveRecoveryKey(recoveryKey: string): Promise<boolean>;
   // A data:image/png;base64 barcode on a white background; rejects with a plain message when the stored code is not valid for its format. Needs an unlocked vault.
   passImage(id: string, widthPx: number): Promise<string>;
   // Arms the NFC tag for 60 s (a URI record for an http(s) code, else text). Rejects when the phone has no NFC, NFC is off, the vault is locked or the code is too long. Same auth gate as showing a card number.

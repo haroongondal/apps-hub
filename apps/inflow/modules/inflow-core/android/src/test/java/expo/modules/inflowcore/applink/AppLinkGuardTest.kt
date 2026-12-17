@@ -204,4 +204,16 @@ class AppLinkGuardTest {
       assertEquals(c.getValue("name").jsonPrimitive.content, c.getValue("ok").jsonPrimitive.boolean, verdict is ExtrasCheck.Ok)
     }
   }
+
+  // AppLinkCaller.allowed reads Android's answers; decideFrom is the whole decision over them.
+  @Test fun theProviderCallerCheckMapsAndroidsAnswersOntoDecide() {
+    val granted = android.content.pm.PackageManager.PERMISSION_GRANTED
+    val denied = android.content.pm.PackageManager.PERMISSION_DENIED
+    val match = android.content.pm.PackageManager.SIGNATURE_MATCH
+    val others = listOf(1, -1, -2, -3, -4)
+    assertTrue(AppLinkCaller.decideFrom(10_123, 10_123, denied, -3))
+    assertTrue(AppLinkCaller.decideFrom(10_200, 10_123, granted, match))
+    assertFalse(AppLinkCaller.decideFrom(10_200, 10_123, denied, match))
+    for (r in others) assertFalse("$r", AppLinkCaller.decideFrom(10_200, 10_123, granted, r))
+  }
 }

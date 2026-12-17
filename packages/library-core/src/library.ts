@@ -70,6 +70,12 @@ export const SOURCE_APPS: readonly SourceApp[] = ['inflow', 'clipboard', 'deputy
 
 const isSourceApp = (app: unknown): app is SourceApp => SOURCE_APPS.includes(app as SourceApp);
 const isTime = (ms: unknown): ms is number => Number.isSafeInteger(ms) && (ms as number) >= 0;
+const isCalendarDay = (day: string): boolean => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+};
 function checkApp(app: unknown): asserts app is SourceApp {
   if (!isSourceApp(app)) throw new LibraryError('invalid_source', `Nexus does not read items from "${String(app)}"`);
 }
@@ -155,12 +161,19 @@ async function folderIn(q: SqlPort, id: string): Promise<Folder> {
   if (!row) throw new LibraryError('not_found', `No folder ${id}`);
   return toFolder(row);
 }
+/**
+ * Folder and tag names are the same name when they differ only in case, in any script ("École" and "école"). SQLite's
+ * NOCASE folds ASCII letters only, so names are compared here; it still orders lists.
+ */
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 async function assertNameFree(q: SqlPort, parentId: string | null, name: string, exceptId: string | null) {
-  const clash = await q.first(
-    "SELECT 1 AS x FROM folders WHERE ifnull(parent_id, '') = ifnull(?, '') AND name = ? COLLATE NOCASE AND id <> ?",
-    [parentId, name, exceptId ?? ''],
-  );
-  if (clash) throw new LibraryError('duplicate_name', `A folder named "${name}" already exists here`);
+  const siblings = await q.all("SELECT name FROM folders WHERE ifnull(parent_id, '') = ifnull(?, '') AND id <> ?", [parentId, exceptId ?? '']);
+  if (siblings.some((f) => sameName(f.name as string, name))) throw new LibraryError('duplicate_name', `A folder named "${name}" already exists here`);
+}
+async function tagNamed(q: SqlPort, name: string, exceptId = ''): Promise<string | undefined> {
+  const all = await q.all('SELECT id, name FROM tags WHERE id <> ? ORDER BY rowid', [exceptId]);
+  return all.find((t) => sameName(t.name as string, name))?.id as string | undefined;
 }
 async function tagsIn(q: SqlPort, itemId: string): Promise<Tag[]> {
   const rows = await q.all(
@@ -200,6 +213,8 @@ export class Library {
     if (fk?.foreign_keys !== 1) {
       throw new Error('Library needs PRAGMA foreign_keys = ON on its connection, or deletes would not cascade');
     }
+    // expo-sqlite is not built with SQLITE_SECURE_DELETE: without this a deleted row's text stays in the file's free space.
+    await db.exec('PRAGMA secure_delete = ON');
     await migrate(db, 'library', LIBRARY_STEPS);
     return new Library(db, deps);
   }
@@ -311,6 +326,15 @@ export class Library {
       await tx.run('DELETE FROM items WHERE id = ?', [id]);
       await pruneTags(tx);
     });
+    await this.dropOldPages();
+  }
+
+  /**
+   * After a delete: copies the WAL into the file (where secure_delete has zeroed the freed space) and cuts the -wal file to
+   * nothing, so the old page images that still hold the deleted text do not stay in it. Busy readers only delay this.
+   */
+  private async dropOldPages(): Promise<void> {
+    await this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   async list(q: {
@@ -318,13 +342,14 @@ export class Library {
     everywhere?: boolean;
     kind?: ItemKind;
     tagId?: string;
-    sort?: 'recent' | 'title';
+    /** recent: last changed first; created: last added first; title: A to Z. */
+    sort?: 'recent' | 'title' | 'created';
     limit?: number;
     offset?: number;
     /** Leaves out items read from other apps (item_sources). */
     ownOnly?: boolean;
   }): Promise<Item[]> {
-    const order = q.sort === 'title' ? 'i.title COLLATE NOCASE, i.rid' : 'i.updated_at DESC, i.rid DESC';
+    const order = q.sort === 'title' ? 'i.title COLLATE NOCASE, i.rid' : q.sort === 'created' ? 'i.created_at DESC, i.rid DESC' : 'i.updated_at DESC, i.rid DESC';
     const kind = q.kind ?? null;
     const tagId = q.tagId ?? null;
     const rows = await this.db.all(
@@ -353,7 +378,7 @@ export class Library {
        WHERE items_fts MATCH ?
          AND (? IS NULL OR i.kind = ?)
          AND (? IS NULL OR EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = i.id AND t.tag_id = ?))
-       ORDER BY bm25(items_fts, 10.0, 1.0), i.updated_at DESC
+       ORDER BY bm25(items_fts, 10.0, 1.0), i.updated_at DESC, i.rid DESC
        LIMIT ?`,
       [match, kind, kind, tagId, tagId, q.limit ?? DEFAULT_SEARCH_LIMIT],
     );
@@ -415,14 +440,9 @@ export class Library {
   async deleteFolder(id: string): Promise<void> {
     await this.db.transaction(async (tx) => {
       const { parentId } = await folderIn(tx, id);
-      const clash = await tx.first(
-        `SELECT c.name FROM folders c
-         WHERE c.parent_id = ?
-           AND EXISTS (SELECT 1 FROM folders s
-                       WHERE ifnull(s.parent_id, '') = ifnull(?, '') AND s.id <> ? AND s.name = c.name COLLATE NOCASE)
-         LIMIT 1`,
-        [id, parentId, id],
-      );
+      const children = await tx.all('SELECT name FROM folders WHERE parent_id = ? ORDER BY name COLLATE NOCASE, id', [id]);
+      const siblings = await tx.all("SELECT name FROM folders WHERE ifnull(parent_id, '') = ifnull(?, '') AND id <> ?", [parentId, id]);
+      const clash = children.find((c) => siblings.some((s) => sameName(s.name as string, c.name as string)));
       if (clash) {
         throw new LibraryError('duplicate_name', `A folder named "${clash.name}" already exists one level up; rename one of them first`);
       }
@@ -477,13 +497,13 @@ export class Library {
     const clean = cleanName(name, MAX_NAME, 'Tag name');
     return this.db.transaction(async (tx) => {
       await tagIn(tx, id);
-      const clash = await tx.first('SELECT id FROM tags WHERE name = ? COLLATE NOCASE AND id <> ?', [clean, id]);
+      const clash = await tagNamed(tx, clean, id);
       if (!clash) {
         await tx.run('UPDATE tags SET name = ? WHERE id = ?', [clean, id]);
         return tagIn(tx, id);
       }
       if (!opts.merge) throw new LibraryError('duplicate_name', `A tag named "${clean}" already exists`);
-      const target = clash.id as string;
+      const target = clash;
       await tx.run('INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, ? FROM item_tags WHERE tag_id = ?', [target, id]);
       await tx.run('DELETE FROM tags WHERE id = ?', [id]);
       return tagIn(tx, target);
@@ -611,6 +631,9 @@ export class Library {
       await tx.run('DELETE FROM items WHERE id = ?', [row.item_id]);
       await pruneTags(tx);
       return true;
+    }).then(async (deleted) => {
+      if (deleted) await this.dropOldPages();
+      return deleted;
     });
   }
 
@@ -627,6 +650,9 @@ export class Library {
         [SOURCE_FOLDERS[app]],
       );
       return n;
+    }).then(async (n) => {
+      await this.dropOldPages();
+      return n;
     });
   }
 
@@ -641,6 +667,20 @@ export class Library {
 
   async getDue(itemId: string): Promise<number | null> {
     return ((await this.db.first('SELECT due_at FROM item_due WHERE item_id = ?', [itemId]))?.due_at as number | undefined) ?? null;
+  }
+
+  /** The day a document expires, YYYY-MM-DD; null clears it. Only a real calendar day is kept. */
+  async setExpiry(itemId: string, day: string | null): Promise<void> {
+    if (day !== null && !isCalendarDay(day)) throw new LibraryError('invalid_date', 'The expiry date must be a real day written YYYY-MM-DD');
+    await this.db.transaction(async (tx) => {
+      await ridOf(tx, itemId);
+      if (day === null) await tx.run('DELETE FROM item_expiry WHERE item_id = ?', [itemId]);
+      else await tx.run('INSERT INTO item_expiry (item_id, expires_on) VALUES (?, ?) ON CONFLICT(item_id) DO UPDATE SET expires_on = excluded.expires_on', [itemId, day]);
+    });
+  }
+
+  async getExpiry(itemId: string): Promise<string | null> {
+    return ((await this.db.first('SELECT expires_on FROM item_expiry WHERE item_id = ?', [itemId]))?.expires_on as string | undefined) ?? null;
   }
 
   /** [startMs, endMs). Items read from other apps are left out: the titles shared onward must be the owner's own. */
@@ -660,14 +700,13 @@ export class Library {
     const clean: string[] = [];
     for (const raw of names) {
       const name = cleanName(raw, MAX_NAME, 'Tag name');
-      if (!seen.has(name.toLowerCase())) (seen.add(name.toLowerCase()), clean.push(name));
+      if (![...seen].some((s) => sameName(s, name))) (seen.add(name), clean.push(name));
     }
     return this.db.transaction(async (tx) => {
       await ridOf(tx, itemId);
       await tx.run('DELETE FROM item_tags WHERE item_id = ?', [itemId]);
       for (const name of clean) {
-        const existing = await tx.first('SELECT id FROM tags WHERE name = ? COLLATE NOCASE', [name]);
-        let tagId = existing?.id as string | undefined;
+        let tagId = await tagNamed(tx, name);
         if (!tagId) {
           tagId = this.deps.newId();
           await tx.run('INSERT INTO tags (id, name) VALUES (?, ?)', [tagId, name]);

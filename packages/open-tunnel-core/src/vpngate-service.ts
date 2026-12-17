@@ -190,6 +190,10 @@ export class VpnGateService {
         throw new Error(`source ${source} produced no usable rows`);
       }
       return nodes;
+    } catch (error) {
+      // Stop the download of a refused or failed body; the next source is tried.
+      controller.abort();
+      throw error;
     } finally {
       if (connectTimer !== undefined) clearTimeout(connectTimer);
       if (receiveTimer !== undefined) clearTimeout(receiveTimer);

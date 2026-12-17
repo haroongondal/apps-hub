@@ -18,6 +18,16 @@ struct TcpProbeResult {
 
 let defaultProbePorts: [Int] = [80, 443, 22, 445, 5353, 8080, 62078]
 
+/// startTcpScan's per-probe timeout: missing means 350 ms, anything else is clamped to 50..2000 ms (same in Kotlin).
+let defaultTimeoutMs = 350
+let minTimeoutMs = 50
+let maxTimeoutMs = 2000
+
+func sweepTimeoutMs(_ requested: Int?) -> Int {
+  guard let requested else { return defaultTimeoutMs }
+  return min(max(requested, minTimeoutMs), maxTimeoutMs)
+}
+
 // MARK: - Shared cursor (locked counters: index + found hosts)
 
 final class SweepCursor {
@@ -53,6 +63,13 @@ enum TcpProbeEngine {
   static func probe(host ip: String, port: Int, timeoutMs: Int) -> TcpProbeResult {
     let startedAt = DispatchTime.now()
 
+    // Not a dotted IPv4 address: inet_pton would leave 0.0.0.0, which Darwin connects to this phone itself, so a bad
+    // address would read as a live host. It is offline instead, as an address Android cannot resolve is UNREACHABLE.
+    var sinAddr = in_addr()
+    guard inet_pton(AF_INET, ip, &sinAddr) == 1 else {
+      return TcpProbeResult(outcome: .unreachable, elapsedMs: nil, port: port)
+    }
+
     let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
     guard fd >= 0 else {
       return TcpProbeResult(outcome: .unreachable, elapsedMs: nil, port: port)
@@ -65,8 +82,6 @@ enum TcpProbeEngine {
     var addr = sockaddr_in()
     addr.sin_family = sa_family_t(AF_INET)
     addr.sin_port = in_port_t(UInt16(port & 0xFFFF).bigEndian)
-    var sinAddr = in_addr()
-    inet_pton(AF_INET, ip, &sinAddr)
     addr.sin_addr = sinAddr
 
     let connectResult = withUnsafePointer(to: &addr) { pointer -> Int32 in
@@ -169,7 +184,13 @@ public class NetlensCoreModule: Module {
       }
     }
 
-    AsyncFunction("startTcpScan") { (hostIps: [String], ports: [Int], timeoutMs: Int, promise: Promise) in
+    AsyncFunction("startTcpScan") { (hostIps: [String], ports: [Int], requestedTimeoutMs: Int?, promise: Promise) in
+      // NFR-1 / AGENTS rule 7: the /24 bound is re-checked natively, as TcpSweepEngine.kt does (same code and text).
+      guard hostIps.count <= 256 else {
+        promise.reject("TCP_SCAN_FAILED", "Sweep list \(hostIps.count) exceeds the 256 target bound")
+        return
+      }
+
       self.moduleLock.lock()
       let alreadyRunning = self.tcpScanRunning
       if !alreadyRunning {
@@ -184,6 +205,7 @@ public class NetlensCoreModule: Module {
       }
 
       let effectivePorts = ports.isEmpty ? defaultProbePorts : ports
+      let timeoutMs = sweepTimeoutMs(requestedTimeoutMs)
       let startedAt = DispatchTime.now()
 
       DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -491,6 +513,15 @@ public class NetlensCoreModule: Module {
 
     // Deputy is an Android app; there is nothing to hand a task to on iOS.
     AsyncFunction("proposeDeputyTask") { (_: String, _: String) -> [String: Any] in
+      ["supported": false]
+    }
+
+    // Saving and opening the device file uses Android's system file picker; iOS has none here, so the buttons stay hidden.
+    AsyncFunction("saveTextFile") { (_: String, _: String) -> [String: Any] in
+      ["supported": false]
+    }
+
+    AsyncFunction("pickTextFile") { () -> [String: Any] in
       ["supported": false]
     }
 

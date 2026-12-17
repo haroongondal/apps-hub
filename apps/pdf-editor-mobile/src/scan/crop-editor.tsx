@@ -91,7 +91,9 @@ export function CropEditor({ uri, imageWidth, imageHeight, quad, onChange }: Cro
     return { i, len, cx: (ax + bx) / 2, cy: (ay + by) / 2, angle: Math.atan2(by - ay, bx - ax) };
   });
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ width: '100%', height: size.h }}>
+    // Handles and edges sit at the photo's physical x, and drags move by physical x. Left to right even on an Urdu
+    // phone, or React Native would flip each `left` to the right edge and the handles would mirror away from the page.
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ width: '100%', height: size.h, direction: 'ltr' }}>
       {width > 0 ? (
         <>
           <Image source={{ uri }} style={{ width: size.w, height: size.h }} contentFit="fill" accessibilityLabel="Page photo" />

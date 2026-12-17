@@ -2,7 +2,7 @@
 // it loads as a plain <script> (globalThis.AiLayout) and through require() in node --test.
 (function (root) {
   const MODEL = 'openai/gpt-oss-120b'; // Groq's; the Mac swaps in the model of whichever key it uses (its own ai-keys.js), the phone's AI hub picks the model
-  const FONTS = ['Atkinson Hyperlegible Next', 'Jost', 'Playfair Display', 'Dancing Script'];
+  const FONTS = ['Atkinson Hyperlegible Next', 'Jost', 'Playfair Display', 'Dancing Script', 'Noto Naskh Arabic'];
   const TYPES = ['text', 'rect', 'circle', 'star', 'line'];
   const ALIGNS = ['left', 'center', 'right'];
   const MAX_ITEMS = 30;
@@ -52,7 +52,7 @@
       `You lay out one design page of ${W}×${H} pixels by calling the ${TOOL} tool exactly once. Reply with the tool call only.`,
       'Use only these element types: text, rect, circle, star, line.',
       'Positions and sizes are fractions of the page from 0 to 1: x and y are the centre of the element, w and h its width and height. Text size is a fraction of the shorter page side (0.01 to 0.3).',
-      `Fonts: ${FONTS.join(', ')}. Use Playfair Display or Dancing Script for display lines, Jost or Atkinson Hyperlegible Next for the rest.`,
+      `Fonts: ${FONTS.join(', ')}. Use Playfair Display or Dancing Script for display lines, Jost or Atkinson Hyperlegible Next for the rest. Use Noto Naskh Arabic for Urdu or Arabic text, and only for that.`,
       'Colours are #rrggbb. Make the page legible: strong contrast between text and what lies behind it, a clear title, generous margins, nothing outside the page, and elements listed back to front.',
       `Use at most ${MAX_ITEMS} elements and at most ${MAX_TEXT} characters per text.`,
     ].join('\n');

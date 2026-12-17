@@ -48,4 +48,14 @@ class SiblingTrustWiringTest {
     val bare = src.walk().filter { it.isFile && it.extension == "kt" && "/applink/" !in it.path }.filter { f -> val t = f.readLines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }.joinToString("\n"); calls.containsMatchIn(t) && !t.contains("AppLinkTarget.trusted") }
     assertTrue(bare.map { it.name }.toList().toString(), bare.none())
   }
+
+  // Every provider path asks first: query and update open with requireSibling(), which lets a caller through only when AppLinkCaller says
+  // yes (no context is a no); insert and delete always refuse. AutopilotProviderShareTest pins query too, but it needs Android to compile.
+  @Test fun theAutopilotProviderChecksTheCallerFirstOnEveryPath() {
+    val p = text("android/AutopilotProvider.kt")
+    for (fn in listOf("override fun query(", "override fun update(")) assertTrue(fn, p.substringAfter(fn).substringAfter("{").trimStart().startsWith("requireSibling()"))
+    assertTrue(p.contains("if (context?.let { AppLinkCaller.allowed(it) } != true) throw SecurityException("))
+    assertTrue(p.contains("override fun insert(uri: Uri, values: ContentValues?): Uri = throw UnsupportedOperationException"))
+    assertTrue(p.contains("override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int = throw UnsupportedOperationException"))
+  }
 }

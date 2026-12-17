@@ -6,6 +6,7 @@ import { isLocked, messageOf } from './call.ts';
 import { PassView } from './PassView.tsx';
 import { groupCode, parseWifi, plural } from './forms.ts';
 import { BackButton, HIDE_FROM_ACCESSIBILITY } from './parts.tsx';
+import { forgetSessionCheck } from './vault-hints.ts';
 
 type Secret = 'password' | 'number' | 'cvc' | 'code';
 // A pass code is shown, never copied: the barcode is how it's used.
@@ -16,15 +17,17 @@ const LABEL: Record<Copyable | 'code', string> = { username: 'Username', passwor
 
 interface Props {
   id: string;
+  // Shown on arrival, such as the reminder to delete the screenshot a code was read from.
+  notice?: string | null;
   onBack: () => void;
   onEdit: () => void;
   onLocked: () => void;
 }
 
-export function EntryScreen({ id, onBack, onEdit, onLocked }: Props) {
+export function EntryScreen({ id, notice = null, onBack, onEdit, onLocked }: Props) {
   const [entry, setEntry] = useState<EntryView | null>(null);
   const [revealed, setRevealed] = useState<Partial<Record<Secret, string>>>({});
-  const [message, setMessage] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'warn' | 'danger'; text: string } | null>(notice ? { tone: 'warn', text: notice } : null);
   const [deleting, setDeleting] = useState(false);
   const [code, setCode] = useState<TotpCode | null>(null);
   const [removingCode, setRemovingCode] = useState(false);
@@ -87,6 +90,7 @@ export function EntryScreen({ id, onBack, onEdit, onLocked }: Props) {
     setDeleting(false);
     try {
       Vault.remove(id);
+      forgetSessionCheck();
       onBack();
     } catch (e) {
       fail(e);

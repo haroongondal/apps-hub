@@ -46,7 +46,11 @@ test('the clipboard-core manifest follows the link rules and declares the provid
   const xml = read('main/AndroidManifest.xml');
   assert.deepEqual(auditManifest(xml), []);
   assert.match(xml, /android:authorities="com\.haroon\.clipboard\.applink"/);
-  assert.doesNotMatch(xml, /grantUriPermissions|grant-uri-permission|INTERNET/);
+  assert.doesNotMatch(xml, /INTERNET/);
+  // The link provider grants nothing. The one grantUriPermissions in the module is the non-exported image provider (manifest.test.ts pins it).
+  const withoutImages = xml.replace(/<provider\b(?:(?!\/>)[\s\S])*?clipimages[\s\S]*?<\/provider>/, '');
+  assert.doesNotMatch(withoutImages, /grantUriPermissions|grant-uri-permission/);
+  assert.equal(xml.match(/grantUriPermissions/g)?.length, 1);
 });
 
 test('the provider checks the guard and the calling package before it reads, and never writes', () => {

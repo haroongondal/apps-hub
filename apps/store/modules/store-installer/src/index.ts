@@ -21,6 +21,8 @@ export type InstallStatusName =
   | 'FAILURE_TIMEOUT'
   // Store's own stages, from the download job:
   | 'FAILURE_DOWNLOAD'
+  /** The downloaded file failed the SHA-256, package or signer check; it was deleted and nothing was installed. */
+  | 'FAILURE_VERIFY'
   | 'DOWNLOADED'
   | 'INSTALLING';
 
@@ -43,6 +45,8 @@ interface StoreInstallerApi {
   /** Starts a background download + install; progress arrives as `onInstallProgress`, the outcome as `onInstallStatus`. */
   installApk(url: string, packageName: string, name: string, sha256: string, certSha256: string): void;
   getActiveInstalls(): Promise<InstallProgress[]>;
+  /** True when the active network is metered (mobile data, or Wi-Fi marked metered). False when it is not or cannot be told. */
+  isActiveNetworkMetered(): boolean;
   canRequestPackageInstalls(): boolean;
   openInstallPermissionSettings(): void;
   setCredentials(apiUrl: string, token: string): void;
@@ -55,6 +59,8 @@ interface StoreInstallerApi {
   /** Rows of `content://<authority>/health` (at most 2, unvalidated), or null on any failure, after 3 s, or when the provider is not the sibling that `appId` (a release app id) names in the native sibling table, signed with the Store's key. */
   queryHealth(authority: string, appId: string): Promise<unknown[] | null>;
   openAppSettings(packageName: string): void;
+  /** Opens one of the owner's apps (Store's own table, signer checked natively). False when it could not. */
+  openApp(packageName: string): boolean;
   openAccessibilitySettings(): void;
   openListenerSettings(packageName: string, className: string | null): void;
   addListener(event: 'onInstallStatus', listener: (e: InstallStatusEvent) => void): { remove(): void };

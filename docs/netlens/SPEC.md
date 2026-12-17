@@ -87,7 +87,8 @@ Returns `{ localIp: string, cidrPrefix: number, gatewayIp: string | null }`.
 The JS layer owns subnet planning (see §3.5) and passes the explicit host IP
 list; the native layer:1) validates `hostIps.length ≤ 256` (defensive clamp
 re-assertion), 2) sweeps concurrently, 3) emits events in real time, 4)
-resolves when the sweep finishes.
+resolves when the sweep finishes. `timeoutMs` is per probe: missing means
+350 ms, anything else is clamped to 50..2000 ms (same rule in Kotlin and Swift).
 
 Per host: iterate ports sequentially; stop at the first non-offline outcome.
 

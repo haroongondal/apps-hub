@@ -52,6 +52,14 @@ test('sanitizeName returns null for blank or missing input', () => {
   assert.equal(sanitizeName(undefined), null);
 });
 
+test('sanitizeName returns null for a name made only of fillers that draw nothing', () => {
+  for (const blank of ['\u3164', '\u115f\u1160', '\uffa0 \uffa0', '\u2800\u2800', '\u180e', '\u034f\ufe0f', '\u17b4']) {
+    assert.equal(sanitizeName(blank), null, JSON.stringify(blank));
+  }
+  assert.equal(sanitizeName('Ali\u3164TV'), 'Ali\u3164TV');
+  assert.equal(sanitizeName('\u2764\ufe0f'), '\u2764\ufe0f');
+});
+
 test('sanitizeName strips bidi overrides but keeps ZWJ, ZWNJ, LRM and RLM', () => {
   assert.equal(sanitizeName('\u202Evt moor gniviL'), 'vt moor gniviL');
   assert.equal(sanitizeName('a\u2066b\u2069c\u202ad\u202ce'), 'abcde');

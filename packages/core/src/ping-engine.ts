@@ -4,7 +4,7 @@
  * Each hop fires 10 sequential TCP handshake probes 200ms apart through the
  * injected native binding. HARD RULE forwarded from native (AGENTS.md #2):
  * both an `open` connect AND a `refused` reply (TCP RST carrier) count as a
- * valid RTT measurement; only `timeout` / `unreachable` samples count as
+ * valid RTT measurement; only `timeout` / `unreachable` samples (and a probe the bridge fails) count as
  * packet loss. Metric math lives in computeHopMetrics() (pure, unit-tested).
  */
 import type {
@@ -137,11 +137,10 @@ export class PingEngine {
       for (let index = 0; index < probeCount; index += 1) {
         if (index > 0) await sleep(intervalMs);
         const port = ports[index % ports.length];
-        const result = await this.binding.measureTcpHandshake(
-          targetIp,
-          port,
-          timeoutMs,
-        );
+        // A probe the bridge fails (HANDSHAKE_FAILED, a lost native context) is one lost probe, not the end of the run.
+        const result = await this.binding
+          .measureTcpHandshake(targetIp, port, timeoutMs)
+          .catch((): { outcome: ProbeOutcome; rttMs: null } => ({ outcome: 'unreachable', rttMs: null }));
         const carrying =
           isRttCarryingOutcome(result.outcome) && result.rttMs !== null;
         samples.push({

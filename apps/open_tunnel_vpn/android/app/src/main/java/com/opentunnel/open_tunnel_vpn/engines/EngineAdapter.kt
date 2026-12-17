@@ -42,6 +42,9 @@ interface TunnelEngine {
    * hosts its own service and the app acts as controller. */
   val hostsThroughAppService: Boolean
 
+  /** Names this engine in its RELEASE (ServiceContracts.nextEngineSession), so the service can tell it from the one that replaced it. */
+  val session: Long
+
   fun start(config: EngineConfig): EngineStart
 
   fun stop()

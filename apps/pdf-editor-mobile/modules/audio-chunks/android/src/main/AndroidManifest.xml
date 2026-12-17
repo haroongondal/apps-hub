@@ -8,6 +8,15 @@
       android:name="expo.modules.audiochunks.android.MeetingService"
       android:exported="false"
       android:foregroundServiceType="microphone" />
+    <!-- Launcher shortcut trampoline: not exported (a shortcut starts it as Nexus itself), its own empty task, no UI.
+         It forwards only the three fixed links to MainActivity without CLEAR_TASK, so a recording in progress survives. -->
+    <activity
+      android:name="expo.modules.audiochunks.android.ShortcutActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity
       android:name="expo.modules.audiochunks.android.ShareActivity"
       android:exported="true"
@@ -30,6 +39,13 @@
         <data android:mimeType="application/pdf" />
         <data android:mimeType="image/*" />
         <data android:mimeType="audio/*" />
+      </intent-filter>
+      <!-- Open with Nexus: a PDF another app opens, from a content:// address only. It goes to the same Add to Nexus? screen. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" />
+        <data android:mimeType="application/pdf" />
       </intent-filter>
     </activity>
   </application>

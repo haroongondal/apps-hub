@@ -42,6 +42,9 @@ class NetlensCoreModule : Module() {
   private var serviceJob: kotlinx.coroutines.Job? = null
   // The one open PROPOSE_TASK hand-off; getAndSet(null) settles its promise exactly once.
   private val deputyPromise = AtomicReference<Promise?>(null)
+  // The one open save or open picker for the device file, and the text a save is waiting to write.
+  private val filePromise = AtomicReference<Promise?>(null)
+  private var pendingSaveText: String? = null
 
   override fun definition() = ModuleDefinition {
     Name("NetLensCore")
@@ -55,10 +58,17 @@ class NetlensCoreModule : Module() {
 
     OnStartObserving { }
 
-    // The health row's heartbeat: the app opened.
+    // The health row's heartbeat: the app opened. With the home Wi-Fi share on, the app opening is also a home check.
     OnCreate {
       val ctx = resolvedContext()?.applicationContext
-      if (ctx != null) moduleScope.launch(Dispatchers.IO) { runCatching { HomeWatchStore.heartbeat(ctx) } }
+      if (ctx != null) {
+        moduleScope.launch(Dispatchers.IO) {
+          runCatching { HomeWatchStore.heartbeat(ctx) }
+          runCatching { HomeWatch.checkHomeNow(ctx) }
+          // Arms the Wi-Fi wake-up only with a saved home and both switches on; otherwise it drops any old one.
+          runCatching { HomeWatch.watchWifi(ctx) }
+        }
+      }
     }
 
     AsyncFunction("getNetworkInterfaceInfo") { promise: Promise ->
@@ -82,7 +92,7 @@ class NetlensCoreModule : Module() {
       }
     }
 
-    AsyncFunction("startTcpScan") { hostIps: List<String>, ports: List<Int>, timeoutMs: Int, promise: Promise ->
+    AsyncFunction("startTcpScan") { hostIps: List<String>, ports: List<Int>, timeoutMs: Int?, promise: Promise ->
       val existing = tcpScanJob
       if (existing != null && existing.isActive) {
         promise.reject(ERR_SCAN_IN_PROGRESS, "A TCP scan is already running", null)
@@ -94,7 +104,7 @@ class NetlensCoreModule : Module() {
             val stats = TcpSweepEngine(
               hostIps = hostIps,
               ports = effectivePorts,
-              timeoutMs = timeoutMs,
+              timeoutMs = TcpProbe.sweepTimeoutMs(timeoutMs),
               newSocket = newSocket,
             ) { host ->
               postEvent(
@@ -374,7 +384,7 @@ class NetlensCoreModule : Module() {
 
     AsyncFunction("markDeviceMine") { ip: String, promise: Promise ->
       homeWatchCall(promise) { ctx ->
-        HomeWatchStore.update(ctx) { it.copy(alerts = NewDevices.acknowledge(it.alerts, ip.trim())) }
+        HomeWatchStore.update(ctx) { it.copy(alerts = NewDevices.acknowledge(it.alerts, ip.trim(), System.currentTimeMillis())) }
       }
     }
 
@@ -401,7 +411,64 @@ class NetlensCoreModule : Module() {
       }
     }.runOnQueue(Queues.MAIN)
 
+    /** Owner-started save of the device file through the system picker (ACTION_CREATE_DOCUMENT); the text is built in JS. */
+    AsyncFunction("saveTextFile") { fileName: String, text: String, promise: Promise ->
+      val activity = appContext.currentActivity
+      when {
+        activity == null || text.length > DeviceFile.MAX_BYTES -> promise.resolve(fileResult("failed"))
+        !filePromise.compareAndSet(null, promise) -> promise.resolve(fileResult("failed"))
+        else -> {
+          pendingSaveText = text
+          val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(DeviceFile.MIME)
+            .putExtra(Intent.EXTRA_TITLE, fileName.take(120))
+          runCatching { activity.startActivityForResult(intent, DeviceFile.SAVE_REQUEST_CODE) }
+            .onFailure { filePromise.getAndSet(null)?.resolve(fileResult("failed")) }
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    /** Owner-started open of a device file through the system picker (ACTION_OPEN_DOCUMENT); read-only, at most 2 MB. */
+    AsyncFunction("pickTextFile") { promise: Promise ->
+      val activity = appContext.currentActivity
+      when {
+        activity == null -> promise.resolve(fileResult("failed"))
+        !filePromise.compareAndSet(null, promise) -> promise.resolve(fileResult("failed"))
+        else -> {
+          val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+          runCatching { activity.startActivityForResult(intent, DeviceFile.OPEN_REQUEST_CODE) }
+            .onFailure { filePromise.getAndSet(null)?.resolve(fileResult("failed")) }
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
+
     OnActivityResult { _, payload ->
+      if (payload.requestCode == DeviceFile.SAVE_REQUEST_CODE || payload.requestCode == DeviceFile.OPEN_REQUEST_CODE) {
+        val promise = filePromise.getAndSet(null) ?: return@OnActivityResult
+        val text = pendingSaveText
+        pendingSaveText = null
+        val uri = if (payload.resultCode == Activity.RESULT_OK) payload.data?.data else null
+        val resolver = resolvedContext()?.contentResolver
+        if (uri == null) {
+          promise.resolve(fileResult("cancelled"))
+        } else if (resolver == null) {
+          promise.resolve(fileResult("failed"))
+        } else {
+          val save = payload.requestCode == DeviceFile.SAVE_REQUEST_CODE
+          moduleScope.launch(Dispatchers.IO) {
+            promise.resolve(
+              if (save) {
+                fileResult(if (text != null && DeviceFile.write(resolver, uri, text)) "saved" else "failed")
+              } else {
+                val read = DeviceFile.read(resolver, uri)
+                if (read == null) fileResult("failed") else fileResult("picked") + ("text" to read)
+              },
+            )
+          }
+        }
+        return@OnActivityResult
+      }
       if (payload.requestCode != DeputyProposal.REQUEST_CODE) return@OnActivityResult
       deputyPromise.getAndSet(null)?.resolve(
         deputyResult(DeputyProposal.outcome(payload.resultCode == Activity.RESULT_OK, payload.data?.getStringExtra("code"))),
@@ -410,11 +477,15 @@ class NetlensCoreModule : Module() {
 
     OnDestroy {
       deputyPromise.getAndSet(null)?.resolve(deputyResult("cancelled"))
+      filePromise.getAndSet(null)?.resolve(fileResult("cancelled"))
+      pendingSaveText = null
       moduleScope.cancel()
       tcpScanJob = null
       serviceJob = null
     }
   }
+
+  private fun fileResult(outcome: String): Map<String, Any> = mapOf("supported" to true, "outcome" to outcome)
 
   private fun deputyResult(outcome: String): Map<String, Any> = mapOf("supported" to true, "outcome" to outcome)
 
@@ -426,7 +497,7 @@ class NetlensCoreModule : Module() {
     }
     moduleScope.launch(Dispatchers.IO) {
       try {
-        promise.resolve(HomeWatchStore.status(work(context)))
+        promise.resolve(HomeWatchStore.status(work(context), HomeWatchStore.lastCheckAt(context)))
       } catch (error: Exception) {
         promise.reject("HOME_WATCH_FAILED", error.message, error)
       }

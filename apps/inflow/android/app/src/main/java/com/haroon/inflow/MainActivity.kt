@@ -17,6 +17,8 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
     super.onCreate(null)
+    // The recents list shows a plain card, not the messages behind the lock (minSdk 33, so the call is always there).
+    setRecentsScreenshotEnabled(false)
   }
 
   /**

@@ -57,3 +57,39 @@ test('the Kotlin ping is the contract CHANGED ping: Halo only, guarded by the li
   assert.match(kotlin, /sendBroadcast\(intent, AppLinkGuard\.PERMISSION\)/);
   assert.doesNotMatch(kotlin, /putExtra/);
 });
+
+test('the provider serves shield to Halo, Inflow and Deputy only, after AppLinkCaller, and only while Shields is on', () => {
+  const provider = appFile(`${NATIVE}java/expo/modules/opentunnelnative/TunnelLinkProvider.kt`);
+  const caller = provider.indexOf('AppLinkCaller.allowed(ctx)');
+  const reader = provider.indexOf('ShieldLink.shieldReader(ctx.packageManager.getPackagesForUid(Binder.getCallingUid()))');
+  assert.ok(caller > 0 && reader > caller, 'the reader check comes after AppLinkCaller');
+  assert.match(provider, /if \(reader\) ShieldLink\.shieldRows\(TunnelLinkStore\.shield\(ctx\), TunnelLinkStore\.networkWatched\) else emptyList\(\)/);
+  assert.equal(provider.split('ShieldLink.shieldRows(').length - 1, 1);
+  const link = appFile(`${NATIVE}java/expo/modules/opentunnelnative/ShieldLink.kt`);
+  assert.match(link, /SHIELD_READERS = setOf\("com\.haroon\.halo", "com\.haroon\.inflow", "com\.haroon\.deputy"\)/);
+  // shieldRows serves a row only while Shields is on (ShieldLinkTest).
+  assert.match(link, /if \(state\?\.on == true\) listOf\(/);
+});
+
+test('Inflow and Deputy keep the same shield reader, bound to this share', () => {
+  const root = new URL('../../../../', import.meta.url);
+  const kt = (rel: string) => fs.readFileSync(new URL(rel, root), 'utf8');
+  const inflow = kt('apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/core/ShieldRead.kt');
+  const deputy = kt('apps/deputy/modules/deputy-agent/android/src/main/java/expo/modules/deputyagent/core/ShieldRead.kt');
+  assert.equal(deputy.replace(/^package .*\n/, ''), inflow.replace(/^package .*\n/, ''));
+  assert.match(inflow, new RegExp(`const val AUTHORITY = "${SHIELD_SHARE.authority.replaceAll('.', '\\.')}"`));
+  assert.match(inflow, new RegExp(`const val URI = "content://\\$AUTHORITY/${SHIELD_SHARE.path}"`));
+  assert.match(inflow, new RegExp(`val COLUMNS = listOf\\(${SHIELD_SHARE.columns.map((c) => `"${c}"`).join(', ')}\\)`));
+  assert.match(inflow, new RegExp(`const val MAX_ROWS = ${SHIELD_SHARE.maxRows}\\b`));
+  assert.match(inflow, /const val TIMEOUT_MS = 2_000L/);
+});
+
+test('the shield rows in the cross-app flow fixture fit the share Inflow, Deputy and Halo read', () => {
+  const flow = JSON.parse(fs.readFileSync(new URL('../../../app-link-contract/fixtures/flows/shield.json', import.meta.url), 'utf8'));
+  assert.deepEqual(flow.columns, [...SHIELD_SHARE.columns]);
+  for (const c of flow.cases) {
+    assert.ok(c.rows.length <= SHIELD_SHARE.maxRows, c.name);
+    for (const row of c.rows) assertRowShape(SHIELD_SHARE, row);
+    assert.equal(c.showLine, c.rows.length === 1 && c.rows[0].on === 1 && c.rows[0].untrusted_now === 1, c.name);
+  }
+});

@@ -5,7 +5,7 @@ import expo.modules.deputyagent.applink.AppLinkGuard.ExtraSpec
 import expo.modules.deputyagent.applink.AppLinkGuard.ExtraType
 
 /** `context` is someone else's text and only ever travels in the untrusted block; `source` comes from the verified calling package, never an extra. */
-data class Proposal(val id: String, val task: String, val context: String, val apps: List<String>, val source: String) {
+data class Proposal(val id: String, val task: String, val context: String, val apps: List<String>, val source: String, val ref: Long? = null, val callerPkg: String? = null) {
   fun draft(createdAt: Long): Draft = Draft.of(id, task, context, null, createdAt, source, apps)
 }
 
@@ -31,14 +31,14 @@ object ProposeTask {
 
   fun isPackageName(s: String) = s.length <= 200 && PACKAGE.matches(s)
 
-  fun from(id: String, raw: Map<String, Any?>, source: String, installed: Map<String, String>): Proposal? {
+  fun from(id: String, raw: Map<String, Any?>, source: String, installed: Map<String, String>, callerPkg: String? = null): Proposal? {
     val extras = (AppLinkGuard.validateExtras(SPEC, raw) as? AppLinkGuard.ExtrasCheck.Ok)?.extras ?: return null
     val task = SharedText.clean(extras["task"] as String)
     if (task.isEmpty()) return null
     val context = SharedText.cap(SharedText.clean(extras["context"] as? String ?: ""), CONTEXT_MAX).first
     val apps = (extras["apps"] as? List<*>).orEmpty().filterIsInstance<String>().filter { isPackageName(it) && it in installed }.distinct()
     val from = SharedText.cap(SharedText.oneLine(source) ?: "another app", SOURCE_MAX).first
-    return Proposal(id, task, context, apps, from)
+    return Proposal(id, task, context, apps, from, (extras["ref"] as? Long)?.takeIf { it >= 0 }, callerPkg)
   }
 }
 
@@ -46,6 +46,8 @@ object ProposeTask {
 object ProposalInbox {
   private var pending: Proposal? = null
   private var waiting: Pair<String, (kept: Boolean) -> Unit>? = null
+  private val callers = mutableMapOf<String, String>() // the verified calling package per proposal: a ref means something only to the app that made it
+  private val refs = mutableMapOf<String, Long>() // the caller's own reference (Inflow: the suggestion id) per proposal, kept until its screen is gone
   private val outcome = mutableMapOf<String, Boolean>() // how a caller's proposal ended, until its screen is gone: a Back in the gap before it answers must say the same
   @Volatile var listener: (() -> Unit)? = null
 
@@ -54,12 +56,22 @@ object ProposalInbox {
       val old = waiting
       old?.let { outcome[it.first] = false }
       pending = p
+      p.ref?.let { refs[p.id] = it }
+      p.callerPkg?.let { callers[p.id] = it }
       waiting = p.id to onSettled
       old
     }
     replaced?.second?.invoke(false)
     listener?.invoke()
   }
+
+  /** The reference the caller attached to this proposal, if any. */
+  @Synchronized
+  fun refOf(id: String): Long? = refs[id]
+
+  /** The verified package of the app that made this proposal. */
+  @Synchronized
+  fun callerOf(id: String): String? = callers[id]
 
   @Synchronized
   fun take(): Proposal? = pending.also { pending = null }
@@ -81,5 +93,7 @@ object ProposalInbox {
     if (waiting?.first == id) waiting = null
     if (pending?.id == id) pending = null
     outcome.remove(id)
+    refs.remove(id)
+    callers.remove(id)
   }
 }

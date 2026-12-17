@@ -15,9 +15,14 @@
  *    per-app rules; ics-openvpn's merge would otherwise drop it) and
  *    `PACKAGE_USAGE_STATS` (NetworkStatsManager, for data use).
  *
+ * 4. The Quick Settings tile: `TunnelTileService`, exported only to the system
+ *    behind `BIND_QUICK_SETTINGS_TILE` (a tap disconnects a tunnel that is up
+ *    or opens the app; it never connects or stops blocking).
+ *
  * Only the `<service>` declaration for OpenTunnelVpnService is intentionally
  * NOT added here: it is created with the native module in Phase 2, when the
- * Kotlin class exists. The firewall service above is added by this plugin.
+ * Kotlin class exists. The firewall service and the tile above are added by
+ * this plugin.
  */
 const {
   AndroidConfig,
@@ -60,6 +65,19 @@ const FIREWALL_SERVICE = {
   'intent-filter': [{ action: [{ $: { 'android:name': 'android.net.VpnService' } }] }],
 };
 
+const TILE_SERVICE = {
+  $: {
+    'android:name': '.TunnelTileService',
+    'android:label': '@string/app_name',
+    'android:icon': '@drawable/ic_tile_tunnelwall',
+    'android:permission': 'android.permission.BIND_QUICK_SETTINGS_TILE',
+    'android:exported': 'true',
+  },
+  'intent-filter': [
+    { action: [{ $: { 'android:name': 'android.service.quicksettings.action.QS_TILE' } }] },
+  ],
+};
+
 /** Mutates the parsed manifest (xml2js shape). Safe to run more than once. */
 function configureManifest(manifest) {
   const application = manifest.manifest?.application?.[0];
@@ -87,6 +105,7 @@ function configureManifest(manifest) {
   });
 
   upsertByName((application.service ??= []), structuredClone(FIREWALL_SERVICE));
+  upsertByName(application.service, structuredClone(TILE_SERVICE));
   return manifest;
 }
 

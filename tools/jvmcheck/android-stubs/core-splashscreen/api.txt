@@ -1,0 +1,2 @@
+# androidx.core:core-splashscreen 1.2 (Kotlin API)
+stub:annotation

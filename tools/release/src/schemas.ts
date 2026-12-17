@@ -1,22 +1,25 @@
 import { execFileSync } from 'node:child_process';
 import { APPS } from './apps.ts';
 
+// Where an older build kept the version constant, read only at a commit where `file` does not exist yet (newest move first).
+export type Former = { file: string; pattern: RegExp };
+
 // Per app: where its on-device database version lives; schemas.test.ts keeps `version` and the file list honest.
 export type SchemaSource =
-  | { kind: 'const'; db: string; file: string; pattern: RegExp; version: number }
+  | { kind: 'const'; db: string; file: string; pattern: RegExp; version: number; formerly?: Former[]; openedIn?: string }
   | { kind: 'steps'; db: string; file: string; name: string; version: number }
   | { kind: 'unversioned'; db: string; file: string; why: string };
 
 export const SCHEMAS: Record<string, SchemaSource[]> = {
   netlens: [
-    { kind: 'const', db: 'devices (expo-sqlite)', file: 'apps/netlens/src/db/device-store-sqlite.ts', pattern: /PRAGMA user_version = (\d+)/g, version: 2 },
+    { kind: 'const', db: 'devices (expo-sqlite)', file: 'apps/netlens/src/db/device-store-sqlite.ts', pattern: /PRAGMA user_version = (\d+)/g, version: 3 },
   ],
   'open-tunnel': [
     { kind: 'const', db: 'firewall.db', file: 'apps/open_tunnel_vpn/modules/open-tunnel-native/android/src/main/java/expo/modules/opentunnelnative/firewall/FirewallStore.kt', pattern: /const val DB_VERSION = (\d+)/g, version: 1 },
     { kind: 'unversioned', db: 'opentunnel.sqlite3 (expo-sqlite)', file: 'apps/open_tunnel_vpn/src/data/open-database.ts', why: 'a node cache and settings created with IF NOT EXISTS, no version number' },
   ],
   'pdf-editor': [
-    { kind: 'steps', db: 'library.db track library', file: 'packages/library-core/src/schema.ts', name: 'LIBRARY_STEPS', version: 5 },
+    { kind: 'steps', db: 'library.db track library', file: 'packages/library-core/src/schema.ts', name: 'LIBRARY_STEPS', version: 8 },
     { kind: 'steps', db: 'library.db track scan', file: 'packages/scan-core/src/schema.ts', name: 'SCAN_STEPS', version: 1 },
     { kind: 'steps', db: 'library.db track knowledge', file: 'packages/knowledge-core/src/schema.ts', name: 'KNOWLEDGE_STEPS', version: 6 },
     { kind: 'unversioned', db: 'library.db (expo-sqlite)', file: 'apps/pdf-editor-mobile/src/library/open-library.ts', why: 'opens the file; its versions are the three tracks above' },
@@ -30,10 +33,15 @@ export const SCHEMAS: Record<string, SchemaSource[]> = {
     { kind: 'const', db: 'strongroom.db', file: 'apps/strongroom/modules/strongroom-vault/android/src/main/java/expo/modules/strongroomvault/android/SqliteRecordStore.kt', pattern: /const val VERSION = (\d+)/g, version: 2 },
   ],
   inflow: [
-    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', pattern: /private const val SCHEMA_VERSION = (\d+)/g, version: 10 },
+    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/InflowMigration.kt', pattern: /const val SCHEMA_VERSION = (\d+)/g, version: 12,
+      // Builds before the upgrade moved into InflowMigration kept the constant in SqlItemStore.
+      formerly: [{ file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', pattern: /private const val SCHEMA_VERSION = (\d+)/g }] },
+    { kind: 'unversioned', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', why: 'opens the file; its version is InflowMigration.SCHEMA_VERSION above' },
   ],
   clipboard: [
-    { kind: 'const', db: 'clips.db', file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt', pattern: /"clips\.db", null, (\d+)\)/g, version: 2 },
+    { kind: 'const', db: 'clips.db', file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/core/ClipSchema.kt', pattern: /const val VERSION = (\d+)/g, version: 3,
+      openedIn: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt',
+      formerly: [{ file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt', pattern: /"clips\.db", null, (\d+)\)/g }] },
   ],
 };
 
@@ -95,6 +103,13 @@ function readAt(repoDir: string, sha: string, source: SchemaSource, appDir: stri
   try {
     return { present: true, version: readVersion(run(repoDir, ['show', `${sha}:${source.file}`]), source) };
   } catch {
+    // The file is not there: an older build may have kept the constant where it used to live.
+    if (source.kind === 'const') {
+      for (const former of source.formerly ?? []) {
+        if (!succeeds(repoDir, ['cat-file', '-e', `${sha}:${former.file}`])) continue;
+        return { present: true, version: readVersion(run(repoDir, ['show', `${sha}:${former.file}`]), { ...source, pattern: former.pattern }) };
+      }
+    }
     return succeeds(repoDir, ['cat-file', '-e', `${sha}:${appDir}`]) ? { present: true, version: null, problem: 'missing' } : { present: false };
   }
 }

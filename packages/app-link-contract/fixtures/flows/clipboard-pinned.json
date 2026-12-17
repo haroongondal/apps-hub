@@ -1,0 +1,150 @@
+{
+  "about": "Clipboard's pinned share read by Nexus for Ask my life. Producer: Clipboard ClipLinks.pinnedRow per stored clip (Kotlin); `row` null means it never crosses. Then nexus-links Readers.rows (strict, Kotlin) and Nexus clipboardSource with SourceSync (TypeScript): kept items are embed-only, and text that reads as a one-time code is never kept.",
+  "columns": [
+    "id",
+    "text",
+    "pinned_at",
+    "from_app"
+  ],
+  "clips": [
+    {
+      "id": 1,
+      "kind": "text",
+      "text": "Gate code for the building is on the fridge door",
+      "pinned": true,
+      "pinnedAt": 1795752000000,
+      "source": "com.whatsapp",
+      "row": {
+        "id": 1,
+        "text": "Gate code for the building is on the fridge door",
+        "pinned_at": 1795752000000,
+        "from_app": "com.whatsapp"
+      },
+      "nexusKeeps": true
+    },
+    {
+      "id": 2,
+      "kind": "text",
+      "text": "482913",
+      "pinned": true,
+      "pinnedAt": 1795838400000,
+      "source": "com.google.android.apps.messaging",
+      "row": null,
+      "nexusKeeps": false
+    },
+    {
+      "id": 3,
+      "kind": "text",
+      "text": "‏٤٨٢٩١٣‏",
+      "pinned": true,
+      "pinnedAt": 1795838400000,
+      "source": null,
+      "row": null,
+      "nexusKeeps": false
+    },
+    {
+      "id": 4,
+      "kind": "text",
+      "text": "482 913",
+      "pinned": true,
+      "pinnedAt": 1795838400000,
+      "source": null,
+      "row": null,
+      "nexusKeeps": false
+    },
+    {
+      "id": 5,
+      "kind": "secret",
+      "text": "hunter2-correct-horse",
+      "pinned": true,
+      "pinnedAt": 1795924800000,
+      "source": "com.android.chrome",
+      "row": null,
+      "nexusKeeps": false
+    },
+    {
+      "id": 6,
+      "kind": "code",
+      "text": "771204",
+      "pinned": true,
+      "pinnedAt": 1795924800000,
+      "source": null,
+      "row": null,
+      "nexusKeeps": false
+    },
+    {
+      "id": 7,
+      "kind": "text",
+      "text": "Not pinned, so it stays in Clipboard",
+      "pinned": false,
+      "pinnedAt": 0,
+      "source": null,
+      "row": null,
+      "nexusKeeps": false
+    },
+    {
+      "id": 8,
+      "kind": "image",
+      "text": null,
+      "pinned": true,
+      "pinnedAt": 1796011200000,
+      "source": null,
+      "row": null,
+      "nexusKeeps": false
+    },
+    {
+      "id": 9,
+      "kind": "text",
+      "text": "Your verification code is 482913. Do not share it.",
+      "pinned": true,
+      "pinnedAt": 1796011200000,
+      "source": "com.google.android.apps.messaging",
+      "row": {
+        "id": 9,
+        "text": "Your verification code is 482913. Do not share it.",
+        "pinned_at": 1796011200000,
+        "from_app": "com.google.android.apps.messaging"
+      },
+      "nexusKeeps": false
+    },
+    {
+      "id": 10,
+      "kind": "text",
+      "text": "امی کی دوائی کا نسخہ 💊 دراز میں ہے",
+      "pinned": true,
+      "pinnedAt": 1796097600000,
+      "source": null,
+      "row": {
+        "id": 10,
+        "text": "امی کی دوائی کا نسخہ 💊 دراز میں ہے",
+        "pinned_at": 1796097600000,
+        "from_app": ""
+      },
+      "nexusKeeps": true
+    },
+    {
+      "id": 11,
+      "kind": "text",
+      "text": "Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. xxxxxxxxxxxxxxxxxxxxx😀 after",
+      "pinned": true,
+      "pinnedAt": 1796180400000,
+      "source": "com.android.chrome",
+      "row": {
+        "id": 11,
+        "text": "Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. Wi-Fi at the farmhouse: ask the caretaker. xxxxxxxxxxxxxxxxxxxxx",
+        "pinned_at": 1796180400000,
+        "from_app": "com.android.chrome"
+      },
+      "nexusKeeps": true
+    }
+  ],
+  "oneTimeCodes": [
+    "482913",
+    "٤٨٢٩١٣",
+    "482 913",
+    "771204"
+  ],
+  "secrets": [
+    "hunter2-correct-horse"
+  ]
+}

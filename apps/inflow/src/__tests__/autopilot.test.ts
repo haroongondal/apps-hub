@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Kind, SuggestionRow } from '@apps-hub/autopilot-contract';
-import type { AutopilotSettings } from '../../modules/inflow-core/src/index.ts';
-import { formFromSettings, groupByState, kindLabel, payWithDeputyMessage, runDoneMessage, settingsForSave, toggleChat, waitingSummary, type SettingsForm } from '../autopilot.ts';
+import type { AutopilotSettings, PaidHint } from '../../modules/inflow-core/src/index.ts';
+import { formFromSettings, groupByState, kindLabel, paidHintsFor, paidPrompt, payWithDeputyMessage, runDoneMessage, settingsForSave, toggleChat, waitingSummary, type SettingsForm } from '../autopilot.ts';
 
 const row = (id: number, state: SuggestionRow['state'], created_at: number, expires_at: number, kind: Kind = 'reply'): SuggestionRow => ({
   id, kind, title: `t${id}`, item_id: id, due_at: null, state, created_at, expires_at,
@@ -127,4 +127,22 @@ test('payWithDeputyMessage: a quiet line for a hand-over and a missing Deputy, n
   assert.deepEqual(payWithDeputyMessage('unavailable'), { tone: 'neutral', text: "Deputy isn't installed on this phone." });
   assert.equal(payWithDeputyMessage('cancelled'), null);
   assert.equal(payWithDeputyMessage('nope' as 'cancelled'), null);
+});
+
+// I1: "Looks paid?" on a waiting bill.
+const hint = (suggestionId: number, at: number, txnId = 50): PaidHint => ({ suggestionId, txnId, amountMinor: 450_000, currency: 'PKR', at });
+
+test('paidPrompt says what went out and when, in plain words', () => {
+  const now = new Date(2026, 10, 20, 12, 0).getTime();
+  assert.equal(paidPrompt(hint(1, new Date(2026, 10, 18, 9, 30).getTime()), now), 'Looks paid? PKR 4,500.00 went out on 18 Nov.');
+  assert.equal(paidPrompt(hint(1, new Date(2026, 10, 19, 9, 30).getTime()), now), 'Looks paid? PKR 4,500.00 went out yesterday.');
+  assert.equal(paidPrompt(hint(1, new Date(2026, 10, 20, 9, 5).getTime()), now), 'Looks paid? PKR 4,500.00 went out today at 09:05.');
+});
+
+test('paidHintsFor keeps one hint per waiting bill and drops the rest', () => {
+  const rows = [row(1, 'waiting', 1, 9, 'bill'), row(2, 'waiting', 1, 9, 'reply'), row(3, 'done', 1, 9, 'bill'), row(4, 'waiting', 1, 9, 'bill')];
+  const map = paidHintsFor(rows, [hint(1, 5, 50), hint(1, 5, 51), hint(2, 5), hint(3, 5), hint(9, 5), hint(4, 5, 60)]);
+  assert.deepEqual([...map.keys()], [1, 4]);
+  assert.equal(map.get(1)?.txnId, 50);
+  assert.equal(paidHintsFor(rows, []).size, 0);
 });

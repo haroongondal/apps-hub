@@ -76,9 +76,12 @@ fun problemOf(e: Throwable): String = when {
 
 fun fitsOnDisk(size: Long, usable: Long): Boolean = size < 0 || usable >= size + SHARE_SPACE_MARGIN
 
-// Batch folders are named by the time they arrived; older ones go, so shared copies never pile up.
+// Batch folders are named by the time they arrived; older ones go, so shared copies never pile up. One named more than a
+// day ahead of now was made before the clock moved back; it would otherwise wait out the gap, so it goes too.
+const val SHARE_AHEAD_MS = 24L * 60 * 60 * 1000
+
 fun expiredBatches(names: List<String>, now: Long, keepMs: Long = SHARE_KEEP_MS): List<String> =
-  names.filter { name -> name.toLongOrNull()?.let { now - it > keepMs } ?: false }
+  names.filter { name -> name.toLongOrNull()?.let { now - it > keepMs || it - now > SHARE_AHEAD_MS } ?: false }
 
 // After the app is killed Android rebuilds the screen from the same share. The last taken list is kept in a small file
 // (time, then one address per line); the same list within a day is that rebuild, not a new share.

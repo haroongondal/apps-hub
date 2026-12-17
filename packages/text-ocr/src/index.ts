@@ -1,4 +1,4 @@
-import { requireNativeModule } from 'expo-modules-core';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import type { OcrLanguage } from './languages.ts';
 import type { OcrResult } from './pick.ts';
 
@@ -18,4 +18,14 @@ export interface TextOcrModule {
   copy(text: string): Promise<void>;
 }
 
-export default requireNativeModule<TextOcrModule>('TextOcr');
+const TextOcr: TextOcrModule =
+  requireOptionalNativeModule<TextOcrModule>('TextOcr') ??
+  androidOnly<TextOcrModule>('Reading text from a picture is on Android only.');
+export default TextOcr;
+
+// Not linked on iOS ("platforms": ["android"]): every call rejects there instead of the import stopping the app at start.
+function androidOnly<T extends object>(message: string): T {
+  return new Proxy({} as T, {
+    get: (_target, key) => (typeof key !== 'string' || key === 'then' ? undefined : () => Promise.reject(new Error(message))),
+  });
+}

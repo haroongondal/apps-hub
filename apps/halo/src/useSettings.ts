@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import HaloEngine, { type Aod, type Settings } from 'halo-engine';
 
 export type SettingsPatch = Partial<Pick<Settings, 'enabled' | 'pattern'>> & {
@@ -12,11 +13,16 @@ export type SettingsPatch = Partial<Pick<Settings, 'enabled' | 'pattern'>> & {
   links?: Partial<Settings['links']>;
 };
 export type UpdateSettings = (patch: SettingsPatch) => void;
+/** flush sends a waiting write now; reload drops any waiting write and reads the settings again (after an import changed them natively). */
+export interface SettingsSync {
+  flush: () => void;
+  reload: () => void;
+}
 
 const WRITE_DELAY_MS = 150;
 
 /** The settings document: local state changes at once, the native write waits for a 150 ms pause. */
-export function useSettings(): [Settings, UpdateSettings] {
+export function useSettings(): [Settings, UpdateSettings, SettingsSync] {
   const [settings, setSettings] = useState(() => HaloEngine.getSettings());
   const latest = useRef(settings);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -60,5 +66,32 @@ export function useSettings(): [Settings, UpdateSettings] {
     [write],
   );
 
-  return [settings, update];
+  const sync = useMemo<SettingsSync>(
+    () => ({
+      flush: () => {
+        if (!timer.current) return;
+        clearTimeout(timer.current);
+        write();
+      },
+      reload: () => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        const next = HaloEngine.getSettings();
+        latest.current = next;
+        setSettings(next);
+      },
+    }),
+    [write],
+  );
+
+  // A Quick Settings tile may have flipped a switch while Halo was in the back; read the stored settings again
+  // so a later write from this screen does not put the old switch back. A write still waiting wins.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && !timer.current) sync.reload();
+    });
+    return () => sub.remove();
+  }, [sync]);
+
+  return [settings, update, sync];
 }

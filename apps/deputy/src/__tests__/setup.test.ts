@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canRun, setupComplete, setupRows } from '../setup.ts';
+import { canRun, setupComplete, setupRows, stopped } from '../setup.ts';
 
-const ready = { accessibilityEnabled: true, notificationsAllowed: true, batteryUnrestricted: true, keySet: true, contactsAllowed: true, photosAllowed: true, runActive: false };
+const ready = { accessibilityEnabled: true, connected: true, notificationsAllowed: true, batteryUnrestricted: true, keySet: true, contactsAllowed: true, photosAllowed: true, runActive: false };
 
 test('everything on: every live row is ok and setup is complete', () => {
   const rows = setupRows(ready);
@@ -69,4 +69,15 @@ test('a task can start only with the service on, notifications allowed, a key se
   assert.equal(canRun({ ...ready, batteryUnrestricted: false }), true);
   for (const off of ['accessibilityEnabled', 'notificationsAllowed', 'keySet'] as const) assert.equal(canRun({ ...ready, [off]: false }), false, off);
   assert.equal(canRun({ ...ready, runActive: true }), false);
+});
+
+test('enabled but stopped: the accessibility row asks for a restart and Deputy cannot run', () => {
+  const stoppedState = { ...ready, connected: false };
+  const row = setupRows(stoppedState).find((r) => r.id === 'accessibility');
+  assert.equal(row?.status, 'todo');
+  assert.match(row?.title ?? '', /Restart/);
+  assert.equal(stopped(stoppedState), true);
+  assert.equal(canRun(stoppedState), false);
+  assert.equal(stopped({ ...ready, accessibilityEnabled: false, connected: false }), false);
+  assert.match(setupRows({ ...ready, accessibilityEnabled: false, connected: false }).find((r) => r.id === 'accessibility')?.title ?? '', /Turn on/);
 });

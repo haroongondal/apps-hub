@@ -25,7 +25,9 @@ data class TcpProbeResult(val outcome: ProbeOutcome, val elapsedMs: Long?, val p
  *
  * HARD RULE (netlens/SPEC §3.2, AGENTS.md #2):
  *  - connect() success                    → OPEN (reachable, RTT measured)
- *  - ConnectException (ECONNREFUSED/RST)  → REFUSED (reachable, RTT measured)
+ *  - ConnectException saying ECONNREFUSED → REFUSED (reachable, RTT measured); Java also raises ENETUNREACH and
+ *    other errnos as ConnectException, so the class alone is no reset
+ *  - any other ConnectException           → UNREACHABLE (offline)
  *  - SocketTimeoutException (ETIMEDOUT)   → TIMEOUT (offline)
  *  - NoRouteToHostException / PortUnreachableException / BindException-family
  *    (EHOSTUNREACH, ENETUNREACH…)         → UNREACHABLE (offline)
@@ -34,6 +36,14 @@ object TcpProbe {
 
   /** Default hard-rule probe ports (netlens SPEC §3.2). */
   val DEFAULT_PORTS: List<Int> = listOf(80, 443, 22, 445, 5353, 8080, 62078)
+
+  /** startTcpScan's per-probe timeout: missing means 350 ms, anything else is clamped to 50..2000 ms (same in Swift). */
+  const val DEFAULT_TIMEOUT_MS = 350
+  const val MIN_TIMEOUT_MS = 50
+  const val MAX_TIMEOUT_MS = 2000
+
+  fun sweepTimeoutMs(requested: Int?): Int =
+    requested?.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS) ?: DEFAULT_TIMEOUT_MS
 
   fun connect(ip: String, port: Int, timeoutMs: Int, newSocket: () -> Socket = { Socket() }): TcpProbeResult {
     val startedAt = System.nanoTime()
@@ -45,7 +55,9 @@ object TcpProbe {
     } catch (error: IOException) {
       when (error) {
         // TCP RST ⇒ host alive — this is the 2nd hard OS constraint.
-        is ConnectException -> TcpProbeResult(ProbeOutcome.REFUSED, elapsedMs(startedAt), port)
+        is ConnectException ->
+          if (isReset(error)) TcpProbeResult(ProbeOutcome.REFUSED, elapsedMs(startedAt), port)
+          else TcpProbeResult(ProbeOutcome.UNREACHABLE, null, port)
         is SocketTimeoutException -> TcpProbeResult(ProbeOutcome.TIMEOUT, null, port)
         is NoRouteToHostException -> TcpProbeResult(ProbeOutcome.UNREACHABLE, null, port)
         is PortUnreachableException -> TcpProbeResult(ProbeOutcome.UNREACHABLE, null, port)
@@ -56,6 +68,13 @@ object TcpProbe {
       runCatching { socket?.close() }
     }
   }
+
+  /** True only when the error or a cause names ECONNREFUSED: the JDK says "Connection refused", Android adds the errno name. */
+  fun isReset(error: Throwable): Boolean =
+    generateSequence(error) { it.cause.takeIf { c -> c !== it } }.take(8).any { e ->
+      val m = e.message.orEmpty()
+      m.contains("ECONNREFUSED") || m.contains("Connection refused", ignoreCase = true)
+    }
 
   fun isReachable(outcome: ProbeOutcome): Boolean =
     outcome == ProbeOutcome.OPEN || outcome == ProbeOutcome.REFUSED

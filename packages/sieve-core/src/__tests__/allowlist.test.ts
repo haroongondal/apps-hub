@@ -130,7 +130,31 @@ test('allowEntry makes an address with a path but no scheme a page entry on http
 });
 
 test('allowEntry gives null for what cannot be allowlisted, IPv6 and hostless schemes included, and never throws', () => {
-  for (const input of ['', '   ', 'not a site', '*.example.com', '[::1]', '::1', 'http://[::1]:8080/', 'ftp://example.com/', 'https://', 'a b.com', 'http://a*b.com/', 'mailto:x@y.com', 'javascript:alert(1)', 'about:blank', 'www.']) {
+  for (const input of ['', '   ', 'not a site', '*.example.com', '[::1]', '::1', 'http://[::1]:8080/', 'ftp://example.com/', 'https://', 'a b.com', 'http://a*b.com/', 'mailto:x@y.com', 'javascript:alert(1)', 'about:blank']) {
     assert.equal(allowEntry(input), null, input);
   }
+});
+
+test('dropping www. never leaves a bare top-level domain, which would allowlist every site under it', () => {
+  assert.equal(tabSite('https://www.com/')?.host, 'www.com');
+  assert.equal(tabSite('https://www.com./')?.host, 'www.com');
+  assert.deepEqual(allowEntry('www.com'), { kind: 'site', host: 'www.com' });
+  assert.deepEqual(allowEntry('WWW.Org:8080'), { kind: 'site', host: 'www.org' });
+  assert.equal(isAllowed('https://example.com/', [{ kind: 'site', host: tabSite('https://www.com/')!.host }]), false);
+  assert.equal(tabSite('https://www.example.com/')?.host, 'example.com');
+  assert.deepEqual(allowEntry('www.example.co.uk'), { kind: 'site', host: 'example.co.uk' });
+  assert.deepEqual(allowEntry('www.'), { kind: 'site', host: 'www' }, 'the one-label host www, as allowEntry("www") and the menu give');
+});
+
+test('www. stays when the rest could be a public suffix: www.co.uk and www.com.au never allowlist a whole country domain', () => {
+  const host = (h: string) => tabSite(`https://${h}/`)?.host;
+  assert.equal(host('www.co.uk'), 'www.co.uk');
+  assert.equal(host('www.com.au'), 'www.com.au');
+  assert.equal(host('www.example.co.uk'), 'example.co.uk');
+  assert.equal(host('www.example.com'), 'example.com');
+  assert.equal(host('www.example.de'), 'www.example.de', 'kept: a two-letter last label could be a suffix, and keeping www. only covers less');
+  assert.deepEqual(allowEntry('www.co.uk'), { kind: 'site', host: 'www.co.uk' });
+  assert.deepEqual(allowEntry('www.com.au'), { kind: 'site', host: 'www.com.au' });
+  assert.deepEqual(allowEntry('www.example.com.'), { kind: 'site', host: 'example.com' });
+  assert.equal(isAllowed('https://bbc.co.uk/', [{ kind: 'site', host: host('www.co.uk')! }]), false);
 });

@@ -23,9 +23,11 @@ import type { ActivityEntry, FirewallApi, FirewallRuleKind, FirewallStatus } fro
 
 import { formatBytes } from '../ui/format.ts';
 import { activityRow } from './activity.ts';
-import { FIREWALL_CONSENT_POINTS, LAN_COVERAGE_LINE, privateDnsMessage } from './copy.ts';
-import type { AppUseRow, DataPeriod } from './data-use.ts';
+import { FIREWALL_CONSENT_POINTS, LAN_COVERAGE_LINE, OWN_APP_RULE_LINE, privateDnsMessage } from './copy.ts';
+import { budgetStatus, cycleDaysLeft, cycleEnd } from './data-cycle.ts';
+import { ruleLocked, type AppUseRow, type DataPeriod } from './data-use.ts';
 import { firewallView, type FirewallLabel } from './status.ts';
+import { useCycleUse } from './use-cycle-use.ts';
 import { ACTIVITY_LIMIT, useFirewall, type ActivityView } from './use-firewall.ts';
 
 export interface FirewallScreenProps {
@@ -36,6 +38,9 @@ export interface FirewallScreenProps {
   consented: boolean;
   /** Called when the owner confirms the consent sheet, to remember it. */
   onConsent(): void;
+  /** Billing day (1 to 31) and the optional cap for the mobile data budget; both are set in Settings. */
+  cycleDay: number;
+  capBytes: number | null;
 }
 
 const LABEL_TONE: Record<FirewallLabel, Tone> = { On: 'ok', Paused: 'warn', Off: 'neutral' };
@@ -60,17 +65,18 @@ const FILTER_OPTIONS = [
 const PERIOD_OPTIONS = [
   { key: 'today', label: 'Today' },
   { key: 'month', label: 'This month' },
+  { key: 'cycle', label: 'My cycle' },
 ] as const;
 
-const PERIOD_NAME: Record<DataPeriod, string> = { today: 'today', month: 'this month' };
+const PERIOD_NAME: Record<DataPeriod, string> = { today: 'today', month: 'this month', cycle: 'this billing cycle' };
 
 const APPS_SHOWN = 25;
 
-export function FirewallScreen({ api, serverConnected, consented, onConsent }: FirewallScreenProps) {
+export function FirewallScreen({ api, serverConnected, consented, onConsent, cycleDay, capBytes }: FirewallScreenProps) {
   const [view, setView] = useState<ActivityView>({ blockedOnly: false });
   const [period, setPeriod] = useState<DataPeriod>('today');
   const [consentOpen, setConsentOpen] = useState(false);
-  const fw = useFirewall(api, view, period);
+  const fw = useFirewall(api, view, period, cycleDay);
   const { status, apps } = fw;
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -165,6 +171,8 @@ export function FirewallScreen({ api, serverConnected, consented, onConsent }: F
               then. This is optional, and the firewall works without it.
             </Notice>
           )}
+
+          {status.usageAccess && <BudgetGroup api={api} cycleDay={cycleDay} capBytes={capBytes} />}
 
           <AppsGroup
             apps={apps}
@@ -352,6 +360,48 @@ function StatusGroup({
   );
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function BudgetGroup({ api, cycleDay, capBytes }: { api: FirewallApi; cycleDay: number; capBytes: number | null }) {
+  const used = useCycleUse(api, cycleDay, true);
+  if (used === null) return null;
+  const now = new Date();
+  const end = cycleEnd(now, cycleDay);
+  const left = cycleDaysLeft(now, cycleDay);
+  const budget = budgetStatus(used, capBytes);
+  const resets = `Resets ${end.getDate()} ${MONTHS[end.getMonth()]}, ${left === 1 ? '1 day' : `${left} days`} left.`;
+  const tone: Tone = budget.state === 'over' ? 'danger' : budget.state === 'warn' ? 'warn' : 'neutral';
+  return (
+    <>
+      {budget.state === 'warn' && (
+        <Notice tone="warn" title={`${budget.percent}% of your mobile data used`}>
+          {`You've used ${formatBytes(budget.usedBytes)} of ${formatBytes(budget.capBytes ?? 0)} this cycle, ${formatBytes(budget.leftBytes ?? 0)} left. ${resets}`}
+        </Notice>
+      )}
+      {budget.state === 'over' && (
+        <Notice tone="danger" title="Mobile data cap reached">
+          {`You've used ${formatBytes(budget.usedBytes)}, over your ${formatBytes(budget.capBytes ?? 0)} cap. ${resets}`}
+        </Notice>
+      )}
+      <Group
+        title="Mobile data budget"
+        footer={
+          capBytes === null
+            ? 'Mobile data used by all apps since your billing day. Set a billing day and a cap in Settings. TunnelWall only tells you; it never blocks apps for this.'
+            : `${resets} Counted while TunnelWall is open. It never blocks apps for this.`
+        }
+      >
+        <Row
+          title="Used this cycle"
+          subtitle={capBytes === null ? undefined : `${budget.percent}% of ${formatBytes(capBytes)}`}
+          trailing={<Pill label={formatBytes(budget.usedBytes)} tone={tone} />}
+        />
+        {budget.leftBytes !== null && <Row title="Left" trailing={<Pill label={formatBytes(budget.leftBytes)} tone={tone} />} />}
+      </Group>
+    </>
+  );
+}
+
 const AppsGroup = memo(function AppsGroup({
   apps,
   error,
@@ -428,12 +478,16 @@ const AppsGroup = memo(function AppsGroup({
             >
               {open && (
                 <View style={{ gap: space.md }}>
-                  <Segmented
-                    options={RULE_OPTIONS}
-                    value={app.rule}
-                    onChange={(rule) => onSetRule(app.uid, rule)}
-                    accessibilityLabel={`Rule for ${app.label}`}
-                  />
+                  {ruleLocked(app) ? (
+                    <Text tone="muted">{OWN_APP_RULE_LINE}</Text>
+                  ) : (
+                    <Segmented
+                      options={RULE_OPTIONS}
+                      value={app.rule}
+                      onChange={(rule) => onSetRule(app.uid, rule)}
+                      accessibilityLabel={`Rule for ${app.label}`}
+                    />
+                  )}
                   <Button
                     label="Show this app's activity"
                     variant="secondary"

@@ -26,7 +26,8 @@ object BriefingReaders {
   const val HOME_URI = "content://com.haroon.netlens.applink/who_is_home"
   const val CARDS_URI = "content://com.haroon.strongroom.applink/expiry"
   const val TASKS_URI = "content://com.haroon.deputy.applink/waiting"
-  // Nexus has not built this share yet: the columns are the planned ones, and until it exists the reader finds nothing and adds no line.
+  // Nexus's `today` share (TODAY_SHARE in apps/pdf-editor-mobile/modules/nexus-links/src/provided.ts, at most 100 rows): empty unless the owner
+  // turned on 'Show what is due today in my other apps' in Nexus. app-link-contract's wiring.test.ts checks these columns against it.
   const val NEXUS_URI = "content://com.haroon.pdfeditor.applink/today"
 
   private enum class Col { LONG, LONG_OPT, TEXT }

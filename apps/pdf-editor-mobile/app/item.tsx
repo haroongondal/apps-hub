@@ -1,6 +1,6 @@
 import { locatorLabel, sourceLabel, type Job, type MinutesAction, type MinutesPoint, type SavedMinutes, type Segment } from '@apps-hub/knowledge-core';
 import type { Item, ItemSource, PlaceReminder } from '@apps-hub/library-core';
-import { Button, confirmAction, Field, Group, Header, Notice, Pill, Progress, Row, Screen, space, Text } from '@apps-hub/ui';
+import { Button, confirmAction, Field, Group, Header, Notice, Pill, Progress, Row, Screen, Segmented, space, Text } from '@apps-hub/ui';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -11,18 +11,31 @@ import { IconButton } from '../src/library/icon-button';
 import { openItem } from '../src/library/open-item';
 import { openLibrary } from '../src/library/open-library';
 import { itemFile } from '../src/library/paths';
+import { acceptResult, nextRequestId } from '../src/library/read-order';
 import { errorMessage, useDebounced } from '../src/library/use-library';
 import { addTodoExtras, proposeTaskExtras } from '../src/nexus/action-links';
+import { addMedicineExtras } from '../src/nexus/medicine';
 import { hubState } from '../src/nexus/ai';
 import { MINUTES_FOOTER, MINUTES_HINT, MINUTES_REPLACE } from '../src/nexus/consent-copy';
 import { HubNotice } from '../src/nexus/hub-notice';
 import type { HubState } from '../src/nexus/hub-state';
 import { saveNote } from '../src/nexus/capture';
-import { audioFile } from '../src/nexus/content';
+import { audioFile, languageFile } from '../src/nexus/content';
 import { jobLabel, minutesDetail, actionError, seekTo, sourceText } from '../src/nexus/labels';
 import { isMakingMinutes, makeMinutes } from '../src/nexus/minutes';
 import { SendButtons } from '../src/nexus/send-buttons';
+import { ideaLinks } from '../src/nexus/stream-ux';
+import { minutesText, transcriptText } from '../src/nexus/share-text';
+import { TextActions } from '../src/nexus/text-actions';
 import { dueFor, dueText, type QuickPick } from '../src/nexus/today';
+import {
+  canTranscribeAgain,
+  LANGUAGE_OPTIONS,
+  readLanguage,
+  saveLanguage,
+  transcribeAgainMessage,
+  type LanguageChoice,
+} from '../src/nexus/transcribe-language';
 import { refreshTodayShare } from '../src/nexus/today-share';
 import { enqueue, keepOut, kick, onQueueChange, openKnowledge, takeBack } from '../src/nexus/worker';
 import { describePlace } from '../src/places/describe';
@@ -43,6 +56,7 @@ interface Loaded {
   makingMinutes: boolean;
   source: ItemSource | null;
   due: number | null;
+  language: LanguageChoice;
 }
 
 const SAVE_MS = 800;
@@ -150,6 +164,7 @@ function MinutesSection({ item, saved, making, ai, playFrom }: { item: Item; sav
         <SendButtons
           inflow={addTodoExtras({ text: a.text, minutesLabel: `From the minutes of ${item.title}`, owner: a.owner, spokenDue: a.due })}
           deputy={proposeTaskExtras({ text: a.text })}
+          medicine={addMedicineExtras({ text: a.text, minutesLabel: `From the minutes of ${item.title}` })}
         />
       </View>
     </View>
@@ -166,7 +181,7 @@ function MinutesSection({ item, saved, making, ai, playFrom }: { item: Item; sav
             : MINUTES_FOOTER
         }
       >
-        {saved ? <Row title={<Text>{saved.minutes.summary}</Text>} /> : null}
+        {saved ? <Row title={<Text selectable>{saved.minutes.summary}</Text>} /> : null}
         {making ? (
           <Row title="Making minutes…">
             <Progress value={null} />
@@ -187,6 +202,7 @@ function MinutesSection({ item, saved, making, ai, playFrom }: { item: Item; sav
         </Group>
       ) : null}
       {saved?.minutes.actions.length ? <Group title="Action items">{saved.minutes.actions.map(action)}</Group> : null}
+      {saved ? <TextActions title="Minutes" text={() => minutesText(item.title, saved.minutes)} /> : null}
       {making ? null : saved ? (
         <Button label="Make minutes again" variant="secondary" onPress={again} />
       ) : (
@@ -247,6 +263,7 @@ function Recording({
           ))}
         </Group>
       ) : null}
+      {segments.length ? <TextActions title="Transcript" text={() => transcriptText(item.title, segments)} /> : null}
     </>
   );
 }
@@ -257,31 +274,50 @@ export default function ItemScreen() {
   const [missing, setMissing] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
 
+  // The queue changes many times a second while Nexus works, so several loads can be in flight: only the newest may show.
+  const latest = useRef(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const kn = await openKnowledge();
-    const item = await kn.lib.getItem(params.id);
-    if (!item) return setMissing(true);
-    const job = await kn.job(item.id);
-    const source = await kn.lib.sourceOf(item.id);
-    setData({
-      item,
-      job,
-      found: await kn.summary(item.id),
-      ideas: await kn.ideas(item.id),
-      segments: item.kind === 'note' && !source ? [] : await kn.segmentsOf(item.id),
-      related: (await kn.related(item.id)).map((r) => r.item),
-      ai: await hubState(),
-      places: await kn.lib.listReminders(item.id),
-      keptOut: await kn.isExcluded(item.id),
-      minutes: item.kind === 'audio' ? await kn.minutes(item.id) : null,
-      makingMinutes: isMakingMinutes(item.id),
-      source,
-      due: source ? null : await kn.lib.getDue(item.id),
-    });
+    const mine = nextRequestId(latest);
+    try {
+      const kn = await openKnowledge();
+      const item = await kn.lib.getItem(params.id);
+      if (!item) {
+        if (acceptResult(latest.current, mine)) setMissing(true);
+        return;
+      }
+      const job = await kn.job(item.id);
+      const source = await kn.lib.sourceOf(item.id);
+      const next: Loaded = {
+        item,
+        job,
+        found: await kn.summary(item.id),
+        ideas: await kn.ideas(item.id),
+        segments: item.kind === 'note' && !source ? [] : await kn.segmentsOf(item.id),
+        related: (await kn.related(item.id)).map((r) => r.item),
+        ai: await hubState(),
+        places: await kn.lib.listReminders(item.id),
+        keptOut: await kn.isExcluded(item.id),
+        minutes: item.kind === 'audio' ? await kn.minutes(item.id) : null,
+        makingMinutes: isMakingMinutes(item.id),
+        source,
+        due: source ? null : await kn.lib.getDue(item.id),
+        language: item.kind === 'audio' ? await readLanguage(languageFile(item.id)) : 'auto',
+      };
+      if (!acceptResult(latest.current, mine)) return;
+      setData(next);
+      setLoadError(null);
+    } catch (err) {
+      if (acceptResult(latest.current, mine)) setLoadError(errorMessage(err));
+    }
   }, [params.id]);
   useEffect(() => {
     void load();
-    return onQueueChange(() => void load());
+    const stop = onQueueChange(() => void load());
+    return () => {
+      stop();
+      nextRequestId(latest); // nothing still in flight lands after leaving
+    };
   }, [load]);
 
   const close = <IconButton icon="close" label="Close" onPress={() => router.back()} />;
@@ -293,7 +329,17 @@ export default function ItemScreen() {
       </Screen>
     );
   }
-  if (!data) return <Screen>{null}</Screen>;
+  if (!data) {
+    return loadError === null ? (
+      <Screen>{null}</Screen>
+    ) : (
+      <Screen scroll>
+        <Header title="Couldn't open this item" trailing={close} />
+        <Notice tone="danger">{loadError}</Notice>
+        <Button label="Try again" onPress={() => void load()} />
+      </Screen>
+    );
+  }
   const { item, job } = data;
   const status = jobLabel(job, item.kind, data.ai, data.found, data.keptOut);
   const retry = async () => {
@@ -317,6 +363,21 @@ export default function ItemScreen() {
       Alert.alert('Could not change Nexus for it', errorMessage(err));
     }
   };
+  // Used by the next transcription of this recording, and by Transcribe again.
+  const setLanguage = async (choice: LanguageChoice) => {
+    try {
+      await saveLanguage(languageFile(item.id), choice);
+      await load();
+    } catch (err) {
+      Alert.alert('Could not save the language', errorMessage(err));
+    }
+  };
+  // The text stage replaces the transcript only once the new one is back, so a failed run keeps the old one.
+  const transcribeAgain = () =>
+    Alert.alert('Transcribe again?', transcribeAgainMessage(data.language), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Transcribe again', onPress: () => void enqueue(item.id).then(load, (err: unknown) => Alert.alert('Could not start the transcription', errorMessage(err))) },
+    ]);
   const removePlace = async (place: PlaceReminder) => {
     try {
       await (await openLibrary()).removeReminder(place.id);
@@ -359,6 +420,16 @@ export default function ItemScreen() {
           }}
         /> : null}
       {data.source ? null : <DueRow due={data.due} onPick={(d) => void setDue(d)} />}
+      {item.kind === 'audio' && !data.keptOut ? (
+        <Group title="Language" footer="The language this recording is spoken in. Auto lets the service find it.">
+          <Row title="Spoken in">
+            <Segmented options={LANGUAGE_OPTIONS} value={data.language} onChange={(c) => void setLanguage(c)} accessibilityLabel="Language of the recording" />
+          </Row>
+        </Group>
+      ) : null}
+      {canTranscribeAgain({ kind: item.kind, keptOut: data.keptOut, hasTranscript: data.segments.length > 0, job }) ? (
+        <Button label="Transcribe again" variant="secondary" onPress={transcribeAgain} />
+      ) : null}
       {item.kind === 'audio' ? (
         <Recording
           item={item}
@@ -405,9 +476,19 @@ export default function ItemScreen() {
 
       {data.ideas.length ? (
         <Group title="Ideas">
-          {data.ideas.map((idea, i) => (
-            <Row key={i} title={<Text>{idea.text}</Text>} subtitle={idea.locator ? locatorLabel(idea.locator) : undefined} />
-          ))}
+          {data.ideas.map((idea, i) => {
+            const links = ideaLinks(idea.text, item.title, data.source !== null);
+            return (
+              <View key={i}>
+                <Row title={<Text>{idea.text}</Text>} subtitle={idea.locator ? locatorLabel(idea.locator) : undefined} />
+                {links ? (
+                  <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+                    <SendButtons inflow={links.inflow} deputy={links.deputy} />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
         </Group>
       ) : null}
       {data.related.length ? (

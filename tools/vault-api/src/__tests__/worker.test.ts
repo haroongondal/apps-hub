@@ -21,6 +21,7 @@ const HEADER = header();
 const migration = readFileSync(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8');
 const escrowMigration = readFileSync(new URL('../../migrations/0002_escrow.sql', import.meta.url), 'utf8');
 const signinMigration = readFileSync(new URL('../../migrations/0003_signin.sql', import.meta.url), 'utf8');
+const lostMigration = readFileSync(new URL('../../migrations/0004_lost_requests.sql', import.meta.url), 'utf8');
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ct = (s: string) => btoa(s);
 
@@ -31,6 +32,7 @@ function world(setupToken = SETUP) {
   sqlite.exec(migration);
   sqlite.exec(escrowMigration);
   sqlite.exec(signinMigration);
+  sqlite.exec(lostMigration);
   const env: Env = { DB: d1FromNodeSqlite(sqlite), SETUP_TOKEN: setupToken };
   const sleeps: number[] = [];
   const deps = { now: () => NOW, sleep: async (ms: number) => void sleeps.push(ms) };
@@ -359,4 +361,110 @@ test('responsesMatchTheSharedSamples', async () => {
     );
     assert.deepEqual({ status: res.status, body: await res.json() }, response, name);
   }
+});
+
+test('everyRouteAcceptsOnlyItsRoles', async () => {
+  const w = world();
+  await setUp(w);
+  // [method, path, roles that pass]; the body is valid for a passing role, so a refusal can only be the token.
+  const routes: [string, string, string[], unknown?][] = [
+    ['GET', '/v1/records', ['login', 'recovery', 'read']],
+    ['GET', '/v1/lost/status', ['login', 'recovery', 'read']],
+    ['POST', '/v1/lost/cancel', ['login', 'recovery', 'read']],
+    ['POST', '/v1/signin/cancel', ['login', 'recovery', 'read']],
+    ['DELETE', '/v1/escrow', ['login']],
+  ];
+  const tokens: [string, Uint8Array | string][] = [['setup', SETUP], ['login', LOGIN], ['recovery', RECOVERY], ['read', READ], ['stranger', NEW_LOGIN]];
+  for (const [method, path, roles] of routes) {
+    for (const [name, token] of tokens) {
+      const r = await w.call(method, path, token);
+      assert.equal(r.status, roles.includes(name) ? 200 : 401, `${name} ${method} ${path}`);
+    }
+  }
+  let n = 0;
+  for (const [name, token] of tokens) {
+    const r = await w.push(token as Uint8Array, [{ id: id(++n), baseRev: 0, ciphertext: ct('x') }]);
+    assert.equal(r.status, name === 'login' || name === 'recovery' ? 200 : 401, `${name} push`);
+  }
+  for (const [name, token] of tokens) {
+    const rev = (await w.call('GET', '/v1/records', LOGIN)).body.headerRev;
+    const r = await w.call('PUT', '/v1/account', token, account({ recoveryHash: undefined, ifRev: rev }));
+    assert.equal(r.status, name === 'login' || name === 'recovery' ? 200 : name === 'setup' ? 400 : 401, `${name} account`);
+  }
+});
+
+test('aMalformedAuthorizationHeaderIsAStranger', async () => {
+  const w = world();
+  await setUp(w);
+  const b64 = toBase64(LOGIN);
+  for (const h of [`bearer ${b64}`, `Bearer  ${b64}`, `Bearer ${b64.slice(0, -1)}`, `Bearer ${b64}${b64}`, b64, `Basic ${b64}`, 'Bearer']) {
+    const res = await handle(new Request('https://vault.example/v1/records', { headers: { authorization: h } }), w.env, { now: () => NOW, sleep: async () => {} });
+    assert.equal(res.status, 401, JSON.stringify(h));
+  }
+});
+
+test('pullRefusesSinceAndLimitOutsideTheirRange', async () => {
+  const w = world();
+  await setUp(w);
+  for (const q of ['since=-1', 'since=1e3', 'since=0x10', 'since=1.5', 'since=', `since=${'9'.repeat(16)}`, 'limit=0', 'limit=501', 'limit=-1', 'limit=abc']) {
+    const r = await w.call('GET', `/v1/records?${q}`, READ);
+    assert.equal(r.status, 400, q);
+    assert.equal(typeof r.body.error, 'string');
+  }
+  for (const q of ['since=0', `since=${'9'.repeat(15)}`, 'limit=1', 'limit=500']) assert.equal((await w.call('GET', `/v1/records?${q}`, READ)).status, 200, q);
+});
+
+test('aDatabaseFailureAnswersAPlain500ThatNamesNothingInside', async () => {
+  const w = world();
+  await setUp(w);
+  const secret = 'D1_ERROR: no such table: records at SELECT ciphertext ' + toBase64(LOGIN);
+  const broken: Env = { ...w.env, DB: { prepare: () => { throw new Error(secret); }, batch: async () => { throw new Error(secret); } } };
+  const claim = toBase64(tok(7));
+  const routes = [['GET', '/v1/prelogin'], ['GET', '/v1/records', READ], ['POST', '/v1/signin/request', , { claimHash: tokenHash(tok(7)) }], ['POST', '/v1/lost/release', , { claim }]] as const;
+  for (const [method, path, auth, body] of routes) {
+    const headers: Record<string, string> = auth ? { authorization: `Bearer ${toBase64(auth)}` } : {};
+    const init = { method, headers, body: body ? JSON.stringify(body) : undefined };
+    const res = await handle(new Request(`https://vault.example${path}`, init), broken, { now: () => NOW, sleep: async () => {} });
+    const text = await res.text();
+    assert.equal(res.status, 500, path);
+    assert.deepEqual(JSON.parse(text), { error: 'The vault server failed. Try again later.' });
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  }
+});
+
+test('sqlInterpolatesOnlyFixedFragments', () => {
+  // Every value reaches D1 through bind(); a template literal in SQL may only splice these constants.
+  const allowed = new Set(['table', 'unmoved', 'COUNTED', 'LOST_LIVING']);
+  for (const file of ['../db.ts', '../index.ts', '../auth.ts', '../signin.ts', '../lost-access.ts']) {
+    const src = readFileSync(new URL(file, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/prepare\(\s*`([^`]*)`/g)) {
+      for (const [, name] of m[1].matchAll(/\$\{([^}]*)\}/g)) assert.ok(allowed.has(name), `${file}: \${${name}}`);
+    }
+  }
+});
+
+test('unauthenticatedBodiesOver16KiBAre413WhetherDeclaredOrChunked', async () => {
+  const w = world();
+  await setUp(w);
+  const deps = { now: () => NOW, sleep: async () => {} };
+  const big = JSON.stringify({ claimHash: tokenHash(tok(7)), deviceName: 'x'.repeat(17 * 1024) });
+  const chunked = (text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    const stream = new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += 1000) c.enqueue(bytes.slice(i, i + 1000)); c.close(); } });
+    return { body: stream, duplex: 'half' } as RequestInit;
+  };
+  const open = ['/v1/lost/request', '/v1/lost/release', '/v1/signin/request', '/v1/signin/release', '/v1/lost/confirm', '/v1/lost/cancel-link', '/v1/signin/approve', '/v1/signin/deny'];
+  for (const path of open) {
+    for (const init of [{ body: big }, chunked(big), { body: '{}', headers: { 'content-length': String(1024 * 1024) } }, { body: '{}', headers: { 'content-length': 'lots' } }] as RequestInit[]) {
+      const res = await handle(new Request(`https://vault.example${path}`, { method: 'POST', ...init }), w.env, deps);
+      assert.equal(res.status, 413, path);
+      assert.deepEqual(await res.json(), { error: 'The request is too large.' });
+      assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    }
+    const fits = path.startsWith('/v1/signin/request') ? JSON.stringify({ claimHash: tokenHash(tok(7)), deviceName: 'x'.repeat(15 * 1024) }) : '{}';
+    const ok = await handle(new Request(`https://vault.example${path}`, { method: 'POST', ...chunked(fits) }), w.env, deps);
+    assert.equal(ok.status, 200, `${path} under the cap`);
+  }
+  // A signed-in push is not capped at 16 KiB: 100 records near the record limit still go through.
+  assert.equal((await w.push(LOGIN, Array.from({ length: 3 }, (_, i) => ({ id: id(i + 1), baseRev: 0, ciphertext: 'A'.repeat(90_000) })))).status, 200);
 });

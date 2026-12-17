@@ -26,6 +26,26 @@ object Links {
         "source" to ExtraSpec(ExtraType.STRING, max = 40),
       ),
     ),
+    // Inbound to Inflow only: Nexus sends what a Minutes action item says; Inflow answers with a status and a code.
+    "com.haroon.inflow.action.ADD_MEDICINE" to Target(
+      "com.haroon.inflow",
+      mapOf(
+        "name" to ExtraSpec(ExtraType.STRING, max = 80, required = true),
+        "dose" to ExtraSpec(ExtraType.STRING, max = 40),
+        "timesPerDay" to ExtraSpec(ExtraType.LONG),
+        "times" to ExtraSpec(ExtraType.STRING_ARRAY, max = 4),
+        "note" to ExtraSpec(ExtraType.STRING, max = 200),
+        "source" to ExtraSpec(ExtraType.STRING, max = 40),
+      ),
+    ),
+    // Only from the receipt screen, after the owner confirmed "Match to Inflow": two opaque ids, never an amount or shop text. Inflow shows the payment from its own ledger.
+    "com.haroon.inflow.action.LINK_RECEIPT" to Target(
+      "com.haroon.inflow",
+      mapOf(
+        "nexusItem" to ExtraSpec(ExtraType.STRING, max = 16, required = true),
+        "txnId" to ExtraSpec(ExtraType.LONG, required = true),
+      ),
+    ),
     "com.haroon.deputy.action.PROPOSE_TASK" to Target(
       "com.haroon.deputy",
       mapOf(
@@ -56,7 +76,7 @@ object Links {
 
   private val CODE = Regex("^[a-z0-9_]{1,40}$")
 
-  // Inflow's AddTodoActivity and Deputy's ProposeTaskActivity put `status` and `code` extras on the result. `done` needs RESULT_OK too.
+  // Inflow's AddTodoActivity, AddMedicineActivity and LinkReceiptActivity and Deputy's ProposeTaskActivity put `status` and `code` extras on the result. `done` needs RESULT_OK too.
   fun result(resultOk: Boolean, status: String?, code: String?): Result {
     val c = code?.takeIf { CODE.matches(it) }
     return when {

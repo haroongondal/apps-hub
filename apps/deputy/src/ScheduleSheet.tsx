@@ -10,8 +10,8 @@ const PRESETS: ReadonlyArray<{ key: Preset; label: string }> = [
   { key: 'days', label: 'Choose days' },
 ];
 
-/** `draft` prefills a new repeating task, such as one made from a past run. */
-export function ScheduleSheet({ schedule, draft, onClose, onSaved }: { schedule: Schedule | null; draft?: { name: string; task: string }; onClose: () => void; onSaved: () => void }) {
+/** `draft` prefills a new repeating task, such as one made from a past run. `onSaved` gets the save's payment notice, if any. */
+export function ScheduleSheet({ schedule, draft, onClose, onSaved }: { schedule: Schedule | null; draft?: { name: string; task: string }; onClose: () => void; onSaved: (notice: string | null) => void }) {
   const [name, setName] = useState(schedule?.name ?? draft?.name ?? '');
   const [task, setTask] = useState(schedule?.task ?? draft?.task ?? '');
   const [time, setTime] = useState(schedule ? formatTime(schedule.hour, schedule.minute) : '08:00');
@@ -29,7 +29,7 @@ export function ScheduleSheet({ schedule, draft, onClose, onSaved }: { schedule:
     if (!t) return setError('Type a time such as 08:00 or 21:30.');
     const r = DeputyAgent.saveSchedule({ id: schedule?.id ?? null, name, task, hour: t.hour, minute: t.minute, days, enabled: schedule?.enabled ?? true });
     if (r.error) return setError(r.error);
-    onSaved();
+    onSaved(r.notice);
     onClose();
   };
 

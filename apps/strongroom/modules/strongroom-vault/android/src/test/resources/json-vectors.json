@@ -1,0 +1,227 @@
+{
+ "note": "Header and entry JSON both readers must take or refuse alike (Kotlin Header.fromJson and EntryJson.decode, TS headerFromJson and decodeEntry). ok false means refused.",
+ "header": [
+  {
+   "why": "the vector header",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": true
+  },
+  {
+   "why": "version written 1.0",
+   "text": "{\"version\":1.0,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "version written 1e0",
+   "text": "{\"version\":1e0,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "iterations written 1.0",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1.0,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "memory past a 32-bit integer",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":2147483648,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "memory at the largest 32-bit integer is read (the KDF range is checked on unlock)",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":2147483647,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": true
+  },
+  {
+   "why": "version as a string",
+   "text": "{\"version\":\"1\",\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "salt without padding",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "salt with a space",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAEC AwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "salt in URL-safe Base64",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0OD-==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "a wrap cut to a length that is not a multiple of 4",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRz\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "accountKey false",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\",\"accountKey\":false}",
+   "ok": false
+  },
+  {
+   "why": "accountKey true",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\",\"accountKey\":true}",
+   "ok": true
+  },
+  {
+   "why": "an unknown key is ignored",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\",\"note\":\"x\"}",
+   "ok": true
+  },
+  {
+   "why": "an unknown key holding a fraction",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\",\"note\":0.5}",
+   "ok": false
+  },
+  {
+   "why": "a raw tab inside a string",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"\tAAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "whitespace between tokens",
+   "text": "{\"version\":1, \n\t\"kdf\":{\"memoryKiB\":1024, \n\t\"iterations\":1, \n\t\"parallelism\":1}, \n\t\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\", \n\t\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\", \n\t\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": true
+  },
+  {
+   "why": "a trailing comma",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\",}",
+   "ok": false
+  },
+  {
+   "why": "single quotes",
+   "text": "{'version':1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "an unquoted key",
+   "text": "{version:1,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "a negative zero version",
+   "text": "{\"version\":-0,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "version 2",
+   "text": "{\"version\":2,\"kdf\":{\"memoryKiB\":1024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  },
+  {
+   "why": "memory with a leading zero",
+   "text": "{\"version\":1,\"kdf\":{\"memoryKiB\":01024,\"iterations\":1,\"parallelism\":1},\"salt\":\"AAECAwQFBgcICQoLDA0ODw==\",\"passwordWrap\":\"AQEBAQEBAQEBAQEBuPrdpciT/C6nNgQ611jW9bBv4SO6ZeM67ftF7DPytCh3u8lJFZh+YIL60oUsRzrf\",\"recoveryWrap\":\"AgICAgICAgICAgIC34MDF7G4gyrMLLJSEk5oVCRhnyK6kFHMQxtJHPwi1rAwVdxZApS3wylBdk9KxC0M\"}",
+   "ok": false
+  }
+ ],
+ "entry": [
+  {
+   "why": "a card",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": true
+  },
+  {
+   "why": "expMonth written 1.0",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1.0,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "expYear written 2.03e3",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2.03e3,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "expMonth past a 32-bit integer",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":2147483648,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "expMonth null",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":null,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": true
+  },
+  {
+   "why": "updatedAt at 2^53 - 1",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":9007199254740991}",
+   "ok": true
+  },
+  {
+   "why": "updatedAt at 2^53 + 1",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":9007199254740993}",
+   "ok": false
+  },
+  {
+   "why": "updatedAt below -(2^53 - 1)",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":-9007199254740992}",
+   "ok": false
+  },
+  {
+   "why": "updatedAt written 1e12",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1e12}",
+   "ok": false
+  },
+  {
+   "why": "a raw control character in a name",
+   "text": "{\"type\":\"card\",\"name\":\"C\u0003\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "an escaped control character in a name",
+   "text": "{\"type\":\"card\",\"name\":\"C\\u0003\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": true
+  },
+  {
+   "why": "a raw newline in a note",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"a\nb\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "a login",
+   "text": "{\"type\":\"login\",\"name\":\"L\",\"username\":\"u\",\"password\":\"p\",\"sites\":[{\"https\":true,\"host\":\"example.com\"}],\"apps\":[],\"note\":\"\",\"updatedAt\":1700000000000}",
+   "ok": true
+  },
+  {
+   "why": "https written as 1",
+   "text": "{\"type\":\"login\",\"name\":\"L\",\"username\":\"u\",\"password\":\"p\",\"sites\":[{\"https\":1,\"host\":\"example.com\"}],\"apps\":[],\"note\":\"\",\"updatedAt\":1700000000000}",
+   "ok": false
+  },
+  {
+   "why": "an unknown key holding an exponent",
+   "text": "{\"type\":\"login\",\"name\":\"L\",\"username\":\"u\",\"password\":\"p\",\"sites\":[{\"https\":true,\"host\":\"example.com\"}],\"apps\":[],\"note\":\"\",\"updatedAt\":1700000000000,\"x\":1E2}",
+   "ok": false
+  },
+  {
+   "why": "a lone escaped surrogate in a password reads",
+   "text": "{\"type\":\"login\",\"name\":\"L\",\"username\":\"u\",\"password\":\"\\ud800\",\"sites\":[{\"https\":true,\"host\":\"example.com\"}],\"apps\":[],\"note\":\"\",\"updatedAt\":1700000000000}",
+   "ok": true
+  },
+  {
+   "why": "an unquoted word",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":nuul,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "NaN",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":NaN,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "Infinity",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":Infinity,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  },
+  {
+   "why": "True in capitals",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":1,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1,\"x\":True}",
+   "ok": false
+  },
+  {
+   "why": "a bidi mark inside null",
+   "text": "{\"type\":\"card\",\"name\":\"C\",\"holder\":\"H\",\"number\":\"4111\",\"expMonth\":n‏ull,\"expYear\":2030,\"cvc\":\"123\",\"note\":\"\",\"updatedAt\":1}",
+   "ok": false
+  }
+ ]
+}

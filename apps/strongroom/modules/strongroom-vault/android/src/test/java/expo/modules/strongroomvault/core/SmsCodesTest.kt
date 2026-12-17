@@ -46,4 +46,35 @@ class SmsCodesTest {
     SmsCodes.clear()
     assertNull(SmsCodes.freshest(t))
   }
+
+  @Test fun urduAndArabicKeywordsFindTheCode() {
+    for (body in listOf(
+      "آپ کا تصدیق کوڈ 482913 ہے",
+      "رمز التحقق الخاص بك 482913",
+      "كود 482913 لتسجيل الدخول",
+      "آپ کا رمز 482913 ہے",
+      "482913 :التحقق",
+    )) {
+      assertEquals(body, "482913", SmsCodes.extract(body))
+    }
+  }
+
+  @Test fun arabicIndicAndPersianDigitsFoldToAscii() {
+    assertEquals("482913", SmsCodes.extract("رمز التحقق ٤٨٢٩١٣"))
+    assertEquals("482913", SmsCodes.extract("کوڈ ۴۸۲۹۱۳ ہے"))
+    assertEquals("0123456789", SmsCodes.foldDigits("٠١٢٣٤٥٦٧٨٩"))
+    assertEquals("0123456789", SmsCodes.foldDigits("۰۱۲۳۴۵۶۷۸۹"))
+    assertEquals("ab 12 cd", SmsCodes.foldDigits("ab ١٢ cd"))
+  }
+
+  @Test fun anUrduMessageWithoutAKeywordOrWithATooShortRunIsNotACode() {
+    assertNull(SmsCodes.extract("آپ کا بیلنس ۲۵۰۰۰ روپے ہے"))
+    assertNull(SmsCodes.extract("کوڈ ١٢٣"))
+  }
+
+  // Owner ruling (Wave 1): reset and registration texts keep reading as codes, because that fails safe. A change here must be deliberate.
+  @Test fun pinResetAndDeviceRegisteredTextsStillReadAsCodes() {
+    assertEquals("482913", SmsCodes.extract("Your PIN has been reset. New PIN 482913"))
+    assertEquals("482913", SmsCodes.extract("Device registered. Your confirmation code is 482913"))
+  }
 }

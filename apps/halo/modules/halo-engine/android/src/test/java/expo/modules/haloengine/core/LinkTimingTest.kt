@@ -2,6 +2,7 @@ package expo.modules.haloengine.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkTimingTest {
@@ -137,5 +138,21 @@ class LinkTimingTest {
     assertNull(st.show)
     assertEquals(t + LinkPulse.WAITING_EVERY_MS, st.nextAt)
     assertEquals(PulseKind.WAITING, LinkPulse.step(st.state, shield = false, waiting = true, quiet = false, now = st.nextAt!!).show)
+  }
+
+  // Links.evaluate posts the next step at nextAt - now; a time already past would run it again at once, in a loop on the main
+  // thread for as long as the screen stays dark or quiet hours last.
+  @Test fun aPulseDueWhileDarkOrQuietWaitsAWholePeriodInsteadOfSpinning() {
+    val shown = LinkPulse.step(PulseState(), shield = true, waiting = true, quiet = false, now = t)
+    val bumped = LinkPulse.step(shown.state, shield = true, waiting = true, quiet = false, now = t + LinkPulse.BUMPED_MS)
+    var st = bumped
+    var now = t + 2 * 60 * 60_000L
+    for (i in 0 until 5) {
+      st = LinkPulse.step(st.state, shield = true, waiting = true, quiet = true, now = now)
+      assertNull(st.show)
+      assertTrue("next check ${st.nextAt} must be after $now", st.nextAt!! > now)
+      now = st.nextAt!!
+    }
+    assertEquals(PulseKind.SHIELD, LinkPulse.step(st.state, shield = true, waiting = true, quiet = false, now = now).show)
   }
 }

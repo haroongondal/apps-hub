@@ -10,27 +10,35 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.net.VpnService
 import android.net.wifi.WifiInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.Settings
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.opentunnelnative.core.SealedExport
 import expo.modules.opentunnelnative.firewall.DataUseReader
 import expo.modules.opentunnelnative.firewall.FirewallContract
 import expo.modules.opentunnelnative.firewall.FirewallRule
 import expo.modules.opentunnelnative.firewall.FirewallStore
 import expo.modules.opentunnelnative.firewall.LogFilter
 import expo.modules.opentunnelnative.firewall.PrivateDns
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.io.InputStream
+import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,7 +56,12 @@ private const val ERR_FIREWALL_NOT_SUPPORTED = "ERR_FIREWALL_NOT_SUPPORTED"
 private const val ERR_FIREWALL_FAILED = "ERR_FIREWALL_FAILED"
 private const val ERR_NOT_SUPPORTED = "ERR_NOT_SUPPORTED"
 private const val ERR_LINK_FAILED = "ERR_LINK_FAILED"
+private const val ERR_BACKUP_FAILED = "ERR_BACKUP_FAILED"
+private const val ERR_BACKUP_FORMAT = "ERR_BACKUP_FORMAT"
+private const val ERR_BACKUP_NEWER = "ERR_BACKUP_NEWER"
 private const val VPN_CONSENT_REQUEST = 0x0715
+private const val SAVE_SEALED_REQUEST = 0x0716
+private const val PICK_SEALED_REQUEST = 0x0717
 
 /** Validated tunnel config — handed to the service as JSON in the intent
  * extra; `configText` reaches the engine byte-for-byte. The module never
@@ -98,6 +111,12 @@ class OpenTunnelNativeModule : Module() {
   private var networkWatchManager: ConnectivityManager? = null
   @Volatile
   private var lastNetwork: Map<String, Any?>? = null
+
+  // B2: the system file picker in flight, and a picked sealed file held (still sealed) until it is opened or cancelled.
+  @Volatile
+  private var pendingDocument: CancellableContinuation<Uri?>? = null
+  @Volatile
+  private var pickedSealed: ByteArray? = null
 
   private fun startTunnelService(config: NormalizedTunnelConfig) {
     val context = appContext.reactContext ?: throw IllegalStateException("React context unavailable")
@@ -166,6 +185,13 @@ class OpenTunnelNativeModule : Module() {
     }
 
     OnActivityResult { _, payload ->
+      if (payload.requestCode == SAVE_SEALED_REQUEST || payload.requestCode == PICK_SEALED_REQUEST) {
+        val waiting = pendingDocument ?: return@OnActivityResult
+        pendingDocument = null
+        // Null on cancel: nothing is written or read without a place the owner picked.
+        if (waiting.isActive) waiting.resume(payload.data?.data?.takeIf { payload.resultCode == Activity.RESULT_OK })
+        return@OnActivityResult
+      }
       if (payload.requestCode != VPN_CONSENT_REQUEST) return@OnActivityResult
       val pending = pendingConsent ?: return@OnActivityResult
       pendingConsent = null
@@ -184,7 +210,18 @@ class OpenTunnelNativeModule : Module() {
       }
     }
 
+    // The traffic meter is only on the home screen: it runs while JS listens for it and rests while the app is behind others.
+    OnStartObserving(EVENT_TRAFFIC_UPDATE) { TrafficTicker.setListening(true) }
+
+    OnStopObserving(EVENT_TRAFFIC_UPDATE) { TrafficTicker.setListening(false) }
+
+    OnActivityEntersForeground { TrafficTicker.setVisible(true) }
+
+    OnActivityEntersBackground { TrafficTicker.setVisible(false) }
+
     OnDestroy {
+      TrafficTicker.setListening(false)
+      TrafficTicker.setVisible(false)
       stopNetworkWatch()
       busListener?.let { TunnelEventBus.remove(it) }
       busListener = null
@@ -389,6 +426,24 @@ class OpenTunnelNativeModule : Module() {
       }
     }
 
+    /** HomeNet's home_now row for "Trust my home Wi-Fi as HomeNet sees it"; null for any failure (the TS decision fails closed). */
+    AsyncFunction("readHomeNow") { promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        promise.resolve(null)
+      } else {
+        moduleScope.launch(Dispatchers.IO) {
+          promise.resolve(runCatching { HomeNowLink.read(context) }.getOrNull())
+        }
+      }
+    }
+
+    /** Whether the active network is metered, so the automatic relay-list refresh can wait; null when it cannot be read. */
+    AsyncFunction("isNetworkMetered") { promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      promise.resolve(runCatching { context?.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull())
+    }
+
     AsyncFunction("getFirewallStatus") { promise: Promise ->
       firewall(promise) { context ->
         val store = firewallStore(context)
@@ -460,15 +515,16 @@ class OpenTunnelNativeModule : Module() {
     /** Every installed app that can use the network, one entry per UID, with its rule (allow when it has none). */
     AsyncFunction("getAppRules") { promise: Promise ->
       firewall(promise) { context ->
-        promise.resolve(installedAppRules(context, firewallStore(context).rules()))
+        val pm = context.packageManager
+        promise.resolve(installedAppRules(context, firewallStore(context).rules(android.os.Process.myUid()) { pm.getPackagesForUid(it) }))
       }
     }
 
     AsyncFunction("setAppRule") { uid: Int, rule: String, promise: Promise ->
       firewall(promise) { context ->
         val parsed = FirewallContract.parseRule(rule)
-        if (uid < 0 || parsed == null) {
-          promise.reject(ERR_INVALID_PARAMS, "uid must be 0 or more and rule must be a firewall rule name", null)
+        if (!FirewallContract.canSetRule(uid, android.os.Process.myUid()) || parsed == null) {
+          promise.reject(ERR_INVALID_PARAMS, "uid must be another app's and rule must be a firewall rule name", null)
           return@firewall
         }
         val store = firewallStore(context)
@@ -532,6 +588,155 @@ class OpenTunnelNativeModule : Module() {
         context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         promise.resolve(null)
       }
+    }
+
+    /**
+     * B2 "Export my settings": seals the settings JSON with the owner's passphrase (SealedExport: PBKDF2-HMAC-SHA256, 600,000
+     * rounds, AES-256-GCM), then writes it only where the owner picks in the system file picker. False when nothing was
+     * picked. The passphrase, the JSON and the file are never logged or kept.
+     */
+    AsyncFunction("saveSealedExport") { json: String, passphrase: String, fileName: String, promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        promise.reject(ERR_NO_CONTEXT, "React context unavailable", null)
+      } else if (passphrase.length < SealedExport.MIN_PASSPHRASE_CHARS) {
+        promise.reject(ERR_INVALID_PARAMS, "The passphrase needs at least ${SealedExport.MIN_PASSPHRASE_CHARS} characters.", null)
+      } else {
+        moduleScope.launch {
+          val sealed = try {
+            withContext(Dispatchers.Default) { seal(json, passphrase) }
+          } catch (error: Exception) {
+            promise.reject(ERR_BACKUP_FAILED, "settings not sealed: ${error.javaClass.name}", null)
+            return@launch
+          }
+          val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, safeFileName(fileName))
+          val uri = try {
+            awaitDocument(intent, SAVE_SEALED_REQUEST)
+          } catch (error: Exception) {
+            promise.reject(ERR_NO_CONTEXT, "Open TunnelWall and tap Export again.", null)
+            return@launch
+          }
+          if (uri == null) {
+            promise.resolve(false)
+            return@launch
+          }
+          withContext(Dispatchers.IO) {
+            try {
+              context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(sealed) } ?: throw IOException("no stream")
+              promise.resolve(true)
+            } catch (error: Exception) {
+              // The picker already made the file: don't leave an empty or half-written one behind.
+              runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+              promise.reject(ERR_BACKUP_FAILED, "file not written: ${error.javaClass.name}", null)
+            }
+          }
+        }
+      }
+    }
+
+    /**
+     * B2 import, step 1: the owner picks a file; only its header is checked (ours, not newer, sane parameters) and the still
+     * sealed bytes are held for openSealedImport. False when nothing was picked. Nothing on the phone changes here.
+     */
+    AsyncFunction("pickSealedImport") { promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        promise.reject(ERR_NO_CONTEXT, "React context unavailable", null)
+      } else {
+        pickedSealed = null
+        moduleScope.launch {
+          val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+          val uri = try {
+            awaitDocument(intent, PICK_SEALED_REQUEST)
+          } catch (error: Exception) {
+            promise.reject(ERR_NO_CONTEXT, "Open TunnelWall and tap Import again.", null)
+            return@launch
+          }
+          if (uri == null) {
+            promise.resolve(false)
+            return@launch
+          }
+          withContext(Dispatchers.IO) {
+            val bytes = try {
+              context.contentResolver.openInputStream(uri)?.use { readAtMost(it, SealedExport.MAX_FILE_BYTES + 1) }
+                ?: throw IOException("no stream")
+            } catch (error: Exception) {
+              promise.reject(ERR_BACKUP_FAILED, "file not read: ${error.javaClass.name}", null)
+              return@withContext
+            }
+            when (SealedExport.inspect(bytes)) {
+              is SealedExport.Inspected.Ok -> {
+                pickedSealed = bytes
+                promise.resolve(true)
+              }
+              is SealedExport.Inspected.Newer -> promise.reject(ERR_BACKUP_NEWER, "made by a newer TunnelWall", null)
+              else -> promise.reject(ERR_BACKUP_FORMAT, "not a TunnelWall settings file", null)
+            }
+          }
+        }
+      }
+    }
+
+    /**
+     * B2 import, step 2: opens the held file with the passphrase. The GCM tag is checked over the whole file before any byte
+     * is returned; null means a wrong passphrase or a changed file, and the file stays held so the owner can try again.
+     * The JSON goes back to the app, which shows counts and changes nothing until the owner taps Apply.
+     */
+    AsyncFunction("openSealedImport") { passphrase: String, promise: Promise ->
+      val file = pickedSealed
+      if (file == null) {
+        promise.reject(ERR_BACKUP_FAILED, "Pick the file again.", null)
+      } else {
+        moduleScope.launch(Dispatchers.Default) {
+          val chars = passphrase.toCharArray()
+          try {
+            when (val opened = SealedExport.open(file, chars)) {
+              is SealedExport.Opened.Ok -> {
+                val text = String(opened.plaintext, Charsets.UTF_8)
+                opened.plaintext.fill(0)
+                if (pickedSealed === file) pickedSealed = null
+                promise.resolve(text)
+              }
+              is SealedExport.Opened.WrongPassphraseOrChanged -> promise.resolve(null)
+              is SealedExport.Opened.Newer -> promise.reject(ERR_BACKUP_NEWER, "made by a newer TunnelWall", null)
+              else -> promise.reject(ERR_BACKUP_FORMAT, "not a TunnelWall settings file", null)
+            }
+          } catch (error: Exception) {
+            promise.reject(ERR_BACKUP_FAILED, "file not opened: ${error.javaClass.name}", null)
+          } finally {
+            chars.fill('\u0000')
+          }
+        }
+      }
+    }
+
+    AsyncFunction("cancelSealedImport") { promise: Promise ->
+      pickedSealed = null
+      promise.resolve(null)
+    }
+  }
+
+  private fun seal(json: String, passphrase: String): ByteArray {
+    val plaintext = json.toByteArray(Charsets.UTF_8)
+    val chars = passphrase.toCharArray()
+    try {
+      return SealedExport.seal(plaintext, chars)
+    } finally {
+      plaintext.fill(0)
+      chars.fill('\u0000')
+    }
+  }
+
+  /** Opens the system file picker from the current activity; null when the owner backs out. */
+  private suspend fun awaitDocument(intent: Intent, code: Int): Uri? = withContext(Dispatchers.Main) {
+    val activity = appContext.currentActivity ?: throw IllegalStateException("no activity")
+    suspendCancellableCoroutine { waiting ->
+      pendingDocument?.let { if (it.isActive) it.resume(null) }
+      pendingDocument = waiting
+      activity.startActivityForResult(intent, code)
     }
   }
 
@@ -638,12 +843,16 @@ class OpenTunnelNativeModule : Module() {
             "wifi" to capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
             "ssid" to WifiIdentity.ssid(wifi?.ssid),
             "bssid" to WifiIdentity.bssid(wifi?.bssid),
+            // Opaque and in memory only: without location every Wi-Fi looks alike, so a new connection must still be a new event.
+            "connection" to network.networkHandle.toString(),
+            // Mobile data, or a Wi-Fi the owner marked metered: the automatic relay-list refresh waits on it.
+            "metered" to !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
           ),
         )
       }
 
       override fun onLost(network: Network) {
-        emitNetwork(mapOf("connected" to false, "wifi" to false, "ssid" to null, "bssid" to null))
+        emitNetwork(mapOf("connected" to false, "wifi" to false, "ssid" to null, "bssid" to null, "connection" to null, "metered" to false))
       }
     }
     // The tunnel itself must never count as the phone's network.
@@ -750,3 +959,19 @@ class OpenTunnelNativeModule : Module() {
     return json.toString()
   }
 }
+
+/** At most [limit] bytes: a bigger file is refused by SealedExport.inspect as damaged, never read whole. */
+private fun readAtMost(input: InputStream, limit: Int): ByteArray {
+  val out = java.io.ByteArrayOutputStream()
+  val buffer = ByteArray(8192)
+  while (out.size() < limit) {
+    val read = input.read(buffer, 0, minOf(buffer.size, limit - out.size()))
+    if (read < 0) break
+    out.write(buffer, 0, read)
+  }
+  return out.toByteArray()
+}
+
+/** The picker's suggested name: letters, digits, spaces, dots, dashes and underscores only. */
+private fun safeFileName(name: String): String =
+  name.filter { it.isLetterOrDigit() || it in " .-_" }.trim().take(80).ifEmpty { "TunnelWall settings.tunnelwall" }

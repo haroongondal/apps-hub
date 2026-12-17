@@ -14,6 +14,6 @@ class PlaceReminderReceiver : BroadcastReceiver() {
     val trigger = intent.getStringExtra(EXTRA_TRIGGER) ?: return
     if (!shouldNotify(trigger, entering)) return
     val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return
-    Notices.post(context, itemId, intent.getStringExtra(EXTRA_TITLE) ?: "A saved place")
+    Notices.post(context, itemId)
   }
 }

@@ -9,7 +9,7 @@ class MemoryLedgerStore : LedgerStore {
   override fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long) =
     txns.values.filter { it.direction == direction && it.amountMinor == amountMinor && it.currency == currency && it.at in from..to }
 
-  override fun byTxId(txId: String) = txns.values.firstOrNull { it.txId == txId }
+  override fun byTxId(txId: String, direction: Direction) = txns.values.firstOrNull { it.txId == txId && it.direction == direction }
 
   override fun get(id: Long) = txns[id]
 
@@ -70,9 +70,18 @@ class MemoryLedgerStore : LedgerStore {
 
   override fun sourceCount(txnId: Long) = sources.values.count { it == txnId }
 
+  val receiptLinks = linkedMapOf<Long, ReceiptLink>()
+
   override fun deleteTxn(id: Long) {
     txns.remove(id)
     sources.values.removeAll { it == id }
+    receiptLinks.remove(id)   // as SqlLedgerStore.deleteTxn
+  }
+
+  override fun receiptLink(txnId: Long) = receiptLinks[txnId]
+
+  override fun putReceiptLink(link: ReceiptLink) {
+    receiptLinks[link.txnId] = link
   }
 
   val blocked = mutableSetOf<Long>()   // items whose transaction the owner deleted

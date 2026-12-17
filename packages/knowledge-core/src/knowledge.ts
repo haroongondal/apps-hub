@@ -1,5 +1,9 @@
-import { migrate, type Item, type ItemKind, type Library, type Row, type SourceApp, type SqlPort } from '@apps-hub/library-core';
+import { ftsAnyQuery, migrate, type Item, type ItemKind, type Library, type Row, type SourceApp, type SqlPort, type SqlValue } from '@apps-hub/library-core';
 
+import { parseAskFilters } from './ask-filters.ts';
+import { askTerms, Best, eligibleSql, fuse, termHits } from './ask-search.ts';
+
+import { fitSources, type Budgeted } from './budget.ts';
 import { chunkSegments } from './chunk.ts';
 import { cleanExtraction, normLabel } from './extraction.ts';
 import { composeMinutes, minutesFingerprint, minutesSegments, type Minutes, type MinutesChat, type MinutesOptions, type SavedMinutes } from './minutes.ts';
@@ -42,6 +46,8 @@ export interface KnowledgeDeps {
   embedTag: string;
   now(): number;
   newId(): string;
+  /** Chunks Ask reads at a time while it scores them (ASK_PAGE); tests make it small. */
+  askPage?: number;
 }
 
 export const STUCK_MS = 120_000;
@@ -49,6 +55,11 @@ export const MAX_ATTEMPTS = 3;
 export const MERGE_AT = 0.88;
 const ASK_CHUNKS = 8;
 const ASK_ATOMS = 6;
+// Ask reads stored vectors this many chunks at a time, so a large library is never in memory at once.
+const ASK_PAGE = 512;
+// Exact words: the best few Library matches, and at most two chunks of each.
+const WORD_ITEMS = 8;
+const WORD_CHUNKS_PER_ITEM = 2;
 // A profile spreads the search over every part of a life: a few of the owner's own documents per area, one message at most, and no item fills the answer.
 const AREA_OWN = 3;
 const AREA_MESSAGES = 1;
@@ -67,12 +78,18 @@ const loc = (v: unknown): Locator => (typeof v === 'string' ? (JSON.parse(v) as 
 const locJson = (l: Locator) => (l === null ? null : JSON.stringify(l));
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 const srcId = (itemId: string) => `src:${itemId}`;
+const chunkKey = (r: Row) => `${r.item_id as string}\u0000${r.seq as number}`;
+type Scope = { where: string; params: SqlValue[] };
+// The probe vectors are kept per embedding model and size (the tag names both), so a profile question embeds only itself.
+const probeKey = (embedTag: string) => `probes:${embedTag}`;
 
 export function locatorLabel(l: Locator): string {
   if (l === null) return '';
   if ('page' in l) return `p. ${l.page}`;
   const s = Math.floor(l.startSec);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  return h ? `${h}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
 
 const toJob = (r: Row): Job => ({
@@ -314,6 +331,10 @@ export class Knowledge {
     }
     const wrote = await this.db.transaction(async (tx) => {
       if (!(await isLive(tx, item.id, gen))) return false;
+      // A recording transcribed again (say with the wrong language) that comes back empty keeps the transcript it had; a note emptied by the owner still clears.
+      if (item.kind === 'audio' && segments.length === 0 && (await tx.first('SELECT 1 FROM kn_segments WHERE item_id = ?', [item.id]))) {
+        throw new AiError('bad_reply', 'The new transcript came back empty. Nexus kept the one you had.');
+      }
       await tx.run('DELETE FROM kn_segments WHERE item_id = ?', [item.id]);
       for (const [seq, s] of segments.entries()) {
         await tx.run('INSERT INTO kn_segments (item_id, seq, text, locator) VALUES (?, ?, ?, ?)', [item.id, seq, s.text, locJson(s.locator)]);
@@ -430,7 +451,7 @@ export class Knowledge {
     await this.keep(item.id, gen);
     const ex: Extraction = input.length ? cleanExtraction(await this.deps.ai.extract(input), input.length) : { concepts: [], atoms: [], relations: [] };
     await this.keep(item.id, gen);
-    const { idOf, touched } = await this.resolve(ex.concepts);
+    const { idOf, touched } = await this.resolve(ex.concepts, () => this.keep(item.id, gen));
     const now = this.deps.now();
     const src = srcId(item.id);
 
@@ -487,12 +508,14 @@ export class Knowledge {
     });
   }
 
-  private async resolve(extracted: Extraction['concepts']) {
+  /** `check` runs right before the concept names go to the embedding model: the item may have been kept out while the concepts were read. */
+  private async resolve(extracted: Extraction['concepts'], check: () => Promise<void>) {
     const rows = await this.db.all("SELECT id, label, norm, aliases, embedding FROM kn_nodes WHERE type = 'concept'");
     const pool: Concept[] = rows.map((r) => ({
       id: r.id as string,
       label: r.label as string,
-      norms: new Set([r.norm as string, ...(JSON.parse(r.aliases as string) as string[])]),
+      // folded again on read: a norm saved before the search fold grew (library step 8) must still meet the same label
+      norms: new Set([r.norm as string, ...(JSON.parse(r.aliases as string) as string[])].map(normLabel)),
       embedding: r.embedding instanceof Uint8Array ? fromBlob(r.embedding) : null,
       isNew: false,
       changed: false,
@@ -518,6 +541,7 @@ export class Knowledge {
       if (hit) absorb(hit, norms);
       else pending.push({ label: e.label, norms });
     }
+    if (pending.length) await check();
     const vectors = pending.length ? await this.deps.ai.embed(pending.map((p) => p.label)) : [];
     for (const [i, p] of pending.entries()) {
       const exact = p.norms.map((n) => byNorm.get(n)).find((c) => c !== undefined); // an earlier pending label of this batch
@@ -548,24 +572,62 @@ export class Knowledge {
     return out;
   }
 
+  /** The life-area probes embedded under the current model, or null when they must be embedded again. */
+  private async storedProbes(): Promise<Float32Array[] | null> {
+    const raw = (await this.db.first('SELECT value FROM kn_meta WHERE key = ?', [probeKey(this.deps.embedTag)]))?.value;
+    if (typeof raw !== 'string') return null;
+    try {
+      const saved = JSON.parse(raw) as { probes?: unknown; vectors?: unknown };
+      const want = LIFE_AREAS.map((a) => a.probe);
+      if (!Array.isArray(saved.probes) || saved.probes.length !== want.length || saved.probes.some((p, i) => p !== want[i])) return null;
+      if (!Array.isArray(saved.vectors) || saved.vectors.length !== want.length) return null;
+      const vectors = saved.vectors.map((v) => (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number') ? Float32Array.from(v as number[]) : null));
+      return vectors.every((v) => v !== null && v.length === vectors[0]?.length) ? (vectors as Float32Array[]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async saveProbes(vectors: Float32Array[]): Promise<void> {
+    if (vectors.length !== LIFE_AREAS.length) return;
+    const value = JSON.stringify({ probes: LIFE_AREAS.map((a) => a.probe), vectors: vectors.map((v) => Array.from(v)) });
+    await this.db.transaction(async (tx) => {
+      await tx.run("DELETE FROM kn_meta WHERE key LIKE 'probes:%'");
+      await tx.run('INSERT INTO kn_meta (key, value) VALUES (?, ?)', [probeKey(this.deps.embedTag), value]);
+    });
+  }
+
   async ask(question: string, ctx: AskContext = {}): Promise<Answer> {
     const q = question.trim();
+    // "from my messages", "last week", "in 2025": only those items are searched; the model still gets the whole question.
+    const filters = parseAskFilters(q, this.deps.now());
+    const scope = eligibleSql(filters);
     const profile = isProfileQuestion(q);
-    const [qv, ...probes] = await this.deps.ai.embed([q, ...(profile ? LIFE_AREAS.map((a) => a.probe) : [])]);
-    // shortcut: brute-force cosine over every chunk; fine to ~20k chunks, switch to sqlite-vec beyond that.
-    const rows = await this.db.all(
-      `SELECT c.item_id, c.text, c.locator, c.embedding, i.title, i.kind, s.app, s.source_at
-       FROM kn_chunks c JOIN items i ON i.id = c.item_id LEFT JOIN item_sources s ON s.item_id = c.item_id`,
-    );
-    const hits = profile ? profileHits(rows, probes) : topK(rows, (r) => cosine(qv, fromBlob(r.embedding as Uint8Array)), ASK_CHUNKS).filter((h) => h.score > 0);
+    const stored = profile ? await this.storedProbes() : null;
+    const [qv, ...fresh] = await this.deps.ai.embed([filters.rest, ...(profile && !stored ? LIFE_AREAS.map((a) => a.probe) : [])]);
+    if (profile && !stored) await this.saveProbes(fresh);
+    const probes = stored ?? fresh;
+    // shortcut: brute-force cosine over every chunk, read in pages; about 20k chunks stay quick, switch to sqlite-vec well beyond that.
+    let found: { item: Row; score: number }[];
+    if (profile) {
+      found = await this.profileHits(scope, probes);
+    } else {
+      const best = new Best<Row>(ASK_CHUNKS);
+      await this.eachChunk(scope, (r, v) => best.push(r, cosine(qv, v)));
+      const byMeaning = best.items().filter((h) => h.score > 0).map((h) => h.item);
+      // Invoice numbers and names have no meaning to embed: the Library's own word search finds them, and the two lists are merged by rank.
+      found = fuse([byMeaning, await this.wordHits(scope, filters.rest)], chunkKey, ASK_CHUNKS);
+    }
+    const hits = await this.chunkRows(found);
     const hitItems = [...new Set(hits.map((h) => h.item.item_id as string))];
     const atoms = hitItems.length
       ? await this.db.all(
           `${WALK(hitItems.length)} SELECT n.item_id, n.label, n.locator, i.title, i.kind, s.app, s.source_at, MIN(walk.depth) AS d, COUNT(*) AS c
            FROM walk JOIN kn_nodes n ON n.id = walk.id JOIN items i ON i.id = n.item_id LEFT JOIN item_sources s ON s.item_id = n.item_id
-           WHERE n.type = 'atom' AND n.item_id NOT IN (${marks(hitItems.length)})
+           WHERE n.type = 'atom' AND n.item_id NOT IN (${marks(hitItems.length)}) AND ${scope.where}
            GROUP BY n.id ORDER BY d, c DESC, n.id LIMIT ?`,
-          [...hitItems.map(srcId), 2, ...hitItems, ASK_ATOMS],
+          // Linked ideas obey the same rules as chunks: never a kept-out item, and only the sources and dates the question named.
+          [...hitItems.map(srcId), 2, ...hitItems, ...scope.params, ASK_ATOMS],
         )
       : [];
     const source = (r: Row, text: unknown): Source => ({
@@ -577,45 +639,128 @@ export class Knowledge {
       origin: r.app === null || r.app === undefined ? null : sourceLabel({ app: r.app as SourceApp, sourceAt: r.source_at as number }),
     });
     const extras: Source[] = wantsCvs(q) ? (ctx.extras ?? []).map((e) => ({ itemId: e.id, title: e.title, kind: 'note', locator: null, text: e.text, origin: null })) : [];
-    const sources: Source[] = [...extras, ...hits.map(({ item: r }) => source(r, r.text)), ...atoms.map((r) => source(r, r.label))];
+    const lineOf = (s: Source) => `${s.origin ?? s.title}${s.locator ? ` (${locatorLabel(s.locator)})` : ''}: ${s.text}`;
+    const ranked: (Budgeted & { source: Source })[] = [
+      ...extras.map((s) => ({ source: s, tier: 'cv' as const, score: 0 })),
+      ...hits.map(({ item: r, score }) => {
+        const s = source(r, r.text);
+        return { source: s, tier: s.origin === null ? ('own' as const) : ('message' as const), score };
+      }),
+      ...atoms.map((r) => ({ source: source(r, r.label), tier: 'atom' as const, score: 0 })),
+    ].map((b) => ({ ...b, line: lineOf(b.source) }));
+    // One question must not send the whole library: the weakest sources go first, and CVs are cut before the owner's own items.
+    const fitted = fitSources(ranked);
+    const sources: Source[] = fitted.map(({ index, line }) => {
+      const s = ranked[index].source;
+      const lost = ranked[index].line.length - line.length;
+      return lost ? { ...s, text: s.text.slice(0, s.text.length - lost) } : s;
+    });
+    const lines = fitted.map((f) => f.line);
     if (!sources.length) return { text: 'Nothing in your library matches that yet.', citations: [] };
 
-    const text = normaliseCitations(
-      await this.deps.ai.answer(
-        q,
-        sources.map((s) => `${s.origin ?? s.title}${s.locator ? ` (${locatorLabel(s.locator)})` : ''}: ${s.text}`),
-        { profile, about: profile ? ctx.about : undefined },
-      ),
-    );
+    const text = normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about: profile ? ctx.about : undefined }));
     const cited: number[] = [];
     for (const m of text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
       for (const n of m[1].split(',').map(Number)) if (n >= 1 && n <= sources.length && !cited.includes(n)) cited.push(n);
     }
     return { text, citations: cited.map((n) => ({ n, ...sources[n - 1] })) };
   }
-}
 
-function profileHits(rows: Row[], probes: Float32Array[]): { item: Row; score: number }[] {
-  const chunks = rows.map((r) => ({ r, v: fromBlob(r.embedding as Uint8Array) }));
-  const taken = new Set<Row>();
-  const perItem = new Map<string, number>();
-  const out: { item: Row; score: number }[] = [];
-  for (const probe of probes) {
-    for (const [own, quota] of [[true, AREA_OWN], [false, AREA_MESSAGES]] as const) {
-      const pool = chunks.filter((c) => !taken.has(c.r) && (c.r.app === null || c.r.app === undefined) === own);
-      let n = 0;
-      for (const { item, score } of topK(pool, (c) => cosine(probe, c.v), quota * 4)) {
-        const id = item.r.item_id as string;
-        if (n === quota) break;
-        if (score <= 0 || (perItem.get(id) ?? 0) >= PROFILE_PER_ITEM) continue;
-        perItem.set(id, (perItem.get(id) ?? 0) + 1);
-        taken.add(item.r);
-        out.push({ item: item.r, score });
-        n++;
-      }
+  /** Every chunk Ask may use, a page at a time in (item, chunk) order, with its vector; the text is read later for the few that win. */
+  private async eachChunk(scope: Scope, visit: (r: Row, v: Float32Array) => void): Promise<void> {
+    const size = Math.max(1, this.deps.askPage ?? ASK_PAGE);
+    let after: SqlValue[] = ['', -1];
+    for (;;) {
+      const page = await this.db.all(
+        `SELECT c.item_id, c.seq, c.embedding, s.app
+         FROM kn_chunks c JOIN items i ON i.id = c.item_id LEFT JOIN item_sources s ON s.item_id = c.item_id
+         WHERE (c.item_id, c.seq) > (?, ?) AND ${scope.where}
+         ORDER BY c.item_id, c.seq LIMIT ?`,
+        [...after, ...scope.params, size],
+      );
+      for (const r of page) visit(r, fromBlob(r.embedding as Uint8Array));
+      if (page.length < size) return;
+      const last = page[page.length - 1];
+      after = [last.item_id as string, last.seq as number];
     }
   }
-  return out;
+
+  /** The chunks with what a source line needs, in the order given. */
+  private async chunkRows(found: { item: Row; score: number }[]): Promise<{ item: Row; score: number }[]> {
+    const out: { item: Row; score: number }[] = [];
+    for (const { item, score } of found) {
+      const row = await this.db.first(
+        `SELECT c.item_id, c.seq, c.text, c.locator, i.title, i.kind, s.app, s.source_at
+         FROM kn_chunks c JOIN items i ON i.id = c.item_id LEFT JOIN item_sources s ON s.item_id = c.item_id
+         WHERE c.item_id = ? AND c.seq = ?`,
+        [item.item_id as string, item.seq as number],
+      );
+      if (row) out.push({ item: row, score });
+    }
+    return out;
+  }
+
+  /**
+   * Chunks with the question's exact words, best first: the Library's full-text search (Urdu and Arabic spellings folded) ranks
+   * the items, limited to items Ask may use, then each item gives the chunks that hold the most of the words.
+   */
+  private async wordHits(scope: Scope, question: string): Promise<Row[]> {
+    const terms = askTerms(question);
+    const match = ftsAnyQuery(terms);
+    if (match === null) return [];
+    const items = await this.db.all(
+      `SELECT i.id FROM items_fts JOIN items i ON i.rid = items_fts.rowid LEFT JOIN item_sources s ON s.item_id = i.id
+       WHERE items_fts MATCH ? AND EXISTS (SELECT 1 FROM kn_chunks c WHERE c.item_id = i.id) AND ${scope.where}
+       ORDER BY bm25(items_fts, 10.0, 1.0), i.updated_at DESC, i.id LIMIT ?`,
+      [match, ...scope.params, WORD_ITEMS],
+    );
+    const out: Row[] = [];
+    for (const { id } of items) {
+      const chunks = (await this.db.all('SELECT item_id, seq, text FROM kn_chunks WHERE item_id = ? ORDER BY seq', [id as string])).map((r) => ({
+        r,
+        n: termHits(terms, r.text as string),
+      }));
+      const matched = chunks.filter((c) => c.n > 0).sort((a, b) => b.n - a.n || (a.r.seq as number) - (b.r.seq as number));
+      // The title alone matched: the item's first chunk stands for it.
+      for (const c of matched.length ? matched.slice(0, WORD_CHUNKS_PER_ITEM) : chunks.slice(0, 1)) out.push({ item_id: c.r.item_id, seq: c.r.seq });
+    }
+    return out.slice(0, ASK_CHUNKS);
+  }
+
+  /**
+   * A profile spreads the search over every life area. Each probe keeps its best chunks per pool while the pages stream past,
+   * with room for every chunk an earlier probe can take, so the picks are the same as ranking the whole library at once.
+   */
+  private async profileHits(scope: Scope, probes: Float32Array[]): Promise<{ item: Row; score: number }[]> {
+    const pools = [
+      { own: true, quota: AREA_OWN },
+      { own: false, quota: AREA_MESSAGES },
+    ];
+    const room = probes.length * (AREA_OWN + AREA_MESSAGES);
+    const best = probes.map(() => pools.map((p) => new Best<Row>(p.quota * 4 + room)));
+    await this.eachChunk(scope, (r, v) => {
+      const pool = r.app === null || r.app === undefined ? 0 : 1;
+      probes.forEach((probe, i) => best[i][pool].push(r, cosine(probe, v)));
+    });
+    const taken = new Set<string>();
+    const perItem = new Map<string, number>();
+    const out: { item: Row; score: number }[] = [];
+    probes.forEach((_, i) =>
+      pools.forEach(({ quota }, p) => {
+        let n = 0;
+        for (const { item, score } of best[i][p].items().filter((h) => !taken.has(chunkKey(h.item))).slice(0, quota * 4)) {
+          const id = item.item_id as string;
+          if (n === quota) break;
+          if (score <= 0 || (perItem.get(id) ?? 0) >= PROFILE_PER_ITEM) continue;
+          perItem.set(id, (perItem.get(id) ?? 0) + 1);
+          taken.add(chunkKey(item));
+          out.push({ item, score });
+          n++;
+        }
+      }),
+    );
+    return out;
+  }
 }
 
 // A run whose job was re-queued (an edit, or recover after a kill) must not overwrite newer results.

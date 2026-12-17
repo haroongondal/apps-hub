@@ -47,7 +47,7 @@ class HomeRulesTest {
 
   @Test fun newDevicesEqualEveryFixtureCase() {
     val cases = fixture("new-device-cases.json").jsonArray.map { it.jsonObject }
-    assertEquals(12, cases.size)
+    assertEquals(16, cases.size)
     for (c in cases) {
       val ctx = c.getValue("ctx").jsonObject
       val gateway = ctx.getValue("gatewayIp").let { if (it is JsonNull) null else it.jsonPrimitive.content }
@@ -62,7 +62,8 @@ class HomeRulesTest {
         },
         alerts = c.getValue("alerts").jsonArray.map { a ->
           val o = a.jsonObject
-          NewDevices.Alert(o.getValue("ip").jsonPrimitive.content, o.getValue("firstSeenAt").jsonPrimitive.long, o.getValue("label").jsonPrimitive.content, o.getValue("acknowledged").jsonPrimitive.boolean)
+          NewDevices.Alert(o.getValue("ip").jsonPrimitive.content, o.getValue("firstSeenAt").jsonPrimitive.long, o.getValue("label").jsonPrimitive.content, o.getValue("acknowledged").jsonPrimitive.boolean,
+            o["acknowledgedAt"]?.let { if (it is JsonNull) null else it.jsonPrimitive.long })
         },
         selfIp = ctx.getValue("selfIp").jsonPrimitive.content,
         gatewayIp = gateway,
@@ -99,7 +100,8 @@ class HomeRulesTest {
     assertEquals(listOf(fresh, recent, mine), NewDevices.record(listOf(old, mine, recent), listOf(fresh), now))
     val many = (1..250).map { NewDevices.Alert("10.0.0.$it", now - it, "Unknown device", false) }
     assertEquals(NewDevices.MAX_ALERTS, NewDevices.record(many, emptyList(), now).size)
-    assertTrue(NewDevices.acknowledge(listOf(recent), "192.168.1.7").single().acknowledged)
+    assertTrue(NewDevices.acknowledge(listOf(recent), "192.168.1.7", now).single().acknowledged)
+    assertEquals(now, NewDevices.acknowledge(listOf(recent), "192.168.1.7", now).single().acknowledgedAt)
     assertEquals(now, NewDevices.refreshKnown(listOf(NewDevices.Known("192.168.1.9", 1, false)), setOf("192.168.1.9"), now).single().lastSeenAt)
   }
 
@@ -132,7 +134,7 @@ class HomeRulesTest {
   }
 
   @Test fun everyBackgroundSettingIsOffByDefault() {
-    assertEquals(HomeSettings(false, false, 6, false, null), HomeSettings())
+    assertEquals(HomeSettings(false, false, 6, false, false, null), HomeSettings())
   }
 
   private val homeRouter = HomeNetwork("net_1", "192.168.1.1", "Home", "uuid:home-router-1", "http://192.168.1.1:5000/rootDesc.xml")
@@ -163,12 +165,25 @@ class HomeRulesTest {
     )
   }
 
-  @Test fun theNewDeviceNotificationNeverShowsTheAddress() {
-    val alert = NewDevices.Alert("192.168.1.50", 1, "iPhone or iPad", acknowledged = false)
-    val words = listOf(NewDeviceNotice.PUBLIC_TITLE, NewDeviceNotice.title("Home"), NewDeviceNotice.text(alert))
-    assertFalse(words.toString(), words.any { it.contains("192.168.") })
-    assertEquals("iPhone or iPad. Tap to see your devices.", NewDeviceNotice.text(alert))
-    assertEquals("A new device joined your Wi-Fi", NewDeviceNotice.title(" "))
-    assertFalse("the lock-screen version names no network", NewDeviceNotice.PUBLIC_TITLE.contains("Home"))
+  // The notice said "New device: <router's name for it>" and "A new device joined <Wi-Fi name>" as VISIBILITY_PRIVATE, which a
+  // default lock screen ("Show sensitive content" on) shows in full. Its content is now the same generic words wherever it shows.
+  @Test fun theNewDeviceNotificationSaysTheSameGenericWordsOnAndOffTheLockScreen() {
+    assertEquals("New device on your home Wi-Fi", NewDeviceNotice.TITLE)
+    assertEquals("Tap to see your devices.", NewDeviceNotice.TEXT)
+    val alert = NewDevices.Alert("192.168.1.50", 1, NewDevices.guess(62078), acknowledged = false)
+    for (w in listOf(NewDeviceNotice.TITLE, NewDeviceNotice.TEXT)) {
+      assertFalse(w, w.contains("192.168.") || w.contains(alert.label) || w.contains("Galaxy") || w.contains("Home "))
+    }
+    assertEquals("iPhone or iPad", alert.label)
+  }
+
+  // The glue needs a device, so its source text is pinned: no guess, router name or Wi-Fi name reaches the notification.
+  @Test fun theWorkerPostsOnlyTheGenericWordsAndAsksTheRouterForNoName() {
+    val t = java.io.File("src/main/java/expo/modules/netlenscore/HomeWatchWork.kt").readLines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
+    val notify = t.substringAfter("private fun notifyNewDevice(").substringBefore("nm.notify(")
+    assertTrue(notify, notify.startsWith("context: Context, alert: NewDevices.Alert)"))
+    assertTrue(notify.contains(".setContentTitle(NewDeviceNotice.TITLE)") && notify.contains(".setContentText(NewDeviceNotice.TEXT)"))
+    assertFalse(notify.contains("alert.label") || notify.contains("networkLabel") || notify.contains("name"))
+    assertFalse("no reverse lookup for a notice that no longer shows a name", t.contains("DeviceNameLookup"))
   }
 }

@@ -1,13 +1,13 @@
 {
   "name": "deputy",
-  "version": "0.2.6",
+  "version": "2.0.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
-    "test": "node --test src/__tests__/setup.test.ts src/__tests__/settingsForm.test.ts src/__tests__/repeat.test.ts src/__tests__/share.test.ts src/__tests__/links.test.ts src/__tests__/hub.test.ts",
+    "test": "node --test src/__tests__/setup.test.ts src/__tests__/settingsForm.test.ts src/__tests__/repeat.test.ts src/__tests__/share.test.ts src/__tests__/links.test.ts src/__tests__/hub.test.ts src/__tests__/speechLanguage.test.ts src/__tests__/wifiTrust.test.ts src/__tests__/quickDraft.test.ts src/__tests__/readOrder.test.ts src/__tests__/runText.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

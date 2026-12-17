@@ -23,6 +23,20 @@ class MemoryRecordStore : SyncRecordStore {
 
   override fun all(): Map<String, ByteArray> = LinkedHashMap(records)
 
+  override fun replaceAll(headerJson: String, records: Map<String, ByteArray>) {
+    check(!headerWriteFails) { "disk full" } // all or nothing, as the SQLite transaction
+    writes++
+    this.records.clear()
+    revs.clear()
+    dirty.clear()
+    quarantined.clear()
+    stagedRows.clear()
+    meta = SyncMeta(0, 0)
+    this.records.putAll(records)
+    dirty += records.keys
+    this.headerJson = headerJson
+  }
+
   override fun putAll(records: Map<String, ByteArray>) {
     putAllCalls++
     writes++

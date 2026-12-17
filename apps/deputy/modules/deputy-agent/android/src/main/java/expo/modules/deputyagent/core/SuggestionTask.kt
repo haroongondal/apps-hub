@@ -26,9 +26,14 @@ object SuggestionTask {
 
   fun build(app: String) = "In ${plain(app)}$TAIL"
 
-  /** One untrusted entry: who it is from and what they wrote, the name on one line and cut short. */
+  /**
+   * One untrusted entry: who it is from and what they wrote, the name on one line and cut short. Both are cleaned and the text capped
+   * like shared text and PROPOSE_TASK context: tag characters and direction marks could carry words the owner never sees.
+   */
   internal fun untrustedEntry(name: String, text: String) =
-    "From: ${name.replace(Regex("\\s+"), " ").trim().take(SENDER_MAX)}\nMessage: $text"
+    "From: ${SharedText.clean(name).replace(Regex("[\\s\\p{Zl}\\p{Zp}]+"), " ").take(SENDER_MAX).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }}\nMessage: ${body(text)}"
+
+  private fun body(text: String) = SharedText.cap(SharedText.clean(text), SharedText.TEXT_MAX).first
 
   fun begin(
     ref: SuggestionRef,
@@ -36,7 +41,7 @@ object SuggestionTask {
     lookIn: Set<String>,
     start: (task: String, apps: Set<String>, untrusted: List<String>, onEnd: (RunResult) -> Unit) -> String,
   ): Begin {
-    if (plain(item.app).isEmpty() || item.name.isBlank() || item.pkg.isBlank() || item.text.isBlank()) return Begin.Failed(CANT_SHARE)
+    if (plain(item.app).isEmpty() || SharedText.clean(item.name).isBlank() || item.pkg.isBlank() || body(item.text).isBlank()) return Begin.Failed(CANT_SHARE)
     return try {
       Begin.Started(start(build(item.app), setOf(item.pkg) + lookIn, listOf(untrustedEntry(item.name, item.text))) {})
     } catch (e: Exception) { // any throw (permission, bad state) must come back as a message, never crash the process

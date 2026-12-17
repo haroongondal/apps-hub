@@ -93,12 +93,14 @@ another local user cannot pre-create or squat the path (`BRIDGE_ENDPOINT` in
 5. **`system.syncFromDir(updatesDir)`** — first wholesale load.
 6. **`bridge.listen()`** — unlinks a stale socket, binds, `chmod 0600`.
 7. **Orchestrator** wired with `ExtensionSession` and a `ClaudeAutomationClient`
-   holding `process.env.AI_GATEWAY_API_KEY`. Model calls go to Vercel AI
-   Gateway's Anthropic-compatible `/v1/messages` endpoint, not to Anthropic
-   directly. In dev — `!app.isPackaged` — `whenReady` calls
-   `loadEnvFile` on `<appPath>/.env` before anything else boots, and an
-   already-exported shell value wins. Packaged builds read the real environment
-   only.
+   that asks `resolveApiKey` for the key on every model call. Model calls go to
+   Vercel AI Gateway's Anthropic-compatible `/v1/messages` endpoint, not to
+   Anthropic directly. In dev — `!app.isPackaged` — `whenReady` calls
+   `loadEnvFile` on `<appPath>/.env` before anything else boots, an
+   already-exported shell value wins, and a key saved in Settings is the
+   fallback. Packaged builds read no `.env` and ignore the environment: they use
+   only the key the owner saved in Settings, sealed with Electron `safeStorage`
+   in `userData/ai-key.bin` ([ai-key.ts](src/main/lib/ai-key.ts)).
 8. **Bridge events → broadcast**: `connected`/`disconnected` push an
    `ExtensionStatus`; `paused`/`resumed` push an `AutomationHoldEvent`.
 9. **`registerIpcHandlers`**, then **`system.watch`** for live routine reloads.

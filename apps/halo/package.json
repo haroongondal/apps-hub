@@ -1,13 +1,13 @@
 {
   "name": "halo",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
-    "test": "node --test src/__tests__/brand.test.ts src/__tests__/settings.test.ts src/__tests__/setup.test.ts src/__tests__/step.test.ts src/__tests__/notifyForm.test.ts src/__tests__/aodForm.test.ts src/__tests__/island-settings.test.ts src/__tests__/island-status.test.ts src/__tests__/links.test.ts",
+    "test": "node --test src/__tests__/brand.test.ts src/__tests__/settings.test.ts src/__tests__/setup.test.ts src/__tests__/step.test.ts src/__tests__/notifyForm.test.ts src/__tests__/aodForm.test.ts src/__tests__/aodForm-sm.test.ts src/__tests__/island-settings.test.ts src/__tests__/island-status.test.ts src/__tests__/links.test.ts src/__tests__/backup.test.ts src/__tests__/probe-log.test.ts src/__tests__/a11y.test.ts src/__tests__/link-status.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

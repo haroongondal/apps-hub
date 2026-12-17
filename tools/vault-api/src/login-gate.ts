@@ -1,8 +1,9 @@
-const MAX_QUEUE_MS = 10 * 60 * 1000;
+// The longest refusal auth.ts asks for, so a queued refusal still answers inside the clients' 30 s timeouts.
+const MAX_QUEUE_MS = 20 * 1000;
 
 export interface Gate { reserve(delayMs: number): number | Promise<number> }
 
-// Each refusal takes the next free slot, so delays run one after another; the cap stops a flood leaving refusals slow for days after it ends.
+// Each refusal takes the next free slot, so delays run one after another; the cap keeps every refusal under 20 s, so a flood makes refusals no slower than one.
 export class FailureQueue {
   #freeAt = 0;
   #now: () => number;
