@@ -10,6 +10,7 @@ import { AboutYouSettings } from '../src/nexus/about-you-settings';
 import { ReaderStatusSettings } from '../src/nexus/reader-status-settings';
 import { AskMyLife, TodayShare } from '../src/nexus/ask-settings';
 import { ExportNotes } from '../src/nexus/export-settings';
+import { ImportNotes } from '../src/nexus/import-settings';
 import { HubNotice, useHubState } from '../src/nexus/hub-notice';
 import { kick, openKnowledge } from '../src/nexus/worker';
 
@@ -43,6 +44,7 @@ export default function SettingsScreen() {
       <AskMyLife />
       <TodayShare />
       <ExportNotes />
+      <ImportNotes />
     </Screen>
   );
 }
