@@ -456,6 +456,53 @@ class LedgerTest {
     assertEquals(0, ledger.repairDuplicates())
   }
 
+  // UBL mails one Raast transfer twice: at once with a time and an ID, and hours later with the day only.
+  private fun ublFirst(id: String, time: String = "08:25:06 AM") =
+    "Dear SAMPLE OWNER ,\n\nYou paid PKR. 9,000.00 to SAMPLE PERSON via Raast.\n\nHere are the details:\n\nAccount Title: SAMPLE OWNER\n" +
+      "Account Details: Sample Branch - 28*****33\nDate: 12-Nov-2026\nTime: $time\nTransaction ID: $id\n"
+  private fun ublSecond(day: String = "Thursday   November  12, 2026", what: String = "RAAST P2P FT TO SAMPLE PERSON MCB ACCT: PK00MUCB*********000 MSGID: X") =
+    "Dear  SAMPLE OWNER ,\n\nA Transfer Debit transaction of PKR. 9,000.00 was made in your Account No:  28*****33 (SAMPLE OWNER)  in SAMPLE ROAD on $day.\n\n" +
+      "Transaction description: $what\n\nInstrument number: 1\n\nRegards,\nUBL Digital"
+  private val nov12at825am = java.time.ZonedDateTime.of(2026, 11, 12, 8, 25, 6, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
+
+  @Test fun ublsSecondMailHoursLaterJoinsItsTransferInEitherOrder() {
+    val sent = nov12at825am + 31 * min to nov12at825am + 260 * min
+    for (secondFirst in listOf(false, true)) {
+      val texts = listOf(ublFirst("111") to sent.first, ublSecond() to sent.second).let { if (secondFirst) it.reversed() else it }
+      val ids = texts.map { (text, at) -> item(text, Channel.EMAIL, at) }
+      assertEquals(ids[0], ids[1])
+      val t = store.txns.values.single()
+      assertEquals("111", t.txId)
+      assertEquals(nov12at825am, t.at)
+      assertEquals("SAMPLE PERSON", t.counterparty)
+      store.deleteTxn(t.id)
+    }
+  }
+
+  @Test fun twoUblTransfersOfOneAmountKeepTwoRowsAndTheirSecondMailsSplit() {
+    val a = item(ublFirst("111"), Channel.EMAIL, nov12at825am + min)!!
+    val b = item(ublFirst("222", "08:26:10 AM"), Channel.EMAIL, nov12at825am + 2 * min)!!
+    assertNotEquals(a, b)
+    assertEquals(setOf(a, b), setOf(item(ublSecond(), Channel.EMAIL, nov12at825am + 260 * min), item(ublSecond(), Channel.EMAIL, nov12at825am + 261 * min)))
+    assertEquals(2, store.txns.size)
+  }
+
+  @Test fun ublsSecondMailOfAnotherDayStaysApartAndOtherTypesStayWithTheAi() {
+    item(ublFirst("111"), Channel.EMAIL, nov12at825am + min)
+    item(ublSecond("Friday   November  13, 2026"), Channel.EMAIL, nov12at825am + 30 * 60 * min)
+    assertEquals(2, store.txns.size)
+    assertNull(BankParser.parse(ublSecond(what = "EB1 UBL DIGITAL:1BILL PAYMENT 1")))
+  }
+
+  @Test fun anAiRowOfUblsSecondMailIsReplacedAndJoinsTheTransfer() {
+    val bank = item(ublFirst("111"), Channel.EMAIL, nov12at825am + min)!!
+    val mail = nextItem++
+    val old = ledger.onAi(mail, aiMoney(amount = 900_000, account = "UBL 33", counterparty = "Alfalah"), Channel.EMAIL, nov12at825am + 260 * min)!!
+    assertNotEquals(bank, old)
+    assertEquals(bank, ledger.onItem(mail, ublSecond(), Channel.EMAIL, nov12at825am + 260 * min))
+    assertEquals(setOf(bank), store.txns.keys)
+  }
+
   @Test fun repairDropsAPlaceholderCleanName() {
     val id = item(debit("1,500.00"), Channel.SMS, t0)!!
     store.setAiDetails(id, "Health", "Others")
