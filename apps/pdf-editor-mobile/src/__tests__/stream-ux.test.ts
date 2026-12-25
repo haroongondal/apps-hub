@@ -152,5 +152,10 @@ test('Capture puts the note box on its own full-width line, the buttons on the l
   const stream = app('(tabs)/index.tsx');
   assert.match(stream, /const wideBox = mode === 'capture' && !recording\.isRecording;/);
   assert.match(stream, /flexWrap: wideBox \? 'wrap' : 'nowrap'/);
-  assert.match(stream, /accessibilityLabel=\{mode === 'capture' \? 'Note' : 'Question'\}\s*multiline\s*style=\{\{ flex: 1, flexBasis: wideBox \? '100%' : 'auto'/);
+  assert.match(stream, /accessibilityLabel=\{mode === 'capture' \? 'Note' : 'Question'\}\s*multiline[\s\S]{0,300}style=\{\{ flexShrink: 1, flexBasis: '100%',/);
+});
+
+// Phone check 2026-12-25: React Native keeps a live view's old flexBasis, so Capture's 100% stayed in Ask and the Ask button was off the screen.
+test('the note box never switches flexBasis between Capture and Ask', () => {
+  assert.doesNotMatch(app('(tabs)/index.tsx'), /flexBasis: wideBox/);
 });

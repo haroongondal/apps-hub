@@ -388,7 +388,9 @@ export default function StreamScreen() {
             selectionColor={c.accent}
             accessibilityLabel={mode === 'capture' ? 'Note' : 'Question'}
             multiline
-            style={{ flex: 1, flexBasis: wideBox ? '100%' : 'auto', maxHeight: 140, minHeight: 48, paddingHorizontal: space.md, color: c.text, fontSize: 16 }}
+            // Same basis in both modes: React Native keeps a live view's old one, which pushed the Ask button off the screen.
+            // No flexGrow: Yoga gives a lone grow-and-shrink child a basis of 0, which squeezes the box beside the buttons.
+            style={{ flexShrink: 1, flexBasis: '100%', maxHeight: 140, minHeight: 48, paddingHorizontal: space.md, color: c.text, fontSize: 16 }}
           />
         )}
         {mode === 'capture' ? (
