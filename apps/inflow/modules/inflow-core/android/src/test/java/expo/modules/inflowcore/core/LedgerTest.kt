@@ -314,6 +314,73 @@ class LedgerTest {
     assertEquals(4, store.txns.size)
   }
 
+  // The AI read the bank's email first, the bank's SMS came 16 minutes later, and the payment showed twice.
+  private val raastSms = "PKR 12000 sent to SAMPLE PERSON Raast ID PK***0000 from your BAF A/C *2310 on 15-Nov-23 03:13 Tx ID FT0000000000TEST"
+  private fun raastAi(account: String? = "Alfalah 2310", name: String = "Sample Person") = aiMoney(amount = 1_200_000, account = account, counterparty = name, category = "Family")
+
+  @Test fun anAiReadingBeforeTheBankTextFoldsIntoIt() {
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 2310" a known account
+    for (account in listOf("Alfalah 2310", null)) {
+      val aiTxn = ai(raastAi(account), Channel.EMAIL, t0)!!
+      val sms = item(raastSms, Channel.SMS, t0 + 16 * min)!!
+      assertNull(store.get(aiTxn))
+      val t = store.get(sms)!!
+      assertEquals(2, store.txns.size)
+      assertEquals(setOf(Channel.SMS, Channel.EMAIL), t.channels)
+      assertEquals("SAMPLE PERSON", t.counterparty)
+      assertEquals("Alfalah 2310", t.account)
+      assertEquals("Family", t.category)
+      assertFalse(t.byAi)
+      store.deleteTxn(sms)
+    }
+  }
+
+  @Test fun anAiRowThatFoldsKeepsTheOwnersCategoryAndReceipt() {
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)
+    val aiTxn = ai(raastAi(), Channel.EMAIL, t0)!!
+    store.setCategory(aiTxn, "Rent")
+    store.putReceiptLink(ReceiptLink(aiTxn, "bbbbbbbbbbbbbbbb", 2))
+    val sms = item(raastSms, Channel.SMS, t0 + 16 * min)!!
+    assertNull(store.get(aiTxn))
+    assertEquals("Rent", store.get(sms)!!.category)
+    assertTrue(store.get(sms)!!.categorySet)
+    assertEquals(ReceiptLink(sms, "bbbbbbbbbbbbbbbb", 2), store.receiptLink(sms))
+  }
+
+  @Test fun anEarlierAiReadingOfAnotherPaymentStaysApart() {
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)
+    val otherName = ai(raastAi(null, "Other Traders"), Channel.EMAIL, t0)!!
+    val tooEarly = ai(raastAi(), Channel.EMAIL, t0 - 170 * min)!!
+    val decided = ai(raastAi(), Channel.NOTIFICATION, t0 - 60 * min)!!
+    store.setOwn(decided, false, true, null)
+    item(raastSms, Channel.SMS, t0 + 16 * min)
+    assertTrue(store.txns.keys.containsAll(setOf(otherName, tooEarly, decided)))
+    assertEquals(5, store.txns.size)
+  }
+
+  @Test fun repairFoldsAnAiRowMadeBeforeTheBankText() {
+    val sms = item(raastSms, Channel.SMS, t0 + 16 * min)!!
+    val old = store.add(Parsed(Direction.OUT, 1_200_000, "PKR", "Alfalah 2310", "Sample Person", null), t0, own = false, byAi = true)
+    store.addSource(old, nextItem++, Channel.EMAIL, null, t0)
+    assertEquals(1, ledger.repairDuplicates())
+    assertEquals(setOf(sms), store.txns.keys)
+  }
+
+  // UBL mails one payment twice, and the AI reads the second mail; two real payments of one amount keep their two rows.
+  @Test fun aSecondEmailOfOnePaymentFoldsButTwoPaymentsStay() {
+    fun bank(ref: String, at: Long) = store.add(Parsed(Direction.OUT, 900_000, "PKR", "UBL 1733", "Haroon Mukhtar", ref), at, own = true)
+      .also { store.addSource(it, nextItem++, Channel.EMAIL, ref, at) }
+    val a = bank("1", t0)
+    val b = bank("2", t0 + min)
+    val copy = store.add(Parsed(Direction.OUT, 900_000, "PKR", "UBL 1733", "Alfalah", null), t0 + 2 * min, own = true, byAi = true)
+    store.addSource(copy, nextItem++, Channel.EMAIL, null, t0 + 2 * min)
+    assertEquals(1, ledger.repairDuplicates())
+    assertEquals(setOf(a, b), store.txns.keys)
+    assertEquals(b, ai(aiMoney(amount = 900_000, account = "UBL 1733", own = true), Channel.EMAIL, t0 + 3 * min))
+    ai(aiMoney(amount = 900_000, account = "UBL 1733", own = true), Channel.EMAIL, t0 + 60 * min)
+    assertEquals(3, store.txns.size)
+  }
+
   private fun alfalahSms(amount: String, ref: String) =
     "PKR $amount Paid to SNGPL Consumer ID 47991625238 from your BAF A/C **2310 on 17-Dec-26 14:52:48 via UBPS Tx ID $ref"
 
@@ -447,9 +514,9 @@ class LedgerTest {
     val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
     val source = nextItem - 1
     store.setCategory(aiTxn, "Rent")
-    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 30 * min)!!   // outside the merge window: its own txn
+    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 2941 * min)!!   // 49 hours later: its own txn
     store.setAiDetails(pattern, "Health", null)
-    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 31 * min))
+    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 2942 * min))
     assertNull(store.get(aiTxn))
     assertEquals("Rent", store.get(pattern)!!.category)
     assertTrue(store.get(pattern)!!.categorySet)
@@ -542,9 +609,9 @@ class LedgerTest {
     val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
     val source = nextItem - 1
     store.putReceiptLink(ReceiptLink(aiTxn, "bbbbbbbbbbbbbbbb", 2))
-    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 30 * min)!!   // outside the merge window: its own txn
+    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 2941 * min)!!   // 49 hours later: its own txn
     store.putReceiptLink(ReceiptLink(pattern, "aaaaaaaaaaaaaaaa", 1))
-    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 31 * min))
+    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 2942 * min))
     assertNull(store.receiptLink(aiTxn))
     assertEquals(ReceiptLink(pattern, "aaaaaaaaaaaaaaaa", 1), store.receiptLink(pattern))
   }
@@ -554,8 +621,8 @@ class LedgerTest {
     val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
     val source = nextItem - 1
     store.putReceiptLink(ReceiptLink(aiTxn, "bbbbbbbbbbbbbbbb", 2))
-    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 30 * min)!!
-    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 31 * min))
+    val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 2941 * min)!!
+    assertEquals(pattern, ledger.onItem(source, debit("1,500.00"), Channel.NOTIFICATION, t0 + 2942 * min))
     assertEquals(ReceiptLink(pattern, "bbbbbbbbbbbbbbbb", 2), store.receiptLink(pattern))
   }
 
