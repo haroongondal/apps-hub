@@ -1,7 +1,9 @@
 package expo.modules.inflowcore.core
 
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 
@@ -51,6 +53,15 @@ object BankParser {
     "You\\s+paid\\s+$EMAIL_AMT\\s+to\\s+(?>(.+?)\\s+via\\s+Raast)(?>.*?Account\\s+Details:)(?>.*?-\\s*(\\d*\\*+\\d{1,4})(?![\\d*])).*?Transaction\\s+ID:\\s*(\\d+)",
     FLAGS,
   )
+  // The same mail prints the payment's own time ("Date: 23-Oct-2026 Time: 06:53:20 PM"); it can arrive half an hour later.
+  private val UBL_TIME = Regex("Date:\\s*(\\d{1,2}-[A-Za-z]{3}-\\d{4})\\s+Time:\\s*(\\d{1,2}:\\d{2}:\\d{2})\\s*([AP]M)", RegexOption.IGNORE_CASE)
+  // UBL's second mail about a Raast transfer, hours later, with the day but no time and no Transaction ID (Dedup.ublSecondMail joins it).
+  // Its other types (1BILL, cash, card) have no first mail, so they stay with the AI. The possessive spaces keep a mail full of spaces from being retried at every one.
+  private val UBL_DIGITAL_RAAST = Regex(
+    "Transfer\\s+Debit\\s+transaction\\s+of\\s+$EMAIL_AMT\\s+was\\s+made\\s+in\\s+your\\s+Account\\s+No:\\s*\\d*\\*+(\\d{1,4})(?![\\d*])" +
+      "(?>.*?\\bon\\s+[A-Za-z]+day\\s+([A-Za-z]+\\s+\\d{1,2},\\s+\\d{4}))(?>.*?Transaction\\s+description:)\\s*+RAAST\\s++P2P\\s++FT\\s++TO\\s++(\\S(?:.{0,78}?\\S)?)\\s++ACCT:",
+    FLAGS,
+  )
   // Alfalah's "Account Transaction Details" email, any type (POS, Funds Transfer, Bill Payment, IBFT ...): Tax/Charges also shows "PKR 0.0000/-",
   // so the amount must follow the Amount label. The masked number may carry a dash (****0847-1******2310). Each part is atomic, as above.
   private val ALFALAH_EMAIL = Regex(
@@ -64,6 +75,7 @@ object BankParser {
   private val EMAIL_TIME = Regex("([A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4})\\s*\\|\\s*(\\d{1,2}:\\d{2}\\s*[AP]M)", RegexOption.IGNORE_CASE)
   private val EMAIL_TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("MMMM d, yyyy h:mm a").toFormatter(Locale.ENGLISH)
   private val PAKISTAN = ZoneId.of("Asia/Karachi")
+  private val UBL_TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d-MMM-yyyy h:mm:ss a").toFormatter(Locale.ENGLISH)
   private val SMS_TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d-MMM-yy H:mm:ss").toFormatter(Locale.ENGLISH)
   // Alfalah SMS (stage 4b): "BAF"/"BAFL" before A/C is optional; UBL stays with UBL_RAAST.
   private const val FROM_ACCT = "(?:BAFL?\\s+)?$ACCT"
@@ -96,6 +108,13 @@ object BankParser {
       val digits = if ('*' in shown) shown.substringAfterLast('*') else shown.takeLast(4)
       if (digits.isEmpty()) return null
       return parsed(Direction.OUT, m.groupValues[1], "UBL $digits", ublName(m.groupValues[2]), m.groupValues[4], digits.length < 4)
+        ?.copy(at = UBL_TIME.find(text, m.range.first)?.let { t -> stated("${t.groupValues[1]} ${t.groupValues[2]} ${t.groupValues[3]}", UBL_TIME_FORMAT) })
+    }
+    UBL_DIGITAL_RAAST.find(text)?.let { m ->
+      val digits = m.groupValues[2]
+      val name = ublName(m.groupValues[4])?.let { it.substringBeforeLast(' ', it) }   // the last word is the bank ("... MCB")
+      return parsed(Direction.OUT, m.groupValues[1], "UBL $digits", name, null, digits.length < 4)
+        ?.copy(at = stated(m.groupValues[3].replace(SPACES, " ") + " 12:00 PM", EMAIL_TIME_FORMAT))   // only the day is known: noon stands for it
     }
     ALFALAH_EMAIL.find(text)?.let { m ->
       val type = m.groupValues[2].trim()
@@ -117,11 +136,19 @@ object BankParser {
     val m = EMAIL_TIME.find(text) ?: return null
     val clock = m.groupValues[2].replace(SPACES, "").let { it.dropLast(2) + " " + it.takeLast(2) }
     val words = m.groupValues[1].replace(SPACES, " ") + " " + clock
-    return runCatching { LocalDateTime.parse(words, EMAIL_TIME_FORMAT).atZone(PAKISTAN).toInstant().toEpochMilli() }.getOrNull()
+    return stated(words, EMAIL_TIME_FORMAT)
   }
 
-  private fun smsTime(date: String, clock: String): Long? =
-    runCatching { LocalDateTime.parse("$date $clock", SMS_TIME_FORMAT).atZone(PAKISTAN).toInstant().toEpochMilli() }.getOrNull()
+  private fun stated(words: String, format: DateTimeFormatter): Long? =
+    runCatching { LocalDateTime.parse(words, format).atZone(PAKISTAN).toInstant().toEpochMilli() }.getOrNull()
+
+  /** The Pakistan day this time falls on, from its midnight to its last millisecond. */
+  fun dayOf(at: Long): LongRange {
+    val start = Instant.ofEpochMilli(at).atZone(PAKISTAN).toLocalDate().atStartOfDay(PAKISTAN)
+    return start.toInstant().toEpochMilli() until start.plusDays(1).toInstant().toEpochMilli()
+  }
+
+  private fun smsTime(date: String, clock: String): Long? = stated("$date $clock", SMS_TIME_FORMAT)
 
   // A name of only spaces ("received from   in your UBL A/C") is no name: a blank one would show empty and keep a later message's name out.
   private fun ublName(raw: String): String? = raw.replace(SPACES, " ").trim().ifEmpty { null }
