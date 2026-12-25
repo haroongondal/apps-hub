@@ -367,6 +367,20 @@ describe('releaseAndroid refuses a versionCode another release took during the b
     assert.deepEqual(uploads, [`apps/netlens/android/25-${'c'.repeat(16)}.apk`]);
   });
 
+  it('starts a failed upload over once, then gives up without writing the manifest', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    let uploads = 0;
+    let writes = 0;
+    await assert.rejects(releaseAndroid({
+      root, id: 'netlens', versionCode: 25, changelog: '', commit: 'a'.repeat(40), build,
+      fetchManifest: async () => published(24),
+      upload: async () => { uploads++; throw new Error('PUT x.apk part 2 of 8: no data moved for 120 s (gave up after 4 tries)'); },
+      publish: async (change) => { writes++; return change(published(24)); },
+    }), /^Error: netlens: not published, the upload failed\. PUT x\.apk part 2 of 8: no data moved for 120 s/);
+    assert.equal(uploads, 2);
+    assert.equal(writes, 0);
+  });
+
   // Two releases of one app that both passed the check (both started from versionCode 24) upload different builds: each
   // goes under its own key, so the one that loses the publish can never replace the bytes the published manifest lists.
   it('gives each build its own key, so a release that loses the race never overwrites the published APK', async () => {

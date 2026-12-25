@@ -162,7 +162,7 @@ async function run(seed: number, steps: number) {
     if (fault === 'after') throw new Error('socket hang up after the request was sent');
     return { status: res.status, text: await res.text() };
   };
-  const upload = makeUploader('https://store.example', RELEASE, send, 96);
+  const upload = makeUploader('https://store.example', RELEASE, send, 96, 0);
   // As main.ts: the manifest is read with its version and written only over it, through the same faulty network.
   const fetchFn: Fetch = async (url, init) => {
     await sched.wait();
@@ -351,8 +351,9 @@ async function run(seed: number, steps: number) {
     const k = r.int(10);
     if (k < 3 && sched.live < 2) {
       const p: Promise<void> = sched.spawn(() => release(r.pick(IDS))).catch((e: Error) => {
-        // A failed release: the network gave up, or another release took its versionCode, or it could not read the manifest.
-        if (!/socket hang up|unavailable|503|another release|must exceed|GET manifest|kept changing|Expected|Invalid|JSON|listed twice/i.test(e.message)) fail(`a release failed oddly: ${e.message}`);
+        // A failed release: the network gave up (twice losing the answer to the request that finishes the file leaves "incomplete
+        // upload"), or another release took its versionCode, or it could not read the manifest.
+        if (!/socket hang up|unavailable|503|incomplete upload|another release|must exceed|GET manifest|kept changing|Expected|Invalid|JSON|listed twice/i.test(e.message)) fail(`a release failed oddly: ${e.message}`);
         log.push(`release failed: ${e.message.split('\n')[0]}`);
         counts.refused++;
       });

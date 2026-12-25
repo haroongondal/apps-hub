@@ -106,8 +106,10 @@ export async function releaseAndroid(o: ReleaseAndroidOptions): Promise<StoreMan
       await o.upload(apkPath, bytes, 'application/vnd.android.package-archive');
       break;
     } catch (e) {
-      if (attempt === 5) throw e;
-      console.log(`  upload attempt ${attempt} failed (${(e as Error).message}), retrying`);
+      // The uploader has already tried each part several times. Starting over is for what that cannot mend, such as a
+      // lost answer to the request that finishes the file: R2 then no longer knows the upload.
+      if (attempt === 2) throw new Error(`${id}: not published, the upload failed. ${(e as Error).message}`, { cause: e });
+      console.log(`  upload failed (${(e as Error).message}), starting it over`);
     }
   }
   const change = (live: StoreManifest) => upsertAndroidRelease(live, { id, name: app.name, description: app.description, changelog: o.changelog }, android);
