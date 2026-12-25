@@ -13,10 +13,12 @@ object WidgetLayout {
   const val BUTTON = 48f
   const val GAP = 8f
   const val TITLE = 24f
-  const val LINE = 26f
+  const val LINE = 24f
   const val LABEL = 16f
+  const val NAMED = 40f        // a button with its name: this and the name's own height
   const val LABEL_WIDTH = 60f  // room for the longest label, "Repeating", under its icon
   const val ROW_TEXT = 130f
+  const val NARROW = 200f      // below this a card line has no room for a text and its detail
 
   fun plan(width: Float, height: Float, lines: Int, buttons: Int, fontScale: Float = 1f): WidgetPlan {
     val font = maxOf(1f, fontScale)
@@ -30,11 +32,12 @@ object WidgetLayout {
     }
     val inside = width - 2 * PAD
     val shown = fit(inside)
-    val left = height - 2 * PAD - TITLE * font - GAP - BUTTON
+    val left = height - 2 * PAD - TITLE * font - GAP
+    val named = left - NAMED - LABEL * font
     val each = if (shown == 0) 0f else (inside + GAP) / shown - GAP
     // Labels only when two lines still fit above them, and wider text needs wider buttons.
-    val labels = each >= LABEL_WIDTH * font && left - LABEL * font >= 2 * LINE * font
-    val room = if (labels) left - LABEL * font else left
+    val labels = each >= LABEL_WIDTH * font && named >= 2 * LINE * font
+    val room = if (labels) named else left - BUTTON
     return WidgetPlan(WidgetShape.CARD, (room / (LINE * font)).toInt().coerceIn(0, lines), shown, labels)
   }
 }

@@ -67,6 +67,10 @@ class InflowWidgetContentTest {
     assertEquals(listOf("PKR 2,000", "USD 10"), c.lines.map { it.detail })
   }
 
+  @Test fun onlyTheSpendingKeepsItsDetailOnANarrowWidget() {
+    assertEquals(listOf("Spent"), build().lines.mapNotNull { it.short })
+  }
+
   @Test fun nothingToShowSaysSo() {
     val c = build(Inputs(), 0)
     assertTrue(c.lines.isEmpty())

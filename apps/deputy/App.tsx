@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View, type ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Header, Notice, Screen, TabBar, ThemeProvider, space, useTheme } from '@apps-hub/ui';
 import DeputyAgent, { type Draft, type QuickDraft } from 'deputy-agent';
 import { AppsScreen } from './src/AppsScreen';
@@ -52,12 +53,13 @@ function Home() {
   const [tasksAt, setTasksAt] = useState<'saved' | 'history' | null>(null);
   const [placesY, setPlacesY] = useState<{ saved?: number; history?: number }>({});
   const tasksScroller = useRef<ScrollView>(null);
+  const { top } = useSafeAreaInsets(); // the page scrolls under the status bar, so a heading must stop below it
   useEffect(() => {
     const y = tasksAt && placesY[tasksAt];
     if (typeof y !== 'number') return;
-    tasksScroller.current?.scrollTo({ y: Math.max(0, y - space.lg), animated: true });
+    tasksScroller.current?.scrollTo({ y: Math.max(0, y - top - space.lg), animated: true });
     setTasksAt(null);
-  }, [tasksAt, placesY]);
+  }, [tasksAt, placesY, top]);
   // Another tab unmounts them: a position from before would scroll too early, so the next visit waits for its own layout.
   useEffect(() => {
     if (tab !== 'tasks') setPlacesY({});

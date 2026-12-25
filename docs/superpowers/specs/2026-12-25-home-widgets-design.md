@@ -20,7 +20,7 @@ The launcher reports the widget's sizes in dp and `WidgetLayout.plan` picks the 
 
 - Narrower than 120 dp: a column of icon buttons, as many as fit the height, at least one.
 - Shorter than a title, one line and a button (130 dp): a row. From 202 dp wide it has the first line and buttons, below that buttons only.
-- Anything larger: a card with title, lines and a button row. Height adds lines, width adds buttons. Labels appear under the icons once each button has 60 dp and the card is 172 dp tall.
+- Anything larger: a card with title, lines and a button row. Height adds lines, width adds buttons. Labels appear under the icons once each button has 60 dp and the card is 160 dp tall. Below 200 dp wide a line drops its detail, except the spending.
 - Text heights grow with the phone's font size, so larger text means fewer lines, never cut ones.
 
 ## Constraints
