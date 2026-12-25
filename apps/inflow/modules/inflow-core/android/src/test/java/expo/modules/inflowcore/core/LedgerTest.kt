@@ -358,6 +358,24 @@ class LedgerTest {
     assertEquals(5, store.txns.size)
   }
 
+  // With an unknown account, a different payee is a different payment on every path: a wrong join would lose a real one.
+  @Test fun aDifferentPayeeOnAnUnknownAccountIsNeverJoined() {
+    item(raastSms, Channel.SMS, t0)
+    ai(raastAi(null, "Other Traders"), Channel.NOTIFICATION, t0 + 60 * min)
+    val old = store.add(Parsed(Direction.OUT, 1_200_000, "PKR", OTHER_ACCOUNT, "Third Shop", null), t0 + 30 * min, own = false, byAi = true)
+    store.addSource(old, nextItem++, Channel.EMAIL, null, t0 + 30 * min)
+    assertEquals(0, ledger.repairDuplicates())
+    assertEquals(3, store.txns.size)
+  }
+
+  @Test fun anAiOwnMarkIsNotCopiedOntoTheBanksRow() {
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)
+    ai(aiMoney(amount = 1_200_000, own = true, counterparty = "Sample Person"), Channel.EMAIL, t0)
+    val sms = item(raastSms, Channel.SMS, t0 + 16 * min)!!
+    assertEquals(2, store.txns.size)
+    assertFalse(store.get(sms)!!.own)
+  }
+
   @Test fun repairFoldsAnAiRowMadeBeforeTheBankText() {
     val sms = item(raastSms, Channel.SMS, t0 + 16 * min)!!
     val old = store.add(Parsed(Direction.OUT, 1_200_000, "PKR", "Alfalah 2310", "Sample Person", null), t0, own = false, byAi = true)

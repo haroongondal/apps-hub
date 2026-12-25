@@ -98,18 +98,22 @@ object Dedup {
 
   private val WORD = Regex("\\p{L}{3,}")
 
-  /** False only when both names are known and share no word: then two payments of one amount are not taken for copies. */
+  /** False only when both names are known (a placeholder such as "Others" is not) and share no word: then two payments of one amount are not taken for copies. */
   private fun namesAgree(a: String?, b: String?): Boolean {
-    if (a == null || b == null) return true
+    if (a == null || b == null || PlaceholderName.matches(a) || PlaceholderName.matches(b)) return true
     fun words(s: String) = WORD.findAll(s.lowercase(Locale.ROOT)).map { it.value }.toSet()
     return (words(a) intersect words(b)).isNotEmpty()
   }
 
-  /** The other way round from aiMatch: the AI's row came first and the bank's own text `p` arrives now. An AI row with an unknown account must also agree on the name. */
+  /** The AI's row and the bank's are on one account; when the AI did not know the account, the names must agree instead. */
+  fun sameParty(aiAccount: String, aiName: String?, bankAccount: String, bankName: String?): Boolean =
+    aiAccount == bankAccount || (aiAccount == OTHER_ACCOUNT && namesAgree(aiName, bankName))
+
+  /** The other way round from aiMatch: the AI's row came first and the bank's own text `p` arrives now. */
   fun aiTwin(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>): Txn? = candidates
     .filter {
       it.byAi && !it.ownSet && it.pairId == null && it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency &&
-        (it.account == p.account || (it.account == OTHER_ACCOUNT && namesAgree(it.counterparty, p.counterparty))) &&
+        sameParty(it.account, it.counterparty, p.account, p.counterparty) &&
         at in lateWindow(it.channels, it.at) && channelsFit(it.channels, setOf(channel), it.account == p.account, abs(at - it.at))
     }
     .minWithOrNull(compareBy<Txn>({ abs(at - it.at) }, { it.id }))
@@ -123,7 +127,7 @@ object Dedup {
     return candidates
       .filter {
         !it.byAi && it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency &&
-          (p.account == OTHER_ACCOUNT || it.account == p.account) && it.at in window && channelsFit(setOf(channel), it.channels, it.account == p.account, abs(at - it.at))
+          sameParty(p.account, p.counterparty, it.account, it.counterparty) && it.at in window && channelsFit(setOf(channel), it.channels, it.account == p.account, abs(at - it.at))
       }
       .minWithOrNull(compareBy<Txn>({ abs(at - it.at) }, { it.id }))
       ?.id
@@ -336,7 +340,7 @@ class Ledger(
     return store.near(t.direction, t.amountMinor, t.currency, window.first, window.last)
       .filter {
         it.id != t.id && !it.byAi && Dedup.channelsFit(t.channels, it.channels, t.byAi && it.account == t.account, abs(t.at - it.at)) &&
-          (t.account == OTHER_ACCOUNT || it.account == t.account) && !(t.txId != null && it.txId != null && t.txId != it.txId)
+          Dedup.sameParty(t.account, t.counterparty, it.account, it.counterparty) && !(t.txId != null && it.txId != null && t.txId != it.txId)
       }
       .minWithOrNull(compareBy<Txn>({ abs(t.at - it.at) }, { it.id }))
   }
@@ -351,7 +355,6 @@ class Ledger(
       if (t.categorySet && !into.categorySet) store.setCategory(into.id, t.category)
     }
     if (into.byAi && !t.byAi) store.clearByAi(into.id)
-    if (t.own && !into.own && !into.ownSet) store.setOwn(into.id, true, false, into.pairId)
     link?.let { l -> if (store.receiptLink(into.id) == null && LinkReceipt.linkable(store.get(into.id))) store.putReceiptLink(l.copy(txnId = into.id)) }
     store.deleteTxn(t.id)
   }
