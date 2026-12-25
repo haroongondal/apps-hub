@@ -221,7 +221,7 @@ No names, amounts or message text from the owner's data are copied here.
 - W27.20 (D4) PASS in part: New design, Instagram post, Templates lists For sale, Thank you, Invitation, Eid Mubarak
   and Birthday; Eid Mubarak fills the page with "عيد مبارك" shaped and right to left, then "Eid Mubarak" and "With
   love from Your name and family". "Text editable" not proven: an adb double tap did not open editing in the WebView.
-- FINDING: in the editor with unsaved changes, the header's Back arrow does nothing (tapped twice, no prompt, no
+- WITHDRAWN (see Second run): in the editor with unsaved changes, the header's Back arrow does nothing (tapped twice, no prompt, no
   navigation). The hardware Back leaves and keeps a "Continue: Untitled design, Not saved" draft. A JS `confirm()`
   without a WebView `onJsConfirm` handler would behave like this; worth a look.
 - Clean-up: the test draft was discarded (More actions, Discard, DISCARD); Designs reads "No designs yet" as found.
@@ -245,6 +245,40 @@ Editor header Back does nothing with unsaved changes; Nexus Capture box squeezed
 unsaved change; Deputy small UI staleness (Save keeps the sheet open, "Next" not refreshed after a skip, notice left on
 an empty Repeating tab).
 
+## Second run (2026-12-25): the owner items, on the owner's go
+
+This section replaces the lines above where they differ. Builds: TunnelWall 23, Inflow 25, Nexus 40, the rest as before.
+
+- CORRECTION, Design Editor header Back: NOT a bug. The fix session tested it with logcat: Back opens "Leave the
+  editor?" whenever the screen is awake; with the screen dimmed the first tap only wakes the phone.
+- Store W26.17 (ST1) PASS: with accessibility off for Deputy, Clipboard and Halo (found off, cause unknown) the Store
+  said "3 apps need a setting" and named them. After Deputy and Clipboard were turned on by hand it named only Halo.
+- AI hub W3.2 PASS: Inflow's "Today" and "Last 30 days" now count. The empty counters on 2026-12-17 were not a bug.
+- Deputy through the hub (fixes B.6, B.7) PASS: "Open the clock app and tell me my next alarm" finished with the right
+  answer, "Under 1 cent"; the hub counted 1 chat and 1 image call today; the Store card reads "AI: from AI hub".
+- Deputy W29.2 PASS again (skipped at its time). W29.3 NOT RUN: Run now is only on the expanded notification, which adb
+  could not expand. W29.4 PASS for starting by itself at its time (16:48:01, no payment notice); the run then failed
+  with "The accessibility service went off" because this session ran `uiautomator dump` during it.
+- Nexus W27.6 (N1) PASS: an example question names one of the owner's items. W28.3 PASS: an example keeps a typed
+  question, and fills an empty box.
+- Nexus Capture box fix (#147) PASS: full-width box, buttons below.
+- FINDING, IMPORTANT (Nexus 40, from the same change): after switching from Capture to Ask Nexus, the Ask button is
+  off the right edge (centre x=1074 of 1080, box centred on the full width), with and without text, so a question
+  cannot be sent. Look at the `flexBasis: wideBox ? '100%' : 'auto'` line in `app/(tabs)/index.tsx`; cause not proven.
+- TunnelWall notice fix (#147) PASS: Home opened with 100 servers and no "no servers yet" error.
+- TunnelWall W27.14 (T1) PASS: Japan, then the shield: connected to a JP relay after one automatic reconnect, traffic
+  and meter running; Disconnect gave direct internet back. The relay stalled for some seconds once.
+- TunnelWall, to look at: presses on Country were ignored while the list refreshed (about a minute; the phone was
+  heavily loaded); the "Connected" time is cut off at the right ("1 mi"); the VPN was found connected to Korea from
+  about 16:43, after this run had disconnected at 16:39, cause unknown (owner, auto-connect or Always-on).
+- The authenticator export clip was deleted from Clipboard, on the owner's go. It came from Chrome, not Keep.
+- Both Deputy test tasks were deleted.
+
+Driving tips: wake the screen before each press, use 120 ms presses (instant taps are lost under load), and never run
+`uiautomator dump` while Deputy runs a task: it suspends other accessibility services.
+
+Still open for the owner: W29.3, HomeNet H2, the kill switch checks, and item 6 of the list above.
+
 ## Session log
 
 - 2026-12-17: list read (1,072 lines, Waves 1 to 29). Phone queued behind the Nexus and Inflow sessions.
@@ -252,6 +286,8 @@ an empty Repeating tab).
   HomeNet, Nexus (37 then 38), Inflow 24, Design Editor run; phone lent to the Nexus and Inflow sessions between apps.
 
 ## Current state and next step
+
+(2026-12-25) The owner items were run, see \"Second run\". Next: fix the Nexus Ask button.
 
 (2026-12-18 00:56) This run is finished. The A items this session could drive are done and recorded above; the owner's
 list is under "For the owner". Next step for a later session: the owner's items, then the Wave 1 to 23 A items not
