@@ -73,7 +73,7 @@ object GmailSync {
       // A refused password is not retried on a schedule (G7); "Check now" and a new sign-in still run.
       if (!GmailPolicy.scheduledMayRun(StoreHolder.get(ctx).getOrNull()?.meta(ERROR))) return
       val n = sync(ctx)
-      if (n > 0) StoreHolder.onCaptured?.invoke(n)
+      if (n > 0) StoreHolder.captured(ctx, n)
     } catch (e: Exception) {
       Log.w(TAG, "scheduled sync failed: ${e.javaClass.simpleName}")
     }

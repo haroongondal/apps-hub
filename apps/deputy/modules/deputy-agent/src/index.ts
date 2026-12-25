@@ -202,6 +202,12 @@ export type QuickDraft =
   | { kind: 'task'; id: string; name: string; task: string; apps: AppRef[] }
   | { kind: 'deleted' };
 
+/** The widget's Saved, History and Repeating buttons: a part of the screen to show, no draft. */
+export interface ShowPlace {
+  kind: 'show';
+  place: 'saved' | 'history' | 'repeat';
+}
+
 export interface LinkShares {
   waiting: boolean;
   runs: boolean;
@@ -243,8 +249,8 @@ interface DeputyAgentApi {
   deleteTask(id: string): void;
   /** Asks the launcher to add a shortcut that opens this saved task as a draft. Null once asked; copy for the screen when it can't. */
   pinTask(id: string): string | null;
-  /** The tile's or a shortcut's request since the last call, once; null when there is none. Starts nothing. */
-  takeQuickDraft(): QuickDraft | null;
+  /** The tile's, a shortcut's or the widget's request since the last call, once; null when there is none. Starts nothing. */
+  takeQuickDraft(): QuickDraft | ShowPlace | null;
   /** The text shared with Deputy since the last call, once; null when there is none. */
   takeSharedText(): SharedText | null;
   /** The proposed task since the last call, once; null when there is none. */
@@ -298,7 +304,7 @@ interface DeputyAgentApi {
   addListener(event: 'onShare', listener: () => void): { remove(): void };
   /** Another app proposed a task while Deputy is open: call `takeProposal`. */
   addListener(event: 'onProposal', listener: () => void): { remove(): void };
-  /** The tile or a pinned shortcut was tapped while Deputy is open: call `takeQuickDraft`. */
+  /** The tile, a pinned shortcut or the widget was tapped while Deputy is open: call `takeQuickDraft`. */
   addListener(event: 'onQuickDraft', listener: () => void): { remove(): void };
 }
 

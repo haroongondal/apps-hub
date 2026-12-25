@@ -401,6 +401,9 @@ export interface DoctorSummary {
   error: string | null;
 }
 
+/** InflowPlace in the Kotlin module. */
+export type OpenPlace = 'todos' | 'add-todo' | 'money' | 'search' | 'medicines';
+
 export interface InflowCoreApi {
   getStatus(): Status;
   openNotificationAccess(): void;
@@ -511,6 +514,8 @@ export interface InflowCoreApi {
   askNotifications(): Promise<boolean>;
   // The report id from a tapped notification, cleared once read.
   takeOpenReport(): number | null;
+  // The part of Inflow a tap on the home-screen widget asked for, cleared once read.
+  takeOpenPlace(): OpenPlace | null;
   // Newest first, at most limit (200 at most); expired suggestions are swept first.
   suggestions(states: State[], limit: number): SuggestionRow[];
   // The owner's Run: the text to tell them when it could not start, null once it did.
@@ -572,6 +577,9 @@ export interface InflowCoreApi {
   // The 08:00 and 20:00 summary notification; off by default. Turning it on or off arms or cancels the alarm.
   digest(): boolean;
   setDigest(on: boolean): void;
+  // Amounts and to-do titles on the home-screen widget; on until the owner hides them.
+  widgetPrivate(): boolean;
+  setWidgetPrivate(on: boolean): void;
   // Nexus alone may read messages (ask_items, ask_ids) and money out (debits) on this phone, each only while its switch is on; both off by default.
   nexusAsk(): boolean;
   setNexusAsk(on: boolean): void;

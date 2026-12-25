@@ -107,7 +107,7 @@ class DigestWiringTest {
   @Test fun theBriefingAndTheWaitingSuggestionsBothGoThroughTheOneLimiter() {
     assertTrue(text("android/BriefingRefresh.kt").contains("{ HaloPing.changed(app) },"))
     assertTrue(text("android/BriefingRefresh.kt").substringAfter("fun settingChanged").substringBefore("private fun create").contains("HaloPing.changed(context)"))
-    assertTrue(text("android/StoreHolder.kt").contains("WaitingWatch { HaloPing.changed(app) }"))
+    assertTrue(Regex("WaitingWatch \\{\\s+HaloPing\\.changed\\(app\\)\\s+InflowWidget\\.refresh\\(app\\)\\s+\\}").containsMatchIn(text("android/StoreHolder.kt")))
     val store = text("android/SqlSuggestionStore.kt")
     // Every insert and every move out of the waiting state ends in noteWaiting, which compares the set of waiting ids by value.
     assertEquals(4, Regex("noteWaiting\\(\\) \\}").findAll(store).count())

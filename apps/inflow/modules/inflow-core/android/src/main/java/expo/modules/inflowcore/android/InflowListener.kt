@@ -46,7 +46,7 @@ class InflowListener : NotificationListenerService() {
       val raw = RawFromSbn.from(sbn, label(applicationContext, sbn.packageName), reader)
       val saved = store.inTransaction { ingest.onNotification(raw) }
       store.setMeta(LAST_CAPTURE_AT, System.currentTimeMillis().toString())
-      if (saved > 0) StoreHolder.onCaptured?.invoke(saved)
+      if (saved > 0) StoreHolder.captured(applicationContext, saved)
       // The notification says an email arrived; fetch its full text soon (coalesced).
       if (raw.pkg == Email.GMAIL) GmailSync.schedule(applicationContext, 10_000)
     } catch (e: Exception) {

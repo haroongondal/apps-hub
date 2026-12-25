@@ -118,7 +118,7 @@ class AddTodoActivity : FragmentActivity() {
   private fun add(flow: AddTodoFlow, title: String) {
     when (flow.add(title)) {
       AddTodoFlow.Outcome.ADDED -> {
-        StoreHolder.onCaptured?.invoke(1)   // refreshes Inflow's own lists when the app is running
+        StoreHolder.captured(this@AddTodoActivity, 1)   // refreshes Inflow's own lists when the app is running
         setResult(Activity.RESULT_OK, result(AddTodo.STATUS_DONE, AddTodo.CODE_ADDED))
         finish()
       }

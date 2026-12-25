@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { LAUNCHER_SHORTCUTS, shortcutCapture } from '../nexus/shortcuts.ts';
+import { LAUNCHER_SHORTCUTS, shortcutCapture, WIDGET_LINKS } from '../nexus/shortcuts.ts';
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8');
 const MAIN = '../../android/app/src/main/';
@@ -14,6 +14,7 @@ const attr = (block: string, name: string) => block.match(new RegExp(`android:${
 test('only the two exact capture values act; anything else is ignored', () => {
   assert.equal(shortcutCapture('note'), 'note');
   assert.equal(shortcutCapture('voice'), 'voice');
+  assert.equal(shortcutCapture('ask'), 'ask');
   assert.equal(shortcutCapture(['voice', 'note']), 'voice');
   for (const v of [undefined, '', 'Voice', 'record', 'voice ', 'meeting', []]) assert.equal(shortcutCapture(v), null, String(v));
 });
@@ -70,14 +71,18 @@ test('a shortcut only opens the Stream screen: recording still needs the Start r
   assert.match(stream, /label="Start recording"[\s\S]*?onPress=\{\(\) => \{\s+setOfferVoice\(false\);\s+void toggleRecording\(\)/);
 });
 
+test('Stop stays on screen while a voice note records, whatever the mode', () => {
+  assert.match(read('../../app/(tabs)/index.tsx'), /\{mode === 'capture' \|\| recording\.isRecording \? \(\s+<>\s+<IconButton icon=\{recording\.isRecording \? 'stop-circle'/);
+});
+
 const MODULE = '../../modules/audio-chunks/android/src/main/';
 
-test('the trampoline forwards only the three fixed links, the same ones the shortcuts carry', () => {
+test('the trampoline forwards only the fixed links, the same ones the shortcuts and the widget carry', () => {
   const links = read(`${MODULE}java/expo/modules/audiochunks/core/ShortcutLinks.kt`);
   const allowed = links.match(/val ALLOWED: List<String> = listOf\(([^)]*)\)/)?.[1] ?? '';
   assert.deepEqual(
     [...allowed.matchAll(/"([^"]*)"/g)].map((m) => m[1]),
-    LAUNCHER_SHORTCUTS.map((s) => s.url),
+    [...LAUNCHER_SHORTCUTS.map((s) => s.url), ...WIDGET_LINKS],
   );
   const activity = read(`${MODULE}java/expo/modules/audiochunks/android/ShortcutActivity.kt`).replace(/\/\/.*$/gm, ''); // code only
   assert.match(activity, /ShortcutLinks\.forward\(intent\?\.dataString\)/);
@@ -94,4 +99,14 @@ test('the trampoline is not exported, has no task of Nexus, no history and no UI
   for (const want of ['android:exported="false"', 'android:taskAffinity=""', 'android:noHistory="true"', 'android:excludeFromRecents="true"', 'android:theme="@android:style/Theme.Translucent.NoTitleBar"']) {
     assert.ok(tag.includes(want), want);
   }
+});
+
+test('every widget button carries a link the trampoline forwards, and Scan and Ask lead to screens that exist', () => {
+  const widget = read('../../modules/nexus-links/android/src/main/java/expo/modules/nexuslinks/core/NexusWidgetContent.kt');
+  const targets = [...widget.matchAll(/WidgetButton\([^,]+, "[^"]+", "([^"]+)"\)/g)].map((m) => m[1]);
+  assert.deepEqual([...targets].sort(), [...LAUNCHER_SHORTCUTS.map((s) => s.url), ...WIDGET_LINKS].sort());
+  assert.ok(existsSync(join(import.meta.dirname, '../../app/scan/capture.tsx')));
+  const provider = read('../../modules/nexus-links/android/src/main/java/expo/modules/nexuslinks/android/NexusWidget.kt');
+  assert.match(provider, /setClassName\(context, SHORTCUT_ACTIVITY\)/);
+  assert.match(provider, /SHORTCUT_ACTIVITY = "expo\.modules\.audiochunks\.android\.ShortcutActivity"/);
 });

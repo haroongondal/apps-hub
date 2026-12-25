@@ -1,6 +1,7 @@
 package expo.modules.deputyagent.android
 
 import android.content.Context
+import android.content.SharedPreferences
 import expo.modules.deputyagent.core.DefaultTrust
 import expo.modules.deputyagent.core.Draft
 import expo.modules.deputyagent.core.SavedTask
@@ -15,6 +16,16 @@ object OwnerStore {
   private fun prefs(c: Context) = c.getSharedPreferences("deputy-settings", Context.MODE_PRIVATE)
   private fun trustPrefs(c: Context) = c.getSharedPreferences("deputy-trust", Context.MODE_PRIVATE)
   private fun linkPrefs(c: Context) = c.getSharedPreferences("deputy-links", Context.MODE_PRIVATE)
+
+  // Held here because SharedPreferences keeps its listeners weakly.
+  private var widgetWatch: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+  /** Saved tasks, drafts and repeating tasks are what the widget lists; every write to them, from any screen, redraws it. */
+  fun watch(c: Context) {
+    if (widgetWatch != null) return
+    widgetWatch = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "tasks" || key == "drafts" || key == "schedules") DeputyWidget.refresh(c) }
+      .also(prefs(c)::registerOnSharedPreferenceChangeListener)
+  }
 
   // Read per node while observing, so kept in memory; setTrust replaces it, and a run sees the change at its next step.
   @Volatile private var trustCache: TrustTable? = null

@@ -101,7 +101,7 @@ class InflowMigrationPropertyTest {
   private val senders = listOf("Ammi", "MEEZAN", NotificationParser.YOU, "Bilal", "امی")
   private val pkgs = listOf(LegacyRepair.PKG, LegacyRepair.PKG, "com.google.android.apps.messaging", "com.google.android.gm", "com.slack")
   private val categories = Categories.RENAMED.keys.toList() + Categories.RENAMED.values + Categories.IN + Categories.OUT + listOf("Mystery", "")
-  private val metaKeys = listOf("aiSince", "nexusAsk", "nexusDebits", "briefingShare", "healthInAsk", "healthInBriefing", "digest", "aiHubWorked", "searchRefoldCursor", "autopilot")
+  private val metaKeys = listOf("aiSince", "nexusAsk", "nexusDebits", "briefingShare", "healthInAsk", "healthInBriefing", "digest", "widgetPrivate", "aiHubWorked", "searchRefoldCursor", "autopilot")
 
   private fun value(r: Rng, table: String, col: Col): Any? {
     if (!col.notNull && !col.pk && r.chance(0.25)) return null

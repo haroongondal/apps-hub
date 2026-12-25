@@ -18,6 +18,8 @@ android {
 }
 
 dependencies {
+  // The home-screen widget's layout (our own packages/home-widget, autolinked from the app's package.json); no third-party code.
+  implementation project(':home-widget')
   testImplementation("junit:junit:4.13.2")
   // Parses today.json and reads the shared JSON fixtures in tests; the app already ships this version through ai-hub-client (Apache-2.0).
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")

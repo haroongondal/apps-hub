@@ -8,8 +8,8 @@ import expo.modules.deputyagent.core.QuickDraftInbox
 import expo.modules.deputyagent.core.QuickOpen
 
 /**
- * Not exported: only Deputy's own tile and the shortcuts Deputy pinned (which the launcher starts as Deputy) reach it.
- * It hands the request to Deputy's screen as a draft and opens it; it never starts a run.
+ * Not exported: only Deputy's own tile, its home-screen widget and the shortcuts Deputy pinned (which the launcher starts as Deputy) reach it.
+ * It hands the request to Deputy's screen, a draft or a part of the screen to show, and opens it; it never starts a run.
  */
 class QuickDraftActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {

@@ -41,7 +41,10 @@ object AgentRuntime {
 
   private lateinit var app: Context
   private var store: RunStore? = null
-  private val gates = Gates(System::currentTimeMillis) { HaloPing.changed(app) }
+  private val gates = Gates(System::currentTimeMillis) {
+    HaloPing.changed(app)
+    DeputyWidget.refresh(app)
+  }
   private val hubPause = HubPause(System::currentTimeMillis)
   private val events = ArrayList<RunEvent>()
   @Volatile private var job: Job? = null
@@ -65,6 +68,8 @@ object AgentRuntime {
       it.prune()
     }
     Schedules.sync(app)
+    OwnerStore.watch(app)
+    DeputyWidget.refresh(app)
   }
 
   @Synchronized
@@ -122,8 +127,10 @@ object AgentRuntime {
         Notifier.clearGate(app)
         store.prune()
         OwnerStore.heartbeat(app)
+        DeputyWidget.refresh(app)
       }
     }
+    DeputyWidget.refresh(app)
     return id
   }
 

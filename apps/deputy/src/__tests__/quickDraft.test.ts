@@ -111,3 +111,20 @@ test('native: the tile unlocks first and only opens a draft; the shortcut carrie
   const remove = module.slice(module.indexOf('Function("deleteTask")'), module.indexOf('Function("pinTask")'));
   assert.match(remove, /TaskShortcuts\.disable\(context, id\)/);
 });
+
+test('the widget opens drafts and screens only: Stop is its one direct action, and it never starts a run or answers a gate', () => {
+  const widget = kotlin('android/DeputyWidget.kt') + kotlin('core/DeputyWidgetContent.kt');
+  for (const word of ['AgentRuntime.start', 'startRun', 'begin(', 'Schedules.runNow', 'RunService', 'resolveGate', 'GateReceiver.ANSWER', 'GateReceiver.RUN_SCHEDULE']) {
+    assert.equal(widget.includes(word), false, `the widget must not use ${word}`);
+  }
+  assert.equal(widget.match(/PendingIntent\.getBroadcast\(/g)?.length, 1);
+  assert.match(widget, /setAction\(GateReceiver\.STOP\), flags\)/);
+  assert.match(widget, /val flags = PendingIntent\.FLAG_IMMUTABLE or PendingIntent\.FLAG_UPDATE_CURRENT/);
+});
+
+test('the widget is told about every change it shows, and Stop redraws it even when no task runs any more', () => {
+  const runtime = kotlin('android/AgentRuntime.kt');
+  assert.equal(runtime.match(/DeputyWidget\.refresh\(app\)/g)?.length, 4, 'gate, app start, run start, run end');
+  assert.match(kotlin('android/OwnerStore.kt'), /key == "tasks" \|\| key == "drafts" \|\| key == "schedules"/);
+  assert.match(kotlin('android/Notifier.kt'), /STOP -> \{\s+AgentRuntime\.stop\(\)\s+DeputyWidget\.refresh\(context\)/);
+});

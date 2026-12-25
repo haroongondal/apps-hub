@@ -3,7 +3,7 @@
 // (ShortcutLinks in modules/audio-chunks) to MainActivity without CLEAR_TASK, so a recording in progress survives.
 // Nothing records or saves until the owner taps.
 
-export type ShortcutCapture = 'note' | 'voice';
+export type ShortcutCapture = 'note' | 'voice' | 'ask';
 
 export interface LauncherShortcut {
   id: string;
@@ -18,8 +18,11 @@ export const LAUNCHER_SHORTCUTS: readonly LauncherShortcut[] = [
   { id: 'new-note', label: 'New note', longLabel: 'Write a note', url: 'pdfeditor://?capture=note' },
 ];
 
-/** The `capture` link parameter the Stream screen acts on: only the two exact values; anything else is ignored. */
+/** The home-screen widget's buttons beyond the three shortcuts, through the same ShortcutActivity. */
+export const WIDGET_LINKS: readonly string[] = ['pdfeditor://scan/capture', 'pdfeditor://?capture=ask'];
+
+/** The `capture` link parameter the Stream screen acts on: only the three exact values; anything else is ignored. */
 export function shortcutCapture(value: string | string[] | undefined): ShortcutCapture | null {
   const v = Array.isArray(value) ? value[0] : value;
-  return v === 'note' || v === 'voice' ? v : null;
+  return v === 'note' || v === 'voice' || v === 'ask' ? v : null;
 }

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, type TextInput } from 'react-native';
 import { Button, Empty, Field, Group, Header, Notice, Readout, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { SuggestionRow } from '@apps-hub/autopilot-contract';
 import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type PaidHint, type Status } from 'inflow-core';
@@ -31,6 +31,8 @@ export function HomeScreen({
   onOpenTodos,
   onOpenHealth,
   onOpenMedicines,
+  searching,
+  onSearching,
 }: {
   status: Status;
   refreshStatus: () => void;
@@ -41,12 +43,23 @@ export function HomeScreen({
   onOpenTodos: () => void;
   onOpenHealth: () => void;
   onOpenMedicines: () => void;
+  /** The widget's Search button: puts the cursor in the search box, once. */
+  searching: boolean;
+  onSearching: () => void;
 }) {
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [money, setMoney] = useState<MoneySummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const searchBox = useRef<TextInput>(null);
+  useEffect(() => {
+    if (!searching) return;
+    onSearching();
+    setShowSuggestions(false);
+    setShowAutopilot(false);
+    setTimeout(() => searchBox.current?.focus(), 300); // after the unlock prompt has gone, or the keyboard stays away
+  }, [searching, onSearching]);
   const [selected, setSelected] = useState<Item | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [waiting, setWaiting] = useState<SuggestionRow[]>([]);
@@ -221,7 +234,7 @@ export function HomeScreen({
         </Group>
       )}
       {message !== null && <ActionNotice message={message} />}
-      <Field label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
+      <Field ref={searchBox} label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
       <Group title="Money">
         {!status.smsGranted ? (
           <Row title={<Text tone="muted">Allow SMS in Settings to see your spending.</Text>} onPress={onOpenMoney} />

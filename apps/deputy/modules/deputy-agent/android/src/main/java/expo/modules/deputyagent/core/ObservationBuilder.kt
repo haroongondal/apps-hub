@@ -50,9 +50,9 @@ class ObservationBuilder(
     if (!policy.preObserve(screen.pkg)) return null
     // Rule 2: the shade's rows all belong to System UI, whatever app posted them, so a blocked app's can't be left out.
     val shade = screen.pkg == SYSTEM_UI
-    val (nodes, lifted) = if (shade) emptyList<NodeRef>() to emptySet() else liftChildLabels(screen.nodes)
+    val (nodes, lifted) = if (shade) emptyList<NodeRef>() to emptySet() else liftChildLabels(screen.nodes, screen.pkg)
     val lines = nodes.mapIndexedNotNull { i, n ->
-      if (i !in lifted && policy.preObserve(n.pkg)) TreeDump.line(i, shorten(n))?.let { Triple(i, n, it) } else null
+      if (i !in lifted && readable(n.pkg, screen.pkg)) TreeDump.line(i, shorten(n))?.let { Triple(i, n, it) } else null
     }
     val cx = (screen.viewport.left + screen.viewport.right) / 2.0
     val cy = (screen.viewport.top + screen.viewport.bottom) / 2.0
@@ -71,11 +71,14 @@ class ObservationBuilder(
       labelled = kept.count { it.second.label != null },
       app = screen.app,
       viewport = screen.viewport,
-      all = nodes.map { if (policy.preObserve(it.pkg)) redact(it) else it.copy(text = null, desc = null, hint = null, viewId = null, childText = null) },
+      all = nodes.map { if (readable(it.pkg, screen.pkg)) redact(it) else it.copy(text = null, desc = null, hint = null, viewId = null, childText = null) },
       clickIndex = clickIndex(nodes),
-      screenshotSafe = (screen.nodes.map { it.pkg } + screen.unread.map { it.pkg }).all(policy::preObserve),
+      screenshotSafe = (screen.nodes.map { it.pkg } + screen.unread.map { it.pkg }).all { readable(it, screen.pkg) },
     )
   }
+
+  /** The owner's money, messages and documents on another app's screen, as on a home-screen widget, are not part of the task: read only in those apps themselves. */
+  private fun readable(pkg: String, front: String) = policy.preObserve(pkg) && (pkg == front || pkg !in PRIVATE_WIDGETS)
 
   private fun clickIndex(nodes: List<NodeRef>): List<Int> {
     val ancestors = ArrayDeque<Int>()
@@ -93,11 +96,12 @@ class ObservationBuilder(
 
   private companion object {
     const val MAX_FIELD = 2_000
+    val PRIVATE_WIDGETS = setOf("com.haroon.inflow", "com.haroon.pdfeditor")
     const val SHADE = "not read: the notification shade, lock screen or a system dialog. Press back"
   }
 
   /** Spike S4: a clickable row often has no text and its label sits in children; returns the rows and the children used. */
-  private fun liftChildLabels(nodes: List<NodeRef>): Pair<List<NodeRef>, Set<Int>> {
+  private fun liftChildLabels(nodes: List<NodeRef>, front: String): Pair<List<NodeRef>, Set<Int>> {
     val out = nodes.toMutableList()
     val used = HashSet<Int>()
     for ((i, row) in nodes.withIndex()) {
@@ -112,7 +116,7 @@ class ObservationBuilder(
           c.depth > nested -> Unit
           c.clickable || c.editable || c.scrollable -> nested = c.depth
           // Rule 2: an embedded view (a widget, another app's window inside this one) keeps its own app; a blocked one is never read.
-          c.visible && !c.password && policy.preObserve(c.pkg) -> c.label?.let { parts += it; used += j }
+          c.visible && !c.password && readable(c.pkg, front) -> c.label?.let { parts += it; used += j }
         }
         j++
       }

@@ -336,6 +336,9 @@ importers:
       expo-font:
         specifier: ~14.0.12
         version: 14.0.12(expo@54.0.38)(react-native@0.81.5(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.1.17)(react@19.1.0)(supports-color@8.1.1))(react@19.1.0)
+      home-widget:
+        specifier: workspace:*
+        version: link:../../packages/home-widget
       react:
         specifier: 19.1.0
         version: 19.1.0
@@ -549,6 +552,9 @@ importers:
       expo-font:
         specifier: ~14.0.12
         version: 14.0.12(expo@54.0.38)(react-native@0.81.5(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.1.17)(react@19.1.0)(supports-color@8.1.1))(react@19.1.0)
+      home-widget:
+        specifier: workspace:*
+        version: link:../../packages/home-widget
       inflow-core:
         specifier: workspace:*
         version: link:modules/inflow-core
@@ -792,6 +798,9 @@ importers:
       expo-web-browser:
         specifier: ~15.0.11
         version: 15.0.11(expo@54.0.38)(react-native@0.81.5(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.1.17)(react@19.1.0)(supports-color@8.1.1))
+      home-widget:
+        specifier: workspace:*
+        version: link:../../packages/home-widget
       nexus-links:
         specifier: workspace:*
         version: link:modules/nexus-links
@@ -1069,6 +1078,19 @@ importers:
         version: 5.9.3
 
   packages/design-editor-engine: {}
+
+  packages/home-widget:
+    dependencies:
+      '@apps-hub/ui':
+        specifier: workspace:*
+        version: link:../ui
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.10.10
+      typescript:
+        specifier: ~5.9.2
+        version: 5.9.3
 
   packages/knowledge-core:
     dependencies:

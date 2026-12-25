@@ -130,6 +130,20 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </activity>
+    <!-- The home-screen widget. Not exported: the system updates it all the same. Its taps only open Inflow, where the fingerprint comes first. -->
+    <activity
+      android:name=".android.WidgetOpenActivity"
+      android:exported="false"
+      android:theme="@android:style/Theme.NoDisplay"
+      android:taskAffinity=""
+      android:excludeFromRecents="true"
+      android:noHistory="true" />
+    <receiver android:name=".android.InflowWidget" android:exported="false" android:label="Inflow">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/inflow_widget" />
+    </receiver>
     <receiver android:name=".android.SuggestionSkipReceiver" android:exported="false" />
     <receiver android:name=".android.SuggestionReminderReceiver" android:exported="false" />
     <!-- Medicine reminders: the one alarm, and Taken, Skip and Snooze on a reminder. Not exported: only Inflow's own PendingIntents reach them. -->

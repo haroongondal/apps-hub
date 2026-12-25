@@ -4,4 +4,5 @@
     <string name="deputy_deny">Deny</string>
     <string name="deputy_service_description">Deputy reads the screen and taps, types and scrolls in other apps to carry out the tasks you give it.</string>
     <string name="deputy_tile_label">New Deputy task</string>
+    <string name="deputy_widget_description">What Deputy is doing, your next tasks and quick buttons</string>
 </resources>

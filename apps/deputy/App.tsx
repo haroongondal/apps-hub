@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, View } from 'react-native';
-import { Button, Header, Notice, Screen, TabBar, ThemeProvider, useTheme } from '@apps-hub/ui';
+import { AppState, View, type ScrollView } from 'react-native';
+import { Button, Header, Notice, Screen, TabBar, ThemeProvider, space, useTheme } from '@apps-hub/ui';
 import DeputyAgent, { type Draft, type QuickDraft } from 'deputy-agent';
 import { AppsScreen } from './src/AppsScreen';
 import { Drafts } from './src/Drafts';
@@ -48,6 +48,21 @@ function Home() {
   const [shared, setShared] = useState<{ key: number; input: SharedInput } | null>(null);
   const [quick, setQuick] = useState<{ key: number; input: QuickDraft } | null>(null);
 
+  // The widget's Saved and History buttons: scrolls there once that part of the Tasks tab is laid out.
+  const [tasksAt, setTasksAt] = useState<'saved' | 'history' | null>(null);
+  const [placesY, setPlacesY] = useState<{ saved?: number; history?: number }>({});
+  const tasksScroller = useRef<ScrollView>(null);
+  useEffect(() => {
+    const y = tasksAt && placesY[tasksAt];
+    if (typeof y !== 'number') return;
+    tasksScroller.current?.scrollTo({ y: Math.max(0, y - space.lg), animated: true });
+    setTasksAt(null);
+  }, [tasksAt, placesY]);
+  // Another tab unmounts them: a position from before would scroll too early, so the next visit waits for its own layout.
+  useEffect(() => {
+    if (tab !== 'tasks') setPlacesY({});
+  }, [tab]);
+
   const refresh = useCallback(() => setState(DeputyAgent.getServiceState()), []);
 
   // A new share replaces whatever sheet is open (the app that proposed a replaced task hears it was not kept); the key resets its typed instruction.
@@ -78,6 +93,12 @@ function Home() {
     const q = DeputyAgent.takeQuickDraft();
     if (!q) return;
     close(false);
+    if (q.kind === 'show') {
+      setQuick(null);
+      setTab(q.place === 'repeat' ? 'repeat' : 'tasks');
+      setTasksAt(q.place === 'repeat' ? null : q.place);
+      return;
+    }
     setTab('tasks');
     setQuick({ key: Date.now(), input: q });
   }, [close]);
@@ -118,7 +139,7 @@ function Home() {
     <>
       <View style={{ flex: 1 }}>
         {tab === 'tasks' && (
-          <Screen scroll>
+          <Screen scroll scrollRef={tasksScroller}>
             <Header title="Deputy" subtitle="Tell Deputy a task, and it works your phone's apps to do it." />
             {!state.accessibilityEnabled ? (
               <Notice tone="danger" title="Deputy is off" action={openSetup}>
@@ -149,8 +170,12 @@ function Home() {
                 setDrafts(DeputyAgent.listDrafts());
               }}
             />
-            <SavedTasks state={state} refresh={refresh} />
-            <History state={state} refresh={refresh} />
+            <View style={{ gap: space.xl }} onLayout={(e) => { const { y } = e.nativeEvent.layout; setPlacesY((p) => ({ ...p, saved: y })); }}>
+              <SavedTasks state={state} refresh={refresh} />
+            </View>
+            <View style={{ gap: space.xl }} onLayout={(e) => { const { y } = e.nativeEvent.layout; setPlacesY((p) => ({ ...p, history: y })); }}>
+              <History state={state} refresh={refresh} />
+            </View>
           </Screen>
         )}
         {tab === 'repeat' && <Repeating state={state} />}

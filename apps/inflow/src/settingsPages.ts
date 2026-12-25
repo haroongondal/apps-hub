@@ -12,7 +12,7 @@ export const SETTINGS_PAGES: ReadonlyArray<{ key: SettingsPage; title: string }>
 
 const SUBTITLES: Record<Exclude<SettingsPage, 'setup'>, string> = {
   ai: 'Use AI, Autopilot, health in Ask AI, and what is kept from AI',
-  links: 'Morning briefing in Halo, the daily summary, and Nexus',
+  links: 'Morning briefing in Halo, the daily summary, the home screen widget, and Nexus',
   data: 'Apps Inflow saves from, renamed senders, and saved media',
 };
 

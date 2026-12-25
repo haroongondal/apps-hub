@@ -28,6 +28,8 @@ dependencies {
   implementation("androidx.work:work-runtime-ktx:2.12.0")
   // E2: AI hub's client (our own packages/ai-hub-client, autolinked from apps/deputy/package.json); no third-party code.
   implementation project(':ai-hub-client')
+  // The home-screen widget's layout (our own packages/home-widget, autolinked from the app's package.json); no third-party code.
+  implementation project(':home-widget')
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
 }
