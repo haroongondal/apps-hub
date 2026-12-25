@@ -146,7 +146,10 @@ object Notifier {
 class GateReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
-      STOP -> AgentRuntime.stop()
+      STOP -> {
+        AgentRuntime.stop()
+        DeputyWidget.refresh(context)   // the widget still says a task runs when the process died in the middle of one
+      }
       RUN_SCHEDULE -> intent.getStringExtra("schedule")?.let { Schedules.runNow(context, it) }
       ANSWER -> {
         val gate = intent.getStringExtra("gate") ?: return

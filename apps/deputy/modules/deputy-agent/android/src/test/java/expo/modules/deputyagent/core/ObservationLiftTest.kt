@@ -36,4 +36,23 @@ class ObservationLiftTest {
     assertEquals("Weather, 21°", obs.nodes[0]?.childText)
     assertFalse(obs.text, obs.text.contains("123456"))
   }
+
+  // Inflow's and Nexus's widgets show amounts, to-dos and titles: on the home screen Deputy must not send them to the AI provider.
+  @Test fun inflowsAndNexusWidgetsOnTheHomeScreenAreNeverRead() {
+    for (pkg in listOf("com.haroon.inflow", "com.haroon.pdfeditor")) {
+      val obs = build(node(clickable = true), node("Spent today PKR 4,250", pkg = pkg, depth = 1, clickable = true), node("PKR 99", pkg = pkg, depth = 1), node("Clock"))
+      assertFalse(obs.text, obs.text.contains("PKR"))
+      assertTrue(obs.text, obs.text.contains("Clock"))
+      assertTrue(obs.all.none { it.label.orEmpty().contains("PKR") })
+      assertFalse("a screenshot would show it too", obs.screenshotSafe)
+    }
+    assertTrue(build(node("Clock")).screenshotSafe)
+  }
+
+  @Test fun insideInflowItselfDeputyStillReadsIt() {
+    val inflow = "com.haroon.inflow"
+    val obs = ObservationBuilder(policy, selfLabel = "Deputy").build(inflow) { Screen(inflow, "Inflow", null, false, viewport, listOf(node("Call the bank", pkg = inflow))) }!!
+    assertTrue(obs.text, obs.text.contains("Call the bank"))
+    assertTrue(obs.screenshotSafe)
+  }
 }

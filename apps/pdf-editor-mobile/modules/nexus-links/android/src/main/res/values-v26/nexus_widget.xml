@@ -1,0 +1,4 @@
+<resources>
+    <!-- The widget reads dates with java.time, which Android has from 8.0 (API 26); below that it is not offered. -->
+    <bool name="nexus_widget_enabled">true</bool>
+</resources>

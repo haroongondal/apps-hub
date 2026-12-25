@@ -121,7 +121,8 @@ class AgentLoop(
         // Recents shows other apps' last screens, Deputy's and blocked ones included, until another app comes forward.
         if (recents) recentsPkg = obs.context.pkg else if (obs.context.pkg != recentsPkg) recentsPkg = null
         recents = false
-        val safe = obs.screenshotSafe && recentsPkg == null && obs.context.pkg != SYSTEM_UI && policy.preObserve(device.foregroundPkg())
+        // Still the app that was read: one that closed itself leaves the home screen, whose widgets screenshotSafe has not looked at.
+        val safe = obs.screenshotSafe && recentsPkg == null && obs.context.pkg != SYSTEM_UI && device.foregroundPkg() == obs.context.pkg
         val shot = if (wanted && safe) device.screenshot() else null
         look = false
         val withheld = when {

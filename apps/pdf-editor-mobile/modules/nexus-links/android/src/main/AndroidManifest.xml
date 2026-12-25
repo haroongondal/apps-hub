@@ -2,6 +2,19 @@
   <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
   <uses-permission android:name="com.haroon.permission.AUTOPILOT" />
   <application>
+    <!-- The home-screen widget. Not exported: the system updates it all the same. Its taps only open screens. -->
+    <receiver
+      android:name="expo.modules.nexuslinks.android.NexusWidget"
+      android:enabled="@bool/nexus_widget_enabled"
+      android:exported="false"
+      android:label="Nexus">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/nexus_widget" />
+    </receiver>
     <!-- Read-only shares (health, today) for signed sibling apps; the code checks the caller again. -->
     <provider
       android:name="expo.modules.nexuslinks.android.NexusLinkProvider"

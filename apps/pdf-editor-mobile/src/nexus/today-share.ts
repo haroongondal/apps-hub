@@ -1,9 +1,10 @@
 import { File, Paths } from 'expo-file-system';
+import { NexusLinks } from 'nexus-links';
 import { AppState } from 'react-native';
 
 import { metaFlags, TODAY_KEY } from './meta-flags';
 import { closedFile, createHeartbeat, todayQueue } from './share-files';
-import { buildTodaySnapshot, todayWindow } from './today';
+import { buildTodaySnapshot, todayWindow, WIDGET_DAYS } from './today';
 import { onQueueChange, openKnowledge } from './worker';
 
 // Paths.document is the app's filesDir, where ai_source goes and where the provider in nexus-links reads today.json and last_seen.
@@ -17,13 +18,15 @@ function writeAtomic(name: string, text: string): void {
   tmp.move(target);
 }
 
-const today = closedFile({
-  write: (text) => writeAtomic('today.json', text),
-  remove: () => {
-    const target = new File(Paths.document, 'today.json');
-    if (target.exists) target.delete();
-  },
-});
+const closed = (name: string) =>
+  closedFile({
+    write: (text) => writeAtomic(name, text),
+    remove: () => {
+      const target = new File(Paths.document, name);
+      if (target.exists) target.delete();
+    },
+  });
+const today = closed('today.json');
 const heartbeat = createHeartbeat({ now: Date.now, write: (text) => writeAtomic('last_seen', text) });
 const share = todayQueue({
   file: today,
@@ -37,8 +40,21 @@ const share = todayQueue({
   setOn: async (on) => metaFlags((await openKnowledge()).lib.db).set(TODAY_KEY, on),
 });
 
-/** Rewrites files/today.json from the due dates and the switch. Call it when either changes. Never throws. */
-export const refreshTodayShare = (): Promise<void> => share.refresh();
+// The home-screen widget's own copy, read by nexus-links in this app only: no sharing switch, and a longer look ahead.
+const widget = todayQueue({
+  file: closed('widget.json'),
+  async snapshot() {
+    const now = Date.now();
+    return buildTodaySnapshot(await (await openKnowledge()).lib.dueBetween(...todayWindow(now, WIDGET_DAYS)), true, now, WIDGET_DAYS);
+  },
+  setOn: async () => {},
+});
+
+/** Rewrites files/today.json and the widget's files/widget.json from the due dates and the switch. Call it when either changes. Never throws. */
+export async function refreshTodayShare(): Promise<void> {
+  await Promise.all([share.refresh(), widget.refresh()]);
+  NexusLinks?.refreshWidget();
+}
 
 export async function todayShareOn(): Promise<boolean> {
   return metaFlags((await openKnowledge()).lib.db).get(TODAY_KEY);
@@ -57,6 +73,8 @@ export function startShares(): () => void {
   open();
   const sub = AppState.addEventListener('change', (state) => {
     if (state === 'active') open();
+    // Leaving Nexus: a due date changed on a screen that does not call refresh itself still reaches the widget.
+    else if (state === 'background') void refreshTodayShare();
   });
   const off = onQueueChange(beatHeartbeat);
   return () => {

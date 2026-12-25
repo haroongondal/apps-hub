@@ -19,7 +19,7 @@ class SmsReceiver : BroadcastReceiver() {
       InflowListener.executor.schedule({
         try {
           val saved = SmsImporter.sync(app)
-          if (saved > 0) StoreHolder.onCaptured?.invoke(saved)
+          if (saved > 0) StoreHolder.captured(app, saved)
         } catch (e: Exception) {
           Log.w(TAG, "sms sync failed: ${e.javaClass.simpleName}")
         }

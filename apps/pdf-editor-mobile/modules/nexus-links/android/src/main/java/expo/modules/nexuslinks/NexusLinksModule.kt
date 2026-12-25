@@ -4,11 +4,13 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import expo.modules.homewidget.HomeWidgets
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.nexuslinks.android.LinkReader
+import expo.modules.nexuslinks.android.NexusWidget
 import expo.modules.nexuslinks.applink.AppLinkTarget
 import expo.modules.nexuslinks.core.Links
 import expo.modules.nexuslinks.core.Nonce
@@ -29,6 +31,9 @@ class NexusLinksModule : Module() {
 
     // Synchronous and cheap: the code in each AI prompt's fences. Nexus uses it on Android before any global crypto.getRandomValues, which could be a polyfill.
     Function("randomHex") { bytes: Int -> Nonce.hex(secure, bytes) }
+
+    // files/widget.json changed: redraws the home-screen widget, if one is placed.
+    Function("refreshWidget") { appContext.reactContext?.let { HomeWidgets.refresh(it, NexusWidget::class.java) } }
 
     AsyncFunction("readShare") { id: String, sinceId: Double?, promise: Promise ->
       try {

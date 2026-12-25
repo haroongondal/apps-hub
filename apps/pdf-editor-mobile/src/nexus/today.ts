@@ -4,6 +4,7 @@ export interface DueRow {
 }
 
 export const TODAY_DAYS = 3;
+export const WIDGET_DAYS = 60; // written ahead: the widget shows the next 7 (NexusWidgetContent.DAYS) even when Nexus has not been opened for weeks
 export const TODAY_MAX_ITEMS = 100;
 export const TODAY_MAX_TITLE = 200;
 export const TODAY_MAX_BYTES = 64 * 1024; // the provider in nexus-links refuses a larger file
@@ -19,7 +20,7 @@ export function startOfDay(ms: number, plusDays = 0): number {
 }
 
 /** The half-open window handed to Library.dueBetween: today and the next days, local time. */
-export const todayWindow = (now: number): [number, number] => [startOfDay(now), startOfDay(now, TODAY_DAYS)];
+export const todayWindow = (now: number, days = TODAY_DAYS): [number, number] => [startOfDay(now), startOfDay(now, days)];
 
 export type QuickPick = 'today' | 'tomorrow' | 'week';
 const PICK_DAYS: Record<QuickPick, number> = { today: 0, tomorrow: 1, week: 7 };
@@ -59,10 +60,10 @@ function utf8Length(text: string): number {
 
 const stringify = (on: boolean, items: DueRow[]) => JSON.stringify({ v: 1, on, items });
 
-/** The text of files/today.json: {"v":1,"on":bool,"items":[{"title","dueAt"}]}. Titles only, never a body. Switch off serves nothing. */
-export function buildTodaySnapshot(rows: readonly DueRow[], switchOn: boolean, now: number): string {
+/** The text of files/today.json, and of files/widget.json with the switch always on: {"v":1,"on":bool,"items":[{"title","dueAt"}]}. Titles only, never a body. Switch off serves nothing. */
+export function buildTodaySnapshot(rows: readonly DueRow[], switchOn: boolean, now: number, days = TODAY_DAYS): string {
   if (!switchOn) return stringify(false, []);
-  const [from, to] = todayWindow(now);
+  const [from, to] = todayWindow(now, days);
   const items = rows
     .filter((r) => Number.isSafeInteger(r.dueAt) && r.dueAt >= from && r.dueAt < to)
     .map((r) => ({ title: cleanTitle(r.title), dueAt: r.dueAt }))

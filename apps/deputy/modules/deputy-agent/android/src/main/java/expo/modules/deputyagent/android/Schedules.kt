@@ -164,6 +164,7 @@ class ScheduleWorker(context: Context, params: WorkerParameters) : Worker(contex
     val id = inputData.getString(Schedules.ID) ?: return Result.success()
     // A failed worker would fail the next run queued behind it too, so a fault here still ends as success.
     runCatching { Schedules.fire(applicationContext, id, inputData.getLong(Schedules.DUE, 0L)) }
+    DeputyWidget.refresh(applicationContext)   // the next time has moved on, whether this one ran or was skipped
     return Result.success()
   }
 }

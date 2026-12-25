@@ -1073,3 +1073,28 @@ Store:
    above the version lines, and Setup and health shows the same line under each installed app.
 7. NOT RUN: before any app is released with the new tool (a manifest with no descriptions), Store still lists every
    app and shows no description line, with no error.
+
+## Home-screen widgets (NOT RUN; branch home-widgets, 2026-12-25)
+
+For each of Deputy, Inflow and Nexus, after its Store update:
+
+1. Touch and hold the home screen, Widgets, find the app, add its widget. It appears 4 cells wide and 2 tall with the app's colours, a title, lines and named buttons.
+2. Resize it to 1 by 1, 1 by 3, 2 by 1, full width by 1, 2 by 2 and full width by 4. At each size nothing is cut off or overlaps, the most useful button stays first, and more room shows more. Repeat one size in dark mode and one with the largest font size.
+3. Restart the phone: the widget comes back with its content and its buttons work.
+
+Deputy:
+
+4. New task opens an empty draft; a saved task's line opens that task as a draft; Saved and History scroll to those parts; Repeating opens its tab. Nothing starts by itself.
+5. Start a task: within about a second the title says "Working on a task" and Stop takes New task's place. Stop from the widget: it returns to "Ready". At an approval the title says "Needs your OK".
+6. With Inflow's and Nexus's widgets on the home screen, run a task that passes the home screen, then read its steps in History: none holds an amount, a to-do or a Nexus title.
+
+Inflow:
+
+7. Each button asks for the fingerprint first, then opens the Add to-do sheet, Money, Home with the cursor in Search, or Medicines. "Spent today" matches Money.
+8. Settings > Your other apps > Show amounts and names on the widget, Off: within about a second the amounts and to-do titles are gone and only counts and due times are left. Turn it on again.
+9. Add a to-do due today and leave Inflow: its line appears. Mark it done: it goes.
+
+Nexus:
+
+10. Note and Ask put the cursor in the right box, Voice offers Start recording without recording, Meeting and Scan open their screens; Back from Scan lands in Nexus.
+11. Give an item a due date this week: it appears after leaving Nexus. Remove the date: it goes.

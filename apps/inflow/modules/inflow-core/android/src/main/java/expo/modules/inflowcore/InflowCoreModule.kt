@@ -31,6 +31,7 @@ import expo.modules.inflowcore.android.DoctorPdf
 import expo.modules.inflowcore.android.DoctorRunner
 import expo.modules.inflowcore.android.HealthConnectReader
 import expo.modules.inflowcore.android.InflowListener
+import expo.modules.inflowcore.android.InflowWidget
 import expo.modules.inflowcore.android.HubLaunch
 import expo.modules.inflowcore.android.MediaStore
 import expo.modules.inflowcore.android.MedicineReminders
@@ -60,10 +61,12 @@ import expo.modules.inflowcore.core.Briefing
 import expo.modules.inflowcore.core.Categories
 import expo.modules.inflowcore.core.Digest
 import expo.modules.inflowcore.core.NexusShares
+import expo.modules.inflowcore.core.OpenPlaceInbox
 import expo.modules.inflowcore.core.DoctorPayload
 import expo.modules.inflowcore.core.DoctorRange
 import expo.modules.inflowcore.core.Edits
 import expo.modules.inflowcore.core.HealthForAsk
+import expo.modules.inflowcore.core.InflowWidgetContent
 import expo.modules.inflowcore.core.GmailPolicy
 import expo.modules.inflowcore.core.GmailRetry
 import expo.modules.inflowcore.core.HealthAggregate
@@ -188,6 +191,7 @@ class InflowCoreModule : Module() {
     // because that move may be the hand-over to the viewer that has not opened it yet (it goes at the next background or start).
     OnActivityEntersBackground {
       runCatching { clearOpened(OPEN_GRACE_MS) }
+      InflowWidget.refresh(context)   // whatever the owner changed in Inflow just now
     }
 
     Function("getStatus") { ->
@@ -263,7 +267,7 @@ class InflowCoreModule : Module() {
 
     AsyncFunction("importSms") { ->
       val imported = SmsImporter.sync(context)
-      if (imported > 0) StoreHolder.onCaptured?.invoke(imported)
+      if (imported > 0) StoreHolder.captured(context, imported)
       mapOf("imported" to imported)
     }
 
@@ -352,6 +356,9 @@ class InflowCoreModule : Module() {
       readOpenReport(appContext.currentActivity?.intent)
       openReport.also { openReport = null }
     }
+
+    // The part of Inflow a tap on the home-screen widget asked for, once.
+    Function("takeOpenPlace") { -> OpenPlaceInbox.take()?.key }
 
     // The owner's edit of a transaction's clean name (blank clears it); the category is set with setCategory. Returns null once saved.
     Function("setTxnLabel") { txnId: Long, label: String? ->
@@ -552,7 +559,7 @@ class InflowCoreModule : Module() {
 
     AsyncFunction("syncGmail") Coroutine { ->
       val imported = withContext(Dispatchers.IO) { GmailSync.sync(context) }
-      if (imported > 0) StoreHolder.onCaptured?.invoke(imported)
+      if (imported > 0) StoreHolder.captured(context, imported)
       mapOf("imported" to imported)
     }
 
@@ -859,6 +866,16 @@ class InflowCoreModule : Module() {
     Function("setDigest") { on: Boolean ->
       if (on) store().setMeta(Digest.META, "1") else store().deleteMeta(Digest.META)
       DigestAlarm.rearm(context)
+    }
+
+    // On unless the owner hid them: amounts and to-do titles on the home-screen widget.
+    Function("widgetPrivate") { ->
+      InflowWidgetContent.showsPrivate(store().meta(InflowWidgetContent.META))
+    }
+
+    Function("setWidgetPrivate") { on: Boolean ->
+      if (on) store().deleteMeta(InflowWidgetContent.META) else store().setMeta(InflowWidgetContent.META, "0")
+      InflowWidget.refresh(context)
     }
 
     Function("nexusAsk") { ->

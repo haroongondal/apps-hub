@@ -52,14 +52,15 @@ object ProvidedRows {
     return arrayOf(APP_ID, null, null, source, seen)
   }
 
-  fun today(text: String?, nowMs: Long, zone: ZoneId): List<TodayRow> = runCatching {
+  /** [days] 1 is today alone, what the share serves; the widget looks further ahead. */
+  fun today(text: String?, nowMs: Long, zone: ZoneId, days: Long = 1): List<TodayRow> = runCatching {
     if (text == null || text.length > TODAY_FILE_MAX_BYTES || text.toByteArray(Charsets.UTF_8).size > TODAY_FILE_MAX_BYTES) return emptyList()
     val root = Json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
     if (whole(root["v"]) != 1L || (root["on"] as? JsonPrimitive)?.let { !it.isString && it.content == "true" } != true) return emptyList()
     val items = root["items"] as? JsonArray ?: return emptyList()
     val day = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
     val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
-    val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val to = day.plusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
     val out = ArrayList<TodayRow>()
     for (item in items) {
       if (out.size >= TODAY_MAX_ROWS) break

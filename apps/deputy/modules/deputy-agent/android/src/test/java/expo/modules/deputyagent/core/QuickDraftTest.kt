@@ -22,6 +22,13 @@ class QuickDraftTest {
     assertEquals(QuickDraft.Task(alarm), QuickOpen.parse(QuickOpen.ACTION_OPEN_TASK, "a1b2c3d4", ::lookup))
   }
 
+  @Test fun theWidgetsOtherButtonsShowAPartOfTheScreenAndNoDraft() {
+    assertEquals(QuickDraft.Show(QuickDraft.Place.SAVED), QuickOpen.parse(QuickOpen.ACTION_OPEN_SAVED, null, ::lookup))
+    assertEquals(QuickDraft.Show(QuickDraft.Place.HISTORY), QuickOpen.parse(QuickOpen.ACTION_OPEN_HISTORY, null, ::lookup))
+    assertEquals(QuickDraft.Show(QuickDraft.Place.REPEATING), QuickOpen.parse(QuickOpen.ACTION_OPEN_REPEATING, "a1b2c3d4", ::lookup))
+    assertEquals(listOf("saved", "history", "repeat"), QuickDraft.Place.entries.map { it.key })
+  }
+
   @Test fun aShortcutForADeletedTaskSaysSoAndNamesTheShortcut() {
     assertEquals(QuickDraft.Deleted("deadbeef"), QuickOpen.parse(QuickOpen.ACTION_OPEN_TASK, "deadbeef", ::lookup))
     assertEquals("This task was deleted", QuickOpen.DELETED)

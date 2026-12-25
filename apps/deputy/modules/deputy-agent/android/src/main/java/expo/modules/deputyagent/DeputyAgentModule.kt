@@ -175,6 +175,7 @@ class DeputyAgentModule : Module() {
           "kind" to "task", "id" to q.task.id, "name" to q.task.name, "task" to q.task.task, "apps" to OwnerStore.appRefs(context, q.task.apps),
         )
         is QuickDraft.Deleted -> mapOf("kind" to "deleted")
+        is QuickDraft.Show -> mapOf("kind" to "show", "place" to q.place.key)
       }
     }
 

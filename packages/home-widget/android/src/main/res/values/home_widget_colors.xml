@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from packages/ui/src/tokens.ts by the build:colors script of packages/home-widget. Do not edit. -->
+<resources>
+    <color name="home_widget_surface">#FFFFFF</color>
+    <color name="home_widget_raised">#E6EEEF</color>
+    <color name="home_widget_text">#112427</color>
+    <color name="home_widget_muted">#516367</color>
+    <color name="home_widget_accent">#0F766E</color>
+    <color name="home_widget_on_accent">#FFFFFF</color>
+</resources>

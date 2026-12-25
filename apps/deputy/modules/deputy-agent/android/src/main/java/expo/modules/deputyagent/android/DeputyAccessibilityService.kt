@@ -14,6 +14,7 @@ class DeputyAccessibilityService : AccessibilityService() {
   override fun onServiceConnected() {
     instance = this
     AgentRuntime.init(this)
+    DeputyWidget.refresh(this)   // it says "Deputy is off" while the service is
     if (AgentRuntime.active) {
       StopChip.show(this)
       AgentRuntime.pendingGate()?.let { StopChip.gate(this, it) }
@@ -22,6 +23,7 @@ class DeputyAccessibilityService : AccessibilityService() {
 
   override fun onUnbind(intent: Intent?): Boolean {
     if (instance === this) instance = null
+    DeputyWidget.refresh(this)
     return super.onUnbind(intent)
   }
 

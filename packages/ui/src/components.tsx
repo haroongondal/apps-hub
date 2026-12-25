@@ -212,6 +212,7 @@ export interface FieldProps extends TextInputProps {
   hint?: string;
   error?: string | null;
   mono?: boolean;
+  ref?: Ref<TextInput>;
 }
 
 export function Field({ label, hint, error, mono, style, ...input }: FieldProps) {

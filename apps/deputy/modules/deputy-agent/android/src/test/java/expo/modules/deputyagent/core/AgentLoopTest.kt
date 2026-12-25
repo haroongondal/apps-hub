@@ -41,6 +41,7 @@ class AgentLoopTest {
   private class FakeDevice(
     var current: Screen,
     val onForeground: () -> Unit = {},
+    val afterRead: (FakeDevice) -> Unit = {},
     val apps: List<Pair<String, String>> = listOf("com.clock" to "Clock", "com.chat" to "Chat"),
     val shot: String? = "IMG",
     val onAction: (Action) -> Screen? = { null },
@@ -61,7 +62,10 @@ class AgentLoopTest {
     override fun resolveContacts() = contactsApp
     override suspend fun foregroundPkg() = current.pkg.also { onForeground() }
     override fun resolveLink(url: String): String? = null
-    override fun read(): Screen = current.also { reads += it.pkg }
+    override fun read(): Screen = current.also {
+      reads += it.pkg
+      afterRead(this)
+    }
     override suspend fun screenshot(): String? = shot
     override fun resolveApp(name: String) = apps.filter { it.second.equals(name, true) || it.first == name }.also { resolves++ }
     override suspend fun perform(action: Action, target: NodeRef?): String {
@@ -119,6 +123,15 @@ class AgentLoopTest {
     assertEquals(listOf<Action>(Action.OpenApp("com.b.notes")), device.performed)
     assertTrue(script.seen[1].contains("Notes (com.a.notes), Notes (com.b.notes)"))
     assertEquals(2, device.resolves)
+  }
+
+  // The home screen that shows then was never read, and Inflow's widget on it may hold amounts.
+  @Test fun noScreenshotWhenTheAppThatWasReadClosedItselfToTheHomeScreen() = runTest {
+    val device = FakeDevice(clock, afterRead = { it.current = launcher })
+    val script = Script(call("finish", """{"status":"done","summary":"x"}"""))
+    run(device, script).loop.run("t")
+    assertFalse(script.seen[0].contains("data:image"))
+    assertTrue(script.seen[0].contains("No screenshot: another app's private content may be on screen."))
   }
 
   @Test fun aScreenshotTheDeviceCouldNotTakeIsExplainedToTheModel() = runTest {

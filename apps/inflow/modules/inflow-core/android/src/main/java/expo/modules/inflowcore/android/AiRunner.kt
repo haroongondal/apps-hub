@@ -132,7 +132,7 @@ object AiRunner {
     }
     if (fastOnly) {
       AiMeta.errorAfter(true, result, store.meta(AiMeta.ERROR))?.let { store.setMeta(AiMeta.ERROR, it) } ?: store.deleteMeta(AiMeta.ERROR)
-      if (result.saved > 0) StoreHolder.onCaptured?.invoke(result.saved)
+      if (result.saved > 0) StoreHolder.captured(ctx, result.saved)
       return result
     }
     // Every transaction gets a category (a failure here never hides the item run's result).
@@ -148,7 +148,7 @@ object AiRunner {
     runReports(ctx, store, cfg)
     store.setMeta(AiMeta.LAST_RUN_AT, System.currentTimeMillis().toString())
     if (result.error != null) store.setMeta(AiMeta.ERROR, result.error) else store.deleteMeta(AiMeta.ERROR)
-    if (result.saved + categorised > 0) StoreHolder.onCaptured?.invoke(result.saved + categorised)
+    if (result.saved + categorised > 0) StoreHolder.captured(ctx, result.saved + categorised)
     return result
   }
 

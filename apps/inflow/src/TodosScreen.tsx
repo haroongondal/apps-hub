@@ -12,12 +12,12 @@ import { EMPTY } from './empty.ts';
 import { TodoSheet, type TodoTarget } from './TodoSheet.tsx';
 
 // Every to-do, open ones first and done ones after, so a to-do marked done is never lost. Edit, mark done or not done, and delete from each row.
-export function TodosScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (filter: ItemFilter, title: string) => void }) {
+export function TodosScreen({ adding = false, onBack, onOpen }: { adding?: boolean; onBack: () => void; onOpen: (filter: ItemFilter, title: string) => void }) {
   const { c } = useTheme();
   const [todos, setTodos] = useState<Todo[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<TodoTarget>(null);
+  const [editing, setEditing] = useState<TodoTarget>(adding ? 'new' : null);
   const [selected, setSelected] = useState<Item | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
 

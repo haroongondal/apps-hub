@@ -57,6 +57,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
   const [briefingShare, setBriefingShare] = useState(false);
   const [healthBriefing, setHealthBriefing] = useState(false);
   const [digest, setDigest] = useState(false);
+  const [widgetPrivate, setWidgetPrivate] = useState(true);
   const [nexusAsk, setNexusAsk] = useState(false);
   const [nexusDebits, setNexusDebits] = useState(false);
   const [sub, setSub] = useState<'autopilot' | 'suggestions' | null>(null);
@@ -73,6 +74,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
       setBriefingShare(InflowCore.briefingShare());
       setHealthBriefing(InflowCore.healthInBriefing());
       setDigest(InflowCore.digest());
+      setWidgetPrivate(InflowCore.widgetPrivate());
       setNexusAsk(InflowCore.nexusAsk());
       setNexusDebits(InflowCore.nexusDebits());
       setError(null);
@@ -185,6 +187,11 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
             </Row>
             <Row title="Morning and evening summary" subtitle="Inflow posts what is due and what you spent at 08:00 and 20:00, and in the morning who is home and news from your other apps. Nothing leaves the phone.">
               <Segmented accessibilityLabel="Morning and evening summary" options={RECORD_OPTIONS} value={digest ? 'on' : 'off'} onChange={(k) => change(() => InflowCore.setDigest(k === 'on'))} />
+            </Row>
+          </Group>
+          <Group title="Home screen widget">
+            <Row title="Show amounts and names on the widget" subtitle="Anyone who sees your home screen can read what you spent today and your to-dos. Off shows only counts and due times.">
+              <Segmented accessibilityLabel="Show amounts and names on the widget" options={RECORD_OPTIONS} value={widgetPrivate ? 'on' : 'off'} onChange={(k) => change(() => InflowCore.setWidgetPrivate(k === 'on'))} />
             </Row>
           </Group>
           <Group title="Nexus">

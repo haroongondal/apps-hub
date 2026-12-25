@@ -70,6 +70,10 @@ function Root() {
   const [tab, setTab] = useState<Tab>('home');
   const [stack, setStack] = useState<Route[]>([]);
   const [todosOpen, setTodosOpen] = useState(false);
+  // When the widget's Add to-do was tapped, 0 when it was not: each tap opens the sheet anew.
+  const [addingAt, setAddingAt] = useState(0);
+  const [searching, setSearching] = useState(false);
+  const searchShown = useCallback(() => setSearching(false), []);
   const [asked, setAsked] = useState<Asked[]>([]);
   // Never reset: ids keep counting across locks, and a lock ends the session so pre-lock answers are dropped.
   const askSessions = useRef(createAskSessions()).current;
@@ -79,14 +83,26 @@ function Root() {
   lockedRef.current = locked;
 
   const refresh = useCallback(() => setStatus(readStatus()), []);
-  // A tapped report notification waits in the native module; it is read only while unlocked, so a locked phone keeps it until the fingerprint.
-  const openTappedReport = useCallback(() => {
+  // A tapped report notification or widget waits in the native module; it is read only while unlocked, so a locked phone keeps it until the fingerprint.
+  const openTapped = useCallback(() => {
     try {
       const id = InflowCore.takeOpenReport();
       const r = id === null ? null : InflowCore.getReport(id);
       if (r) setStack((s) => [...s, { kind: 'report', id: r.row.id, title: reportTitle(r.row) }]);
     } catch {
       // No report to open: stay where we are.
+    }
+    // The same for a tap on the home-screen widget: what it asked for replaces whatever was open.
+    try {
+      const place = InflowCore.takeOpenPlace();
+      if (place === null) return;
+      setStack(place === 'medicines' ? [{ kind: 'medicines' }] : []);
+      setTodosOpen(place === 'todos' || place === 'add-todo');
+      setAddingAt(place === 'add-todo' ? Date.now() : 0);
+      setTab(place === 'money' ? 'money' : 'home');
+      setSearching(place === 'search');
+    } catch {
+      // Inflow opens as usual.
     }
   }, []);
   const complete = status !== null && setupComplete(setupRows(status));
@@ -104,11 +120,11 @@ function Root() {
       } else if (s === 'active') {
         if (decision === 'lock') setLocked(true);
         refresh();
-        if (decision !== 'lock' && !lockedRef.current) openTappedReport();
+        if (decision !== 'lock' && !lockedRef.current) openTapped();
       }
     });
     return () => sub.remove();
-  }, [refresh, openTappedReport]);
+  }, [refresh, openTapped]);
   // Ask AI's answers are kept only while Inflow is unlocked.
   useEffect(() => {
     if (!locked) return;
@@ -147,7 +163,7 @@ function Root() {
         onUnlocked={() => {
           refresh();
           setLocked(false);
-          openTappedReport();
+          openTapped();
         }}
       />
     );
@@ -178,13 +194,14 @@ function Root() {
   if (top?.kind === 'report') return <ReportScreen key={stack.length} id={top.id} title={top.title} onBack={back} />;
   if (top?.kind === 'party') return <PartyScreen key={stack.length} title={top.title} name={top.name} own={top.own} onBack={back} />;
 
-  if (todosOpen) return <TodosScreen onBack={() => setTodosOpen(false)} onOpen={open} />;
+  // Going on to another screen ends the widget's Add to-do, so coming back does not open its sheet again.
+  if (todosOpen) return <TodosScreen key={addingAt} adding={addingAt > 0} onBack={() => setTodosOpen(false)} onOpen={(f, t) => { setAddingAt(0); open(f, t); }} />;
 
   return (
     <>
       <View style={{ flex: 1 }}>
         {tab === 'home' ? (
-          <HomeScreen status={status} refreshStatus={refresh} onOpen={open} onOpenContacts={openContacts} onOpenMoney={() => setTab('money')} onOpenApps={() => push({ kind: 'apps' })} onOpenTodos={() => setTodosOpen(true)} onOpenHealth={() => push({ kind: 'health' })} onOpenMedicines={() => push({ kind: 'medicines' })} />
+          <HomeScreen status={status} refreshStatus={refresh} onOpen={open} onOpenContacts={openContacts} onOpenMoney={() => setTab('money')} onOpenApps={() => push({ kind: 'apps' })} onOpenTodos={() => { setAddingAt(0); setTodosOpen(true); }} onOpenHealth={() => push({ kind: 'health' })} onOpenMedicines={() => push({ kind: 'medicines' })} searching={searching} onSearching={searchShown} />
         ) : tab === 'money' ? (
           <MoneyScreen status={status} onOpenParty={openParty} onOpenReport={openReport} />
         ) : tab === 'ask' ? (

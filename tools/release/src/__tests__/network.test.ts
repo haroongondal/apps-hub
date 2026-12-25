@@ -82,6 +82,7 @@ const HOSTS: Record<string, Record<string, string>> = {
     'a.b.c.d': COMMENT,
   },
   'packages/design-editor-engine': { 'github.com': 'a licence comment in a vendored library' },
+  'packages/home-widget': {},
   'packages/knowledge-core': {},
   'packages/library-core': {},
   'packages/media-core': { 'freesound.org': 'free songs, only when the owner opens the panel' },

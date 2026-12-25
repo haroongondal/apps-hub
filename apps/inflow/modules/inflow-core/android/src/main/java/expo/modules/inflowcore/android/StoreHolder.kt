@@ -25,7 +25,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** The one store the listener and the module share. A failed open is retried later unless the key is lost; the database file is never touched. */
 object StoreHolder {
+  /** The open app's listener; everything that saves calls [captured]. */
   @Volatile var onCaptured: ((Int) -> Unit)? = null
+
+  /** [count] things were saved: the open app reloads its lists and the home-screen widget is redrawn. */
+  fun captured(context: Context, count: Int) {
+    onCaptured?.invoke(count)
+    InflowWidget.refresh(context)
+  }
 
   private var opened: Result<SqlItemStore>? = null
 
@@ -33,7 +40,10 @@ object StoreHolder {
   fun get(context: Context): Result<SqlItemStore> {
     opened?.let { if (it.isSuccess || it.exceptionOrNull()?.message == KEY_LOST_MESSAGE) return it }
     val app = context.applicationContext
-    if (SqlSuggestionStore.watch == null) SqlSuggestionStore.watch = WaitingWatch { HaloPing.changed(app) }
+    if (SqlSuggestionStore.watch == null) SqlSuggestionStore.watch = WaitingWatch {
+      HaloPing.changed(app)
+      InflowWidget.refresh(app)
+    }
     return SqlItemStore.open(app).also { opened = it }
   }
 
@@ -45,6 +55,7 @@ object StoreHolder {
     DigestAlarm.rearm(app)
     KeepAliveAlarm.rearm(app)
     BillReminderAlarm.rearm(app)
+    InflowWidget.refresh(app)
   }
 
   fun storeError(context: Context): String? = get(context).exceptionOrNull()?.message
@@ -164,7 +175,7 @@ object StoreHolder {
         return
       }
       backfilling.set(false)
-      if (job.linked > 0) onCaptured?.invoke(job.linked)
+      if (job.linked > 0) captured(context, job.linked)
     } catch (e: Exception) {
       backfilling.set(false)
       Log.w("StoreHolder", "backfill failed: ${e.javaClass.simpleName}")

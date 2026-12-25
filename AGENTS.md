@@ -387,7 +387,7 @@ Current apps:
   PDFs open but Save and Edit text refuse them. Lines in a right-to-left script are not offered for
   in-place editing.
   Launcher shortcuts: Voice note, Meeting and New note open through `ShortcutActivity` in the
-  audio-chunks module, a trampoline in its own task that forwards one of three fixed links to
+  audio-chunks module, a trampoline in its own task that forwards one of its fixed links (the widget's Scan and Ask too) to
   `MainActivity` without `CLEAR_TASK`, so a recording in progress survives. Each opens a screen and
   records nothing until the owner taps.
 - **design-editor** (`apps/design-editor`) — offline Canva-style editor for the
@@ -1034,6 +1034,27 @@ Current apps:
   changes nothing, is not part of `pnpm test` (no `package.json`; test it with
   `node --test tools/phone-baseline/parse.test.ts`), and needs the device claim first. Never run
   on a phone yet. Usage: `tools/phone-baseline/README.md`.
+- **home-widget** (`packages/home-widget`) — the one home-screen widget layout Deputy, Inflow and Nexus
+  share (Android library in plain RemoteViews, no JS module, no third-party code). `WidgetLayout.plan`
+  turns the size in dp and the font scale into a shape (column, row of buttons, row with text, card), a
+  number of lines and buttons, and whether buttons are named; a change there must keep its "everything
+  drawn fits" test and the paddings in `res/layout` in step. An app adds a pure content builder in its
+  module's `core/` (`DeputyWidgetContent`, `InflowWidgetContent`, `NexusWidgetContent`), a
+  `HomeWidgetProvider` in `android/` and `res/xml/<app>_widget.xml`; `HomeWidgets.refresh` redraws at
+  most once a second. Colours are generated from `packages/ui/src/tokens.ts`
+  (`pnpm --filter home-widget build:colors`; a test fails when they are stale). Widgets are
+  `home_screen|not_keyguard`, their receivers are not exported, and a tap opens a screen: no widget
+  saves, sends, starts a run or answers an approval (Deputy's Stop is the one direct action).
+  Deputy: names the owner gave, never task text; taps go through `QuickDraftActivity`. Inflow: spent
+  today, to-dos, bills, meetings and the number of suggestions, all behind the fingerprint once tapped;
+  "Show amounts and names on the widget" (Settings > Your other apps, meta `widgetPrivate`, on by the
+  owner's choice of 2026-12-25) turned off means amounts and titles are not even read; health is never on
+  it. A tap goes through `WidgetOpenActivity`, which keeps the place in memory: Android replays
+  MainActivity's own intent. Nexus: items due in 7 days from `files/widget.json` (60 days are written, so it stays
+  right between openings), which no share serves; buttons go through
+  `ShortcutActivity`'s fixed links. Deputy never reads an Inflow or Nexus view inside another app's
+  screen (`ObservationBuilder`), nor takes a screenshot with one on it, so widget lines do not reach its
+  AI provider. Design: `docs/superpowers/specs/2026-12-25-home-widgets-design.md`.
 - **app-link-contract** (`packages/app-link-contract`) — how apps read from or start things in
   each other: typed read-only shares (`defineShare`) and actions that always show a screen
   (`defineAction`), both guarded by the one signature permission `com.haroon.permission.AUTOPILOT`.

@@ -67,7 +67,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <!-- The tile and pinned saved-task shortcuts open a draft through this. Not exported: only Deputy's own tile and the shortcuts Deputy pinned reach it. -->
+        <!-- The tile, the home-screen widget and pinned saved-task shortcuts open a draft or a part of the screen through this. Not exported: only Deputy's own tile, widget and pinned shortcuts reach it. -->
         <activity
             android:name="expo.modules.deputyagent.android.QuickDraftActivity"
             android:exported="false"
@@ -95,6 +95,18 @@
         <receiver
             android:name="expo.modules.deputyagent.android.GateReceiver"
             android:exported="false" />
+        <!-- The home-screen widget. Not exported: the system updates it all the same. Its taps open drafts and screens; none starts a run. -->
+        <receiver
+            android:name="expo.modules.deputyagent.android.DeputyWidget"
+            android:exported="false"
+            android:label="@string/deputy_service_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/deputy_widget" />
+        </receiver>
     </application>
     <!-- open_app lists launchable apps without QUERY_ALL_PACKAGES (SPEC §14). -->
     <queries>

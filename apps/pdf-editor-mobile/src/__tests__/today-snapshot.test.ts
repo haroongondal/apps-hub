@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { buildTodaySnapshot, cleanTitle, dueFor, dueText, startOfDay, TODAY_MAX_BYTES, TODAY_MAX_ITEMS, todayWindow } from '../nexus/today.ts';
+import { buildTodaySnapshot, cleanTitle, dueFor, dueText, startOfDay, TODAY_MAX_BYTES, TODAY_MAX_ITEMS, todayWindow, WIDGET_DAYS } from '../nexus/today.ts';
 
 const NOW = new Date(2026, 10, 24, 15, 30).getTime(); // 24 Nov 2026, local
 const at = (day: number, h = 9) => new Date(2026, 10, day, h).getTime();
@@ -84,4 +86,21 @@ test('the due date reads in plain words', () => {
   assert.equal(dueText(dueFor('tomorrow', NOW), NOW), 'Due tomorrow');
   assert.equal(dueText(dueFor('week', NOW), NOW), 'Due Tue 1 Dec');
   assert.equal(dueText(at(20), NOW), 'Was due Fri 20 Nov');
+});
+
+test('the widget file is written far enough ahead that Nexus need not be opened every week', () => {
+  const day = (n: number) => new Date(2026, 10, 24 + n).getTime();
+  assert.deepEqual(todayWindow(NOW, WIDGET_DAYS), [day(0), day(60)]);
+  const rows = [{ title: 'Two months on', dueAt: day(60) }, { title: 'Last day', dueAt: day(60) - 1 }, { title: 'Today', dueAt: at(24) }];
+  assert.deepEqual(parse(buildTodaySnapshot(rows, true, NOW, WIDGET_DAYS)).items.map((i) => i.title), ['Today', 'Last day']);
+  const kotlin = readFileSync(join(import.meta.dirname, '../../modules/nexus-links/android/src/main/java/expo/modules/nexuslinks/core/NexusWidgetContent.kt'), 'utf8');
+  const shown = Number(kotlin.match(/const val DAYS = (\d+)L/)?.[1]);
+  assert.ok(shown === 7 && WIDGET_DAYS >= shown + 30, `${WIDGET_DAYS} days written, ${shown} shown`);
+});
+
+test('the widget has its own file, which no other app is ever served', () => {
+  const read = (rel: string) => readFileSync(join(import.meta.dirname, '../..', rel), 'utf8');
+  assert.match(read('src/nexus/today-share.ts'), /closed\('widget\.json'\)/);
+  const provider = read('modules/nexus-links/android/src/main/java/expo/modules/nexuslinks/android/NexusLinkProvider.kt');
+  assert.doesNotMatch(provider, /widget/i);
 });

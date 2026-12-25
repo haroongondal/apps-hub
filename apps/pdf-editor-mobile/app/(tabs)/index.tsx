@@ -174,13 +174,13 @@ export default function StreamScreen() {
   const capture = shortcutCapture(useLocalSearchParams<{ capture?: string }>().capture);
 
   // A launcher shortcut only opens this screen: New note puts the cursor in the note box, and Voice note offers
-  // Start recording. Nothing records or saves until the owner taps. The link parameter is cleared so a later tap of
+  // Start recording. The widget's Ask puts it in the question box. Nothing records, saves or asks until the owner taps. The link parameter is cleared so a later tap of
   // the same shortcut acts again.
   useEffect(() => {
     if (!capture) return;
-    setMode('capture');
+    setMode(capture === 'ask' ? 'ask' : 'capture');
     setOfferVoice(capture === 'voice');
-    if (capture === 'note') setTimeout(() => input.current?.focus(), 300);
+    if (capture !== 'voice') setTimeout(() => input.current?.focus(), 300);
     router.setParams({ capture: undefined });
   }, [capture]);
 
@@ -393,7 +393,8 @@ export default function StreamScreen() {
             style={{ flexShrink: 1, flexBasis: '100%', maxHeight: 140, minHeight: 48, paddingHorizontal: space.md, color: c.text, fontSize: 16 }}
           />
         )}
-        {mode === 'capture' ? (
+        {/* Stop stays while a voice note records, also after the widget's Ask or the Ask tab changed the mode. */}
+        {mode === 'capture' || recording.isRecording ? (
           <>
             <IconButton icon={recording.isRecording ? 'stop-circle' : 'mic-outline'} label={recording.isRecording ? 'Stop and save the recording' : 'Record a voice note'} onPress={() => void toggleRecording().catch((err) => Alert.alert('Could not record', errorMessage(err)))} />
             {recording.isRecording ? null : (

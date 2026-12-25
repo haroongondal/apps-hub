@@ -13,12 +13,20 @@ sealed class QuickDraft {
 
   /** A pinned shortcut whose saved task was deleted; `taskId` names the shortcut to switch off. */
   data class Deleted(val taskId: String) : QuickDraft()
+
+  /** The widget: a part of Deputy's screen, no draft. `key` is what App.tsx scrolls or switches to. */
+  enum class Place(val key: String) { SAVED("saved"), HISTORY("history"), REPEATING("repeat") }
+
+  data class Show(val place: Place) : QuickDraft()
 }
 
 /** The tile's and the shortcuts' intents. Both point at Deputy's own not-exported activity; the shortcut carries only a saved task id. */
 object QuickOpen {
   const val ACTION_NEW_DRAFT = "expo.modules.deputyagent.action.NEW_DRAFT"
   const val ACTION_OPEN_TASK = "expo.modules.deputyagent.action.OPEN_SAVED_TASK"
+  const val ACTION_OPEN_SAVED = "expo.modules.deputyagent.action.OPEN_SAVED"
+  const val ACTION_OPEN_HISTORY = "expo.modules.deputyagent.action.OPEN_HISTORY"
+  const val ACTION_OPEN_REPEATING = "expo.modules.deputyagent.action.OPEN_REPEATING"
   const val EXTRA_TASK_ID = "taskId"
   const val SHORTCUT_PREFIX = "task-"
   const val SHORT_LABEL_MAX = 25
@@ -51,6 +59,9 @@ object QuickOpen {
    */
   fun parse(action: String?, taskIdExtra: Any?, lookup: (String) -> SavedTask?): QuickDraft? = when (action) {
     ACTION_NEW_DRAFT -> QuickDraft.New
+    ACTION_OPEN_SAVED -> QuickDraft.Show(QuickDraft.Place.SAVED)
+    ACTION_OPEN_HISTORY -> QuickDraft.Show(QuickDraft.Place.HISTORY)
+    ACTION_OPEN_REPEATING -> QuickDraft.Show(QuickDraft.Place.REPEATING)
     ACTION_OPEN_TASK -> (taskIdExtra as? String)?.takeIf(::isTaskId)?.let { id -> lookup(id)?.let { QuickDraft.Task(it) } ?: QuickDraft.Deleted(id) }
     else -> null
   }
