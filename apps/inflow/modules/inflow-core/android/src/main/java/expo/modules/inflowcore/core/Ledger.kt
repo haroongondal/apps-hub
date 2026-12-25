@@ -80,9 +80,43 @@ object Dedup {
   const val EMAIL_LATE_MS = 7 * 86_400_000L
   val EMAIL_CHANNELS = setOf(Channel.EMAIL, Channel.EMAIL_NOTIFICATION)
 
-  /** Where a copy of a payment read from these channels at `at` can sit: before an email by up to a week, else two days either way. */
+  /** The bank's own SMS can come well after its email (seen: 16 minutes), so an email's payment may also sit a little after it. */
+  const val LATE_TEXT_MS = 2 * 3_600_000L
+
+  /** Where a copy of a payment read from these channels at `at` can sit: up to a week before an email or two hours after it, else two days either way. */
   fun lateWindow(channels: Set<Channel>, at: Long): LongRange =
-    if (channels.any { it in EMAIL_CHANNELS }) (at - EMAIL_LATE_MS)..(at + MERGE_WINDOW_MS) else (at - AI_WINDOW_MS)..(at + AI_WINDOW_MS)
+    if (channels.any { it in EMAIL_CHANNELS }) (at - EMAIL_LATE_MS)..(at + LATE_TEXT_MS) else (at - AI_WINDOW_MS)..(at + AI_WINDOW_MS)
+
+  /**
+   * One message per channel describes a payment, so an AI copy must come from a channel the bank's transaction does not have. Except
+   * email: UBL mails one payment twice (a pattern reads one, the AI the other), so on the same known account within minutes they are one.
+   */
+  fun channelsFit(ai: Set<Channel>, bank: Set<Channel>, sameAccount: Boolean, gap: Long): Boolean {
+    val both = ai intersect bank
+    return both.isEmpty() || (sameAccount && EMAIL_CHANNELS.containsAll(both) && gap <= MERGE_WINDOW_MS)
+  }
+
+  private val WORD = Regex("\\p{L}{3,}")
+
+  /** False only when both names are known (a placeholder such as "Others" is not) and share no word: then two payments of one amount are not taken for copies. */
+  private fun namesAgree(a: String?, b: String?): Boolean {
+    if (a == null || b == null || PlaceholderName.matches(a) || PlaceholderName.matches(b)) return true
+    fun words(s: String) = WORD.findAll(s.lowercase(Locale.ROOT)).map { it.value }.toSet()
+    return (words(a) intersect words(b)).isNotEmpty()
+  }
+
+  /** The AI's row and the bank's are on one account; when the AI did not know the account, the names must agree instead. */
+  fun sameParty(aiAccount: String, aiName: String?, bankAccount: String, bankName: String?): Boolean =
+    aiAccount == bankAccount || (aiAccount == OTHER_ACCOUNT && namesAgree(aiName, bankName))
+
+  /** The other way round from aiMatch: the AI's row came first and the bank's own text `p` arrives now. */
+  fun aiTwin(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>): Txn? = candidates
+    .filter {
+      it.byAi && !it.ownSet && it.pairId == null && it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency &&
+        sameParty(it.account, it.counterparty, p.account, p.counterparty) &&
+        at in lateWindow(it.channels, it.at) && channelsFit(it.channels, setOf(channel), it.account == p.account, abs(at - it.at))
+    }
+    .minWithOrNull(compareBy<Txn>({ abs(at - it.at) }, { it.id }))
 
   /**
    * The AI read a payment that the bank's own text (an SMS or email pattern) already made: same money, same way, an account the AI
@@ -93,7 +127,7 @@ object Dedup {
     return candidates
       .filter {
         !it.byAi && it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency &&
-          (p.account == OTHER_ACCOUNT || it.account == p.account) && it.at in window && channel !in it.channels
+          sameParty(p.account, p.counterparty, it.account, it.counterparty) && it.at in window && channelsFit(setOf(channel), it.channels, it.account == p.account, abs(at - it.at))
       }
       .minWithOrNull(compareBy<Txn>({ abs(at - it.at) }, { it.id }))
       ?.id
@@ -182,6 +216,9 @@ class Ledger(
       val added = store.add(p, at, OwnTransfer.nameMatches(p.counterparty, ownerName()))
       store.addSource(added, itemId, channel, p.txId, at)
       pair(added, p, at)
+      // The AI may have read the bank's email or push first: its row is this same payment, so it folds in here.
+      val near = store.near(p.direction, p.amountMinor, p.currency, at - Dedup.AI_WINDOW_MS, at + Dedup.EMAIL_LATE_MS)
+      Dedup.aiTwin(p, channel, at, near)?.let { store.get(added)?.let { into -> fold(it, into) } }
       runCatching { onNewTxn(added, itemId) }   // a replaced AI transaction's suggestion went with it (deleteTxn), so this one is checked afresh
       added
     }
@@ -302,8 +339,8 @@ class Ledger(
     val window = Dedup.lateWindow(t.channels, t.at)
     return store.near(t.direction, t.amountMinor, t.currency, window.first, window.last)
       .filter {
-        it.id != t.id && !it.byAi && it.channels.none { c -> c in t.channels } &&
-          (t.account == OTHER_ACCOUNT || it.account == t.account) && !(t.txId != null && it.txId != null && t.txId != it.txId)
+        it.id != t.id && !it.byAi && Dedup.channelsFit(t.channels, it.channels, t.byAi && it.account == t.account, abs(t.at - it.at)) &&
+          Dedup.sameParty(t.account, t.counterparty, it.account, it.counterparty) && !(t.txId != null && it.txId != null && t.txId != it.txId)
       }
       .minWithOrNull(compareBy<Txn>({ abs(t.at - it.at) }, { it.id }))
   }
