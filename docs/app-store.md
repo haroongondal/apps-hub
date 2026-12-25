@@ -121,9 +121,15 @@ For each app, the CLI:
    both keep their entries. The Worker refuses a manifest write with no condition (428) or in parts, and the tool
    refuses to release through a Worker that sends no ETag, so deploy `tools/store-api` before the first release
    that uses this.
-   Cloudflare caps one request body near 100 MB (a 109 MB APK got `413 Payload Too Large`), so a file over 32 MB goes up
-   in 32 MB parts through the Worker's multipart routes under `/admin/` (`POST ?uploads`, `PUT ?uploadId&part=N`,
-   `POST ?uploadId` with `{parts}`). Deploy the Worker before the first release that needs it.
+   Cloudflare caps one request body near 100 MB (a 109 MB APK got `413 Payload Too Large`), so a file over 5 MiB goes up
+   in 5 MiB parts (the smallest R2 takes) through the Worker's multipart routes under `/admin/` (`POST ?uploads`,
+   `PUT ?uploadId&part=N`, `POST ?uploadId` with `{parts}`), four at a time, each on a connection of its own: on a line
+   that loses packets one long connection crawls. A request where nothing moves is dropped after 2 to 4 minutes; there is
+   no limit on the total time, so a slow upload finishes as long as each connection keeps up about 4 KB/s (below that,
+   the last piece of a part takes so long to leave that it looks dead). A request that fails is tried up to 4 times, 5,
+   10 and 20 seconds apart, and only that part is sent again. When one part fails all 4 tries, the whole file is started
+   over once; if that fails too, the release stops, names the part and the reason, and leaves the manifest as it was. R2
+   deletes the parts of an unfinished upload after 7 days. Deploy the Worker before the first release that needs it.
 
 `--platform ios` exits with an explanation until iOS is set up.
 
