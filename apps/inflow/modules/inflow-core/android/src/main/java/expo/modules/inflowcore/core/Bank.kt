@@ -56,10 +56,10 @@ object BankParser {
   // The same mail prints the payment's own time ("Date: 23-Oct-2026 Time: 06:53:20 PM"); it can arrive half an hour later.
   private val UBL_TIME = Regex("Date:\\s*(\\d{1,2}-[A-Za-z]{3}-\\d{4})\\s+Time:\\s*(\\d{1,2}:\\d{2}:\\d{2})\\s*([AP]M)", RegexOption.IGNORE_CASE)
   // UBL's second mail about a Raast transfer, hours later, with the day but no time and no Transaction ID (Dedup.ublSecondMail joins it).
-  // Its other types (1BILL, cash, card) have no first mail, so they stay with the AI.
+  // Its other types (1BILL, cash, card) have no first mail, so they stay with the AI. The possessive spaces keep a mail full of spaces from being retried at every one.
   private val UBL_DIGITAL_RAAST = Regex(
     "Transfer\\s+Debit\\s+transaction\\s+of\\s+$EMAIL_AMT\\s+was\\s+made\\s+in\\s+your\\s+Account\\s+No:\\s*\\d*\\*+(\\d{1,4})(?![\\d*])" +
-      "(?>.*?\\bon\\s+[A-Za-z]+day\\s+([A-Za-z]+\\s+\\d{1,2},\\s+\\d{4}))(?>.*?Transaction\\s+description:)\\s*RAAST\\s+P2P\\s+FT\\s+TO\\s+(.{1,80}?)\\s+ACCT:",
+      "(?>.*?\\bon\\s+[A-Za-z]+day\\s+([A-Za-z]+\\s+\\d{1,2},\\s+\\d{4}))(?>.*?Transaction\\s+description:)\\s*+RAAST\\s++P2P\\s++FT\\s++TO\\s++(\\S(?:.{0,78}?\\S)?)\\s++ACCT:",
     FLAGS,
   )
   // Alfalah's "Account Transaction Details" email, any type (POS, Funds Transfer, Bill Payment, IBFT ...): Tax/Charges also shows "PKR 0.0000/-",

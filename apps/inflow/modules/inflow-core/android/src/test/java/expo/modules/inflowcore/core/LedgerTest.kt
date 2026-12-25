@@ -494,6 +494,16 @@ class LedgerTest {
     assertNull(BankParser.parse(ublSecond(what = "EB1 UBL DIGITAL:1BILL PAYMENT 1")))
   }
 
+  @Test(timeout = 5_000) fun aHostileUblMailFullOfSpacesOrRepeatsIsReadQuickly() {
+    val gap = " ".repeat(50_000)
+    assertNull(BankParser.parse(ublSecond(what = "RAAST P2P FT TO$gap")))
+    assertNull(BankParser.parse(ublSecond(what = "RAAST P2P FT TO A$gap")))
+    assertNull(BankParser.parse(ublSecond(what = "RAAST P2P FT TO " + "A ".repeat(25_000))))
+    assertNull(BankParser.parse(ublSecond(day = "x").repeat(200)))
+    assertNull(BankParser.parse(ublSecond(what = "none").repeat(200)))
+    assertNull(BankParser.parse(ublFirst("1").substringBefore("Time:") + gap)?.at)
+  }
+
   @Test fun anAiRowOfUblsSecondMailIsReplacedAndJoinsTheTransfer() {
     val bank = item(ublFirst("111"), Channel.EMAIL, nov12at825am + min)!!
     val mail = nextItem++
