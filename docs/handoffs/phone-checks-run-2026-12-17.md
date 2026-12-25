@@ -277,6 +277,11 @@ This section replaces the lines above where they differ. Builds: TunnelWall 23, 
 Driving tips: wake the screen before each press, use 120 ms presses (instant taps are lost under load), and never run
 `uiautomator dump` while Deputy runs a task: it suspends other accessibility services.
 
+Update, same evening, Nexus 41 (46b02d07, installed through the Store): the Ask button finding is FIXED (#150). After
+Capture to Ask Nexus the button is on screen (centre x=996 of 1080), empty and with text, and again after switching
+back and forth; Capture keeps its full-width box. Cause: React Native keeps a live view's old `flexBasis`. No question
+was sent, so the answer path was not re-checked.
+
 Still open for the owner: W29.3, HomeNet H2, the kill switch checks, and item 6 of the list above.
 
 ## Session log
@@ -287,7 +292,7 @@ Still open for the owner: W29.3, HomeNet H2, the kill switch checks, and item 6 
 
 ## Current state and next step
 
-(2026-12-25) The owner items were run, see \"Second run\". Next: fix the Nexus Ask button.
+(2026-12-25) The owner items were run, see \"Second run\". The Nexus Ask button is fixed in Nexus 41.
 
 (2026-12-18 00:56) This run is finished. The A items this session could drive are done and recorded above; the owner's
 list is under "For the owner". Next step for a later session: the owner's items, then the Wave 1 to 23 A items not
