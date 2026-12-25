@@ -2,7 +2,7 @@
 
 ## Resume prompt
 
-Dated 2026-12-25. Work only in `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets` (branch `home-widgets`, from origin/main 80d57aee5). Read this file completely first, trust the verified facts and don't redo that work, follow the handoff contract in `~/.claude/CLAUDE.md`, then continue from "Current state + exact next step". No Claude attribution lines. Commit, push, merge and release only on the owner's word.
+Dated 2026-12-25. Work only in `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets` (branch `home-widgets-fixes`). Read this file completely first, trust the verified facts and don't redo that work, follow the handoff contract in `~/.claude/CLAUDE.md`, then continue from "Current state + exact next step". No Claude attribution lines. Commit, push, merge and release only on the owner's word.
 
 ## Goal and fixed constraints
 
@@ -24,14 +24,14 @@ One home-screen widget per app, any width and height, with lines and buttons tha
 - Each APK carries its own colours, light and dark, and a widget receiver that is not exported.
 - An independent review's findings are all fixed.
 
-## Not verified
+## Phone results
 
-Nothing has run on the phone. Open: how HyperOS's launcher reports sizes and draws the layouts, and that widget views there carry their own app's package name, which Deputy's reading rule depends on (phone check 6).
+`docs/handoffs/phone-checks.md`, "Home-screen widgets". HyperOS reports 4 by 2 cells as about 332 by 164 dp. Its launcher names each widget's own package, which Deputy's reading rule needs. Testing tip: Home pressed twice jumps to the owner's main page, and the owner may be touching the phone (`deviceId=6` in logcat is a finger, `-1` is adb).
 
 ## Session log
 
-- 2026-12-25 S1: design approved from a mockup, built, reviewed, fixed. Uncommitted.
+- 2026-12-25 S1: design approved from a mockup, built, reviewed, fixed; merged as #151 (46b02d072); Deputy 22, Inflow 26 and Nexus 41 released, all through the GitHub workflow because uploads from the Mac stalled; checked on the phone; four fixes made on `home-widgets-fixes`.
 
 ## Current state + exact next step
 
-Everything is uncommitted in the worktree. Next, on the owner's go: commit, PR into main, squash merge with `[skip ci]`, then `pnpm release` for `deputy`, `inflow` and `pdf-editor` from a clean worktree of the merged commit. Update from the Store on the phone and run `docs/handoffs/phone-checks.md`, "Home-screen widgets", check 6 first.
+Branch `home-widgets-fixes` (from main 10300f3e5) holds four fixes, uncommitted, tests green. On the owner's go: commit, PR, squash merge with `[skip ci]`, release deputy, inflow and pdf-editor, then look at the four fixes and the checks not run.

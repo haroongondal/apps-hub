@@ -62,7 +62,7 @@ object InflowWidgetContent {
     if (showPrivate) {
       inputs.txns(startOf(0), startOf(1)).filter { it.direction == Direction.OUT && !it.own }
         .groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { it.amountMinor } }.filterValues { it > 0 }.toSortedMap()
-        .forEach { (currency, minor) -> lines += WidgetLine("Spent today", Briefing.money(currency, minor), InflowPlace.MONEY.key) }
+        .forEach { (currency, minor) -> lines += WidgetLine("Spent today", Briefing.money(currency, minor), InflowPlace.MONEY.key, short = "Spent") }
       inputs.todos(startOf(1)).sortedWith(compareBy({ it.dueAt }, { it.id })).forEach { t ->
         Briefing.clean(t.text, Briefing.MAX_TEXT).takeIf { it.isNotEmpty() }?.let { lines += WidgetLine(it, WhenText.day(t.dueAt, now, zone), InflowPlace.TODOS.key) }
       }

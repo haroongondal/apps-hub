@@ -82,8 +82,9 @@ abstract class HomeWidgetProvider : AppWidgetProvider() {
       })
       content.lines.take(plan.lines).forEach { l ->
         root.addView(R.id.home_widget_lines, RemoteViews(c.packageName, R.layout.home_widget_line).apply {
-          setTextViewText(R.id.home_widget_text, l.text)
-          setTextViewText(R.id.home_widget_detail, l.detail)
+          val narrow = width < WidgetLayout.NARROW
+          setTextViewText(R.id.home_widget_text, if (narrow) l.short ?: l.text else l.text)
+          setTextViewText(R.id.home_widget_detail, if (narrow && l.short == null) "" else l.detail)
           l.target?.let { t -> tap(c, t) }?.let { setOnClickPendingIntent(R.id.home_widget_line, it) }
         })
       }

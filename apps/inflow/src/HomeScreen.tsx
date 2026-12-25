@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, type TextInput } from 'react-native';
+import { View, type ScrollView, type TextInput } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Empty, Field, Group, Header, Notice, Readout, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { SuggestionRow } from '@apps-hub/autopilot-contract';
 import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type PaidHint, type Status } from 'inflow-core';
@@ -53,13 +54,20 @@ export function HomeScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const searchBox = useRef<TextInput>(null);
+  const scroller = useRef<ScrollView>(null);
+  const searchY = useRef(0);
+  const { top } = useSafeAreaInsets();
   useEffect(() => {
     if (!searching) return;
     onSearching();
     setShowSuggestions(false);
     setShowAutopilot(false);
-    setTimeout(() => searchBox.current?.focus(), 300); // after the unlock prompt has gone, or the keyboard stays away
-  }, [searching, onSearching]);
+    // After the unlock prompt has gone, or the keyboard stays away; to the top, or waiting suggestions push the box under the keyboard.
+    setTimeout(() => {
+      scroller.current?.scrollTo({ y: Math.max(0, searchY.current - top - space.lg), animated: true });
+      searchBox.current?.focus();
+    }, 300);
+  }, [searching, onSearching, top]);
   const [selected, setSelected] = useState<Item | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [waiting, setWaiting] = useState<SuggestionRow[]>([]);
@@ -207,7 +215,7 @@ export function HomeScreen({
   }
 
   return (
-    <Screen scroll refreshing={refreshing} onRefresh={pull}>
+    <Screen scroll scrollRef={scroller} refreshing={refreshing} onRefresh={pull}>
       <Header title="Inflow" />
       {error !== null && (
         <Notice tone="danger" action={error === LOAD_ERROR ? <Button label={TRY_AGAIN} size="sm" onPress={retryLoad} /> : undefined}>
@@ -234,7 +242,9 @@ export function HomeScreen({
         </Group>
       )}
       {message !== null && <ActionNotice message={message} />}
-      <Field ref={searchBox} label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
+      <View onLayout={(e) => { searchY.current = e.nativeEvent.layout.y; }}>
+        <Field ref={searchBox} label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
+      </View>
       <Group title="Money">
         {!status.smsGranted ? (
           <Row title={<Text tone="muted">Allow SMS in Settings to see your spending.</Text>} onPress={onOpenMoney} />

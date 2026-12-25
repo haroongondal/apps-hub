@@ -27,6 +27,9 @@ class WidgetLayoutTest {
     assertEquals(5, plan(360, 180, buttons = 5).buttons)
   }
 
+  // Measured on the owner's phone, 2026-12-25: four by two cells is about 332 by 164 dp.
+  @Test fun theSizeItIsFirstPlacedAtNamesItsButtons() = assertEquals(WidgetPlan(WidgetShape.CARD, 2, 4, true), plan(332, 162))
+
   @Test fun biggerTextMeansFewerLinesNotCutOnes() {
     assertTrue(plan(360, 260, font = 1.5f).lines < plan(360, 260).lines)
     assertEquals(plan(360, 260), plan(360, 260, font = 0.85f))
@@ -45,7 +48,7 @@ class WidgetLayoutTest {
         WidgetShape.ROW -> assertTrue(at, across + 2 * WidgetLayout.EDGE + WidgetLayout.ROW_TEXT + WidgetLayout.GAP <= w)
         WidgetShape.CARD -> {
           assertTrue(at, across + 2 * WidgetLayout.PAD <= w)
-          val used = 2 * WidgetLayout.PAD + (WidgetLayout.TITLE + p.lines * WidgetLayout.LINE + (if (p.labels) WidgetLayout.LABEL else 0f)) * font + WidgetLayout.GAP + WidgetLayout.BUTTON
+          val used = 2 * WidgetLayout.PAD + (WidgetLayout.TITLE + p.lines * WidgetLayout.LINE) * font + WidgetLayout.GAP + if (p.labels) WidgetLayout.NAMED + WidgetLayout.LABEL * font else WidgetLayout.BUTTON
           assertTrue(at, p.lines >= 1 && used <= h + 0.01f)
         }
       }

@@ -52,3 +52,10 @@ test('the place a tap asked for is kept in memory, never in an intent Android co
 test('going on from the to-dos ends the widget\'s Add to-do, so Back does not open the sheet again', () => {
   assert.match(read('App.tsx'), /<TodosScreen [^\n]*onOpen=\{\(f, t\) => \{ setAddingAt\(0\); open\(f, t\); \}\}/);
 });
+
+// Phone check 2026-12-25: with suggestions waiting, the keyboard covered the search box.
+test('the widget\'s Search scrolls the box into view before it takes the cursor', () => {
+  const home = read('src/HomeScreen.tsx');
+  assert.match(home, /scroller\.current\?\.scrollTo\([\s\S]{0,120}searchBox\.current\?\.focus\(\)/);
+  assert.match(home, /onLayout=\{\(e\) => \{ searchY\.current = e\.nativeEvent\.layout\.y; \}\}>\s+<Field ref=\{searchBox\}/);
+});
