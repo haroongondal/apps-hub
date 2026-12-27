@@ -53,20 +53,23 @@ object Saves {
     return opened to sealed.size - opened.size
   }
 
-  fun apply(vault: Vault, pending: List<PendingSave>): Int {
+  /** [fixing]: logins on today's list, whose old password is kept beside the saved one until the person says the site took it. */
+  fun apply(vault: Vault, pending: List<PendingSave>, fixing: Set<String> = emptySet()): Int {
     var written = 0
     for (p in pending.sortedBy { it.at }) {
-      val stored = vault.all()
-      when (val action = decide(MatchIndex.build(stored), p.requester, p.username, p.label)) {
+      val stored = vault.contents()
+      when (val action = decide(stored.index(), p.requester, p.username, p.label)) {
         is SaveAction.Create -> {
           val login = Entry.Login(action.name, p.username, p.password, emptyList(), emptyList(), "", 0)
           vault.put(null, link(login, p.requester))
           written++
         }
         is SaveAction.Update -> {
-          val login = stored[action.id] as? Entry.Login ?: continue
-          if (login.password == p.password) continue
-          vault.put(action.id, login.copy(password = p.password))
+          val login = stored.offered[action.id] as? Entry.Login ?: continue
+          val waiting = stored.waiting[action.id]
+          // The old password typed once more while the new one waits for the site is no update.
+          if (p.password == login.password || p.password == waiting?.old) continue
+          if (waiting == null && action.id in fixing) vault.replacePassword(action.id, p.password) else vault.put(action.id, login.copy(password = p.password))
           written++
         }
       }

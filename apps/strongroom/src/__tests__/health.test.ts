@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { HealthReport, Row } from 'strongroom-vault';
-import { REASONS, sections, summary } from '../health.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REASONS, fixProgress, fixReason, sections, summary } from '../health.ts';
 
 const rows: Row[] = [
   { id: 'a', type: 'login', name: 'Bank', subtitle: 'me@bank.com' },
@@ -48,4 +50,33 @@ test('reused logins are grouped, then easy-to-guess with reasons, then well know
 
 test('nothing flagged gives no sections', () => {
   assert.deepEqual(sections({ checked: 3, weak: 0, reused: 0, common: 0, items: [] }, rows), []);
+});
+
+test('each of the five says in plain words why it matters', () => {
+  assert.equal(fixReason({ id: 'a', guards: true, shared: 12, flags: ['reused'] }), 'Guards money or other accounts · Same password on 12 logins');
+  assert.equal(fixReason({ id: 'b', guards: false, shared: 1, flags: ['short', 'common'] }), `Well known · ${REASONS.short}`);
+});
+
+test('the progress line counts the day and what is left', () => {
+  assert.equal(fixProgress({ picked: 5, done: 2, left: 120 }), '2 of 5 done today. 120 left for other days.');
+  assert.equal(fixProgress({ picked: 3, done: 3, left: 0 }), '3 of 3 done today.');
+  assert.equal(fixProgress({ picked: 0, done: 0, left: 4 }), 'Skipped for today. 4 left for other days.');
+  assert.equal(fixProgress({ picked: 0, done: 0, left: 0 }), '');
+});
+
+const source = (name: string) => readFileSync(join(import.meta.dirname, '..', name), 'utf8');
+
+test('the guided fix never brings a password into the screen, and asks before either one is deleted', () => {
+  const src = source('FixScreen.tsx');
+  assert.doesNotMatch(src, /Vault\.(reveal|generatePassword|save|remove)\(/);
+  for (const [call, args] of [['acceptNewPassword', 'id, shown'], ['restoreOldPassword', 'id']]) {
+    assert.equal(src.split(`Vault.${call}(`).length, 2, `${call} is called in one place`);
+    assert.match(src, new RegExp(`onConfirm: \\(\\) => run\\(\\(\\) => Vault\\.${call}\\(${args}\\)`), `${call} runs only from a confirmation`);
+  }
+});
+
+test('Password check opens on the five for today, with the long list behind a button', () => {
+  const src = source('PasswordCheckScreen.tsx');
+  assert.match(src, /Vault\.fixToday\(\)/);
+  assert.match(src, /all &&\s+sections\(/);
 });

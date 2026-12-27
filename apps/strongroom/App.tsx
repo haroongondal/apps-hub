@@ -7,6 +7,7 @@ import { DeleteAllScreen, ExportScreen, ImportsScreen } from './src/DataScreens.
 import { EmailRecoveryScreen } from './src/EmailRecoveryScreen.tsx';
 import { EditScreen } from './src/EditScreen.tsx';
 import { EntryScreen } from './src/EntryScreen.tsx';
+import { FixScreen } from './src/FixScreen.tsx';
 import { ImportScreen } from './src/ImportScreen.tsx';
 import { PasswordCheckScreen } from './src/PasswordCheckScreen.tsx';
 import { RecoveryCheckScreen } from './src/RecoveryCheckScreen.tsx';
@@ -24,7 +25,8 @@ type Tab = 'vault' | 'settings';
 type Route =
   | { name: 'tabs' }
   | { name: 'entry'; id: string; fromCheck?: boolean; notice?: string | null }
-  | { name: 'check' }
+  | { name: 'check'; all?: boolean }
+  | { name: 'fix'; id: string; why?: string }
   | { name: 'backIn' }
   | { name: 'backup' }
   | { name: 'edit'; id: string | null }
@@ -60,6 +62,8 @@ const FLOW_ROUTES: Record<SettingsFlow, Route> = {
   backIn: { name: 'backIn' },
   backup: { name: 'backup' },
 };
+// A login opened from the long list goes back to it.
+const CHECK_ALL: Route = { name: 'check', all: true };
 const NO_VIEW: VaultView = { kind: 'login', query: '' };
 const DISCARDED = 'Strongroom locked, so your unsaved changes were discarded.';
 
@@ -141,7 +145,7 @@ function Home() {
       if (!unlocked || route.name === 'tabs') return false;
       if (route.name === 'newKey' && route.key !== null) return true;
       if ((route.name === 'sync' || route.name === 'emailRecovery') && holdingKey) return true;
-      setRoute(route.name === 'edit' && route.id !== null ? { name: 'entry', id: route.id } : route.name === 'entry' && route.fromCheck ? FLOW_ROUTES.check : TABS_ROUTE);
+      setRoute(route.name === 'edit' && route.id !== null ? { name: 'entry', id: route.id } : route.name === 'entry' && route.fromCheck ? CHECK_ALL : route.name === 'fix' ? FLOW_ROUTES.check : TABS_ROUTE);
       return true;
     });
     return () => sub.remove();
@@ -185,10 +189,22 @@ function Home() {
   if (!status.unlocked) return <UnlockScreen status={status} notice={discarded ? DISCARDED : null} onUnlocked={refresh} />;
 
   if (route.name === 'entry') {
-    const back = route.fromCheck ? () => setRoute(FLOW_ROUTES.check) : home;
-    return <EntryScreen id={route.id} notice={route.notice ?? null} onBack={back} onEdit={() => setRoute({ name: 'edit', id: route.id })} onLocked={refresh} />;
+    const back = route.fromCheck ? () => setRoute(CHECK_ALL) : home;
+    return <EntryScreen id={route.id} notice={route.notice ?? null} onBack={back} onEdit={() => setRoute({ name: 'edit', id: route.id })} onFinish={() => setRoute({ name: 'fix', id: route.id })} onLocked={refresh} />;
   }
-  if (route.name === 'check') return <PasswordCheckScreen onBack={home} onOpen={(id) => setRoute({ name: 'entry', id, fromCheck: true })} onLocked={refresh} />;
+  if (route.name === 'check') {
+    return (
+      <PasswordCheckScreen
+        all={route.all ?? false}
+        onAll={(all) => setRoute({ name: 'check', all })}
+        onBack={home}
+        onOpen={(id) => setRoute({ name: 'entry', id, fromCheck: true })}
+        onFix={(id, why) => setRoute({ name: 'fix', id, why })}
+        onLocked={refresh}
+      />
+    );
+  }
+  if (route.name === 'fix') return <FixScreen id={route.id} why={route.why} onBack={() => setRoute(FLOW_ROUTES.check)} onLocked={refresh} />;
   if (route.name === 'edit') {
     const { id } = route;
     return <EditScreen id={id} onBack={() => setRoute(id === null ? TABS_ROUTE : { name: 'entry', id })} onSaved={(saved, notice) => setRoute({ name: 'entry', id: saved, notice })} onLocked={refresh} />;

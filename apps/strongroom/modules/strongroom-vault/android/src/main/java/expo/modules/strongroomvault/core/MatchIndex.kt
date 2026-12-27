@@ -14,11 +14,12 @@ interface Sealer {
   fun open(sealed: ByteArray): ByteArray?
 }
 
-data class IndexItem(val id: String, val name: String, val username: String, val sites: List<Site>, val apps: List<AppLink>)
+/** [fixing]: its new password waits for its site, so a locked vault offers no other one there. */
+data class IndexItem(val id: String, val name: String, val username: String, val sites: List<Site>, val apps: List<AppLink>, val fixing: Boolean = false)
 
 object MatchIndex {
-  fun build(entries: Map<String, Entry>): List<IndexItem> =
-    entries.mapNotNull { (id, e) -> (e as? Entry.Login)?.let { IndexItem(id, it.name, it.username, it.sites, it.apps) } }
+  fun build(entries: Map<String, Entry>, fixing: Set<String> = emptySet()): List<IndexItem> =
+    entries.mapNotNull { (id, e) -> (e as? Entry.Login)?.let { IndexItem(id, it.name, it.username, it.sites, it.apps, id in fixing) } }
       .sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
 
   fun encode(items: List<IndexItem>): ByteArray = buildJsonArray {
@@ -29,6 +30,7 @@ object MatchIndex {
         put("username", i.username)
         putJsonArray("sites") { i.sites.forEach { addSite(it) } }
         putJsonArray("apps") { i.apps.forEach { addAppLink(it) } }
+        if (i.fixing) put("fixing", true)
       }
     }
   }.toString().toByteArray(Charsets.UTF_8)
@@ -39,7 +41,7 @@ object MatchIndex {
     return try {
       Json.parseToJsonElement(String(bytes, Charsets.UTF_8)).jsonArray.map {
         val o = it.jsonObject
-        IndexItem(o.string("id"), o.string("name"), o.string("username"), o.objects("sites").map { s -> s.site() }, o.objects("apps").map { a -> a.appLink() })
+        IndexItem(o.string("id"), o.string("name"), o.string("username"), o.objects("sites").map { s -> s.site() }, o.objects("apps").map { a -> a.appLink() }, "fixing" in o)
       }
     } catch (e: IllegalArgumentException) {
       emptyList()

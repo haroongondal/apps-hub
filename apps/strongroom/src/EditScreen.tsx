@@ -3,17 +3,10 @@ import { AppState } from 'react-native';
 import { Button, Field, Group, Header, Notice, Row, Screen, Segmented, confirmAction } from '@apps-hub/ui';
 import Vault, { type EntryInput, type PassFormat, type TotpInfo } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
-import { editableWifi, normalisePassCode, savedTotpNotice, validateExpiry, validatePass, validateWifi, wifiCode, type ScanSource, type WifiSecurity } from './forms.ts';
+import { GENERATE, editableWifi, generated, normalisePassCode, savedTotpNotice, validateExpiry, validatePass, validateWifi, wifiCode, type ScanSource, type WifiSecurity } from './forms.ts';
 import { BackButton, SecretField } from './parts.tsx';
 import { singleFlight } from './single-flight.ts';
 import { forgetSessionCheck } from './vault-hints.ts';
-
-// What the Generate button makes: a length and whether it holds symbols (some sites refuse them).
-const GENERATE = [
-  { key: '20s', label: '20, symbols' },
-  { key: '32s', label: '32, symbols' },
-  { key: '20n', label: '20, no symbols' },
-];
 
 // Wi-Fi is a pass whose code is a WIFI: string (forms.ts), so it is a screen kind and not an entry type.
 type Kind = EntryInput['type'] | 'wifi';
@@ -177,7 +170,7 @@ export function EditScreen({ id, onBack, onSaved, onLocked }: Props) {
   // The password goes straight into the field and is shown so the owner sees what was made; it is never logged.
   const generate = () => {
     try {
-      set({ password: Vault.generatePassword(genKind.startsWith('32') ? 32 : 20, !genKind.endsWith('n')) });
+      set({ password: Vault.generatePassword(...generated(genKind)) });
       setShown(true);
     } catch (e) {
       fail(e);

@@ -101,6 +101,44 @@ class SavesTest {
     assertEquals(1, logins().size)
   }
 
+  // The site may refuse a password autofill suggested on its change form, after Android already offered to save it.
+  @Test fun aSaveOnALoginBeingFixedKeepsItsOldPassword() {
+    val id = vault.put(null, Entry.Login("Mail", "me", "made-up-old", listOf(Site(true, "example.com")), emptyList(), "", 1))
+    assertEquals(1, Saves.apply(vault, listOf(pending(password = "made-up-new")), setOf(id)))
+    assertEquals("made-up-new", (vault.get(id) as Entry.Login).password)
+    assertEquals("made-up-old", (vault.get(vault.oldPasswordId(id)!!) as Entry.Login).password)
+    // A second try on the same form still leaves the first one, which the site has.
+    assertEquals(1, Saves.apply(vault, listOf(pending(password = "made-up-newer")), setOf(id)))
+    assertEquals("made-up-newer", (vault.get(id) as Entry.Login).password)
+    assertEquals("made-up-old", (vault.get(vault.oldPasswordId(id)!!) as Entry.Login).password)
+  }
+
+  @Test fun aSaveKeepsTheOldPasswordOfALoginOnThePhonesStoredList() {
+    fun mail(password: String) = Entry.Login("Mail", "me", password, listOf(Site(true, "example.com")), emptyList(), "", 1)
+    val id = vault.put(null, mail("made-up-old"))
+    val listed = Fixes.seal(vault, FixDay("2031-05-01", listOf(id)))
+    assertEquals(1, Fixes.applySaves(vault, listOf(pending(password = "made-up-new")), listed))
+    assertEquals("made-up-old", vault.contents().waiting[id]?.old)
+    vault.restoreOldPassword(id)
+    // Put off, never listed, or a list that can't be read: an update as ever.
+    for (list in listOf(Fixes.seal(vault, FixDay("2031-05-01").skip(id)), null, ByteArray(40))) {
+      vault.put(id, mail("made-up-old"))
+      assertEquals(1, Fixes.applySaves(vault, listOf(pending(password = "made-up-new")), list))
+      assertEquals("made-up-new", (vault.get(id) as Entry.Login).password)
+      assertTrue(vault.contents().waiting.isEmpty())
+    }
+  }
+
+  // Signing in with the old password on the way makes Android offer "Update", which would wipe the new one.
+  @Test fun signingInWithTheOldPasswordDoesNotWipeTheNewOne() {
+    val id = vault.put(null, Entry.Login("Mail", "me", "made-up-old", listOf(Site(true, "example.com")), emptyList(), "", 1))
+    vault.replacePassword(id, "made-up-new")
+    assertEquals(0, Saves.apply(vault, listOf(pending(password = "made-up-old"))))
+    assertEquals("made-up-new", (vault.get(id) as Entry.Login).password)
+    vault.acceptNewPassword(id)
+    assertEquals(1, Saves.apply(vault, listOf(pending(password = "made-up-old")))) // afterwards it is a password like any other
+  }
+
   @Test fun applyDoesNotDuplicateIdenticalSave() {
     assertEquals(1, Saves.apply(vault, listOf(pending(), pending())))
     assertEquals(0, Saves.apply(vault, listOf(pending())))

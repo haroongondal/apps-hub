@@ -1,4 +1,4 @@
-import type { HealthFlag, HealthReport, Row } from 'strongroom-vault';
+import type { Fix, FixToday, HealthFlag, HealthReport, Row } from 'strongroom-vault';
 import { plural } from './forms.ts';
 
 type Weakness = Exclude<HealthFlag, 'common' | 'reused'>;
@@ -35,6 +35,21 @@ export function summary(r: HealthReport): string {
   ].filter((p): p is string => typeof p === 'string');
   if (parts.length === 0) return `Checked ${passwords(r.checked)}. Nothing needs changing.`;
   return `Checked ${passwords(r.checked)}: ${parts.join(', ')}.`;
+}
+
+export function fixReason(f: Fix): string {
+  return [
+    f.guards && 'Guards money or other accounts',
+    f.shared > 1 && `Same password on ${f.shared} logins`,
+    f.flags.includes('common') && 'Well known',
+    ...f.flags.filter((x): x is Weakness => x in REASONS).map((x) => REASONS[x]),
+  ].filter(Boolean).join(' · ');
+}
+
+export function fixProgress({ picked, done, left }: Pick<FixToday, 'picked' | 'done' | 'left'>): string {
+  if (picked === 0 && left === 0) return '';
+  const day = picked === 0 ? 'Skipped for today.' : `${done} of ${picked} done today.`;
+  return left > 0 ? `${day} ${left} left for other days.` : day;
 }
 
 // Rows follow the vault list's order; an entry deleted since the check is left out.

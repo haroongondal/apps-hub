@@ -8,6 +8,8 @@ export interface CheckCounts {
   reused: number;
   weak: number;
   common: number;
+  /** Logins that no longer hold the new password made for them; absent when there are none. */
+  overwritten?: number;
 }
 
 export interface CheckNotice {
@@ -18,9 +20,16 @@ export interface CheckNotice {
 }
 
 // Takes counts only, so the vault screen never holds the report's ids or flags.
-export const countsOf = (r: HealthReport): CheckCounts => ({ checked: r.checked, reused: r.reused, weak: r.weak, common: r.common });
+export const countsOf = (r: HealthReport): CheckCounts => ({ checked: r.checked, reused: r.reused, weak: r.weak, common: r.common, ...(r.overwritten && { overwritten: r.overwritten }) });
 
 export function checkNotice(c: CheckCounts): CheckNotice | null {
+  if (c.overwritten) {
+    return {
+      title: 'A new password was replaced',
+      body: 'A login no longer holds the new password you made for it. Review it to choose which one to keep.',
+      key: `overwritten ${c.overwritten}`,
+    };
+  }
   if (c.checked <= 0) return null;
   const parts = [c.reused > 0 && `${c.reused} reused`, c.weak > 0 && `${c.weak} easy to guess`, c.common > 0 && `${c.common} well known`].filter(
     (p): p is string => typeof p === 'string',
@@ -58,7 +67,7 @@ export const checkGeneration = (): number => generation;
 /** Keeps the counts unless the vault locked or changed since `startedAt`. Returns whether they were kept. */
 export function keepSessionCheck(counts: CheckCounts, startedAt: number): boolean {
   if (startedAt !== generation) return false;
-  sessionCounts = { checked: counts.checked, reused: counts.reused, weak: counts.weak, common: counts.common };
+  sessionCounts = { checked: counts.checked, reused: counts.reused, weak: counts.weak, common: counts.common, ...(counts.overwritten && { overwritten: counts.overwritten }) };
   return true;
 }
 

@@ -341,7 +341,8 @@ owner to the system setting
   shows its "Save to Strongroom?" sheet after a sign-up or login.
 - `onSaveRequest`: if a login exists for this app/site and username, update its
   password (Android shows "Update"). Otherwise create a new entry named after the
-  app label or the site.
+  app label or the site. While a login is being fixed (§16) the update keeps the
+  old password too, and typing the old password again never replaces the new one.
 - If the vault is locked at save time, use the match index to decide Save or
   Update straight away. Hold the new password encrypted to a Keystore key and
   write it into the vault at the next unlock. Never drop it, and never keep it in
@@ -434,6 +435,12 @@ Built from `@apps-hub/ui`. Rough layout in the mockups.
   turn on fingerprint → choose Strongroom as the autofill service → Chrome
   setting → optional Google import.
 - **Unlock**: fingerprint, or master password; "Forgot master password" → recovery key.
+  When Android dropped the fingerprint key (a fingerprint was added), it says so
+  every time until fingerprint is on again, or the owner chooses Leave it off in
+  Settings. "Unlock and turn on fingerprint" needs the master password; the key's
+  settings (§6) are unchanged. Turning it on trusts every finger the phone knows, so
+  it also says to remove a fingerprint the owner didn't add first. The autofill
+  unlock screen says that it is off too.
   After unlocking, a notice reports any pending saves that couldn't be recovered (§7).
 - **Vault**: search across everything; Logins / Cards / Notes / Passes tabs; rows show
   name, site/app and username. Footer shows sync state from Phase 2 on.
@@ -974,6 +981,50 @@ raised while it is open) and can be presented over NFC for 60 seconds.
   phone test in the plan.
 
 ## 16. Password check and expiry share (2026-11-23)
+
+**Five fixes a day (2026-12-27).** Password check opens on "Fix 5 today"; the full list is behind a button.
+- Order, in Kotlin (`core/Fixes.kt`): sites that guard money or other accounts, then the password shared by
+  the most logins, then the most wrong with it, then the id. The five are chosen once a day and don't move
+  while they are fixed. The choice is local, sealed under the vault key (`fixes.bin`), and never synced: it
+  says which logins are weak.
+- A new password is made and saved in one step and never crosses to JS. In the same write the old one becomes
+  a **login of its own**, "<name> (old password)", with no site or app, so autofill never offers it by itself.
+  It is a record and not a field because an older build, the extension or a merge that rewrites the login
+  would drop a field it doesn't know. It stays until the owner says the site accepted the new one, or goes
+  back to the old one; both ask first. It isn't a password history.
+- **The phone doesn't trust the login to still hold the new password.** Another device can write the old one back
+  (an older extension's Update after signing in with it, or an edit there before its sync: the later edit wins).
+  So the same write keeps the new password once more, sealed under the vault key in a record only this phone has:
+  its id, `new-password/<login id>`, is not one the server accepts, like the key-check record. It goes on going
+  back or with the login; a backup file carries it. The fix screen says which password the login holds, offers to
+  put the new one back, and never accepts a login that holds the old one or that changed while the question was on
+  screen. A fix made on another phone has no such copy here, and says so.
+- **Accept deletes only the old password.** Another device can put it back later too, so the phone keeps its copy,
+  stamped with the time of accepting, for 30 days. If the login changes in that time the fix screen asks: put the
+  new one back, or "I changed it myself", which drops the copy at once. A copy the login no longer holds is never
+  dropped by time, only by that choice. A stamp in the future (the clock was ahead) starts again from now. A clock
+  that jumps 30 days forward drops a copy early, but only while the login still holds the password.
+- **Export all** writes what the logins hold. When one has lost its new password the file lacks it, and the export
+  says so and how to fix it. The copy is not written as a row of its own: the file isn't encrypted.
+- **A login deleted on another device in the middle of a fix** leaves its kept old password there; the phone then
+  saves its copy as a login too, "<name> (new password)", instead of keeping it where nobody sees it. If the old
+  password was deleted as well, nothing comes back and the copy goes after 30 days.
+- **How a device recognises a kept old password.** Its record id is an HMAC-SHA-256 of the login's id, under a
+  key derived from the vault key (HKDF label `strongroom/v1/old-password-id`), cut to 16 bytes and marked as an
+  ordinary random (version 4) id. A device with the vault open works out that id for each login and looks for it
+  (phone `OldPassword.ids`, extension `keptOldPasswords`; shared vectors `old-password-ids.json`). Nothing in the
+  id, the name or the sealed content marks the record, so the server can't tell which login is being fixed. It
+  still sees that two records changed at the same moment. The sealed formats are unchanged: a device that
+  doesn't know the rule sees an ordinary login with no website, and keeps it.
+- A kept old password is labelled as the old password whatever it is called, and is never offered, updated or
+  checked by itself. Picked by hand it can be filled once, never tied to a site or app. Once its login is gone it
+  is the only copy left and counts as an ordinary login.
+- A new-password box on the site of a login being fixed is offered exactly the new password that login waits with,
+  not a fresh one, which would be saved nowhere. While the vault is locked nothing new is offered there: the match
+  index (§6) marks the login as being fixed, and nothing more.
+- Open site opens the saved host and nothing else: https, or http only for an address with no public name
+  (a router) that was saved as http.
+
 
 The Password check runs in Kotlin over the unlocked vault and gives the screen only ids, flag kinds
 and counts (weak by plain rules, reused, on the bundled SecLists 10k list). The expiry share is an

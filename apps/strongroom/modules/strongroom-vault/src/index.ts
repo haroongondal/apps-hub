@@ -52,6 +52,8 @@ export interface TotpCode {
   period: number;
 }
 
+export type Holds = 'new' | 'old' | 'other';
+
 export interface EntryView {
   id: string;
   type: Row['type'];
@@ -59,6 +61,10 @@ export interface EntryView {
   username?: string;
   sites?: string[];
   apps?: string[];
+  // Set while this login's new password waits for its site (replacePassword). oldId: the login that keeps the old password, null once it was
+  // deleted. holds: which one this login has now; another device can put the old one back, or save another. made: this phone still has the new one.
+  // accepted: the site had taken the new one (acceptNewPassword) and the login has changed since; this phone notices that for 30 days.
+  fix?: { oldId: string | null; holds: Holds; made: boolean; accepted: boolean };
   holder?: string;
   last4?: string;
   expMonth?: number | null;
@@ -125,6 +131,8 @@ export interface ExportCounts {
   notes: number;
   // Passes are left out of the file: the importer would read their rows as logins.
   passesSkipped: number;
+  // New passwords this phone kept for logins that no longer hold them (EntryView.fix). Left out, because the file isn't encrypted.
+  newPasswordsSkipped?: number;
 }
 
 // short: too short for its kinds of characters; digits: only digits; run: mostly a keyboard or alphabet run; repeats: mostly repeats;
@@ -145,6 +153,27 @@ export interface HealthReport {
   reused: number;
   common: number;
   items: HealthItem[];
+  // passwordCheck only: logins that no longer hold the new password made for them.
+  overwritten?: number;
+}
+
+// guards: a site that guards money or other accounts, such as a bank or email; shared: how many logins have this password, itself included.
+export interface Fix {
+  id: string;
+  guards: boolean;
+  shared: number;
+  flags: HealthFlag[];
+}
+
+// picked: how many were chosen for today (at most 5), of which done need nothing more; left: the ones not chosen for today; waiting: logins
+// with a new password whose old one is still kept, from any day. Like the report: ids, kinds and counts only.
+export interface FixToday {
+  report: HealthReport;
+  today: Fix[];
+  picked: number;
+  done: number;
+  left: number;
+  waiting: { id: string; holds: Holds }[];
 }
 
 export interface Diagnostics {
@@ -227,7 +256,8 @@ export interface StrongroomVaultApi {
   peekRows(): Row[];
   entry(id: string): EntryView | null;
   reveal(id: string, field: 'password' | 'number' | 'cvc' | 'code'): string;
-  copy(id: string, field: 'username' | 'password' | 'number' | 'cvc' | 'totp'): void;
+  // made: the new password this phone made for a login that waits for its site, whatever the login holds now.
+  copy(id: string, field: 'username' | 'password' | 'number' | 'cvc' | 'totp' | 'made'): void;
   // §15.5: the live code and countdown; throws NO_TOTP when the login has no code.
   totpCode(id: string): TotpCode;
   // Removes the login's code; the password and the rest of the entry stay as they are.
@@ -264,6 +294,23 @@ export interface StrongroomVaultApi {
   setSmsFill(enable: boolean): void;
   // Logins only; needs an unlocked vault.
   passwordCheck(): Promise<HealthReport>;
+  // The same check, with the five to fix today. The choice holds for the day, so fixing one never reshuffles the rest.
+  fixToday(): Promise<FixToday>;
+  // Not today: another login takes its place, and it can be chosen again tomorrow.
+  skipFix(id: string): void;
+  // Makes a password as generatePassword does and saves it in the login, keeping the old one as a login of its own and the new one once more on
+  // this phone (EntryView.fix), in one write. The password never reaches JS. FIX_WAITING while an earlier old password is still kept.
+  replacePassword(id: string, length: number, symbols: boolean): void;
+  // The site took the password the login holds: deletes the others, which can't be undone, and keeps a copy of that one on this phone for 30
+  // days. With EntryView.fix.accepted it says the change was wanted, and the copy goes at once. shown is what the person was told the login holds:
+  // LOGIN_CHANGED when that is no longer so, OLD_PASSWORD_BACK when it holds the old password.
+  acceptNewPassword(id: string, shown: 'new' | 'other'): void;
+  // The new password made on this phone goes back into a login that lost it.
+  putNewPasswordBack(id: string): void;
+  // Puts the kept old password back in the login; the new one is gone.
+  restoreOldPassword(id: string): void;
+  // Opens the login's saved address, host only, in the browser: https, or http for an address at home that was saved so. NO_SITE, NO_BROWSER.
+  openSite(id: string): void;
   // On writes the expiry index now (dates only, or with names; while locked, at the next unlock); off deletes it.
   setExpiryShare(on: boolean, names: boolean): void;
   changePassword(oldPw: string, newPw: string): Promise<boolean>;

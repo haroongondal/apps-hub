@@ -12,12 +12,18 @@ import android.util.AtomicFile
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import expo.modules.strongroomvault.core.Backup
+import expo.modules.strongroomvault.core.CommonPasswords
 import expo.modules.strongroomvault.core.EmailRecovery
+import expo.modules.strongroomvault.core.FixDay
+import expo.modules.strongroomvault.core.FixPlan
+import expo.modules.strongroomvault.core.Fixes
+import expo.modules.strongroomvault.core.HealthReport
 import expo.modules.strongroomvault.core.ImportResult
 import expo.modules.strongroomvault.core.MigrationImport
 import expo.modules.strongroomvault.core.IndexItem
 import expo.modules.strongroomvault.core.LockPolicy
 import expo.modules.strongroomvault.core.MatchIndex
+import expo.modules.strongroomvault.core.PasswordHealth
 import expo.modules.strongroomvault.core.PendingSave
 import expo.modules.strongroomvault.core.RecoveryLocal
 import expo.modules.strongroomvault.core.RecoverySettings
@@ -55,6 +61,7 @@ object VaultHolder {
   private const val INDEX_FILE = "index.bin"
   private const val PENDING_FILE = "pending.bin"
   private const val BIOMETRIC_FILE = "biometric.bin"
+  private const val FIXES_FILE = "fixes.bin"
   private const val CHANGE_SYNC_DELAY_MS = 2_000L
 
   @Volatile private var vault: Vault? = null
@@ -86,6 +93,7 @@ object VaultHolder {
   private var unlockPassword: CharArray? = null
   private val pendingFile = Any()
   private val indexFile = Any()
+  private val fixesFile = Any()
   private val main = Handler(Looper.getMainLooper())
 
   internal fun prefs(context: Context): SharedPreferences =
@@ -195,7 +203,8 @@ object VaultHolder {
     val f = file(context, INDEX_FILE)
     synchronized(indexFile) {
       try {
-        val plain = MatchIndex.encode(MatchIndex.build(v.all()))
+        v.forgetFinished()
+        val plain = MatchIndex.encode(v.contents().index())
         try {
           f.write(DeviceKey.seal(plain))
         } finally {
@@ -207,6 +216,27 @@ object VaultHolder {
     }
     ExpiryShare.refresh(context) { v.all() }
   }
+
+  /** Password check with the five to fix on [date]. */
+  internal fun fixToday(context: Context, date: String): Pair<HealthReport, FixPlan> = synchronized(fixesFile) {
+    val vault = get(context).contents()
+    val report = PasswordHealth.check(vault.offered, CommonPasswords.set)
+    val saved = readFixes(context)
+    val plan = Fixes.plan(vault, report, saved, date)
+    try {
+      if (plan.day != saved) writeFixes(context, plan.day)
+    } catch (e: IOException) {
+      // the list still shows; the choice is made again next time
+    }
+    report to plan
+  }
+
+  internal fun skipFix(context: Context, id: String) = synchronized(fixesFile) { readFixes(context)?.let { writeFixes(context, it.skip(id)) } }
+
+  private fun readFixes(context: Context): FixDay? =
+    Fixes.open(get(context), file(context, FIXES_FILE).readOrNull())
+
+  private fun writeFixes(context: Context, day: FixDay) = file(context, FIXES_FILE).write(Fixes.seal(get(context), day))
 
   fun addPending(context: Context, p: PendingSave): Boolean {
     val blob = Saves.seal(DeviceKey, p) ?: return false
@@ -226,6 +256,9 @@ object VaultHolder {
     }
   }
 
+  internal fun applySaves(context: Context, saves: List<PendingSave>): Int =
+    Fixes.applySaves(get(context), saves, synchronized(fixesFile) { file(context, FIXES_FILE).readOrNull() })
+
   fun applyPending(context: Context): Int {
     if (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) return 0 // the device key can't open anything yet
     synchronized(pendingFile) {
@@ -233,7 +266,7 @@ object VaultHolder {
       val bytes = f.readOrNull() ?: return 0
       val plan = PendingPlan.of(bytes, DeviceKey::openPending)
       val written = try {
-        Saves.apply(get(context), plan.apply)
+        applySaves(context, plan.apply)
       } catch (e: Exception) {
         return 0 // the file stays for the next unlock; applying twice changes nothing
       }

@@ -1,6 +1,6 @@
 import {
   AccountKeyRequired, FLAG_PREFIX, checkPasswords, ImportError, KdfOutOfRange, SyncAuthError, SyncHttpError, SyncOfflineError, SyncRollbackError, adoptHeader,
-  equalBytes, exportForChrome, formatEmailCode, fromBase64, formatRecoveryKey, generateEmailCode, headerFromJson, headerToJson, kdfWeaker, matches,
+  equalBytes, exportForChrome, formatEmailCode, fromBase64, formatRecoveryKey, generateEmailCode, headerFromJson, headerToJson, kdfWeaker, keptOldPasswords, labelOldPassword, matches,
   newId, open, openEntry, openEscrow, openSignin, openWithPassword, parseAccountKey, parseEmailCode, parseGoogleExport, parseRecoveryKey, parseTotp, randomBytes, readEntries,
   recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, pickUsername, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
   signInWithRecovery, siteFromUrl, syncOnce, toBase64, tokenHash, totpState, unlockWithRecovery, utf8, withNewPassword, writeEntries,
@@ -107,7 +107,8 @@ export class UserError extends Error {}
 // change: the password came from a change-password form (capture-rules.ts), so it replaces a saved one rather than being a sign-in;
 // current: what the person typed in that form's current-password box, the proof that names the login when the page shows no username.
 type Captured = { url: string; username: string; password: string; at: number; change?: boolean; current?: string };
-type Found = { id: string; login: Login };
+// keptFor: this record is the old password of that login, kept until its site takes the new one: shown and labelled, never filled or updated.
+type Found = { id: string; login: Login; keptFor?: string };
 
 const MIN_PASSWORD_CHARS = 12;
 const PENDING_TTL_MS = 5 * 60_000;
@@ -243,9 +244,17 @@ export function createService(deps: Deps) {
 
   const logins = async (key: Uint8Array): Promise<{ found: Found[]; unreadable: number }> => {
     const { items, unreadable } = await readEntries(store, key);
-    const found = items.flatMap(({ id, entry }) => (entry.type === 'login' ? [{ id, login: entry }] : []));
+    const all = items.flatMap(({ id, entry }) => (entry.type === 'login' ? [{ id, login: entry }] : []));
+    const kept = keptOldPasswords(key, all.map((f) => f.id));
+    const found = all.map((f): Found => {
+      const keptFor = kept.get(f.id);
+      // The label doesn't depend on the stored name, which an edit can change.
+      return keptFor === undefined ? f : { id: f.id, login: { ...f.login, name: labelOldPassword(f.login.name) }, keptFor };
+    });
     return { found, unreadable };
   };
+  // What a page can be offered and a sign-in can update.
+  const offered = (found: Found[]) => found.filter((f) => f.keptFor === undefined);
 
   // Only the current code crosses to a page or the popup; the stored otpauth URI never does.
   const codeStateOf = (login: Login): TotpState | null => {
@@ -278,7 +287,7 @@ export function createService(deps: Deps) {
 
   // As the phone's Saves.decide: "Bob" and "bob" can be two accounts, so the exact one first, a near match only when it is the only one.
   const existingFor = (all: Found[], site: Site, username: string): Found | undefined => {
-    const forSite = all.filter((f) => matches(f.login.sites, site));
+    const forSite = offered(all).filter((f) => matches(f.login.sites, site));
     return forSite[pickUsername(forSite.map((f) => f.login.username), username)];
   };
   // A change form often shows no username: its new password then goes to the site's one login, but only when the current password
@@ -286,9 +295,13 @@ export function createService(deps: Deps) {
   const existingForCapture = (all: Found[], site: Site, c: Captured): Found | undefined => {
     const found = existingFor(all, site, c.username);
     if (found || !c.change || c.current === undefined || c.username.trim() !== '') return found;
-    const forSite = all.filter((f) => matches(f.login.sites, site));
-    return forSite.length === 1 && forSite[0].login.password === c.current ? forSite[0] : undefined;
+    const forSite = offered(all).filter((f) => matches(f.login.sites, site));
+    return forSite.length === 1 && (forSite[0].login.password === c.current || isKeptFor(all, forSite[0], c.current)) ? forSite[0] : undefined;
   };
+  const isKeptFor = (all: Found[], f: Found, password: string) => all.some((k) => k.keptFor === f.id && k.login.password === password);
+  // Nothing to update: the login holds this password, or it is the old one typed again while the new one waits for the site.
+  const settled = (all: Found[], existing: Found | undefined, password: string) =>
+    existing !== undefined && (existing.login.password === password || isKeptFor(all, existing, password));
 
   async function save(id: string | null, input: LoginInput): Promise<{ id: string }> {
     const key = await requireKey();
@@ -830,7 +843,7 @@ export function createService(deps: Deps) {
         }
         // In memory only, like the phone's: the report is built, returned to the popup and dropped. Nothing is stored or sent.
         case 'passwordCheck': {
-          const { found } = await logins(await requireKey());
+          const found = offered((await logins(await requireKey())).found);
           const common = (await deps.commonPasswords?.()) ?? new Set<string>();
           const report = checkPasswords(found.map(({ id, login }) => ({ id, entry: login })), common);
           const byId = new Map(found.map((f) => [f.id, f.login]));
@@ -905,12 +918,12 @@ export function createService(deps: Deps) {
           const { found } = await logins(key);
           // The page is told the fingerprint is on so it does not fetch a code per row just to preview it (each fetch would ask for a touch).
           const gated = (await fpConfig()) !== null;
-          return { locked: false, rows: site ? found.filter((f) => matches(f.login.sites, site)).map(row).sort(byName) : [], ...(gated && { gated: true }) };
+          return { locked: false, rows: site ? offered(found).filter((f) => matches(f.login.sites, site)).map(row).sort(byName) : [], ...(gated && { gated: true }) };
         }
         case 'fill': {
           const site = where && siteFromUrl(where.url);
           if (!site) throw new UserError(NOT_ALLOWED);
-          const target = (await logins(await fillKeyChecked())).found.find((f) => f.id === req.id);
+          const target = offered((await logins(await fillKeyChecked())).found).find((f) => f.id === req.id);
           if (!target || !matches(target.login.sites, site)) throw new UserError("That login isn't saved for this website.");
           deps.resetAutoLock();
           return { username: target.login.username, password: target.login.password, code: codeStateOf(target.login) };
@@ -922,7 +935,7 @@ export function createService(deps: Deps) {
           // secret as a password, so it asks for a touch every time too.
           const site = where && siteFromUrl(where.url);
           if (!site) throw new UserError(NOT_ALLOWED);
-          const target = (await logins(await fillKeyChecked())).found.find((f) => f.id === req.id);
+          const target = offered((await logins(await fillKeyChecked())).found).find((f) => f.id === req.id);
           if (!target || !matches(target.login.sites, site)) throw new UserError("That login isn't saved for this website.");
           // No auto-lock reset: the page script previews codes on focus, and a page can focus a field from script.
           return codeStateOf(target.login);
@@ -945,8 +958,9 @@ export function createService(deps: Deps) {
           if (!captured || !site) return null;
           const key = await keyOrNull();
           if (!key) return { intent: null, host: site.host, username: captured.username, name: null, locked: true } satisfies Pending;
-          const existing = existingForCapture((await logins(key)).found, site, captured);
-          if (existing?.login.password === captured.password) {
+          const { found } = await logins(key);
+          const existing = existingForCapture(found, site, captured);
+          if (settled(found, existing, captured.password)) {
             await dropPending(req.tabId);
             return null;
           }
@@ -963,7 +977,12 @@ export function createService(deps: Deps) {
           const captured = (await pendingMap())[String(req.tabId)];
           const site = captured && siteFromUrl(captured.url);
           if (!captured || !site) throw new UserError('That sign-in is no longer waiting to be saved.');
-          const existing = existingForCapture((await logins(key)).found, site, captured);
+          const { found } = await logins(key);
+          const existing = existingForCapture(found, site, captured);
+          if (settled(found, existing, captured.password)) {
+            await dropPending(req.tabId);
+            return null;
+          }
           if (existing) {
             await writeEntries(store, key, [{ id: existing.id, entry: { ...existing.login, password: captured.password, updatedAt: now() } }]);
           } else {
