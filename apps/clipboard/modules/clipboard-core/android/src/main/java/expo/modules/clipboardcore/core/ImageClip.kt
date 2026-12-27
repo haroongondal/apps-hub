@@ -1,5 +1,7 @@
 package expo.modules.clipboardcore.core
 
+import java.io.InputStream
+
 /** Decisions about an image clip's saved bytes. Pure, so the JVM tests cover them; the file work is in ClipStore. */
 object ImageClip {
   /** The most bytes one image clip may hold (DESIGN.md: 25 MB). A larger image is not saved and gets no row. */
@@ -37,6 +39,15 @@ object ImageClip {
 
   /** The type to store when the bytes are an allowed size and a real PNG, JPEG or WebP; null means save nothing. */
   fun accept(size: Long, head: ByteArray): String? = if (sizeAllowed(size)) sniff(head) else null
+
+  /** Both streams hold the same bytes. The caller passes buffered streams and has compared the sizes. */
+  fun sameBytes(a: InputStream, b: InputStream): Boolean {
+    while (true) {
+      val x = a.read()
+      if (x != b.read()) return false
+      if (x < 0) return true
+    }
+  }
 
   fun fileName(id: Long): String = id.toString()
 

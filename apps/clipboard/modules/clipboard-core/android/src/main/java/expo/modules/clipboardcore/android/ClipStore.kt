@@ -23,6 +23,7 @@ import expo.modules.clipboardcore.core.ClipKind
 import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
 import expo.modules.clipboardcore.core.ImageClip
+import expo.modules.clipboardcore.core.ListedSpells
 import expo.modules.clipboardcore.core.SharedText
 import java.io.File
 import java.io.InputStream
@@ -39,6 +40,7 @@ private const val LAST_SEEN = "last_seen_at"
 private const val PAUSED_UNTIL = "paused_until"
 private const val NEVER_APPS = "never_save_apps"
 private const val LAST_COPY_REFUSED_AT = "last_copy_refused_at"
+private const val LISTED_SPELLS = "listed_spells"
 /** Longest stored text prune reads back to look for a code an older build saved as text. */
 private const val RECHECK_CHARS = 256
 
@@ -122,7 +124,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     Thread {
       try {
         val mime = readToTemp(resolver, uri, tmp, { stream.set(it) }, timedOut)
-        if (mime == null || timedOut.get() || !mayCapture(source)) {
+        if (mime == null || timedOut.get() || !mayCapture(source) || isNewestImage(tmp)) {
           tmp.delete()
         } else {
           val id = addId(ClipKind.IMAGE, uri.toString(), mime, source, via, grabMs, fingerprint, claimed = true) { id -> promoteImage(id, tmp) }
@@ -136,6 +138,16 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
       }
     }.apply { isDaemon = true; name = "clip-image-read" }.start()
     return false
+  }
+
+  /** True when [tmp] holds the same picture as the newest clip: an app such as Chrome gives each copy a new address, so [gateSkips] can't tell. */
+  private fun isNewestImage(tmp: File): Boolean {
+    val id = readableDatabase.rawQuery("SELECT id, kind FROM clips ORDER BY at DESC, id DESC LIMIT 1", null).use { c ->
+      if (c.moveToFirst() && c.getString(1) == ClipKind.IMAGE.id) c.getLong(0) else null
+    } ?: return false
+    val newest = File(imageDir(), ImageClip.fileName(id))
+    if (newest.length() != tmp.length()) return false
+    return runCatching { newest.inputStream().buffered().use { a -> tmp.inputStream().buffered().use { b -> ImageClip.sameBytes(a, b) } } }.getOrDefault(false)
   }
 
   /** Streams [uri] into [tmp]; the mime type when it is a real image within the limit, else null. Checks the first 16 bytes before reading on. */
@@ -441,8 +453,19 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     setRefusedAt(CapturePolicy.refusedAt(false, System.currentTimeMillis()))
   }
 
+  /** The service calls this when [pkg] comes to the front, and with null when it starts or stops and can no longer tell. */
+  @Synchronized
+  fun noteForeground(pkg: String?) {
+    val before = ListedSpells.decode(prefs.getString(LISTED_SPELLS, null))
+    val after = ListedSpells.note(before, CapturePolicy.listed(pkg, neverSaveApps()), System.currentTimeMillis())
+    if (after != before) prefs.edit().putString(LISTED_SPELLS, ListedSpells.encode(after)).commit()
+  }
+
+  private fun copiedInListedApp(clipStamp: Long?): Boolean =
+    clipStamp != null && ListedSpells.covers(ListedSpells.decode(prefs.getString(LISTED_SPELLS, null)), clipStamp, CaptureService.connected)
+
   /** [clipStamp] is the clipboard's ClipDescription.timestamp, read by the focused app; null when there is none. */
-  fun mayCaptureOnOpen(clipStamp: Long?): Boolean =
+  fun mayCaptureOnOpen(clipStamp: Long?): Boolean = !copiedInListedApp(clipStamp) &&
     CapturePolicy.appOpenAllows(
       prefs.getLong(LAST_COPY_REFUSED_AT, 0L).takeIf { it > 0L }, clipStamp, pausedUntil(), System.currentTimeMillis(), neverSaveApps(),
     )

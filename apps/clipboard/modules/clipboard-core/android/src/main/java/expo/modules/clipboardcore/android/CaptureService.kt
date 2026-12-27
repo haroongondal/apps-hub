@@ -30,10 +30,13 @@ class CaptureService : AccessibilityService() {
   override fun onServiceConnected() {
     connected = true
     runCatching { ClipStore.get(this).heartbeat() }
+    // Which app was in front while the service was away is unknown, so an open spell ends here.
+    runCatching { ClipStore.get(this).noteForeground(null) }
   }
 
   override fun onUnbind(intent: Intent?): Boolean {
     connected = false
+    runCatching { ClipStore.get(this).noteForeground(null) }
     Bubble.hide()
     return super.onUnbind(intent)
   }
@@ -50,6 +53,7 @@ class CaptureService : AccessibilityService() {
     val text = "${e.text} ${e.contentDescription ?: ""}"
     val type = AccessibilityEvent.eventTypeToString(e.eventType)
     if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null && pkg != packageName && pkg !in CopySignal.SYSTEM) {
+      ClipStore.get(this).noteForeground(pkg)
       foreground = pkg
     }
     val copy = CopySignal.isCopy(e.eventType, pkg, text, packageName)
