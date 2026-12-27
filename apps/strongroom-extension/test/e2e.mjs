@@ -607,7 +607,7 @@ try {
   await popup.locator('input[type=file]').setInputFiles(CSV);
   await popup.getByText('logins found').waitFor();
   const summary = await popup.getByText('logins found').innerText();
-  check('the import preview counts match the Android tests', summary === '9 logins found, 1 duplicates merged, 2 need review.', summary);
+  check('the import preview counts match the Android tests', summary === '9 logins found, 1 duplicate merged, 2 need review.', summary);
   await popup.getByRole('button', { name: 'Import 8 logins' }).click();
   await popup.getByText('Imported 8 logins.').waitFor();
   check('the import warns about the plain-text file', await popup.getByText('Delete the exported file now').isVisible());
