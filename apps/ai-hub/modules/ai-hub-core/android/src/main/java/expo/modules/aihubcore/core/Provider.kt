@@ -2,6 +2,7 @@ package expo.modules.aihubcore.core
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CancellationException
@@ -187,7 +188,7 @@ class Provider(
   fun probe(service: Service, key: String): KeyEvent? {
     val choice = listOfNotNull(Job.CHAT.default, Job.CHAT.fallback).first { it.service == service }
     val body = ProviderJson.chatRequest(choice, listOf(Msgs.user("Hi")), emptyList(), 1, null, null).toByteArray()
-    val reply = post(service, key, "chat/completions", body, JSON)
+    val reply = post(service, key, "chat/completions", body, JSON, Resend())
     val event = when {
       reply.code in 200..299 -> KeyEvent(KeyStatus.OK)
       isRefused(reply) -> KeyEvent(KeyStatus.REFUSED, reply.code)
@@ -196,7 +197,7 @@ class Provider(
       reply.code in setOf(400, 404, 422) -> KeyEvent(KeyStatus.OK)
       else -> null
     }
-    if (event != null) onKey(labelOf(key), event)
+    if (event != null) note(key, event)
     return event
   }
 
@@ -265,6 +266,7 @@ class Provider(
     var refusedCode = 0
     val limited = LinkedHashSet<Service>()
     val refused = mutableSetOf<String>()
+    val resend = Resend()
     while (true) {
       var wait: Long? = null
       for (choice in usable) {
@@ -272,20 +274,20 @@ class Provider(
         for (i in ring.order(choice.service)) {
           val key = ring.keys(choice.service)[i]
           if (key in refused) continue
-          val reply = post(choice.service, key, path, body, contentType)
+          val reply = post(choice.service, key, path, body, contentType, resend)
           when (verdictOf(reply)) {
             Verdict.SUCCESS -> {
-              onKey(labelOf(key), KeyEvent(KeyStatus.OK))
+              note(key, KeyEvent(KeyStatus.OK))
               ring.use(choice.service, i)
               return choice to reply.body
             }
             Verdict.NEXT_KEY -> if (isLimited(reply)) {
               val w = waitFor(reply)
-              onKey(labelOf(key), KeyEvent(KeyStatus.LIMITED, reply.code, w))
+              note(key, KeyEvent(KeyStatus.LIMITED, reply.code, w))
               wait = minOf(wait ?: Long.MAX_VALUE, w)
               limited += choice.service
             } else {
-              onKey(labelOf(key), KeyEvent(KeyStatus.REFUSED, reply.code))
+              note(key, KeyEvent(KeyStatus.REFUSED, reply.code))
               refused += key
               refusedCode = reply.code
             }
@@ -306,7 +308,17 @@ class Provider(
     }
   }
 
-  private fun post(service: Service, key: String, path: String, body: ByteArray, contentType: String): HttpReply {
+  // What a request meets after its cancel is not saved: nobody waits for it any more, so it counts nowhere.
+  private fun note(key: String, event: KeyEvent) {
+    if (!stop()) onKey(labelOf(key), event)
+  }
+
+  // One for the whole request, whichever keys and waits it goes through.
+  private class Resend {
+    var used = false
+  }
+
+  private fun post(service: Service, key: String, path: String, body: ByteArray, contentType: String, resend: Resend): HttpReply {
     val headers = mapOf("Authorization" to "Bearer $key")
     var attempt = 0
     var redone = false
@@ -317,8 +329,17 @@ class Provider(
       } catch (e: SocketTimeoutException) {
         // A read timeout means the model has the request and bills it, so it is never sent again.
         throw AiError(AiError.Kind.TIMEOUT, "${service.label} took too long to answer. Try again later.", service = service)
+      } catch (e: DroppedException) {
+        // No request changes anything at the service, but each one it answers is billed. So it is sent again once, and only while nothing of
+        // the answer has arrived: after that the work is surely done and paid for. At worst a lost request is billed twice.
+        if (e.answered || resend.used) throw lost(service)
+        resend.used = true
+        continue
       } catch (e: IOException) {
-        if (attempt == RETRY_DELAYS.size) throw AiError(AiError.Kind.OFFLINE, "AI hub couldn't reach ${service.label}. Check the phone's connection and try again.", service = service)
+        if (attempt == RETRY_DELAYS.size || e.cause is InterruptedIOException) {
+          // After a drop the first try may be billed, so the app must not hear that the service was never reached.
+          throw if (resend.used) lost(service) else AiError(AiError.Kind.OFFLINE, "AI hub couldn't reach ${service.label}. Check the phone's connection and try again.", service = service)
+        }
         sleep(RETRY_DELAYS[attempt++])
         continue
       }
@@ -330,18 +351,25 @@ class Provider(
     }
   }
 
+  private fun lost(service: Service) =
+    AiError(AiError.Kind.DROPPED, "The connection to ${service.label} was lost before the whole answer came. Check the phone's connection and try again.", service = service)
+
   private fun stopped(service: Service, r: HttpReply, fellBack: Boolean): AiError = when {
     r.code in GATEWAY_TIMEOUTS -> AiError(AiError.Kind.TIMEOUT, "${service.label} took too long to answer. Try again later.", service = service, httpCode = r.code, fellBack = fellBack)
     r.code >= 500 -> AiError(AiError.Kind.SERVER, "${service.label} is busy or failing (HTTP ${r.code}). Try again later.", service = service, httpCode = r.code, fellBack = fellBack)
     // Longest key first: a key that starts with a shorter one (a truncated paste kept beside the full key) would otherwise keep its tail.
+    // Nexus reads "rejected the request (HTTP 413)" from an older hub, so these words stay as they are.
     else -> AiError(
-      AiError.Kind.BAD_REQUEST,
+      if (tooLong(r)) AiError.Kind.TOO_LARGE else AiError.Kind.BAD_REQUEST,
       "${service.label} rejected the request (HTTP ${r.code}): " + ring.all.sortedByDescending { it.length }.fold(r.body) { b, k -> b.replace(k, "[key]") }.take(2_000),
       service = service,
       httpCode = r.code,
       fellBack = fellBack,
     )
   }
+
+  // Groq answers 413 over a key's tokens per minute and a 400 with its own code over the model's context length.
+  private fun tooLong(r: HttpReply) = r.code == 413 || (r.code == 400 && CONTEXT_LENGTH.containsMatchIn(r.body))
 
   private fun waitFor(r: HttpReply): Long =
     (r.retryAfterMs ?: RETRY_DELAY.find(r.body)?.groupValues?.get(1)?.toDouble()?.let { (it * 1_000).toLong() } ?: RATE_WAIT_MS).coerceIn(0, MAX_WAIT_MS)
@@ -354,6 +382,7 @@ class Provider(
     const val MAX_WAIT_MS = 60_000L
     val GATEWAY_TIMEOUTS = setOf(504, 524)
     val RETRY_DELAY = Regex(""""retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"""")
+    val CONTEXT_LENGTH = Regex(""""code"\s*:\s*"context_length_exceeded"""")
     val GROQ_MALFORMED_OUTPUT = Regex("tool_use_failed|output_parse_failed")
   }
 }

@@ -44,6 +44,8 @@ export interface UsagePeriod extends UsageCounts {
 export interface AppInfo {
   packageName: string;
   label: string;
+  /** False once the app is gone from the phone; only then can removeApp forget it. */
+  installed: boolean;
   enabled: boolean;
   /** Asked to use AI before the owner turned it on or off. */
   pending: boolean;
@@ -83,6 +85,7 @@ interface AiHubCoreApi {
   setModel(job: JobKey, service: ServiceKey, model: string): Promise<void>;
   apps(): Promise<AppInfo[]>;
   setAppEnabled(packageName: string, enabled: boolean): Promise<void>;
+  removeApp(packageName: string): Promise<void>;
   calls(): Promise<CallInfo[]>;
   clearCalls(): Promise<void>;
 }
@@ -106,5 +109,7 @@ export const models = (): Promise<Record<JobKey, ModelChoice>> => native.models(
 export const setModel = (job: JobKey, service: ServiceKey, model: string): Promise<void> => native.setModel(job, service, model);
 export const apps = (): Promise<AppInfo[]> => native.apps();
 export const setAppEnabled = (packageName: string, enabled: boolean): Promise<void> => native.setAppEnabled(packageName, enabled);
+/** Forgets an app that is gone from the phone: its switch, counts and logged requests. Refused while it is installed. */
+export const removeApp = (packageName: string): Promise<void> => native.removeApp(packageName);
 export const calls = (): Promise<CallInfo[]> => native.calls();
 export const clearCalls = (): Promise<void> => native.clearCalls();

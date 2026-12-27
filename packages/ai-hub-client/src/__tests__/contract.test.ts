@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import {
   AiHubError,
+  ERROR_KINDS,
   MAX_TEXTS,
   canFallBack,
   chatJson,
@@ -176,8 +177,26 @@ test('rejections become typed errors, and only some kinds mean use the app key',
   assert.equal(e.message, 'Turn AI on for this app in AI hub.');
   assert.equal(errorFrom(Object.assign(new Error('x'), { code: 'ERR_SOMETHING' })).kind, 'provider-error');
   assert.equal(errorFrom('boom').kind, 'provider-error');
-  assert.deepEqual(
-    (['hub-missing', 'not-allowed', 'version', 'no-key', 'too-large', 'invalid', 'busy', 'cancelled', 'timeout', 'provider-error'] as const).filter(canFallBack),
-    ['hub-missing', 'not-allowed', 'version', 'no-key'],
-  );
+  assert.deepEqual(ERROR_KINDS.filter(canFallBack), ['hub-missing', 'not-allowed', 'version', 'no-key']);
+});
+
+test('every error the hub sends has a kind here, and only hub-missing and version come from the client alone', () => {
+  assert.deepEqual([...new Set([...Object.values(fixture.errors), 'hub-missing', 'version'])].sort(), [...ERROR_KINDS].sort());
+});
+
+test('a request the service calls too long is too-large, and the text an app may still read stays in the message', () => {
+  const kinds = fixture.rejections.map((r: { status: number; error: string; text: string }) => {
+    const e = errorFrom(Object.assign(new Error(`→ Caused by: Groq ${r.text}: {}`), { code: fixture.errors[r.error] }));
+    assert.equal(e.message, `Groq ${r.text}: {}`);
+    return [r.status, e.kind];
+  });
+  assert.deepEqual(kinds, [[413, 'too-large'], [400, 'too-large'], [400, 'provider-error']]);
+  assert.equal(canFallBack('too-large'), false);
+});
+
+test('a connection lost on the way is its own kind, and the app key is not tried: the service may have done the work already', () => {
+  const e = errorFrom(Object.assign(new Error('→ Caused by: The connection to Groq was lost before the answer came. Try again.'), { code: 'dropped' }));
+  assert.equal(e.kind, 'dropped');
+  assert.equal(e.message, 'The connection to Groq was lost before the answer came. Try again.');
+  assert.equal(canFallBack('dropped'), false);
 });

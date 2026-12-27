@@ -61,6 +61,11 @@ class LedgerTest {
     assertTrue(Json.parseToJsonElement(text).jsonObject["calls"]!!.jsonArray.single().jsonObject.keys.contains("detail"))
   }
 
+  @Test fun aRemovedAppLeavesTheCallLogAndTheOthersKeepTheirOrder() {
+    val log = listOf("a", "b", "a", "c").mapIndexed { i, pkg -> LoggedCall(pkg, "chat", "groq", i.toLong()) }
+    assertEquals(listOf(log[1], log[3]), CallLog.remove(log, "a"))
+  }
+
   @Test fun callLogStoresOnlyAppJobServiceAndTime() {
     val log = listOf(LoggedCall("com.haroon.nexus", "embed", "gemini", 5))
     val text = CallLog.toJson(log)

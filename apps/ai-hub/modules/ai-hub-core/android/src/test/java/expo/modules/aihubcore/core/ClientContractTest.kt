@@ -5,9 +5,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 // packages/ai-hub-client builds these requests and parses these replies; if either side drifts, one of the two test suites fails.
@@ -15,6 +20,30 @@ class ClientContractTest {
   private val fixture = Json.parseToJsonElement(File("../../../../../packages/ai-hub-client/fixtures/contract.json").readText()).jsonObject
   private val requests = fixture["requests"]!!.jsonObject
   private val replies = fixture["replies"]!!.jsonObject
+
+  // Every AiError kind reaches the app under its lowercase name; one the client has no entry for would read as a plain provider error.
+  @Test fun everyErrorKindOfTheHubIsInTheClientsList() {
+    val known = fixture["errors"]!!.jsonObject.keys
+    for (kind in AiError.Kind.entries) assertTrue(kind.name, kind.name.lowercase() in known)
+    assertTrue("dropped" in AiError.Kind.entries.map { it.name.lowercase() })
+  }
+
+  // The text is what an app built before this kind reads, so it stays word for word.
+  @Test fun aRequestTheServiceCallsTooLongIsTooLargeAndIsSentOnceAndHeldAgainstNoKey() {
+    for (r in fixture["rejections"]!!.jsonArray.map { it.jsonObject }) {
+      val status = r["status"]!!.jsonPrimitive.int
+      val body = r["body"]!!.jsonPrimitive.content
+      var sent = 0
+      val keys = mutableListOf<KeyEvent>()
+      val provider = Provider(KeyRing(listOf("gsk_aaaa1111", "gsk_bbbb2222", "AIzacccc3333")), { _, _, _, _ -> sent++; HttpReply(status, body) }, sleep = {}, onKey = { _, e -> keys += e })
+      val e = assertThrows(AiError::class.java) { provider.chat(Job.CHAT.default, listOf(Msgs.user("long")), maxTokens = 10) }
+      assertEquals(body, r["error"]!!.jsonPrimitive.content, e.kind.name.lowercase())
+      assertEquals("Groq ${r["text"]!!.jsonPrimitive.content}: $body", e.message)
+      assertEquals(status, e.httpCode)
+      assertEquals("never sent again, with no key and to no service", 1, sent)
+      assertTrue(keys.isEmpty())
+    }
+  }
 
   private fun parse(name: String) = Request.parse(requests[name]!!.toString())
 

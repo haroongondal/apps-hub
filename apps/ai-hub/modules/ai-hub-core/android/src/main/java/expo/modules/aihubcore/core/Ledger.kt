@@ -66,6 +66,8 @@ object CallLog {
 
   fun add(list: List<LoggedCall>, call: LoggedCall): List<LoggedCall> = (listOf(call) + list).take(CAP)
 
+  fun remove(list: List<LoggedCall>, pkg: String): List<LoggedCall> = list.filter { it.pkg != pkg }
+
   fun toJson(list: List<LoggedCall>): String = buildJsonObject {
     put(
       "calls",

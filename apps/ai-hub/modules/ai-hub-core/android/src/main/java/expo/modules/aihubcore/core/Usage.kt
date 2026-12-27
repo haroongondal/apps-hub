@@ -59,6 +59,8 @@ data class Usage(
     return copy(days = kept + (pkg to (byDay + (day to next))))
   }
 
+  fun without(pkg: String): Usage = Usage(apps - pkg, days - pkg)
+
   // Per job, from `firstDay` to `lastDay` inclusive.
   fun jobsBetween(pkg: String, firstDay: Long, lastDay: Long): Map<String, JobCount> {
     val out = HashMap<String, JobCount>()

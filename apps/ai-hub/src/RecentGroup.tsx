@@ -5,9 +5,17 @@ import { calls, clearCalls, type CallInfo } from 'ai-hub-core';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
 import { acceptResult, nextRequestId } from './read-order.ts';
 import { plainError, requestText } from './format.ts';
+import { failureNotice, newestFailure } from './guide.ts';
 
-// (my call) The owner decides whether this log stays. It holds the app, the job, the service and the time, never what was asked or answered.
-export function RecentGroup() {
+export interface CallsState {
+  list: CallInfo[];
+  error: string | null;
+  clear: () => void;
+  refresh: () => void;
+}
+
+/** The request log, read once here so the notice at the top and Recent requests below show the same state. */
+export function useCalls(): CallsState {
   const [list, setList] = useState<CallInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,6 +46,24 @@ export function RecentGroup() {
       },
     });
 
+  return { list, error, clear, refresh };
+}
+
+/** The newest failure and its reason, at the top: at the bottom of the page nobody saw it. */
+export function NewestFailure({ calls: { list } }: { calls: CallsState }) {
+  const now = Date.now();
+  const call = newestFailure(list, now);
+  if (!call) return null;
+  const { title, body } = failureNotice(call, now);
+  return (
+    <Notice tone="warn" title={title}>
+      {body}
+    </Notice>
+  );
+}
+
+// (my call) The owner decides whether this log stays. It holds the app, the job, the service and the time, never what was asked or answered.
+export function RecentGroup({ calls: { list, error, clear } }: { calls: CallsState }) {
   const now = Date.now();
   return (
     <View style={{ gap: space.md }}>

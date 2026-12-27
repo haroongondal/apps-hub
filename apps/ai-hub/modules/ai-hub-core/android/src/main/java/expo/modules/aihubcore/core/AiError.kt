@@ -13,5 +13,5 @@ class AiError(
   val detail: String? = null,
   val limited: Set<Service> = emptySet(),
 ) : Exception(message) {
-  enum class Kind { AUTH, RATE, BAD_REQUEST, SERVER, OFFLINE, TIMEOUT }
+  enum class Kind { AUTH, RATE, BAD_REQUEST, TOO_LARGE, SERVER, OFFLINE, DROPPED, TIMEOUT }
 }

@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Button, Field, Group, Notice, Row, confirmAction, space } from '@apps-hub/ui';
 import { addKey, clearKeys, keys, removeKey, testKey, type KeyInfo } from 'ai-hub-core';
-import { keyHealthText, keysUnreadable, plainError } from './format.ts';
+import { keysUnreadable, plainError } from './format.ts';
 import { acceptResult, nextRequestId } from './read-order.ts';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
-import { GEMINI_FREE_WARNING, KEY_PAGES } from './guide.ts';
+import { GEMINI_FREE_WARNING, KEY_PAGES, keySubtitle } from './guide.ts';
 
 export function KeysGroup() {
   const [list, setList] = useState<KeyInfo[]>([]);
@@ -69,7 +69,7 @@ export function KeysGroup() {
           <Row
             key={key.index}
             title={key.label}
-            subtitle={keyHealthText(key.health, Date.now())}
+            subtitle={keySubtitle(key, Date.now())}
             trailing={
               <View style={{ flexDirection: 'row', gap: space.sm }}>
                 <Button label="Test" variant="secondary" size="sm" disabled={busy} onPress={() => run(async () => void (await testKey(key.index)))} accessibilityLabel={`Test ${key.label}`} />

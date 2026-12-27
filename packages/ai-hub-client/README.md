@@ -77,16 +77,19 @@ Every failure rejects with an `AiHubError` whose `kind` is one of these. `canFal
 
 | Kind | Means | Fall back to the app's key? |
 |---|---|---|
-| `hub-missing` | AI hub is not installed, did not answer, or stopped during the request | yes |
+| `hub-missing` | AI hub is not installed, did not answer, or stopped before it was handed the request | yes |
 | `not-allowed` | The owner has not turned this app on in AI hub, or turned it off, or the app is not signed like the hub | yes |
 | `version` | The installed hub is older than this request needs | yes |
 | `no-key` | The hub has no key for the service, or every key was refused | yes |
-| `too-large` | Over a limit above, or the reply was too big to send back | no, send less |
+| `too-large` | Over a limit above, the service says the request is too long, or the reply was too big to send back | no, send less |
 | `invalid` | The request is malformed (bad id, missing file, wrong attachment) | no, fix the call |
 | `busy` | Too many requests are waiting, or every key is at its rate limit | no, try again later |
 | `cancelled` | Cancelled by the app, or the app or hub shut down | no |
 | `timeout` | The service or the hub took too long | no, try again |
+| `dropped` | The connection to Groq or Gemini was lost after the request went out (AI hub already sent it once more if nothing of the answer had arrived), or AI hub itself stopped with the request in hand. The service may have done the work already, so count it as an attempt | no, try again |
 | `provider-error` | Groq or Gemini failed or refused the request, the phone is offline, or a reply could not be read | no |
+
+An app built before a kind existed gets `provider-error` for it, with the hub's own message.
 
 ## Threat model
 

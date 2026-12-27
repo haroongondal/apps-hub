@@ -13,6 +13,7 @@ export type ErrorKind =
   | 'busy'
   | 'cancelled'
   | 'timeout'
+  | 'dropped'
   | 'provider-error';
 
 export const ERROR_KINDS: readonly ErrorKind[] = [
@@ -25,6 +26,7 @@ export const ERROR_KINDS: readonly ErrorKind[] = [
   'busy',
   'cancelled',
   'timeout',
+  'dropped',
   'provider-error',
 ];
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockText, formatCount, jobCountsText, keyHealthText, keysUnreadable, periodText, lastUsedText, plainError, requestText, servicesFor, usageText } from '../format.ts';
+import { appLine, clockText, formatCount, jobCountsText, keyHealthText, keysUnreadable, periodText, lastUsedText, plainError, requestText, servicesFor, tokensText, usageText } from '../format.ts';
 
 test('formatCount shortens thousands and millions', () => {
   assert.equal(formatCount(0), '0');
@@ -71,6 +71,7 @@ test('requestText says why a request failed: kind, HTTP status and whether the o
     requestText({ job: 'chat', service: 'groq', time, error: 'bad_request', code: 413 }, now),
     'Chat with Groq failed: request rejected (HTTP 413). Used just now',
   );
+  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'too_large', code: 413 }, now), 'Chat with Groq failed: request too long (HTTP 413). Used just now');
   assert.equal(
     requestText({ job: 'chat', service: 'gemini', time, error: 'server', code: 503, fellBack: true }, now),
     'Chat with Gemini failed: service error (HTTP 503), other service tried too. Used just now',
@@ -80,6 +81,7 @@ test('requestText says why a request failed: kind, HTTP status and whether the o
     'Embeddings with Gemini failed: service error (HTTP 200), fields data, data 1 of 8 texts. Used just now',
   );
   assert.equal(requestText({ job: 'embed', service: 'gemini', time, error: 'offline' }, now), 'Embeddings with Gemini failed: no connection. Used just now');
+  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'dropped' }, now), 'Chat with Groq failed: connection lost. Used just now');
   assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'something_new' }, now), 'Chat with Groq failed: unexpected error. Used just now');
 });
 
@@ -110,4 +112,18 @@ test('jobCountsText and periodText count by job in plain words', () => {
     periodText({ ...base, calls: 3, byJob: { embed: { ...base, calls: 2, texts: 40 }, chat: { ...base, calls: 1, inputTokens: 5, outputTokens: 1 } } }),
     'Chat 1 call, 5 in, 1 out. Embeddings 2 calls, 40 texts',
   );
+});
+
+test('an app row counts requests in plain words; tokens have their own text for Advanced', () => {
+  const now = 10 * 86_400_000;
+  const base = { calls: 0, inputTokens: 0, outputTokens: 0, images: 0, texts: 0, audioSeconds: 0, byJob: {} };
+  const used = {
+    calls: 12, inputTokens: 3400, outputTokens: 1200, lastUsed: now - 5 * 60_000,
+    today: { ...base, calls: 1, byJob: { chat: { ...base, calls: 1, inputTokens: 5, outputTokens: 1 } } },
+    last30: { ...base, calls: 9, byJob: { chat: { ...base, calls: 9, inputTokens: 50, outputTokens: 10 } } },
+  };
+  assert.equal(appLine(used, now), '1 request today, 9 in the last 30 days. Used 5 min ago.');
+  assert.doesNotMatch(appLine(used, now), /token/);
+  assert.equal(appLine({ ...used, calls: 0, lastUsed: 0, today: base, last30: base }, now), 'No requests yet.');
+  assert.equal(tokensText(used), '12 calls, 3.4k tokens in, 1.2k out.\nToday: Chat 1 call, 5 in, 1 out.\nLast 30 days: Chat 9 calls, 50 in, 10 out.');
 });

@@ -3,6 +3,7 @@ import type { AppInfo, CallInfo, JobKey, KeyHealth, ServiceKey, UsageCounts, Usa
 export const STRONGROOM = 'com.haroon.strongroom';
 export const BLOCKED_TEXT = 'Blocked: passwords never leave Strongroom.';
 export const PENDING_TEXT = 'Asked to use AI. Allow?';
+export const GONE_TEXT = 'No longer on this phone.';
 export const KEYS_UNREADABLE = "Your saved keys couldn't be opened";
 
 export const SERVICE_LABEL: Record<ServiceKey, string> = { groq: 'Groq', gemini: 'Gemini' };
@@ -48,8 +49,10 @@ const FAILURE_TEXT: Record<string, string> = {
   auth: 'key refused',
   rate: 'rate limit',
   bad_request: 'request rejected',
+  too_large: 'request too long',
   server: 'service error',
   offline: 'no connection',
+  dropped: 'connection lost',
   timeout: 'timed out',
   internal: 'AI hub error',
 };
@@ -123,4 +126,15 @@ export function periodText(period: UsagePeriod | undefined): string {
   const byJob = period?.byJob ?? {};
   const lines = JOBS.filter((j) => (byJob[j.key]?.calls ?? 0) > 0).map((j) => `${j.label} ${jobCountsText(j.key, byJob[j.key] ?? EMPTY)}`);
   return lines.length === 0 ? 'No calls' : lines.join('. ');
+}
+
+/** An app's row on the main screen: how much it asks, in plain words. */
+export function appLine(app: Pick<AppInfo, 'calls' | 'lastUsed' | 'today' | 'last30'>, now: number): string {
+  if (app.calls === 0) return 'No requests yet.';
+  return `${plural(app.today.calls, 'request', 'requests')} today, ${formatCount(app.last30.calls)} in the last 30 days. ${lastUsedText(app.lastUsed, now)}.`;
+}
+
+/** The same app under Advanced: its totals and what each job used. */
+export function tokensText(app: Pick<AppInfo, 'calls' | 'inputTokens' | 'outputTokens' | 'today' | 'last30'>): string {
+  return `${usageText(app)}.\nToday: ${periodText(app.today)}.\nLast 30 days: ${periodText(app.last30)}.`;
 }

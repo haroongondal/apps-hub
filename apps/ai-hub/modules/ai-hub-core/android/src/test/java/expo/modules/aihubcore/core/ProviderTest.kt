@@ -202,6 +202,83 @@ class ProviderTest {
     assertTrue(http.sleeps.isEmpty())
   }
 
+  private val drop = DroppedException(answered = false)
+  private val lost = "The connection to Groq was lost before the whole answer came. Check the phone's connection and try again."
+
+  @Test fun aDroppedConnectionIsSentOnceMoreAtOnceWithTheSameKeyAndBody() {
+    val http = Fake(drop, ok)
+    val seen = mutableListOf<KeyEvent>()
+    val turn = Provider(KeyRing(listOf(g1, g2)), http.transport, http.sleeps::add, onKey = { _, e -> seen += e }).chat(groqChat, history, maxTokens = 100)
+    assertEquals("done", turn.text)
+    assertEquals("only the answered try is counted", TokenUsage(120, 20, 7), turn.usage)
+    assertEquals(listOf(g1, g1), http.keysUsed)
+    assertEquals(http.calls[0].text, http.calls[1].text)
+    assertTrue(http.sleeps.isEmpty())
+    assertEquals("a drop says nothing about the key", listOf(KeyEvent(KeyStatus.OK)), seen)
+  }
+
+  @Test fun aConnectionThatDropsTwiceIsReportedAsDroppedAndNoOtherKeyOrServiceIsTried() {
+    val http = Fake(drop, DroppedException(answered = false), ok)
+    val e = failure { provider(http, g1, g2, m1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.DROPPED, e.kind)
+    assertEquals(lost, e.message)
+    assertEquals(Service.GROQ, e.service)
+    assertEquals(listOf(g1, g1), http.keysUsed)
+  }
+
+  @Test fun everyJobGetsTheOneRetry() {
+    val vector = HttpReply(200, """{"data":[{"index":0,"embedding":[1.0]}]}""")
+    assertEquals(1, provider(Fake(drop, vector), m1).embed(Job.EMBED.default, listOf("a")).size)
+    assertEquals("hi", provider(Fake(drop, HttpReply(200, """{"text":"hi"}""")), g1).transcribe(Job.TRANSCRIBE.default, byteArrayOf(1), "a.m4a", "audio/mp4").text)
+  }
+
+  @Test fun aConnectionThatDropsAfterTheAnswerBeganIsNeverSentAgain() {
+    val http = Fake(DroppedException(answered = true), ok)
+    val e = failure { provider(http, g1, g2).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.DROPPED, e.kind)
+    assertEquals(lost, e.message)
+    assertEquals(1, http.calls.size)
+  }
+
+  @Test fun theOneRetryIsPerRequestNotPerKeyOrPerWait() {
+    val http = Fake(drop, HttpReply(429, "", retryAfterMs = 1_000), DroppedException(answered = false), ok)
+    val e = failure { provider(http, g1, g2).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.DROPPED, e.kind)
+    assertEquals(listOf(g1, g1, g2), http.keysUsed)
+    val next = Fake(drop, ok, DroppedException(answered = false), ok)
+    val p = provider(next, g1)
+    repeat(2) { assertEquals("each request has its own", "done", p.chat(groqChat, history, maxTokens = 100).text) }
+  }
+
+  @Test fun aTimeoutAfterADropIsATimeoutAndNoReconnectAfterADropIsStillADrop() {
+    val slow = Fake(drop, SocketTimeoutException("Read timed out"), ok)
+    assertEquals(AiError.Kind.TIMEOUT, failure { provider(slow, g1).chat(groqChat, history, maxTokens = 100) }.kind)
+    assertEquals(2, slow.calls.size)
+    // The first try did go out and may be billed, so the app must not hear that nothing was reached.
+    val gone = Fake(drop, *Array(4) { IOException("no route") })
+    assertEquals(AiError.Kind.DROPPED, failure { provider(gone, g1).chat(groqChat, history, maxTokens = 100) }.kind)
+  }
+
+  @Test fun aRequestCancelledDuringADroppedTryIsNotSentAgain() {
+    var cancelled = false
+    var sent = 0
+    val p = Provider(KeyRing(listOf(g1)), { _, _, _, _ -> sent++; cancelled = true; throw DroppedException(answered = false) }, stop = { cancelled })
+    try {
+      p.chat(groqChat, history, maxTokens = 100)
+      fail("a cancelled request must not be sent again")
+    } catch (e: CancellationException) {
+      assertEquals(1, sent)
+    }
+  }
+
+  // It already waited the whole connect timeout while the person watches; three more waits would take over a minute.
+  @Test fun aConnectThatRanOutOfTimeReportsOfflineWithoutWaitingThreeMoreTimes() {
+    val http = Fake(IOException("failed to connect", SocketTimeoutException("connect timed out")), ok)
+    val e = failure { provider(http, g1).chat(groqChat, history, maxTokens = 100) }
+    assertEquals(AiError.Kind.OFFLINE, e.kind)
+    assertEquals(1, http.calls.size)
+  }
+
   @Test fun aConnectFailureIsRetriedWithBackoffThenReportsOffline() {
     val http = Fake(IOException("a"), IOException("b"), IOException("c"), IOException("d"))
     val e = failure { provider(http, g1).chat(groqChat, history, maxTokens = 100) }
@@ -280,7 +357,7 @@ class ProviderTest {
   @Test fun aFailureRecordsTheServiceTheStatusAndWhetherTheOtherServiceWasTried() {
     val http = Fake(HttpReply(401, ""), HttpReply(413, "too large"))
     val e = failure { provider(http, g1, m1).chat(groqChat, history, maxTokens = 100) }
-    assertEquals(AiError.Kind.BAD_REQUEST, e.kind)
+    assertEquals(AiError.Kind.TOO_LARGE, e.kind)
     assertEquals(Service.GEMINI, e.service)
     assertEquals(413, e.httpCode)
     assertTrue("Gemini was tried after Groq refused the key", e.fellBack)

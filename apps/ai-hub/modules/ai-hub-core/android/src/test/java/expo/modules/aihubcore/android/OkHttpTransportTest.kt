@@ -1,17 +1,22 @@
 package expo.modules.aihubcore.android
 
+import expo.modules.aihubcore.core.DroppedException
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketAddress
 import java.net.SocketTimeoutException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.SocketFactory
 import kotlin.concurrent.thread
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -63,15 +68,102 @@ class OkHttpTransportTest {
     assertFalse(e.toString(), e is SocketTimeoutException)
   }
 
-  @Test fun aConnectionDroppedAfterTheRequestWasSentCountsAsATimeout() = server(drop = setOf(1)) { port, accepted ->
-    assertThrows(SocketTimeoutException::class.java) { post(port) }
+  @Test fun aConnectionDroppedAfterTheRequestWasSentIsADropWithNoneOfTheAnswer() = server(drop = setOf(1)) { port, accepted ->
+    assertFalse(assertThrows(DroppedException::class.java) { post(port) }.answered)
     assertEquals(1, accepted.get())
+  }
+
+  // OkHttp sends a request again by itself for a 503 with "Retry-After: 0", even with retryOnConnectionFailure off.
+  @Test fun aBusyServiceThatSaysRetryAtOnceIsStillAskedOnlyOnce() {
+    for ((code, wait) in listOf(503 to "0", 503 to "5", 429 to "0", 408 to "0")) {
+      ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { api ->
+        val asked = AtomicInteger()
+        thread(isDaemon = true) {
+          while (true) {
+            val s = try { api.accept() } catch (e: IOException) { break }
+            runCatching {
+              s.use {
+                readRequest(it.getInputStream())
+                asked.incrementAndGet()
+                it.getOutputStream().apply { write("HTTP/1.1 $code Busy\r\nRetry-After: $wait\r\nContent-Length: 4\r\nConnection: close\r\n\r\nbusy".toByteArray()); flush() }
+              }
+            }
+          }
+        }
+        val reply = post(api.localPort)
+        assertEquals("$code body", "busy", reply.body)
+        assertEquals("$code", code, reply.code)
+        assertEquals("$code with Retry-After: $wait", 1, asked.get())
+        // Only a rate limit's wait is used, so that is the one that must survive.
+        if (code == 429) assertEquals(0L, reply.retryAfterMs)
+      }
+    }
   }
 
   @Test fun aSecondRequestThatDropsIsNotSilentlyResent() = server(drop = setOf(2)) { port, accepted ->
     assertEquals(200, post(port).code)
-    assertThrows(SocketTimeoutException::class.java) { post(port) }
+    assertFalse(assertThrows(DroppedException::class.java) { post(port) }.answered)
     assertEquals(2, accepted.get())
+  }
+
+  // One connection, handled by `serve` and then closed.
+  private fun once(serve: (Socket) -> Unit, block: (port: Int) -> Unit) = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { api ->
+    thread(isDaemon = true) { runCatching { api.accept().use(serve) } }
+    block(api.localPort)
+  }
+
+  @Test fun aConnectionDroppedPartWayThroughTheAnswerIsADropWithSomeOfTheAnswer() = once({
+    readRequest(it.getInputStream())
+    it.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n{".toByteArray()); flush() }
+  }) { port ->
+    assertTrue(assertThrows(DroppedException::class.java) { post(port) }.answered)
+  }
+
+  // The headers alone, or half the body: either way the wait ran out, and a wait that ran out is never a drop.
+  @Test fun aWaitThatRunsOutIsATimeoutHoweverMuchOfTheAnswerCame() {
+    for (start in listOf("", "HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n{")) {
+      for (client in listOf(client().readTimeout(200, TimeUnit.MILLISECONDS), client().callTimeout(200, TimeUnit.MILLISECONDS))) {
+        once({
+          readRequest(it.getInputStream())
+          it.getOutputStream().apply { write(start.toByteArray()); flush() }
+          Thread.sleep(1_000)
+        }) { port ->
+          assertThrows(SocketTimeoutException::class.java) { OkHttpTransport(client.build()).post("http://127.0.0.1:$port/v1/chat", emptyMap(), "{}".toByteArray(), "application/json") }
+        }
+      }
+    }
+  }
+
+  private fun client() = OkHttpClient.Builder().retryOnConnectionFailure(false)
+
+  private class SlowSockets : SocketFactory() {
+    override fun createSocket(): Socket = object : Socket() {
+      override fun connect(endpoint: SocketAddress?, timeout: Int) { throw SocketTimeoutException("failed to connect") }
+    }
+    override fun createSocket(host: String?, port: Int): Socket = error("unused")
+    override fun createSocket(host: String?, port: Int, local: InetAddress?, localPort: Int): Socket = error("unused")
+    override fun createSocket(host: InetAddress?, port: Int): Socket = error("unused")
+    override fun createSocket(host: InetAddress?, port: Int, local: InetAddress?, localPort: Int): Socket = error("unused")
+  }
+
+  @Test fun aConnectThatRunsOutOfTimeNeverSentTheRequestSoItIsNoReadTimeout() {
+    val slow = OkHttpTransport(client().socketFactory(SlowSockets()).build())
+    val e = assertThrows(IOException::class.java) { slow.post("http://127.0.0.1:9/v1/chat", emptyMap(), "{}".toByteArray(), "application/json") }
+    assertFalse(e.toString(), e is SocketTimeoutException || e is DroppedException)
+    assertTrue("the wait it already cost is kept as the cause", e.cause is SocketTimeoutException)
+  }
+
+  // The far end hangs up before the secure connection is ready, with a close or a reset: nothing of the request was sent.
+  @Test fun aSecureConnectionLostBeforeItIsReadyNeverSentTheRequest() {
+    for (reset in listOf(false, true)) {
+      once({
+        it.getInputStream().read()
+        if (reset) it.setSoLinger(true, 0)
+      }) { port ->
+        val e = assertThrows(IOException::class.java) { transport.post("https://127.0.0.1:$port/v1/chat", emptyMap(), "{}".toByteArray(), "application/json") }
+        assertFalse("reset=$reset $e", e is SocketTimeoutException || e is DroppedException)
+      }
+    }
   }
 
   @Test fun aConnectionTheServerClosedAfterItsReplyIsNotReused() = server(drop = emptySet(), closeAfterReply = true) { port, accepted ->
