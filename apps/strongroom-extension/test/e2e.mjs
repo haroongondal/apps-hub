@@ -286,14 +286,14 @@ async function syncSuite() {
     await ep.screenshot({ path: `${SCRATCH}/email-1-start.png` });
     const mailsBefore = world.mail.sent.length;
     await ep.getByRole('button', { name: 'Email me an approval link' }).click();
-    await ep.getByText('Open the email Strongroom just sent you').waitFor();
+    await ep.getByText('Strongroom has emailed you an approval link').waitFor();
     await ep.screenshot({ path: `${SCRATCH}/email-2-waiting.png` });
     const approvalMail = world.mail.sent.at(-1);
     check('asking sends the owner one approval mail naming this browser, with no code in it',
       world.mail.sent.length === mailsBefore + 1 && approvalMail.text.includes('Strongroom for Chrome') && !approvalMail.text.includes(mailCode2), approvalMail?.text);
     check('the waiting screen offers Check again and Ask again', (await ep.getByRole('button', { name: 'Check again' }).count()) === 1 && (await ep.getByRole('button', { name: 'Ask again' }).count()) === 1);
     await ep.getByRole('button', { name: 'Check again' }).click();
-    await ep.getByText('Open the email Strongroom just sent you').waitFor();
+    await ep.getByText('Strongroom has emailed you an approval link').waitFor();
     check('before approval, checking again still waits and shows no code form', (await ep.getByLabel('Code from the email').count()) === 0);
 
     const approveToken = decodeURIComponent(/\/v1\/signin\/approve\?t=([^&\s]+)/.exec(approvalMail.text)[1]);

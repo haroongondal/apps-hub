@@ -159,7 +159,7 @@ async function emailSignInScreen(back: () => unknown) {
     const again = button('Check again', () => guarded(msg, [again, resend], () => emailSignInScreen(back)), 'ui-btn--primary');
     const resend = button('Ask again', () => guarded(msg, [again, resend], ask), 'ui-btn--ghost');
     const text = state.releaseAt === null
-      ? 'Open the email Strongroom just sent you and approve this sign-in. Then check again here.'
+      ? 'If email recovery is on for this account, Strongroom has emailed you an approval link. Open it, then check again here. No email after a few minutes? Email recovery may be off. Turn it on from a device that is already signed in, or sign in with your account key.'
       : `Approved. This computer can sign in at ${new Date(state.releaseAt).toLocaleString()}.`;
     screen(title, back, h('p', {}, text), msg, again, state.releaseAt === null && resend);
     return;

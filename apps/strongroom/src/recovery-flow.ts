@@ -137,7 +137,7 @@ export function emailSignInView(s: LostAccessState, format: (ms: number) => stri
       return {
         title: 'Sign in with your email code',
         body: s.releaseAt === null
-          ? 'Open the email Strongroom just sent you and approve this sign-in. Then check again here.'
+          ? 'If email recovery is on for this account, Strongroom has emailed you an approval link. Open it, then check again here. No email after a few minutes? Email recovery may be off. Turn it on from a device that is already signed in, or sign in with your account key.'
           : `Approved. This phone can sign in at ${format(s.releaseAt)}.`,
         actions: s.releaseAt === null ? ['request'] : [],
       };

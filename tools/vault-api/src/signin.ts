@@ -40,7 +40,9 @@ export async function requestSignin(db: Db, claimHash: string, deviceName: unkno
   ].join('\n');
   try {
     await mail!.send(escrow.email, 'Strongroom: a device wants to sign in', text);
-  } catch {
+  } catch (e) {
+    // The caller always gets ok (no oracle for who has an account), so the log is the only trace of a failed send.
+    console.error('signin mail failed:', (e as Error)?.name, (e as Error)?.message);
     return;
   }
 }

@@ -203,3 +203,22 @@ test('aTimedOutPushOrANetworkErrorIsStillOffline', async (t) => {
   const down = fetchTransport('https://vault.example', (async () => { throw new TypeError('offline'); }) as typeof fetch);
   await assert.rejects(down.pull(TOKEN, 0), SyncOfflineError);
 });
+
+test('aRequestThatDiesOnADeadConnectionIsTriedOnceMoreThenGivesUp', async () => {
+  let calls = 0;
+  const ok = fakeFetch(() => ({ status: 200, body: { ok: true } }));
+  const flaky = (async (...a: Parameters<typeof fetch>) => { if (++calls === 1) throw new TypeError('QUIC_NETWORK_IDLE_TIMEOUT'); return ok.fn(...a); }) as typeof fetch;
+  await fetchTransport('https://vault.example', flaky).signinRequest('h'.repeat(43) + '=', 'Chrome');
+  assert.equal(calls, 2);
+  assert.equal(ok.sent.length, 1);
+  calls = 0;
+  const dead = (async () => { calls++; throw new TypeError('offline'); }) as typeof fetch;
+  await assert.rejects(fetchTransport('https://vault.example', dead).signinRequest('h'.repeat(43) + '=', 'Chrome'), SyncOfflineError);
+  assert.equal(calls, 2);
+  calls = 0;
+  await assert.rejects(fetchTransport('https://vault.example', dead).push(TOKEN, { upserts: [] }), SyncOfflineError);
+  assert.equal(calls, 1, 'a write that carries a token is never resent');
+  calls = 0;
+  await assert.rejects(fetchTransport('https://vault.example', dead).lostRequest('h'.repeat(43) + '='), SyncOfflineError);
+  assert.equal(calls, 1, "a lost-access request uses up its network's hourly turn, so it is never resent");
+});
