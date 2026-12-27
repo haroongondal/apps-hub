@@ -57,7 +57,12 @@ export function fetchTransport(baseUrl: string, fetchFn: typeof fetch = fetch): 
     let status: number | undefined;
     let text: string;
     try {
-      const res = await fetchFn(new URL(path, baseUrl), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: abort.signal });
+      const send = () => fetchFn(new URL(path, baseUrl), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: abort.signal });
+      // Chrome's first request on a dead QUIC (HTTP/3) connection fails with no reply and the next one goes over TCP, so a read, or a token-less request that is safe to repeat, gets one more try
+      // unless our own timeout ended it. Token writes (push, putAccount) are never resent: a lost reply could turn the repeat into a false conflict.
+      // Nor is a lost-access request: the first one may have used up this network's hourly turn, so the repeat would be refused.
+      const retry = method === 'GET' || (auth === undefined && path !== '/v1/lost/request');
+      const res = await send().catch((e) => { if (abort.signal.aborted || !retry) throw e; return send(); });
       status = res.status;
       text = await res.text();
     } catch {

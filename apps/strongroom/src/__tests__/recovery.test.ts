@@ -229,7 +229,8 @@ test('emailSignInView mirrors the extension: ask, then check again or ask again,
   assert.match(none.body, /sign in here without the account key.*approve this phone/);
   const link = emailSignInView({ state: 'waiting', releaseAt: null });
   assert.deepEqual(link.actions, ['request']);
-  assert.equal(link.body, 'Open the email Strongroom just sent you and approve this sign-in. Then check again here.');
+  assert.match(link.body, /If email recovery is on for this account.*emailed you an approval link.*No email after a few minutes\?.*may be off/);
+  assert.doesNotMatch(link.body, /just sent you/);
   const timed = emailSignInView({ state: 'waiting', releaseAt: NOW }, () => 'CLOCK');
   assert.deepEqual(timed.actions, []);
   assert.equal(timed.body, 'Approved. This phone can sign in at CLOCK.');
