@@ -2,7 +2,7 @@
 
 ## Resume prompt
 
-Dated 2026-12-27. Continue the home-screen widgets work (Deputy, Inflow, Nexus). Read `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets/docs/handoffs/home-widgets.md` completely first; if it differs from the copy on main, the worktree's is newer. Trust the verified facts and don't redo that work. Follow the handoff contract in `~/.claude/CLAUDE.md`. Work only in that worktree. No Claude attribution lines. The release and the phone checks are done; the owner chose to leave the two known widget flaws; the Deputy screenshot leak found on 2026-12-27 waits for their word; anything committed, merged or released needs their word. Then continue from "Current state + exact next step".
+Dated 2026-12-27. Continue the home-screen widgets work (Deputy, Inflow, Nexus). Read `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets/docs/handoffs/home-widgets.md` completely first; if it differs from the copy on main, the worktree's is newer. Trust the verified facts and don't redo that work. Follow the handoff contract in `~/.claude/CLAUDE.md`. Work only in that worktree. No Claude attribution lines. The release and the phone checks are done; the owner chose to leave the two known widget flaws; for the Deputy screenshot leak found on 2026-12-27 they chose the workaround, not a fix; change no code unless they ask; anything committed, merged or released needs their word. Then continue from "Current state + exact next step".
 
 ## Goal and fixed constraints
 
@@ -81,7 +81,7 @@ Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets". HyperOS repor
 
 On 2026-12-27: Deputy 23, Inflow 28 and Nexus 42 are on the phone from the Store and every check has run. The phone is released.
 
-Open, needs the owner's word: fix the Deputy screenshot above. Direction: look at the nodes again after the capture and drop the picture if a private widget is there by then, and never take the first look's picture of the launcher. Test it from a page with test data only. Until then: don't start a Deputy task from a page with Inflow's widget, or turn off Inflow's Settings > Your other apps > Show amounts and names on the widget.
+The Deputy screenshot above stays unfixed: the owner chose the workaround on 2026-12-27, so change no code unless they ask. If they do: look at the nodes again after the capture and drop the picture if a private widget is there by then, and never take the first look's picture of the launcher. Test it from a page with test data only. The workaround: don't start a Deputy task from a page with Inflow's widget, or turn off Inflow's Settings > Your other apps > Show amounts and names on the widget.
 
 Two flaws are known. The owner decided on 2026-12-25 to leave both as they are: no code changes, and no next step unless the owner asks for one. If they do:
 
