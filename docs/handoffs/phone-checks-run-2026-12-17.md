@@ -284,6 +284,29 @@ was sent, so the answer path was not re-checked.
 
 Still open for the owner: W29.3, HomeNet H2, the kill switch checks, and item 6 of the list above.
 
+## Third run (2026-12-27)
+
+Builds: TunnelWall 24, Nexus 42, Clipboard 12, Store 29.
+
+- TunnelWall 24 (#157) PASS: with the VPN on, both speeds fit and "Connected for 14 s" has its own line. Not seen past one
+  minute (the screen reader failed while the meter moved).
+- TunnelWall, Country ignoring presses: NOT the list refresh. A press was also lost with no refresh running; with the
+  screen awake Country opened and closed at once. The first touch after an idle spell is swallowed by the phone.
+- TunnelWall, VPN coming on by itself: explained by settings, not proven from a log. "Connect on other networks" is on and
+  the Wi-Fi in use is not trusted; another one is. When the Wi-Fi drops and returns, `autoConnectDecision` sees a
+  new network and connects. Trusting it is the owner's choice.
+- Clipboard W3.1 PASS in part: "Until I turn it on" shows "Saving is paused" and a copied word is not saved, also after
+  opening Clipboard; Resume saves again. The 10-minute timer and a restart were not run.
+- Clipboard W18.6 PASS for a plain clip: deleted, it stays gone after leaving and reopening. Not run with a code or password.
+- Store W15.4 PASS in part: some minutes after the install the row shows the new version and no "Downloading".
+  W3.2 PASS in part: rows with an update show "Download size"; the mobile-data question was not run.
+- Nexus W20.3 NOT RUN: adb cannot type accented letters. Type "Ecole" with an accent by hand.
+- Nexus still showed "Could not delete it: Allow precise location for Nexus in Settings" from an earlier delete (known,
+  left unfixed by the owner's choice).
+
+Still not run from the older waves: Clipboard never-save apps and images, Store resume, Update all and killing it
+mid-download, Nexus W10.4.
+
 ## Session log
 
 - 2026-12-17: list read (1,072 lines, Waves 1 to 29). Phone queued behind the Nexus and Inflow sessions.
