@@ -2,9 +2,8 @@
 
 ## Resume prompt
 
-Read `docs/handoffs/clipboard-never-save.md` completely first (branch `fix/clipboard-never-save`, worktree
-`~/Documents/apps-hub-clipnotes`, PR #167). Trust its verified facts and do not redo that work. Follow the handoff
-contract in the owner's CLAUDE.md, then continue from "Current state and exact next step".
+(2026-12-27) This work is finished; there is nothing to resume. To fix the returning clips later, start from "Current state" below
+on a new branch from main.
 
 ## Goal and fixed constraints
 
@@ -32,6 +31,12 @@ contract in the owner's CLAUDE.md, then continue from "Current state and exact n
 - On Clipboard 12: Android's Copy button in a listed app is respected; Ctrl+C was saved; Chrome's Copy image twice made two
   rows; Undo on an image works.
 
+- Clipboard 13 is live (commit 7f9b21a5d) and on the phone through the Store. All planned phone checks passed there; the list is
+  in `docs/handoffs/phone-checks-run-2026-12-17.md`.
+- A deleted clip can come back on the next open, in two ways, both seen on Clipboard 13: (1) the same Chrome picture copied
+  twice, then its row deleted; (2) the two newest clips deleted one after the other. `ClipStore.remove` and `clearAll` call
+  `forget`, which stores one address (`DISMISSED`), and `isNewestImage` skips the second copy without moving the row to its address.
+
 ## File map
 
 - `apps/clipboard/modules/clipboard-core/android/.../core/ListedSpells.kt` and its test: the pure rules.
@@ -42,17 +47,14 @@ contract in the owner's CLAUDE.md, then continue from "Current state and exact n
 
 - 2026-12-27: found, fixed, PR #167 opened; merge stopped before it happened because of the security review; review fixes
   written, tested and pushed.
+- 2026-12-27, second session: checks green on e75a27bc2, merged as 7f9b21a5d, GitHub released only Clipboard (13). Phone
+  updated through the Store, checks run, test changes undone, phone released. Two ways a deleted clip returns found and recorded.
 
 ## Current state and exact next step
 
-1. Wait for PR #167's checks on the newest commit. The `test` job can fail on a slow Autonomous Browsing scheduler test
-   (5 s limit); rerun that once, and look into anything else.
-2. When green, squash-merge WITHOUT `[skip ci]`: GitHub then releases only the changed app, and the subject becomes the
-   Store note. Subject: "Clipboard: never-save catches more copies, repeat pictures are skipped, and app search stays above
-   the keyboard (#167)". Main runs go one at a time; only one run may be pending.
-3. Confirm Clipboard 13 in the live manifest (`STORE_TOKEN` is in the main checkout's `tools/store-api/.dev.vars`).
-4. On the phone (coord queue; the "Android apps hub QA audit" session may hold it): update Clipboard through the Store, put
-   Nexus on the never-save list, copy a word in its Library search with Ctrl+C, open Clipboard: it must not be there. Copy a
-   word in another app: it must be saved. Copy the same Chrome picture twice: one row. In the picker, search: results show
-   above the keyboard. Then undo everything.
-5. Record it in `docs/handoffs/phone-checks-run-2026-12-17.md`, then offer to delete the worktree and branch.
+Finished on 2026-12-27. Clipboard 13 is released and checked on the phone; the worktree and its branches are deleted.
+
+Known and left unfixed by the owner's choice (2026-12-27): a deleted clip can come back on the next open, in the two ways under
+"Verified facts". If the owner asks for it later: when a repeat picture is skipped, move the newest row to the new address, and
+remember every deleted clip until the next save, not only the last one. Hidden clips must still leave no hash on disk
+(`CaptureGate.forget`). Write the tests first in `CaptureGateTest`, then repeat the two cases on the phone.

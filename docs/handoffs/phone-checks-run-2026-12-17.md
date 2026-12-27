@@ -311,6 +311,23 @@ Later the same day, Clipboard 12:
 - W14.1 FAIL: the same Chrome picture copied twice makes two rows. `ClipStore` compares the image's URI, and Chrome gives
   each copy a new one.
 
+Same day, Clipboard 13 (commit 7f9b21a5d, the fixes for the three findings above), updated through the Store from 12:
+
+- Store update PASS: "Update ready", Android's prompt, then 13 installed. Both accessibility services were bound again without
+  a visit to Settings.
+- W7.1 PASS with Ctrl+C: Nexus on the never-save list, a word copied in its Library search is not saved when Clipboard opens,
+  also after another app was in front in between. A paste showed the word really was on the clipboard.
+- PASS: a word copied with Ctrl+C in an app that is not on the list (system Settings) is saved on the next open.
+- W14.1 PASS: the same Chrome picture copied twice makes one row.
+- App picker PASS: its own sheet, one result or many show above the keyboard and scroll. The floating bubble covers one switch
+  at a time until the list is scrolled.
+- FINDING (left unfixed by the owner's choice, 2026-12-27): a deleted clip can come back on the next open. Two ways, both seen:
+  1. Copy the same Chrome picture twice, delete its row, reopen Clipboard. The row keeps the first copy's address and the
+     delete remembers that one, but the clipboard holds the second (`ClipStore.captureImage`, `isNewestImage`). New in 13.
+  2. Delete the two newest clips one after the other, reopen Clipboard: the first one is back. `ClipStore.forget` keeps only
+     the last deleted clip (`DISMISSED`). By the code this is older than 13.
+- Not run: killing Clipboard first, a restart, a listed app in front while the service is off.
+
 Cannot run now: Store Update all and interrupted downloads (no update is waiting), Nexus W10.4 (its update is long past).
 
 ## Session log
