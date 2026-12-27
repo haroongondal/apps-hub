@@ -1,6 +1,5 @@
 package expo.modules.clipboardcore.android
 
-import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -39,10 +38,13 @@ private const val PANEL_LIMIT = 50
 private const val UNDO_MS = 5000L
 private val DELETE_ACTION = View.generateViewId()
 
-/** The bubble above the keyboard and its clip list, in accessibility overlays that never take focus from the field. Main thread only. */
+/**
+ * The bubble above the keyboard and its clip list, in accessibility overlays that never take focus from the field (the read before the list
+ * opens does, briefly). Main thread only.
+ */
 object Bubble {
   private val main = Handler(Looper.getMainLooper())
-  private var service: AccessibilityService? = null
+  private var service: CaptureService? = null
   private var wm: WindowManager? = null
   private var above = 0
   private var screenW = 0
@@ -52,6 +54,8 @@ object Bubble {
   private var bubble: View? = null
   private var bubbleParams: WindowManager.LayoutParams? = null
   private var panel: View? = null
+  /** A tap is reading the clipboard; its list is about to open. */
+  private var reading = false
   private var panelParams: WindowManager.LayoutParams? = null
   /** The screen size the open list was laid out for. */
   private var panelScreen = 0 to 0
@@ -62,7 +66,7 @@ object Bubble {
   fun savePalettes(context: Context, json: String) =
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PALETTES, json).apply()
 
-  fun update(s: AccessibilityService, keyboardTop: Int?) {
+  fun update(s: CaptureService, keyboardTop: Int?) {
     if (keyboardTop == null || !BubblePlace.shows(keyboardTop, locked(s))) return hide()
     val m = s.getSystemService(WindowManager::class.java)
     val dp = s.resources.displayMetrics.density
@@ -174,7 +178,21 @@ object Bubble {
   /** True while the lock screen is up (a password keyboard on it included); no Keyguard service counts as locked. */
   private fun locked(s: Context): Boolean = runCatching { s.getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked }.getOrDefault(true)
 
+  /** Reads the clipboard first, so a copy the service missed is in the list when it opens and no row moves under a finger. */
   private fun openPanel() {
+    val s = service ?: return
+    if (locked(s)) return hide()
+    if (reading) return
+    reading = true
+    s.readOnOpen {
+      reading = false
+      showPanel()
+    }
+  }
+
+  private fun showPanel() {
+    // The keyboard can close, and the bubble with it, during the read.
+    if (bubble == null || panel != null) return
     val s = service ?: return
     if (locked(s)) return hide()
     val m = wm ?: return
@@ -201,7 +219,7 @@ object Bubble {
         main.removeCallbacks(commitLater)
         pending = null
         closePanel()
-        openPanel()
+        showPanel()
       }
     }
     val header = LinearLayout(s).apply {
@@ -350,7 +368,7 @@ object Bubble {
   private fun paste(clip: Clip) {
     val s = service ?: return
     val text = ClipStore.get(s).reuse(clip.id) ?: return
-    s.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Clipboard", text))
+    ClipStore.get(s).put(s.getSystemService(ClipboardManager::class.java), ClipData.newPlainText("Clipboard", text))
     closePanel()
     val pasted = s.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true
     if (!pasted) Toast.makeText(s, "Copied. Paste it from the keyboard's suggestion.", Toast.LENGTH_SHORT).show()

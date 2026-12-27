@@ -82,12 +82,12 @@ class ClipboardCoreModule : Module() {
       val store = ClipStore.get(context)
       val text = store.reuse(id)
       if (text != null) {
-        clipboard.setPrimaryClip(ClipData.newPlainText("Clipboard", text))
+        store.put(clipboard, ClipData.newPlainText("Clipboard", text))
         return@Function true
       }
       // An image: its address on our own provider; the app that pastes gets a temporary read grant, and nothing else can open it.
       val uri = store.reuseImage(id) ?: return@Function false
-      clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Clipboard", uri))
+      store.put(clipboard, ClipData.newUri(context.contentResolver, "Clipboard", uri))
       true
     }
 
@@ -171,11 +171,6 @@ class ClipboardCoreModule : Module() {
   }
 
   private fun captureFocused() {
-    // Paused, or the clipboard still holds a copy policy refused: do not read its content (only its copy time, to tell a newer copy apart).
-    val stamp = runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull()
-    if (!ClipStore.get(context).mayCaptureOnOpen(stamp)) return
-    if (ClipStore.get(context).capture(context.contentResolver, clipboard.primaryClip, null, "app", null)) {
-      ClipStore.onAdded?.invoke()
-    }
+    if (ClipStore.get(context).captureOnOpen(clipboard) == true) ClipStore.onAdded?.invoke()
   }
 }

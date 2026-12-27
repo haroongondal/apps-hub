@@ -17,10 +17,13 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import expo.modules.clipboardcore.core.CopySignal
+import expo.modules.clipboardcore.core.FocusRead
 
 private const val TRIGGER_DELAY_MS = 150L
 private val RETRY_MS = listOf(300L, 600L, 1000L)
 private const val GIVE_UP_MS = 1500L
+/** How long a tap on the bubble may wait for the clipboard before its list opens; the reads measured on the phone took 105 to 247 ms. */
+private const val OPEN_GIVE_UP_MS = 600L
 
 class CaptureService : AccessibilityService() {
   private val main = Handler(Looper.getMainLooper())
@@ -73,44 +76,59 @@ class CaptureService : AccessibilityService() {
 
   private fun grab(via: String, source: String?) {
     if (grabbing || !ClipStore.get(this).mayCapture(source)) return
-    val wm = getSystemService(WindowManager::class.java)
     val cm = getSystemService(ClipboardManager::class.java)
     val t0 = SystemClock.uptimeMillis()
-    val view = View(this)
-    var done = false
-
-    // Only the focused app may read the clipboard, and the focus callback sometimes never arrives even though the read works, so timers retry too.
-    fun attempt(last: Boolean) {
-      if (done) return
+    withFocus(GIVE_UP_MS, 0, {
       // A pause started or an app was listed since the copy was seen: read nothing.
-      if (!ClipStore.get(this).mayCapture(source)) {
+      if (ClipStore.get(this).mayCapture(source)) {
+        ClipStore.get(this).read(cm, source, via, SystemClock.uptimeMillis() - t0)
+      } else {
         ClipStore.get(this).noteRefused()
-        done = true
-        runCatching { wm.removeView(view) }
-        grabbing = false
-        return
+        false
       }
-      val clip = runCatching { cm.primaryClip }.getOrNull()
-      if (clip == null && !last) return
-      done = true
+    })
+  }
+
+  /**
+   * A tap on the bubble: saves the copy no event announced (an app's own Copy button), then runs [then], which opens the list. When the
+   * clipboard cannot be read in time the list opens without that copy, and the next tap tries again.
+   */
+  fun readOnOpen(then: () -> Unit) {
+    // Paused: nothing may be saved, so the field keeps its focus.
+    if (!ClipStore.get(this).mayCapture(null)) return then()
+    // An announced copy is being saved right now: wait for it. A grab always ends by GIVE_UP_MS.
+    if (grabbing) {
+      main.postDelayed({ readOnOpen(then) }, TRIGGER_DELAY_MS)
+      return
+    }
+    val cm = getSystemService(ClipboardManager::class.java)
+    // This flag leaves the keyboard with the field: the bubble and its list close when the keyboard does.
+    withFocus(OPEN_GIVE_UP_MS, WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM, { ClipStore.get(this).captureOnOpen(cm) }, then)
+  }
+
+  /** Runs [read] while a 1 px window of ours has focus, until it answers or [giveUp] ms are over, then takes the window away and runs [then]. */
+  private fun withFocus(giveUp: Long, flags: Int, read: () -> Boolean?, then: () -> Unit = {}) {
+    val wm = getSystemService(WindowManager::class.java)
+    val view = View(this)
+    val focus = FocusRead(read, {
       runCatching { wm.removeView(view) }
       grabbing = false
-      val ms = SystemClock.uptimeMillis() - t0
-      val saved = clip != null && ClipStore.get(this).capture(contentResolver, clip, source, via, ms)
-      if (saved) ClipStore.onAdded?.invoke()
+    }) { saved ->
+      if (saved == true) ClipStore.onAdded?.invoke()
+      then()
     }
-
-    view.viewTreeObserver.addOnWindowFocusChangeListener { has -> if (has) attempt(false) }
+    // Only the focused app may read the clipboard, and the focus callback sometimes never arrives even though the read works, so timers retry too.
+    view.viewTreeObserver.addOnWindowFocusChangeListener { has -> if (has) focus.run(last = false) }
     val lp = WindowManager.LayoutParams(
       1, 1,
       WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-      WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+      flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
       PixelFormat.TRANSPARENT,
     ).apply { gravity = Gravity.TOP or Gravity.START }
-    if (runCatching { wm.addView(view, lp) }.isFailure) return
+    if (runCatching { wm.addView(view, lp) }.isFailure) return then()
     grabbing = true
-    RETRY_MS.forEach { main.postDelayed({ attempt(false) }, it) }
-    main.postDelayed({ attempt(true) }, GIVE_UP_MS)
+    RETRY_MS.filter { it < giveUp }.forEach { main.postDelayed({ focus.run(last = false) }, it) }
+    main.postDelayed({ focus.run(last = true) }, giveUp)
   }
 
   companion object {

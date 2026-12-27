@@ -67,17 +67,20 @@ object CapturePolicy {
    */
   const val REFUSED_GRACE_MS = 2_000L
 
-  /** The refused-copy mark after the service saw a copy: the time now when policy refused it, null (cleared) for an allowed copy. */
-  fun refusedAt(allowed: Boolean, now: Long): Long? = if (allowed) null else now
+  /**
+   * The settled mark ([appOpenAllows]) as it counts at [now]. Nothing puts it further ahead than a refused copy's grace, so one that is means the
+   * clock went back: it comes back to now, or no copy would be saved until the clock caught up.
+   */
+  fun settled(mark: Long, now: Long): Long = if (mark > now + REFUSED_GRACE_MS) now else mark
 
   /**
-   * Whether the read when the app opens may save what is on the clipboard. After a refused copy (from a never-save app, or during a pause)
-   * the clipboard may still hold it, and the source is unknown here, so it is saved only when the clipboard's own copy time ([clipStamp],
-   * ClipDescription.timestamp) is clearly newer than the refusal: a copy the service missed, or made while it was off. No copy time means no.
+   * Whether the clip on the clipboard may be saved, told by its own copy time ([clipStamp], ClipDescription.timestamp). Every read asks this
+   * before the content: when the app or the bubble opens the source is unknown, and an event that looks like a copy may be a click that copied
+   * nothing. Copies up to [settled] were saved or a repeat, put there by Clipboard itself, refused, or made before the owner resumed saving.
+   * [pausedUntil] stays stored after a timed pause runs out: a copy the service missed in it left no refusal. No copy time, or one ahead of the
+   * clock (it went back since), means no.
+   * Limit: when the clock passes such a copy time again, that clip is judged like a new one.
    */
-  fun appOpenAllows(refusedAt: Long?, clipStamp: Long?, pausedUntil: Long, now: Long, never: Set<String>): Boolean {
-    if (!allows(pausedUntil, now, null, never)) return false
-    if (refusedAt == null) return true
-    return clipStamp != null && clipStamp > 0 && clipStamp > refusedAt + REFUSED_GRACE_MS
-  }
+  fun appOpenAllows(settled: Long, clipStamp: Long?, pausedUntil: Long, now: Long, never: Set<String>): Boolean =
+    allows(pausedUntil, now, null, never) && clipStamp != null && clipStamp <= now && clipStamp > maxOf(settled, pausedUntil)
 }
