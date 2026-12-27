@@ -30,13 +30,13 @@ class CaptureService : AccessibilityService() {
   override fun onServiceConnected() {
     connected = true
     runCatching { ClipStore.get(this).heartbeat() }
-    // Which app was in front while the service was away is unknown, so an open spell ends here.
-    runCatching { ClipStore.get(this).noteForeground(null) }
+    // No event comes for an app that is already in front.
+    runCatching { ClipStore.get(this).noteWindow(null, activeApp()) }
   }
 
   override fun onUnbind(intent: Intent?): Boolean {
     connected = false
-    runCatching { ClipStore.get(this).noteForeground(null) }
+    runCatching { ClipStore.get(this).endSpell() }
     Bubble.hide()
     return super.onUnbind(intent)
   }
@@ -47,13 +47,14 @@ class CaptureService : AccessibilityService() {
     if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
       val keyboard = runCatching { windows }.getOrNull()?.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
       Bubble.update(this, keyboard?.let { Rect().also(it::getBoundsInScreen).top })
+      val sender = if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) e.packageName?.toString() else null
+      runCatching { ClipStore.get(this).noteWindow(sender, activeApp()) }
       if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
     }
     val pkg = e.packageName?.toString()
     val text = "${e.text} ${e.contentDescription ?: ""}"
     val type = AccessibilityEvent.eventTypeToString(e.eventType)
     if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null && pkg != packageName && pkg !in CopySignal.SYSTEM) {
-      ClipStore.get(this).noteForeground(pkg)
       foreground = pkg
     }
     val copy = CopySignal.isCopy(e.eventType, pkg, text, packageName)
@@ -64,6 +65,11 @@ class CaptureService : AccessibilityService() {
       main.postDelayed({ grab(type, source) }, TRIGGER_DELAY_MS)
     }
   }
+
+  /** The app whose own window is in front, or null when it cannot be read. Only the package name is taken from the window. */
+  private fun activeApp(): String? = runCatching {
+    windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }?.root?.packageName?.toString()
+  }.getOrNull()
 
   private fun grab(via: String, source: String?) {
     if (grabbing || !ClipStore.get(this).mayCapture(source)) return

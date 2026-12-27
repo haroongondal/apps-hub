@@ -453,16 +453,29 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     setRefusedAt(CapturePolicy.refusedAt(false, System.currentTimeMillis()))
   }
 
-  /** The service calls this when [pkg] comes to the front, and with null when it starts or stops and can no longer tell. */
+  init {
+    // A process that died with a listed app in front left its spell open. It ends now, not then: a copy made in between may be that app's.
+    endSpell()
+  }
+
+  /** The service calls this on every window change: [event] is the app that sent it, [active] the app whose own window is in front, null when unknown. */
+  fun noteWindow(event: String?, active: String?) {
+    val never = neverSaveApps()
+    ListedSpells.listedInFront(event, active, app.packageName) { CapturePolicy.listed(it, never) }?.let(::noteListed)
+  }
+
+  /** The service stopped watching, so it cannot tell when the listed app leaves the front. */
+  fun endSpell() = noteListed(false)
+
   @Synchronized
-  fun noteForeground(pkg: String?) {
+  private fun noteListed(listed: Boolean) {
     val before = ListedSpells.decode(prefs.getString(LISTED_SPELLS, null))
-    val after = ListedSpells.note(before, CapturePolicy.listed(pkg, neverSaveApps()), System.currentTimeMillis())
+    val after = ListedSpells.note(before, listed, System.currentTimeMillis())
     if (after != before) prefs.edit().putString(LISTED_SPELLS, ListedSpells.encode(after)).commit()
   }
 
   private fun copiedInListedApp(clipStamp: Long?): Boolean =
-    clipStamp != null && ListedSpells.covers(ListedSpells.decode(prefs.getString(LISTED_SPELLS, null)), clipStamp, CaptureService.connected)
+    clipStamp != null && ListedSpells.covers(ListedSpells.decode(prefs.getString(LISTED_SPELLS, null)), clipStamp)
 
   /** [clipStamp] is the clipboard's ClipDescription.timestamp, read by the focused app; null when there is none. */
   fun mayCaptureOnOpen(clipStamp: Long?): Boolean = !copiedInListedApp(clipStamp) &&

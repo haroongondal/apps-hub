@@ -11,20 +11,42 @@ class ListedSpellsTest {
 
   @Test fun aCopyMadeInAListedAppIsCoveredEvenWhenTheServiceMissedIt() {
     assertEquals(listOf(Spell(100, 200)), bankThenChat)
-    assertTrue(ListedSpells.covers(bankThenChat, 150, watching = true))
-    assertTrue("the service being off now changes nothing about a closed spell", ListedSpells.covers(bankThenChat, 150, watching = false))
+    assertTrue(ListedSpells.covers(bankThenChat, 150))
   }
 
   @Test fun copiesFromOtherAppsAreStillSaved() {
-    assertFalse(ListedSpells.covers(bankThenChat, 99, watching = true))
-    assertFalse(ListedSpells.covers(bankThenChat, 201, watching = true))
-    assertFalse(ListedSpells.covers(emptyList(), 150, watching = true))
+    assertFalse(ListedSpells.covers(bankThenChat, 99))
+    assertFalse(ListedSpells.covers(bankThenChat, 201))
+    assertFalse(ListedSpells.covers(emptyList(), 150))
   }
 
-  @Test fun anOpenSpellCountsOnlyWhileTheServiceWatches() {
+  @Test fun anOpenSpellCoversEverythingSinceItStarted() {
     val open = ListedSpells.note(emptyList(), true, 100)
-    assertTrue(ListedSpells.covers(open, 5_000, watching = true))
-    assertFalse("a killed service must not block saving for ever", ListedSpells.covers(open, 5_000, watching = false))
+    assertTrue(ListedSpells.covers(open, 5_000))
+    assertFalse(ListedSpells.covers(open, 99))
+  }
+
+  // The process died at an unknown time with the bank in front; the next start closes the spell then, at 900.
+  @Test fun aCopyMadeAfterTheProcessDiedIsStillCovered() {
+    val afterRestart = ListedSpells.note(ListedSpells.note(emptyList(), true, 100), false, 900)
+    assertTrue(ListedSpells.covers(afterRestart, 500))
+    assertFalse("copies after the restart are saved again", ListedSpells.covers(afterRestart, 901))
+  }
+
+  private fun front(event: String?, active: String?) = ListedSpells.listedInFront(event, active, "clipboard") { it == "bank" }
+
+  @Test fun aKeyboardOrOverlayDoesNotEndASpell() {
+    assertEquals(true, front(event = "other.keyboard", active = "bank"))
+    assertEquals(true, front(event = "halo", active = "bank"))
+    assertEquals("the bank's window cannot be read", null, front(event = "other.keyboard", active = null))
+    assertEquals(null, front(event = null, active = "clipboard"))
+  }
+
+  @Test fun onlyAnotherAppsOwnWindowEndsASpell() {
+    assertEquals(false, front(event = "chat", active = "chat"))
+    assertEquals(false, front(event = null, active = "home"))
+    assertEquals("a listed app whose window cannot be read still starts one", true, front(event = "bank", active = null))
+    assertEquals(true, front(event = null, active = "bank"))
   }
 
   @Test fun repeatedEventsAddNothingAndOldSpellsAreDropped() {

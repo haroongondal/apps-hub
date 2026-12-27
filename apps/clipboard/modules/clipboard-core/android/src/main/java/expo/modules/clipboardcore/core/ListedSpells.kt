@@ -22,9 +22,19 @@ object ListedSpells {
     }
   }
 
-  /** True when a clip copied at [stamp] was made while a listed app was in front. An open spell counts only while the service [watching] would have closed it. */
-  fun covers(spells: List<Spell>, stamp: Long, watching: Boolean): Boolean =
-    spells.any { stamp >= it.start && (it.end?.let { end -> stamp <= end } ?: watching) }
+  /**
+   * Whether a window change means a listed app is in front (true), another app is (false), or nothing certain (null: the spell stays as it is).
+   * A keyboard or an overlay of another app sends window events too, so only the [active] app's own window ends a spell; an event from a
+   * listed app starts one even when its window cannot be read.
+   */
+  fun listedInFront(event: String?, active: String?, own: String, listed: (String) -> Boolean): Boolean? = when {
+    event != null && listed(event) -> true
+    active == null || active == own -> null
+    else -> listed(active)
+  }
+
+  /** True when a clip copied at [stamp] was made while a listed app was in front. */
+  fun covers(spells: List<Spell>, stamp: Long): Boolean = spells.any { stamp >= it.start && stamp <= (it.end ?: Long.MAX_VALUE) }
 
   fun encode(spells: List<Spell>): String = spells.joinToString(",") { "${it.start}-${it.end ?: ""}" }
 
