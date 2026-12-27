@@ -34,7 +34,7 @@ class HtmlTextFuzzTest {
   // Generated markup with a known text in it: the text comes out whole, whatever wraps it.
   @Test fun generatedMarkupKeepsItsText() {
     val r = FuzzRng(16_402L)
-    val words = listOf("PKR 1,700.00/-", "Transaction ID: 1430551744", "علی خان", "Amount", "😀 ok", "a&b", "x<y")
+    val words = listOf("PKR 1,700.00/-", "Transaction ID: 1122334455", "علی خان", "Amount", "😀 ok", "a&b", "x<y")
     val cases = List(3000) {
       val word = r.pick(words)
       val escaped = word.replace("&", if (r.chance(50)) "&amp;" else "&#38;").replace("<", "&lt;")

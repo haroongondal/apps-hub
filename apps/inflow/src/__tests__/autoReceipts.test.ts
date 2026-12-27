@@ -5,7 +5,7 @@ import { AUTO, autoChoice, runAutoReceipts, type AutoPorts, type Photo } from '.
 
 const NOW = 10 * 24 * 60 * 60 * 1000;
 const txn = (over: Partial<Txn> = {}): Txn => ({
-  id: 1, direction: 'out', amount: 500000, currency: 'PKR', account: 'Alfalah 2310', counterparty: 'Some Person', txId: 'FT26307AAAAAAAAA',
+  id: 1, direction: 'out', amount: 500000, currency: 'PKR', account: 'Alfalah 4321', counterparty: 'Some Person', txId: 'FT26307AAAAAAAAA',
   at: NOW - 60 * 60_000, own: false, paired: false, itemIds: [7], category: null, categorySet: false, label: null, byAi: false, ...over,
 });
 

@@ -91,7 +91,7 @@ class MoneySuggestionsTest {
   @Test fun aPatternBankSmsHasNoCategoryButMoneyInFromANewNameStillFires() {
     val id = ledger.onItem(
       item++,
-      "PKR 75,000 received from HAROON MUKHTAR* in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 7224343340. For info 111825888.",
+      "PKR 75,000 received from OMAR SAMPLETON* in your UBL A/C *8765 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 1234567890. For info 111825888.",
       Channel.SMS, now,
     )!!
     assertEquals("money:$id", suggestions.rows.values.single().dedupeKey)   // money in from a name never seen

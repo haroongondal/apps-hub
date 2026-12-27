@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createVpnNode } from 'open-tunnel-core';
 
-import { countryOptions, emptyServers, noticeAfterList, serversLabel } from '../format.ts';
+import { countryOptions, emptyServers, formatBytes, noticeAfterList, serversLabel } from '../format.ts';
 import { shieldTarget } from '../shield-state.ts';
 
 const read = (file: string) => readFileSync(path.join(import.meta.dirname, file), 'utf8');
@@ -117,4 +117,15 @@ test('the "no servers yet" notice clears once relays are shown', () => {
   // App wires it: the shield remembers the notice it showed and the list's arrival runs the check.
   assert.match(app, /emptyNotice\.current = emptyServers\(nodes\.length, countryName\)\.notice;\s*setActionError\(emptyNotice\.current\)/);
   assert.match(app, /setActionError\(\(current\) => noticeAfterList\(current, stale, shown\.length\)\);\s*\}, \[shown\.length\]\)/);
+});
+
+// Phone check 2026-12-25: "Connected 1 min 5 s" ran off a 360 dp screen beside the two speeds.
+test('the speeds and the connected time fit a 360 dp screen', () => {
+  assert.doesNotMatch(home, /<Readout label="Connected"/);
+  assert.match(home, /`Connected for \$\{formatDuration\(traffic\.connectedDurationSec\)\}`/);
+  for (const bytes of [0, 999, 454 * 1024, 1023 * 1024, 12.5 * 1024 ** 2]) {
+    const [value, unit, ...rest] = formatBytes(bytes).split(' ');
+    assert.ok(value.length <= 4, `${value} is too wide at readout size`);
+    assert.ok(unit.length > 0 && rest.length === 0);
+  }
 });

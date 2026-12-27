@@ -174,7 +174,7 @@ Gradle from `apps/inflow/android` with `JAVA_HOME` and `ANDROID_HOME` exported: 
 
 ### K1: Provider, models, prices, amounts
 
-**Files:** `modules/inflow-core/android/build.gradle` (add kotlinx-serialization-json 1.8.1 with a licence comment); create `core/AiProvider.kt`, `core/Amounts.kt`; tests `core/AiProviderTest.kt` (port the relevant cases of Deputy's provider tests: success, 401 copy, 429 rotation then wait, 5xx retries then error, offline, key redaction in a 400 body), `core/AmountsTest.kt` (`"PKR 1,500.00 at SHOP"` → contains 150000; `"Rs.500 cashback"` → 50000; `"0847-1***2310"` gives no amount larger than its digit runs; `Prices.cost` for a known usage).
+**Files:** `modules/inflow-core/android/build.gradle` (add kotlinx-serialization-json 1.8.1 with a licence comment); create `core/AiProvider.kt`, `core/Amounts.kt`; tests `core/AiProviderTest.kt` (port the relevant cases of Deputy's provider tests: success, 401 copy, 429 rotation then wait, 5xx retries then error, offline, key redaction in a 400 body), `core/AmountsTest.kt` (`"PKR 1,500.00 at SHOP"` → contains 150000; `"Rs.500 cashback"` → 50000; `"0123-1***4321"` gives no amount larger than its digit runs; `Prices.cost` for a known usage).
 - [ ] Red, implement, green. Commit `Inflow: AI provider, models and amounts`.
 
 ### K2: Batch, prompt, reply parsing
@@ -187,7 +187,7 @@ Gradle from `apps/inflow/android` with `JAVA_HOME` and `ANDROID_HOME` exported: 
 ### K3: AI in the ledger
 
 **Files:** `core/Ledger.kt`, `core/Bank.kt` if needed, `android/SqlLedgerStore.kt` (columns, `setAiDetails`, `money` categories, `listTxns` fields), tests `core/LedgerTest.kt`, `core/MemoryLedgerStore.kt`, schema v4 txns columns in `android/SqlItemStore.kt` (the whole v4 step lands here so every commit compiles).
-- [ ] Tests first: `aiOnPatternTxnSetsCategoryOnly` (Alfalah debit SMS txn, then AI money with a different amount and category Health → amount unchanged, category Health, label set); `aiOnlyTxnCountsAndIsMarked` (`byAi = true`, own false, in totals); `aiOnlyMergesWithSmsByDedup` (AI money on a bank-app push with account "Alfalah 2310" within 10 min of the SMS txn, different channel → one txn); `aiOwnFlagNeverOverridesOwner` (owner set own=false by hand; AI says own → unchanged); `aiOwnTransferMarksOwn` (no owner choice, AI says own → own=true, ownSet=false).
+- [ ] Tests first: `aiOnPatternTxnSetsCategoryOnly` (Alfalah debit SMS txn, then AI money with a different amount and category Health → amount unchanged, category Health, label set); `aiOnlyTxnCountsAndIsMarked` (`byAi = true`, own false, in totals); `aiOnlyMergesWithSmsByDedup` (AI money on a bank-app push with account "Alfalah 4321" within 10 min of the SMS txn, different channel → one txn); `aiOwnFlagNeverOverridesOwner` (owner set own=false by hand; AI says own → unchanged); `aiOwnTransferMarksOwn` (no owner choice, AI says own → own=true, ownSet=false).
 - [ ] Red, implement, green. Commit `Inflow: AI money in the ledger`.
 
 ### K4: Queue, run, cap, store

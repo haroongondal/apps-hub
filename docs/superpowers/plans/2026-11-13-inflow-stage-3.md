@@ -22,17 +22,17 @@
 
 From `admin.ebanking@ubl.com.pk` (UBL Raast, money out):
 ```
-Dear HAROON MUKHTAR ,
+Dear OMAR SAMPLETON ,
 
-You paid PKR. 7,000.00 to JAYISHA NOOR via Raast.
+You paid PKR. 7,000.00 to SANA TESTER via Raast.
 
 Here are the details:
 
-Account Title: HAROON MUKHTAR
-Account Details: Pwd Colony Road Branch, Islamabad - 28*****33
+Account Title: OMAR SAMPLETON
+Account Details: Sample Road Branch, Islamabad - 12*****65
 Date: 23-Oct-2026
 Time: 06:53:20 PM
-Transaction ID: 1430551744
+Transaction ID: 1122334455
 Transaction Type: Inter Bank Funds Transfer Raast
 ```
 
@@ -42,15 +42,15 @@ Transaction Successful
 
 Thursday, November 12, 2026 | 4:19 PM
 
-Ref# FT263160G6MC4S12
+Ref# FT26316TESTTEST1
 
 Account Title
 
-HAROON MUKHTAR
+OMAR SAMPLETON
 
 Account/IBAN
 
-*****2310
+*****4321
 
 Purpose of Payment
 
@@ -99,7 +99,7 @@ For queries or assistance, please call/Whatsapp: 021111225111
 - R14: the app password lives in the SQLCipher meta table, whose key is wrapped by the Android Keystore; no second vault. Why: the design asks for Keystore-backed encryption and the database already is; Deputy's KeyVault handles several keys per provider, which Gmail does not need. Cost if wrong: one more meta row a future export must skip.
 - R15: downloads search `[Gmail]/All Mail` (the folder with the `\All` attribute; fallback `INBOX`) so filtered bank emails that skip the inbox count. Full history per sender on first sync, like the SMS inbox. Cost: a slow first sync for a sender with thousands of emails (batched, background).
 - R16: sync runs on its own single-thread executor (`GmailSync`), never on the capture thread: 10 s after any Gmail notification (coalesced), every 15 min while the process lives (started from `onListenerConnected`), and from Home via `syncGmail()`. No WorkManager. Cost if wrong: if HyperOS kills the process, email waits for the next Gmail notification or app open.
-- R17: a UBL email shows only the account's last two digits (`28*****33`). The ledger resolves a partial account to the one known account of that bank ending in those digits (`UBL 1733`); with none or several it keeps `UBL 33`. Cost: a wrongly resolved account if the owner has two UBL accounts ending in the same two digits (then it stays partial, by the "exactly one" rule).
+- R17: a UBL email shows only the account's last two digits (`12*****65`). The ledger resolves a partial account to the one known account of that bank ending in those digits (`UBL 8765`); with none or several it keeps `UBL 65`. Cost: a wrongly resolved account if the owner has two UBL accounts ending in the same two digits (then it stays partial, by the "exactly one" rule).
 - R18: the Alfalah email parses only `Transaction Type POS` (money out); other types return null until the owner gives a sample (stage 4's AI reads them). Ref# is the transaction id.
 
 ## Review focus
@@ -164,7 +164,7 @@ fun onEmail(e: RawEmail, label: String): Int   // 1 when a new item was saved or
 `Ingest.onNotification` change: for a capture with `pkg == Email.GMAIL`, skip it when `emailItemNear(c.text, c.postedAt, Dedup.MERGE_WINDOW_MS)` (the email already saved owns this message).
 
 `BankParser` additions (same flags; amounts accept `PKR`, `PKR.`, any whitespace):
-- UBL Raast out email: `You paid PKR. <amt> to <name> via Raast.` + `Account Details: … - <digits/stars>` + `Transaction ID: <digits>` → OUT, account `"UBL " + trailing digits after the last '*'` (`"UBL 33"`, `accountPartial = true` when fewer than 4 digits), counterparty `<name>` (`"JAYISHA NOOR"`), txId the digits.
+- UBL Raast out email: `You paid PKR. <amt> to <name> via Raast.` + `Account Details: … - <digits/stars>` + `Transaction ID: <digits>` → OUT, account `"UBL " + trailing digits after the last '*'` (`"UBL 65"`, `accountPartial = true` when fewer than 4 digits), counterparty `<name>` (`"SANA TESTER"`), txId the digits.
 - Alfalah POS email: `Account/IBAN <stars>NNNN`, `Transaction Type POS`, `Amount PKR <amt>/-`, `Ref# <alnum>` → OUT, `"Alfalah NNNN"`, counterparty null, txId the Ref.
 - The stage 2 SMS patterns are unchanged and still match first.
 
@@ -209,8 +209,8 @@ Gradle from `apps/inflow/android` with `JAVA_HOME` and `ANDROID_HOME` exported: 
 **Files:** modify `core/Bank.kt`; create `core/HtmlText.kt`; tests `core/BankParserTest.kt`, new `core/HtmlTextTest.kt`.
 
 - [ ] Tests first:
-  - `ublRaastOutEmail`: the UBL sample verbatim → `Parsed(OUT, 700000, "PKR", "UBL 33", "JAYISHA NOOR", "1430551744", accountPartial = true)`.
-  - `alfalahPosEmail`: the Alfalah sample verbatim → `Parsed(OUT, 170000, "PKR", "Alfalah 2310", null, "FT263160G6MC4S12")`; the same text with the label/value lines joined by single spaces (as `HtmlText` produces) parses the same.
+  - `ublRaastOutEmail`: the UBL sample verbatim → `Parsed(OUT, 700000, "PKR", "UBL 65", "SANA TESTER", "1122334455", accountPartial = true)`.
+  - `alfalahPosEmail`: the Alfalah sample verbatim → `Parsed(OUT, 170000, "PKR", "Alfalah 4321", null, "FT26316TESTTEST1")`; the same text with the label/value lines joined by single spaces (as `HtmlText` produces) parses the same.
   - `alfalahNonPosEmailIsNull`: the sample with `POS` replaced by `IBFT` → null. `taxLineIsNotAmount`: the sample with the `Amount` block removed → null.
   - Stage 2 SMS tests stay green.
   - `HtmlTextTest`: `<tr><td>Amount</td><td>PKR&nbsp;1,700.00/-</td></tr>` → `"Amount\nPKR 1,700.00/-"`; `<style>p{}</style><p>a<br>b</p>` → `"a\nb"`; `&amp;&#39;&#x41;` → `"&'A"`; nested inline tags `<b>PKR</b> <span>5</span>` keep the space.
@@ -224,8 +224,8 @@ Gradle from `apps/inflow/android` with `JAVA_HOME` and `ANDROID_HOME` exported: 
   - `readsHtmlEmail` / `readsMultipartPrefersHtml`: `Email.read(bytes, at)` gives fromName, fromAddress, decoded subject, `messageId`, and `text` that `BankParser.parse` reads to the K1 values.
   - `unreadableIsNull`: random bytes or a message with only an attachment → null.
   - `hashUsesMessageIdElseFields`.
-  - `partialAccountResolves` (`Accounts.resolve` with known `["UBL 1733", "Alfalah 2310"]` → `"UBL 1733"`, `accountPartial = false`); `partialAccountAmbiguousStays` (`["UBL 1733", "UBL 9933"]` → unchanged); `fullAccountUntouched`.
-  - Ledger: `emailMergesWithSmsByWindow` (Alfalah debit SMS for PKR 1,700.00 at t0, Alfalah POS email text at t0 + 4 min → one txn, channels {SMS, EMAIL}, txId `FT263160G6MC4S12`); `emailFillsMissingCounterparty` (email first then SMS: counterparty becomes the SMS merchant); `ublEmailResolvesToKnownAccount` (UBL incoming SMS for `*1733` exists, then the UBL out email → txn account `"UBL 1733"`).
+  - `partialAccountResolves` (`Accounts.resolve` with known `["UBL 8765", "Alfalah 4321"]` → `"UBL 8765"`, `accountPartial = false`); `partialAccountAmbiguousStays` (`["UBL 8765", "UBL 9965"]` → unchanged); `fullAccountUntouched`.
+  - Ledger: `emailMergesWithSmsByWindow` (Alfalah debit SMS for PKR 1,700.00 at t0, Alfalah POS email text at t0 + 4 min → one txn, channels {SMS, EMAIL}, txId `FT26316TESTTEST1`); `emailFillsMissingCounterparty` (email first then SMS: counterparty becomes the SMS merchant); `ublEmailResolvesToKnownAccount` (UBL incoming SMS for `*8765` exists, then the UBL out email → txn account `"UBL 8765"`).
 - [ ] Red, implement, green. Commit `Inflow: read emails, resolve partial accounts`.
 
 ### K3: Email ingest and merge with the Gmail notification

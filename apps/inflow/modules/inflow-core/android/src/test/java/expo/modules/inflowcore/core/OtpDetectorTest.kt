@@ -9,14 +9,14 @@ class OtpDetectorTest {
   private val sms = "com.google.android.apps.messaging"
 
   private val alfalahCredit = "Dear Customer,\n" +
-    "PKR 593,249.01 Credited to your A/C: 0847-1***2310 on 13-Nov-26 at 12:02:54\n" +
+    "PKR 123,456.78 Credited to your A/C: 0123-1***4321 on 13-Nov-26 at 12:02:54\n" +
     "Bal: Reply with AB\n" +
     "021111225111"
   private val alfalahDebit = "Dear Customer,\n" +
-    "Your Debit Card against A/C: 0847-1***2310 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 " +
-    "at SHAAFI INTERNATIONAL HOSPIslamabad PK."
-  private val ublRaast = "PKR 50,000 received from HAROON MUKHTAR* in your UBL A/C *1733 on 01-OCT-2026 21:03 " +
-    "via your Raast ID. Tx ID 7224343340. For info 111825888."
+    "Your Debit Card against A/C: 0123-1***4321 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 " +
+    "at SAMPLE INTERNATIONAL HOSPIslamabad PK."
+  private val ublRaast = "PKR 50,000 received from OMAR SAMPLETON* in your UBL A/C *8765 on 01-OCT-2026 21:03 " +
+    "via your Raast ID. Tx ID 1234567890. For info 111825888."
   private val jazz = "Mahana 5GB 12 ghantay main khatam ho jaye gi. Mazeed data ke liye Jazz World app dekhein."
   private val jazzWithKeywordNoDigits = "Mahana 5GB 12 ghantay main khatam ho jaye gi. " +
     "Verification ke baghair data nahi milega, Jazz World app dekhein."
@@ -229,10 +229,10 @@ class OtpDetectorTest {
   // With a money verb in the text ("to be sent") the code was then read as a transaction: kept, shown and sent to the AI.
   @Test fun aCodeAfterALongAmountAndPayeeIsStillStated() {
     val texts = listOf(
-      "Your one-time password for PKR 48,642.13 to be sent to Ali Khan from your A/C *2310 is 453264",
-      "Your OTP for Raast payment of Rs. 47,009.34 to JAYISHA NOOR (Meezan Bank) is 42403154. Never share it.",
+      "Your one-time password for PKR 48,642.13 to be sent to Ali Khan from your A/C *4321 is 453264",
+      "Your OTP for Raast payment of Rs. 1,234.56 to SANA TESTER (Meezan Bank) is 42403154. Never share it.",
       "Your security code for the transfer of Rs. 19,489.41 to Some Person TMB is ٨١٢١٠",
-      "Your one-time password for PKR 2465.41 to be sent to Daraz.pk from your A/C: 0847-1***2310 is 218752",
+      "Your one-time password for PKR 2465.41 to be sent to Daraz.pk from your A/C: 0123-1***4321 is 218752",
     )
     for (t in texts) {
       assertTrue(t, OtpDetector.statesCode(sms, t))

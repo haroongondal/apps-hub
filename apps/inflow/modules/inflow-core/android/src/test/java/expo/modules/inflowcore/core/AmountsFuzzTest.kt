@@ -7,7 +7,7 @@ import org.junit.Test
 /** Wave 16: Amounts and Digits on figures generated in every script and grouping, and on mutated texts. */
 class AmountsFuzzTest {
   private val fixtures = listOf(
-    "Your bill of Rs. 1,50,000 is due on 12 Nov", "PKR 593,249.01 Credited", "١٢٫٥٠ روپے", "۱۲۳۴۵", "Rs 0.5 and 7.25 and 1,500.000",
+    "Your bill of Rs. 1,50,000 is due on 12 Nov", "PKR 123,456.78 Credited", "١٢٫٥٠ روپے", "۱۲۳۴۵", "Rs 0.5 and 7.25 and 1,500.000",
     "99999999999999999999", "92233720368547758.07", "1,,2,,3", "1.2.3.4", "PKR 1,700.00/-", "Total: ٢٬٥٠٠٫٧٥",
   )
 
@@ -52,7 +52,7 @@ class AmountsFuzzTest {
     val r = FuzzRng(16_203L)
     val cases = List(2000) {
       val minor = r.long(10_000_000_000L)
-      "PKR ${Fuzz.money(r, minor)} ${r.pick(listOf("Debited from your A/C: 0847-1***2310", "Credited to your A/C: *2310"))} on 2-Nov-26"
+      "PKR ${Fuzz.money(r, minor)} ${r.pick(listOf("Debited from your A/C: 0123-1***4321", "Credited to your A/C: *4321"))} on 2-Nov-26"
     }
     Fuzz.each("bank vs amounts", cases) { text ->
       val p = BankParser.parse(text)!!

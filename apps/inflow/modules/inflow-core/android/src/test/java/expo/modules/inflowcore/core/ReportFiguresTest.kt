@@ -13,7 +13,7 @@ class ReportFiguresTest {
   private var id = 1L
 
   private fun txn(
-    dir: Direction, minor: Long, local: String, name: String? = null, category: String? = null, account: String = "Alfalah 2310",
+    dir: Direction, minor: Long, local: String, name: String? = null, category: String? = null, account: String = "Alfalah 4321",
     currency: String = "PKR", own: Boolean = false, pairId: Long? = null, label: String? = null,
   ) = Txn(id++, dir, minor, currency, account, name, null, at(local), own, false, pairId, setOf(Channel.SMS), category = category, label = label)
 
@@ -35,13 +35,13 @@ class ReportFiguresTest {
     assertEquals(320_000L, f.ownOut)
     assertEquals(
       listOf(
-        OwnMove("Alfalah 2310", "Meezan 4411", 300_000, "2025-11-11"),
-        OwnMove("Alfalah 2310", ReportFigures.ANOTHER_ACCOUNT, 20_000, "2025-11-12"),
+        OwnMove("Alfalah 4321", "Meezan 4411", 300_000, "2025-11-11"),
+        OwnMove("Alfalah 4321", ReportFigures.ANOTHER_ACCOUNT, 20_000, "2025-11-12"),
         OwnMove(ReportFigures.ANOTHER_ACCOUNT, "JazzCash", 7_000, "2025-11-13"),
       ),
       f.transfers,
     )
-    assertEquals(listOf("Alfalah 2310"), f.accounts.map { it.name })   // own-only accounts are not an account row
+    assertEquals(listOf("Alfalah 4321"), f.accounts.map { it.name })   // own-only accounts are not an account row
   }
 
   @Test fun categoriesSharesAndChangeAgainstThePreviousReport() {

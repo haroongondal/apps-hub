@@ -48,7 +48,7 @@ class AskTest {
   }
 
   private fun txn(id: Long, direction: Direction, minor: Long, label: String?, category: String?) = Txn(
-    id, direction, minor, "PKR", "Alfalah 2310", "RAW NAME", null, now - day, false, false, null, setOf(Channel.SMS), category, label, byAi = false,
+    id, direction, minor, "PKR", "Alfalah 4321", "RAW NAME", null, now - day, false, false, null, setOf(Channel.SMS), category, label, byAi = false,
   )
 
   @Test fun answerPromptCarriesSummariesNotBlocked() {

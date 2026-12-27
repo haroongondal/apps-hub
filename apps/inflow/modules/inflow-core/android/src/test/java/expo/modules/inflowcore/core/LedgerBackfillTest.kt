@@ -34,18 +34,18 @@ class LedgerBackfillTest {
 
   // The Alfalah SMS formats of the plan's K1 table (synthetic names and numbers); the ninth format, the card charge, is `card` below.
   private val nine = listOf(
-    "Dear Customer,\nPKR 5,000.00 Debited from your A/C: 0847-1***2310 on 2-Nov-26 at 18:45:48 Bal: Reply with AB 021111225111",
-    "PKR 2490 has been transferred to Test Shop from your BAFL A/C *2310 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1",
-    "PKR 2,490.00 paid to Test Shop from your BAFL A/C *2310 on 11-Nov-2026 12:32 via RAAST Tx FT26315ABCDEFGH1",
-    "PKR 1,500.00 sent to Some Person TMB from your BAF A/C **2310 on 3-Nov-26 10:15:22 with Fee PKR 5.00 via FT Tx ID FT26307ZZZZZZZZZ",
-    "PKR 300 sent to Some Person PK***1234 from your BAF A/C *2310 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY",
-    "PKR 3,897.00 Paid to NTEL Consumer ID 123456 from your BAF A/C **2310 on 4-Nov-26 11:11:11 via UBPS Tx ID FT26308XXXXXXXX1",
-    "PKR 50,000.00 received from Some Person BAF in your BAF A/C **2310 on 6-Nov-26 14:00:00 via FT Tx ID FT26310WWWWWWWWW",
-    "PKR 1000 received from Some Person MUCBPKKKRTG in your BAF A/C *2310 via your Raast ID on 08-11-26 at 12:00 Tx ID FT26312VVVVVVVVV",
+    "Dear Customer,\nPKR 5,000.00 Debited from your A/C: 0123-1***4321 on 2-Nov-26 at 18:45:48 Bal: Reply with AB 021111225111",
+    "PKR 2490 has been transferred to Test Shop from your BAFL A/C *4321 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1",
+    "PKR 2,490.00 paid to Test Shop from your BAFL A/C *4321 on 11-Nov-2026 12:32 via RAAST Tx FT26315ABCDEFGH1",
+    "PKR 1,500.00 sent to Some Person TMB from your BAF A/C **4321 on 3-Nov-26 10:15:22 with Fee PKR 5.00 via FT Tx ID FT26307ZZZZZZZZZ",
+    "PKR 300 sent to Some Person PK***1234 from your BAF A/C *4321 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY",
+    "PKR 3,897.00 Paid to NTEL Consumer ID 123456 from your BAF A/C **4321 on 4-Nov-26 11:11:11 via UBPS Tx ID FT26308XXXXXXXX1",
+    "PKR 50,000.00 received from Some Person BAF in your BAF A/C **4321 on 6-Nov-26 14:00:00 via FT Tx ID FT26310WWWWWWWWW",
+    "PKR 1000 received from Some Person MUCBPKKKRTG in your BAF A/C *4321 via your Raast ID on 08-11-26 at 12:00 Tx ID FT26312VVVVVVVVV",
   )
   private val debited = nine[0]
   private val card =
-    "Dear Customer,\nYour Debit Card against A/C: 0847-1***2310 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SHAAFI INTERNATIONAL HOSPIslamabad PK."
+    "Dear Customer,\nYour Debit Card against A/C: 0123-1***4321 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SAMPLE INTERNATIONAL HOSPIslamabad PK."
 
   @Test fun backfillAddsTransactionsForSavedMessages() {
     var at = t0
@@ -134,7 +134,7 @@ class LedgerBackfillTest {
 
   @Test fun anItemWhoseOnlyTransactionIsAiMadeIsReadAgainAndReplacesIt() {
     val id = save(card, t0)
-    Ledger(ledgerStore, { null }).onAi(id, AiMoney(Direction.OUT, false, 150_000, "PKR", null, "Shaafi", "Health"), Channel.SMS_NOTIFICATION, t0)
+    Ledger(ledgerStore, { null }).onAi(id, AiMoney(Direction.OUT, false, 150_000, "PKR", null, "Sample", "Health"), Channel.SMS_NOTIFICATION, t0)
     assertTrue(ledgerStore.txns.values.single().byAi)
     assertEquals(1, items.unparsed(Long.MIN_VALUE, 0, 10).size)
     assertEquals(1, runAll().linked)
@@ -156,7 +156,7 @@ class LedgerBackfillTest {
     assertEquals(Channel.NOTIFICATION, c("com.whatsapp"))
     // and the store hands the backfill the channel and the email text
     save(card, t0, sms = false)
-    save(card, t0 + hour, pkg = Email.GMAIL, sms = false, email = true, emailText = "PKR 300 sent to Some Person from your BAF A/C *2310 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY")
+    save(card, t0 + hour, pkg = Email.GMAIL, sms = false, email = true, emailText = "PKR 300 sent to Some Person from your BAF A/C *4321 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY")
     val got = items.unparsed(0, 0, 10)
     assertEquals(listOf(Channel.SMS_NOTIFICATION, Channel.EMAIL), got.map { it.channel })
     assertTrue(got[1].text.startsWith("PKR 300"))
@@ -166,7 +166,7 @@ class LedgerBackfillTest {
     owner = "Some Person"
     // The first message names nobody; the second merges into it and brings the counterparty, so only the final pass can mark it own.
     save(debited, t0, sms = false)
-    save("PKR 5,000.00 sent to Some Person BAF from your BAF A/C **2310 on 2-Nov-26 18:46:10 Tx ID FT26307AAAAAAAAA", t0 + min)
+    save("PKR 5,000.00 sent to Some Person BAF from your BAF A/C **4321 on 2-Nov-26 18:46:10 Tx ID FT26307AAAAAAAAA", t0 + min)
     runAll()
     val t = ledgerStore.txns.values.single()
     assertEquals("Some Person BAF", t.counterparty)

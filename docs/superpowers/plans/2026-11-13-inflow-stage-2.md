@@ -38,7 +38,7 @@
 enum class Direction { IN, OUT }
 data class Parsed(
   val direction: Direction, val amountMinor: Long, val currency: String,
-  val account: String,          // "Alfalah 2310", "UBL 1733": bank name + last 4 digits
+  val account: String,          // "Alfalah 4321", "UBL 8765": bank name + last 4 digits
   val counterparty: String?,    // raw text as the bank wrote it; cleaning is stage 4 (AI)
   val txId: String?,
 )
@@ -97,12 +97,12 @@ Rules `Dedup.match` must follow (in order):
 
 `Ledger.onItem`: return null if `store.hasSource(itemId)` or `BankParser.parse(text) == null`. Find candidates with `store.near(direction, amount, currency, at - MERGE_WINDOW_MS, at + MERGE_WINDOW_MS)`. On a match: `addSource`, and `setTxIdIfNull` when the new source has one. On no match: `add(p, at, own = OwnTransfer.nameMatches(p.counterparty, ownerName()))`, `addSource`, then try pairing: the opposite direction, same amount and currency, a **different** account, `|Δat| <= PAIR_WINDOW_MS`, `pairId == null`, `ownSet == false`; pick the closest. Mark both `own = true, ownSet = false, pairId = <the lower id>`. A transaction keeps the earliest source's time (`add` uses the first source's `at`).
 
-`OwnTransfer.nameMatches`: both sides uppercased (Locale.ROOT), everything but letters and spaces dropped, whitespace collapsed, trimmed; true when equal and non-blank. `"HAROON MUKHTAR*"` matches `"Haroon  Mukhtar"`.
+`OwnTransfer.nameMatches`: both sides uppercased (Locale.ROOT), everything but letters and spaces dropped, whitespace collapsed, trimmed; true when equal and non-blank. `"OMAR SAMPLETON*"` matches `"Omar  Sampleton"`.
 
 `BankParser` (case-insensitive, any whitespace including newlines between words, amounts with or without commas and decimals):
 - Alfalah credit: `PKR <amt> Credited to your A/C: <xxxx-x***NNNN>` → IN, account `"Alfalah NNNN"`, no counterparty, no txId.
-- Alfalah debit card: `Debit Card against A/C: <…NNNN> is charged for PKR <amt> on <date> at <time> at <merchant>.` → OUT, account `"Alfalah NNNN"`, counterparty = `<merchant>` trimmed with the final `.` removed (`"SHAAFI INTERNATIONAL HOSPIslamabad PK"`).
-- UBL Raast: `PKR <amt> received from <name> in your UBL A/C *NNNN … Tx ID <digits>` → IN, account `"UBL NNNN"`, counterparty `<name>` as written (`"HAROON MUKHTAR*"`), txId the digits.
+- Alfalah debit card: `Debit Card against A/C: <…NNNN> is charged for PKR <amt> on <date> at <time> at <merchant>.` → OUT, account `"Alfalah NNNN"`, counterparty = `<merchant>` trimmed with the final `.` removed (`"SAMPLE INTERNATIONAL HOSPIslamabad PK"`).
+- UBL Raast: `PKR <amt> received from <name> in your UBL A/C *NNNN … Tx ID <digits>` → IN, account `"UBL NNNN"`, counterparty `<name>` as written (`"OMAR SAMPLETON*"`), txId the digits.
 - Anything else → null (the Jazz sample, OTPs naming an amount, promotions).
 
 ### Kotlin store changes
@@ -174,7 +174,7 @@ export interface MoneySummary { accounts: AccountTotal[]; merchants: MerchantTot
 Gradle commands from `apps/inflow/android` with `JAVA_HOME` exported: `./gradlew :inflow-core:testDebugUnitTest`, gate `./gradlew :inflow-core:testDebugUnitTest :app:assembleDebug`.
 
 ### K1: Bank parser
-- [ ] Tests first, `core/BankParserTest.kt`: the three owner samples from the spec verbatim give exactly: Alfalah credit IN 59324901 PKR "Alfalah 2310" null null; Alfalah debit OUT 150000 PKR "Alfalah 2310" "SHAAFI INTERNATIONAL HOSPIslamabad PK" null; UBL IN 5000000 PKR "UBL 1733" "HAROON MUKHTAR*" "7224343340". The Jazz sample, `"OTP 123456 for PKR 25,000 at Daraz"` and `"Get PKR 500 cashback on your next order"` give null. A variant with `\r\n` line breaks and doubled spaces parses the same.
+- [ ] Tests first, `core/BankParserTest.kt`: the three owner samples from the spec verbatim give exactly: Alfalah credit IN 12345678 PKR "Alfalah 4321" null null; Alfalah debit OUT 150000 PKR "Alfalah 4321" "SAMPLE INTERNATIONAL HOSPIslamabad PK" null; UBL IN 5000000 PKR "UBL 8765" "OMAR SAMPLETON*" "1234567890". The Jazz sample, `"OTP 123456 for PKR 25,000 at Daraz"` and `"Get PKR 500 cashback on your next order"` give null. A variant with `\r\n` line breaks and doubled spaces parses the same.
 - [ ] Red, implement `core/Bank.kt`, green. Commit `Inflow: bank SMS parser`.
 
 ### K2: Ledger, de-duplication, own transfers
@@ -183,8 +183,8 @@ Gradle commands from `apps/inflow/android` with `JAVA_HOME` exported: `./gradlew
   - `sameChannelNeverMerges`: two identical debit texts, both `SMS`, 1 min apart, different item ids → two txns.
   - `outsideWindowNoMerge`: 11 min apart, different channels → two txns.
   - `txIdMergesAcrossDays` and `differentTxIdsNeverMerge`.
-  - `ownByName`: owner name "Haroon Mukhtar" and the UBL sample → `own == true`.
-  - `pairsOwnTransfer`: OUT PKR 50,000 from "Alfalah 2310" (synthesised debit text built from the card format with a 50,000 amount is fine, or build `Parsed` through a test-only path) and the UBL IN 50,000 20 min later → both own, same pairId. 31 min → not paired. Same account → not paired.
+  - `ownByName`: owner name "Omar Sampleton" and the UBL sample → `own == true`.
+  - `pairsOwnTransfer`: OUT PKR 50,000 from "Alfalah 4321" (synthesised debit text built from the card format with a 50,000 amount is fine, or build `Parsed` through a test-only path) and the UBL IN 50,000 20 min later → both own, same pairId. 31 min → not paired. Same account → not paired.
   - `ownerOverrideWins`: `setOwnTransfer(id, false)` on a paired txn → both sides own=false, ownSet=true, pairId null; a new matching txn does not re-pair them.
   - `sameItemOnce`: `onItem` twice with one item id → second returns null and adds nothing.
 - [ ] Red, implement `core/Ledger.kt`, green. Commit `Inflow: ledger, de-duplication, own transfers`.
@@ -209,13 +209,13 @@ Gradle commands from `apps/inflow/android` with `JAVA_HOME` exported: `./gradlew
 
 ### T1: Contract and pure helpers
 - [ ] Contract additions above in `modules/inflow-core/src/index.ts`.
-- [ ] `src/money.ts`: `formatAmount(minor: number, currency: string): string` (`"PKR 1,500.00"`, `"PKR 593,249.01"`, integer arithmetic, no float rounding); `monthRange(year: number, month: number): { from: number; to: number }` (local time, month 0-11, handles December); `monthLabel(year, month): string` (`"November 2026"`); `shiftMonth(year, month, delta)`.
+- [ ] `src/money.ts`: `formatAmount(minor: number, currency: string): string` (`"PKR 1,500.00"`, `"PKR 123,456.78"`, integer arithmetic, no float rounding); `monthRange(year: number, month: number): { from: number; to: number }` (local time, month 0-11, handles December); `monthLabel(year, month): string` (`"November 2026"`); `shiftMonth(year, month, delta)`.
 - [ ] `src/setup.ts`: a new row `{ id: 'sms', title: 'Read SMS', detail: …, status: smsGranted ? 'ok' : 'todo', action: 'sms' }`. **`setupComplete` ignores the `sms` row** (ruling: if the phone refuses SMS, the app must still open). Extend `SetupRow` ids and actions accordingly.
 - [ ] Tests `src/__tests__/money.test.ts` and setup cases (sms row todo/ok; setup complete with SMS still todo). Add `money.test.ts` to the `test` script. Commit `Inflow: money helpers and SMS setup row`.
 
 ### T2: Screens
 - [ ] `App.tsx`: tabs Home, Money, Settings. A setup action `sms` requests `PermissionsAndroid.requestMultiple([READ_SMS, RECEIVE_SMS])`; on grant, `importSms()`; on deny or never-ask-again, a `Notice`: "Android blocked SMS access. Open App info, tap the three dots, choose Allow restricted settings, then allow SMS." with an "Open App info" button (`openAppInfo`).
-- [ ] Home: call `importSms()` (async, ignore errors in UI except a quiet retry next time) when Home mounts and on pull-to-refresh, if `smsGranted`. Money block: this month's per-account rows ("Alfalah 2310 · in PKR … · out PKR …") from `money(monthRange(now))`, tapping opens the Money tab; empty → "No bank messages this month." If SMS isn't granted, the row says "Allow SMS in Settings to see your spending."
+- [ ] Home: call `importSms()` (async, ignore errors in UI except a quiet retry next time) when Home mounts and on pull-to-refresh, if `smsGranted`. Money block: this month's per-account rows ("Alfalah 4321 · in PKR … · out PKR …") from `money(monthRange(now))`, tapping opens the Money tab; empty → "No bank messages this month." If SMS isn't granted, the row says "Allow SMS in Settings to see your spending."
 - [ ] `src/MoneyScreen.tsx`: month switcher (previous / next, label), a `Group` per account with money in, money out, count; a "Where it went" `Group` of top merchants; a transactions list (`listTxns`, 50 per page, same paging as `ListScreen`) with counterparty or "Money in"/"Money out", account, signed amount, `whenLabel`, and an "Own transfer" `Pill`. Tapping opens `TxnSheet`.
 - [ ] `src/TxnSheet.tsx`: amount, direction, account, counterparty, transaction id, time, an "Own transfer" `Segmented` (Yes/No) calling `setOwnTransfer`, and each source item's text via `getItem` ("This message was removed by its keep-for period." when null).
 - [ ] Settings: "Your name" `Field` (helper text: "Inflow uses it to spot transfers between your own accounts.") saving with `setOwnerName`; the SMS row appears in the Setup group.

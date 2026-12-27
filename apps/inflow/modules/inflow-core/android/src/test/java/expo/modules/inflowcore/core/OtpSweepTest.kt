@@ -48,7 +48,7 @@ class OtpSweepTest {
   }
 
   @Test fun aBankPatternIsNeverACodeHereOrInIngest() {
-    assertFalse(OtpSweep.isOtp(sms, "PKR 50,000 received from ALI in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 7224343340. Code 1234."))
+    assertFalse(OtpSweep.isOtp(sms, "PKR 50,000 received from ALI in your UBL A/C *8765 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 1234567890. Code 1234."))
     assertTrue(File("src/main/java/expo/modules/inflowcore/core/Ingest.kt").readText().contains("private fun isOtp(pkg: String, text: String) = OtpSweep.isOtp(pkg, text)"))
   }
 
@@ -75,7 +75,7 @@ class OtpSweepTest {
       StoredText(2, "com.google.android.gm", "PKR 2,000 to be paid to K-Electric. Your one-time password: ۴۸۲۹۱۳"),
       StoredText(3, sms, "PKR 2,000 debited from your A/C. Never share your OTP. Ref code 482913"),
       StoredText(4, "com.whatsapp", "OTP is 4829 bhai, PKR 500 sent"),
-      StoredText(5, sms, "PKR 50,000 received from ALI in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 7224343340. OTP is 1234."),
+      StoredText(5, sms, "PKR 50,000 received from ALI in your UBL A/C *8765 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 1234567890. OTP is 1234."),
     )
     assertEquals(listOf(1L, 2L), OtpSweep.statedMarks(rows))
     val wider = listOf(
