@@ -57,11 +57,11 @@ used. Within a stream one agent runs its tasks in order.
 5. Free xref entries left unlinked. Wrong: a strict PDF validator might warn.
 6. Gradle and unit tests run once by me at integration, so most tasks were up to date. Wrong: none; test results files showed 54 tests, 0 failures.
 - Release (owner's go: "then test on phone", 2026-11-18): `pnpm release pdf-editor` from this worktree published PDF Editor 1.3.0, versionCode 14, 36.5 MB. Manifest re-fetched afterwards: store 19, netlens 12, open-tunnel 16, deputy 17, clipboard 9, strongroom 18, design-editor 12, inflow 2, halo 6, pdf-editor 14 all present (no clobber). The phone had 1.2.0 (13) from the Store, so versionCode 14 updates it in place.
-- Phone test: queued behind the Inflow session for `device:49kjmnuwonkffqzh`. Owner asked me to do the rest and ping when required. Test photos (invoice with shadow, card) are in the session scratchpad `testimgs/`, not in the repo.
+- Phone test: queued behind the Inflow session for `device:<phone-serial>`. Owner asked me to do the rest and ping when required. Test photos (invoice with shadow, card) are in the session scratchpad `testimgs/`, not in the repo.
 
 ## Phone test of 1.3.0 (versionCode 14), 2026-11-18, Redmi Note 14 Pro, Store install
 
-Installed from the Store (1.2.0 (13) to 1.3.0 (14), installer com.haroon.store). Driven by adb taps and screenshots; the owner was physically near the phone. Device claim `device:49kjmnuwonkffqzh` taken behind the Inflow session and released afterwards.
+Installed from the Store (1.2.0 (13) to 1.3.0 (14), installer com.haroon.store). Driven by adb taps and screenshots; the owner was physically near the phone. Device claim `device:<phone-serial>` taken behind the Inflow session and released afterwards.
 
 Passed on the phone:
 - Resume of the owner's unsaved 6-page Phase 2 session, Done opens Review (new), strip, Crop/Preview, auto-detected crop proposal, Delete page (7 to 6), filters, title with `#` and `%`, Save (6 pages, 6.9 MB in the Library), scan view.

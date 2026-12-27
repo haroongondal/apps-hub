@@ -25,7 +25,7 @@ task-reviewer, a review after every change, explicit models), ledgering every
 ruling in the handoff. Follow the handoff contract in `~/.claude/CLAUDE.md`.
 Commit on the branch; never push, merge or release (`pnpm release`) without the
 owner's explicit word in this chat; phone installs only via the Store (the
-owner's phone, Xiaomi 24116RACCG, serial `adb-49kjmnuwonkffqzh-zHnffO._adb-tls-connect._tcp`);
+owner's phone, Xiaomi phone, serial `adb-<phone-serial>._adb-tls-connect._tcp`);
 adb on the phone only for logcat, screenshots, taps, uiautomator dumps and
 reading settings, always with `-s <phone serial>`; never type the master
 password or use the fingerprint (only the owner does); debug builds only on an
@@ -91,9 +91,9 @@ no password generator / CSV export / card saving in v1.
   and `include_all_autofill_type_not_none_views_in_assist_structure=true`, so the system opens
   autofill sessions for Strongroom's own password-type fields despite `importantForAutofill="no"`
   and the content view's `NO_EXCLUDE_DESCENDANTS` (seen in verbose autofill logs).
-- **Owner's phone:** Xiaomi 24116RACCG (`obsidian`), HyperOS 3.0 / Android 16,
+- **Owner's phone:** Xiaomi phone (`obsidian`), HyperOS 3.0 / Android 16,
   Chrome 156, Gboard, no Firefox. adb serial is the mDNS name
-  `adb-49kjmnuwonkffqzh-zHnffO._adb-tls-connect._tcp`. Its Wi-Fi IP changes
+  `adb-<phone-serial>._adb-tls-connect._tcp`. Its Wi-Fi IP changes
   (DHCP; .209 → .94 on 2026-10-31) and wireless adb then drops; `adb connect` to
   the advertised ip:port can time out, so ask the owner to toggle Wireless
   debugging and keep the screen on. FLAG_SECURE blacks out screenshots of
@@ -131,7 +131,7 @@ no password generator / CSV export / card saving in v1.
   fill request carries its own 5 s timer (`TIMEOUT_REMOTE_REQUEST_MILLIS = 5s`),
   so a fill after a quiet stretch is a fresh bind; source copies live in the
   session scratchpad (`strongroom-p1/aosp/` under the opencode temp dir).
-- **Phone read-only post-mortem (2026-11-06, USB, `adb -s 49kjmnuwonkffqzh`):**
+- **Phone read-only post-mortem (2026-11-06, USB, `adb -s <phone-serial>`):**
   standby bucket 10 (ACTIVE), `RUN_ANY_IN_BACKGROUND: allow`, no battery
   whitelist, no appops block, no Strongroom process running at the time;
   empirically nothing in Android's own battery machinery was blocking the app,
@@ -360,7 +360,7 @@ no password generator / CSV export / card saving in v1.
   tap-to-fill with the chip needs their eyes (fingerprint or master password
   stays theirs).
 
-**The owner's phone is attached over USB** (serial `49kjmnuwonkffqzh`; it
+**The owner's phone is attached over USB** (serial `<phone-serial>`; it
 dropped off adb twice this day and was re-plugged). Every adb/expo command must
 target the emulator explicitly (`-s emulator-5554`). After Task 12, emulator-5554's
 Strongroom has no vault (`pm clear`), its autofill service is Google and verbose
@@ -440,13 +440,13 @@ Phone results (fill in as they come):
   so no taps were sent. Install from the Store app (or hand the screen over and
   the controller taps through it). The Store app itself wasn't re-released.
 - 2026-10-31 ~15:33 phone time: installed on the owner's phone (Xiaomi
-  24116RACCG, HyperOS 3.0 / Android 16) through the Store: versionCode 2,
+  Xiaomi phone, HyperOS 3.0 / Android 16) through the Store: versionCode 2,
   `installerPackageName=initiatingPackageName=com.haroon.store`. The Store
   download was 74 MB; Play Protect showed "App scan recommended" with the new
   icon rendering correctly. The phone's `autofill_service` is already
   `com.haroon.strongroom/…StrongroomAutofillService`. Wireless adb dropped
   mid-install and came back on a new port (the serial in `adb devices` is the
-  mDNS name `adb-49kjmnuwonkffqzh-zHnffO._adb-tls-connect._tcp`; always pin it
+  mDNS name `adb-<phone-serial>._adb-tls-connect._tcp`; always pin it
   with `-s`). The checklist items above are still to do.
 - 2026-10-31 ~15:45 phone time, first checks (controller driving over wireless
   adb; the owner had already set up the vault, imported Google logins and
@@ -459,13 +459,13 @@ Phone results (fill in as they come):
     using another service" (Chrome → Settings → Autofill and passwords →
     Autofill settings), and the phone's `autofill_service` is Strongroom.
   - Added a throwaway login **`sg-test-lan`** (username `sg-test-user`, site
-    `http://192.168.18.242`) to the owner's vault for the fill test.
+    `http://<lan-ip>`) to the owner's vault for the fill test.
     **DELETE IT when the tests end.** Test pages were served from the Mac
     (`login.html`; `frame.html` with a cross-origin iframe on
     `192-168-18-242.nip.io`), server stopped now; recreate from the scratchpad
     or rewrite them (a username + password form, autocomplete attributes set).
   - Chrome fill, first try: tapping the Username field on
-    `http://192.168.18.242/login.html` (landscape, Gboard) showed **no
+    `http://<lan-ip>/login.html` (landscape, Gboard) showed **no
     Strongroom suggestion** after 3 s. Not diagnosed yet: next, verbose
     autofill logging (`cmd autofill set log_level verbose`), retry in
     portrait with a longer wait, and check whether the unlock/locked state or
@@ -539,7 +539,7 @@ Phone results (fill in as they come):
   `<queries>` lacks Strongroom; versionCode 4 unexplained, we published 2).
   emulator-5556 now holds the 271cd8f release build (signed with the release key:
   `~/.gradle/gradle.properties` holds the `APPS_HUB_RELEASE_*` props), a 680-login
-  test vault (master password `EmulatorProbeVault77`), locked, Strongroom as its
+  test vault (master password `<test password>`), locked, Strongroom as its
   autofill service.
 - 2026-11-01 (fifth session, cont.): P1b review round 1 (4720aa3: delegate gets
   `BuildConfig.IS_NEW_ARCHITECTURE_ENABLED`, stricter start-up test); P2 arm64

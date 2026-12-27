@@ -35,7 +35,7 @@ Claude's calls are marked *(My call.)* in DESIGN.md.
 
 ## Evidence / facts already verified
 
-- Phone: `adb-49kjmnuwonkffqzh-zHnffO._adb-tls-connect._tcp`, Android 16 (SDK
+- Phone: `adb-<phone-serial>._adb-tls-connect._tcp`, Android 16 (SDK
   36), HyperOS OS3.0, not rooted. Gboard 18.5.4 is the default IME and has
   `READ_CLIPBOARD: allow`.
 - 2026-10-31: `device_config override clipboard auto_clear_enabled false`
@@ -201,7 +201,7 @@ Claude's calls are marked *(My call.)* in DESIGN.md.
   wiped Deputy too; restored with Deputy's exact original value. Launcher icon
   made; **Clipboard 0.1.1 (versionCode 3) published** with it. Wireless adb
   serial changed: reconnect with `adb mdns services` then
-  `adb connect <ip:port>` (was `192.168.18.209:36935`).
+  `adb connect <ip:port>` (was `<lan-ip>:<port>`).
 
 - 2026-11-01: owner updated to Clipboard 0.1.1 (3). Both Clipboard and Deputy
   were found dead: HyperOS cleanup kills + Autostart off (DESIGN §4). Owner

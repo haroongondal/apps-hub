@@ -34,7 +34,7 @@ Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets". HyperOS repor
 
 ## Using the phone
 
-- `coord claim device:49kjmnuwonkffqzh "<what for>"` first, release after; coord is at `~/.claude/plugins/cache/claude-agent-workflow/coord/1.0.1/bin/coord`.
+- `coord claim device:<phone-serial> "<what for>"` first, release after; coord is at `~/.claude/plugins/cache/claude-agent-workflow/coord/1.0.1/bin/coord`.
 - Ask the owner whether it is a good time. They often touch the phone during tests: in logcat `deviceId=6` is a finger, `-1` is adb. The owner arranged the widgets on the first home page, so leave the layout as it is and put any test resize back.
 - Pressing Home twice jumps to the main page. Before every tap check that the widget is there (`dumpsys window | grep mCurrentFocus`, and a pixel of its main button: Inflow 5eead4, Deputy fb923c, Nexus ff6b6b in dark mode).
 - Wake the screen first and press for 120 ms (`input swipe x y x y 120`). The widget picker's tiles need a plain `input tap`.

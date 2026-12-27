@@ -221,7 +221,7 @@ Verified in session A1 (2026-10-31):
   non-CNG project") fails identically on a clean `origin/main`, so it predates Phase 1.
 - `pnpm --filter pdf-editor-desktop test:e2e` exits 0 ("electron ok", "mobile bridge ok") with
   the new `docInfo` assertions. Its canvas warnings come from `canvas: false` in `allowBuilds`.
-- The `adb` default target can be the owner's phone (wireless debugging, model 24116RACCG).
+- The `adb` default target can be the owner's phone (wireless debugging, model Xiaomi phone).
   Always pass `-s emulator-5554` and check `adb -s … emu avd name` first. The emulator needs
   `ANDROID_HOME=$HOME/Library/Android/sdk` to boot; port 8081 may belong to another session's
   Metro, so use another port and set `debug_http_host` in the app's shared prefs.

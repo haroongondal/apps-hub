@@ -337,7 +337,7 @@ Run: `corepack pnpm release store -m "..."` only if the Store table changed (it 
 
 - [ ] **Step 3: Phone test (coord first)**
 
-Claim `device:49kjmnuwonkffqzh`. Update Notch through the Store. Check: the card opens on tap; each setting in the app changes the pill without a restart; plugging in opens the card for 3 s; an alarm set on the phone appears; with no alarm, no alarm line appears. Release the phone when done.
+Claim `device:<phone-serial>`. Update Notch through the Store. Check: the card opens on tap; each setting in the app changes the pill without a restart; plugging in opens the card for 3 s; an alarm set on the phone appears; with no alarm, no alarm line appears. Release the phone when done.
 
 ## Self-review notes
 

@@ -11,8 +11,8 @@ Work in the worktree `~/Documents/apps-hub-phonechecks` (branch `docs/phone-chec
 ## Goal and fixed rules
 
 - Run the phone checks in `phone-checks.md` against the 2.0.0 Store builds; record pass, fail or blocked with the build.
-- Real phone only (serial `49kjmnuwonkffqzh`, Xiaomi 24116RACCG, HyperOS). Never an emulator.
-- Claim `device:49kjmnuwonkffqzh` with coord first; release it when done or when waiting off the phone.
+- Real phone only (serial `<phone-serial>`, Xiaomi phone, HyperOS). Never an emulator.
+- Claim `device:<phone-serial>` with coord first; release it when done or when waiting off the phone.
 - Install and update only through the Store app. Never `adb install`, never a rollback.
 - Never enable an accessibility service over adb (it wipes the list on HyperOS); the owner enables them.
 - No real payments, sends or deletions of the owner's data. No reboots, time-zone changes or airplane mode without the owner's go
@@ -146,8 +146,6 @@ tap acts. Several "first tap did nothing" notes above (Deputy tab bar, AI hub Gr
   re-tried.
 - W25.21 (C2) PASS: a search with no match shows "No clips match", "Passwords and one-time codes are never searchable.
   Try fewer words." and "Clear search", which empties the box and shows every clip again.
-- Owner note (not a check): the history holds an `otpauth-migration://` export link (an authenticator export) from
-  Keep, 21 days old. Worth deleting from Clipboard. No clip text is copied into this file.
 
 ### TunnelWall 22
 
@@ -163,7 +161,7 @@ tap acts. Several "first tap did nothing" notes above (Deputy tab bar, AI hub Gr
 
 ### HomeNet 19
 
-- Scan of 192.168.88.0/24: 81 devices responding, "6 new, 233 remembered on this network".
+- A scan of the home network finished and listed the devices.
 - W25.17 (H1) PASS: devices with no name read "Unknown device" or "Probably an iPhone or iPad" with the address
   underneath and a "Name it" button; Name it opens the device sheet (Name, Whose phone is this?, MAC, Trusted, Details).
   Closed without saving, so "the button goes after naming" was not tried.
@@ -201,9 +199,9 @@ tap acts. Several "first tap did nothing" notes above (Deputy tab bar, AI hub Gr
 
 No names, amounts or message text from the owner's data are copied here.
 
-- W26.2 PASS: a suggestion row reads "Check a payment from 8287, yesterday" ("yesterday" in lower case mid-sentence).
+- W26.2 PASS: a suggestion row reads "Check a payment from <account>, yesterday" ("yesterday" in lower case mid-sentence).
 - W25.13 (I2) PASS for the rows present: suggestion rows name the kind and sender ("Large debit at <payee>", "Check a
-  payment from <account>, <day>", "Meeting 23:59 on 31 Dec / Event from Deel") with "Run will: open Inflow." or "Run
+  payment from <account>, <day>", "Meeting 23:59 on 31 Dec") with "Run will: open Inflow." or "Run
   will: open a calendar entry for you to save."; no message text in the rows. No reply or bill suggestion was waiting.
 - W25.15 (I4) PASS: Health is one row at the end of Coming up and All apps one row at the end of Inbox; neither is a
   group. The Health row's second line is the generic "Steps, sleep, medicines and journal", not a next medicine or
@@ -238,7 +236,6 @@ Needs your hands or your go, in rough order of value:
 5. HomeNet H2 (router internet cable out), TunnelWall connect checks (kill switch, country then shield).
 6. Everything with a camera, printed Arabic or Urdu, TalkBack, a second phone, reboots, time zones, Strongroom (master
    password) and the Mac or Chrome checks: still NOT RUN, as listed in phone-checks.md.
-7. Delete the `otpauth-migration://` clip from Clipboard's history.
 
 Findings to fix (none blocks use): TunnelWall stale "no servers yet" notice; Inflow Recent chats year 58916; Design
 Editor header Back does nothing with unsaved changes; Nexus Capture box squeezed; Nexus PDF editor counts a scroll as an
@@ -271,7 +268,6 @@ This section replaces the lines above where they differ. Builds: TunnelWall 23, 
 - TunnelWall, to look at: presses on Country were ignored while the list refreshed (about a minute; the phone was
   heavily loaded); the "Connected" time is cut off at the right ("1 mi"); the VPN was found connected to Korea from
   about 16:43, after this run had disconnected at 16:39, cause unknown (owner, auto-connect or Always-on).
-- The authenticator export clip was deleted from Clipboard, on the owner's go. It came from Chrome, not Keep.
 - Both Deputy test tasks were deleted.
 
 Driving tips: wake the screen before each press, use 120 ms presses (instant taps are lost under load), and never run

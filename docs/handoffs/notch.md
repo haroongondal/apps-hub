@@ -7,7 +7,7 @@ Read this file completely first and trust the verified facts below; do not redo 
 ## Goal and fixed constraints
 
 - Android app: a pill around the phone's camera cutout that grows into an island. Tap expands it; it shows time, battery and date/alarm, and in phase 2 timer, stopwatch, now playing and ongoing calls.
-- Owner's phone only for device tests: Xiaomi 24116RACCG, HyperOS 3.0, Android 16, serial `49kjmnuwonkffqzh`. Never an emulator. Claim `device:49kjmnuwonkffqzh` in coord before touching it.
+- Owner's phone only for device tests: Xiaomi phone, HyperOS 3.0, Android 16, serial `<phone-serial>`. Never an emulator. Claim `device:<phone-serial>` in coord before touching it.
 - Install through the Store, never `adb install`. adb is fine for logcat, screenshots, taps and `uiautomator dump`. Store Update buttons: tap from `uiautomator dump` bounds, never from a screenshot.
 - Commits: no Claude attribution lines (owner's memory rule). Release with `pnpm release notch` only on the owner's go.
 - Accessibility service: do not force-stop Notch, which can switch the service off until the owner re-enables it. Use Back and relaunch.
@@ -63,9 +63,9 @@ Read this file completely first and trust the verified facts below; do not redo 
 ## Release and phone state (2026-11-19, after the phase 2 code)
 
 - Released: Notch 0.4.0, Store build 6, published with `pnpm release notch` from branch `notch` (commit `c5dcd918` is the version bump). Manifest read back: all 11 apps present, notch 6 0.4.0, halo 7 intact. Changelog text: "Timer, stopwatch, now playing and ongoing calls on the island. Now playing and calls need Notch under Notification access."
-- Phone (49kjmnuwonkffqzh): Notch updated through the Store by tapping Update from uiautomator bounds, then confirming the system dialog. Installed: versionCode 6, versionName 0.4.0. The coord claim was released at the end of this step.
+- Phone (<phone-serial>): Notch updated through the Store by tapping Update from uiautomator bounds, then confirming the system dialog. Installed: versionCode 6, versionName 0.4.0. The coord claim was released at the end of this step.
 - Waiting on the owner before the phone test can run: (1) the settings screen says "Notch is off" although `enabled_accessibility_services` lists Notch; toggle Notch off and on under Accessibility (do not force-stop it); (2) Notch is not in `enabled_notification_listeners`; switch it on under Notification access (needed for now playing and calls); (3) for the call probe, make or take one phone call while the probe runs.
-- After those: claim device:49kjmnuwonkffqzh, run the Task 10 phone checks, set `SPEAKER_ACTION` and `HANGUP_ACTION` in core/Calls.kt from the probe, rebuild, and release a patch version only if the owner asks.
+- After those: claim device:<phone-serial>, run the Task 10 phone checks, set `SPEAKER_ACTION` and `HANGUP_ACTION` in core/Calls.kt from the probe, rebuild, and release a patch version only if the owner asks.
 
 ## Phase 2 status (2026-11-19, controller session)
 
@@ -73,7 +73,7 @@ Code complete on branch `notch`, HEAD `2ed8d398`, 16 commits since the plan (`5a
 
 Still open before release (Task 10):
 - Speaker and End call stay hidden: `SPEAKER_ACTION` and `HANGUP_ACTION` are -1 in `core/Calls.kt`. The probe needs a live call; set the indices from the notification shade label mapping (dev-only uiautomator dump, no label text in the app).
-- Phone tests (coord claim `device:49kjmnuwonkffqzh` first, Store install only): notification access off then on; now playing row and controls; timer and stopwatch (fold and reopen, Done, no sound); call timer folded and tapped; ringing call showing a running timer (review finding 2); call time after an hour under the camera hole (review finding 7); card height with the 104 dp rows; the charger opening; 12/24-hour clock; rotation.
+- Phone tests (coord claim `device:<phone-serial>` first, Store install only): notification access off then on; now playing row and controls; timer and stopwatch (fold and reopen, Done, no sound); call timer folded and tapped; ringing call showing a running timer (review finding 2); call time after an hour under the camera hole (review finding 7); card height with the 104 dp rows; the charger opening; 12/24-hour clock; rotation.
 - Known deferred: reapply() while the card is open can drop the fold timer (phase 1 issue; phase 2 makes it more reachable, mitigated by holdOpen on rebuild); only one call is tracked at a time (review minor M1).
 
 ## Current state and next step

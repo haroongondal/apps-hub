@@ -10,7 +10,7 @@ contract in ~/.claude/CLAUDE.md and execute with cd-engineering-tools:parallel-a
 .sdd/, filelock for shared files, reviews). Releases: `pnpm release halo` is pre-approved — run it from the detached
 worktree ~/Documents/apps-hub-wt/halo-release after `git -C ../halo-release checkout --detach <sha>`, then re-fetch
 manifest.json and check nothing clobbered it. Store releases need the owner's go. Phone: claim
-device:49kjmnuwonkffqzh with coord, install only through the Store app on the phone. Continue from
+device:<phone-serial> with coord, install only through the Store app on the phone. Continue from
 "Current state + next step".
 
 ## Goal and fixed constraints
@@ -19,7 +19,7 @@ device:49kjmnuwonkffqzh with coord, install only through the Store app on the ph
 - v1 scope (owner, 2026-11-17): edge lights to music, album-art colours, notification edge flash, AOD screen.
 - Lives in apps-hub, shipped via the private Store (owner, 2026-11-17). Kotlin owns services/overlay/visualizer; RN renders settings with @apps-hub/ui (Deputy/Strongroom pattern). Android only.
 - No ads, analytics, billing, Firebase or Play Services (AGENTS.md FOSS rule).
-- Test phone is HyperOS (Xiaomi 24116RACCG): owner enables special permissions; Autostart needed (see memory hyperos-accessibility-setup).
+- Test phone is HyperOS (Xiaomi phone): owner enables special permissions; Autostart needed (see memory hyperos-accessibility-setup).
 
 ## Verified facts (from the pulled APK, 2026-11-17)
 APK copy: scratchpad only (not committed). Manifest dump via aapt2 `dump xmltree`, strings via `aapt2 dump resources`.
@@ -81,7 +81,7 @@ on the always-on screen then no unlock: AodActivity.onStop clears aodClose only 
 screen-off is no longer read as a power press; (m2) AodActivity.end() calls onTimedOut() only when not isFinishing and the keyguard is locked.
 Also open: AOSP "Viewing full screen" hint may appear once (check HyperOS); AOD EdgeView also writes HaloService.frameP95Ms; photo refresh on
 ThemeScreen after changing a photo was not checked on a device; reminder wake only compiled.
-NEXT STEP 1 (owner present): phone check of 0.5.0 (Task 4.7 Step 2): claim device:49kjmnuwonkffqzh with coord, owner installs 0.5.0 via the
+NEXT STEP 1 (owner present): phone check of 0.5.0 (Task 4.7 Step 2): claim device:<phone-serial> with coord, owner installs 0.5.0 via the
 Store app; check each starter theme (night, pulse, glass, mono), Never stop for ~1 h (battery % before/after, burn-in movement visible),
 pocket (ends after 3 s), power button on the always-on screen (turns it off), double tap, notification wake (incl. off hours), music card
 controls, music trigger with lights off, time slot switch, Home-gesture case (m1) and lock-then-timeout case (m2), photo pick/remove. Record results in this file and the

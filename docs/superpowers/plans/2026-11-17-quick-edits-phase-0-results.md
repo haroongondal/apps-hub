@@ -75,7 +75,7 @@ Owner decides what to do about the upscale miss. The phone step below is done; i
 
 ## Phone re-run recipe
 
-When the phone is back on adb and `device:49kjmnuwonkffqzh` is claimed with coord:
+When the phone is back on adb and `device:<phone-serial>` is claimed with coord:
 
 ```
 ANDROID_SERIAL=<adb serial> $SP/qe-in/stageb.sh

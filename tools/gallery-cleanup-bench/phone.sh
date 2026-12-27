@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# usage: ANDROID_SERIAL=<adb serial> phone.sh stage <build_dir> | info | clean   (stage always removes /data/local/tmp/gc)
+# usage: PHONE_SERIAL=<ro.serialno> ANDROID_SERIAL=<adb serial> phone.sh stage <build_dir> | info | clean   (stage always removes /data/local/tmp/gc)
 set -euo pipefail
 adb=${ADB:-adb}
 dir=/data/local/tmp/gc
-want=49kjmnuwonkffqzh
+want=${PHONE_SERIAL:?set PHONE_SERIAL to the ro.serialno of the phone you mean, so no other device is touched}
 : "${ANDROID_SERIAL:?set ANDROID_SERIAL to the adb serial or transport of the phone}"
 sh() { "$adb" shell "$@" | tr -d '\r'; }
 serial=$(sh getprop ro.serialno || true)

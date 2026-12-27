@@ -33,7 +33,7 @@ and "How every session runs" in `docs/build-sessions.md`. Run phases with
   gallery file is ever edited.
 - Images cross the WebView bridge as file paths, never base64 (stalls around 40 MB).
 - Mac shows palette and auto-enhance only; model tools hidden where `window.native.vision` is missing.
-- Phone: claim `device:49kjmnuwonkffqzh` with coord, release when done. Benchmarks from
+- Phone: claim `device:<phone-serial>` with coord, release when done. Benchmarks from
   `/data/local/tmp` (`tools/photo-bench/phone.sh`). Install apps only through the Store.
   Never run `uiautomator dump`. No Claude attribution lines in commits or PRs.
 - Never edit the `photo-search` worktree (another session owns it).
@@ -190,7 +190,7 @@ from that merge (build 20+; re-fetch the manifest).
 Next:
 1. If no Design Editor build after 19 is in the Store manifest, run `pnpm release design-editor` locally from main on
    the owner's go, then re-fetch the manifest.
-2. Then phone checks on the new build over adb (USB adb is now connected; use `adb -s 49kjmnuwonkffqzh`):
+2. Then phone checks on the new build over adb (USB adb is now connected; use `adb -s <phone-serial>`):
    Object cut-out arm, 2x upscale of a cut-out (rim), Clean up (biggest copy Best, 30 days, Best badge),
    layout fix (Uploads heading), picture picker, Design with AI still works. Join the coord queue first.
 3. Owner: reset the 'Continue' draft; check Gallery recycle-bin visibility after a Clean up delete.
