@@ -27,7 +27,7 @@ export function lastSeenText(lastSeenAt: number, now: number): string {
 }
 
 export default function HomeScreen({ onTagPhone }: { onTagPhone?: () => void } = {}) {
-  const { phase, devices, errorNote, store, runScan, binding, homeWatch, tagReasons, tagSuggestions, moveTag } = useNetworkScan();
+  const { phase, devices, lastScan, errorNote, store, runScan, binding, homeWatch, tagReasons, tagSuggestions, moveTag } = useNetworkScan();
   const [override, setOverride] = useState<ReadonlySet<string>>(new Set());
   const [probing, setProbing] = useState(false);
   // True from the press until the scan it started reaches done or error.
@@ -98,7 +98,8 @@ export default function HomeScreen({ onTagPhone }: { onTagPhone?: () => void } =
   }, [runScan]);
 
   const now = Date.now();
-  const people = useMemo(() => peopleStatus(devices), [devices]);
+  // A saved list says nothing about who is home now.
+  const people = useMemo(() => (lastScan ? [] : peopleStatus(devices)), [devices, lastScan]);
   const watch = homeWatch.status?.supported && homeWatch.status.settings.whoIsHome ? homeWatch.status.people : [];
   const watchedHome = new Set(watch.filter((w) => w.present).map((w) => w.label.toLowerCase()));
   const isHome = (p: PersonStatus): boolean => p.home || override.has(p.person) || watchedHome.has(p.person.toLowerCase());
@@ -116,7 +117,7 @@ export default function HomeScreen({ onTagPhone }: { onTagPhone?: () => void } =
 
       {errorNote !== null ? (
         <Notice tone="danger" title={phase === 'error' ? "The check didn't finish" : 'HomeNet hit a problem'}>
-          {phase === 'error' ? `${errorNote} Check that Wi-Fi is on and connected, then try again.` : errorNote}
+          {errorNote}
         </Notice>
       ) : null}
 
@@ -140,7 +141,7 @@ export default function HomeScreen({ onTagPhone }: { onTagPhone?: () => void } =
           >
             {"Tag a phone to see who's home: pick it on the Devices tab and fill in Whose phone is this?. Tip: reserve that phone's IP address in your router so HomeNet always recognises it."}
           </Notice>
-          {devices.length === 0 ? (
+          {devices.length === 0 || lastScan !== null ? (
             <Text variant="meta" tone="muted">
               Run a check to see who's home.
             </Text>

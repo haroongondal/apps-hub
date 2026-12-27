@@ -151,6 +151,8 @@ export interface HopMetrics {
   jitterMs: number | null;
   /** failed/total × 100 over the whole burst. */
   packetLossPct: number;
+  /** How many probes went unanswered. */
+  lostProbes: number;
 }
 
 /** One completed PingEngine hop burst. */

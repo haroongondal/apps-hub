@@ -89,6 +89,7 @@ export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter
   const { store } = useNetworkScan();
   const [log, setLog] = useState<ConnectionRun[]>([]);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [probes, setProbes] = useState<{ done: number; total: number } | null>(null);
 
   const loadLog = useCallback(async (): Promise<void> => {
     if (!store) return;
@@ -108,12 +109,13 @@ export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter
     setPhase('running');
     setNote(null);
     setOutput(null);
+    setProbes(null);
     try {
       const ping = new PingEngine(bindingProxy);
       const dns = new DnsBenchmark(bindingProxy);
-      // SPEC §5: sequential bursts, gateway → 1.1.1.1 → 8.8.8.8, then DNS.
+      // SPEC §5: the three bursts run side by side, with DNS beside them.
       const [report, dnsResult] = await Promise.all([
-        ping.pingAll(),
+        ping.pingAll({ onProbe: (done, total) => setProbes({ done, total }) }),
         dns.benchmark().catch((): DnsBenchmarkResult => ({
           hostname: 'example.com',
           resolveMs: null,
@@ -205,9 +207,9 @@ export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter
         />
         {running ? (
           <View style={{ gap: space.sm }}>
-            <Progress value={null} />
-            <Text variant="meta" tone="muted" accessibilityLiveRegion="polite">
-              Measuring your router, then the internet, then DNS
+            <Progress value={probes === null ? null : probes.done / probes.total} />
+            <Text variant="meta" tone="muted">
+              {probes === null ? 'Measuring your router, the internet and DNS' : `Measuring your router, the internet and DNS: ${probes.done} of ${probes.total} probes done`}
             </Text>
           </View>
         ) : null}

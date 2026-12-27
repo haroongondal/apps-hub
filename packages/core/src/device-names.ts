@@ -125,7 +125,8 @@ export function portsOf(csv: string): number[] {
  * nothing to the owner, but by the same plain guess the new-device notice uses ("Probably an iPhone or iPad"); the row
  * keeps the address in its subtitle, and `named` false offers "Name it".
  */
-export function listNameFor(device: StoredDevice): { name: string; named: boolean } {
+export function listNameFor(device: StoredDevice, gatewayIp?: string | null): { name: string; named: boolean } {
+  if (device.lastIp === gatewayIp && !device.customName) return { name: 'Your router', named: true };
   const shown = displayNameFor(device);
   if (shown !== device.lastIp || device.customName === device.lastIp) return { name: shown, named: true };
   const ports = portsOf(device.openPortsCsv);

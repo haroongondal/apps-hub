@@ -163,6 +163,46 @@ export interface ReconcileResult {
   knownCount: number;
 }
 
+/** The most recently scanned network as saved: nothing in it counts as seen, because nothing was checked now. */
+export async function loadLastScan(store: DeviceStore): Promise<{ network: StoredNetwork; devices: ReconciledDevice[] } | null> {
+  const [network] = await store.listNetworks();
+  if (!network) return null;
+  const rows = await store.listDevices(network.networkId);
+  if (rows.length === 0) return null;
+  return { network, devices: rows.map((row) => ({ ...row, isNew: false, seenThisScan: false })) };
+}
+
+/** A device unseen for longer than this is folded away as old. */
+export const OLD_DEVICE_DAYS = 30;
+
+/**
+ * Splits a list into what to show (live first, then the latest seen) and what is old. Age counts back from the last scan,
+ * never from today: not scanning says nothing about a device. The router, anything the newest scan saw and anything with
+ * no last-seen time are never old. `removable` leaves out every old device the person did something with: a name, an
+ * owner tag, trust or a hardware address.
+ */
+export function splitOldDevices(
+  devices: readonly ReconciledDevice[],
+  lastScanAt: number | null,
+  gatewayIp: string | null,
+): { recent: ReconciledDevice[]; old: ReconciledDevice[]; removable: ReconciledDevice[] } {
+  const sorted = [...devices].sort(
+    (a, b) => Number(b.seenThisScan) - Number(a.seenThisScan) || b.lastSeenAt - a.lastSeenAt,
+  );
+  const isOld = (d: ReconciledDevice): boolean =>
+    lastScanAt !== null &&
+    !d.seenThisScan &&
+    d.lastIp !== gatewayIp &&
+    d.lastSeenAt > 0 &&
+    lastScanAt - d.lastSeenAt > OLD_DEVICE_DAYS * 86_400_000;
+  const old = sorted.filter(isOld);
+  return {
+    recent: sorted.filter((d) => !isOld(d)),
+    old,
+    removable: old.filter((d) => !d.customName?.trim() && !d.person?.trim() && !d.isTrusted && !d.mac),
+  };
+}
+
 /** Outcome criterion for turning a probe into a stored device. */
 export function isDeviceWorthy(outcome: ProbeOutcome): boolean {
   return outcome === 'open' || outcome === 'refused';

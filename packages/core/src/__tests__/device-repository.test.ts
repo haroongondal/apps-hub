@@ -16,6 +16,9 @@ import {
   deriveIdentityKey,
   hashNetworkId,
   isDeviceWorthy,
+  loadLastScan,
+  splitOldDevices,
+  type ReconciledDevice,
   networkLabel,
   normalizeNetworkName,
   openPortsCsvFor,
@@ -461,4 +464,78 @@ test('reconcileScan cleans the SSDP SERVER text like a device name, new or known
   assert.equal(by.get('192.168.7.5'), 'Bankofficial UPnP ' + 'y'.repeat(46));
   assert.equal(by.get('192.168.7.6'), null);
   assert.equal(by.get('192.168.7.7'), 'Linux/3.14 UPnP/1.0');
+});
+
+const DAY = 86_400_000;
+
+function row(id: number, over: Partial<ReconciledDevice> = {}): ReconciledDevice {
+  return {
+    id, networkId: 'net', identityKey: `k${id}`, lastIp: `192.168.1.${id}`, hostname: null, customName: null, vendorOrModel: null,
+    openPortsCsv: '', mdnsServicesCsv: '', isTrusted: false, firstSeenAt: 0, lastSeenAt: 100 * DAY, mdnsName: null, friendlyName: null,
+    model: null, netbiosName: null, person: null, mac: null, isNew: false, seenThisScan: false, ...over,
+  };
+}
+
+test('live devices come first, and only those unseen for over 30 days before the last scan are old', () => {
+  const scan = 100 * DAY;
+  const { recent, old } = splitOldDevices(
+    [row(1, { lastSeenAt: scan - DAY }), row(2, { lastSeenAt: scan - 31 * DAY }), row(3, { seenThisScan: true }), row(4, { lastSeenAt: scan - 30 * DAY })],
+    scan,
+    null,
+  );
+  assert.deepEqual(recent.map((d) => d.id), [3, 1, 4]);
+  assert.deepEqual(old.map((d) => d.id), [2]);
+});
+
+test('removing old devices keeps every one the person named, tagged, trusted or gave an address', () => {
+  const old = { lastSeenAt: DAY };
+  const { removable, old: all } = splitOldDevices(
+    [row(1, old), row(2, { ...old, customName: 'TV' }), row(3, { ...old, person: 'Sara' }), row(4, { ...old, isTrusted: true }), row(5, { ...old, mac: 'AA:BB:CC:DD:EE:FF' })],
+    100 * DAY,
+    null,
+  );
+  assert.equal(all.length, 5);
+  assert.deepEqual(removable.map((d) => d.id), [1]);
+});
+
+test('age is measured from the last scan, so a long gap without scanning folds nothing away', (t) => {
+  const scan = 100 * DAY;
+  const rows = [row(1, { lastSeenAt: scan }), row(2, { lastSeenAt: scan - 2 * DAY })];
+  // Opened 31 days later, and with the clock set far back and far ahead: the answer is the same.
+  for (const now of [scan + 31 * DAY, 0, scan + 3650 * DAY]) {
+    t.mock.method(Date, 'now', () => now);
+    assert.deepEqual(splitOldDevices(rows, scan, null).old, [], `now ${now}`);
+  }
+});
+
+test('the router and whatever the newest scan saw are never offered for removal', () => {
+  const scan = 100 * DAY;
+  const { old, removable } = splitOldDevices(
+    [
+      row(1, { lastSeenAt: DAY }),
+      // Seen in the newest scan, or later than it because the clock moved back.
+      row(2, { lastSeenAt: scan }),
+      row(3, { lastSeenAt: scan + 90 * DAY }),
+      row(4, { seenThisScan: true, lastSeenAt: DAY }),
+    ],
+    scan,
+    '192.168.1.1',
+  );
+  assert.deepEqual(old, []);
+  assert.deepEqual(removable, []);
+});
+
+test('nothing is old without a last-seen time or before any scan', () => {
+  assert.deepEqual(splitOldDevices([row(2, { lastSeenAt: 0 }), row(3, { lastSeenAt: Number.NaN })], 100 * DAY, null).old, []);
+  assert.deepEqual(splitOldDevices([row(2, { lastSeenAt: DAY })], null, null).old, []);
+});
+
+test('the last scan comes back on opening, marked as not live', async () => {
+  const store = new FakeStore();
+  assert.equal(await loadLastScan(store), null);
+  const host: DiscoveredHost = { ip: '192.168.1.5', isReachable: true, rttMs: 3, winningPort: 80, outcome: 'open' };
+  await reconcileScan({ networkId: 'net', gatewayIp: '192.168.1.1', subnetCidr: '192.168.1.0/24', hosts: [host], enrichmentByIp: {} }, store, 5000);
+  const last = await loadLastScan(store);
+  assert.equal(last?.network.lastScannedAt, 5000);
+  assert.deepEqual(last?.devices.map((d) => [d.lastIp, d.seenThisScan, d.isNew]), [['192.168.1.5', false, false]]);
 });

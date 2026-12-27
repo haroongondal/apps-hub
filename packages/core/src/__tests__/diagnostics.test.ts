@@ -22,6 +22,7 @@ import {
   summarizeWan,
   triggeredChecks,
 } from '../diagnostics.ts';
+import { PROBES_PER_HOP, computeHopMetrics } from '../ping-engine.ts';
 import type {
   DiagnosticConclusion,
   DiagnosticInput,
@@ -36,8 +37,9 @@ function hop(
   avgRttMs: number | null,
   jitterMs: number | null,
   packetLossPct: number,
+  lostProbes: number = packetLossPct > 0 ? 3 : 0,
 ): HopMetrics {
-  return { avgRttMs, jitterMs, packetLossPct };
+  return { avgRttMs, jitterMs, packetLossPct, lostProbes };
 }
 
 function input(fields: {
@@ -292,4 +294,28 @@ test('triggeredChecks() emits human-readable trigger lines', () => {
     'Gateway packet loss 4.0% > 2%',
   ]);
   assert.equal(triggeredChecks(input({ gateway: hop(3, 1, 0) }), T).length, 0);
+});
+
+/** Metrics of one hop that lost `lost` of the probes the engine really sends. */
+function measured(lost: number): HopMetrics {
+  return computeHopMetrics(
+    Array.from({ length: PROBES_PER_HOP }, (_, index) => ({
+      index,
+      port: 53,
+      outcome: index < lost ? ('timeout' as const) : ('open' as const),
+      rttMs: index < lost ? null : 10,
+    })),
+  );
+}
+
+test('a loss verdict needs at least 3 lost probes, to the router or to the internet', () => {
+  for (const lost of [0, 1, 2]) {
+    assert.equal(analyze(input({ gateway: measured(lost), wan: [measured(0), measured(0)] })), 'HEALTHY', `router, ${lost} lost`);
+    assert.equal(analyze(input({ gateway: measured(0), wan: [measured(0), measured(lost)] })), 'HEALTHY', `internet, ${lost} lost`);
+    assert.deepEqual(diagnose(input({ gateway: measured(lost), wan: [measured(lost)] })).reasons, []);
+  }
+  assert.equal(analyze(input({ gateway: measured(3), wan: [measured(0)] })), 'LOCAL_WIFI_CONGESTION');
+  assert.equal(analyze(input({ gateway: measured(0), wan: [measured(0), measured(3)] })), 'ISP_WAN_DEGRADATION');
+  // One lost on each internet server is two different paths, not two losses on one.
+  assert.equal(analyze(input({ wan: [measured(2), measured(2)] })), 'HEALTHY');
 });

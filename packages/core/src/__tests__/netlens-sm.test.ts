@@ -149,22 +149,27 @@ test('ping engine: RST and open probes carry their RTT, only timeouts, unreachab
     }
     const hops = native.gateway ? 3 : 2;
     assert.equal(report.hops.length, hops, `seed ${seed}`);
-    let k = 0;
     for (const hop of report.hops) {
+      // Hops run side by side, so each one's script is read by its own address.
+      const own = script.filter((s) => s.ip === hop.targetIp);
+      let k = 0;
       assert.equal(hop.samples.length, PROBES_PER_HOP);
       const rtts: number[] = [];
       for (const s of hop.samples) {
-        const want = script[k++];
+        const want = own[k++];
         const carries = (want.kind === 'open' || want.kind === 'refused');
         assert.equal(s.rttMs, carries ? want.rtt : null, `seed ${seed} sample ${k}: ${want.kind}`);
         // A probe the bridge failed is recorded as unreachable, never as an RST from a live host.
         if (want.kind === 'throw') assert.equal(s.outcome, 'unreachable', `seed ${seed} sample ${k}`);
         if (carries) rtts.push(want.rtt);
       }
-      assert.equal(hop.metrics.packetLossPct, ((PROBES_PER_HOP - rtts.length) / PROBES_PER_HOP) * 100, `seed ${seed}`);
+      // A port that never answered, beside one that did, is not counted.
+      const answering = new Set(own.filter((s) => s.kind === 'open' || s.kind === 'refused').map((s) => s.port));
+      const counted = answering.size === 0 ? PROBES_PER_HOP : own.filter((s) => answering.has(s.port)).length;
+      assert.equal(hop.metrics.packetLossPct, ((counted - rtts.length) / counted) * 100, `seed ${seed}`);
       assert.equal(hop.metrics.avgRttMs, rtts.length ? rtts.reduce((a, b) => a + b, 0) / rtts.length : null);
     }
-    assert.equal(k, script.length);
+    assert.equal(report.hops.flatMap((h) => h.samples).length, script.length, `seed ${seed}`);
   }
 });
 

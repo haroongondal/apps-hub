@@ -1,7 +1,7 @@
 /**
  * PingEngine — FR-3 hop measurement runtime (SPEC §5, Phase 2).
  *
- * Each hop fires 10 sequential TCP handshake probes 200ms apart through the
+ * Each hop fires 30 sequential TCP handshake probes 200ms apart; the hops run side by side, through the
  * injected native binding. HARD RULE forwarded from native (AGENTS.md #2):
  * both an `open` connect AND a `refused` reply (TCP RST carrier) count as a
  * valid RTT measurement; only `timeout` / `unreachable` samples (and a probe the bridge fails) count as
@@ -17,8 +17,8 @@ import type {
 } from './model.ts';
 import type { NetLensNativeBinding } from './native-binding.ts';
 
-/** Sequential probes per hop (SPEC §5). */
-export const PROBES_PER_HOP = 10;
+/** Sequential probes per hop (SPEC §5): enough that one or two lost ones stay within ordinary noise. */
+export const PROBES_PER_HOP = 30;
 /** Gap between consecutive probes inside a burst (SPEC §5). */
 export const DEFAULT_PROBE_INTERVAL_MS = 200;
 /** Gateway burst rotates SPEC §5's useful router ports ("80/53/443"). */
@@ -45,6 +45,7 @@ export function isRttCarryingOutcome(outcome: ProbeOutcome): boolean {
  *   jitterMs     = mean of |rtt[i] - rtt[i-1]| over consecutive valid RTTs
  *                  (`zipWithNext { a,b -> abs(a-b) }.average()` in the SPEC)
  *   packetLossPct= failedCount / total × 100
+ * A port that never answered, on a hop where another port did, is filtered by the router: its probes are not counted.
  */
 export function computeHopMetrics(
   samples: readonly PingProbeSample[],
@@ -53,12 +54,12 @@ export function computeHopMetrics(
   for (const sample of samples) {
     if (sample.rttMs !== null) rtts.push(sample.rttMs);
   }
-  const packetLossPct =
-    samples.length === 0
-      ? 0
-      : ((samples.length - rtts.length) / samples.length) * 100;
+  const answering = new Set(samples.filter((s) => s.rttMs !== null).map((s) => s.port));
+  const counted = answering.size === 0 ? samples.length : samples.filter((s) => answering.has(s.port)).length;
+  const lostProbes = counted - rtts.length;
+  const packetLossPct = counted === 0 ? 0 : (lostProbes / counted) * 100;
   if (rtts.length === 0) {
-    return { avgRttMs: null, jitterMs: null, packetLossPct };
+    return { avgRttMs: null, jitterMs: null, packetLossPct, lostProbes };
   }
   const avgRttMs = rtts.reduce((sum, rtt) => sum + rtt, 0) / rtts.length;
   let jitterMs: number | null = null;
@@ -69,7 +70,7 @@ export function computeHopMetrics(
     }
     jitterMs = diffSum / (rtts.length - 1);
   }
-  return { avgRttMs, jitterMs, packetLossPct };
+  return { avgRttMs, jitterMs, packetLossPct, lostProbes };
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -79,7 +80,7 @@ function defaultSleep(ms: number): Promise<void> {
 }
 
 export interface PingEngineOptions {
-  /** Sequential probes per burst. Default 10 (SPEC §5). */
+  /** Sequential probes per burst. Default 30 (SPEC §5). */
   probeCount?: number;
   /** Pause between consecutive probes. Default 200ms (SPEC §5). */
   intervalMs?: number;
@@ -100,6 +101,8 @@ export interface PingRunOptions {
    * gracefully to WAN-only measurement (NFR-3), never to an exception.
    */
   gatewayIp?: string | null;
+  /** Called after every probe, with how many of the run's probes are done. */
+  onProbe?: (done: number, total: number) => void;
 }
 
 export class PingEngine {
@@ -110,7 +113,7 @@ export class PingEngine {
   }
 
   /**
-   * Measure the three FR-3 hops in order: gateway → 1.1.1.1:53 → 8.8.8.8:53.
+   * Measure the three FR-3 hops side by side: gateway, 1.1.1.1:53, 8.8.8.8:53.
    * Probes are strictly sequential inside a burst so consecutive-RTT jitter
    * stays meaningful.
    */
@@ -125,7 +128,10 @@ export class PingEngine {
       wanTimeoutMs = WAN_PROBE_TIMEOUT_MS,
       sleep = defaultSleep,
       gatewayIp,
+      onProbe,
     } = options;
+    let done = 0;
+    let total = 0;
 
     const runProbe = async (
       hop: PingHopName,
@@ -149,6 +155,8 @@ export class PingEngine {
           outcome: result.outcome,
           rttMs: carrying ? result.rttMs : null,
         });
+        done += 1;
+        onProbe?.(done, total);
       }
       return {
         hop,
@@ -160,37 +168,17 @@ export class PingEngine {
       };
     };
 
-    const hops: PingHopResult[] = [];
-    let gateway: PingHopResult | null = null;
-
     const effectiveGateway =
       gatewayIp !== undefined ? gatewayIp : await this.detectGatewayIp();
-    if (effectiveGateway) {
-      gateway = await runProbe(
-        'gateway',
-        effectiveGateway,
-        gatewayPorts,
-        gatewayTimeoutMs,
-      );
-      hops.push(gateway);
-    }
-
-    hops.push(
-      await runProbe(
-        'wan_cloudflare',
-        CLOUDFLARE_DNS_TARGET.ip,
-        [CLOUDFLARE_DNS_TARGET.port],
-        wanTimeoutMs,
-      ),
-    );
-    hops.push(
-      await runProbe(
-        'wan_google',
-        GOOGLE_DNS_TARGET.ip,
-        [GOOGLE_DNS_TARGET.port],
-        wanTimeoutMs,
-      ),
-    );
+    total = probeCount * (effectiveGateway ? 3 : 2);
+    const [gateway, cloudflare, google] = await Promise.all([
+      effectiveGateway
+        ? runProbe('gateway', effectiveGateway, gatewayPorts, gatewayTimeoutMs)
+        : null,
+      runProbe('wan_cloudflare', CLOUDFLARE_DNS_TARGET.ip, [CLOUDFLARE_DNS_TARGET.port], wanTimeoutMs),
+      runProbe('wan_google', GOOGLE_DNS_TARGET.ip, [GOOGLE_DNS_TARGET.port], wanTimeoutMs),
+    ]);
+    const hops = gateway ? [gateway, cloudflare, google] : [cloudflare, google];
 
     return { hops, gateway };
   }

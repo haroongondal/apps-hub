@@ -67,14 +67,17 @@ apps-hub/
 Returns `{ localIp: string, cidrPrefix: number, gatewayIp: string | null }`.
 
 - **Android (Kotlin):**
-  - `ConnectivityManager.getActiveNetwork()` → `getLinkProperties(network)`.
+  - The Wi-Fi or Ethernet network (`getActiveNetwork()` when it is one) → `getLinkProperties(network)`.
+    Never a VPN or the mobile network; with neither, `null`, as on iOS.
+  - The phone's own hotspot: with no active network at all, a `wlan`/`ap`/`swlan`/`softap` interface
+    with a private IPv4 address, `gatewayIp` `null`.
   - IPv4 `LinkAddress` → `localIp` + `prefixLength` → `cidrPrefix`.
   - Gateway = first `route.isDefaultRoute` gateway address.
   - **CRITICAL:** do NOT use deprecated `WifiManager.getConnectionInfo()`.
-  - Resilience fallback (NFR-3): if active network is absent but a legacy
-    `NetworkInterface.getNetworkInterfaces()` IPv4 non-loopback iface exists,
-    return it with `cidrPrefix` derived from the interface prefix; `gatewayIp`
-    computed from interface route table when available, else `null`.
+  - Resilience fallback (NFR-3): only with no `ConnectivityManager`, the first IPv4
+    non-loopback `NetworkInterface`, with `gatewayIp` `null`.
+  - `startTcpScan` rejects with `VPN_TAKES_LAN` when the VPN refuses a Wi-Fi socket and
+    routes the subnet itself: its answers would be saved as devices.
 
 - **iOS (Swift):**
   - POSIX `getifaddrs()`, filter `en0` + `AF_INET` → `localIp`; `ifa_netmask`
@@ -316,15 +319,16 @@ clears the custom name; forgetting removes the network and its devices), and
 
 ## 5. Diagnostic Engine ("Why is my Wi-Fi slow?" — Phase 2)
 
-- Execute 10 sequential probes (200ms interval):
+- Execute 30 sequential probes per hop (200ms interval), the three hops side by side:
   1. `gatewayIp` (TCP port 80/53/443 or `isReachable`)
   2. `1.1.1.1:53` (Cloudflare TCP handshake latency)
   3. `8.8.8.8:53` (Google DNS TCP handshake latency)
 - **Metrics:** `avgRttMs = rtts.average()`; `jitterMs = rtts.zipWithNext { a, b -> abs(a-b) }.average()`;
   `packetLossPct = failedCount / total * 100`.
+  A hop's loss counts only when it is over 2% AND at least 3 probes were lost.
 - **Diagnosis heuristic:**
-  - gateway `avgRttMs > 30` OR `jitterMs > 15` OR `packetLossPct > 2` → `LOCAL_WIFI_CONGESTION`
-  - else WAN `avgRttMs > 120` OR `packetLossPct > 2` → `ISP_WAN_DEGRADATION`
+  - gateway `avgRttMs > 30` OR `jitterMs > 15` OR loss → `LOCAL_WIFI_CONGESTION`
+  - else WAN `avgRttMs > 120` OR loss → `ISP_WAN_DEGRADATION`
   - else `dnsResolveMs > 150` → `SLOW_DNS_SERVER`
   - else `HEALTHY`
 - TCP handshake RTT counts **both** a successful connect and `ECONNREFUSED`
