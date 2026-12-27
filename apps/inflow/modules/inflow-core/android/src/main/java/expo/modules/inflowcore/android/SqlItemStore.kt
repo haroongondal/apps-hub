@@ -648,7 +648,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
 
     private fun usable(x: String) = "CASE WHEN ${GENERIC_SQL(x)} THEN NULL ELSE $x END"
 
-    // A short code (num: plus at most 6 digits) is named after its bank: the account text of its newest transaction without the trailing digits ("Alfalah 2310" is "Alfalah").
+    // A short code (num: plus at most 6 digits) is named after its bank: the account text of its newest transaction without the trailing digits ("Alfalah 4321" is "Alfalah").
     private fun bank(k: String) =
       "CASE WHEN $k LIKE 'num:%' AND length($k) <= 10 THEN (SELECT NULLIF(trim(rtrim(t.account, '0123456789')), '') FROM items b " +
         "JOIN txn_sources s ON s.item_id = b.id JOIN txns t ON t.id = s.txn_id WHERE b.sender_key = $k ORDER BY t.at DESC, t.id DESC LIMIT 1) END"

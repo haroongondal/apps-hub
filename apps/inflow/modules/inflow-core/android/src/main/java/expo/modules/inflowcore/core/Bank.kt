@@ -32,10 +32,10 @@ object Accounts {
 object BankParser {
   private val FLAGS = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
   private const val AMT = "PKR\\s+([\\d,]+(?:\\.\\d+)?)"
-  // Masked account numbers (0847-1***2310): only the last four digits are kept.
+  // Masked account numbers (0123-1***4321): only the last four digits are kept.
   private const val ACCT = "A/C:?\\s*[\\d*\\-x]*?(\\d{4})(?![\\d*\\-x])"
 
-  // "... Credited to your A/C: 0847-1***2310 on 30-Nov-26 at 10:29:27": the SMS can come half an hour late, so the stated time lets its email join it.
+  // "... Credited to your A/C: 0123-1***4321 on 30-Nov-26 at 10:29:27": the SMS can come half an hour late, so the stated time lets its email join it.
   private val ALFALAH_CREDIT = Regex("$AMT\\s+Credited\\s+to\\s+your\\s+$ACCT(?:\\s+on\\s+(\\d{1,2}-[A-Za-z]{3}-\\d{2})\\s+at\\s+(\\d{1,2}:\\d{2}:\\d{2}))?", FLAGS)
   private val ALFALAH_DEBIT = Regex(
     "Debit\\s+Card\\s+against\\s+$ACCT\\s+is\\s+charged\\s+for\\s+$AMT\\s+on\\s+.+?\\s+at\\s+\\d{1,2}:\\d{2}(?::\\d{2})?\\s+at\\s+(.+?)\\.?\\s*$",
@@ -63,7 +63,7 @@ object BankParser {
     FLAGS,
   )
   // Alfalah's "Account Transaction Details" email, any type (POS, Funds Transfer, Bill Payment, IBFT ...): Tax/Charges also shows "PKR 0.0000/-",
-  // so the amount must follow the Amount label. The masked number may carry a dash (****0847-1******2310). Each part is atomic, as above.
+  // so the amount must follow the Amount label. The masked number may carry a dash (****0123-1******4321). Each part is atomic, as above.
   private val ALFALAH_EMAIL = Regex(
     "Account/IBAN\\s+[\\d*\\-]*?(\\d{4})(?![\\d*\\-])(?>.*?Transaction\\s+Type\\s+([A-Za-z][A-Za-z &/\\-]*?)\\s*(?:\\n|Tax\\b|Orbits\\b|Amount\\b))" +
       ".*?\\bAmount\\s+$EMAIL_AMT\\s*/-",

@@ -30,7 +30,7 @@ class EmailFuzzTest {
   }
 
   // Grammar: headers, charsets, transfer encodings, nesting and attachments around one known line.
-  private val marker = "Transaction ID: 1430551744"
+  private val marker = "Transaction ID: 1122334455"
 
   private data class Message(val raw: String, val readable: Boolean)
 

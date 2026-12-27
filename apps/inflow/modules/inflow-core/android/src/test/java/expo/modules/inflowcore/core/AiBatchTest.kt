@@ -52,10 +52,10 @@ class AiBatchTest {
   @Test fun userPromptListsIdsAccountsAndDate() {
     val prompt = AiBatch.user(
       listOf(input(41, "PKR 500 sent", title = "Alert"), input(42, "see you at 5", sender = null)),
-      listOf("Alfalah 2310", "UBL 1733"), now, karachi,
+      listOf("Alfalah 4321", "UBL 8765"), now, karachi,
     )
     assertTrue(prompt.contains("\"id\":41") && prompt.contains("\"id\":42"))
-    assertTrue(prompt.contains("Alfalah 2310") && prompt.contains("UBL 1733"))
+    assertTrue(prompt.contains("Alfalah 4321") && prompt.contains("UBL 8765"))
     assertTrue(prompt, prompt.contains("2026-11-14T10:30") && prompt.contains("Saturday") && prompt.contains("Asia/Karachi"))
     assertTrue(prompt.contains("PKR 500 sent") && prompt.contains("Alert"))
   }
@@ -126,11 +126,11 @@ class AiBatchTest {
   }
 
   @Test fun parsesValidReply() {
-    val batch = listOf(input(1, "Paid PKR 1,500.50 to Dr Khan with card 2310"), input(2, "Call me tomorrow at 11:00"))
+    val batch = listOf(input(1, "Paid PKR 1,500.50 to Dr Khan with card 4321"), input(2, "Call me tomorrow at 11:00"))
     val r = AiBatch.parse(
       reply(
         """{"id":1,"kind":"money","summary":"Card payment of 1,500.50 to Dr Khan.","importance":"high",
-          "money":{"direction":"out","own":false,"amount":1500.50,"currency":"pkr","account":"Alfalah 2310","counterparty":"Dr Khan","category":"health"},
+          "money":{"direction":"out","own":false,"amount":1500.50,"currency":"pkr","account":"Alfalah 4321","counterparty":"Dr Khan","category":"health"},
           "todos":[],"tags":["Medical","receipt"]}""",
         """{"id":2,"kind":"reminder","summary":"Ali wants a call.","importance":"normal","money":null,
           "todos":[{"text":"Call Ali","due":"2026-11-15T11:00"}],"tags":[]}""",
@@ -140,7 +140,7 @@ class AiBatchTest {
     assertEquals(2, r.size)
     val a = r[0]
     assertEquals(AiResult(1, Kind.MONEY, "Card payment of 1,500.50 to Dr Khan.", Importance.HIGH, a.money, emptyList(), listOf("Medical", "receipt")), a)
-    assertEquals(AiMoney(Direction.OUT, false, 150_050, "PKR", "Alfalah 2310", "Dr Khan", "Health"), a.money)
+    assertEquals(AiMoney(Direction.OUT, false, 150_050, "PKR", "Alfalah 4321", "Dr Khan", "Health"), a.money)
     val b = r[1]
     assertEquals(Kind.REMINDER, b.kind)
     assertNull(b.money)

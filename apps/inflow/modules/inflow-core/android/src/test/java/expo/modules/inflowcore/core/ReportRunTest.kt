@@ -39,7 +39,7 @@ class ReportRunTest {
     {"currencies":[{"currency":"PKR","totals":{"in":0,"out":1500.5,"net":-1500.5,"count":1},
       "own":{"in":0,"out":0,"transfers":[]},
       "categories":[{"name":"Food & dining","direction":"out","amount":1500.5,"count":1,"share":100,"change":null}],
-      "parties":[{"name":"KFC","in":0,"out":1500.5,"count":1}],"accounts":[{"name":"Alfalah 2310","in":0,"out":1500.5,"count":1}],
+      "parties":[{"name":"KFC","in":0,"out":1500.5,"count":1}],"accounts":[{"name":"Alfalah 4321","in":0,"out":1500.5,"count":1}],
       "daily":[{"date":"$date","out":1500.5}],"largest":[{"date":"$date","name":"KFC","amount":1500.5,"category":"Food & dining"}],
       "fees":{"amount":0,"count":0},"cash":{"amount":0,"count":0}}],
      "insights":["You spent 1,500.50 on food."]}
@@ -65,7 +65,7 @@ class ReportRunTest {
   ) { id, headline -> allNotified += id to headline }
 
   private fun addTxn(local: String, minor: Long = 150_050) {
-    store.txnList += Txn(txnId++, Direction.OUT, minor, "PKR", "Alfalah 2310", "KFC", null, at(local), false, false, null, setOf(Channel.SMS), category = "Food & dining")
+    store.txnList += Txn(txnId++, Direction.OUT, minor, "PKR", "Alfalah 4321", "KFC", null, at(local), false, false, null, setOf(Channel.SMS), category = "Food & dining")
   }
 
   private val week1 = ReportSchedule.lastWeek(at("2025-11-16T21:30:00"), karachi)   // 9 Nov 21:00 .. 16 Nov 21:00

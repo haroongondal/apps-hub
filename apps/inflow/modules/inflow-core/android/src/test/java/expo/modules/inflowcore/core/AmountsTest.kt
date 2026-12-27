@@ -16,9 +16,9 @@ class AmountsTest {
   }
 
   @Test fun maskedAccountNeverJoinsItsDigitRuns() {
-    val found = Amounts.inText("A/C: 0847-1***2310")
-    assertEquals(setOf(84_700L, 100L, 231_000L), found)
-    assertTrue(found.all { it <= 231_000L })
+    val found = Amounts.inText("A/C: 0123-1***4321")
+    assertEquals(setOf(12_300L, 100L, 432_100L), found)
+    assertTrue(found.all { it <= 432_100L })
   }
 
   @Test fun lakhGroupingReadsAsOneNumber() {

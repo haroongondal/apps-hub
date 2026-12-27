@@ -18,7 +18,7 @@ class EmailIngestTest {
   private val subject = "Transaction Successful"
   private val posEmail = Samples.ALFALAH_EMAIL
   private val debitSms =
-    "Dear Customer,\nYour Debit Card against A/C: 0847-1***2310 is charged for PKR 1,700.00 on 12-Nov-26 at 16:23:38 at SHAAFI INTERNATIONAL HOSPIslamabad PK."
+    "Dear Customer,\nYour Debit Card against A/C: 0123-1***4321 is charged for PKR 1,700.00 on 12-Nov-26 at 16:23:38 at SAMPLE INTERNATIONAL HOSPIslamabad PK."
 
   private fun notification(subject: String = this.subject, snippet: String = "Your transaction was successful.", at: Long = t0) = RawNotification(
     pkg = gm, appLabel = "Gmail", key = "0|$gm|1|null|10001", postTime = at,
@@ -82,7 +82,7 @@ class EmailIngestTest {
     assertNotNull(store.items.values.single { it.capture.pkg == gm }.emailText)
     val txn = ledgerStore.txns.values.single()
     assertEquals(setOf(Channel.SMS, Channel.EMAIL), txn.channels)
-    assertEquals("FT263160G6MC4S12", txn.txId)
+    assertEquals("FT26316TESTTEST1", txn.txId)
   }
 
   @Test fun claimedTwinWithTxnGainsEmailChannel() {

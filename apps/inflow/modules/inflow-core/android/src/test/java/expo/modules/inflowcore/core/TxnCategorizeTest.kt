@@ -18,7 +18,7 @@ class TxnCategorizeTest {
   private val t0 = Instant.parse("2026-11-14T05:30:00Z").toEpochMilli()
   private val store = MemoryLedgerStore()
 
-  private fun add(direction: Direction = Direction.OUT, amount: Long = 150_050, name: String? = "KFC", at: Long = t0, account: String = "Alfalah 2310"): Long =
+  private fun add(direction: Direction = Direction.OUT, amount: Long = 150_050, name: String? = "KFC", at: Long = t0, account: String = "Alfalah 4321"): Long =
     store.add(Parsed(direction, amount, "PKR", account, name, null), at, false)
 
   private fun txn(id: Long) = store.get(id)!!
@@ -84,7 +84,7 @@ class TxnCategorizeTest {
 
   @Test fun userHasOneLinePerTxnAndNoItemText() {
     val a = add(name = "KFC")
-    val b = add(Direction.IN, 5_000_000, name = null, account = "UBL 1733")
+    val b = add(Direction.IN, 5_000_000, name = null, account = "UBL 8765")
     store.addSource(a, 77, Channel.SMS, null, t0)
     val u = TxnCategorize.Prompt.user(listOf(txn(a), txn(b)), karachi)
     assertFalse(u.contains("itemIds"))
@@ -95,7 +95,7 @@ class TxnCategorizeTest {
     assertEquals("out", first["direction"]!!.jsonPrimitive.content)
     assertEquals("1500.50", first["amount"]!!.jsonPrimitive.content)
     assertEquals("PKR", first["currency"]!!.jsonPrimitive.content)
-    assertEquals("Alfalah 2310", first["account"]!!.jsonPrimitive.content)
+    assertEquals("Alfalah 4321", first["account"]!!.jsonPrimitive.content)
     assertEquals("KFC", first["name"]!!.jsonPrimitive.content)
     assertEquals("2026-11-14", first["date"]!!.jsonPrimitive.content)
     val second = Json.parseToJsonElement(lines[1]).jsonObject

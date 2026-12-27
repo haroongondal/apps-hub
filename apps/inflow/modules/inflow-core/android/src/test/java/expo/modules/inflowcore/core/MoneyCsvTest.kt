@@ -14,7 +14,7 @@ class MoneyCsvTest {
   private var id = 1L
 
   private fun txn(
-    minor: Long = 805_050, name: String? = "K-Electric", label: String? = null, account: String = "Alfalah 0123456789012310", category: String? = "Bills & utilities",
+    minor: Long = 805_050, name: String? = "K-Electric", label: String? = null, account: String = "Alfalah 0123456789014321", category: String? = "Bills & utilities",
     dir: Direction = Direction.OUT, own: Boolean = false, channels: Set<Channel> = setOf(Channel.SMS), byAi: Boolean = false, local: String = "2026-11-12T23:30:00",
   ) = Txn(id++, dir, minor, "PKR", account, name, "TX123", at(local), own, false, null, channels, category = category, label = label, byAi = byAi)
 
@@ -24,12 +24,12 @@ class MoneyCsvTest {
     val csv = MoneyCsv.build(listOf(txn()), karachi)
     assertTrue(csv.startsWith("﻿date,direction,amount,currency,counterparty,account,category,source,own transfer\r\n"))
     assertTrue(csv.endsWith("\r\n"))
-    assertEquals("2026-11-12,out,8050.50,PKR,K-Electric,Alfalah ****2310,Bills & utilities,SMS,no", rows(txn())[1])
+    assertEquals("2026-11-12,out,8050.50,PKR,K-Electric,Alfalah ****4321,Bills & utilities,SMS,no", rows(txn())[1])
   }
 
   @Test fun theOwnersSavedNameWinsAndUrduIsKeptAsIs() {
     val r = rows(txn(name = "IBFT 0300", label = "علی بھائی‌جان", dir = Direction.IN, minor = 100, category = null))[1]
-    assertEquals("2026-11-12,in,1.00,PKR,علی بھائی‌جان,Alfalah ****2310,,SMS,no", r)
+    assertEquals("2026-11-12,in,1.00,PKR,علی بھائی‌جان,Alfalah ****4321,,SMS,no", r)
   }
 
   @Test fun rfc4180QuotingForCommasQuotesAndNewlines() {

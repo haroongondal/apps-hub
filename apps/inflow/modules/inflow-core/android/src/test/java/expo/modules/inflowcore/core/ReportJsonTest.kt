@@ -19,7 +19,7 @@ class ReportJsonTest {
   private val period = Period(ReportKind.WEEKLY, at("2025-11-09T21:00:00"), at("2025-11-16T21:00:00"), false)
   private var id = 1L
 
-  private fun txn(dir: Direction, minor: Long, local: String, name: String? = "KFC", category: String? = "Food & dining", account: String = "Alfalah 2310", currency: String = "PKR") =
+  private fun txn(dir: Direction, minor: Long, local: String, name: String? = "KFC", category: String? = "Food & dining", account: String = "Alfalah 4321", currency: String = "PKR") =
     Txn(id++, dir, minor, currency, account, name, null, at(local), false, false, null, setOf(Channel.SMS), category = category)
 
   private val week = listOf(

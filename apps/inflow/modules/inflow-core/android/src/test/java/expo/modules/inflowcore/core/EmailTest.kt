@@ -20,10 +20,10 @@ class EmailTest {
     assertEquals("UBL Digital", e.fromName)
     assertEquals("admin.ebanking@ubl.com.pk", e.fromAddress)
     assertEquals("Raast payment alert", e.subject)
-    assertEquals("<ubl-1430551744@mail.ubl.example>", e.messageId)
+    assertEquals("<ubl-1122334455@mail.ubl.example>", e.messageId)
     assertEquals(at, e.at)
     assertEquals(
-      Parsed(Direction.OUT, 700000, "PKR", "UBL 33", "JAYISHA NOOR", "1430551744", accountPartial = true, at = java.time.ZonedDateTime.of(2026, 10, 23, 18, 53, 20, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()),
+      Parsed(Direction.OUT, 700000, "PKR", "UBL 65", "SANA TESTER", "1122334455", accountPartial = true, at = java.time.ZonedDateTime.of(2026, 10, 23, 18, 53, 20, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()),
       BankParser.parse(e.text),
     )
   }
@@ -34,7 +34,7 @@ class EmailTest {
     assertEquals("Bank Alfalah – Transaction Successful", e.subject)
     assertFalse(e.text.contains("View this email in HTML"))
     assertEquals(
-      Parsed(Direction.OUT, 170000, "PKR", "Alfalah 2310", null, "FT263160G6MC4S12"),
+      Parsed(Direction.OUT, 170000, "PKR", "Alfalah 4321", null, "FT26316TESTTEST1"),
       BankParser.parse(e.text)?.copy(at = null),
     )
   }
@@ -86,22 +86,22 @@ JVBERi0xLjQK
     Parsed(Direction.OUT, 700000, "PKR", account, "X", null, accountPartial = partial)
 
   @Test fun partialAccountResolves() {
-    val r = Accounts.resolve(parsed("UBL 33", true), listOf("UBL 1733", "Alfalah 2310"))
-    assertEquals("UBL 1733", r.account)
+    val r = Accounts.resolve(parsed("UBL 65", true), listOf("UBL 8765", "Alfalah 4321"))
+    assertEquals("UBL 8765", r.account)
     assertFalse(r.accountPartial)
   }
 
   @Test fun partialAccountAmbiguousStays() {
-    val p = parsed("UBL 33", true)
-    assertEquals(p, Accounts.resolve(p, listOf("UBL 1733", "UBL 9933")))
-    assertEquals(p, Accounts.resolve(p, listOf("UBL 33", "Alfalah 2333")))
+    val p = parsed("UBL 65", true)
+    assertEquals(p, Accounts.resolve(p, listOf("UBL 8765", "UBL 9965")))
+    assertEquals(p, Accounts.resolve(p, listOf("UBL 65", "Alfalah 2333")))
     assertEquals(p, Accounts.resolve(p, emptyList()))
   }
 
   @Test fun fullAccountUntouched() {
-    val p = parsed("UBL 1733", false)
-    assertEquals(p, Accounts.resolve(p, listOf("UBL 9933")))
-    assertTrue(Accounts.resolve(p, listOf("UBL 1733")).account == "UBL 1733")
+    val p = parsed("UBL 8765", false)
+    assertEquals(p, Accounts.resolve(p, listOf("UBL 9965")))
+    assertTrue(Accounts.resolve(p, listOf("UBL 8765")).account == "UBL 8765")
     assertNotNull(p)
   }
 

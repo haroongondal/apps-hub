@@ -9,8 +9,8 @@ test('itemName prefers the chosen name, then the sender, then the app', () => {
 });
 
 test('txnName falls back from clean name to counterparty to the direction', () => {
-  assert.equal(records.txnName({ label: 'Shaafi', counterparty: 'SHAAFI INTL', direction: 'out' }), 'Shaafi');
-  assert.equal(records.txnName({ label: null, counterparty: 'SHAAFI INTL', direction: 'out' }), 'SHAAFI INTL');
+  assert.equal(records.txnName({ label: 'Sample', counterparty: 'SAMPLE INTL', direction: 'out' }), 'Sample');
+  assert.equal(records.txnName({ label: null, counterparty: 'SAMPLE INTL', direction: 'out' }), 'SAMPLE INTL');
   assert.equal(records.txnName({ label: null, counterparty: null, direction: 'in' }), 'Money in');
   assert.equal(records.txnName({ label: null, counterparty: null, direction: 'out' }), 'Money out');
 });
