@@ -1079,7 +1079,13 @@ Store:
 Passed: 1; 2 for Inflow at nine sizes from 1 by 1 to 4 by 4, in dark mode; 4 except a saved task's line (none saved); 5 except an approval; 7; 8; 10.
 6 passed two ways: every text of Inflow's widget carries the package `com.haroon.inflow` in the accessibility tree, and Deputy, asked to read the amount off it, answered "NOT VISIBLE".
 Not run: 2 in light mode and with the largest font, 3 (restart), 9, 11, and a Nexus title in 6 (nothing was due).
-Found, fixed on branch `home-widgets-fixes`, not yet seen on the phone: button names missing at 4 by 2; texts squeezed at two cells wide; Inflow's search box under the keyboard while suggestions wait; Deputy's Saved and History headings under the status bar.
+Found, fixed in #156 and looked at again in the second run below: button names missing at 4 by 2; texts squeezed at two cells wide; Inflow's search box under the keyboard while suggestions wait; Deputy's Saved and History headings under the status bar.
+
+Second run the same evening: Deputy 23, Inflow 28, Nexus 42.
+Passed: 2 in light mode at font 1.3 and at 2.0, the largest (4 by 2, 2 by 2 and 1 by 3); 3; the saved task's line in 4; the approval in 5; 11. Of the four fixes: narrow lines, and Deputy's Saved and History headings.
+Failed: button names on Nexus at 4 by 2. Its five buttons are about 56 dp wide on this phone and names need 60; Deputy and Inflow show theirs.
+Partly: Inflow's Search. The box clears the keyboard with one suggestion waiting, but the scroll stops short by the height of the Waiting card. Not seen with two or three waiting.
+Not run: 9 (a to-do due today, then done), and a Nexus title in 6.
 
 For each of Deputy, Inflow and Nexus, after its Store update:
 
