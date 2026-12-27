@@ -47,6 +47,7 @@ const HOSTS: Record<string, Record<string, string>> = {
     'huggingface.co': 'the pinned photo search, cut-out and person models, checked by SHA-256',
     'github.com': 'the pinned cut-out model, checked by SHA-256',
     'apps-hub-store.haroonmukhtar4.workers.dev': "the pinned upscale model from the owner's Store Worker, checked by SHA-256",
+    'opengameart.org': 'the credit pages of the six bundled CC0 songs, kept beside their names; the app never opens or fetches them',
   },
   'apps/halo': {},
   'apps/inflow': { 'generativelanguage.googleapis.com': 'the old default AI address, only compared, never reached (AI goes through AI hub)' },
