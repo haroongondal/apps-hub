@@ -13,7 +13,7 @@ class EditsTest {
   }
 
   @Test fun aBlankCleanNameClears() {
-    assertEquals("Shaafi Hospital", Edits.label(" Shaafi Hospital "))
+    assertEquals("Sample Hospital", Edits.label(" Sample Hospital "))
     assertNull(Edits.label(""))
     assertNull(Edits.label(null))
     assertEquals(Edits.MAX_LABEL, Edits.label("y".repeat(300))!!.length)

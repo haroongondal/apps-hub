@@ -117,7 +117,7 @@ private Store. Nothing is shared or synced.
 
   ```
   Dear Customer,
-  PKR 593,249.01 Credited to your A/C: 0847-1***2310 on 13-Nov-26 at 12:02:54
+  PKR 123,456.78 Credited to your A/C: 0123-1***4321 on 13-Nov-26 at 12:02:54
   Bal: Reply with AB
   021111225111
   ```
@@ -125,12 +125,12 @@ private Store. Nothing is shared or synced.
 
   ```
   Dear Customer,
-  Your Debit Card against A/C: 0847-1***2310 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SHAAFI INTERNATIONAL HOSPIslamabad PK.
+  Your Debit Card against A/C: 0123-1***4321 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SAMPLE INTERNATIONAL HOSPIslamabad PK.
   ```
   (Bank Alfalah debit card: money out; merchant and city are run together)
 
   ```
-  PKR 50,000 received from HAROON MUKHTAR* in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 7224343340. For info 111825888.
+  PKR 50,000 received from OMAR SAMPLETON* in your UBL A/C *8765 on 01-OCT-2026 21:03 via your Raast ID. Tx ID 1234567890. For info 111825888.
   ```
   (UBL Raast: money in, counterparty, transaction id)
 
@@ -140,7 +140,7 @@ private Store. Nothing is shared or synced.
   notification and full email.
 - A transfer from the owner's own name is marked "own transfer" and left out of
   income and spending; the owner can change any transaction's marking.
-- Money tab: transactions per account (Alfalah 2310, UBL 1733, …), money in and out
+- Money tab: transactions per account (Alfalah 4321, UBL 8765, …), money in and out
   per month, totals by merchant and by category.
 
 ### Rules
@@ -170,7 +170,7 @@ private Store. Nothing is shared or synced.
   - a one-line plain-English summary, even for Urdu or Roman Urdu text
   - importance: high, normal, low
   - money details for transactions: in / out / own transfer, amount, currency,
-    account, merchant or person (cleaned: "Shaafi International Hospital,
+    account, merchant or person (cleaned: "Sample International Hospital,
     Islamabad"), spending category. Where a bank pattern already read the amount,
     the pattern's numbers stand and the AI only adds category and clean merchant
     name. Transactions only the AI found are marked "read by AI".
@@ -230,7 +230,7 @@ private Store. Nothing is shared or synced.
   separately. A message that matches a bank transaction pattern is never treated as
   an OTP, so a misfire can't delete a ledger source.
 - Own transfer: recognised by the owner's name, which the owner enters in
-  Settings (matches "HAROON MUKHTAR" in the UBL sample), **and** by pairing: money
+  Settings (matches "OMAR SAMPLETON" in the UBL sample), **and** by pairing: money
   out of one of the owner's accounts and the same amount into another of the
   owner's accounts within 30 minutes are linked as one own transfer, even when
   neither side names anyone (the Alfalah credit sample names no one). The owner

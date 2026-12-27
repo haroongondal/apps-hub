@@ -72,7 +72,7 @@ INSERT INTO ai_results(item_id,kind,summary,importance,tags,at) VALUES(28,'promo
 INSERT INTO ai_results(item_id,kind,summary,importance,tags,at) VALUES(33,'message','x','high','',0);
 INSERT INTO ai_results(item_id,kind,summary,importance,tags,at) VALUES(34,'message','x','high','',0);
 INSERT INTO ai_results(item_id,kind,summary,importance,tags,at) VALUES(35,'money','x','high','',0);
-INSERT INTO txns(id,direction,amount_minor,currency,account,counterparty,at,own,label) VALUES(1,'OUT',50000,'PKR','Alfalah 2310','Shop A',999000004,0,NULL);
+INSERT INTO txns(id,direction,amount_minor,currency,account,counterparty,at,own,label) VALUES(1,'OUT',50000,'PKR','Alfalah 4321','Shop A',999000004,0,NULL);
 INSERT INTO txns(id,direction,amount_minor,currency,account,counterparty,at,own,label) VALUES(2,'OUT',100,'PKR','Alfalah 7777','Shop B',999000010,0,NULL);
 INSERT INTO txns(id,direction,amount_minor,currency,account,counterparty,at,own,label) VALUES(3,'OUT',700,'PKR','Habib 5555','Shop C',999000011,0,NULL);
 INSERT INTO txns(id,direction,amount_minor,currency,account,counterparty,at,own,label) VALUES(10,'OUT',1000,'PKR','Meezan 1','EMAN IFTIKHAR BAF',998995000,0,NULL);
@@ -88,7 +88,7 @@ INSERT INTO sender_names(sender_key,sender,name) VALUES('num:8288','8288','My ba
 INSERT INTO sender_promo(sender_key,promo) VALUES('num:6002',0),('num:6003',1);
 ```
 
-Fixture map: num:8287 bank short code (5 items, 3 promotion, one a txn source `Alfalah 2310`, Gmail copy too); num:8288 txn source `Alfalah 7777`, renamed `My bank`; **num:8290 an SMS notification merged by setSmsHash: conversation_key NULL, it is the txn source (`Habib 5555`)**; num:9999 exactly half; num:7000 no AI; num:6001/6004/6008 promotional (lastAt T+42 tie); num:6002 override 0; num:6003 override 1; num:6005-6007 ordinary tie at T+70; num:5555 expired OTP only; com.android.mms only promotional num:6004; Daraz non-SMS promotion; two Calendar packages; LinkedIn generic titles; WhatsApp Sunflower high importance; WhatsApp items 101/102 on num:6001/num:6003; **WhatsApp item 103 on num:6008 posted at T+36, OLDER than the newest (promotional) SMS from num:6008 at T+42**; txns 10-14 for parties.
+Fixture map: num:8287 bank short code (5 items, 3 promotion, one a txn source `Alfalah 4321`, Gmail copy too); num:8288 txn source `Alfalah 7777`, renamed `My bank`; **num:8290 an SMS notification merged by setSmsHash: conversation_key NULL, it is the txn source (`Habib 5555`)**; num:9999 exactly half; num:7000 no AI; num:6001/6004/6008 promotional (lastAt T+42 tie); num:6002 override 0; num:6003 override 1; num:6005-6007 ordinary tie at T+70; num:5555 expired OTP only; com.android.mms only promotional num:6004; Daraz non-SMS promotion; two Calendar packages; LinkedIn generic titles; WhatsApp Sunflower high importance; WhatsApp items 101/102 on num:6001/num:6003; **WhatsApp item 103 on num:6008 posted at T+36, OLDER than the newest (promotional) SMS from num:6008 at T+42**; txns 10-14 for parties.
 
 ## PROMO_KEYS
 

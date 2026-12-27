@@ -18,8 +18,8 @@ class OtpDetectorFuzzTest {
     "Rs. 500 will be debited. Your OTP is 4829", "Your OTP for Rs. 5,000 sent to Ali is 482913", "code 4829 hai", "OTP: 482-913",
     "Never share your OTP. Tx ID: 4829", "Ref code 482913", "Your OTP is 4 8 2 9 1 3", "رمز التحقق ٤٨٢٩",
     "Mahana 5GB 12 ghantay main khatam ho jaye gi. Mazeed data ke liye Jazz World app dekhein.",
-    "Dear Customer,\nPKR 593,249.01 Credited to your A/C: 0847-1***2310 on 13-Nov-26 at 12:02:54\nBal: Reply with AB\n021111225111",
-    "PKR 2490 has been transferred to Test Shop from your BAFL A/C *2310 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1",
+    "Dear Customer,\nPKR 123,456.78 Credited to your A/C: 0123-1***4321 on 13-Nov-26 at 12:02:54\nBal: Reply with AB\n021111225111",
+    "PKR 2490 has been transferred to Test Shop from your BAFL A/C *4321 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1",
     Samples.ALFALAH_EMAIL,
   )
 
@@ -41,7 +41,7 @@ class OtpDetectorFuzzTest {
     }
   }
 
-  private val names = listOf("Ali", "MUHAMMAD ALI KHAN", "Some Person TMB", "K-Electric (Pvt) Ltd", "علی خان", "JAYISHA NOOR (Meezan Bank)", "Daraz")
+  private val names = listOf("Ali", "MUHAMMAD ALI KHAN", "Some Person TMB", "K-Electric (Pvt) Ltd", "علی خان", "SANA TESTER (Meezan Bank)", "Daraz")
 
   private fun codeShown(r: FuzzRng): String {
     val n = r.range(4, 8)
@@ -72,7 +72,7 @@ class OtpDetectorFuzzTest {
         "Your OTP for $amt sent to $name is $code",
         "$amt will be debited from your account. Your OTP is $code",
         "Your OTP for Raast payment of $amt to $name is $code. Never share it.",
-        "Your one-time password for $amt to be sent to $name from your A/C *2310 is $code",
+        "Your one-time password for $amt to be sent to $name from your A/C *4321 is $code",
         "Your security code for the transfer of $amt to $name is $code",
         "OTP to confirm $amt paid to $name: $code",
       ),

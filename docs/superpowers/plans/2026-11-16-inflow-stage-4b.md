@@ -46,18 +46,18 @@
 
 ### K1: Alfalah formats (Kotlin `core/Bank.kt`, `core/Ledger.kt`)
 
-All wording below is the real format with the owner's numbers and names replaced. `BankParser.parse` must return exactly these values (account `"Alfalah 2310"` in every case; amounts in paisa):
+All wording below is the real format with the owner's numbers and names replaced. `BankParser.parse` must return exactly these values (account `"Alfalah 4321"` in every case; amounts in paisa):
 
 | Message | direction | amount | counterparty | txId |
 |---|---|---|---|---|
-| `Dear Customer,\nPKR 5,000.00 Debited from your A/C: 0847-1***2310 on 2-Nov-26 at 18:45:48 Bal: Reply with AB 021111225111` | OUT | 500000 | null | null |
-| `PKR 2490 has been transferred to Test Shop from your BAFL A/C *2310 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1` | OUT | 249000 | `Test Shop` | `FT26315ABCDEFGH1` |
-| `PKR 2,490.00 paid to Test Shop from your BAFL A/C *2310 on 11-Nov-2026 12:32 via RAAST Tx FT26315ABCDEFGH1` | OUT | 249000 | `Test Shop` | `FT26315ABCDEFGH1` |
-| `PKR 1,500.00 sent to Some Person TMB from your BAF A/C **2310 on 3-Nov-26 10:15:22 with Fee PKR 5.00 via FT Tx ID FT26307ZZZZZZZZZ` | OUT | 150000 | `Some Person TMB` | `FT26307ZZZZZZZZZ` |
-| `PKR 300 sent to Some Person PK***1234 from your BAF A/C *2310 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY` | OUT | 30000 | `Some Person` | `FT26309YYYYYYYYY` |
-| `PKR 3,897.00 Paid to NTEL Consumer ID 123456 from your BAF A/C **2310 on 4-Nov-26 11:11:11 via UBPS Tx ID FT26308XXXXXXXX1` | OUT | 389700 | `NTEL` | `FT26308XXXXXXXX1` |
-| `PKR 50,000.00 received from Some Person BAF in your BAF A/C **2310 on 6-Nov-26 14:00:00 via FT Tx ID FT26310WWWWWWWWW` | IN | 5000000 | `Some Person BAF` | `FT26310WWWWWWWWW` |
-| `PKR 1000 received from Some Person MUCBPKKKRTG in your BAF A/C *2310 via your Raast ID on 08-11-26 at 12:00 Tx ID FT26312VVVVVVVVV` | IN | 100000 | `Some Person MUCBPKKKRTG` | `FT26312VVVVVVVVV` |
+| `Dear Customer,\nPKR 5,000.00 Debited from your A/C: 0123-1***4321 on 2-Nov-26 at 18:45:48 Bal: Reply with AB 021111225111` | OUT | 500000 | null | null |
+| `PKR 2490 has been transferred to Test Shop from your BAFL A/C *4321 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1` | OUT | 249000 | `Test Shop` | `FT26315ABCDEFGH1` |
+| `PKR 2,490.00 paid to Test Shop from your BAFL A/C *4321 on 11-Nov-2026 12:32 via RAAST Tx FT26315ABCDEFGH1` | OUT | 249000 | `Test Shop` | `FT26315ABCDEFGH1` |
+| `PKR 1,500.00 sent to Some Person TMB from your BAF A/C **4321 on 3-Nov-26 10:15:22 with Fee PKR 5.00 via FT Tx ID FT26307ZZZZZZZZZ` | OUT | 150000 | `Some Person TMB` | `FT26307ZZZZZZZZZ` |
+| `PKR 300 sent to Some Person PK***1234 from your BAF A/C *4321 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY` | OUT | 30000 | `Some Person` | `FT26309YYYYYYYYY` |
+| `PKR 3,897.00 Paid to NTEL Consumer ID 123456 from your BAF A/C **4321 on 4-Nov-26 11:11:11 via UBPS Tx ID FT26308XXXXXXXX1` | OUT | 389700 | `NTEL` | `FT26308XXXXXXXX1` |
+| `PKR 50,000.00 received from Some Person BAF in your BAF A/C **4321 on 6-Nov-26 14:00:00 via FT Tx ID FT26310WWWWWWWWW` | IN | 5000000 | `Some Person BAF` | `FT26310WWWWWWWWW` |
+| `PKR 1000 received from Some Person MUCBPKKKRTG in your BAF A/C *4321 via your Raast ID on 08-11-26 at 12:00 Tx ID FT26312VVVVVVVVV` | IN | 100000 | `Some Person MUCBPKKKRTG` | `FT26312VVVVVVVVV` |
 
 Counterparty cleaning: collapse whitespace; drop a trailing masked IBAN `PK***####`; drop ` Consumer ID <digits>` and everything after it. The three existing SMS patterns and the two email patterns stay first and unchanged.
 
@@ -133,7 +133,7 @@ export interface Item { /* earlier */ mediaCount: number }
 Gradle from `apps/inflow/android` with `JAVA_HOME` and `ANDROID_HOME` exported: `./gradlew :inflow-core:testDebugUnitTest`; gate `./gradlew :inflow-core:testDebugUnitTest :app:assembleDebug :app:processReleaseMainManifest --rerun-tasks`.
 
 ### K1: Alfalah formats, QR/RAAST twins, own wallet
-- [ ] Tests first in `BankParserTest` (the table above, one test per row, exact values), `LedgerTest`: `qrAndRaastOfOnePaymentAreOneTxn` (the QR and RAAST rows, both SMS channel, 2 min apart → one txn; two real identical payments with different Tx IDs stay two), `sentToOwnNayaPayIsOwn` (owner "Haroon Mukhtar", `... sent to Haroon Mukhtar NayaPay ...` → own), `receivedFromOwnUblBicIsOwn`, `sameNameWithSurnameIsNotOwn` (`Haroon Mukhtar Khan` → not own), `fourDebitsSecondsApartStayFour` (four `Debited from` messages, 5,000 each, within 2 minutes, no Tx ID → four txns), `moneyOutSumsEveryFormat` (all OUT rows above, QR/RAAST once → the expected paisa total).
+- [ ] Tests first in `BankParserTest` (the table above, one test per row, exact values), `LedgerTest`: `qrAndRaastOfOnePaymentAreOneTxn` (the QR and RAAST rows, both SMS channel, 2 min apart → one txn; two real identical payments with different Tx IDs stay two), `sentToOwnNayaPayIsOwn` (owner "Omar Sampleton", `... sent to Omar Sampleton NayaPay ...` → own), `receivedFromOwnUblBicIsOwn`, `sameNameWithSurnameIsNotOwn` (`Omar Sampleton Khan` → not own), `fourDebitsSecondsApartStayFour` (four `Debited from` messages, 5,000 each, within 2 minutes, no Tx ID → four txns), `moneyOutSumsEveryFormat` (all OUT rows above, QR/RAAST once → the expected paisa total).
 - [ ] Red, implement, green. Commit `Inflow: read all Alfalah SMS formats, own wallet transfers`.
 
 ### K2: chat identity, schema v5, legacy repair, WhatsApp retention pins

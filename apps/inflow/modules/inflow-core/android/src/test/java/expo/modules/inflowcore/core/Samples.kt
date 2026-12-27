@@ -2,17 +2,17 @@ package expo.modules.inflowcore.core
 
 // The owner's two bank emails, verbatim (numbers changed by the owner).
 object Samples {
-  val UBL_EMAIL = """Dear HAROON MUKHTAR ,
+  val UBL_EMAIL = """Dear OMAR SAMPLETON ,
 
-You paid PKR. 7,000.00 to JAYISHA NOOR via Raast.
+You paid PKR. 7,000.00 to SANA TESTER via Raast.
 
 Here are the details:
 
-Account Title: HAROON MUKHTAR
-Account Details: Pwd Colony Road Branch, Islamabad - 28*****33
+Account Title: OMAR SAMPLETON
+Account Details: Sample Road Branch, Islamabad - 12*****65
 Date: 23-Oct-2026
 Time: 06:53:20 PM
-Transaction ID: 1430551744
+Transaction ID: 1122334455
 Transaction Type: Inter Bank Funds Transfer Raast
 """
 
@@ -20,15 +20,15 @@ Transaction Type: Inter Bank Funds Transfer Raast
 
 Thursday, November 12, 2026 | 4:19 PM
 
-Ref# FT263160G6MC4S12
+Ref# FT26316TESTTEST1
 
 Account Title
 
-HAROON MUKHTAR
+OMAR SAMPLETON
 
 Account/IBAN
 
-*****2310
+*****4321
 
 Purpose of Payment
 

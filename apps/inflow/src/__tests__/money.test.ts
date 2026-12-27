@@ -6,7 +6,7 @@ import { EXPORT_RANGES, EXPORT_WARNING, aboutAmount, exportMessage, formatAmount
 
 test('formatAmount groups thousands and keeps two decimals from integers', () => {
   assert.equal(formatAmount(150000, 'PKR'), 'PKR 1,500.00');
-  assert.equal(formatAmount(59324901, 'PKR'), 'PKR 593,249.01');
+  assert.equal(formatAmount(12345678, 'PKR'), 'PKR 123,456.78');
   assert.equal(formatAmount(5000000, 'PKR'), 'PKR 50,000.00');
   assert.equal(formatAmount(5, 'PKR'), 'PKR 0.05');
   assert.equal(formatAmount(0, 'PKR'), 'PKR 0.00');
@@ -38,7 +38,7 @@ test('monthLabel and shiftMonth', () => {
   assert.deepEqual(shiftMonth(2026, 5, 7), { year: 2027, month: 0 });
 });
 
-const txn = (id: number, at: number): Txn => ({ id, direction: 'out', amount: 100, currency: 'PKR', account: 'UBL 1733', counterparty: null, txId: null, at, own: false, paired: false, itemIds: [], category: null, categorySet: false, label: null, byAi: false });
+const txn = (id: number, at: number): Txn => ({ id, direction: 'out', amount: 100, currency: 'PKR', account: 'UBL 8765', counterparty: null, txId: null, at, own: false, paired: false, itemIds: [], category: null, categorySet: false, label: null, byAi: false });
 
 test('withinMonth drops rows after the month and stops at the first row before it', () => {
   const { from, to } = monthRange(2026, 10);

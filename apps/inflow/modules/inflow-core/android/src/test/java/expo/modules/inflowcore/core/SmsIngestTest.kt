@@ -14,7 +14,7 @@ class SmsIngestTest {
   private val ingest = Ingest(store, "com.haroon.inflow", { clock }, ledger = Ledger(ledgerStore, { null }))
 
   private val debit =
-    "Dear Customer,\nYour Debit Card against A/C: 0847-1***2310 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SHAAFI INTERNATIONAL HOSPIslamabad PK."
+    "Dear Customer,\nYour Debit Card against A/C: 0123-1***4321 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SAMPLE INTERNATIONAL HOSPIslamabad PK."
   private val otp = "OTP 123456 for PKR 25,000 at Daraz"
 
   private fun sms(body: String, sentAt: Long = clock, receivedAt: Long = clock) = RawSms("Alfalah", body, sentAt, receivedAt)
@@ -134,7 +134,7 @@ class SmsIngestTest {
   }
 
   @Test fun bankPatternIsNeverOtp() {
-    val text = "PKR  5,000.00 Credited to your A/C: 0847-1***2310 on 13-Nov-26 at 12:02:54. Never share your PIN or OTP with anyone."
+    val text = "PKR  5,000.00 Credited to your A/C: 0123-1***4321 on 13-Nov-26 at 12:02:54. Never share your PIN or OTP with anyone."
     assertEquals(1, ingest.onSms(sms(text), pkg, "Messages"))
     assertEquals(1, ingest.onNotification(notification(text.replace("5,000", "6,000"), clock + 20 * min)))
     assertEquals(2, store.items.size)

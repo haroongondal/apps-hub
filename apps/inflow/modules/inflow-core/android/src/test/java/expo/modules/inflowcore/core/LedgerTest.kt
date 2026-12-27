@@ -16,12 +16,12 @@ class LedgerTest {
   private val ledger = Ledger(store, { owner })
   private var nextItem = 1L
 
-  private fun debit(amount: String = "1,500.00", account: String = "0847-1***2310") =
-    "Dear Customer,\nYour Debit Card against A/C: $account is charged for PKR $amount on 12-Nov-26 at 16:23:38 at SHAAFI INTERNATIONAL HOSPIslamabad PK."
-  private fun credit(amount: String, account: String = "0847-1***2310") =
+  private fun debit(amount: String = "1,500.00", account: String = "0123-1***4321") =
+    "Dear Customer,\nYour Debit Card against A/C: $account is charged for PKR $amount on 12-Nov-26 at 16:23:38 at SAMPLE INTERNATIONAL HOSPIslamabad PK."
+  private fun credit(amount: String, account: String = "0123-1***4321") =
     "Dear Customer,\nPKR $amount Credited to your A/C: $account on 13-Nov-26 at 12:02:54\nBal: Reply with AB"
-  private fun ubl(amount: String = "50,000", txId: String = "7224343340") =
-    "PKR $amount received from HAROON MUKHTAR* in your UBL A/C *1733 on 01-OCT-2026 21:03 via your Raast ID. Tx ID $txId. For info 111825888."
+  private fun ubl(amount: String = "50,000", txId: String = "1234567890") =
+    "PKR $amount received from OMAR SAMPLETON* in your UBL A/C *8765 on 01-OCT-2026 21:03 via your Raast ID. Tx ID $txId. For info 111825888."
 
   private fun item(text: String, channel: Channel, at: Long) = ledger.onItem(nextItem++, text, channel, at)
 
@@ -55,7 +55,7 @@ class LedgerTest {
 
   @Test fun differentAccountNoMerge() {
     item(debit(), Channel.SMS_NOTIFICATION, t0)
-    item(debit(account = "0847-1***9999"), Channel.SMS, t0 + min)
+    item(debit(account = "0123-1***9999"), Channel.SMS, t0 + min)
     assertEquals(2, store.txns.size)
   }
 
@@ -77,11 +77,11 @@ class LedgerTest {
     val a = item(cut, Channel.SMS_NOTIFICATION, t0)
     assertNull(store.get(a!!)!!.txId)
     assertEquals(a, item(ubl(), Channel.SMS, t0 + min))
-    assertEquals("7224343340", store.get(a)!!.txId)
+    assertEquals("1234567890", store.get(a)!!.txId)
   }
 
   @Test fun ownByName() {
-    owner = "Haroon Mukhtar"
+    owner = "Omar Sampleton"
     val id = item(ubl(), Channel.SMS, t0)!!
     assertTrue(store.get(id)!!.own)
     assertFalse(store.get(id)!!.ownSet)
@@ -93,8 +93,8 @@ class LedgerTest {
   }
 
   @Test fun nameMatchingIgnoresPunctuationCaseAndSpaces() {
-    assertTrue(OwnTransfer.nameMatches("HAROON MUKHTAR*", "Haroon  Mukhtar"))
-    assertFalse(OwnTransfer.nameMatches("HAROON MUKHTAR", "Haroon Ali"))
+    assertTrue(OwnTransfer.nameMatches("OMAR SAMPLETON*", "Omar  Sampleton"))
+    assertFalse(OwnTransfer.nameMatches("OMAR SAMPLETON", "Haroon Ali"))
     assertFalse(OwnTransfer.nameMatches(null, "Haroon"))
     assertFalse(OwnTransfer.nameMatches("*", ""))
   }
@@ -168,17 +168,17 @@ class LedgerTest {
   @Test fun ownerNameChangedReevaluatesPastTransactions() {
     val id = item(ubl(), Channel.SMS, t0)!!
     assertFalse(store.get(id)!!.own)
-    owner = "Haroon Mukhtar"
+    owner = "Omar Sampleton"
     ledger.ownerNameChanged(null)
     assertTrue(store.get(id)!!.own)
     assertFalse(store.get(id)!!.ownSet)
     owner = null
-    ledger.ownerNameChanged("Haroon Mukhtar")
+    ledger.ownerNameChanged("Omar Sampleton")
     assertFalse(store.get(id)!!.own)
   }
 
   @Test fun ownerNameChangeLeavesPairedAndHandSetAlone() {
-    owner = "Haroon Mukhtar"
+    owner = "Omar Sampleton"
     val chosen = item(ubl(txId = "1"), Channel.SMS, t0)!!
     ledger.setOwnTransfer(chosen, false)
     val out = item(debit("50,000"), Channel.SMS, t0 + 40 * min)!!
@@ -186,7 +186,7 @@ class LedgerTest {
     val pairId = store.get(out)!!.pairId
     assertNotNull(pairId)
     owner = "Someone Else"
-    ledger.ownerNameChanged("Haroon Mukhtar")
+    ledger.ownerNameChanged("Omar Sampleton")
     assertFalse(store.get(chosen)!!.own)
     assertTrue(store.get(chosen)!!.ownSet)
     assertTrue(store.get(out)!!.own)
@@ -202,36 +202,36 @@ class LedgerTest {
     assertEquals(sms, email)
     val t = store.txns.values.single()
     assertEquals(setOf(Channel.SMS, Channel.EMAIL), t.channels)
-    assertEquals("FT263160G6MC4S12", t.txId)
+    assertEquals("FT26316TESTTEST1", t.txId)
   }
 
   @Test fun emailFillsMissingCounterparty() {
     val id = item(alfalahPos(), Channel.EMAIL, t0)!!
     assertNull(store.get(id)!!.counterparty)
     assertEquals(id, item(debit("1,700.00"), Channel.SMS, t0 + min))
-    assertEquals("SHAAFI INTERNATIONAL HOSPIslamabad PK", store.get(id)!!.counterparty)
+    assertEquals("SAMPLE INTERNATIONAL HOSPIslamabad PK", store.get(id)!!.counterparty)
   }
 
   @Test fun mergeKeepsAnExistingCounterparty() {
     val id = item(debit("1,700.00"), Channel.SMS, t0)!!
     item(alfalahPos(), Channel.EMAIL, t0 + min)
-    assertEquals("SHAAFI INTERNATIONAL HOSPIslamabad PK", store.get(id)!!.counterparty)
+    assertEquals("SAMPLE INTERNATIONAL HOSPIslamabad PK", store.get(id)!!.counterparty)
   }
 
   @Test fun ublEmailResolvesToKnownAccount() {
     item(ubl(), Channel.SMS, t0)
     val id = item(Samples.UBL_EMAIL, Channel.EMAIL, t0 + min)!!
-    assertEquals("UBL 1733", store.get(id)!!.account)
+    assertEquals("UBL 8765", store.get(id)!!.account)
   }
 
   @Test fun ublEmailWithNoKnownAccountKeepsPartial() {
     val id = item(Samples.UBL_EMAIL, Channel.EMAIL, t0)!!
-    assertEquals("UBL 33", store.get(id)!!.account)
+    assertEquals("UBL 65", store.get(id)!!.account)
   }
 
   // --- AI money (R28)
   private fun aiMoney(
-    amount: Long = 150_000, direction: Direction = Direction.OUT, own: Boolean = false, account: String? = "Alfalah 2310",
+    amount: Long = 150_000, direction: Direction = Direction.OUT, own: Boolean = false, account: String? = "Alfalah 4321",
     counterparty: String? = "Dr Khan", category: String = "Health",
   ) = AiMoney(direction, own, amount, "PKR", account, counterparty, category)
 
@@ -240,14 +240,14 @@ class LedgerTest {
   @Test fun aiOnPatternTxnSetsCategoryOnly() {
     val id = item(debit("1,500.00"), Channel.SMS, t0)!!
     val source = nextItem - 1
-    assertEquals(id, ledger.onAi(source, aiMoney(amount = 999_900, direction = Direction.IN, account = "UBL 1733", category = "Health"), Channel.SMS, t0))
+    assertEquals(id, ledger.onAi(source, aiMoney(amount = 999_900, direction = Direction.IN, account = "UBL 8765", category = "Health"), Channel.SMS, t0))
     val t = store.get(id)!!
     assertEquals(150_000L, t.amountMinor)
     assertEquals(Direction.OUT, t.direction)
-    assertEquals("Alfalah 2310", t.account)
+    assertEquals("Alfalah 4321", t.account)
     assertEquals("Health", t.category)
     assertEquals("Dr Khan", t.label)
-    assertEquals("SHAAFI INTERNATIONAL HOSPIslamabad PK", t.counterparty)
+    assertEquals("SAMPLE INTERNATIONAL HOSPIslamabad PK", t.counterparty)
     assertFalse(t.byAi)
     assertEquals(1, store.txns.size)
   }
@@ -268,8 +268,8 @@ class LedgerTest {
 
   @Test fun aiAccountMatchesAKnownAccountIgnoringCaseElseIsOtherAccount() {
     item(debit(), Channel.SMS, t0)
-    val known = ai(aiMoney(amount = 700, account = "alfalah 2310"), Channel.NOTIFICATION, t0 + 20 * min)!!
-    assertEquals("Alfalah 2310", store.get(known)!!.account)
+    val known = ai(aiMoney(amount = 700, account = "alfalah 4321"), Channel.NOTIFICATION, t0 + 20 * min)!!
+    assertEquals("Alfalah 4321", store.get(known)!!.account)
     val unknown = ai(aiMoney(amount = 800, account = "Invented Bank 0000"), Channel.NOTIFICATION, t0 + 20 * min)!!
     assertEquals("Other account", store.get(unknown)!!.account)
     val none = ai(aiMoney(amount = 900, account = null), Channel.NOTIFICATION, t0 + 20 * min)!!
@@ -278,22 +278,22 @@ class LedgerTest {
 
   @Test fun aiOnlyMergesWithSmsByDedup() {
     val sms = item(debit("1,500.00"), Channel.SMS, t0)!!
-    val merged = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", counterparty = "Shaafi Hospital", category = "Health"), Channel.NOTIFICATION, t0 + 4 * min)
+    val merged = ai(aiMoney(amount = 150_000, account = "Alfalah 4321", counterparty = "Sample Hospital", category = "Health"), Channel.NOTIFICATION, t0 + 4 * min)
     assertEquals(sms, merged)
     assertEquals(1, store.txns.size)
     val t = store.get(sms)!!
     assertEquals(setOf(Channel.SMS, Channel.NOTIFICATION), t.channels)
     assertEquals("Health", t.category)
-    assertEquals("Shaafi Hospital", t.label)
+    assertEquals("Sample Hospital", t.label)
     assertFalse(t.byAi)
-    assertEquals("SHAAFI INTERNATIONAL HOSPIslamabad PK", t.counterparty)
+    assertEquals("SAMPLE INTERNATIONAL HOSPIslamabad PK", t.counterparty)
   }
 
   @Test fun aiOnlyDoesNotMergeOnTheSameChannelOrAnotherKnownAccount() {
-    item(ubl(), Channel.SMS, t0 - 3 * 86_400_000L)   // makes "UBL 1733" a known account
+    item(ubl(), Channel.SMS, t0 - 3 * 86_400_000L)   // makes "UBL 8765" a known account
     item(debit("1,500.00"), Channel.SMS, t0)
-    ai(aiMoney(account = "Alfalah 2310"), Channel.SMS, t0 + min)
-    ai(aiMoney(account = "UBL 1733"), Channel.NOTIFICATION, t0 + min)
+    ai(aiMoney(account = "Alfalah 4321"), Channel.SMS, t0 + min)
+    ai(aiMoney(account = "UBL 8765"), Channel.NOTIFICATION, t0 + min)
     assertEquals(4, store.txns.size)
   }
 
@@ -302,7 +302,7 @@ class LedgerTest {
     val sms = item(debit("1,500.00"), Channel.SMS, t0)!!
     assertEquals(sms, ai(aiMoney(account = null, counterparty = "Others"), Channel.NOTIFICATION, t0 + 5 * 60 * min))
     assertEquals(1, store.txns.size)
-    assertEquals("SHAAFI INTERNATIONAL HOSPIslamabad PK", store.get(sms)!!.counterparty)
+    assertEquals("SAMPLE INTERNATIONAL HOSPIslamabad PK", store.get(sms)!!.counterparty)
     assertFalse(store.get(sms)!!.byAi)
   }
 
@@ -315,12 +315,12 @@ class LedgerTest {
   }
 
   // The AI read the bank's email first, the bank's SMS came 16 minutes later, and the payment showed twice.
-  private val raastSms = "PKR 12000 sent to SAMPLE PERSON Raast ID PK***0000 from your BAF A/C *2310 on 15-Nov-23 03:13 Tx ID FT0000000000TEST"
-  private fun raastAi(account: String? = "Alfalah 2310", name: String = "Sample Person") = aiMoney(amount = 1_200_000, account = account, counterparty = name, category = "Family")
+  private val raastSms = "PKR 12000 sent to SAMPLE PERSON Raast ID PK***0000 from your BAF A/C *4321 on 15-Nov-23 03:13 Tx ID FT0000000000TEST"
+  private fun raastAi(account: String? = "Alfalah 4321", name: String = "Sample Person") = aiMoney(amount = 1_200_000, account = account, counterparty = name, category = "Family")
 
   @Test fun anAiReadingBeforeTheBankTextFoldsIntoIt() {
-    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 2310" a known account
-    for (account in listOf("Alfalah 2310", null)) {
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 4321" a known account
+    for (account in listOf("Alfalah 4321", null)) {
       val aiTxn = ai(raastAi(account), Channel.EMAIL, t0)!!
       val sms = item(raastSms, Channel.SMS, t0 + 16 * min)!!
       assertNull(store.get(aiTxn))
@@ -328,7 +328,7 @@ class LedgerTest {
       assertEquals(2, store.txns.size)
       assertEquals(setOf(Channel.SMS, Channel.EMAIL), t.channels)
       assertEquals("SAMPLE PERSON", t.counterparty)
-      assertEquals("Alfalah 2310", t.account)
+      assertEquals("Alfalah 4321", t.account)
       assertEquals("Family", t.category)
       assertFalse(t.byAi)
       store.deleteTxn(sms)
@@ -378,7 +378,7 @@ class LedgerTest {
 
   @Test fun repairFoldsAnAiRowMadeBeforeTheBankText() {
     val sms = item(raastSms, Channel.SMS, t0 + 16 * min)!!
-    val old = store.add(Parsed(Direction.OUT, 1_200_000, "PKR", "Alfalah 2310", "Sample Person", null), t0, own = false, byAi = true)
+    val old = store.add(Parsed(Direction.OUT, 1_200_000, "PKR", "Alfalah 4321", "Sample Person", null), t0, own = false, byAi = true)
     store.addSource(old, nextItem++, Channel.EMAIL, null, t0)
     assertEquals(1, ledger.repairDuplicates())
     assertEquals(setOf(sms), store.txns.keys)
@@ -386,26 +386,26 @@ class LedgerTest {
 
   // UBL mails one payment twice, and the AI reads the second mail; two real payments of one amount keep their two rows.
   @Test fun aSecondEmailOfOnePaymentFoldsButTwoPaymentsStay() {
-    fun bank(ref: String, at: Long) = store.add(Parsed(Direction.OUT, 900_000, "PKR", "UBL 1733", "Haroon Mukhtar", ref), at, own = true)
+    fun bank(ref: String, at: Long) = store.add(Parsed(Direction.OUT, 900_000, "PKR", "UBL 8765", "Omar Sampleton", ref), at, own = true)
       .also { store.addSource(it, nextItem++, Channel.EMAIL, ref, at) }
     val a = bank("1", t0)
     val b = bank("2", t0 + min)
-    val copy = store.add(Parsed(Direction.OUT, 900_000, "PKR", "UBL 1733", "Alfalah", null), t0 + 2 * min, own = true, byAi = true)
+    val copy = store.add(Parsed(Direction.OUT, 900_000, "PKR", "UBL 8765", "Alfalah", null), t0 + 2 * min, own = true, byAi = true)
     store.addSource(copy, nextItem++, Channel.EMAIL, null, t0 + 2 * min)
     assertEquals(1, ledger.repairDuplicates())
     assertEquals(setOf(a, b), store.txns.keys)
-    assertEquals(b, ai(aiMoney(amount = 900_000, account = "UBL 1733", own = true), Channel.EMAIL, t0 + 3 * min))
-    ai(aiMoney(amount = 900_000, account = "UBL 1733", own = true), Channel.EMAIL, t0 + 60 * min)
+    assertEquals(b, ai(aiMoney(amount = 900_000, account = "UBL 8765", own = true), Channel.EMAIL, t0 + 3 * min))
+    ai(aiMoney(amount = 900_000, account = "UBL 8765", own = true), Channel.EMAIL, t0 + 60 * min)
     assertEquals(3, store.txns.size)
   }
 
   private fun alfalahSms(amount: String, ref: String) =
-    "PKR $amount Paid to SNGPL Consumer ID 47991625238 from your BAF A/C **2310 on 17-Dec-26 14:52:48 via UBPS Tx ID $ref"
+    "PKR $amount Paid to SNGPL Consumer ID 12345678901 from your BAF A/C **4321 on 17-Dec-26 14:52:48 via UBPS Tx ID $ref"
 
   private val nov12at419pm = java.time.ZonedDateTime.of(2026, 11, 12, 16, 19, 0, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
 
   @Test fun aLateTransferEmailFoldsIntoItsSmsByTheReference() {
-    val sms = item(alfalahSms("1,700.00", "FT263160G6MC4S12"), Channel.SMS, nov12at419pm)!!
+    val sms = item(alfalahSms("1,700.00", "FT26316TESTTEST1"), Channel.SMS, nov12at419pm)!!
     val email = alfalahPos().replace("POS", "Bill Payment")
     assertEquals(sms, item(email, Channel.EMAIL, nov12at419pm + 3 * 60 * min))
     assertEquals(sms, item(email, Channel.EMAIL_NOTIFICATION, nov12at419pm + 4 * 86_400_000L))
@@ -421,7 +421,7 @@ class LedgerTest {
 
   // A "Credited to your A/C" SMS delivered half an hour late and its Credit email synced days later are one payment, by the times both state.
   @Test fun aLateCreditSmsAndItsCreditEmailAreOnePayment() {
-    val sms = item("Dear Customer, PKR 1,700.00 Credited to your A/C: 0847-1***2310 on 12-Nov-26 at 16:19:05", Channel.SMS, nov12at419pm + 30 * min)!!
+    val sms = item("Dear Customer, PKR 1,700.00 Credited to your A/C: 0123-1***4321 on 12-Nov-26 at 16:19:05", Channel.SMS, nov12at419pm + 30 * min)!!
     assertEquals(sms, item(alfalahPos().replace("POS", "Credit"), Channel.EMAIL, nov12at419pm + 3 * 86_400_000L))
     assertEquals(setOf(Channel.SMS, Channel.EMAIL), store.get(sms)!!.channels)
     assertEquals(Direction.IN, store.get(sms)!!.direction)
@@ -436,8 +436,8 @@ class LedgerTest {
     val sms = item(debit("1,500.00"), Channel.SMS, t0)!!
     val aiCopy = store.add(Parsed(Direction.OUT, 150_000, "PKR", OTHER_ACCOUNT, "Others", null), t0 + 3 * 60 * min, own = false, byAi = true)
     store.addSource(aiCopy, nextItem++, Channel.EMAIL_NOTIFICATION, null, t0 + 3 * 60 * min)
-    store.setAiDetails(aiCopy, "Health", "Shaafi")
-    val emailCopy = store.add(Parsed(Direction.OUT, 150_000, "PKR", "Alfalah 2310", null, "FT1"), t0 + 2 * 86_400_000L, own = false)
+    store.setAiDetails(aiCopy, "Health", "Sample")
+    val emailCopy = store.add(Parsed(Direction.OUT, 150_000, "PKR", "Alfalah 4321", null, "FT1"), t0 + 2 * 86_400_000L, own = false)
     store.addSource(emailCopy, nextItem++, Channel.EMAIL, "FT1", t0 + 2 * 86_400_000L)
     val decided = store.add(Parsed(Direction.OUT, 150_000, "PKR", OTHER_ACCOUNT, null, null), t0 + 60 * min, own = false, byAi = true)
     store.addSource(decided, nextItem++, Channel.NOTIFICATION, null, t0 + 60 * min)
@@ -459,9 +459,9 @@ class LedgerTest {
   // UBL mails one Raast transfer twice: at once with a time and an ID, and hours later with the day only.
   private fun ublFirst(id: String, time: String = "08:25:06 AM") =
     "Dear SAMPLE OWNER ,\n\nYou paid PKR. 9,000.00 to SAMPLE PERSON via Raast.\n\nHere are the details:\n\nAccount Title: SAMPLE OWNER\n" +
-      "Account Details: Sample Branch - 28*****33\nDate: 12-Nov-2026\nTime: $time\nTransaction ID: $id\n"
+      "Account Details: Sample Branch - 12*****65\nDate: 12-Nov-2026\nTime: $time\nTransaction ID: $id\n"
   private fun ublSecond(day: String = "Thursday   November  12, 2026", what: String = "RAAST P2P FT TO SAMPLE PERSON MCB ACCT: PK00MUCB*********000 MSGID: X") =
-    "Dear  SAMPLE OWNER ,\n\nA Transfer Debit transaction of PKR. 9,000.00 was made in your Account No:  28*****33 (SAMPLE OWNER)  in SAMPLE ROAD on $day.\n\n" +
+    "Dear  SAMPLE OWNER ,\n\nA Transfer Debit transaction of PKR. 9,000.00 was made in your Account No:  12*****65 (SAMPLE OWNER)  in SAMPLE ROAD on $day.\n\n" +
       "Transaction description: $what\n\nInstrument number: 1\n\nRegards,\nUBL Digital"
   private val nov12at825am = java.time.ZonedDateTime.of(2026, 11, 12, 8, 25, 6, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()
 
@@ -507,7 +507,7 @@ class LedgerTest {
   @Test fun anAiRowOfUblsSecondMailIsReplacedAndJoinsTheTransfer() {
     val bank = item(ublFirst("111"), Channel.EMAIL, nov12at825am + min)!!
     val mail = nextItem++
-    val old = ledger.onAi(mail, aiMoney(amount = 900_000, account = "UBL 33", counterparty = "Alfalah"), Channel.EMAIL, nov12at825am + 260 * min)!!
+    val old = ledger.onAi(mail, aiMoney(amount = 900_000, account = "UBL 65", counterparty = "Alfalah"), Channel.EMAIL, nov12at825am + 260 * min)!!
     assertNotEquals(bank, old)
     assertEquals(bank, ledger.onItem(mail, ublSecond(), Channel.EMAIL, nov12at825am + 260 * min))
     assertEquals(setOf(bank), store.txns.keys)
@@ -522,17 +522,17 @@ class LedgerTest {
   }
 
   @Test fun repairCleansANameSavedWithRaastId() {
-    val id = store.add(Parsed(Direction.OUT, 100, "PKR", "Alfalah 2310", "KAMRAN ULLAH Raast ID", "FT9"), t0, own = false)
+    val id = store.add(Parsed(Direction.OUT, 100, "PKR", "Alfalah 4321", "TEST PAYEE Raast ID", "FT9"), t0, own = false)
     store.addSource(id, nextItem++, Channel.SMS, "FT9", t0)
     ledger.repairDuplicates()
-    assertEquals("KAMRAN ULLAH", store.get(id)!!.counterparty)
+    assertEquals("TEST PAYEE", store.get(id)!!.counterparty)
   }
 
   @Test fun aiOwnFlagNeverOverridesOwner() {
     val id = item(ubl(), Channel.SMS, t0)!!
     val source = nextItem - 1
     ledger.setOwnTransfer(id, false)
-    ledger.onAi(source, aiMoney(amount = 5_000_000, direction = Direction.IN, own = true, account = "UBL 1733"), Channel.SMS, t0)
+    ledger.onAi(source, aiMoney(amount = 5_000_000, direction = Direction.IN, own = true, account = "UBL 8765"), Channel.SMS, t0)
     val t = store.get(id)!!
     assertFalse(t.own)
     assertTrue(t.ownSet)
@@ -543,15 +543,15 @@ class LedgerTest {
     assertTrue(store.get(id)!!.own)
     assertFalse(store.get(id)!!.ownSet)
     val pattern = item(ubl(txId = "55"), Channel.SMS, t0 + 40 * min)!!
-    ledger.onAi(nextItem - 1, aiMoney(amount = 5_000_000, direction = Direction.IN, own = true, account = "UBL 1733"), Channel.SMS, t0)
+    ledger.onAi(nextItem - 1, aiMoney(amount = 5_000_000, direction = Direction.IN, own = true, account = "UBL 8765"), Channel.SMS, t0)
     assertTrue(store.get(pattern)!!.own)
     assertFalse(store.get(pattern)!!.ownSet)
   }
 
   @Test fun aiNeverTakesOwnAwayFromAPatternTxn() {
-    owner = "Haroon Mukhtar"
+    owner = "Omar Sampleton"
     val id = item(ubl(), Channel.SMS, t0)!!
-    ledger.onAi(nextItem - 1, aiMoney(amount = 5_000_000, direction = Direction.IN, own = false, account = "UBL 1733"), Channel.SMS, t0)
+    ledger.onAi(nextItem - 1, aiMoney(amount = 5_000_000, direction = Direction.IN, own = false, account = "UBL 8765"), Channel.SMS, t0)
     assertTrue(store.get(id)!!.own)
   }
 
@@ -585,8 +585,8 @@ class LedgerTest {
   }
 
   @Test fun ownerCategoryOfAReplacedAiTxnSurvivesDedupOntoACategorisedTxn() {
-    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 2310" a known account
-    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 4321" a known account
+    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 4321", category = "Other"), Channel.NOTIFICATION, t0)!!
     val source = nextItem - 1
     store.setCategory(aiTxn, "Rent")
     val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 2941 * min)!!   // 49 hours later: its own txn
@@ -608,8 +608,8 @@ class LedgerTest {
   }
 
   @Test fun aiOwnerNameStillMarksAnAiOnlyTxnOwn() {
-    owner = "Haroon Mukhtar"
-    val id = ai(aiMoney(amount = 700, counterparty = "HAROON MUKHTAR"), Channel.NOTIFICATION, t0)!!
+    owner = "Omar Sampleton"
+    val id = ai(aiMoney(amount = 700, counterparty = "OMAR SAMPLETON"), Channel.NOTIFICATION, t0)!!
     assertTrue(store.get(id)!!.own)
     assertFalse(store.get(id)!!.ownSet)
   }
@@ -617,24 +617,24 @@ class LedgerTest {
   @Test fun ownerNameChangeKeepsAnAiOwnMarkWithAnUnrelatedCounterparty() {
     val id = ai(aiMoney(amount = 50_000, own = true, counterparty = "Ali Traders", category = "Other"), Channel.NOTIFICATION, t0)!!
     assertTrue(store.get(id)!!.own)
-    owner = "Haroon Mukhtar"
+    owner = "Omar Sampleton"
     ledger.ownerNameChanged(null)
     assertTrue(store.get(id)!!.own)
     owner = null
-    ledger.ownerNameChanged("Haroon Mukhtar")
+    ledger.ownerNameChanged("Omar Sampleton")
     assertTrue(store.get(id)!!.own)
   }
 
   @Test fun aiOnlyTxnOnAGmailNotificationYieldsToTheEmailsPattern() {
     val notification = nextItem++
-    val aiTxn = ledger.onAi(notification, aiMoney(amount = 170_000, account = null, counterparty = "Shaafi", category = "Health"), Channel.EMAIL_NOTIFICATION, t0 + 2 * min)!!
+    val aiTxn = ledger.onAi(notification, aiMoney(amount = 170_000, account = null, counterparty = "Sample", category = "Health"), Channel.EMAIL_NOTIFICATION, t0 + 2 * min)!!
     assertEquals("Other account", store.get(aiTxn)!!.account)
     val pattern = ledger.onItem(notification, alfalahPos(), Channel.EMAIL, t0 + 4 * min)!!
     assertNull(store.get(aiTxn))
     assertEquals(1, store.txns.size)
     assertEquals(pattern, store.txnOfItem(notification))
     assertFalse(store.get(pattern)!!.byAi)
-    assertEquals("Alfalah 2310", store.get(pattern)!!.account)
+    assertEquals("Alfalah 4321", store.get(pattern)!!.account)
     assertEquals("Health", store.get(pattern)!!.category)
   }
 
@@ -680,8 +680,8 @@ class LedgerTest {
   }
 
   @Test fun aCarriedReceiptLinkNeverOverwritesTheLinkOfThePaymentItMergesInto() {
-    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 2310" a known account
-    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 4321" a known account
+    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 4321", category = "Other"), Channel.NOTIFICATION, t0)!!
     val source = nextItem - 1
     store.putReceiptLink(ReceiptLink(aiTxn, "bbbbbbbbbbbbbbbb", 2))
     val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 2941 * min)!!   // 49 hours later: its own txn
@@ -693,7 +693,7 @@ class LedgerTest {
 
   @Test fun aCarriedReceiptLinkMovesOntoThePaymentItMergesIntoWhenThatHasNone() {
     item(debit("999.00"), Channel.SMS, t0 - 180 * min)
-    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310", category = "Other"), Channel.NOTIFICATION, t0)!!
+    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 4321", category = "Other"), Channel.NOTIFICATION, t0)!!
     val source = nextItem - 1
     store.putReceiptLink(ReceiptLink(aiTxn, "bbbbbbbbbbbbbbbb", 2))
     val pattern = item(debit("1,500.00"), Channel.SMS, t0 + 2941 * min)!!
@@ -721,18 +721,18 @@ class LedgerTest {
   }
 
   @Test fun aPatternSourceMergingIntoAnAiTxnConfirmsIt() {
-    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 2310" a known account
-    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 2310"), Channel.NOTIFICATION, t0)!!
+    item(debit("999.00"), Channel.SMS, t0 - 180 * min)   // makes "Alfalah 4321" a known account
+    val aiTxn = ai(aiMoney(amount = 150_000, account = "Alfalah 4321"), Channel.NOTIFICATION, t0)!!
     assertTrue(store.get(aiTxn)!!.byAi)
     assertEquals(aiTxn, item(debit("1,500.00"), Channel.SMS, t0 + min))
     assertFalse(store.get(aiTxn)!!.byAi)
   }
 
   // --- Alfalah formats (stage 4b K1)
-  private val qr = "PKR 2490 has been transferred to Test Shop from your BAFL A/C *2310 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1"
-  private val raast = "PKR 2,490.00 paid to Test Shop from your BAFL A/C *2310 on 11-Nov-2026 12:32 via RAAST Tx FT26315ABCDEFGH1"
+  private val qr = "PKR 2490 has been transferred to Test Shop from your BAFL A/C *4321 on 11-Nov-2026 at 12:30 via QR Tx ID FT26315ABCDEFGH1"
+  private val raast = "PKR 2,490.00 paid to Test Shop from your BAFL A/C *4321 on 11-Nov-2026 12:32 via RAAST Tx FT26315ABCDEFGH1"
   private fun debited(amount: String = "5,000.00") =
-    "Dear Customer,\nPKR $amount Debited from your A/C: 0847-1***2310 on 2-Nov-26 at 18:45:48 Bal: Reply with AB 021111225111"
+    "Dear Customer,\nPKR $amount Debited from your A/C: 0123-1***4321 on 2-Nov-26 at 18:45:48 Bal: Reply with AB 021111225111"
 
   @Test fun qrAndRaastOfOnePaymentAreOneTxn() {
     val a = item(qr, Channel.SMS, t0)
@@ -745,20 +745,20 @@ class LedgerTest {
   }
 
   @Test fun sentToOwnNayaPayIsOwn() {
-    owner = "Haroon Mukhtar"
-    val id = item("PKR 1,000.00 sent to Haroon Mukhtar NayaPay from your BAF A/C *2310 on 3-Nov-26 10:15:22 via FT Tx ID FT26307AAAAAAAAA", Channel.SMS, t0)!!
+    owner = "Omar Sampleton"
+    val id = item("PKR 1,000.00 sent to Omar Sampleton NayaPay from your BAF A/C *4321 on 3-Nov-26 10:15:22 via FT Tx ID FT26307AAAAAAAAA", Channel.SMS, t0)!!
     assertTrue(store.get(id)!!.own)
   }
 
   @Test fun receivedFromOwnUblBicIsOwn() {
-    owner = "Haroon Mukhtar"
-    val id = item("PKR 1000 received from Haroon Mukhtar UNILPKKARTG in your BAF A/C *2310 via your Raast ID on 08-11-26 at 12:00 Tx ID FT26312BBBBBBBBB", Channel.SMS, t0)!!
+    owner = "Omar Sampleton"
+    val id = item("PKR 1000 received from Omar Sampleton UNILPKKARTG in your BAF A/C *4321 via your Raast ID on 08-11-26 at 12:00 Tx ID FT26312BBBBBBBBB", Channel.SMS, t0)!!
     assertTrue(store.get(id)!!.own)
   }
 
   @Test fun sameNameWithSurnameIsNotOwn() {
-    owner = "Haroon Mukhtar"
-    val id = item("PKR 1,000.00 sent to Haroon Mukhtar Khan from your BAF A/C *2310 on 3-Nov-26 10:15:22 via FT Tx ID FT26307CCCCCCCCC", Channel.SMS, t0)!!
+    owner = "Omar Sampleton"
+    val id = item("PKR 1,000.00 sent to Omar Sampleton Khan from your BAF A/C *4321 on 3-Nov-26 10:15:22 via FT Tx ID FT26307CCCCCCCCC", Channel.SMS, t0)!!
     assertFalse(store.get(id)!!.own)
   }
 
@@ -768,7 +768,7 @@ class LedgerTest {
   }
 
   // Alfalah sends two SMS for one transfer, seconds apart: "Debited from your A/C" (no name) and "sent to <name> ... Tx ID".
-  private val sentTo = "PKR 5,000.00 sent to Some Person BAF from your BAF A/C **2310 on 2-Nov-26 18:46:10 Tx ID FT26307AAAAAAAAA"
+  private val sentTo = "PKR 5,000.00 sent to Some Person BAF from your BAF A/C **4321 on 2-Nov-26 18:46:10 Tx ID FT26307AAAAAAAAA"
 
   @Test fun debitedAndSentToOfOneTransferAreOneTxn() {
     val a = item(debited(), Channel.SMS_NOTIFICATION, t0)!!
@@ -816,9 +816,9 @@ class LedgerTest {
   @Test fun moneyOutSumsEveryFormat() {
     val texts = listOf(
       debited(), qr, raast,
-      "PKR 1,500.00 sent to Some Person TMB from your BAF A/C **2310 on 3-Nov-26 10:15:22 with Fee PKR 5.00 via FT Tx ID FT26307ZZZZZZZZZ",
-      "PKR 300 sent to Some Person PK***1234 from your BAF A/C *2310 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY",
-      "PKR 3,897.00 Paid to NTEL Consumer ID 123456 from your BAF A/C **2310 on 4-Nov-26 11:11:11 via UBPS Tx ID FT26308XXXXXXXX1",
+      "PKR 1,500.00 sent to Some Person TMB from your BAF A/C **4321 on 3-Nov-26 10:15:22 with Fee PKR 5.00 via FT Tx ID FT26307ZZZZZZZZZ",
+      "PKR 300 sent to Some Person PK***1234 from your BAF A/C *4321 on 5-Nov-26 09:10 Tx ID FT26309YYYYYYYYY",
+      "PKR 3,897.00 Paid to NTEL Consumer ID 123456 from your BAF A/C **4321 on 4-Nov-26 11:11:11 via UBPS Tx ID FT26308XXXXXXXX1",
     )
     texts.forEachIndexed { i, text -> item(text, Channel.SMS, t0 + i * 60 * min) }
     assertEquals(500000L + 249000 + 150000 + 30000 + 389700, store.txns.values.filter { it.direction == Direction.OUT }.sumOf { it.amountMinor })
@@ -828,8 +828,8 @@ class LedgerTest {
 
   @Test fun theOwnerSetsAndClearsTheCleanName() {
     val id = item(debit(), Channel.SMS, t0)!!
-    assertTrue(ledger.editLabel(id, "Shaafi Hospital"))
-    assertEquals("Shaafi Hospital", store.get(id)!!.label)
+    assertTrue(ledger.editLabel(id, "Sample Hospital"))
+    assertEquals("Sample Hospital", store.get(id)!!.label)
     assertTrue(ledger.editLabel(id, null))   // unlike the AI, an edit can clear it
     assertNull(store.get(id)!!.label)
     assertFalse(ledger.editLabel(999, null))
@@ -865,8 +865,8 @@ class LedgerTest {
 
   // Raast gives both legs of one transfer the same transaction ID: the money in must not fold into the money out it answers.
   @Test fun aTxIdMatchNeedsTheSameDirectionAndAmount() {
-    owner = "Haroon Mukhtar"
-    val out = Samples.UBL_EMAIL.replace("7,000.00", "50,000.00").replace("1430551744", "7224343340").replace("28*****33", "28*****45")
+    owner = "Omar Sampleton"
+    val out = Samples.UBL_EMAIL.replace("7,000.00", "50,000.00").replace("1122334455", "1234567890").replace("12*****65", "28*****45")
     val paid = item(out, Channel.EMAIL, t0)!!
     val received = item(ubl(), Channel.SMS, t0 + min)!!
     assertNotEquals(paid, received)
@@ -881,13 +881,13 @@ class LedgerTest {
 
   // Wave 7 review: the ID lookup took only the first leg (the money out), so a copy of the money in that came days later made a third transaction.
   @Test fun aLateCopyOfTheIncomingLegJoinsItByTxId() {
-    owner = "Haroon Mukhtar"
-    val out = Samples.UBL_EMAIL.replace("7,000.00", "50,000.00").replace("1430551744", "7224343340").replace("28*****33", "28*****45")
+    owner = "Omar Sampleton"
+    val out = Samples.UBL_EMAIL.replace("7,000.00", "50,000.00").replace("1122334455", "1234567890").replace("12*****65", "28*****45")
     val paid = item(out, Channel.EMAIL, t0)!!
     val received = item(ubl(), Channel.SMS, t0 + min)!!
     assertEquals(received, item(ubl(), Channel.SMS_NOTIFICATION, t0 + 3 * 86_400_000L))
     assertEquals(2, store.txns.size)
-    assertEquals(paid, store.byTxId("7224343340", Direction.OUT)!!.id)
-    assertEquals(received, store.byTxId("7224343340", Direction.IN)!!.id)
+    assertEquals(paid, store.byTxId("1234567890", Direction.OUT)!!.id)
+    assertEquals(received, store.byTxId("1234567890", Direction.IN)!!.id)
   }
 }

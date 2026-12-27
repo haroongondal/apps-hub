@@ -333,8 +333,8 @@ class AiRunTest {
   @Test fun theRequestListsTheKnownAccounts() {
     keyAdded()
     save("hello")
-    runner(accounts = listOf("Alfalah 2310")).run()
-    assertTrue(prompts.single().contains("Alfalah 2310"))
+    runner(accounts = listOf("Alfalah 4321")).run()
+    assertTrue(prompts.single().contains("Alfalah 4321"))
   }
 
   @Test fun retentionTakesTheAiRowsWithTheItem() {

@@ -6,14 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TxnSearchTest {
-  private fun hit(query: String, label: String? = "K-Electric", counterparty: String? = "KE BILL PAYMENT", account: String = "Alfalah 2310", category: String? = "Bills & utilities", amount: Long = 805_050, currency: String = "PKR") =
+  private fun hit(query: String, label: String? = "K-Electric", counterparty: String? = "KE BILL PAYMENT", account: String = "Alfalah 4321", category: String? = "Bills & utilities", amount: Long = 805_050, currency: String = "PKR") =
     TxnSearch.matches(TxnSearch.terms(query), label, counterparty, account, category, amount, currency)
 
   @Test fun matchesTheNameTheBankTextTheAccountAndTheCategory() {
     assertTrue(hit("k-electric"))
     assertTrue(hit("KE bill"))
     assertTrue(hit("alfalah"))
-    assertTrue(hit("2310"))
+    assertTrue(hit("4321"))
     assertTrue(hit("utilities"))
     assertTrue(hit("electric alfalah"))   // every word, each anywhere
     assertFalse(hit("electric meezan"))
@@ -39,7 +39,7 @@ class TxnSearchTest {
   }
 
   @Test fun aNamelessTransactionStillMatchesItsAccountAndAmount() {
-    assertTrue(hit("2310 8050", label = null, counterparty = null, category = null))
+    assertTrue(hit("4321 8050", label = null, counterparty = null, category = null))
   }
 
   @Test fun termsDropRsAndAreCapped() {

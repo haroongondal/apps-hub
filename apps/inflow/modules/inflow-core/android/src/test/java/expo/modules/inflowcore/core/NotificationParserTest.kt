@@ -115,7 +115,7 @@ class NotificationParserTest {
 
   @Test fun smsShortCodeKeepsTextExactly() {
     val sample = "Dear Customer,\n" +
-      "Your Debit Card against A/C: 0847-1***2310 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SHAAFI INTERNATIONAL HOSPIslamabad PK."
+      "Your Debit Card against A/C: 0123-1***4321 is charged for PKR 1,500.00 on 12-Nov-26 at 16:23:38 at SAMPLE INTERNATIONAL HOSPIslamabad PK."
     val n = raw(
       pkg = "com.google.android.apps.messaging", title = "8287",
       messages = listOf(RawMessage("8287", sample, 5_000L)),
