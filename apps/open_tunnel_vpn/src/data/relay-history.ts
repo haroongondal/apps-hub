@@ -53,7 +53,7 @@ function nodeToJson(node: VpnNode): string {
     score: node.score, pingMs: node.pingMs, speedBps: node.speedBps, countryLong: node.countryLong,
     countryShort: node.countryShort, numSessions: node.numSessions, uptimeMs: node.uptimeMs,
     operatorName: node.operatorName, ovpnConfigRaw: node.ovpnConfigRaw, protocol: node.protocol,
-    measuredRttMs: node.measuredRttMs, fitnessScore: node.fitnessScore,
+    fitnessScore: node.fitnessScore,
   });
 }
 
@@ -79,7 +79,6 @@ function nodeFromJson(raw: unknown): VpnNode | null {
     });
     return Object.freeze({
       ...base,
-      measuredRttMs: num(v.measuredRttMs),
       fitnessScore: typeof v.fitnessScore === 'number' && Number.isFinite(v.fitnessScore) ? v.fitnessScore : 0,
     });
   } catch {

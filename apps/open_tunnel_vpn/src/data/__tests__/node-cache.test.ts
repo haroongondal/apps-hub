@@ -52,7 +52,7 @@ function fixtureNode(overrides: {
   });
 }
 
-test('round-trips every mapped field, including probe results', async () => {
+test('round-trips every mapped field and the score, but no reply time', async () => {
   const cache = openCache();
   const tokyo = fixtureNode({ host: 'tokyo-relay', ip: '219.100.37.110', port: 1195, fitness: 131.9, measuredRttMs: 42 });
   const fresno = fixtureNode({ host: 'fresno-relay', ip: '203.0.113.77', port: 443, countryCode: 'US', fitness: 42.5 });
@@ -70,7 +70,7 @@ test('round-trips every mapped field, including probe results', async () => {
   assert.match(rows[0]!.ovpnConfigRaw, /data-ciphers/);
   // Probe state survives the cache round trip (improvement over the Drift
   // restore behavior — see the note in node-cache.ts).
-  assert.equal(rows[0]!.measuredRttMs, 42);
+  assert.equal(rows[0]!.measuredRttMs, null); // a reply time is never stored
   assert.ok(Math.abs(rows[0]!.fitnessScore - 131.9) < 1e-9);
   assert.equal(rows[1]!.countryShort, 'US');
 });

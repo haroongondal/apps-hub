@@ -39,13 +39,13 @@ test('node id is the sha256 hex of ip:port', () => {
 test('fitness formula matches the contracted weights', () => {
   // Falls back to the static ping (20 ms) because no probe ran.
   const node = makeNode();
-  const speed = 183.498662;
+  const speed = 50; // 183.498662 listed, capped
   const rttMs = 20;
   const uptimeSeconds = 112305311;
   const sessions = 100;
   const expected =
     40 * (speed / 100) -
-    0.35 * rttMs +
+    0.5 * rttMs +
     10 * (Math.log(uptimeSeconds + 1) / Math.LN10) -
     0.15 * sessions;
   assert.ok(Math.abs(computeFitnessScore(node) - expected) < 0.01);

@@ -7,8 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { connectRankedRelay, createVpnNode, type VpnNode } from 'open-tunnel-core';
-import { OPEN_TUNNEL_ERROR_CODES } from 'open-tunnel-native';
-import { MAX_ATTEMPTS, attemptOutcome, attemptRelay, bestRelayFailure, isAuthError, pickRelayCandidates } from '../relay-failover.ts';
+import { OPEN_TUNNEL_ERROR_CODES, type VpnStatusListener } from 'open-tunnel-native';
+import { MAX_ATTEMPTS, attemptOutcome, attemptRelay, bestRelayFailure, isAuthError, pickRelayCandidates, startUnlessCancelled } from '../relay-failover.ts';
+import { createTunnelClient, settled, type VpnTunnelConfig } from '../tunnel-client.ts';
 
 function relay(rank: number): VpnNode {
   return createVpnNode({
@@ -103,4 +104,94 @@ test('only a started tunnel that ends up stopped is the owner cancelling the pas
   assert.equal(attemptOutcome('error'), 'failed');
   assert.equal(attemptOutcome('disconnected'), 'cancelled');
   assert.equal(attemptOutcome('disconnecting'), 'cancelled');
+});
+
+// The pass as App.tsx wires it: a tap on the shield sets the flag and stops the tunnel.
+function pass(tries: number) {
+  let emit: (state: 'connecting' | 'error' | 'disconnected') => void = () => undefined;
+  const calls: string[] = [];
+  const hold: { start?: () => void } = {};
+  let holdStart = false;
+  const client = createTunnelClient({
+    startTunnel: async () => {
+      calls.push('start');
+      if (holdStart) await new Promise<void>((resolve) => (hold.start = resolve));
+      return null;
+    },
+    stopTunnel: async () => {
+      calls.push('stop');
+      emit('disconnected');
+      return null;
+    },
+    addOnStatusChanged: (listener: VpnStatusListener) => {
+      emit = (state) => listener({ state });
+      return { remove: () => undefined };
+    },
+    addOnTrafficUpdate: () => ({ remove: () => undefined }),
+  } as unknown as Parameters<typeof createTunnelClient>[0]);
+  let cancelled = false;
+  const tap = () => {
+    cancelled = true;
+    void client.stopTunnel();
+  };
+  const run = (beforeStart: (n: number) => void = () => undefined) => {
+    let n = 0;
+    return connectRankedRelay(Array.from({ length: tries }, (_, i) => relay(i + 1)), {
+      failedIds: new Set(),
+      maxAttempts: MAX_ATTEMPTS,
+      cancelled: () => cancelled,
+      tryConnect: () =>
+        attemptRelay(
+          async () => {
+            beforeStart(++n);
+            await startUnlessCancelled(client, {} as VpnTunnelConfig, () => cancelled);
+          },
+          () => settled(client),
+        ),
+    });
+  };
+  return { calls, tap, run, fail: () => emit('error'), hold, holdStarts: () => (holdStart = true) };
+}
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const starts = (calls: string[]) => calls.filter((call) => call === 'start').length;
+
+test('a tap before the first start means no tunnel is started', async () => {
+  const early = pass(3);
+  early.tap();
+  assert.deepEqual(await early.run(), { outcome: 'cancelled', attempts: 0 });
+  assert.equal(starts(early.calls), 0);
+  // While the first try is still reading the cache.
+  const reading = pass(3);
+  assert.deepEqual(await reading.run(() => reading.tap()), { outcome: 'cancelled', attempts: 1 });
+  assert.equal(starts(reading.calls), 0);
+});
+
+test('a tap while a start is on its way stops that tunnel again', async () => {
+  const p = pass(3);
+  p.holdStarts();
+  const result = p.run();
+  await tick();
+  p.tap();
+  p.hold.start!();
+  assert.equal((await result).outcome, 'cancelled');
+  assert.deepEqual(p.calls, ['start', 'stop', 'stop']);
+});
+
+test('a tap between two tries, or on the last one, ends the pass', async () => {
+  const between = pass(3);
+  const result = between.run((n) => {
+    if (n === 2) between.tap();
+  });
+  await tick();
+  between.fail();
+  assert.deepEqual(await result, { outcome: 'cancelled', attempts: 2 });
+  assert.equal(starts(between.calls), 1);
+
+  const last = pass(1);
+  const lastResult = last.run();
+  await tick();
+  last.tap();
+  assert.deepEqual(await lastResult, { outcome: 'cancelled', attempts: 1 });
+  assert.equal(starts(last.calls), 1);
 });

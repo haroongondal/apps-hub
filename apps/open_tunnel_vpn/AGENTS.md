@@ -130,8 +130,12 @@ android/.../OpenTunnelVpnService.kt           Android VpnService host (Phase 2)
 
 ## Scoring
 
-`S = 40 * (speedMbps / 100) - 0.35 * measuredRttMs + 10 * log10(uptimeSec + 1)
-- 0.15 * numSessions`
+`S = 40 * (min(speedMbps, 50) / 100) - 0.5 * measuredRttMs
++ 10 * log10(uptimeSec + 1) - 0.15 * numSessions`
+
+Ranking also takes 8 off per hour of UTC offset between the phone and the
+relay's country (no location, no request), and puts relays with 2 or more
+failures in a row after other relays that answered.
 
 Probe candidates over native sockets (`TcpProbeFn`) before connecting,
 destroy the socket immediately, and keep the static CSV ping as fallback
@@ -144,7 +148,7 @@ migration. The full Phase-1 Dart implementation is preserved at git commit
 `a8cf6e9`; the release APK staged under `releases/` predates it. Drift →
 expo-sqlite semantics were ported with two deliberate deviations:
 
-- `nodeFromRow` now **restores** `measuredRttMs`/`fitnessScore` (the Drift
+- `nodeFromRow` **restores** `fitnessScore`, never `measuredRttMs` (the Drift
   version dropped both on read-back; wrong UX after restart).
 - `probedAtMs` is actually written (Drift had the column but never set it).
 

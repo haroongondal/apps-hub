@@ -8,6 +8,7 @@
  */
 import type { BestRelayResult, RelayAttempt } from 'open-tunnel-core';
 import { OPEN_TUNNEL_ERROR_CODES, type OpenTunnelErrorCode, type VpnStatusState } from 'open-tunnel-native';
+import type { TunnelClient, VpnTunnelConfig } from './tunnel-client.ts';
 
 export { pickRelayCandidates } from 'open-tunnel-core';
 
@@ -49,4 +50,15 @@ export function attemptOutcome(state: VpnStatusState): RelayAttempt {
 export async function attemptRelay(start: () => Promise<void>, settle: () => Promise<VpnStatusState>): Promise<RelayAttempt> {
   await start();
   return attemptOutcome(await settle());
+}
+
+/** Starts the tunnel unless the pass was stopped meanwhile; one stopped while the start was on its way is stopped again. */
+export async function startUnlessCancelled(
+  client: Pick<TunnelClient, 'startTunnel' | 'stopTunnel'>,
+  config: VpnTunnelConfig,
+  cancelled: () => boolean,
+): Promise<void> {
+  if (cancelled()) return;
+  await client.startTunnel(config);
+  if (cancelled()) await client.stopTunnel();
 }

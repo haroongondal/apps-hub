@@ -107,3 +107,32 @@ test('all copy is sentence case with no emoji', () => {
     }
   }
 });
+
+test('a pass says which server it is trying and what happens after the last one', () => {
+  const attempt = { n: 2, of: 5 };
+  assert.equal(shieldCopy(snapshot('connecting'), node(), true, attempt).subtitle, 'Trying server 2 of 5. If it fails, the next one is tried.');
+  assert.equal(
+    shieldCopy(snapshot('connecting'), node(), true, { n: 5, of: 5 }).subtitle,
+    'Trying server 5 of 5. This is the last one in this round.',
+  );
+  // Between two tries the state reads failed or off for a moment: the pass is still running.
+  for (const state of ['error', 'disconnected'] as const) {
+    const copy = shieldCopy(snapshot(state), node(), true, attempt);
+    assert.equal(copy.title, 'Connecting');
+    assert.match(copy.subtitle, /^Trying server 2 of 5\./);
+  }
+  // A server the person picked is not a pass.
+  assert.equal(shieldCopy(snapshot('connecting'), node(), false, null).subtitle, 'Opening the tunnel');
+});
+
+test('connected copy shows the reply time when one was measured', () => {
+  const measured = { ...node(), measuredRttMs: 120.6 };
+  assert.equal(shieldCopy(snapshot('connected'), measured, false).subtitle, 'JP · Japan · relay-1 · replied in 121 ms');
+});
+
+test('a running pass always offers cancel', () => {
+  for (const state of ['disconnected', 'connecting', 'error'] as const) {
+    assert.equal(shieldCopy(snapshot(state), node(), true, { n: 1, of: 3 }).action, 'Tap to cancel', state);
+    assert.equal(shieldCopy(snapshot(state), null, true).action, 'Tap to cancel', state);
+  }
+});

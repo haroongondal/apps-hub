@@ -28,7 +28,7 @@ export interface LatencyProberOptions {
 /**
  * Weighted node fitness score.
  *
- * `S = 40 * (speedMbps / 100) - 0.35 * rttMs + 10 * log10(uptimeSec + 1)
+ * `S = 40 * (min(speedMbps, 50) / 100) - 0.5 * rttMs + 10 * log10(uptimeSec + 1)
  *      - 0.15 * numSessions`
  *
  * `rttMs` is the measured TCP handshake RTT when available and falls back to
