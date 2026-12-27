@@ -7,8 +7,8 @@ export default defineConfig({
     name: 'strongroom-vault',
     entrypoint: './src/index.ts',
     compatibilityDate: '2026-10-01',
-    // Only what the Worker logs itself: an invocation log would keep each request's URL, and the mailed links carry a one-time token there.
-    observability: { enabled: true, logs: { enabled: true, invocationLogs: false } },
+    // Only what the Worker logs itself. The mailed links carry a one-time token in their URL, and an invocation log or a trace would keep that URL.
+    observability: { enabled: true, redactQueryString: true, logs: { enabled: true, invocationLogs: false }, traces: { enabled: false } },
     env: {
       DB: bindings.d1({ id: '0dae26b4-869e-4784-a039-022b0326b949', name: 'strongroom-vault' }),
       SETUP_TOKEN: bindings.secret(),
