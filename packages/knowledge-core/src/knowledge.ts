@@ -4,13 +4,14 @@ import { parseAskFilters } from './ask-filters.ts';
 import { askTerms, Best, eligibleSql, fuse, termHits } from './ask-search.ts';
 
 import { fitSources, type Budgeted } from './budget.ts';
-import { chunkSegments } from './chunk.ts';
-import { cleanExtraction, normLabel } from './extraction.ts';
+import { chunkSegments, splitText } from './chunk.ts';
+import { cleanExtraction, joinExtractions, normLabel } from './extraction.ts';
 import { composeMinutes, minutesFingerprint, minutesSegments, type Minutes, type MinutesChat, type MinutesOptions, type SavedMinutes } from './minutes.ts';
+import { hashText, joinNeighbours, pack, runParts, type PartStore } from './parts.ts';
 import { isProfileQuestion, LIFE_AREAS, normaliseCitations, wantsCvs, type AskContext } from './profile.ts';
 import { KNOWLEDGE_STEPS } from './schema.ts';
 import { sourceLabel } from './sources.ts';
-import { AiError, BOUNDED_PAUSE, MAX_PAUSES, PAUSING, type AiPort, type ContentPort, type Extraction, type Locator, type Segment } from './types.ts';
+import { AiError, BOUNDED_PAUSE, MAX_PAUSES, PAUSING, type AiErrorKind, type AiPort, type ContentPort, type Extraction, type Locator, type Segment } from './types.ts';
 import { cosine, fromBlob, toBlob, topK } from './vectors.ts';
 
 export type JobStage = 'text' | 'embed' | 'graph' | 'done';
@@ -48,6 +49,8 @@ export interface KnowledgeDeps {
   newId(): string;
   /** Chunks Ask reads at a time while it scores them (ASK_PAGE); tests make it small. */
   askPage?: number;
+  /** A note shorter than this gets no ideas: they would only be its own sentence, cut up. It is still searchable. */
+  minIdeaChars?: number;
 }
 
 export const STUCK_MS = 120_000;
@@ -64,10 +67,16 @@ const WORD_CHUNKS_PER_ITEM = 2;
 const AREA_OWN = 3;
 const AREA_MESSAGES = 1;
 const PROFILE_PER_ITEM = 3;
+// Two items are related when they share this many topics; one in common is often chance.
+// shortcut: every topic counts the same, so two very common ones still match; weigh them by how rare they are if that shows up.
+const SHARED_TOPICS = 2;
 const EMBED_BATCH = 64;
-// shortcut: only the first ~24k characters of an item feed the graph (Ask still searches every chunk); extract per window when long PDFs need full graphs.
+// What one request may carry: the service refuses a bigger one outright (see budget.ts).
+const EXTRACT_PART_CHARS = 9_500;
+// shortcut: only the first ~24k characters of a PDF or note feed the graph (Ask still searches every chunk); a recording is read whole. Raise it when long PDFs need full graphs.
 const EXTRACT_CHARS = 24_000;
 const KEPT_OUT = 'This item is kept out of Nexus, so Nexus does not send its transcript anywhere.';
+const HAD_MINUTES = 'Part of the recording could not be read, so the minutes you had are kept. Try again later.';
 const GONE = 'This item is no longer in your library.';
 const NEXT: Record<Exclude<JobStage, 'done'>, JobStage> = { text: 'embed', embed: 'graph', graph: 'done' };
 
@@ -92,6 +101,13 @@ export function locatorLabel(l: Locator): string {
   return h ? `${h}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
 
+/** "10:00 to 20:00", "p. 3 to p. 5", or "part of it" for text without places. */
+function stretchLabel(from: Locator, to: Locator): string {
+  const end = to && 'startSec' in to ? { startSec: to.endSec, endSec: to.endSec } : to;
+  const [a, b] = [locatorLabel(from), locatorLabel(end)];
+  return !a || !b ? 'part of it' : a === b ? a : `${a} to ${b}`;
+}
+
 const toJob = (r: Row): Job => ({
   itemId: r.item_id as string,
   stage: r.stage as JobStage,
@@ -111,6 +127,12 @@ WITH RECURSIVE walk(id, depth, path) AS (
   WHERE w.depth < ? AND instr(w.path, '/' || (CASE WHEN e.from_id = w.id THEN e.to_id ELSE e.from_id END) || '/') = 0
 )`;
 
+// Other items that mention topics this one mentions, with how many they share. Parameters: the item twice, then the least number.
+const SHARING = `
+SELECT item_id, COUNT(DISTINCT to_id) AS score FROM kn_edges
+WHERE rel = 'MENTIONS' AND item_id <> ? AND to_id IN (SELECT to_id FROM kn_edges WHERE item_id = ? AND rel = 'MENTIONS')
+GROUP BY item_id HAVING COUNT(DISTINCT to_id) >= ?`;
+
 interface Concept {
   id: string;
   label: string;
@@ -125,6 +147,7 @@ export class Knowledge {
   private readonly db: SqlPort;
   private readonly deps: KnowledgeDeps;
   private graphLock: Promise<unknown> = Promise.resolve(); // concurrent graph stages would each create the same new concept
+  private longLock: Promise<unknown> = Promise.resolve(); // the service counts characters per minute, so ideas and minutes go out one request at a time
 
   private constructor(lib: Library, deps: KnowledgeDeps) {
     this.lib = lib;
@@ -205,6 +228,7 @@ export class Knowledge {
       await tx.run('DELETE FROM kn_nodes WHERE item_id = ?', [itemId]); // the source node and its atoms; their edges go by cascade
       await tx.run('DELETE FROM kn_edges WHERE item_id = ?', [itemId]); // the links it made to concepts other items share
       await tx.run('DELETE FROM kn_minutes WHERE item_id = ?', [itemId]);
+      await tx.run('DELETE FROM kn_parts WHERE item_id = ?', [itemId]);
       await pruneConcepts(tx);
       return had;
     });
@@ -230,8 +254,13 @@ export class Knowledge {
     return new Set((await this.db.all('SELECT item_id FROM kn_excluded')).map((r) => r.item_id as string));
   }
 
+  /** A job that finished with a stretch missing keeps a note in `error`; its ideas are looked for again, from the parts that are missing. */
   async retry(itemId: string): Promise<void> {
-    await this.db.run("UPDATE kn_jobs SET status = 'queued', attempts = 0, pauses = 0, error = NULL WHERE item_id = ? AND status = 'failed'", [itemId]);
+    await this.db.run(
+      `UPDATE kn_jobs SET stage = CASE WHEN status = 'done' THEN 'graph' ELSE stage END, status = 'queued', attempts = 0, pauses = 0, error = NULL
+       WHERE item_id = ? AND (status = 'failed' OR (status = 'done' AND error IS NOT NULL))`,
+      [itemId],
+    );
   }
 
   /** `olderThanMs` 0 on a cold start: every running job then belongs to a dead process. */
@@ -248,18 +277,25 @@ export class Knowledge {
     return row ? toJob(row) : null;
   }
 
+  /** `links`: how many other items really share topics with this one, the same ones `related` lists. */
   async summary(itemId: string): Promise<{ ideas: number; links: number }> {
     const row = await this.db.first(
-      `SELECT (SELECT COUNT(*) FROM kn_nodes WHERE item_id = ? AND type = 'atom') AS ideas,
-              (SELECT COUNT(*) FROM kn_edges WHERE item_id = ? AND rel <> 'PART_OF') AS links`,
-      [itemId, itemId],
+      `SELECT (SELECT COUNT(*) FROM kn_nodes WHERE item_id = ? AND type = 'atom') AS ideas, (SELECT COUNT(*) FROM (${SHARING})) AS links`,
+      [itemId, itemId, itemId, SHARED_TOPICS],
     );
-    return { ideas: row?.ideas as number, links: row?.links as number };
+    return { ideas: (await this.isShortNote(itemId)) ? 0 : (row?.ideas as number), links: row?.links as number };
   }
 
-  async ideas(itemId: string): Promise<{ text: string; locator: Locator }[]> {
-    const rows = await this.db.all("SELECT label, locator FROM kn_nodes WHERE item_id = ? AND type = 'atom' ORDER BY rowid", [itemId]);
-    return rows.map((r) => ({ text: r.label as string, locator: loc(r.locator) }));
+  /** `task`: something to do, or an older idea nobody has sorted yet. */
+  async ideas(itemId: string): Promise<{ text: string; locator: Locator; task?: true }[]> {
+    if (await this.isShortNote(itemId)) return [];
+    const rows = await this.db.all("SELECT label, locator, task FROM kn_nodes WHERE item_id = ? AND type = 'atom' ORDER BY rowid", [itemId]);
+    return rows.map((r) => ({ text: r.label as string, locator: loc(r.locator), ...(r.task === 0 ? {} : { task: true as const }) }));
+  }
+
+  private async isShortNote(itemId: string): Promise<boolean> {
+    const row = await this.db.first('SELECT i.kind, (SELECT SUM(LENGTH(text)) FROM kn_segments WHERE item_id = i.id) AS n FROM items i WHERE i.id = ?', [itemId]);
+    return row?.kind === 'note' && ((row.n as number | null) ?? 0) < (this.deps.minIdeaChars ?? 0);
   }
 
   async enqueueMissing(): Promise<number> {
@@ -273,7 +309,7 @@ export class Knowledge {
   async runNext(): Promise<RunResult> {
     const now = this.deps.now();
     const claimed = await this.db.transaction(async (tx) => {
-      const row = await tx.first("SELECT item_id, stage, gen, embed_only FROM kn_jobs WHERE status = 'queued' ORDER BY updated_at, item_id LIMIT 1");
+      const row = await tx.first("SELECT item_id, stage, gen, embed_only, attempts, pauses FROM kn_jobs WHERE status = 'queued' ORDER BY updated_at, item_id LIMIT 1");
       if (row) await tx.run("UPDATE kn_jobs SET status = 'running', updated_at = ? WHERE item_id = ?", [now, row.item_id]);
       return row;
     });
@@ -284,10 +320,15 @@ export class Knowledge {
     const item = await this.lib.getItem(itemId);
     if (!item) return 'ran'; // deleted meanwhile: the job went with it
 
+    let note: string | null = null;
     try {
       if (stage === 'text') await this.textStage(item, gen);
       else if (stage === 'embed') await this.embedStage(itemId, gen);
-      else await this.serialGraph(item, gen);
+      else {
+        // After the last try the ideas that were found are kept, and `note` names what is missing.
+        const lastTry = (kind: AiErrorKind) => (claimed.attempts as number) + 1 >= MAX_ATTEMPTS && (!BOUNDED_PAUSE.includes(kind) || (claimed.pauses as number) >= MAX_PAUSES);
+        note = await this.graphStage(item, gen, lastTry);
+      }
     } catch (e) {
       if (e instanceof Withdrawn) return 'ran';
       const message = e instanceof Error ? e.message : String(e);
@@ -302,14 +343,14 @@ export class Knowledge {
       await this.db.run(
         `UPDATE kn_jobs SET attempts = attempts + 1, status = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'queued' END,
            error = ?, updated_at = ? WHERE item_id = ? AND gen = ?`,
-        [MAX_ATTEMPTS, message, this.deps.now(), itemId, gen],
+        [e instanceof AiError && e.kind === 'timeout' ? 1 : MAX_ATTEMPTS, message, this.deps.now(), itemId, gen], // a timeout is billed: only the owner sends it again
       );
       return 'ran';
     }
     const next = stage === 'embed' && claimed.embed_only === 1 ? 'done' : NEXT[stage];
     await this.db.run(
-      'UPDATE kn_jobs SET stage = ?, status = ?, attempts = 0, pauses = 0, error = NULL, updated_at = ? WHERE item_id = ? AND gen = ?',
-      [next, next === 'done' ? 'done' : 'queued', this.deps.now(), itemId, gen],
+      'UPDATE kn_jobs SET stage = ?, status = ?, attempts = 0, pauses = 0, error = ?, updated_at = ? WHERE item_id = ? AND gen = ?',
+      [next, next === 'done' ? 'done' : 'queued', note, this.deps.now(), itemId, gen],
     );
     return 'ran';
   }
@@ -336,6 +377,7 @@ export class Knowledge {
         throw new AiError('bad_reply', 'The new transcript came back empty. Nexus kept the one you had.');
       }
       await tx.run('DELETE FROM kn_segments WHERE item_id = ?', [item.id]);
+      await tx.run('DELETE FROM kn_parts WHERE item_id = ?', [item.id]); // made from the older text
       for (const [seq, s] of segments.entries()) {
         await tx.run('INSERT INTO kn_segments (item_id, seq, text, locator) VALUES (?, ?, ?, ?)', [item.id, seq, s.text, locJson(s.locator)]);
       }
@@ -362,13 +404,19 @@ export class Knowledge {
   }
 
   async minutes(itemId: string): Promise<SavedMinutes | null> {
-    const row = await this.db.first('SELECT body, source, made_at FROM kn_minutes WHERE item_id = ?', [itemId]);
+    const row = await this.db.first('SELECT body, source, made_at, added_at FROM kn_minutes WHERE item_id = ?', [itemId]);
     if (!row) return null;
     return {
       minutes: JSON.parse(row.body as string) as Minutes,
       madeAt: row.made_at as number,
       stale: row.source !== minutesFingerprint(await this.segmentsOf(itemId)),
+      added: row.added_at !== null,
     };
+  }
+
+  /** `madeAt` names the minutes that were on screen: newer ones have tasks nobody has added yet. */
+  async markAdded(itemId: string, madeAt: number): Promise<void> {
+    await this.db.run('UPDATE kn_minutes SET added_at = ? WHERE item_id = ? AND made_at = ?', [this.deps.now(), itemId, madeAt]);
   }
 
   // Only on the owner's tap, never from the queue: excluding or including an item never makes minutes by itself.
@@ -381,15 +429,24 @@ export class Knowledge {
     if (!item) throw new Error(GONE);
     if (item.kind !== 'audio') throw new Error('Minutes are made from voice notes and meetings.');
     const segments = await this.segmentsOf(itemId);
-    const minutes = await composeMinutes(segments, chat, { ...o, check: keptOut });
+    const oneAtATime: MinutesChat = (system, user) => this.inLine(async () => {
+      await keptOut(); // it may have been kept out while this request waited its turn
+      return chat(system, user);
+    });
+    const minutes = await composeMinutes(segments, oneAtATime, { ...o, check: keptOut, store: this.partStore(itemId, 'minutes') });
+    if (minutes.missing) {
+      const had = await this.minutes(itemId);
+      if (had && !had.stale && !had.minutes.missing) throw new Error(HAD_MINUTES); // the parts that worked wait for the next try
+    }
     await this.db.transaction(async (tx) => {
       if (await isExcluded(tx, itemId)) throw new Error(KEPT_OUT);
       if (!(await tx.first('SELECT 1 FROM items WHERE id = ?', [itemId]))) throw new Error(GONE);
       await tx.run(
         `INSERT INTO kn_minutes (item_id, body, source, made_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT(item_id) DO UPDATE SET body = excluded.body, source = excluded.source, made_at = excluded.made_at`,
+         ON CONFLICT(item_id) DO UPDATE SET body = excluded.body, source = excluded.source, made_at = excluded.made_at, added_at = NULL`,
         [itemId, JSON.stringify(minutes), minutesFingerprint(segments), this.deps.now()],
       );
+      if (!minutes.missing) await tx.run("DELETE FROM kn_parts WHERE item_id = ? AND job = 'minutes'", [itemId]);
       // Ask finds minutes through their chunks: a finished item embeds them and stops; one still in the queue picks them up on its way.
       await tx.run(
         `UPDATE kn_jobs SET stage = 'embed', status = 'queued', gen = gen + 1, attempts = 0, pauses = 0, error = NULL, updated_at = ?,
@@ -433,24 +490,59 @@ export class Knowledge {
     });
   }
 
-  private serialGraph(item: Item, gen: number): Promise<void> {
-    const run = this.graphLock.then(() => this.graphStage(item, gen));
-    this.graphLock = run.catch(() => {});
+  private inLine<T>(send: () => Promise<T>): Promise<T> {
+    const run = this.longLock.then(send);
+    this.longLock = run.catch(() => {});
     return run;
   }
 
-  private async graphStage(item: Item, gen: number): Promise<void> {
+  // Written only while the item is in the library and in Nexus, so a part in flight when it is kept out leaves nothing behind.
+  private partStore(itemId: string, job: 'minutes' | 'ideas'): PartStore {
+    return {
+      read: async (source) => ((await this.db.first('SELECT body FROM kn_parts WHERE item_id = ? AND job = ? AND source = ?', [itemId, job, source]))?.body as string | undefined) ?? null,
+      write: (source, body) =>
+        this.db.run(
+          `INSERT OR REPLACE INTO kn_parts (item_id, job, source, body)
+           SELECT id, ?, ?, ? FROM items WHERE id = ? AND id NOT IN (SELECT item_id FROM kn_excluded)`,
+          [job, source, body, itemId],
+        ),
+    };
+  }
+
+  /** Reads the ideas part by part and saves them. Answers the note for the job's row when a stretch is missing, else null. */
+  private async graphStage(item: Item, gen: number, lastTry: (kind: AiErrorKind) => boolean): Promise<string | null> {
     const segments = await this.segmentsOf(item.id);
-    const input: string[] = [];
-    let chars = 0;
-    for (const s of segments) {
-      if (input.length && chars + s.text.length > EXTRACT_CHARS) break;
-      input.push(s.text.slice(0, EXTRACT_CHARS));
-      chars += s.text.length;
+    type Piece = { segment: number; text: string };
+    const short = await this.isShortNote(item.id);
+    let pieces: Piece[] = short ? [] : segments.flatMap((s, segment) => splitText(s.text, EXTRACT_PART_CHARS).map((text) => ({ segment, text })));
+    if (item.kind !== 'audio') {
+      let chars = 0;
+      pieces = pieces.filter((p, i) => (chars += p.text.length) <= EXTRACT_CHARS || i === 0);
     }
+    const { done, missed } = await runParts<Piece, Extraction>({
+      parts: pack(pieces, (p) => p.text.length + 7, EXTRACT_PART_CHARS), // 7: the number in front of each line
+      source: (part) => hashText(JSON.stringify(part)),
+      send: (part) =>
+        this.inLine(async () => {
+          await this.keep(item.id, gen);
+          return cleanExtraction(await this.deps.ai.extract(part.map((p) => p.text)), part.length);
+        }),
+      revive: (saved, part) => cleanExtraction(saved, part.length),
+      store: this.partStore(item.id, 'ideas'),
+    });
+    // A timeout is billed, so the queue never sends that part again by itself: the owner can, with Try again.
+    if (missed.length && !missed.some((m) => m.error.kind === 'timeout') && !lastTry(missed[0].error.kind)) throw missed[0].error;
+    const ex = joinExtractions(done.map(({ part, value }) => ({ ...value, atoms: value.atoms.map((a) => ({ ...a, segment: part[a.segment].segment })) })));
     await this.keep(item.id, gen);
-    const ex: Extraction = input.length ? cleanExtraction(await this.deps.ai.extract(input), input.length) : { concepts: [], atoms: [], relations: [] };
-    await this.keep(item.id, gen);
+    const write = this.graphLock.then(() => this.writeGraph(item, gen, segments, ex, missed.length === 0));
+    this.graphLock = write.catch(() => {});
+    await write;
+    if (!missed.length) return null;
+    const gaps = joinNeighbours(missed.map((m) => m.part), pieces).map(([from, to]) => stretchLabel(segments[from.segment].locator, segments[to.segment].locator));
+    return `No ideas from ${gaps.join(', ')}.`;
+  }
+
+  private async writeGraph(item: Item, gen: number, segments: Segment[], ex: Extraction, complete: boolean): Promise<void> {
     const { idOf, touched } = await this.resolve(ex.concepts, () => this.keep(item.id, gen));
     const now = this.deps.now();
     const src = srcId(item.id);
@@ -459,6 +551,7 @@ export class Knowledge {
       if (!(await isLive(tx, item.id, gen))) return;
       await tx.run('DELETE FROM kn_edges WHERE item_id = ?', [item.id]);
       await tx.run("DELETE FROM kn_nodes WHERE item_id = ? AND type = 'atom'", [item.id]);
+      if (complete) await tx.run("DELETE FROM kn_parts WHERE item_id = ? AND job = 'ideas'", [item.id]);
       await tx.run(
         `INSERT INTO kn_nodes (id, type, item_id, label, created_at) VALUES (?, 'source', ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET label = excluded.label`,
@@ -493,11 +586,12 @@ export class Knowledge {
       for (const c of ex.concepts) await edge(src, idOf(c.label), 'MENTIONS', 0.5);
       for (const [i, a] of ex.atoms.entries()) {
         const atomId = `${item.id}:${i}`;
-        await tx.run("INSERT INTO kn_nodes (id, type, item_id, label, locator, created_at) VALUES (?, 'atom', ?, ?, ?, ?)", [
+        await tx.run("INSERT INTO kn_nodes (id, type, item_id, label, locator, task, created_at) VALUES (?, 'atom', ?, ?, ?, ?, ?)", [
           atomId,
           item.id,
           a.text,
           locJson(segments[a.segment]?.locator ?? null),
+          a.task ? 1 : 0,
           now,
         ]);
         await edge(atomId, src, 'PART_OF', 1);
@@ -559,11 +653,7 @@ export class Knowledge {
   }
 
   async related(itemId: string, limit = 5): Promise<{ item: Item; score: number }[]> {
-    const rows = await this.db.all(
-      `${WALK(1)} SELECT n.item_id, COUNT(*) AS score FROM walk JOIN kn_nodes n ON n.id = walk.id
-       WHERE n.type IN ('source', 'atom') AND n.item_id <> ? GROUP BY n.item_id ORDER BY score DESC, n.item_id LIMIT ?`,
-      [srcId(itemId), 2, itemId, limit],
-    );
+    const rows = await this.db.all(`${SHARING} ORDER BY score DESC, item_id LIMIT ?`, [itemId, itemId, SHARED_TOPICS, limit]);
     const out: { item: Item; score: number }[] = [];
     for (const r of rows) {
       const item = await this.lib.getItem(r.item_id as string);

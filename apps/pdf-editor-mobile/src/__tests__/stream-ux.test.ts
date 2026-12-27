@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import { AiError } from '@apps-hub/knowledge-core';
+
 import { ADD_TODO, PROPOSE_TASK, validateExtras } from '../../../../packages/app-link-contract/src/index.ts';
 import { DEPUTY_TASK } from '../nexus/action-links.ts';
-import { askExamples, fillIfBlank, handAskWords, ideaLinks, runCaught, takeAskWords, type ExampleSource } from '../nexus/stream-ux.ts';
+import { askExamples, askOnceMore, fillIfBlank, handAskWords, ideaLinks, runCaught, takeAskWords, type ExampleSource } from '../nexus/stream-ux.ts';
 
 const app = (file: string) => readFileSync(path.join(import.meta.dirname, '../../app', file), 'utf8');
 const item = (kind: ExampleSource['kind'], title: string, extra: Partial<ExampleSource> = {}): ExampleSource => ({ kind, title, ready: true, keptOut: false, ...extra });
@@ -158,4 +160,29 @@ test('Capture puts the note box on its own full-width line, the buttons on the l
 // Phone check 2026-12-25: React Native keeps a live view's old flexBasis, so Capture's 100% stayed in Ask and the Ask button was off the screen.
 test('the note box never switches flexBasis between Capture and Ask', () => {
   assert.doesNotMatch(app('(tabs)/index.tsx'), /flexBasis: wideBox/);
+});
+
+test('Ask tries once more by itself after a lost connection, and after nothing else', async () => {
+  const run = async (...results: (string | AiError)[]) => {
+    let calls = 0;
+    const out = await askOnceMore(async () => {
+      const r = results[calls++];
+      if (r instanceof AiError) throw r;
+      return r;
+    }).catch((e: unknown) => e);
+    return { calls, out };
+  };
+  const dropped = new AiError('dropped', 'The connection was lost.');
+  assert.deepEqual(await run(dropped, 'answer'), { calls: 2, out: 'answer' });
+  assert.deepEqual(await run(dropped, dropped, 'never'), { calls: 2, out: dropped });
+  for (const kind of ['server', 'timeout', 'too_long', 'bad_request', 'auth', 'rate', 'offline', 'unanswered', 'bad_reply'] as const) {
+    const err = new AiError(kind, 'x');
+    assert.deepEqual(await run(err, 'never'), { calls: 1, out: err }, kind);
+  }
+});
+
+test('CV is not a main tab; Library > Add opens the list at the same address', () => {
+  assert.doesNotMatch(app('(tabs)/_layout.tsx'), /cv/i);
+  assert.match(readFileSync(path.join(import.meta.dirname, '../library/add-actions.ts'), 'utf8'), /label: 'Your CVs'[^\n]*router\.push\('\/cv'\)/);
+  assert.match(app('cv/index.tsx'), /listCvs/);
 });

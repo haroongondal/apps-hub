@@ -62,28 +62,35 @@ export interface NexusAi extends AiPort {
 export const HUB_MAX_IMAGE = 7 * 1024 * 1024;
 export const HUB_MAX_TOKENS = 8192; // the hub's cap; its default of 2048 would cut a long graph or minutes reply
 
+const TOO_LONG = new AiError('too_long', 'This is too long or too big for the AI service to take in one go.');
+
 // What the owner sees. The hub's own wording and error kinds never reach a screen.
 const PLAIN: Partial<Record<ErrorKind, AiError>> = {
   busy: new AiError('rate', BUSY_LINE),
   // The hub reports an offline phone and a failing service alike as provider-error. 'unanswered' pauses the queue without an attempt, but only for a few pauses per item (knowledge-core MAX_PAUSES): then it counts, so a request that never works ends as failed.
-  // A timeout is billed at the hub and must never be sent again, so it counts as an attempt like any failure (a recording is not uploaded again on every open).
-  timeout: new AiError('server', 'The AI service took too long. Nexus tries again.'),
+  // A timeout is billed at the hub, so nothing sends it again by itself: not the queue, not minutes, not Ask (knowledge-core).
+  timeout: new AiError('timeout', 'The AI service took too long.'),
+  // The service may have done the work before the line went, so this counts as an attempt too.
+  dropped: new AiError('dropped', 'The connection was lost. Nexus tries again.'),
   'provider-error': new AiError('unanswered', WAITING_LINE),
   cancelled: new AiError('server', 'The request was stopped. Nexus tries again.'),
-  'too-large': new AiError('bad_request', 'That is too big for the AI service to take at once.'),
+  'too-large': TOO_LONG, // from the service, or from the client's own limits on a text, a photo or a recording
   invalid: new AiError('bad_request', "Nexus sent a request the AI service couldn't use."),
 };
+
+// An AI hub from before it had a kind for this reports it as provider-error, like a service that is away; only its opening words tell them apart.
+const REFUSED_SIZE = /^\w+ rejected the request \(HTTP 413\)/;
 
 // 'auth' pauses the queue without using up an attempt: the owner has to act, and retrying will not help.
 export function toAiError(e: unknown, onState?: (state: HubState) => void): AiError {
   if (e instanceof AiError) return e;
-  const kind = errorFrom(e).kind;
+  const { kind, message } = errorFrom(e);
   const state = hubStateOf(kind);
   if (state) {
     onState?.(state);
     return new AiError('auth', HUB_COPY[state].title);
   }
-  const plain = PLAIN[kind];
+  const plain = kind === 'provider-error' && REFUSED_SIZE.test(message) ? TOO_LONG : PLAIN[kind];
   return new AiError(plain?.kind ?? 'server', plain?.message ?? 'The AI service had a problem. Nexus tries again.');
 }
 

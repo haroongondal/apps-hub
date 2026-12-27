@@ -34,6 +34,7 @@ test('minutes come out as summary, decisions and action items with their times, 
     ].join('\n'),
   );
   assert.equal(minutesText('Quiet', { summary: 'Nothing was decided.', decisions: [], actions: [] }), 'Minutes of Quiet\n\nSummary\nNothing was decided.');
+  assert.match(minutesText('Long', { summary: 'S', decisions: [], actions: [], missing: [{ startSec: 600, endSec: 1200 }] }), /\n\nNot in these minutes: 10:00 to 20:00$/);
 });
 
 test('a transcript keeps each line with its start time and skips empty ones', () => {

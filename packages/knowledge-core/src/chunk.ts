@@ -9,7 +9,7 @@ function merged(a: Locator, b: Locator): Locator | undefined {
   return undefined;
 }
 
-function split(text: string, max: number): string[] {
+export function splitText(text: string, max: number): string[] {
   const out: string[] = [];
   let t = text;
   while (t.length > max) {
@@ -26,7 +26,7 @@ function split(text: string, max: number): string[] {
 export function chunkSegments(segments: readonly Segment[], max = MAX_CHUNK): Segment[] {
   const out: Segment[] = [];
   for (const seg of segments) {
-    for (const piece of split(seg.text.replace(/\s+/g, ' ').trim(), max)) {
+    for (const piece of splitText(seg.text.replace(/\s+/g, ' ').trim(), max)) {
       const last = out[out.length - 1];
       const joined = last && last.text.length + 1 + piece.length <= max ? merged(last.locator, seg.locator) : undefined;
       if (last && joined !== undefined) out[out.length - 1] = { text: `${last.text} ${piece}`, locator: joined };

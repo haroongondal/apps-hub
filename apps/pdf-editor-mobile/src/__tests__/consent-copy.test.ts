@@ -38,5 +38,8 @@ test('the consent texts name no key of the owner and no old provider', () => {
 
 test('the scan consent says the page pictures go to Gemini through AI hub', () => {
   assert.match(copy.SCAN_SEARCHABLE, /^The page pictures go to Gemini, through AI hub, to read their text\./);
-  assert.match(copy.SETTINGS_LEAVES, /Make searchable on a scan, Nexus sends its page pictures to Gemini/);
+  assert.match(copy.SETTINGS_LEAVES, /Read for Ask on a scan, Nexus sends its page pictures to Gemini/);
+  // A scan's text leaves the phone only after that tap; search in the Library never needs it to.
+  assert.doesNotMatch(copy.SETTINGS_LEAVES.split('When you tap Read for Ask')[0], /scans?[^.]*(?:to Gemini|to Groq)/);
+  assert.match(copy.SETTINGS_LEAVES, /your scans itself for Library search, and that text stays here/);
 });

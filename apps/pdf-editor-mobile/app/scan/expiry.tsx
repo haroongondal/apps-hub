@@ -10,7 +10,7 @@ import { errorMessage } from '../../src/library/use-library';
 import { startLink } from '../../src/links/readers';
 import { outcomeText } from '../../src/nexus/action-links';
 import { expiresLine, expiryReminder, findExpiryDates, readTypedDay, type ExpiryChoice } from '../../src/nexus/doc-expiry';
-import { getScanService } from '../../src/scan/service';
+import { scanSearchText } from '../../src/scan/phone-reader';
 
 // Runs on the phone only: the dates offered come from text this scan already has, and nothing is sent to an AI.
 // Only the to-do's title ("Renew <scan title>") and its date go to Inflow, and only on the owner's tap.
@@ -32,7 +32,7 @@ export default function ExpiryScreen() {
       const item = await lib.getItem(id);
       if (!item) throw new Error('This scan is no longer in the library.');
       const day = await lib.getExpiry(id);
-      const text = (await (await getScanService()).pageTexts(id)).join('\n');
+      const text = await scanSearchText(id);
       if (!alive) return;
       setTitle(item.title);
       setSaved(day);
@@ -111,7 +111,7 @@ export default function ExpiryScreen() {
         </View>
       ) : (
         <Text tone="muted">
-          {hasText ? 'No dates found in this scan\'s text. Type the date.' : 'Type the date. Once the scan is searchable, Nexus also offers dates it finds in its text.'}
+          {hasText ? 'No dates found in this scan\'s text. Type the date.' : 'Type the date. Dates the phone finds in a scan are offered here too, except on cards.'}
         </Text>
       )}
 

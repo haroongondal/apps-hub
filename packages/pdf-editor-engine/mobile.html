@@ -57,6 +57,10 @@
   .tbox:focus, .tbox.edited { color:var(--tb-ink, #000); background:var(--tb-bg, #fff); }
   .tbox:focus { outline:2px solid var(--c-accent); }
 
+  /* Reading: the pages alone. Edit in the app's bar brings the tools (core.js, 'mode'). */
+  body[data-mode="read"] #dock, body[data-mode="read"] .pbar .ui-btn { display:none; }
+  body[data-mode="read"] .layer { pointer-events:none; }
+
   #dock { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--c-surface); border-top:1px solid var(--c-line);
     padding-bottom:env(safe-area-inset-bottom); }
   .hint { margin:0; padding:8px var(--space-md) 0; color:var(--c-muted); }
@@ -88,6 +92,7 @@
 </style>
 </head>
 <body data-tool="select">
+<script>if (location.hash === '#read') document.body.dataset.mode = 'read';</script>
 <div id="scroller"><div id="fit"><main id="pages">
   <section id="empty">
     <h1 class="ui-heading">Open a PDF to start</h1>

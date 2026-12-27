@@ -76,9 +76,10 @@ test('no hub wording or error kind reaches the owner', () => {
 test('errors the owner cannot fix map to what the queue understands', async () => {
   const cases: [ErrorKind, AiError['kind']][] = [
     ['busy', 'rate'],
-    ['timeout', 'server'],
+    ['timeout', 'timeout'],
+    ['dropped', 'dropped'],
     ['provider-error', 'unanswered'],
-    ['too-large', 'bad_request'],
+    ['too-large', 'too_long'],
     ['invalid', 'bad_request'],
   ];
   for (const [hubKind, aiKind] of cases) {
@@ -92,8 +93,21 @@ test('a hub service that did not answer pauses the queue (bounded); a timeout is
   const err = toAiError(new AiHubError('provider-error', 'AI hub couldn\'t reach Groq. Check the phone\'s connection and try again.'));
   assert.ok(PAUSING.includes(err.kind) && BOUNDED_PAUSE.includes(err.kind), 'provider-error pauses, bounded');
   assert.equal(err.message, 'Waiting for AI hub to answer');
-  for (const kind of ['timeout', 'too-large', 'invalid', 'cancelled'] as const) assert.ok(!PAUSING.includes(toAiError(new AiHubError(kind, 'x')).kind), `${kind} counts`);
+  for (const kind of ['timeout', 'dropped', 'too-large', 'invalid', 'cancelled'] as const) assert.ok(!PAUSING.includes(toAiError(new AiHubError(kind, 'x')).kind), `${kind} counts`);
   assert.ok(!PAUSING.includes(new AiError('bad_reply', 'x').kind));
+});
+
+test('a text the service refuses for its size is called too long, not a connection problem', () => {
+  const err = toAiError(new AiHubError('provider-error', 'Groq rejected the request (HTTP 413): {"error":{"message":"Request too large for model"}}'));
+  assert.equal(err.kind, 'too_long');
+  assert.match(err.message, /too long/);
+  assert.equal(toAiError(new AiHubError('provider-error', 'Groq rejected the request (HTTP 400): it said "HTTP 413"')).kind, 'unanswered');
+  // A newer AI hub has a kind for it, with the same words; the client's own limits use that kind too, for texts and files alike.
+  for (const said of ['Groq rejected the request (HTTP 413): {}', 'Groq rejected the request (HTTP 400): {"code":"context_length_exceeded"}', 'The request is over 512 KB. Send images and audio as the attachment.', 'This audio is over 25 MB. Send a smaller one.']) {
+    const e = toAiError(new AiHubError('too-large', said));
+    assert.deepEqual([e.kind, e.message], ['too_long', err.message], said);
+  }
+  assert.match(err.message, /too big/, 'it can also be a photo or a recording');
 });
 
 test('a call that works says AI hub is ready', async () => {

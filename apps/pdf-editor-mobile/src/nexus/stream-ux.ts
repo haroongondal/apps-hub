@@ -1,6 +1,7 @@
 // Wave 27 (N1, N3, N4): small pure helpers behind the Stream, Library and item screens.
 // Everything here only builds text on the phone. Nothing is sent until the owner taps Ask, Add to Inflow or Do with
 // Deputy, through the paths those buttons already use.
+import { AiError } from '@apps-hub/knowledge-core';
 import type { ItemKind } from '@apps-hub/library-core';
 
 import { addTodoExtras, clean, cut, proposeTaskExtras } from './action-links.ts';
@@ -76,6 +77,16 @@ export function runCaught(run: () => unknown, onError: (err: unknown) => void): 
       () => undefined,
       (err: unknown) => onError(err),
     );
+}
+
+/** A lost connection is often gone a second later, and the owner is waiting: Ask goes once more by itself. Any other error (a timeout is billed, a missing key needs the owner) is shown. */
+export async function askOnceMore<T>(ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (err) {
+    if (err instanceof AiError && err.kind === 'dropped') return ask();
+    throw err;
+  }
 }
 
 // N4: an idea on the owner's own item offers the same two buttons as a Minutes action item. An item read from another

@@ -8,7 +8,7 @@ import type { SourceApp } from '@apps-hub/library-core';
 
 import { setup } from '../../../../packages/knowledge-core/src/__tests__/helpers.ts';
 import { clipboardSource, deputySource, readDebits, runText, type Native } from '../links/readers.ts';
-import { addTodoExtras, proposeTaskExtras } from '../nexus/action-links.ts';
+import { addTodoExtras, addTodosExtras, proposeTaskExtras } from '../nexus/action-links.ts';
 import { addMedicineExtras } from '../nexus/medicine.ts';
 import { linkReceiptExtras } from '../nexus/receipt-link.ts';
 import { matchReceipt } from '../nexus/receipt-match.ts';
@@ -30,11 +30,12 @@ const switches = (on: SourceApp[]): SwitchStore => {
   return { get: async (app) => s.has(app), set: async (app, v) => void (v ? s.add(app) : s.delete(app)) };
 };
 
-test('Minutes action items build exactly the ADD_TODO and ADD_MEDICINE extras Inflow reads', () => {
+test('Minutes action items build exactly the ADD_TODO, ADD_TODOS and ADD_MEDICINE extras Inflow reads', () => {
   const f = flow('minutes-actions.json');
   for (const c of f.addTodo) assert.deepEqual(addTodoExtras(c.input), c.extras, c.name);
+  for (const c of f.addTodos) assert.deepEqual(addTodosExtras(c.input), c.extras, c.name);
   for (const c of f.addMedicine) assert.deepEqual(addMedicineExtras(c.input), c.extras, c.name);
-  for (const c of [...f.addTodo, ...f.addMedicine].filter((c) => c.extras)) assert.equal(c.extras.source, 'Nexus', c.name);
+  for (const c of [...f.addTodo, ...f.addTodos, ...f.addMedicine].filter((c) => c.extras)) assert.equal(c.extras.source, 'Nexus', c.name);
 });
 
 test('action items build exactly the PROPOSE_TASK extras Deputy reads: the item text only as context', () => {

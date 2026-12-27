@@ -4,6 +4,7 @@ import { NexusLinks } from 'nexus-links';
 import { AppState } from 'react-native';
 
 import { sourceProviders } from '../links/readers';
+import { syncPlaceReminders } from '../places/sync';
 
 import { createAskRunner, statusLine, type Reports } from './ask-runner';
 import { sourceSwitches } from './meta-flags';
@@ -40,10 +41,14 @@ function parts(): Promise<Parts> {
   return opening;
 }
 
+// A copy the owner gave a place reminder went with its source. Its alert says nothing once the phone's list is made again, which the next start does too.
+const dropAlerts = () => syncPlaceReminders().catch((err) => console.warn('Could not sync place reminders', err));
+
 // New or changed items need their embeddings: the existing worker does that, through AI hub.
 async function after(reports: Reports): Promise<void> {
   const all = Object.values(reports);
   if (all.some((r) => r.added || r.updated || r.removed)) emit();
+  if (all.some((r) => r.removed)) await dropAlerts();
   if (all.some((r) => r.added || r.updated)) await kick();
 }
 
@@ -83,5 +88,7 @@ export async function turnOnSource(app: SourceApp): Promise<void> {
 
 /** Deletes everything kept from the app at once, then refreshes whatever is showing it. Returns how many items went. */
 export async function turnOffSource(app: SourceApp): Promise<number> {
-  return (await parts()).runner.turnOff(app);
+  const removed = await (await parts()).runner.turnOff(app);
+  await dropAlerts();
+  return removed;
 }

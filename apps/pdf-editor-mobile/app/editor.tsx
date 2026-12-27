@@ -14,7 +14,7 @@ import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react
 
 import { ASK_CHANGED, injectCommand, openFailedText, parseMessage } from '../src/editor/bridge';
 import { pageParam, pendingPage } from '../src/editor/goto-page';
-import { dirSize, writeBase64Atomic } from '../src/library/files';
+import { dirSize, exportPdf, writeBase64Atomic } from '../src/library/files';
 import { newId } from '../src/library/ids';
 import { openLibrary } from '../src/library/open-library';
 import { exportDir, itemDir, itemFile } from '../src/library/paths';
@@ -59,12 +59,16 @@ const confirmLeave = () =>
   ]);
 
 export default function EditorScreen() {
-  const params = useLocalSearchParams<{ uri?: string; name?: string; itemId?: string; page?: string }>();
+  const params = useLocalSearchParams<{ uri?: string; name?: string; itemId?: string; page?: string; edit?: string }>();
   const { c } = useTheme();
   const [assetUri, setAssetUri] = useState<string | null>(null);
   const [assetError, setAssetError] = useState<string | null>(null);
   const [docName, setDocName] = useState(params.name ?? 'PDF Editor');
   const [sharing, setSharing] = useState(false);
+  // A PDF opens to read; Edit brings the tools. A scan's "Edit" comes here to edit at once.
+  const [editing, setEditing] = useState(params.edit === '1');
+  const reading = useRef(!editing);
+  const [startHash] = useState(editing ? '' : '#read'); // never changes: a new address would load the page again
   const webRef = useRef<WebView>(null);
   // Set while Back waits for the page's 'changed' answer (see leave).
   const leaveAsk = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -119,6 +123,7 @@ export default function EditorScreen() {
         else router.back();
         break;
       case 'ready':
+        injectCommand(webRef, { type: 'mode', read: reading.current }); // the page may have been loaded again while editing
         void reopenDoc();
         break;
       case 'documentLoaded': {
@@ -230,6 +235,23 @@ export default function EditorScreen() {
     sharingTimer.current = setTimeout(() => setSharing(false), 20000);
   }, [sharing]);
 
+  const edit = useCallback(() => {
+    reading.current = false;
+    setEditing(true);
+    injectCommand(webRef, { type: 'mode', read: false });
+  }, []);
+
+  // While reading nothing has changed, so the file itself is shared and no edited copy is made.
+  const shareOriginal = useCallback(async () => {
+    try {
+      const item = params.itemId ? await (await openLibrary()).getItem(params.itemId) : null;
+      if (!item) throw new Error('This PDF is no longer in the library.');
+      await Sharing.shareAsync(exportPdf(item), { mimeType: 'application/pdf', dialogTitle: 'Share PDF', UTI: 'com.adobe.pdf' });
+    } catch (err) {
+      Alert.alert('Could not share the PDF', err instanceof Error ? err.message : String(err));
+    }
+  }, [params.itemId]);
+
   const onWebViewError = useCallback((e: { nativeEvent: { description?: string } }) => {
     setAssetError(e.nativeEvent.description ?? 'The editor page failed to load.');
   }, []);
@@ -258,7 +280,28 @@ export default function EditorScreen() {
           {docName}
         </Text>
         <View style={[host.side, host.sideEnd]}>
-          {sharing ? (
+          {!editing ? (
+            <>
+              <Pressable
+                onPress={() => void shareOriginal()}
+                accessibilityRole="button"
+                accessibilityLabel="Share"
+                accessibilityHint="Opens the share sheet with this PDF"
+                style={({ pressed }) => [host.iconBtn, pressed && { backgroundColor: c.raised }]}
+              >
+                <Ionicons name="share-outline" size={20} color={c.accent} />
+              </Pressable>
+              <Pressable
+                onPress={edit}
+                accessibilityRole="button"
+                accessibilityLabel="Edit"
+                accessibilityHint="Shows the tools to change this PDF"
+                style={({ pressed }) => [host.shareBtn, pressed && { backgroundColor: c.raised }]}
+              >
+                <Text variant="meta" tone="accent" style={{ fontFamily: fonts.semibold }}>Edit</Text>
+              </Pressable>
+            </>
+          ) : sharing ? (
             <ActivityIndicator size="small" color={c.accent} accessibilityLabel="Preparing the PDF" style={host.iconBtn} />
           ) : (
             <Pressable
@@ -285,7 +328,7 @@ export default function EditorScreen() {
       ) : assetUri ? (
         <WebView
           ref={webRef}
-          source={{ uri: assetUri }}
+          source={{ uri: assetUri + startHash }}
           onMessage={onMessage}
           onError={onWebViewError}
           originWhitelist={['*']}

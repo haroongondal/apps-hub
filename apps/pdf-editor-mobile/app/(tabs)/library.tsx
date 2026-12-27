@@ -13,7 +13,7 @@ import { KIND_PLURAL } from '../../src/library/format';
 import { IconButton } from '../../src/library/icon-button';
 import { openItem } from '../../src/library/open-item';
 import { openLibrary } from '../../src/library/open-library';
-import { syncPlaceReminders } from '../../src/places/sync';
+import { deleteItem } from '../../src/places/sync';
 import { itemDir } from '../../src/library/paths';
 import { FolderRow, ItemRow } from '../../src/library/rows';
 import { useTidying } from '../../src/library/tidy';
@@ -150,8 +150,7 @@ export default function LibraryScreen() {
         confirmMessage: 'This removes it from this device and can\u2019t be undone.',
         onPress: () =>
           void guard('Could not delete it', async () => {
-            await (await openLibrary()).deleteItem(item.id);
-            await syncPlaceReminders();
+            await deleteItem(item.id);
             await refreshTodayShare();
             try {
               itemDir(item.id).delete();

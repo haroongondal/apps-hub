@@ -26,7 +26,7 @@ test('an item goes text → embed → graph → done and its parts are stored', 
   assert.equal((await db.first('SELECT COUNT(*) AS n FROM kn_chunks WHERE item_id = ?', [item.id]))?.n, 2);
   const atom = await db.first("SELECT label, locator FROM kn_nodes WHERE type = 'atom'");
   assert.deepEqual(atom, { label: 'Store events, not state', locator: '{"page":2}' });
-  assert.deepEqual(await kn.summary(item.id), { ideas: 1, links: 4 }); // 2 source→concept, 1 atom→concept, 1 relation
+  assert.deepEqual(await kn.summary(item.id), { ideas: 1, links: 0 }); // nothing else in the library, so nothing is linked
   assert.equal(await kn.runNext(), 'idle');
 });
 

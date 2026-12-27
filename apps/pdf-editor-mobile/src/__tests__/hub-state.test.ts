@@ -17,6 +17,7 @@ test('only the four kinds the owner can fix are hub states', () => {
     busy: null,
     cancelled: null,
     timeout: null,
+    dropped: null,
     'provider-error': null,
   });
 });

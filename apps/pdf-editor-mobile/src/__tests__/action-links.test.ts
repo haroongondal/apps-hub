@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { ADD_TODO, PROPOSE_TASK, validateExtras } from '../../../../packages/app-link-contract/src/index.ts';
-import { addTodoExtras, DEPUTY_TASK, outcomeText, proposeTaskExtras } from '../nexus/action-links.ts';
+import { ADD_TODO, ADD_TODOS, PROPOSE_TASK, validateExtras } from '../../../../packages/app-link-contract/src/index.ts';
+import { addAllOutcome, addedLine, addTodoExtras, addTodosExtras, DEPUTY_TASK, MAX_TODOS, outcomeText, proposeTaskExtras } from '../nexus/action-links.ts';
 
 const FIXTURES = path.join(import.meta.dirname, '../../../../packages/app-link-contract/fixtures');
 const fixture = (name: string): { spec: unknown }[] => JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8'));
@@ -124,10 +124,45 @@ test('every outcome is a plain sentence', () => {
   assert.equal(t('cancelled', 'Deputy'), "You didn't send it.");
   assert.equal(t('unavailable', 'Inflow'), "Inflow isn't installed.");
   assert.equal(t('unavailable', 'Deputy'), "Deputy isn't installed.");
+  assert.equal(t('unavailable', 'Inflow', 'needs_update'), 'Inflow needs an update from the Store for this.');
+  assert.equal(t('unavailable', 'Deputy', 'not_installed'), "Deputy isn't installed.");
   assert.equal(t('refused', 'Inflow'), "Inflow didn't accept it.");
   assert.equal(t('failed', 'Inflow', 'bad_extras'), "Inflow didn't accept it.");
   assert.equal(t('failed', 'Deputy'), "Deputy didn't accept it. Nothing was sent.");
   assert.equal(t('refused', 'Deputy'), "Deputy didn't accept it. Nothing was sent.");
   assert.equal(t('failed', 'Deputy', 'busy'), 'Wait a moment and tap again.');
   assert.equal(t('failed', 'Inflow', 'busy'), 'Wait a moment and tap again.');
+});
+
+test('Add all sends at most twenty tasks, each cut like a single one, and fits the contract', () => {
+  const items = Array.from({ length: 23 }, (_, i) => ({ text: `Task ${i} ${'word '.repeat(60)}`, dueAt: i === 2 ? 1799488800000 : null }));
+  const e = addTodosExtras(items)!;
+  assert.equal(e.titles.length, MAX_TODOS);
+  assert.equal(e.titles[0], addTodoExtras({ text: items[0].text })!.title);
+  assert.deepEqual(e.dueAts?.map((d) => d !== ''), e.titles.map((_, i) => i === 2));
+  assert.deepEqual(validateExtras(ADD_TODOS, e as unknown as Record<string, unknown>).ok, true);
+  assert.equal(addTodosExtras([]), null);
+});
+
+test('Add all names who does a task, as the single button’s note does', () => {
+  assert.deepEqual(addTodosExtras([{ text: 'Fix the bug', owner: 'Sara' }, { text: 'Sara calls the bank', owner: 'Sara' }, { text: 'Send the date', owner: 'I' }])?.titles, ['Sara: Fix the bug', 'Sara calls the bank', 'Send the date']);
+});
+
+test('Add all says what happened, never how many were saved', () => {
+  assert.equal(addAllOutcome({ status: 'done', code: 'added' }, 5), 'Added to Inflow.');
+  assert.equal(addAllOutcome({ status: 'done', code: 'added' }, 23), 'Added to Inflow. Only the first 20 were sent; add the others one by one.');
+  assert.equal(addAllOutcome({ status: 'cancelled' }, 23), "You didn't add them.");
+  assert.equal(addAllOutcome({ status: 'unavailable', code: 'not_installed' }, 5), "Inflow isn't installed.");
+  assert.equal(addAllOutcome({ status: 'unavailable' }, 5), "Inflow isn't installed.");
+  assert.equal(addAllOutcome({ status: 'unavailable', code: 'needs_update' }, 5), 'Inflow needs an update from the Store before it can take them all at once. Until then, add them one by one.');
+  assert.equal(addAllOutcome({ status: 'failed', code: 'busy' }, 5), 'Wait a moment and tap again.');
+  assert.equal(addAllOutcome({ status: 'refused' }, 5), "Inflow didn't accept them.");
+});
+
+test('after Added there is no second Add all, and the line says what is left to do', () => {
+  assert.equal(addedLine(5), 'These tasks were added to Inflow. To add one again, use its own button.');
+  assert.equal(addedLine(23), 'The first 20 tasks were sent to Inflow. Add the others with their own buttons.');
+  const buttons = fs.readFileSync(path.join(import.meta.dirname, '../nexus/send-buttons.tsx'), 'utf8');
+  assert.match(buttons, /if \(added\) return <Text[^>]*>\{addedLine\(todos\.length\)\}<\/Text>;/);
+  assert.match(buttons, /r\.status === 'done'\) onAdded\(\)/);
 });

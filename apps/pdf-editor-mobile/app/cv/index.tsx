@@ -1,13 +1,14 @@
 import { Button, Empty, Group, Header, Row, Screen } from '@apps-hub/ui';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { View } from 'react-native';
 
 import { IconButton } from '../../src/library/icon-button';
 import type { Cv } from '../../src/cv/model';
 import { listCvs } from '../../src/cv/store';
 import { TEMPLATES } from '../../src/cv/templates';
 
-export default function CvTab() {
+export default function CvList() {
   const [cvs, setCvs] = useState<Cv[] | null>(null);
 
   useFocusEffect(
@@ -25,7 +26,12 @@ export default function CvTab() {
       <Header
         title="CV"
         subtitle="Written by AI, laid out in one of three templates"
-        trailing={<IconButton icon="add" label="New CV" onPress={make} />}
+        trailing={
+          <View style={{ flexDirection: 'row' }}>
+            <IconButton icon="add" label="New CV" onPress={make} />
+            <IconButton icon="close" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/library'))} />
+          </View>
+        }
       />
       {cvs?.length ? (
         <Group title="Your CVs">

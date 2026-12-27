@@ -10,6 +10,7 @@ import { retryDelay } from './retry-delay';
 import { workerPool } from './worker-pool';
 
 const WORKERS = 3;
+const MIN_IDEA_CHARS = 240; // about 40 words: the ideas of a shorter note are its own sentences again
 
 let opening: Promise<Knowledge> | null = null;
 let turn: Promise<void> = Promise.resolve();
@@ -19,7 +20,7 @@ const listeners = new Set<() => void>();
 
 export function openKnowledge(): Promise<Knowledge> {
   if (!opening) {
-    opening = openLibrary().then((lib) => Knowledge.open(lib, { ai, content, embedTag: EMBED_TAG, now: Date.now, newId }));
+    opening = openLibrary().then((lib) => Knowledge.open(lib, { ai, content, embedTag: EMBED_TAG, minIdeaChars: MIN_IDEA_CHARS, now: Date.now, newId }));
     opening.catch(() => {
       opening = null;
     });

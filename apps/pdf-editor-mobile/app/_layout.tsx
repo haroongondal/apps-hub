@@ -10,11 +10,13 @@ import { sweepInboxes } from '../src/nexus/share-inbox';
 import { startShares } from '../src/nexus/today-share';
 import { startWorker } from '../src/nexus/worker';
 import { syncPlaceReminders } from '../src/places/sync';
+import { startScanReader } from '../src/scan/phone-reader';
 
 export default function RootLayout() {
   useEffect(() => startWorker(), []);
   useEffect(() => startAskSources(), []);
   useEffect(() => startShares(), []);
+  useEffect(() => startScanReader(), []);
   useEffect(() => {
     try {
       sweepInboxes();
@@ -36,6 +38,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="meeting" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="share" options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="cv/index" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="cv/new" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="cv/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="editor" options={{ animation: 'slide_from_right' }} />

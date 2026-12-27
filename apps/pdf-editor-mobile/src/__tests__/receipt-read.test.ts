@@ -65,6 +65,7 @@ test('a kept-out scan is never read or sent, even when the screen opens from a l
 
 test('a hub that needs the owner shows its notice at once, a photo that is too big says so, and anything else is the usual line', () => {
   assert.deepEqual(readFailure(new AiError('auth', 'Allow Nexus in AI hub')), { kind: 'no-ai' });
+  assert.deepEqual(readFailure(new AiError('too_long', 'Too big.')), { kind: 'failed', line: 'Too big.' });
   assert.deepEqual(readFailure(new AiError('bad_request', 'That photo is too large to read. Use a smaller one.')), { kind: 'failed', line: 'That photo is too large to read. Use a smaller one.' });
   assert.deepEqual(readFailure(new AiError('offline', 'Waiting for AI hub to answer')), { kind: 'failed', line: READ_FAILED });
   assert.deepEqual(readFailure(new Error('boom')), { kind: 'failed', line: READ_FAILED });

@@ -51,6 +51,7 @@ class FlowFixturesTest {
   private fun plans(): List<Pair<String, JsonElement?>> {
     val minutes = flow("minutes-actions.json")
     return minutes.getValue("addTodo").jsonArray.map { "com.haroon.inflow.action.ADD_TODO" to it.jsonObject["extras"] } +
+      minutes.getValue("addTodos").jsonArray.map { "com.haroon.inflow.action.ADD_TODOS" to it.jsonObject["extras"] } +
       minutes.getValue("addMedicine").jsonArray.map { "com.haroon.inflow.action.ADD_MEDICINE" to it.jsonObject["extras"] } +
       flow("propose-task.json").getValue("nexusItems").jsonArray.map { "com.haroon.deputy.action.PROPOSE_TASK" to it.jsonObject["extras"] } +
       listOf("com.haroon.inflow.action.LINK_RECEIPT" to flow("receipt-link.json")["extras"])

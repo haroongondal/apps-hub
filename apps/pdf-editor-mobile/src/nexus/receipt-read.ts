@@ -17,7 +17,7 @@ export const READ_FAILED = "Nexus couldn't read that receipt. Check the photo is
 /** A hub that needs the owner (not allowed, no key) shows its notice at once; a photo that is too big says so; anything else is the usual line. */
 export function readFailure(err: unknown): Extract<ScanRead, { kind: 'no-ai' | 'failed' }> {
   if (err instanceof AiError && err.kind === 'auth') return { kind: 'no-ai' };
-  if (err instanceof AiError && err.kind === 'bad_request') return { kind: 'failed', line: err.message };
+  if (err instanceof AiError && (err.kind === 'bad_request' || err.kind === 'too_long')) return { kind: 'failed', line: err.message };
   return { kind: 'failed', line: READ_FAILED };
 }
 

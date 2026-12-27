@@ -88,4 +88,22 @@ ALTER TABLE kn_jobs ADD COLUMN embed_only INTEGER NOT NULL DEFAULT 0;
 -- Pauses per stage for an AI service that did not answer (types.ts BOUNDED_PAUSE); after MAX_PAUSES the next one counts as an attempt, so a request that never works ends as failed.
 ALTER TABLE kn_jobs ADD COLUMN pauses INTEGER NOT NULL DEFAULT 0;
 `,
+  `
+-- Finished parts of a long transcript's minutes or ideas, kept only until the whole result is saved, so a retry sends just what is missing.
+CREATE TABLE kn_parts (
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  job     TEXT NOT NULL CHECK (job IN ('minutes', 'ideas')),
+  source  TEXT NOT NULL,     -- hash of the text the part was made from
+  body    TEXT NOT NULL,
+  PRIMARY KEY (item_id, job, source)
+) WITHOUT ROWID;
+`,
+  `
+-- 1 when the idea is something to do, 0 when it is not: only the first offers Add to Inflow and Do with Deputy. NULL for ideas from before this, which keep their buttons.
+ALTER TABLE kn_nodes ADD COLUMN task INTEGER;
+`,
+  `
+-- When Inflow last took all the tasks of these minutes at once, so they are not offered as a whole again. NULL: not yet, or made again since.
+ALTER TABLE kn_minutes ADD COLUMN added_at INTEGER;
+`,
 ];

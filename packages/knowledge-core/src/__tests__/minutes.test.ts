@@ -338,3 +338,17 @@ test('merging two points with the same words keeps at most ten cites', async () 
   assert.equal(m.decisions.length, 1);
   assert.deepEqual(m.decisions[0].cites.map((c) => c.segment), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
+
+test('minutes remember that their tasks were added, until they are made again', async () => {
+  const { kn, item, clock } = await withRecording();
+  await kn.makeMinutes(item.id, fakeChat(ok).chat, fast);
+  const { madeAt, added } = (await kn.minutes(item.id))!;
+  assert.equal(added, false);
+  await kn.markAdded(item.id, madeAt - 1);
+  assert.equal((await kn.minutes(item.id))?.added, false, 'an answer about older minutes says nothing about these');
+  await kn.markAdded(item.id, madeAt);
+  assert.equal((await kn.minutes(item.id))?.added, true);
+  clock.now += 1000;
+  await kn.makeMinutes(item.id, fakeChat(ok).chat, fast);
+  assert.equal((await kn.minutes(item.id))?.added, false);
+});

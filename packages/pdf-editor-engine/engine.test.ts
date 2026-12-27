@@ -233,3 +233,14 @@ test('a failed open shows plain words once, never the parser message', () => {
   assert.match(arabic.openFailureMessage(new Error('No password given')), /locked with a password/);
   assert.match(arabic.openFailureMessage({ name: 'PasswordException' }), /couldn't be opened as a PDF/);
 });
+
+test('a PDF opened to read shows no editing tools, no page delete button and scrolls by touch', () => {
+  const page = read('./mobile.html');
+  assert.match(page, /body\[data-mode="read"\] #dock, body\[data-mode="read"\] \.pbar \.ui-btn \{ display:none; \}/);
+  assert.match(page, /body\[data-mode="read"\] \.layer \{ pointer-events:none; \}/);
+  // Set while the page is parsed, so the tools never flash before the app can speak to it.
+  const early = page.indexOf("if (location.hash === '#read') document.body.dataset.mode = 'read';");
+  assert.ok(early > page.indexOf('<body') && early < page.indexOf('<div id="dock"'));
+  assert.match(read('./core.js'), /type === 'mode'\) \{\s*document\.body\.dataset\.mode = payload\.read \? 'read' : 'edit';/);
+  assert.doesNotMatch(read('./desktop.html'), /data-mode/);
+});
