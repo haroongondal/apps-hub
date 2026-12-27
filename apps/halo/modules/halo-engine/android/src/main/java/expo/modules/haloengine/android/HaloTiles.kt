@@ -1,10 +1,10 @@
 package expo.modules.haloengine.android
 
 import android.app.PendingIntent
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings as SystemSettings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -22,6 +22,9 @@ import expo.modules.haloengine.core.TileTap
 abstract class HaloTile(private val tile: QuickTile) : TileService() {
   private fun overlayAllowed() = SystemSettings.canDrawOverlays(this)
 
+  // A settings screen can preview a stopped Halo; that is not on.
+  private fun running() = HaloService.running && !Comebacks.stopped(this)
+
   override fun onTileAdded() {
     super.onTileAdded()
     show()
@@ -29,24 +32,36 @@ abstract class HaloTile(private val tile: QuickTile) : TileService() {
 
   override fun onStartListening() {
     super.onStartListening()
+    listening += this
     show()
+  }
+
+  override fun onStopListening() {
+    listening -= this
+    super.onStopListening()
+  }
+
+  override fun onDestroy() {
+    listening -= this
+    super.onDestroy()
   }
 
   override fun onClick() {
     super.onClick()
-    when (val tap = QuickTiles.tap(tile, SettingsStore.load(this), overlayAllowed())) {
+    when (val tap = QuickTiles.tap(tile, SettingsStore.load(this), overlayAllowed(), running())) {
       is TileTap.Write -> {
         ProbeLog.log(this, "tile", "${tile.name.lowercase()} tap on=${QuickTiles.isOn(tile, tap.settings)}")
         SettingsStore.write(this, SettingsCodec.encode(tap.settings), "tile")
         show()
       }
+      TileTap.Start -> Comebacks.startByPerson(this, "tile")
       TileTap.OpenApp -> if (isLocked) unlockAndRun { openApp() } else openApp()
     }
   }
 
   private fun show() {
     val qs = qsTile ?: return
-    val look = QuickTiles.look(tile, SettingsStore.load(this), overlayAllowed())
+    val look = QuickTiles.look(tile, SettingsStore.load(this), overlayAllowed(), running())
     qs.label = look.label
     qs.subtitle = look.subtitle
     qs.stateDescription = look.subtitle
@@ -69,11 +84,12 @@ abstract class HaloTile(private val tile: QuickTile) : TileService() {
   }
 
   companion object {
-    /** Asks the system to call onStartListening again, so a tile follows a switch changed in the app. */
-    fun refresh(ctx: Context) {
-      for (c in listOf(LightsTile::class.java, AodTile::class.java)) {
-        runCatching { requestListeningState(ctx, ComponentName(ctx, c)) }
-      }
+    // Main thread only. A tile can change only while the panel shows it (TileService.getQsTile); a closed panel asks again when it opens.
+    private val listening = mutableSetOf<HaloTile>()
+
+    /** Tiles on screen follow a changed switch, and Halo starting or stopping. Any thread. */
+    fun refresh() {
+      Handler(Looper.getMainLooper()).post { listening.forEach { it.show() } }
     }
   }
 }

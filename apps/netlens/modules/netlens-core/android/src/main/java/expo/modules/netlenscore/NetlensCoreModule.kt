@@ -96,6 +96,8 @@ class NetlensCoreModule : Module() {
       val existing = tcpScanJob
       if (existing != null && existing.isActive) {
         promise.reject(ERR_SCAN_IN_PROGRESS, "A TCP scan is already running", null)
+      } else if (PlatformNetwork.vpnCarries(resolvedContext(), hostIps.firstOrNull().orEmpty())) {
+        promise.reject("VPN_TAKES_LAN", "A VPN is carrying this phone's local traffic", null)
       } else {
         val effectivePorts = if (ports.isEmpty()) TcpProbe.DEFAULT_PORTS else ports
         val newSocket = PlatformNetwork.socketFactoryFor(resolvedContext(), hostIps.firstOrNull().orEmpty())

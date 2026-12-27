@@ -23,6 +23,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import expo.modules.deputyagent.core.AnswerCard
 import expo.modules.deputyagent.core.Gate
 import expo.modules.deputyagent.core.GateCopy
 import expo.modules.deputyagent.core.GateKind
@@ -48,9 +49,23 @@ object StopChip {
   private var cardLocked = false
   private var cardArmedAt = 0L
   private var lockWatch: Pair<Context, BroadcastReceiver>? = null
+  private var cardIsAnswer = false
   private const val ARM_MS = 600L
+  private const val LOCK_CHECK_MS = 250L
   private const val CARD_LINES = 10
   @Volatile private var colors: Map<String, Int> = emptyMap()
+
+  /** Lockdown locks the phone with the screen on and tells no app, so while a card is up it looks for itself. */
+  private val watchLock = object : Runnable {
+    override fun run() {
+      val v = cardView ?: return
+      val now = locked(v.context)
+      if (now != cardLocked) lockCard(now)
+      main.postDelayed(this, LOCK_CHECK_MS)
+    }
+  }
+
+  private val closeAnswer = Runnable { removeCard() }
 
   fun setPalette(json: String) {
     colors = Json.parseToJsonElement(json).jsonObject.mapNotNull { (k, v) -> runCatching { k to Color.parseColor(v.jsonPrimitive.content) }.getOrNull() }.toMap()
@@ -58,6 +73,7 @@ object StopChip {
 
   fun show(s: AccessibilityService) = main.post {
     remove()
+    removeCard() // the last run's answer
     val dp = s.resources.displayMetrics.density
     val c = colors
     val step = TextView(s).apply {
@@ -117,42 +133,9 @@ object StopChip {
     val dp = s.resources.displayMetrics.density
     val c = colors
     val question = g.kind == GateKind.QUESTION
-    val body = TextView(s).apply {
-      text = if (question) g.action else GateCopy.full(g)
-      textSize = 14f
-      maxLines = CARD_LINES
-      isVerticalScrollBarEnabled = true
-      movementMethod = ScrollingMovementMethod()
-      c["text"]?.let(::setTextColor)
-      setPadding(0, (4 * dp).toInt(), 0, (12 * dp).toInt())
-    }
-    fun button(label: String, filled: Boolean, onTap: () -> Unit) = TextView(s).apply {
-      text = label
-      textSize = 14f
-      gravity = Gravity.CENTER
-      minHeight = (48 * dp).toInt()
-      minWidth = (96 * dp).toInt()
-      (if (filled) c["onAccent"] else c["text"])?.let(::setTextColor)
-      if (filled) background = GradientDrawable().apply { cornerRadius = 24 * dp; setColor(c["accent"] ?: Color.DKGRAY) }
-      setOnClickListener { onTap() }
-    }
+    val (frame, card, body) = card(s, if (question) "Deputy has a question" else "Deputy needs your OK", if (question) g.action else GateCopy.full(g))
     // A finger already moving when the card appeared mustn't approve or answer it.
     fun armed() = SystemClock.uptimeMillis() - cardArmedAt >= ARM_MS
-    val card = LinearLayout(s).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (12 * dp).toInt())
-      background = GradientDrawable().apply { cornerRadius = 20 * dp; setColor(c["raised"] ?: Color.BLACK) }
-      addView(TextView(s).apply {
-        text = if (question) "Deputy has a question" else "Deputy needs your OK"
-        textSize = 16f
-        c["text"]?.let(::setTextColor)
-      })
-      addView(body)
-    }
-    val frame = FrameLayout(s).apply {
-      setPadding((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
-      addView(card)
-    }
     if (question) {
       val reply = { text: String ->
         if (armed() && text.isNotBlank()) {
@@ -161,7 +144,7 @@ object StopChip {
           AgentRuntime.resolveGate(s, g.id, approve = false, text = text.trim())
         }
       }
-      g.options.forEach { o -> card.addView(button(o, filled = false) { reply(o) }) }
+      g.options.forEach { o -> card.addView(button(s, o, filled = false) { reply(o) }) }
       val imm = s.getSystemService(InputMethodManager::class.java)
       val field = EditText(s).apply {
         hint = "Your answer"
@@ -183,11 +166,11 @@ object StopChip {
       card.addView(LinearLayout(s).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        addView(button("Send", filled = true) { reply(field.text.toString()) }.apply { contentDescription = "Send your answer" })
+        addView(button(s, "Send", filled = true) { reply(field.text.toString()) }.apply { contentDescription = "Send your answer" })
       })
     } else {
-      val deny = button("Deny", filled = false) { AgentRuntime.resolveGate(s, g.id, approve = false, text = null) }
-      val approve = button("Approve", filled = true) {
+      val deny = button(s, "Deny", filled = false) { AgentRuntime.resolveGate(s, g.id, approve = false, text = null) }
+      val approve = button(s, "Approve", filled = true) {
         when {
           !armed() -> Unit
           locked(s) -> lockCard(true)
@@ -209,13 +192,81 @@ object StopChip {
         addView(approve)
       })
     }
+    attach(s, frame, typed = question)
+  }
+
+  /**
+   * P1: the answer over the app the run ended in (AnswerCard). It closes after a minute, by its button or when another run starts, and
+   * never shows in a screenshot, a recording or a cast. A lock drops it for good: hours later it would sit over whatever is open then.
+   */
+  fun answer(s: AccessibilityService, title: String, text: String) = main.post {
+    removeCard()
+    if (locked(s)) return@post
+    val (frame, card) = card(s, title, text)
+    card.addView(LinearLayout(s).apply {
+      gravity = Gravity.END
+      addView(button(s, "Close", filled = true) { removeCard() }.apply { contentDescription = "Close the answer" })
+    })
+    cardIsAnswer = true
+    attach(s, frame, typed = false, secure = true)
+    main.postDelayed(closeAnswer, AnswerCard.SHOWN_MS)
+  }
+
+  /** The window's content, the card inside it and the card's text. */
+  private fun card(s: Context, title: String, message: String): Triple<FrameLayout, LinearLayout, TextView> {
+    val dp = s.resources.displayMetrics.density
+    val c = colors
+    val body = TextView(s).apply {
+      text = message
+      textSize = 14f
+      maxLines = CARD_LINES
+      isVerticalScrollBarEnabled = true
+      movementMethod = ScrollingMovementMethod()
+      c["text"]?.let(::setTextColor)
+      setPadding(0, (4 * dp).toInt(), 0, (12 * dp).toInt())
+    }
+    val card = LinearLayout(s).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (12 * dp).toInt())
+      background = GradientDrawable().apply { cornerRadius = 20 * dp; setColor(c["raised"] ?: Color.BLACK) }
+      addView(TextView(s).apply {
+        text = title
+        textSize = 16f
+        c["text"]?.let(::setTextColor)
+      })
+      addView(body)
+    }
+    val frame = FrameLayout(s).apply {
+      setPadding((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+      addView(card)
+    }
+    return Triple(frame, card, body)
+  }
+
+  private fun button(s: Context, label: String, filled: Boolean, onTap: () -> Unit) = TextView(s).apply {
+    val dp = s.resources.displayMetrics.density
+    val c = colors
+    text = label
+    textSize = 14f
+    gravity = Gravity.CENTER
+    minHeight = (48 * dp).toInt()
+    minWidth = (96 * dp).toInt()
+    (if (filled) c["onAccent"] else c["text"])?.let(::setTextColor)
+    if (filled) background = GradientDrawable().apply { cornerRadius = 24 * dp; setColor(c["accent"] ?: Color.DKGRAY) }
+    setOnClickListener { onTap() }
+  }
+
+  /** Puts a card on screen; `typed` is one the owner can type an answer in. */
+  private fun attach(s: AccessibilityService, frame: FrameLayout, typed: Boolean, secure: Boolean = false) {
+    val dp = s.resources.displayMetrics.density
     val lp = WindowManager.LayoutParams(
       WindowManager.LayoutParams.MATCH_PARENT,
       WindowManager.LayoutParams.WRAP_CONTENT,
       WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
       // Focusable only while the owner types (typing): focused, the card holds the keyboard and Back from the app; a tap outside gives them back.
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if (question) WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else 0),
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if (typed) WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else 0) or
+        (if (secure) WindowManager.LayoutParams.FLAG_SECURE else 0),
       PixelFormat.TRANSLUCENT,
     ).apply {
       gravity = Gravity.TOP
@@ -226,13 +277,15 @@ object StopChip {
       cardView = frame
       cardManager = wm
       cardParams = lp
-      // Like the notification's private version: the step and its message never show on the lock screen.
+      // Like the notification's private version: the step, its message and an answer never show on the lock screen.
       lockCard(locked(s))
+      if (cardView == null) return
       val watch = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = lockCard(locked(s))
       }
       s.registerReceiver(watch, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }, Context.RECEIVER_EXPORTED) // all three are protected broadcasts; SystemUI sends USER_PRESENT
       lockWatch = s to watch
+      main.postDelayed(watchLock, LOCK_CHECK_MS)
     }
   }
 
@@ -240,6 +293,7 @@ object StopChip {
   private fun locked(s: Context) = !s.getSystemService(PowerManager::class.java).isInteractive || s.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
   private fun lockCard(locked: Boolean) {
+    if (locked && cardIsAnswer) return removeCard()
     if (cardLocked && !locked || cardArmedAt == 0L) cardArmedAt = SystemClock.uptimeMillis()
     cardLocked = locked
     aside(cardView, cardParams, cardManager, locked)
@@ -295,6 +349,9 @@ object StopChip {
   }
 
   private fun removeCard() {
+    main.removeCallbacks(watchLock)
+    main.removeCallbacks(closeAnswer)
+    cardIsAnswer = false
     lockWatch?.let { (c, r) -> runCatching { c.unregisterReceiver(r) } }
     lockWatch = null
     cardLocked = false

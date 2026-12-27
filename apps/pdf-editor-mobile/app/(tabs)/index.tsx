@@ -19,14 +19,14 @@ import { askContext, NAME_NUDGE } from '../../src/nexus/about-you';
 import { hubState } from '../../src/nexus/ai';
 import { BusyNotice, HubNotice, WaitingNotice } from '../../src/nexus/hub-notice';
 import { BUSY_LINE, WAITING_LINE, type HubState } from '../../src/nexus/hub-state';
-import { addNote, addPhoto, addRecording } from '../../src/nexus/capture';
-import { actionError, citationLabel, jobLabel } from '../../src/nexus/labels';
+import { addPhoto, addRecording, captureNote } from '../../src/nexus/capture';
+import { actionError, canRetry, citationLabel, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
 import type { MeetingState } from '../../src/nexus/meeting-session';
 import { openCitation } from '../../src/nexus/open-citation';
 import { answerText } from '../../src/nexus/share-text';
 import { shortcutCapture } from '../../src/nexus/shortcuts';
-import { askExamples, fillIfBlank, runCaught, takeAskWords } from '../../src/nexus/stream-ux';
+import { askExamples, askOnceMore, fillIfBlank, runCaught, takeAskWords } from '../../src/nexus/stream-ux';
 import { TextActions } from '../../src/nexus/text-actions';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
@@ -129,7 +129,7 @@ function CaptureCard({ card, ai }: { card: Card; ai: HubState }) {
           ))}
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button label="Open" size="sm" variant="secondary" onPress={() => void openItem(card.item)} />
-            {card.job?.status === 'failed' ? <Button label="Try again" size="sm" variant="secondary" onPress={() => void retry()} /> : null}
+            {canRetry(card.job) ? <Button label="Try again" size="sm" variant="secondary" onPress={() => void retry()} /> : null}
           </View>
         </View>
       ) : null}
@@ -216,7 +216,7 @@ export default function StreamScreen() {
     setText('');
     if (mode === 'capture') {
       return void guard('Could not save the note', () =>
-        addNote(value).catch((err) => {
+        captureNote(value).catch((err) => {
           setText(value); // keep the thought so it can be saved again
           throw err;
         }),
@@ -233,7 +233,7 @@ export default function StreamScreen() {
     openKnowledge()
       .then(async (kn) => {
         const ctx = await askContext(kn.lib.db, listCvs);
-        const answer = await kn.ask(value, ctx);
+        const answer = await askOnceMore(() => kn.ask(value, ctx));
         return isProfileQuestion(value) && !ctx.about?.name ? { ...answer, text: `${answer.text}\n\n${NAME_NUDGE}` } : answer;
       })
       .then((answer) => settle({ answer }))

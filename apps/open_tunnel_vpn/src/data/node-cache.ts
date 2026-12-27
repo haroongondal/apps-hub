@@ -210,7 +210,7 @@ export class VpnNodeCache {
 const NODE_COLUMNS =
   'id, host_name, ip, port, transport_proto, score, ping_ms, ' +
   'speed_bps, country_long, country_short, num_sessions, uptime_ms, ' +
-  'operator_name, ovpn_config_raw, protocol, measured_rtt_ms, fitness_score';
+  'operator_name, ovpn_config_raw, protocol, fitness_score';
 
 function text(value: SqlValue): string {
   return typeof value === 'string' ? value : String(value ?? '');
@@ -218,10 +218,6 @@ function text(value: SqlValue): string {
 
 function int(value: SqlValue): number {
   return typeof value === 'number' ? Math.trunc(value) : Number(value ?? 0);
-}
-
-function nullableInt(value: SqlValue): number | null {
-  return value === null || value === undefined ? null : int(value);
 }
 
 function nodeFromRow(row: SqliteRowSet, withConfig: boolean): VpnNode {
@@ -242,11 +238,9 @@ function nodeFromRow(row: SqliteRowSet, withConfig: boolean): VpnNode {
     ovpnConfigRaw: withConfig ? text(row.ovpn_config_raw) : '',
     protocol: text(row.protocol) === 'wireguard' ? 'wireguard' : 'openvpn',
   });
-  // Drift's nodeFromRow discarded these on restore; the cache round-trips
-  // them so a probed node keeps its score across app restarts.
+  // The score survives a restart; a reply time does not, or a relay that has since died would still count as answering.
   return Object.freeze({
     ...base,
-    measuredRttMs: nullableInt(row.measured_rtt_ms),
     fitnessScore: Number(row.fitness_score ?? 0),
   });
 }

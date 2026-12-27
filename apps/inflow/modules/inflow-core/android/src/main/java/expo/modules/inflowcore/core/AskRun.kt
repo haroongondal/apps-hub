@@ -12,6 +12,7 @@ class AskRun(
   private val apps: () -> List<Pair<String, String>>,
   private val items: (plan: AskPlan, pkgs: List<String>) -> List<AskItem>,
   private val txns: (plan: AskPlan) -> List<Txn>,
+  private val ledger: (from: Long, to: Long) -> List<Txn>,   // every transaction of the dates, kept from the AI or not: only AskMoney may read it, and no request is made after it
   private val health: (from: Long, to: Long) -> HealthForAsk?,
   private val now: () -> Long,
   private val zone: ZoneId,
@@ -19,7 +20,7 @@ class AskRun(
   fun run(question: String): AskReply = try {
     answer(question)
   } catch (e: AiError) {
-    AskReply(null, if (e.kind == AiError.Kind.TIMEOUT) "The AI took too long to answer. Try again." else e.message)
+    AskReply(null, e.message?.replace(HubCopy.LATER, "Try again."))
   }
 
   private fun answer(question: String): AskReply {
@@ -30,6 +31,11 @@ class AskRun(
     val planReply = ai.complete(Ask.planSystem(), Ask.planUser(question, eligible, t, zone))
     spend(planReply)
     val plan = Ask.parsePlan(planReply.text, t, zone)
+    // A sum is worked out and worded here, from the Money tab's own numbers. The AI only said which one, and never sees the result.
+    if (plan.money && (plan.sum || AskMoney.asksForSum(question))) {
+      val (answer, counted) = AskMoney.answer(question, plan, ledger(plan.from, plan.to), t, zone)
+      return AskReply(answer, null, plan.from, plan.to, 0, counted)
+    }
     if (capReached()) return AskReply(null, AiRun.CAP_REACHED)
     // A package the plan made up is not an app of ours; if none is left, the whole range is searched.
     val pkgs = plan.pkgs.filter { p -> eligible.any { it.first == p } }
@@ -38,8 +44,10 @@ class AskRun(
     val money = if (plan.money) txns(plan) else emptyList()
     val h = health(plan.from, plan.to)
     val (sentItems, sentTxns) = Ask.fit(found, money, zone)   // the newest that fit: a bigger request is refused by the provider
-    val answer = ai.complete(Ask.answerSystem(h != null), Ask.answerUser(question, sentItems, sentTxns, t, zone, h, found.size - sentItems.size, money.size - sentTxns.size, unmatched))
+    val sent = Ask.answerUser(question, sentItems, sentTxns, t, zone, h, found.size - sentItems.size, money.size - sentTxns.size, unmatched)
+    val answer = ai.complete(Ask.answerSystem(h != null), sent)
     spend(answer)
-    return AskReply(answer.text.trim(), null, plan.from, plan.to, sentItems.size, sentTxns.size)
+    val text = answer.text.trim()
+    return AskReply(if (AmountCheck.passes(text, Ask.facts(sentItems, sentTxns, h), plan.money)) text else Ask.UNCHECKED, null, plan.from, plan.to, sentItems.size, sentTxns.size)
   }
 }

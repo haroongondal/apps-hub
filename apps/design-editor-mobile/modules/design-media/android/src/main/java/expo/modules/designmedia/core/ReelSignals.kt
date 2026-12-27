@@ -44,6 +44,25 @@ object ReelSignals {
     return PixelSignals(paper.toDouble() / n, colour, edges(luma, w, h), rhythm(luma, w, h), flat)
   }
 
+  // The picture inside black bars baked in around it (a video frame or a screenshot saved as a photo), as shares of the
+  // whole; null when there are none. Bars come in pairs of one size, so a photo that is only dark at one end has none.
+  fun picture(argb: IntArray, w: Int, h: Int): FaceBox? {
+    fun black(p: Int) = max((p shr 16) and 0xff, max((p shr 8) and 0xff, p and 0xff)) <= 24
+    fun rowIsBar(y: Int) = (0 until w).count { !black(argb[y * w + it]) } <= w / 50
+    fun columnIsBar(x: Int) = (0 until h).count { !black(argb[it * w + x]) } <= h / 50
+    fun pair(first: Int, last: Int, size: Int) = min(first, last) * 100 >= size * 3 && abs(first - last) <= max(2, size / 50)
+    val top = (0 until h).takeWhile(::rowIsBar).size
+    if (top == h) return null
+    val bottom = (h - 1 downTo 0).takeWhile(::rowIsBar).size
+    val left = (0 until w).takeWhile(::columnIsBar).size
+    val right = (w - 1 downTo 0).takeWhile(::columnIsBar).size
+    // One pixel more on each side, because the thumbnail blurs the edge of a bar into the picture.
+    val (y0, y1) = if (pair(top, bottom, h)) top + 1 to h - bottom - 1 else 0 to h
+    val (x0, x1) = if (pair(left, right, w)) left + 1 to w - right - 1 else 0 to w
+    if ((y0 == 0 && x0 == 0) || (x1 - x0) * 5 < w || (y1 - y0) * 5 < h) return null
+    return FaceBox(x0.toDouble() / w, y0.toDouble() / h, (x1 - x0).toDouble() / w, (y1 - y0).toDouble() / h)
+  }
+
   // Share of inner pixels with a strong Sobel edge.
   fun edges(luma: DoubleArray, w: Int, h: Int): Double {
     if (w < 3 || h < 3) return 0.0

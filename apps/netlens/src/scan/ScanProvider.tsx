@@ -15,6 +15,7 @@ import {
   cleanMdnsInstanceName,
   computeSubnetForHost,
   hashNetworkId,
+  loadLastScan,
   normalizeNetworkName,
   personTagCarries,
   personTagSuggestions,
@@ -42,6 +43,8 @@ import { useHomeWatch, type HomeWatch } from './useHomeWatch';
 
 export type Phase = 'idle' | 'scanning' | 'reconciling' | 'done' | 'error';
 
+const NO_DEVICES: ReconciledDevice[] = [];
+
 /** Most UPnP description URLs kept per device. */
 const MAX_SSDP_LOCATIONS = 8;
 const MAX_SERVICE_NAMES = 8;
@@ -68,6 +71,12 @@ export interface NetworkScan {
   /** Network of the last finished scan, and the name the person gave it. */
   currentNetworkId: string | null;
   networkName: string | null;
+  /** Set while the list is the saved result of an earlier scan, not what is on the network now. */
+  lastScan: { at: number; subnetCidr: string } | null;
+  /** When the scan behind the list ran; null before there is one. */
+  scannedAt: number | null;
+  /** The router's address on the network the list was scanned on. */
+  gatewayIp: string | null;
   /** Filled by loadNetworks(), most recently scanned first. */
   savedNetworks: StoredNetwork[];
   /** Resolves false (with errorNote set) when the store could not be read. */
@@ -126,13 +135,26 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [mdnsTypes, setMdnsTypes] = useState<string[]>([]);
   const [currentNetworkId, setCurrentNetworkId] = useState<string | null>(null);
   const [networkName, setNetworkName] = useState<string | null>(null);
+  const [gatewayIp, setGatewayIp] = useState<string | null>(null);
+  const [scannedAt, setScannedAt] = useState<number | null>(null);
+  const [lastScan, setLastScan] = useState<{ at: number; networkId: string; subnetCidr: string } | null>(null);
   const [savedNetworks, setSavedNetworks] = useState<StoredNetwork[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     openDeviceStore()
-      .then((opened) => {
+      .then(async (opened) => {
+        // A list that cannot be read back only means an empty screen; scanning still works.
+        const last = await loadLastScan(opened).catch(() => null);
         if (cancelled) return;
+        if (last) {
+          commitDevices(last.devices);
+          setLastScan({ at: last.network.lastScannedAt, networkId: last.network.networkId, subnetCidr: last.network.subnetCidr });
+          setGatewayIp(last.network.gatewayIp || null);
+          setScannedAt(last.network.lastScannedAt);
+          setNetworkName(last.network.customName);
+        }
+        // Set last, so a scan cannot start and then be overwritten by the old list.
         setStore(opened);
       })
       .catch((e: unknown) => {
@@ -145,7 +167,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
       scanGeneration.current += 1;
     };
-  }, [bindingProxy, setIface]);
+  }, [bindingProxy, commitDevices, setIface]);
 
   const scanning = phase === 'scanning' || phase === 'reconciling';
 
@@ -320,8 +342,11 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
           store,
         );
         commitDevices(result.devices);
+        setLastScan(null);
         carryTags(store, generation);
         setCurrentNetworkId(result.networkId);
+        setGatewayIp(info.gatewayIp);
+        setScannedAt(result.scannedAt);
         setPhase('done');
         store
           .listNetworks()
@@ -371,7 +396,12 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         hostHandle.remove();
       }
     } catch (error: unknown) {
-      setErrorNote(error instanceof Error ? error.message : String(error));
+      const vpn = (error as { code?: unknown } | null)?.code === 'VPN_TAKES_LAN';
+      setErrorNote(
+        vpn
+          ? 'A VPN is carrying your local traffic, so a scan would list devices that are not there. Turn the VPN off or let it reach your local network, then scan again.'
+          : `${error instanceof Error ? error.message : String(error)} Check that Wi-Fi is on and connected, then try again.`,
+      );
       setPhase('error');
     }
   }, [bindingProxy, carryTags, commitDevices, engineProxy, scanning, setIface, store]);
@@ -433,12 +463,12 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       try {
         await store.renameNetwork(network.networkId, customName);
         setSavedNetworks((rows) => rows.map((row) => (row.networkId === network.networkId ? { ...row, customName } : row)));
-        if (network.networkId === currentNetworkId) setNetworkName(customName);
+        if (network.networkId === (lastScan?.networkId ?? currentNetworkId)) setNetworkName(customName);
       } catch (e: unknown) {
         setErrorNote(`HomeNet could not rename this network: ${e instanceof Error ? e.message : String(e)}`);
       }
     },
-    [currentNetworkId, store],
+    [currentNetworkId, lastScan, store],
   );
 
   const forgetNetwork = useCallback(
@@ -451,7 +481,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
       setSavedNetworks((rows) => rows.filter((row) => row.networkId !== network.networkId));
-      if (network.networkId !== currentNetworkId) return true;
+      if (network.networkId !== (lastScan?.networkId ?? currentNetworkId)) return true;
       // Name lookups still running for this scan must not write to the forgotten rows.
       scanGeneration.current += 1;
       commitDevices([]);
@@ -459,13 +489,15 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       setNetworkName(null);
       setMdnsTypes([]);
       setPlan(null);
+      setLastScan(null);
+      setScannedAt(null);
       setPhase('idle');
       return true;
     },
-    [commitDevices, currentNetworkId, store],
+    [commitDevices, currentNetworkId, lastScan, store],
   );
 
-  const homeWatch = useHomeWatch(devices, currentNetworkId, iface, networkName, phase === 'done', bindingProxy, locationsByIp);
+  const homeWatch = useHomeWatch(lastScan ? NO_DEVICES : devices, currentNetworkId, iface, networkName, phase === 'done', bindingProxy, locationsByIp);
 
   const applyImported = useCallback(
     async (rows: StoredDevice[]): Promise<boolean> => {
@@ -505,6 +537,9 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       forgetDevice,
       currentNetworkId,
       networkName,
+      gatewayIp,
+      scannedAt,
+      lastScan,
       savedNetworks,
       loadNetworks,
       renameNetwork,
@@ -529,7 +564,10 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       errorNote,
       forgetDevice,
       forgetNetwork,
+      gatewayIp,
       iface,
+      lastScan,
+      scannedAt,
       loadNetworks,
       locationsByIp,
       mdnsTypes,

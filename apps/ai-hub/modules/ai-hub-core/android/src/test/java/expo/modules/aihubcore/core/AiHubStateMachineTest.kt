@@ -13,7 +13,7 @@ import org.junit.Test
  * Seeded state machines over AI hub's pure core.
  *
  * Provider: one KeyRing lives across many jobs (as the Worker keeps it) against a fake world where each key works, is refused (401, 403,
- * Gemini's 400), is rate-limited for a while (Retry-After, Gemini's retryDelay or neither), drops the connection, times out, fails with
+ * Gemini's 400), is rate-limited for a while (Retry-After, Gemini's retryDelay or neither), cannot be reached, loses the connection before or during the answer, times out, fails with
  * 5xx, echoes the request and every key in a 400, or hits Groq's malformed tool output once. Some jobs are cancelled part-way. After every
  * job: each post went to its key's own service and only to keys in the ring; a refused key is never posted twice in one job; the posts and
  * waits are bounded; a success names the service and key that answered and the ring keeps using that key; nothing is posted after the stop;
@@ -32,7 +32,7 @@ class AiHubStateMachineTest {
     const val ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
   }
 
-  enum class Kind { GOOD, R401, R403, UNKNOWN400, LIMITED, IO, TIMEOUT, S500, G504, ECHO400, MALFORMED_ONCE, MALFORMED_ALWAYS }
+  enum class Kind { GOOD, R401, R403, UNKNOWN400, LIMITED, IO, TIMEOUT, DROP_ONCE, DROP, DROP_ANSWERED, S500, G504, BIG413, ECHO400, MALFORMED_ONCE, MALFORMED_ALWAYS }
 
   private class KeyWorld(var kind: Kind, var limitedUntil: Long = 0L, var ioLeft: Int = 0, var malformedLeft: Int = 0, val hint: Int = 0)
 
@@ -59,16 +59,20 @@ class AiHubStateMachineTest {
       roll < 55 -> Kind.UNKNOWN400
       roll < 72 -> Kind.LIMITED
       roll < 78 -> Kind.IO
-      roll < 81 -> Kind.TIMEOUT
+      roll < 79 -> Kind.TIMEOUT
+      roll < 82 -> Kind.DROP_ONCE
+      roll < 83 -> Kind.DROP
+      roll < 84 -> Kind.DROP_ANSWERED
       roll < 85 -> Kind.S500
       roll < 87 -> Kind.G504
+      roll < 88 -> Kind.BIG413
       roll < 93 -> Kind.ECHO400
       roll < 97 -> Kind.MALFORMED_ONCE
       else -> Kind.MALFORMED_ALWAYS
     }
   }
 
-  private class Post(val service: Service, val key: String, val code: Int?, val at: Long, val refused: Boolean = false)
+  private class Post(val service: Service, val key: String, val code: Int?, val at: Long, val refused: Boolean = false, val drop: Boolean = false, val answered: Boolean = false)
 
   private fun runSeed(seed: Int) {
     val r = Random(seed)
@@ -132,8 +136,15 @@ class AiHubStateMachineTest {
             else { posts += Post(service, key, null, clock); throw IOException("connection reset") }
           }
           Kind.TIMEOUT -> { posts += Post(service, key, null, clock); throw SocketTimeoutException("read timed out") }
+          Kind.DROP_ONCE, Kind.DROP, Kind.DROP_ANSWERED -> {
+            val answered = w.kind == Kind.DROP_ANSWERED
+            if (w.kind == Kind.DROP_ONCE) w.kind = Kind.GOOD
+            posts += Post(service, key, null, clock, drop = true, answered = answered)
+            throw DroppedException(answered)
+          }
           Kind.S500 -> reply(500, """{"error":"internal"}""")
           Kind.G504 -> reply(504, "gateway timeout")
+          Kind.BIG413 -> reply(413, """{"error":"too large","echo":"$prompt ${stored.joinToString(" ")}"}""")
           Kind.ECHO400 -> reply(400, """{"error":"bad request","echo":"$prompt ${stored.joinToString(" ")}"}""")
           Kind.MALFORMED_ALWAYS -> reply(400, """{"error":{"code":"output_parse_failed"}}""")
           Kind.MALFORMED_ONCE -> {
@@ -190,6 +201,12 @@ class AiHubStateMachineTest {
       if (p.key in refused) fail("key ${p.key.takeLast(4)} was posted again after it was refused")
       if (p.refused) refused += p.key
     }
+    // One retry in the whole job after a drop, with the same key, and none once part of the answer came.
+    val drops = posts.withIndex().filter { it.value.drop }
+    if (drops.size > 2) fail("${drops.size} dropped tries in one job")
+    drops.getOrNull(1)?.let { if (it.index != posts.lastIndex) fail("posted after a second drop") }
+    drops.firstOrNull { it.value.answered }?.let { if (it.index != posts.lastIndex) fail("posted again after part of the answer came") }
+    drops.firstOrNull()?.let { (i, p) -> posts.getOrNull(i + 1)?.let { if (it.key != p.key) fail("the retry after a drop used another key") } }
     // Every key once a round, three rounds, each post at most 4 tries (3 retries after a dropped connection) plus Groq's one redo.
     val bound = (all.size * 3) * 5
     if (posts.size > bound) fail("${posts.size} posts for ${all.size} keys")
@@ -218,7 +235,7 @@ class AiHubStateMachineTest {
         for (k in all) if (text.contains(k)) fail("the ${outcome.kind} error holds a whole key: ${outcome.message}")
         for (k in all) for (piece in k.windowed(8)) if (outcome.message.orEmpty().contains(piece)) fail("the ${outcome.kind} error holds part of a key: ${outcome.message}")
         if (outcome.detail.orEmpty().contains(prompt)) fail("the log detail holds the prompt")
-        if (outcome.kind != AiError.Kind.BAD_REQUEST && outcome.message.orEmpty().contains(prompt)) fail("a ${outcome.kind} error holds the prompt")
+        if (outcome.kind !in setOf(AiError.Kind.BAD_REQUEST, AiError.Kind.TOO_LARGE) && outcome.message.orEmpty().contains(prompt)) fail("a ${outcome.kind} error holds the prompt")
         val usable = listOfNotNull(choice, if (!allowFallback || image) null else fallbackFor(Job.CHAT, choice.service)).filter { ring.keys(it.service).isNotEmpty() }
         when (outcome.kind) {
           AiError.Kind.AUTH -> if (usable.isNotEmpty()) {
@@ -228,7 +245,9 @@ class AiHubStateMachineTest {
           AiError.Kind.RATE -> if (posts.none { it.code == 429 }) fail("RATE without a 429")
           AiError.Kind.SERVER -> if (posts.lastOrNull()?.code?.let { it >= 500 || it == 200 } != true) fail("SERVER after ${posts.lastOrNull()?.code}")
           AiError.Kind.TIMEOUT -> if (posts.lastOrNull()?.code !in setOf(null, 504, 524)) fail("TIMEOUT after ${posts.lastOrNull()?.code}")
-          AiError.Kind.OFFLINE -> if (posts.takeLast(4).any { it.code != null }) fail("OFFLINE but the last tries answered")
+          AiError.Kind.DROPPED -> if (posts.none { it.drop } || posts.last().code != null) fail("DROPPED after ${posts.lastOrNull()?.code}")
+          AiError.Kind.OFFLINE -> if (posts.any { it.drop } || posts.takeLast(4).any { it.code != null }) fail("OFFLINE but the last tries answered")
+          AiError.Kind.TOO_LARGE -> if (posts.lastOrNull()?.code != 413 || posts.count { it.code == 413 } != 1) fail("TOO_LARGE after ${posts.map { it.code }}")
           AiError.Kind.BAD_REQUEST -> if (posts.lastOrNull()?.code != 400) fail("BAD_REQUEST after ${posts.lastOrNull()?.code}")
         }
       }

@@ -4,15 +4,15 @@ import type { PageKind } from '@apps-hub/scan-core';
 import type { ImageFile } from './hub-ai.ts';
 import type { HubProblem, HubState } from './hub-state.ts';
 
-// "Make searchable" on a scan: only on the owner's tap, one page picture at a time to Gemini through AI hub, never on its own.
+// "Read for Ask" on a scan (Library search is the phone's own work, scan/phone-text.ts): only on the owner's tap, one page picture at a time to Gemini through AI hub, never on its own.
 
 /** Fixed: no text from the owner, the scan or another app goes into it. */
 export const SCAN_TEXT_PROMPT =
   'Copy out all the text in this image exactly as it is written, in its original language and script. Do not translate, correct, describe, summarise or add anything. Keep the line breaks. Reply with the text only. If there is no text, reply with nothing.';
 
 export const SCAN_CARD_LINE = 'This scan holds cards, such as ID cards. Nexus does not send card pictures to be read.';
-export const SCAN_KEPT_OUT_LINE = 'Kept out of Nexus. Add it back to make it searchable.';
-export const SCAN_READ_FAILED = "Nexus couldn't read the pages. Check your connection, then tap Make searchable again.";
+export const SCAN_KEPT_OUT_LINE = 'Kept out of Nexus. Add it back to let Ask read it.';
+export const SCAN_READ_FAILED = "Nexus couldn't read the pages. Check your connection, then tap Read for Ask again.";
 
 /** A scan made in card mode (an ID card, or front and back on one sheet) is never sent to be read. */
 export const isCardScan = (pages: readonly { kind: PageKind }[]): boolean => pages.some((p) => p.kind !== 'page');
@@ -115,13 +115,13 @@ async function failure(err: unknown, d: ScanTextDeps, read: number): Promise<Sca
     if (state !== 'ready') return { kind: 'hub', state, read };
   }
   if (err instanceof AiError && err.kind === 'unanswered') return { kind: 'waiting', read };
-  if (err instanceof AiError && err.kind === 'bad_request') return { kind: 'failed', line: err.message, read };
+  if (err instanceof AiError && (err.kind === 'bad_request' || err.kind === 'too_long')) return { kind: 'failed', line: err.message, read };
   return { kind: 'failed', line: SCAN_READ_FAILED, read };
 }
 
 /** What the scan screen says after a run. */
 export function scanTextLine(r: Extract<ScanTextResult, { kind: 'done' | 'failed' }>, total: number): string {
-  if (r.kind === 'failed') return r.read > 0 ? `${r.line} Read ${r.read} of the pages; tap Make searchable to read the rest.` : r.line;
-  if (r.read === 0) return 'Every page is already searchable.';
-  return `Read ${r.read} ${r.read === 1 ? 'page' : 'pages'} of ${total}. The scan is now in search, and Nexus adds it to Ask.`;
+  if (r.kind === 'failed') return r.read > 0 ? `${r.line} Read ${r.read} of the pages; tap Read for Ask to read the rest.` : r.line;
+  if (r.read === 0) return 'Ask can already read every page.';
+  return `Read ${r.read} ${r.read === 1 ? 'page' : 'pages'} of ${total}. Nexus is adding the scan to Ask.`;
 }

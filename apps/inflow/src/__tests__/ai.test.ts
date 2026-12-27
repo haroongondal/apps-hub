@@ -32,6 +32,13 @@ test('dueLabel names today, tomorrow, a weekday, then a date', () => {
   assert.equal(dueLabel(at(2027, 1, 3, 18, 0), now), '3 Jan 2027 18:00');
 });
 
+test('dueLabel shows no clock time for a day with no time', () => {
+  assert.equal(dueLabel(at(2026, 11, 14, 23, 59), now), 'Today');
+  assert.equal(dueLabel(at(2026, 11, 16, 0, 0) - 1, now), 'Tomorrow');
+  assert.equal(dueLabel(at(2026, 11, 20, 23, 59), now), 'Friday');
+  assert.equal(dueLabel(at(2027, 1, 3, 23, 59), now), '3 Jan 2027');
+});
+
 test('dueLabel handles no date and a day already gone', () => {
   assert.equal(dueLabel(null, now), 'No date');
   assert.equal(dueLabel(at(2026, 11, 12, 9, 0), now), '12 Nov 09:00');
@@ -65,6 +72,7 @@ test('importanceLabel capitalises', () => {
 test('askBasis counts and names the range, an exclusive midnight end included', () => {
   assert.equal(askBasis(12, 3, at(2026, 11, 1, 0, 0), at(2026, 11, 14, 8, 0), now), 'Based on 12 messages and 3 transactions from 1 Nov to 14 Nov');
   assert.equal(askBasis(1, 1, at(2026, 11, 1, 0, 0), at(2026, 12, 1, 0, 0), now), 'Based on 1 message and 1 transaction from 1 Nov to 30 Nov');
+  assert.equal(askBasis(0, 24, at(2026, 11, 1, 0, 0), at(2026, 11, 14, 8, 0), now), 'Based on 24 transactions from 1 Nov to 14 Nov');
   assert.equal(askBasis(0, 0, at(2026, 11, 14, 0, 0), at(2026, 11, 15, 0, 0), now), 'Based on 0 messages and 0 transactions from 14 Nov');
   assert.equal(askBasis(2, 0, at(2025, 12, 20, 0, 0), at(2026, 1, 5, 12, 0), now), 'Based on 2 messages and 0 transactions from 20 Dec 2025 to 5 Jan');
 });

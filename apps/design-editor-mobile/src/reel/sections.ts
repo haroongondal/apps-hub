@@ -13,3 +13,6 @@ export function reelSections(s: ReelSectionsInput): ReelSections {
     noPhotos: s.searched && s.picks === 0,
   };
 }
+
+// The side of a square photo, four in a row inside a Group, which draws a 1 dp line on each side.
+export const gridTile = (screenW: number, margin: number, gap: number): number => Math.floor((screenW - 2 * margin - 2 - 3 * gap) / 4);

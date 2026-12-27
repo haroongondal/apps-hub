@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { reelSections } from '../reel/sections.ts';
+import { gridTile, reelSections } from '../reel/sections.ts';
 
 test('with no picks left, Forget and the left-out photos are still offered', () => {
   const s = reelSections({ searched: true, picks: 0, leftOut: 12, choices: 2 });
@@ -31,4 +31,16 @@ test('review W24-5: the suggestions come from every photo counted per day, not a
   assert.match(src, /DesignMedia\.photoDayCounts\(/);
   assert.match(src, /suggestReelsFromDays\(dayCountsFrom\(/);
   assert.doesNotMatch(src, /photosTaken\(/);
+});
+
+test('four photos fit in a row inside the group\'s border, and a fifth would not', () => {
+  const ui = readFileSync(new URL('../../../../packages/ui/src/components.tsx', import.meta.url), 'utf8');
+  assert.match(ui, /export function Group\([\s\S]*?borderRadius: radius\.group, borderWidth: 1,/, 'the border gridTile leaves room for');
+  for (const width of [320, 360, 392.7, 411.4, 432, 800]) {
+    const inner = width - 2 * 16 - 2;
+    const t = gridTile(width, 16, 4);
+    assert.ok(4 * t + 3 * 4 <= inner, `${width}: ${t}`);
+    assert.ok(5 * t + 4 * 4 > inner, `${width}: ${t}`);
+  }
+  assert.match(readFileSync(new URL('../../app/reel.tsx', import.meta.url), 'utf8'), /const tile = gridTile\(width, space\.lg, space\.xs\);/);
 });

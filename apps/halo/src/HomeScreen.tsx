@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, PermissionsAndroid } from 'react-native';
+import React from 'react';
+import { PermissionsAndroid } from 'react-native';
 import { Button, Group, Header, Pill, Row, Screen } from '@apps-hub/ui';
-import HaloEngine, { type Settings, type Status } from 'halo-engine';
-import { rowHints, statusLine } from './homeStatus.ts';
+import HaloEngine, { type Settings } from 'halo-engine';
+import { rowHints, statusLine, switchOn } from './homeStatus.ts';
 import { ready, setupRows, type SetupRow } from './setup.ts';
 import { SwitchRow } from './Stepper.tsx';
+import { useHalo } from './useHalo.ts';
 import type { UpdateSettings } from './useSettings.ts';
 
 const RUNTIME = {
@@ -13,17 +14,7 @@ const RUNTIME = {
 } as const;
 
 export default function HomeScreen({ settings, update, onOpen }: { settings: Settings; update: UpdateSettings; onOpen: (to: 'edges' | 'diagnostics' | 'rules' | 'links' | 'backup') => void }) {
-  const [status, setStatus] = useState<Status>(() => HaloEngine.getStatus());
-  const refresh = useCallback(() => setStatus(HaloEngine.getStatus()), []);
-
-  useEffect(() => {
-    const sub = HaloEngine.addStatusListener(setStatus);
-    const app = AppState.addEventListener('change', (s) => s === 'active' && refresh());
-    return () => {
-      sub.remove();
-      app.remove();
-    };
-  }, [refresh]);
+  const { status, starting, refresh, settle, turn } = useHalo();
 
   const fix = async (key: SetupRow['key']) => {
     if (key === 'audio' || key === 'notifications') {
@@ -38,14 +29,14 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
 
   const rows = setupRows(status, settings);
   const setupDone = ready(rows);
-  const line = statusLine(status, settings.enabled, setupDone);
+  const line = statusLine(status, settings.enabled, setupDone, starting);
   const hints = rowHints(settings);
   // A2: shown only while Halo is not running, so it only starts it: the same call the Diagnostics Start button makes.
   // No stop first: getStatus may already have asked for the foreground service, and stopping it before it called
   // startForeground can crash Halo on Android 9 and later.
   const restart = () => {
     HaloEngine.start();
-    setTimeout(refresh, 1_000);
+    settle();
   };
 
   return (
@@ -56,7 +47,7 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
         trailing={line.restart ? <Button label="Restart Halo" size="sm" onPress={restart} accessibilityHint="Starts Halo again" /> : undefined}
       />
       <Group>
-        <SwitchRow title="Edge lights" subtitle="Light up the screen edges to the music." value={settings.enabled} onChange={(enabled) => update({ enabled })} />
+        <SwitchRow title="Edge lights" subtitle="Light up the screen edges to the music." value={switchOn(settings.enabled, status.running, starting)} onChange={(enabled) => turn(enabled, settings.enabled, () => update({ enabled }))} />
       </Group>
       <Group title="Setup" footer={setupDone ? 'Halo has what it needs.' : 'Tap a step to allow it.'}>
         {rows.map((r) => (

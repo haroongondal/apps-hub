@@ -17,6 +17,8 @@ data class Gate(
   val reason: String?,
   val options: List<String>,
   val expiresAt: Long,
+  /** All of what will be done, worked out by Deputy's own code and never cut: an event's day, times and calendar. */
+  val details: String? = null,
 )
 
 data class Answer(val approved: Boolean, val text: String?)
@@ -36,10 +38,11 @@ class Gates(private val now: () -> Long, private val onChange: () -> Unit = {}) 
     draftText: String? = null,
     reason: String? = null,
     options: List<String> = emptyList(),
+    details: String? = null,
   ): Gate {
     waiting?.second?.cancel()
     val id = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
-    val gate = Gate(id, runId, kind, app, action, target, draftText?.let { if (it.length > 200) it.take(199) + "…" else it }, reason, options.take(3), now() + TIMEOUT_MS)
+    val gate = Gate(id, runId, kind, app, action, target, draftText?.let { if (it.length > 200) it.take(199) + "…" else it }, reason, options.take(3), now() + TIMEOUT_MS, details)
     waiting = gate to CompletableDeferred()
     runCatching(onChange) // a gate opened: Halo re-reads what is waiting
     return gate
@@ -77,11 +80,18 @@ object GateCopy {
 
   fun what(g: Gate) = "${g.action}${g.target?.let { " \"$it\"" }.orEmpty()} in ${g.app}"
 
+  /** An event's lines: the shade cuts long text and every app with notification access reads it, so they are shown and approved in Deputy and on its card only. */
+  const val IN_DEPUTY = "Open Deputy to read and approve"
+
+  /** What the approval's notification says when opened up. */
+  fun notice(g: Gate) = if (g.details == null) full(g) else IN_DEPUTY
+
   /** Everything the owner approves: the step, the message it carries and the model's reason. */
-  fun full(g: Gate) = listOfNotNull(what(g), g.draftText?.let { "Text: $it" }, g.reason?.let { "Deputy says: $it" }).joinToString("\n")
+  fun full(g: Gate) = listOfNotNull(what(g), g.details, g.draftText?.let { "Text: $it" }, g.reason?.let { "Deputy says: $it" }).joinToString("\n")
 
   /** The collapsed row's text, and whether it may offer Approve: only when all of it fits, so a cut message or link is never approved. */
   fun row(g: Gate): Pair<String, Boolean> {
+    if (g.details != null) return IN_DEPUTY to false
     val text = what(g) + g.draftText?.let { ": \"$it\"" }.orEmpty()
     return text to (text.length <= ROW_MAX)
   }

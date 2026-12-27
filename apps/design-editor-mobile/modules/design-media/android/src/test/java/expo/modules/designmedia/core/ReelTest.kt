@@ -118,7 +118,7 @@ class ReelTest {
     assertEquals(0L, Reel.localUs(-5L, 0L, 2_000_000L))
   }
 
-  @Test fun theColourMatrixIsTheLookThenTheDipOrEnding() {
+  @Test fun theColourMatrixIsTheLookThenTheEnding() {
     val id = Reel.colourMatrix("natural", 1.0, null)
     assertTrue(id.contentEquals(floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)))
     val white = Reel.colourMatrix("film", 1.0, Reel.Tint("white", 1.0))
@@ -135,18 +135,47 @@ class ReelTest {
     }
   }
 
-  @Test fun theSafeRetryTurnsOverlaysIntoDips() {
-    val p = planOf(cases.first { it.getValue("name").jsonPrimitive.content == "upbeat" })
-    assertTrue(Reel.needsOverlays(p.reel!!))
-    val s = Reel.safe(p.reel!!)
-    assertFalse(Reel.needsOverlays(s))
-    assertEquals(p.reel!!.transitions.map { it.durS }, s.transitions.map { it.durS })
-    assertNull(Reel.problem(p, s))
+  // Every frame of the reel, at its own rate, up to the ending.
+  private fun framesBeforeTheEnding(p: ComposePlan, reel: ReelBlock): List<Reel.Frame> {
+    val end = Reel.total(p) - (reel.outro?.durS ?: 0.0)
+    return generateSequence(0.0) { it + 1.0 / p.fps }.takeWhile { it < end }.map { Reel.frameAt(p, reel, it) }.toList()
   }
 
-  @Test fun overlayPlacementForSlideAndZoom() {
-    val place = Reel.overlayPlace(Reel.Layer(1, ReelRect(0.0, 0.0, 1.0, 1.0), 0.5, 0.25, 1.2))
-    assertEquals(0.5f, place.alpha); assertEquals(1.2f, place.scale); assertEquals(0.5f, place.anchorX)
+  @Test fun theSafeRetryIsPlainCutsWithNoWhiteOrBlackFrame() {
+    for (c in cases) {
+      val p = planOf(c)
+      assertTrue(Reel.needsOverlays(p.reel!!))
+      val s = Reel.safe(p.reel!!)
+      assertFalse(Reel.needsOverlays(s))
+      assertNull(Reel.problem(p, s))
+      for (f in framesBeforeTheEnding(p, s)) { assertNull(f.tint); assertNull(f.over) }
+    }
+  }
+
+  @Test fun aPlanSavedWithFadesThroughWhiteOrBlackShowsCuts() {
+    val p = planOf(cases.first())
+    for (kind in listOf("dip-white", "dip-black")) {
+      val old = p.reel!!.copy(transitions = p.reel!!.transitions.map { it.copy(kind = kind) })
+      assertNull(Reel.problem(p, old))
+      for (f in framesBeforeTheEnding(p, old)) assertNull(f.tint)
+    }
+  }
+
+  // The review of 2026-12-27: every Upbeat reel failed, because a slide starts at 2 and Media3 1.11.1 throws outside -1..1.
+  @Test fun everyOverlayIsPlacedWhereMedia3AcceptsIt() {
+    val kinds = Reel.OVERLAY_KINDS.toList()
+    for (c in cases) {
+      val p = planOf(c)
+      val all = p.reel!!.copy(transitions = p.reel!!.transitions.mapIndexed { i, t -> t.copy(kind = kinds[i % kinds.size]) })
+      var placed = 0
+      for (over in framesBeforeTheEnding(p, all).mapNotNull { it.over }) {
+        val at = Reel.overlayPlace(over)
+        assertTrue("$at", at.alpha in 0f..1f && at.frameX in -1f..1f && at.layerX in -1f..1f)
+        near(at.frameX - at.layerX * at.scale.toDouble(), 2 * over.dx, "centre")
+        placed++
+      }
+      assertTrue(placed > 0)
+    }
   }
 
   // A plan the app did not make, or one damaged on the way, is refused at the boundary with the field it broke.

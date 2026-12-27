@@ -19,6 +19,12 @@ test('the export notice counts each kind', () => {
   assert.match(exportedNotice({ logins: 1, cards: 0, notes: 2, passesSkipped: 0 }), /^Exported 1 login, 0 cards and 2 notes\. Delete the file/);
   assert.match(exportedNotice({ logins: 1, cards: 0, notes: 2, passesSkipped: 1 }), /notes\. 1 pass was not exported: the file can't hold passes\. It stays in Strongroom\. Delete/);
   assert.match(exportedNotice({ logins: 0, cards: 0, notes: 0, passesSkipped: 3 }), /3 passes were not exported: .* They stay in Strongroom\./);
+  assert.match(
+    exportedNotice({ logins: 4, cards: 0, notes: 0, passesSkipped: 0, newPasswordsSkipped: 1 }),
+    /notes\. 1 new password you made is not in the file, because another password was saved over it\. It stays in Strongroom\. Put it back in Password check, then export again\. Delete/,
+  );
+  assert.match(exportedNotice({ logins: 4, cards: 0, notes: 0, passesSkipped: 0, newPasswordsSkipped: 2 }), /2 new passwords you made are not in the file, .* They stay in Strongroom\. Put them back/);
+  assert.doesNotMatch(exportedNotice({ logins: 4, cards: 0, notes: 0, passesSkipped: 0, newPasswordsSkipped: 0 }), /new password/);
 });
 
 const TOO_SHORT = 'Use at least 12 characters.';

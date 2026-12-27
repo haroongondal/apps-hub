@@ -1,3 +1,5 @@
+import type { StrongroomVaultApi } from 'strongroom-vault';
+
 const CAUSED_BY = '→ Caused by: ';
 const UNEXPECTED = 'Something went wrong inside Strongroom. Close the app, open it again and retry.';
 
@@ -28,4 +30,16 @@ export async function whileDeriving<T>(call: () => Promise<T>): Promise<T> {
   } finally {
     pending--;
   }
+}
+
+// Android dropped the fingerprint key when a fingerprint was added; only the master password may make a new one. With the right
+// password the vault opens whatever the fingerprint prompt answers: a cancel leaves it off, a failure is said.
+export async function unlockWithFingerprintBack(vault: Pick<StrongroomVaultApi, 'unlock' | 'setBiometric'>, password: string, say: (problem: string) => void): Promise<boolean> {
+  if (!(await vault.unlock(password))) return false;
+  try {
+    await vault.setBiometric(true, password);
+  } catch (e) {
+    say(messageOf(e));
+  }
+  return true;
 }

@@ -6,6 +6,7 @@ export * from './escrow.ts';
 export * from './format.ts';
 export * from './google-import.ts';
 export * from './matching.ts';
+export * from './old-password.ts';
 export * from './otp.ts';
 export * from './password-health.ts';
 export * from './public-suffix.ts';

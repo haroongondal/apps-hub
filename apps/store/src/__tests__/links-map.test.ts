@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as contract from '@apps-hub/app-link-contract';
 import * as autopilot from '../../../../packages/autopilot-contract/src/index.ts';
 import * as inflowShares from '../../../../packages/autopilot-contract/src/inflow-shares.ts';
 import { ANDROID_PACKAGES } from '@apps-hub/store-manifest';
-import { ACTION_LINKS, ALL_LINKS, APP_NAMES, SHARE_LINKS, appName, installedApps, shareKey, viewLink } from '../links-map.ts';
+import { ACTION_LINKS, ALL_LINKS, APP_NAMES, SHARE_LINKS, appName, installedApps, shareKey, switchApps, viewLink } from '../links-map.ts';
 
 const isShare = (v: unknown): v is { authority: string; path: string } =>
   typeof v === 'object' && v !== null && typeof (v as { authority?: unknown }).authority === 'string' && typeof (v as { path?: unknown }).path === 'string' && Array.isArray((v as { columns?: unknown }).columns);
@@ -62,7 +62,7 @@ test('home_now is listed for TunnelWall behind the HomeNet switch, whether or no
   assert.ok(l);
   assert.equal(l.provider, 'netlens');
   assert.deepEqual(l.readers, ['open-tunnel']);
-  assert.deepEqual(l.switches, [{ app: 'netlens', name: "Tell my other apps when I'm on my home Wi-Fi" }]);
+  assert.deepEqual(l.switches.map((x) => x.name), ['Share with my other Haroon apps', "Tell my other apps when I'm on my home Wi-Fi"]);
 });
 
 test('no duplicate keys, every app id and package is known, and every shared-on-switch share names a switch', () => {
@@ -72,7 +72,7 @@ test('no duplicate keys, every app id and package is known, and every shared-on-
   for (const l of ALL_LINKS) {
     const ids = l.kind === 'share' ? [l.provider, ...l.readers, ...l.switches.map((s) => s.app)] : [l.target, ...l.starters];
     for (const id of ids) assert.ok(Object.hasOwn(APP_NAMES, id) && Object.hasOwn(ANDROID_PACKAGES, id), id);
-    if (l.kind === 'share' && l.path !== 'health') assert.ok(l.switches.length > 0, l.path);
+    if (l.kind === 'share' && l.path !== 'health') assert.ok(l.switches.length > 0 || l.switches.every((x) => x.app !== l.provider) && l.note, l.path);
   }
   for (const a of ACTION_LINKS) assert.equal(a.asksFirst, a.name !== 'CHANGED');
 });
@@ -84,8 +84,8 @@ test('viewLink says who, which switches, and what is not installed', () => {
   assert.equal(installed['pdf-editor'], false);
   const asks = SHARE_LINKS.find((l) => l.path === 'ask_items')!;
   const v = viewLink(asks, installed);
-  assert.equal(v.who, 'From Inflow. May be read by Nexus.');
-  assert.deepEqual(v.switchLines, ['Inflow: Let Nexus read my messages', 'Nexus: Inflow messages (Ask my life)']);
+  assert.equal(v.who, 'From Inflow. Read by Nexus.');
+  assert.deepEqual(v.switchLines, ['Inflow shares it only while on: Let Nexus read my messages', 'Nexus reads it only while on: Inflow messages (Ask my life)']);
   assert.deepEqual(v.missing, ['Nexus']);
   assert.deepEqual(viewLink(SHARE_LINKS[0]!, installed).switchLines, ['Always on']);
   const todo = viewLink(ACTION_LINKS.find((a) => a.name === 'ADD_TODO')!, installed);
@@ -155,4 +155,55 @@ test("Halo's read of TunnelWall's health row is behind Halo's red-pulse switch",
   ]);
   const reads = src('halo/modules/halo-engine/android/src/main/java/expo/modules/haloengine/core/LinkReadLoop.kt');
   assert.match(reads, /tunnelSeenAt = if \(l\.shieldPulse\)/);
+});
+
+// S4: the screen speaks in sentences, not contract names, and offers the app that holds each switch.
+test('S4: rows are plain sentences with a way to each switch', () => {
+  for (const l of ALL_LINKS) assert.doesNotMatch(l.title, /state only|carries no data|_| share\b/i, l.title);
+  const asks = SHARE_LINKS.find((l) => l.path === 'ask_items')!;
+  assert.deepEqual(switchApps(asks, installedApps(() => true)), ['inflow', 'pdf-editor']);
+  assert.deepEqual(switchApps(asks, installedApps((pkg) => pkg === 'com.haroon.inflow')), ['inflow']);
+  assert.deepEqual(switchApps(SHARE_LINKS[0]!, installedApps(() => true)), []);
+  const screen = src('store/src/LinksScreen.tsx');
+  assert.doesNotMatch(screen, /link\.path\.replace|link\.name/);
+  assert.match(screen, /StoreInstaller\.openApp\(androidPackageFor\(id\)!\)/);
+});
+
+// What each sharing app's own provider does. A row must not promise a lock the code does not have.
+const row = (path: string, reader?: string) => SHARE_LINKS.find((l) => l.path === path && (!reader || l.readers.includes(reader)))!;
+const own = (l: (typeof SHARE_LINKS)[number]) => l.switches.filter((x) => x.app === l.provider).map((x) => x.name);
+
+test("each row names every switch of the sharing app's own, and says when there is none or no check on who asks", () => {
+  assert.deepEqual(own(row('suggestions')), []);
+  assert.deepEqual(own(row('items')), []);
+  assert.deepEqual(own(row('briefing')), ['Show my morning briefing in Halo']);
+  assert.deepEqual(own(row('who_is_home')), ['Tell me who is home', 'Share with my other Haroon apps']);
+  assert.deepEqual(own(row('new_devices')), ['Tell me when a new device joins', 'Share with my other Haroon apps']);
+  assert.deepEqual(own(row('home_now')), ['Share with my other Haroon apps', "Tell my other apps when I'm on my home Wi-Fi"]);
+  assert.deepEqual(SHARE_LINKS.filter((l) => l.anyApp).map((l) => l.path).sort(), ['expiry', 'health', 'home_now', 'new_devices', 'suggestions', 'today', 'waiting', 'who_is_home']);
+  assert.ok(row('waiting').switches.some((x) => x.app === 'halo'), 'Halo reads Deputy only while a waiting switch is on');
+  for (const path of ['ask_items', 'runs', 'pinned']) assert.match(row(path).title, /Gemini/, path);
+  const lines = viewLink(row('suggestions'), installedApps(() => true)).switchLines.join(' ');
+  assert.match(lines, /Inflow has no switch for this/);
+  assert.match(lines, /any other of your apps that asked/);
+  assert.doesNotMatch(src('store/src/LinksScreen.tsx'), /every switch listed|Both switches must be on|May be read/);
+});
+
+test('every switch a row names is worded as its app words it', () => {
+  const dirs: Record<string, string> = { netlens: 'netlens', 'open-tunnel': 'open_tunnel_vpn', deputy: 'deputy', strongroom: 'strongroom', inflow: 'inflow', 'pdf-editor': 'pdf-editor-mobile', clipboard: 'clipboard', halo: 'halo' };
+  const read = (dir: string): string => readdirSync(join(APPS_DIR, dir), { withFileTypes: true }).map((e) =>
+    ['node_modules', 'android', '__tests__'].includes(e.name) ? '' : e.isDirectory() ? read(`${dir}/${e.name}`) : /\.tsx?$/.test(e.name) ? src(`${dir}/${e.name}`) : '').join('\n');
+  for (const l of SHARE_LINKS) {
+    for (const x of l.switches) {
+      const text = read(dirs[x.app]!).replaceAll("\\'", "'");
+      for (const name of x.name.replace(' (Ask my life)', '').split(/, | or (?=Waiting)/)) assert.ok(text.includes(name), `${x.app}: ${name}`);
+    }
+  }
+});
+
+// The CHANGED row opens nothing, so the group above it cannot say that each row opens a screen.
+test("the actions footer allows for the row with no screen", () => {
+  const screen = src("store/src/LinksScreen.tsx");
+  assert.doesNotMatch(screen, /only opens a screen/);
+  assert.match(screen, /One marked No screen only sends a signal/);
 });

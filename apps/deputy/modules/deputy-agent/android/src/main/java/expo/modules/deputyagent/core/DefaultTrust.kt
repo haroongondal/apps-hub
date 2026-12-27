@@ -15,9 +15,12 @@ object DefaultTrust {
     "com.binance.dev", "com.coinbase.android", "com.google.android.apps.nbu.paisa.user",
     // The owner's bank and fund apps (phone, 2026-10-30): AL Habib Mobile, Al Ameen Funds, UBL Smart Savings, Al Meezan.
     "com.ofss.digx.mobile.obdx.bahl", "com.ublfm.alameen", "com.ublfm.smartsavings", "co.ibex.almeezan",
+    // A stock broker's app, look only: its package name holds no money word.
+    "com.catalyst.nxgeclear",
   )
   // shortcut: banks are guessed from package-name words; the owner's own banks may need setting by hand on the Apps screen.
-  private val MONEY_WORDS = listOf("bank", "wallet", "pay", "invest", "broker", "trading", "finance", "crypto")
+  // Left out because they sit inside ordinary apps' names: "stock" (shutterstock), "psx" (epsxe), "trade" (trademe), "share" (fileshare).
+  private val MONEY_WORDS = listOf("bank", "wallet", "pay", "invest", "broker", "trading", "finance", "crypto", "securities")
 
   fun level(pkg: String, self: String): TrustLevel = when {
     pkg == self || pkg in BLOCKED -> TrustLevel.BLOCKED

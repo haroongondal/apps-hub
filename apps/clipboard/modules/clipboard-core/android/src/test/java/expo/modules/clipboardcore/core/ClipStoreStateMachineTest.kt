@@ -8,17 +8,18 @@ import org.junit.Test
 /**
  * Seeded state machine over the clip store. ClipStore itself needs SQLite, so [Store] mirrors its SQL (insert, newest by at then id, the
  * code delete, the pinned query) and asks the same pure rules for every decision: CapturePolicy (pause, never-save list, the refused-copy
- * mark), ClipKind, CaptureGate (repeat and dismissed), Expiry (sweep due, sweep per row, code bounds, pin columns) and ClipLinks (who may
+ * mark), ClipKind, CaptureGate (repeats), Expiry (sweep due, sweep per row, code bounds, pin columns) and ClipLinks (who may
  * read, the pinned page). ClipStoreWiringTest pins those calls in ClipStore.
  *
- * Moves: copies seen by the service (from apps, a never-save app, Strongroom, during a pause), copies the service missed, app opens (the
- * read of what is on the clipboard), process deaths, the wall clock moving with real time or jumping forward or back, pin, unpin,
- * delete, clear all, reuse, retention changes, the selection-menu save, the Nexus switch and share reads by Nexus or another app.
+ * Moves: copies seen by the service (from apps, a never-save app, Strongroom, during a pause), copies the service missed (from the same), the
+ * app or the bubble opening (one read of what is on the clipboard, or none when our window gets no focus), pictures whose bytes come later, process deaths, the wall clock moving with real time or jumping forward or back, pin, unpin,
+ * delete, clear all, a click that only says "copy", reuse, retention changes, the selection-menu save, the Nexus switch and share reads by Nexus or another app.
  *
  * Invariants after every move: hidden kinds hold no text; nothing copied from Strongroom, a never-save app or during a pause is saved; a
  * code lives under 10 minutes of real time plus the clock's backward jumps; an unpinned clip lives under its retention plus an hour (the
  * sweep runs hourly) plus the backward jumps; a pinned clip (not a code) goes only by delete; after a full sweep no clip is dated after
- * now (`at` is the newest-clip key); the newest clip deleted is not saved again by the next app open in the same process; the share
+ * now (`at` is the newest-clip key); a clip the owner deleted is never saved again by a read, whatever the
+ * order of deletes, a signal or a process death, while a new copy, also of the same thing, and a copy not read yet are saved; the share
  * serves exactly the pinned text clips that are not codes, capped, only to Nexus while the switch is on, and never writes.
  */
 class ClipStoreStateMachineTest {
@@ -38,48 +39,70 @@ class ClipStoreStateMachineTest {
   }
 
   /** What is on the system clipboard. [origin] is the app that really copied it (ghost); [refused] is true when policy refused that copy. */
-  data class Content(val sensitive: Boolean, val text: String?, val uri: String?, val mime: String?, val stamp: Long, val origin: String?, val refused: Boolean) {
+  data class Content(
+    val sensitive: Boolean, val text: String?, val uri: String?, val mime: String?, val stamp: Long, val origin: String?, val refused: Boolean,
+    val missed: Boolean = false,
+    /** Ghost: which picture an image address shows; an app such as Chrome gives each copy of one picture a new address. */
+    val picture: Int? = null,
+  ) {
     val fingerprint: Int get() = (text ?: uri.toString()).hashCode()
   }
 
   class Row(
     val id: Long, var at: Long, var kind: String, var text: String?, val source: String?, var pinned: Boolean, var pinnedAt: Long?,
-    // Ghost: the real time the clip's expiry counts from, backward clock jumps since then, since `at` was stamped, and where it came from.
-    var anchorReal: Long, var backSinceAnchor: Long, var backSinceAt: Long, val origin: String?, val refused: Boolean,
-    var cleanStamp: Boolean, var gen: Int = 0, var fp: Int = 0, var fwdSinceAnchor: Long = 0L,
+    // Ghost: the real time the clip's expiry counts from, clock jumps since then, and where it came from.
+    var anchorReal: Long, var backSinceAnchor: Long, val origin: String?, val refused: Boolean, val via: String = "",
+    var fp: Int = 0, val picture: Int? = null, var fwdSinceAnchor: Long = 0L,
   )
 
   class Store(val r: Random, val trace: MutableList<String>) {
     val rows = mutableListOf<Row>()
     var nextId = 1L
-    var wall = 1_000 * DAY
+    /** A present-day date, so no run of backward jumps goes before 1970. */
+    var wall = 20_000 * DAY
     var real = 0L
-    /** Process generation (ghost): a hidden clip can be remembered only by the process that saved it. */
-    var gen = 0
 
     // Process memory.
     var lastFingerprint: Int? = null
     var lastFullPrune: Long? = null
-    var dismissedHidden: Int? = null
     var fullSweptAt: Long? = null
 
     // Prefs.
-    var dismissed: Int? = null
     var retention = Expiry.DEFAULT_DAYS
     var pausedUntil = CapturePolicy.NOT_PAUSED
     var never = setOf<String>()
     var nexus = false
-    var refusedAt: Long? = null
+    var settledAt = 0L
+    var spells = emptyList<ListedSpells.Spell>()
 
     var clipboard: Content? = null
+    /** A picture whose bytes are still coming in (ClipStore.captureImage's thread); [slow] makes the next ones wait for [finishRead]. */
+    var reading: Triple<Content, String?, String>? = null
+    var slow = false
+    /** The last picture claimed whose bytes did not come in, or not yet. */
+    var unread: Int? = null
 
     // Ghosts.
+    /** The store has finished with the copy on the clipboard: saved it, found it a repeat, or put it there itself. */
+    var judged = false
     val pinnedGhost = mutableSetOf<Long>()
-    var lastStamped: Long? = null
-    /** The fingerprint of the newest clip the owner deleted, while the clipboard still holds it and no process died since. */
-    var deletedNewest: Int? = null
+    /** The owner deleted the clip the clipboard still holds, after it was judged: no read may save it again. */
+    var deleted = false
+    /** A refusal, a pause or a clock change came after the copy on the clipboard, so a read need not save it. A delete never counts. */
+    var settledSince = false
 
     fun mayCapture(source: String?) = CapturePolicy.allows(pausedUntil, wall, source, never)
+
+    fun settled(): Long = CapturePolicy.settled(settledAt, wall).also { settledAt = it }
+
+    fun settle(until: Long) { if (until > settled()) settledAt = until }
+
+    /** ClipStore.maySave: every read asks it before the clipboard's content is read. */
+    fun maySave(source: String?, stamp: Long): Boolean =
+      mayCapture(source) && !ListedSpells.covers(spells, stamp) && CapturePolicy.appOpenAllows(settled(), stamp, pausedUntil, wall, never)
+
+    /** ClipStore.read. */
+    fun read(source: String?, via: String): Long = clipboard?.let { if (maySave(source, it.stamp)) capture(it, source, via) else 0L } ?: 0L
 
     fun newest(): Row? = rows.maxWithOrNull(compareBy<Row> { it.at }.thenBy { it.id })
 
@@ -91,7 +114,7 @@ class ClipStoreStateMachineTest {
 
     fun pruneAll() {
       lastFullPrune = wall
-      fullSweptAt = wall
+      fullSweptAt = real
       val it = rows.iterator()
       while (it.hasNext()) {
         val row = it.next()
@@ -107,58 +130,116 @@ class ClipStoreStateMachineTest {
       }
     }
 
-    private fun gateSkips(via: String, fingerprint: Int): Boolean = CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed, dismissedHidden = dismissedHidden)
+    /** The row was saved from exactly what [c] holds: the same text or address, or the same picture. */
+    fun holds(row: Row, c: Content): Boolean = row.fp == c.fingerprint || (c.picture != null && row.picture == c.picture)
 
-    /** ClipStore.addId without images: the row id, or 0 when nothing was added. */
-    fun add(kind: ClipKind, text: String?, source: String?, via: String, fingerprint: Int, content: Content?): Long {
-      if (gateSkips(via, fingerprint)) return 0L
+    /** A new copy reaches the clipboard; [seen]: the service gets an event for it. */
+    fun copied(c: Content, seen: Boolean) {
+      clipboard = c
+      deleted = false
+      judged = false
+      settledSince = false
+      if (seen) signal(c.origin)
+    }
+
+    /** An event the service takes for a copy from [source]: a real copy, or only a click whose text holds the word. */
+    fun signal(source: String?): Long {
+      if (mayCapture(source)) return read(source, "TYPE_VIEW_CLICKED")
+      settle(wall + CapturePolicy.REFUSED_GRACE_MS)
+      settledSince = true
+      return 0L
+    }
+
+    /** The app or the bubble opens and reads the clipboard. */
+    fun open(): Long {
+      val id = read(null, "app")
+      recent()
+      return id
+    }
+
+    /** [app] is in front at this moment, then another app is. */
+    fun inFront(app: String?) {
+      spells = ListedSpells.note(ListedSpells.note(spells, CapturePolicy.listed(app, never), wall), false, wall)
+    }
+
+    fun died() {
+      reading = null
+      unread = null
+      lastFingerprint = null
+      lastFullPrune = null
+    }
+
+    fun resume() {
+      settle(wall)
+      pausedUntil = CapturePolicy.NOT_PAUSED
+      settledSince = true
+    }
+
+    /** ClipStore.addId: the row id, or 0 when nothing was added. */
+    fun add(kind: ClipKind, text: String?, source: String?, via: String, fingerprint: Int, content: Content?, claimed: Boolean = false): Long {
+      if (CaptureGate.skip(fingerprint, lastFingerprint, claimed)) return 0L
       lastFingerprint = fingerprint
       prune()
       if (!kind.hidden) {
         val n = newest()
         if (n != null && n.kind == kind.id && n.text == text) return 0L
       }
-      val clean = rows.all { it.at <= wall }
       val row = Row(
-        nextId++, wall, kind.id, text, source, false, null, real, 0L, 0L, content?.origin ?: source, content?.refused ?: false, clean,
+        nextId++, wall, kind.id, text, source, false, null, real, 0L, content?.origin ?: source, content?.refused ?: false, via, fingerprint,
+        content?.picture,
       )
-      row.gen = gen
-      row.fp = fingerprint
       rows += row
-      lastStamped = row.id
-      dismissed = null
-      dismissedHidden = null
-      deletedNewest = null
       return row.id
     }
 
-    fun capture(c: Content?, source: String?, via: String): Long {
-      if (c == null || source == STRONGROOM || !mayCapture(source)) return 0L
+    private fun capture(c: Content, source: String?, via: String): Long {
       val kind = ClipKind.of(c.sensitive, c.text, if (c.text == null && c.uri != null) c.mime else null) ?: return 0L
-      check(kind != ClipKind.IMAGE)
-      return add(kind, if (kind.hidden) null else c.text ?: c.uri, source, via, c.fingerprint, c)
+      if (kind != ClipKind.IMAGE) return add(kind, if (kind.hidden) null else c.text ?: c.uri, source, via, c.fingerprint, c).also { judge(c) }
+      if (CaptureGate.skip(c.fingerprint, lastFingerprint)) {
+        if (c.fingerprint != unread) judge(c)
+        return 0L
+      }
+      if (reading != null) return 0L
+      lastFingerprint = c.fingerprint
+      unread = c.fingerprint
+      reading = Triple(c, source, via)
+      return if (slow) 0L else finishRead(ok = true)
+    }
+
+    /** The end of [captureImage]'s thread: the bytes are in ([ok]), or the read failed. */
+    fun finishRead(ok: Boolean): Long {
+      val (c, source, via) = reading ?: return 0L
+      reading = null
+      if (!ok || !maySave(source, c.stamp)) return 0L
+      unread = null
+      // ClipStore.isNewestImage: the same bytes as the newest clip.
+      val repeat = newest()?.let { it.kind == ClipKind.IMAGE.id && it.picture == c.picture } == true
+      return (if (repeat) 0L else add(ClipKind.IMAGE, c.uri, source, via, c.fingerprint, c, claimed = true)).also { judge(c) }
+    }
+
+    private fun judge(c: Content) {
+      settle(c.stamp)
+      if (clipboard?.let { it.stamp == c.stamp && it.fingerprint == c.fingerprint } == true) judged = true
+    }
+
+    private fun ghostDelete(gone: List<Row>) {
+      val c = clipboard ?: return
+      // The limit in [jump] again: a copy time ahead of the clock when its clip is deleted.
+      if (judged && c.stamp <= wall && gone.any { holds(it, c) }) deleted = true
     }
 
     fun remove(id: Long) {
-      val n = newest()
+      ghostDelete(rows.filter { it.id == id })
+      lastFingerprint = null
       rows.removeAll { it.id == id }
       pinnedGhost -= id
-      if (n?.id != id) return
-      forget(n.text)
     }
 
     fun clearAll() {
-      val n = newest()
+      ghostDelete(rows)
+      lastFingerprint = null
       rows.clear()
       pinnedGhost.clear()
-      if (n != null) forget(n.text) else lastFingerprint = null
-    }
-
-    private fun forget(text: String?) {
-      val forgotten = CaptureGate.forget(text, lastFingerprint)
-      lastFingerprint = null
-      dismissedHidden = forgotten.memory
-      forgotten.disk?.let { dismissed = it }
     }
 
     fun setPinned(row: Row, pinned: Boolean) {
@@ -174,15 +255,22 @@ class ClipStoreStateMachineTest {
       if (!pinned && ClipKind.effective(row.kind, row.text) != ClipKind.CODE.id) { row.anchorReal = real; row.backSinceAnchor = 0L; row.fwdSinceAnchor = 0L }
     }
 
-    fun reuse(id: Long): String? {
+    /** A tap on a clip: Clipboard puts it on the clipboard itself. */
+    fun put(id: Long): Boolean {
+      val text = reuse(id) ?: return false
+      val row = rows.first { it.id == id }
+      copied(Content(false, text, null, null, wall, row.origin, row.refused), seen = false)
+      settle(wall)
+      judged = true
+      return true
+    }
+
+    private fun reuse(id: Long): String? {
       val row = rows.firstOrNull { it.id == id && it.kind == ClipKind.TEXT.id } ?: return null
       val text = row.text ?: return null
-      row.cleanStamp = rows.all { it === row || it.at <= wall }
       row.at = wall
-      row.gen = gen
       row.fp = text.hashCode()
-      row.anchorReal = real; row.backSinceAnchor = 0L; row.backSinceAt = 0L; row.fwdSinceAnchor = 0L
-      lastStamped = row.id
+      row.anchorReal = real; row.backSinceAnchor = 0L; row.fwdSinceAnchor = 0L
       lastFingerprint = text.hashCode()
       return text
     }
@@ -218,18 +306,31 @@ class ClipStoreStateMachineTest {
 
     fun jump(ms: Long) {
       wall += ms
-      if (ms < 0) rows.forEach { it.backSinceAnchor -= ms; it.backSinceAt -= ms } else rows.forEach { it.fwdSinceAnchor += ms }
+      // Limit: a copy time ahead of a clock that went back is refused, but judged like a new one once the clock has passed it again.
+      clipboard?.takeIf { it.stamp > wall }?.let {
+        deleted = false
+        judged = false
+        clipboard = it.copy(refused = ListedSpells.covers(spells, it.stamp))
+      }
+      if (ms < 0) settledSince = true
+      if (ms < 0) rows.forEach { it.backSinceAnchor -= ms } else rows.forEach { it.fwdSinceAnchor += ms }
     }
   }
 
   private fun content(s: Store, r: Random, origin: String?, refused: Boolean): Content {
     if (origin == STRONGROOM) return Content(true, "hunter2-${r.nextInt(3)}", null, null, s.wall, origin, refused)
-    return when (r.nextInt(10)) {
+    return when (r.nextInt(12)) {
       0 -> Content(false, null, "content://files/f${r.nextInt(3)}", "application/pdf", s.wall, origin, refused)
       1 -> Content(true, "secret-${r.nextInt(3)}", null, null, s.wall, origin, refused)
+      2 -> picture(s, r.nextInt(2), origin, refused)
+      3 -> r.nextInt(2).let { picture(s, it, origin, refused, address = "gallery/$it") }
       else -> Content(false, TEXTS[r.nextInt(TEXTS.size)], null, null, s.wall, origin, refused)
     }
   }
+
+  private var addresses = 0
+  private fun picture(s: Store, picture: Int, origin: String?, refused: Boolean = false, address: String = "browser/${addresses++}") =
+    Content(false, null, "content://$address", "image/png", s.wall, origin, refused, picture = picture)
 
   private fun runSeed(seed: Int) {
     val r = Random(seed)
@@ -240,47 +341,74 @@ class ClipStoreStateMachineTest {
       val text = TEXTS[r.nextInt(TEXTS.size)]
       val pinned = r.nextInt(3) == 0
       val at = s.wall - r.nextLong(0, 40 * DAY)
-      s.rows += Row(s.nextId++, at, "text", text, "com.a.app", pinned, if (pinned) at else null, s.real - (s.wall - at), 0L, 0L, "com.a.app", false, true)
+      s.rows += Row(s.nextId++, at, "text", text, "com.a.app", pinned, if (pinned) at else null, s.real - (s.wall - at), 0L, "com.a.app", false, fp = text.hashCode())
       if (pinned && ClipKind.effective("text", text) == "text") s.pinnedGhost += s.nextId - 1
     }
 
     fun step(i: Int) {
-      val move = r.nextInt(22)
+      val finishing = s.reading?.first?.takeIf { r.nextBoolean() }
+      val move = if (finishing != null) -1 else r.nextInt(24)
+      // A person takes a moment between two things, longer than the grace after a refused copy.
+      s.settled() // ClipStore.noteWindow: windows change before the next copy.
+      s.advance(3_000)
       val beforeRows = s.rows.toList()
       val before = beforeRows.map { it.id }.toSet()
       var deletedOk = false
+      s.slow = r.nextInt(3) == 0
+      /** Its bytes are not in, or another picture is being read, so there is nothing to save yet. */
+      fun waiting(c: Content) = c.picture != null && (s.reading != null || s.unread == c.fingerprint)
       when (move) {
+        -1 -> { // The bytes of a slow picture come in, or its read fails.
+          val c = finishing!!
+          val ok = r.nextInt(5) != 0
+          val current = s.clipboard?.stamp == c.stamp && !s.settledSince
+          trace += "picture read ok=$ok added=${s.finishRead(ok)}"
+          if (ok && current && !c.refused && c.stamp != s.pausedUntil && !ListedSpells.covers(s.spells, c.stamp) && s.rows.none { s.holds(it, c) }) {
+            fail("a picture whose bytes came in was not saved")
+          }
+        }
         0, 1, 2 -> { // A copy the service sees.
           val origin = APPS[r.nextInt(APPS.size)]
           val allowed = s.mayCapture(origin)
-          s.refusedAt = CapturePolicy.refusedAt(allowed, s.wall)
-          s.clipboard = content(s, r, origin, !allowed || origin == STRONGROOM)
-          s.deletedNewest = null
-          trace += "copy from $origin (${(s.clipboard!!.text ?: s.clipboard!!.uri)?.take(24)}) allowed=$allowed"
-          if (allowed) s.capture(s.clipboard, origin, "TYPE_VIEW_CLICKED")
-        }
-        3 -> { // A copy the service missed (it was off): the source is unknown.
-          s.clipboard = content(s, r, null, false)
-          s.deletedNewest = null
-          trace += "missed copy (${(s.clipboard!!.text ?: s.clipboard!!.uri)?.take(24)})"
-        }
-        4, 5, 6 -> { // The app opens and reads the clipboard.
-          val c = s.clipboard
-          val gone = s.deletedNewest
-          val allows = CapturePolicy.appOpenAllows(s.refusedAt, c?.stamp, s.pausedUntil, s.wall, s.never)
-          val id = if (allows) s.capture(c, null, "app") else 0L
-          trace += "app open allows=$allows added=$id"
-          if (gone != null && c != null && c.fingerprint == gone && id != 0L) {
-            fail("the deleted newest clip came back on app open")
+          val c = content(s, r, origin, !allowed || origin == STRONGROOM)
+          val kept = s.lastFingerprint == c.fingerprint || s.rows.any { s.holds(it, c) }
+          if (origin == STRONGROOM) s.inFront(origin) // It only copies from its own open screen; another listed app may do so from behind.
+          trace += "copy from $origin (${(c.text ?: c.uri)?.take(24)} ${c.picture}) allowed=$allowed"
+          val busy = c.picture != null && s.reading != null
+          s.copied(c, seen = true)
+          // Also right after the same clip was deleted. Not in the millisecond a timed pause ends, which counts as the pause, and a clock that
+          // went back can put the copy inside an old never-save time.
+          if (allowed && !kept && !busy && !waiting(c) && c.stamp != s.pausedUntil && !ListedSpells.covers(s.spells, c.stamp) && s.rows.none { s.holds(it, c) }) {
+            fail("a new copy was not saved")
           }
-          s.recent()
+        }
+        3 -> { // A copy the service missed (an app's own button): only the app in front and the copy time are known.
+          val origin = APPS[r.nextInt(APPS.size)]
+          s.inFront(origin)
+          s.copied(content(s, r, origin, !s.mayCapture(origin)).copy(missed = true), seen = false)
+          trace += "missed copy from $origin (${(s.clipboard!!.text ?: s.clipboard!!.uri)?.take(24)})"
+        }
+        4, 5, 6 -> { // The app or the bubble opens and reads the clipboard.
+          val c = s.clipboard
+          // Already kept: judged by an earlier read, the last clip again, or a row (which can also reach its last day in this very open).
+          val kept = c != null && (s.judged || s.lastFingerprint == c.fingerprint || s.rows.any { s.holds(it, c) })
+          if (r.nextInt(4) == 0) { // Our window got no focus in time: the list shows, the clipboard was not read.
+            s.recent()
+            trace += "open without a read"
+            return checkStore(s, true)
+          }
+          val busy = c?.picture != null && s.reading != null
+          trace += "open added=${s.open()}"
+          if (c != null && !busy && !waiting(c) && c.missed && !c.refused && !s.settledSince && !kept && c.stamp != s.pausedUntil &&
+            !ListedSpells.covers(s.spells, c.stamp) && ClipKind.of(c.sensitive, c.text, c.mime)?.hidden == false && s.rows.none { s.holds(it, c) }
+          ) fail("a copy the service missed was not saved on opening")
+        }
+        22, 23 -> { // A click whose text says "copy" but copies nothing.
+          val source = APPS[r.nextInt(APPS.size)]
+          trace += "signal without a copy from $source added=${s.signal(source)}"
         }
         7 -> { // Process death.
-          s.lastFingerprint = null
-          s.lastFullPrune = null
-          s.dismissedHidden = null
-          s.gen++
-          s.deletedNewest = null
+          s.died()
           trace += "process died"
         }
         8, 9 -> {
@@ -301,32 +429,19 @@ class ClipStoreStateMachineTest {
         }
         13, 14 -> {
           val row = s.rows.randomOrNull(r) ?: return
-          val wasNewest = s.newest()?.id == row.id
-          val c = s.clipboard
-          val ghostOk = wasNewest && row.id == s.lastStamped && row.cleanStamp && row.backSinceAt == 0L &&
-            c != null && !c.refused && row.origin == c.origin && rowHolds(row, c) && (row.text != null || row.gen == s.gen)
           s.remove(row.id)
           deletedOk = true
-          s.deletedNewest = if (ghostOk) c!!.fingerprint else null
-          trace += "delete ${row.id} newest=$wasNewest remembered=${s.deletedNewest != null}"
+          trace += "delete ${row.id} onClipboard=${s.deleted}"
         }
         15 -> {
           if (r.nextInt(4) != 0) return
-          val n = s.newest()
-          val c = s.clipboard
-          val ghostOk = n != null && n.id == s.lastStamped && n.cleanStamp && n.backSinceAt == 0L && c != null && !c.refused &&
-            n.origin == c.origin && rowHolds(n, c) && (n.text != null || n.gen == s.gen)
           s.clearAll()
           deletedOk = true
-          s.deletedNewest = if (ghostOk) c!!.fingerprint else null
           trace += "clear all"
         }
         16 -> {
           val row = s.rows.randomOrNull(r) ?: return
-          val text = s.reuse(row.id)
-          if (text != null) s.deletedNewest = null
-          if (text != null) s.clipboard = Content(false, text, null, null, s.wall, row.origin, row.refused)
-          trace += "reuse ${row.id} -> ${text != null}"
+          trace += "put back ${row.id} -> ${s.put(row.id)}"
         }
         17 -> {
           s.retention = Expiry.CHOICES[r.nextInt(Expiry.CHOICES.size)]
@@ -337,9 +452,10 @@ class ClipStoreStateMachineTest {
           when (r.nextInt(4)) {
             0 -> s.pausedUntil = CapturePolicy.pauseUntil(CapturePolicy.TEN_MINUTES, s.wall)!!
             1 -> s.pausedUntil = CapturePolicy.pauseUntil(CapturePolicy.UNTIL_RESUMED, s.wall)!!
-            2 -> s.pausedUntil = CapturePolicy.NOT_PAUSED
+            2 -> s.resume()
             else -> s.never = CapturePolicy.with(s.never, NEVER, NEVER !in s.never)
           }
+          s.settledSince = true
           trace += "policy paused=${s.pausedUntil} never=${s.never}"
         }
         19 -> {
@@ -363,6 +479,7 @@ class ClipStoreStateMachineTest {
       for (row in added) {
         if (row.origin == STRONGROOM) fail("a copy from Strongroom was saved (row ${row.id}, ${row.kind})")
         if (row.refused) fail("a copy policy refused was saved (row ${row.id}, from ${row.origin})")
+        if (s.deleted && row.via != "menu" && s.holds(row, s.clipboard!!)) fail("a deleted clip came back (row ${row.id}, ${row.kind})")
       }
       if (!deletedOk) {
         for (id in s.pinnedGhost) if (s.rows.none { it.id == id }) fail("pinned clip $id went without a delete")
@@ -389,9 +506,6 @@ class ClipStoreStateMachineTest {
     }
   }
 
-  /** The row was saved from exactly what [c] holds (the same fingerprint the gate compares). */
-  private fun rowHolds(row: Row, c: Content): Boolean = row.fp == c.fingerprint
-
   private fun checkStore(s: Store, pruned: Boolean) {
     for (row in s.rows) {
       if (row.kind in setOf("secret", "code") && row.text != null) fail("hidden row ${row.id} (${row.kind}) holds text")
@@ -413,8 +527,8 @@ class ClipStoreStateMachineTest {
         if (age >= limit) fail("clip ${row.id} is ${age / DAY} days old, retention ${s.retention}")
       }
     }
-    val swept = s.fullSweptAt
-    if (swept == s.lastFullPrune && swept != null && swept == s.wall) {
+    // By real time: a clock that jumps can land on the last sweep's wall time again.
+    if (s.fullSweptAt == s.real) {
       for (row in s.rows) {
         if (row.at > s.wall) fail("after a full sweep clip ${row.id} (pinned=${row.pinned}) is dated ${(row.at - s.wall) / 1000} s ahead")
         val text = row.text?.takeIf { it.length <= 256 }
@@ -455,5 +569,143 @@ class ClipStoreStateMachineTest {
 
   @Test fun theClipStoreKeepsItsRulesThroughSeededRuns() {
     for (seed in 0 until SEEDS) runSeed(seed)
+  }
+
+  // One named run per way a refused or deleted clip came back, so a failure says which.
+  private fun store() = Store(Random(0), mutableListOf())
+  private fun text(s: Store, text: String, origin: String = "com.a.app", refused: Boolean = false, sensitive: Boolean = false) =
+    Content(sensitive, text, null, null, s.wall, origin, refused)
+  private fun Store.newCopy(seen: Boolean = true, c: Store.() -> Content): Long { advance(3_000); copied(c(), seen); return newest()?.id ?: 0L }
+  private fun Store.delete(id: Long) { advance(3_000); remove(id); advance(3_000) }
+
+  @Test fun theTwoNewestClipsDeletedOneByOneStayDeleted() {
+    for (firstGone in listOf(true, false)) {
+      val s = store()
+      val older = s.newCopy { text(this, "older") }
+      val newest = s.newCopy { text(this, "newest") }
+      s.delete(if (firstGone) older else newest)
+      s.delete(if (firstGone) newest else older)
+      assertEquals(0L, s.open())
+    }
+  }
+
+  @Test fun aPictureCopiedTwiceAndDeletedStaysDeleted() {
+    val s = store()
+    val row = s.newCopy { picture(this, 1, "com.browser") }
+    s.newCopy { picture(this, 1, "com.browser") }
+    assertEquals("one row for the repeat", 1, s.rows.size)
+    s.delete(row)
+    assertEquals(0L, s.open())
+  }
+
+  @Test fun aPictureCopiedTwiceFromOneAddressAndDeletedStaysDeleted() {
+    val s = store()
+    val row = s.newCopy { picture(this, 1, "com.gallery", address = "gallery/1") }
+    s.newCopy { picture(this, 1, "com.gallery", address = "gallery/1") }
+    s.delete(row)
+    assertEquals(0L, s.open())
+  }
+
+  @Test fun aDeletedPasswordStaysDeletedAroundAProcessDeath() {
+    for (diedFirst in listOf(true, false)) {
+      val s = store()
+      val row = s.newCopy { text(this, "hunter2-0", sensitive = true) }
+      if (diedFirst) s.died()
+      s.delete(row)
+      if (!diedFirst) s.died()
+      assertEquals(0L, s.open())
+    }
+  }
+
+  @Test fun aClipPutBackOnTheClipboardAndDeletedStaysDeleted() {
+    val s = store()
+    val older = s.newCopy { text(this, "older") }
+    s.newCopy { text(this, "newest") }
+    s.advance(3_000)
+    s.put(older)
+    s.delete(older)
+    assertEquals(0L, s.open())
+  }
+
+  // The bubble's read got no focus in time, or the copy was made between the swipe and the end of Undo.
+  @Test fun aCopyNotReadYetIsStillSavedAfterADelete() {
+    for (all in listOf(true, false)) {
+      val s = store()
+      val older = s.newCopy { text(this, "older") }
+      s.newCopy(seen = false) { text(this, "not read yet") }
+      if (all) s.clearAll() else s.delete(older)
+      s.advance(3_000)
+      s.open()
+      assertEquals("all=$all", listOf<String?>("not read yet"), s.rows.map { it.text })
+    }
+  }
+
+  @Test fun aPictureStillBeingReadIsSavedAfterADelete() {
+    val s = store()
+    val older = s.newCopy { text(this, "older") }
+    s.slow = true
+    s.newCopy { picture(this, 1, "com.browser") }
+    s.delete(older)
+    s.finishRead(ok = true)
+    assertEquals(listOf<Int?>(1), s.rows.map { it.picture })
+  }
+
+  @Test fun aPictureThatCouldNotBeReadIsNotJudged() {
+    val s = store()
+    val older = s.newCopy { text(this, "older") }
+    s.slow = true
+    s.newCopy { picture(this, 1, "com.browser") }
+    s.finishRead(ok = false)
+    assertEquals("not read again in the same process", 0L, s.open())
+    s.delete(older)
+    s.died()
+    s.slow = false
+    s.open()
+    assertEquals(listOf<Int?>(1), s.rows.map { it.picture })
+  }
+
+  @Test fun aClickThatOnlySaysCopyDoesNotBringADeletedClipBack() {
+    val s = store()
+    s.delete(s.newCopy { text(this, "hello") })
+    assertEquals(0L, s.signal("com.mail.app"))
+  }
+
+  @Test fun aClickThatOnlySaysCopyDoesNotSaveANeverSaveAppsCopy() {
+    val s = store()
+    s.never = setOf(NEVER)
+    s.newCopy { text(this, "account", NEVER, refused = true) }
+    s.advance(3_000)
+    assertEquals(0L, s.signal("com.mail.app"))
+    assertEquals("nor does the open after it", 0L, s.open())
+  }
+
+  @Test fun aClickThatOnlySaysCopyDoesNotSaveACopyFromAPauseThatEnded() {
+    val s = store()
+    s.pausedUntil = CapturePolicy.UNTIL_OFF
+    s.newCopy(seen = false) { text(this, "private", refused = true) }
+    s.advance(3_000)
+    s.resume()
+    s.advance(3_000)
+    assertEquals(0L, s.signal("com.mail.app"))
+  }
+
+  @Test fun theSameThingCopiedAgainAfterADeleteIsSaved() {
+    for (seen in listOf(true, false)) {
+      val s = store()
+      s.delete(s.newCopy { text(this, "hello") })
+      s.newCopy(seen) { text(this, "hello") }
+      s.open()
+      assertEquals("seen=$seen", listOf<String?>("hello"), s.rows.map { it.text })
+    }
+  }
+
+  @Test fun aClockCorrectedBackAfterResumeDoesNotPauseSavingAgain() {
+    val s = store()
+    s.pausedUntil = CapturePolicy.UNTIL_OFF
+    s.resume()
+    s.jump(-60_000)
+    s.settled() // ClipStore.noteWindow: a window changes before the next copy.
+    s.newCopy { text(this, "hello") }
+    assertEquals(1, s.rows.size)
   }
 }

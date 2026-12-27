@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 
-import { REMEMBERED_RELAYS, createVpnNode, rankWithHistory, type VpnNode } from 'open-tunnel-core';
+import { LatencyProber, REMEMBERED_RELAYS, createVpnNode, rankWithHistory, type VpnNode } from 'open-tunnel-core';
 import { VpnNodeCache } from '../node-cache.ts';
 import { HISTORY_ROWS, RelayHistoryStore } from '../relay-history.ts';
 import { nodeSqliteDriver } from '../sqlite-driver.ts';
@@ -24,14 +24,14 @@ function relay(n: number, fitness = 10, config = `client\nremote 198.51.100.${n}
   return { ...base, fitnessScore: fitness, measuredRttMs: 33 };
 }
 
-test('a relay that connected comes back with its config and round trip', async () => {
+test('a relay that connected comes back with its config', async () => {
   const { history } = open();
   const node = relay(1);
   await history.recordSuccess(node, NOW);
   const [back] = await history.loadRemembered();
   assert.equal(back!.id, node.id);
   assert.equal(back!.ovpnConfigRaw, node.ovpnConfigRaw);
-  assert.equal(back!.measuredRttMs, 33);
+  assert.equal(back!.measuredRttMs, null);
   assert.equal(back!.hostName, 'host-1');
 });
 
@@ -127,4 +127,34 @@ test('restoring leaves a cached row untouched', async () => {
   const [row] = await cache.loadNodes();
   assert.equal(row!.fitnessScore, 77);
   assert.equal(await cache.lastFetchedAtMs(), before);
+});
+
+test('a remembered relay comes back without its old reply time, so a dead one cannot outrank a live one', async () => {
+  const { history, cache } = open();
+  const dead = { ...relay(1), measuredRttMs: 40 };
+  await history.recordSuccess(dead, NOW - 40 * 24 * 60 * 60 * 1000);
+  await cache.restoreNodes(await history.loadRemembered());
+  const [restored] = await cache.loadNodes();
+  assert.equal(restored!.measuredRttMs, null);
+  const probed = await new LatencyProber(async (ip) => (ip === dead.ip ? null : 120)).probeAndScoreNodes([restored!, relay(2)]);
+  const ranked = rankWithHistory(probed, await history.loadAll(), NOW);
+  assert.deepEqual(ranked.map((n) => [n.hostName, n.measuredRttMs]), [['host-2', 120], ['host-1', null]]);
+});
+
+test('a reply time an earlier build saved on the phone is not read back', async () => {
+  const driver = nodeSqliteDriver(DatabaseSync)(':memory:');
+  const history = new RelayHistoryStore(driver);
+  const cache = new VpnNodeCache(driver);
+  await history.recordSuccess(relay(1), NOW);
+  await cache.replaceAllNodes([relay(1)]);
+  await driver.run('UPDATE vpn_nodes SET measured_rtt_ms = 40', []);
+  await driver.run("UPDATE relay_history SET node_json = json_set(node_json, '$.measuredRttMs', 40)", []);
+  assert.equal((await history.loadRemembered())[0]!.measuredRttMs, null);
+  assert.equal((await cache.loadNodes())[0]!.measuredRttMs, null);
+  assert.equal((await cache.getNode(relay(1).id))!.measuredRttMs, null);
+});
+
+test('a probe that gets no answer clears the reply time the relay carried', async () => {
+  const [probed] = await new LatencyProber(async () => null).probeAndScoreNodes([{ ...relay(1), measuredRttMs: 40 }]);
+  assert.equal(probed!.measuredRttMs, null);
 });

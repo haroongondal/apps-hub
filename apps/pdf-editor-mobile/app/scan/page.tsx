@@ -11,6 +11,8 @@ import { errorMessage } from '../../src/library/use-library';
 import { CropEditor } from '../../src/scan/crop-editor';
 import { saveImages, savedMessage, shareImages } from '../../src/scan/export';
 import { FilterPicker } from '../../src/scan/filter-picker';
+import { enqueue } from '../../src/nexus/worker';
+import { forgetPage } from '../../src/scan/phone-reader';
 import { getScanService } from '../../src/scan/service';
 import type { PageFilter, Rotation } from '../../src/scan/session-data';
 
@@ -89,6 +91,10 @@ export default function PageScreen() {
           run(async () => {
             try {
               await (await getScanService()).deletePage(id, pageId);
+              // The page is gone either way, so a failure here is not a failed delete.
+              await forgetPage(id).catch((err) => console.warn('Library search could not forget a deleted page', err));
+              // Ask had read it: its copy is made again from the pages that are left. A scan kept out of Nexus has none.
+              if (page?.ocrState === 'done') enqueue(id).catch((err) => console.warn('Ask could not forget a deleted page', err));
             } catch (e) {
               if ((e as { code?: string }).code === 'last_page') throw new Error('A scan needs at least one page. Delete the whole scan from the Library instead.');
               throw e;

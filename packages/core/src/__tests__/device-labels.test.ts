@@ -43,3 +43,11 @@ test('H3: likely phones are the ones on Apple\'s port or with a phone or "<perso
   assert.equal(isLikelyPhone(dev()), false);
   assert.equal(isLikelyPhone(dev({ openPortsCsv: '620780' })), false);
 });
+
+test('H3: the gateway is "Your router" unless the person named it', () => {
+  const router = dev({ lastIp: '192.168.1.1', friendlyName: 'Archer C6' });
+  assert.deepEqual(listNameFor(router, '192.168.1.1'), { name: 'Your router', named: true });
+  assert.deepEqual(listNameFor({ ...router, customName: 'Hall box' }, '192.168.1.1'), { name: 'Hall box', named: true });
+  assert.deepEqual(listNameFor(dev(), '192.168.1.1'), { name: 'Unknown device', named: false });
+  assert.deepEqual(listNameFor(dev(), null), { name: 'Unknown device', named: false });
+});

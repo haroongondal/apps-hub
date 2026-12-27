@@ -13,24 +13,33 @@ object ReelPrompts {
   const val VERSION = 1
   const val LOGIT_SCALE = 100.0
 
-  // kind to prompts; "other" counts with the documents (an ID card or a whiteboard is never a reel photo).
+  // kind to prompts. No prompt here may describe a thing that shows a face, such as an ID card: portraits then score as documents.
   val TABLE: List<Pair<String, List<String>>> = listOf(
-    "document" to listOf("a photo of a receipt", "a photo of a bill or invoice", "a scanned document", "a page of printed text", "a photo of a form", "a handwritten note"),
+    "document" to listOf("a photo of a receipt", "a photo of a bill or invoice", "a scanned document", "a page of printed text", "a photo of a form", "a handwritten note", "a whiteboard"),
     "screen" to listOf("a screenshot of a phone screen", "a photo of a computer screen", "a photo of a TV screen"),
     "graphic" to listOf("a meme with text", "a sticker", "a chart or graph", "a QR code", "an advertisement poster"),
-    "other" to listOf("a photo of an ID card", "a whiteboard"),
     "people" to listOf("a photo of people smiling", "a group photo of family and friends", "a selfie", "children playing"),
     "place" to listOf("a landscape", "a city street", "a beach", "mountains", "a sunset"),
     "event" to listOf("a wedding", "a birthday party", "a festive dinner", "Eid celebration", "a concert"),
   )
   val PROMPTS: List<String> = TABLE.flatMap { it.second }
-  val KIND_OF: List<String> = TABLE.flatMap { (k, ps) -> ps.map { if (k == "other") "document" else k } }
+  // Not a reel kind: these tell a photo of an old print from a blurry photo (Clean up). They never change the reel's scores.
+  val PRINTS = listOf("an old printed photograph", "a photo of a framed picture", "a page of a photo album", "a faded old family photograph")
+  val ALL: List<String> = PROMPTS + PRINTS
+  const val PRINT_CUT = 0.5
+  fun isPrint(photo: FloatArray, vectors: List<FloatArray>): Boolean {
+    require(vectors.size == ALL.size) { "prompts" }
+    return shares(photo, vectors).drop(PROMPTS.size).sum() >= PRINT_CUT
+  }
+
+  val KIND_OF: List<String> = TABLE.flatMap { (k, ps) -> ps.map { k } }
   val KINDS = listOf("document", "screen", "graphic", "people", "place", "event")
 
   fun tableHash(): String {
     val md = MessageDigest.getInstance("SHA-256")
     md.update("v$VERSION".toByteArray())
     for ((k, ps) in TABLE) { md.update(0); md.update(k.toByteArray()); for (p in ps) { md.update(1); md.update(p.toByteArray()) } }
+    for (p in PRINTS) { md.update(2); md.update(p.toByteArray()) }
     return md.digest().take(8).joinToString("") { "%02x".format(it) }
   }
 
@@ -52,15 +61,20 @@ object ReelPrompts {
     return s
   }
 
-  // Softmax over every prompt at CLIP's logit scale, summed per kind (the six sum to 1).
-  fun kindScores(photo: FloatArray, prompts: List<FloatArray>): Map<String, Double> {
-    require(prompts.size == PROMPTS.size) { "prompts" }
+  // Softmax at CLIP's logit scale: each prompt's share of the photo.
+  private fun shares(photo: FloatArray, prompts: List<FloatArray>): List<Double> {
     val logits = prompts.map { LOGIT_SCALE * cosine(photo, it) }
     val top = logits.max()
     val e = logits.map { exp(it - top) }
     val sum = e.sum()
+    return e.map { it / sum }
+  }
+
+  // The shares over the reel's prompts (the first of the vectors), summed per kind (the six sum to 1).
+  fun kindScores(photo: FloatArray, prompts: List<FloatArray>): Map<String, Double> {
+    require(prompts.size >= PROMPTS.size) { "prompts" }
     val out = KINDS.associateWith { 0.0 }.toMutableMap()
-    e.forEachIndexed { i, v -> out[KIND_OF[i]] = out.getValue(KIND_OF[i]) + v / sum }
+    shares(photo, prompts.take(PROMPTS.size)).forEachIndexed { i, v -> out[KIND_OF[i]] = out.getValue(KIND_OF[i]) + v }
     return out
   }
 
@@ -95,7 +109,7 @@ object ReelPrompts {
     if (String(k) != key) return null
     val count = b.int
     val dim = b.int
-    if (count != PROMPTS.size || dim !in 1..4096 || b.remaining() != count * dim * 4) return null
+    if (count != ALL.size || dim !in 1..4096 || b.remaining() != count * dim * 4) return null
     List(count) { FloatArray(dim) { b.float } }
   }.getOrNull()
 

@@ -88,7 +88,8 @@ export function useSettings(): [Settings, UpdateSettings, SettingsSync] {
   // so a later write from this screen does not put the old switch back. A write still waiting wins.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && !timer.current) sync.reload();
+      if (state !== 'active') sync.flush();
+      else if (!timer.current) sync.reload();
     });
     return () => sub.remove();
   }, [sync]);

@@ -13,6 +13,7 @@ class PlaceReminderReceiver : BroadcastReceiver() {
     val entering = intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false)
     val trigger = intent.getStringExtra(EXTRA_TRIGGER) ?: return
     if (!shouldNotify(trigger, entering)) return
+    if (!PlaceAlerts.isSaved(context, intent.data?.schemeSpecificPart)) return // its item is gone
     val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return
     Notices.post(context, itemId)
   }

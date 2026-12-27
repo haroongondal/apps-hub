@@ -1,5 +1,5 @@
 {
-  "about": "Nexus Minutes action items going to Inflow. Producers: Nexus addTodoExtras and addMedicineExtras (TypeScript); the bridge: nexus-links Links.plan (Kotlin, numbers arrive as doubles); consumers: Inflow AddTodo.parse with AddTodoFlow, AddMedicine.parse with AddMedicineFlow (Kotlin). `extras` null means Nexus shows no button. `inflow` is what Inflow's screen opens with; nothing is saved before the owner's tap.",
+  "about": "Nexus Minutes action items going to Inflow. Producers: Nexus addTodoExtras, addTodosExtras and addMedicineExtras (TypeScript); the bridge: nexus-links Links.plan (Kotlin, numbers arrive as doubles); consumers: Inflow AddTodo.parse and AddTodos.parse with AddTodoFlow, AddMedicine.parse with AddMedicineFlow (Kotlin). `extras` null means Nexus shows no button. `inflow` is what Inflow's screen opens with; nothing is saved before the owner's tap.",
   "addTodo": [
     {
       "name": "owner, spoken due date and a real due date",
@@ -44,6 +44,85 @@
       "input": {
         "text": "   \n\t  "
       },
+      "extras": null,
+      "inflow": null
+    }
+  ],
+  "addTodos": [
+    {
+      "name": "three tasks of one meeting, one without a time",
+      "input": [
+        {
+          "text": "Bilal: confirm the order with the supplier",
+          "dueAt": 1796410800000
+        },
+        {
+          "text": "  Send the new date\nto the marketing team "
+        },
+        {
+          "text": "Book the photographer",
+          "spokenDue": "9 January at 3 pm",
+          "dueAt": 1799488800000
+        }
+      ],
+      "extras": {
+        "titles": [
+          "Bilal: confirm the order with the supplier",
+          "Send the new date to the marketing team",
+          "Book the photographer"
+        ],
+        "dueAts": [
+          "1796410800000",
+          "",
+          "1799488800000"
+        ],
+        "source": "Nexus"
+      },
+      "inflow": [
+        {
+          "title": "Bilal: confirm the order with the supplier",
+          "dueAt": 1796410800000
+        },
+        {
+          "title": "Send the new date to the marketing team",
+          "dueAt": null
+        },
+        {
+          "title": "Book the photographer",
+          "dueAt": 1799488800000
+        }
+      ]
+    },
+    {
+      "name": "no task has a time: dueAts is left out, and an empty task is dropped",
+      "input": [
+        {
+          "text": "Order two hundred boxes"
+        },
+        {
+          "text": "  "
+        }
+      ],
+      "extras": {
+        "titles": [
+          "Order two hundred boxes"
+        ],
+        "source": "Nexus"
+      },
+      "inflow": [
+        {
+          "title": "Order two hundred boxes",
+          "dueAt": null
+        }
+      ]
+    },
+    {
+      "name": "only empty tasks give no button",
+      "input": [
+        {
+          "text": " \n"
+        }
+      ],
       "extras": null,
       "inflow": null
     }

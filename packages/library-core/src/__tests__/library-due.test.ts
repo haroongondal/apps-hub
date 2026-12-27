@@ -51,3 +51,13 @@ test('a due date goes with its item', async () => {
   await lib.deleteItem(item.id);
   assert.equal((await db.first('SELECT COUNT(*) AS n FROM item_due'))!.n, 0);
 });
+
+test('a due date read from a note’s words is told apart from one picked by hand', async () => {
+  const { lib } = await openLibrary();
+  const item = await lib.createItem({ kind: 'note', title: 'Bill' });
+  assert.equal(await lib.dueByWords(item.id), false);
+  await lib.setDue(item.id, DAY, true);
+  assert.deepEqual([await lib.getDue(item.id), await lib.dueByWords(item.id)], [DAY, true]);
+  await lib.setDue(item.id, DAY); // the same day, picked by hand
+  assert.equal(await lib.dueByWords(item.id), false);
+});

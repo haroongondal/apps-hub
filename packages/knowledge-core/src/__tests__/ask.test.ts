@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { locatorLabel } from '../knowledge.ts';
+import { Knowledge, locatorLabel } from '../knowledge.ts';
 import { setup } from './helpers.ts';
 
 const mentions = (label: string, atom: string) => () => ({
@@ -54,14 +54,22 @@ test('Ask with an empty library answers without calling the model', async () => 
 
 test('related ranks items that share concepts', async () => {
   const { kn, ai, add, drain } = await setup();
-  ai.onExtract = mentions('Kafka', 'Kafka idea');
+  const about = (...labels: string[]) => () => ({ concepts: labels.map((label) => ({ label, aliases: [] })), atoms: [], relations: [] });
+  ai.onExtract = about('Kafka', 'Audit trail', 'Lahore');
   const a = await add('A', 'a');
+  await drain();
+  ai.onExtract = about('Kafka', 'Audit trail');
   const b = await add('B', 'b');
   await drain();
-  ai.onExtract = mentions('Gardening', 'Plant in spring');
-  await add('C', 'c');
+  const best = await add('Best', 'best');
+  ai.onExtract = about('Kafka', 'Audit trail', 'Lahore');
   await drain();
-  assert.deepEqual((await kn.related(a.id)).map((r) => r.item.id), [b.id]);
+  ai.onExtract = about('Gardening', 'Lahore');
+  const c = await add('C', 'c');
+  await drain();
+  assert.deepEqual((await kn.related(a.id)).map((r) => r.item.id), [best.id, b.id], 'one topic in common is no match');
+  assert.equal((await kn.summary(a.id)).links, 2, 'the count is the list the owner sees');
+  assert.deepEqual(await kn.related(c.id), []);
 });
 
 test('locator labels read as page numbers and minutes:seconds', () => {
@@ -74,4 +82,49 @@ test('a time past the first hour reads as hours:minutes:seconds, as the minutes 
   assert.equal(locatorLabel({ startSec: 3725, endSec: 3730 }), '1:02:05');
   assert.equal(locatorLabel({ startSec: 3599.9, endSec: 3600 }), '59:59');
   assert.equal(locatorLabel({ startSec: 7200, endSec: 7201 }), '2:00:00');
+});
+
+test('a short text gets no ideas and costs no request, and it stays searchable; a longer one does', async () => {
+  const { kn, ai, add, drain, lib, content, clock } = await setup();
+  const calm = await Knowledge.open(lib, { ai, content, embedTag: 'test-model', minIdeaChars: 240, now: () => clock.now, newId: () => 'n'.repeat(16) });
+  ai.onExtract = mentions('Electricity', 'Pay the bill');
+  const old = await add('Old', 'Pay the electricity bill before 5 January');
+  await drain();
+  assert.equal((await kn.ideas(old.id)).length, 1);
+  assert.deepEqual([await calm.ideas(old.id), await calm.summary(old.id)], [[], { ideas: 0, links: 0 }], 'ideas made by an older version are not shown either');
+
+  const calls = ai.calls.extract;
+  const note = await add('Bill', 'Pay the electricity bill before 5 January');
+  while ((await calm.runNext()) === 'ran');
+  assert.equal(ai.calls.extract, calls);
+  assert.equal((await calm.job(note.id))?.status, 'done');
+  assert.ok((await calm.ask('electricity bill')).citations.length > 0);
+  const photo = await add('Photo', 'Meter reading 4821', 'image');
+  while ((await calm.runNext()) === 'ran');
+  assert.equal(ai.calls.extract, calls + 1, 'only notes are cut up into themselves');
+  assert.equal((await calm.ideas(photo.id)).length, 1);
+  const long = await add('Long', 'We talked about electricity and what it costs. '.repeat(6));
+  while ((await calm.runNext()) === 'ran');
+  assert.equal(ai.calls.extract, calls + 2);
+  assert.equal((await calm.ideas(long.id)).length, 1);
+});
+
+test('an idea says whether it is something to do', async () => {
+  const { kn, ai, add, drain } = await setup();
+  ai.onExtract = () => ({ concepts: [], atoms: [{ text: 'Call the bank', segment: 0, concepts: [], task: true }, { text: 'Banks are closed on Friday', segment: 0, concepts: [], task: 'yes' }], relations: [] });
+  const note = await add('N', 'n');
+  await drain();
+  assert.deepEqual((await kn.ideas(note.id)).map((i) => [i.text, i.task]), [['Call the bank', true], ['Banks are closed on Friday', undefined]]);
+});
+
+test('an idea saved before Nexus told tasks apart keeps its buttons', async () => {
+  const { kn, ai, db, add, drain } = await setup();
+  ai.onExtract = mentions('Bank', 'Banks are closed on Friday');
+  const note = await add('N', 'n');
+  await drain();
+  assert.equal((await kn.ideas(note.id))[0].task, undefined);
+  await db.run("UPDATE kn_nodes SET task = NULL WHERE type = 'atom'"); // what the new column holds for older rows
+  assert.equal((await kn.ideas(note.id))[0].task, true);
+  const column = (await db.all('PRAGMA table_info(kn_nodes)')).find((c) => c.name === 'task');
+  assert.deepEqual([column?.notnull, column?.dflt_value], [0, null]);
 });

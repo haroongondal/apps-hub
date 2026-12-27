@@ -81,7 +81,7 @@ export function ListScreen({ title, filter, onBack, onOpen }: { title: string; f
               item={item}
               now={now}
               onPress={() => setSelected(item)}
-              menu={<ItemMenu item={item} onRename={setRenaming} onChanged={reload} onError={setError} />}
+              menu={<ItemMenu item={item} onRename={setRenaming} onChanged={reload} onError={setError} canFinish={filter.kind === 'alerts'} />}
             />
           </Group>
         )}

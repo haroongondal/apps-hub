@@ -147,4 +147,14 @@ class AodPolicyTest {
     p.onTimedOut()
     assertTrue(p.onNotificationWake(on.copy(trigger = AodTrigger.CHARGING), locked.copy(charging = true), true))
   }
+
+  @Test
+  fun aNotificationWakesTheScreenOnlyWhileHaloRuns() {
+    // After Stop the notification listener stays connected and still hears every notification.
+    assertFalse("stopped", wakesForNotification(running = false, screenOn = false, wakeScreen = true, aodEnabled = true))
+    assertTrue(wakesForNotification(running = true, screenOn = false, wakeScreen = true, aodEnabled = true))
+    assertFalse("screen on", wakesForNotification(running = true, screenOn = true, wakeScreen = true, aodEnabled = true))
+    assertFalse("wake switch off", wakesForNotification(running = true, screenOn = false, wakeScreen = false, aodEnabled = true))
+    assertFalse("always-on off", wakesForNotification(running = true, screenOn = false, wakeScreen = true, aodEnabled = false))
+  }
 }

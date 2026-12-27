@@ -64,7 +64,7 @@ class TrashRecord(private val file: File) {
   }))
 }
 
-// "Not a mistake": (kind wire string, MediaStore id) pairs that never show in that kind again.
+// "Keep all": (kind wire string, MediaStore id) pairs that never show in that kind again.
 class Dismissals(private val file: File) {
   @Synchronized fun all(): Set<Pair<String, Long>> =
     readRows(file) { it.getValue("kind").jsonPrimitive.content to it.getValue("id").jsonPrimitive.long }.toSet()

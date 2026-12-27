@@ -10,12 +10,8 @@ class BootReceiver : BroadcastReceiver() {
     // Exported: any app can send it an explicit intent with any action, so the action is checked before it is logged.
     if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
     ProbeLog.log(context, "boot", "received action=${intent.action}")
-    if (!SettingsStore.serviceWanted(context)) {
-      ProbeLog.log(context, "boot", "not starting: lights, always-on screen and notifications are all off")
-      return
-    }
     try {
-      HaloService.start(context, HaloService.SPECIAL_USE, if (intent.action == Intent.ACTION_BOOT_COMPLETED) "boot" else "updated")
+      Comebacks.comeBack(context, if (intent.action == Intent.ACTION_BOOT_COMPLETED) "boot" else "updated")
     } catch (e: Exception) {
       ProbeLog.log(context, "boot", "start FAILED ${e.javaClass.name}: ${e.message}")
     }

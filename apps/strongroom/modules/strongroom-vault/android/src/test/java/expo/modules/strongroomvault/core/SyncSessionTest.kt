@@ -180,6 +180,56 @@ class SyncSessionTest {
     assertTrue(b.vault.unlock(password))
   }
 
+  // An older Chrome on a computer with a fast clock writes the login back with its old password: the later edit wins on every device.
+  @Test fun anOldPasswordSyncedOverTheNewOneIsNoticedAndUndoneHere() {
+    val (p, ak) = syncedPhone("Bank")
+    val id = p.vault.rows().single().id
+    p.session.sync()
+    val chrome = TestPhone(w.t).also { it.session.signIn(password, ak) }
+    val new = "Made-Up-New-Pw-29x"
+    p.vault.replacePassword(id, new)
+    p.session.sync()
+    assertTrue("only ids any record can have reach the server", w.rows.keys.all { SyncWire.ID.matches(it) } && w.rows.size == 2)
+
+    chrome.time += 60_000
+    chrome.vault.put(id, testLogin("Bank"))
+    chrome.session.sync()
+    p.session.sync()
+    assertEquals(testLogin("Bank").password, (p.vault.get(id) as Entry.Login).password)
+    assertEquals(Holds.OLD, p.vault.contents().waiting.getValue(id).holds)
+    refused("old password back") { p.vault.acceptNewPassword(id, Holds.NEW) }
+
+    p.vault.putNewPasswordBack(id)
+    p.session.sync()
+    chrome.session.sync()
+    assertEquals(new, (chrome.vault.get(id) as Entry.Login).password)
+    assertEquals(testLogin("Bank").password, chrome.vault.contents().waiting.getValue(id).old)
+  }
+
+  // The computer kept the old password and writes it back after the fix was accepted.
+  private fun staleEditAfterAccept(days: Int): Waiting? {
+    val (p, ak) = syncedPhone("Bank")
+    val id = p.vault.rows().single().id
+    p.session.sync()
+    val chrome = TestPhone(w.t).also { it.session.signIn(password, ak) }
+    p.vault.replacePassword(id, "Made-Up-New-Pw-29x")
+    p.vault.acceptNewPassword(id, Holds.NEW)
+    p.session.sync()
+    p.time += days * 24 * 60 * 60_000L
+    p.vault.forgetFinished()
+    chrome.time = p.time
+    chrome.vault.put(id, testLogin("Bank"))
+    chrome.session.sync()
+    p.session.sync()
+    p.vault.forgetFinished()
+    assertEquals(testLogin("Bank").password, (p.vault.get(id) as Entry.Login).password)
+    return p.vault.contents().waiting[id]
+  }
+
+  @Test fun aStaleEditThreeDaysAfterAcceptIsNoticed() = assertEquals("Made-Up-New-Pw-29x", staleEditAfterAccept(3)?.made)
+
+  @Test fun aStaleEditThirtyOneDaysAfterAcceptIsAnOrdinaryEdit() = assertNull(staleEditAfterAccept(31))
+
   @Test fun aPhoneSignedInToAnEmptyVaultCanStillUnlockByKey() {
     val (_, ak) = syncedPhone()
     val b = TestPhone(w.t)

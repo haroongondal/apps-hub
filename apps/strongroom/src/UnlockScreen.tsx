@@ -1,18 +1,23 @@
 import React, { useEffect, useState } from 'react';
+import { Alert } from 'react-native';
 import { Button, Header, Notice, Screen } from '@apps-hub/ui';
 import Vault, { type Status } from 'strongroom-vault';
-import { messageOf, whileDeriving } from './call.ts';
+import { hasCode, messageOf, unlockWithFingerprintBack, whileDeriving } from './call.ts';
 import { validateMasterPassword } from './forms.ts';
 import { LostAccessScreen } from './LostAccessScreen.tsx';
 import { BackButton, NewPasswordFields, SecretField } from './parts.tsx';
 import { SyncScreen, useSyncStatus } from './SyncScreen.tsx';
 import { ACTION_LABEL, FIELD_LABEL, accountKeyProblems, explain, offerSignIn, type Problems } from './sync-flow.ts';
 
+const WRONG_PASSWORD = 'That password is wrong. Try again.';
+
 export function UnlockScreen({ status, notice, onUnlocked }: { status: Status; notice: string | null; onUnlocked: () => void }) {
   const [recovering, setRecovering] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   const { status: sync } = useSyncStatus();
+  // Known from an earlier try, or found out by this one.
+  const [dropped, setDropped] = useState(status.biometricDropped);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,13 +30,17 @@ export function UnlockScreen({ status, notice, onUnlocked }: { status: Status; n
       if (await whileDeriving(call)) return onUnlocked();
       setError(wrong);
     } catch (e) {
-      setFailure(e);
-      setError(messageOf(e));
+      if (hasCode(e, 'FINGERPRINT_OFF')) setDropped(true);
+      else {
+        setFailure(e);
+        setError(messageOf(e));
+      }
     }
     setBusy(false);
   };
 
-  const withPassword = () => password !== '' && attempt(() => Vault.unlock(password), 'That password is wrong. Try again.');
+  const withPassword = () => password !== '' && attempt(() => Vault.unlock(password), WRONG_PASSWORD);
+  const withFingerprintBack = () => attempt(() => unlockWithFingerprintBack(Vault, password, (problem) => Alert.alert('Fingerprint unlock is still off', problem)), WRONG_PASSWORD);
   const withFingerprint = (quiet: boolean) => attempt(() => Vault.unlockWithBiometric(), quiet ? '' : "The fingerprint wasn't accepted. Try again, or type your master password.");
 
   // Offered once on opening; a cancel, or a restart that requires the password, leaves the password field without an error.
@@ -57,9 +66,15 @@ export function UnlockScreen({ status, notice, onUnlocked }: { status: Status; n
     <Screen scroll>
       <Header title="Strongroom" subtitle="Enter your master password to open your vault." />
       {notice && <Notice tone="warn">{notice}</Notice>}
+      {dropped && (
+        <Notice tone="warn">
+          Fingerprint unlock was turned off because a fingerprint was added to this phone. If you didn't add it, remove it in the phone's settings first.
+        </Notice>
+      )}
       <SecretField label="Master password" value={password} onChangeText={setPassword} onSubmitEditing={withPassword} error={error} />
       <Button label="Unlock" onPress={withPassword} busy={busy} disabled={password === ''} block />
-      {status.biometricEnabled && <Button label="Use fingerprint" variant="secondary" onPress={() => withFingerprint(false)} disabled={busy} block />}
+      {dropped && <Button label="Unlock and turn on fingerprint" variant="secondary" onPress={withFingerprintBack} disabled={busy || password === ''} accessibilityHint="Type your master password first" block />}
+      {status.biometricEnabled && !dropped && <Button label="Use fingerprint" variant="secondary" onPress={() => withFingerprint(false)} disabled={busy} block />}
       <Button label="Forgot master password" variant="ghost" onPress={() => setRecovering(true)} disabled={busy} />
       {offerSignIn(sync, failure) && <Button label={ACTION_LABEL.signIn} variant="secondary" onPress={() => setSigningIn(true)} disabled={busy} block />}
     </Screen>

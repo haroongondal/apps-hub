@@ -3,6 +3,7 @@ package expo.modules.aihubclient.core
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
@@ -90,16 +91,11 @@ class HubLimitsTest {
     assertEquals("chat-1", HubLimits.requestIdOf(req("chat")))
   }
 
+  // The fixture's `errors` is also checked by the TypeScript contract test and by the hub's own ClientContractTest.
   @Test fun hubErrorKindsMapToClientKinds() {
-    val map = listOf("denied", "auth", "too_large", "invalid", "busy", "rate", "cancelled", "timeout", "bad_request", "server", "offline", "internal", null)
-      .associateWith { Kinds.fromHub(it) }
-    assertEquals(
-      mapOf(
-        "denied" to Kinds.NOT_ALLOWED, "auth" to Kinds.NO_KEY, "too_large" to Kinds.TOO_LARGE, "invalid" to Kinds.INVALID,
-        "busy" to Kinds.BUSY, "rate" to Kinds.BUSY, "cancelled" to Kinds.CANCELLED, "timeout" to Kinds.TIMEOUT,
-        "bad_request" to Kinds.PROVIDER, "server" to Kinds.PROVIDER, "offline" to Kinds.PROVIDER, "internal" to Kinds.PROVIDER, null to Kinds.PROVIDER,
-      ),
-      map,
-    )
+    val errors = Json.parseToJsonElement(File("../fixtures/contract.json").readText()).jsonObject["errors"]!!.jsonObject
+    for ((hub, client) in errors) assertEquals(hub, client.jsonPrimitive.content, Kinds.fromHub(hub))
+    assertEquals(Kinds.PROVIDER, Kinds.fromHub(null))
+    assertEquals(Kinds.PROVIDER, Kinds.fromHub("something_new"))
   }
 }

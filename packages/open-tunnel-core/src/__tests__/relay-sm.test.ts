@@ -11,6 +11,7 @@ import { LatencyProber, type TcpProbeFn } from '../latency-prober.ts';
 import {
   FAIL_FADE_MS,
   FUTURE_STAMP_SLACK_MS,
+  KEEPS_FAILING_FAILS,
   OK_FADE_MS,
   REMEMBERED_RELAYS,
   adjustedScore,
@@ -202,6 +203,10 @@ test('relay choice over a session: lists churn, relays fail and drop, the clock 
         const e = history.get(n.id);
         return n.measuredRttMs !== null || (e?.lastOkMs != null && now - e.lastOkMs < OK_FADE_MS && now - e.lastOkMs >= -FUTURE_STAMP_SLACK_MS) ? 1 : 0;
       };
+      const failing = (n: VpnNode) => {
+        const e = history.get(n.id);
+        return e !== undefined && e.fails >= KEEPS_FAILING_FAILS && adjustedScore(n, { ...e, lastOkMs: null }, now) < n.fitnessScore;
+      };
       for (let i = 1; i < ranked.length; i++) {
         const a = ranked[i - 1];
         const b = ranked[i];
@@ -209,6 +214,8 @@ test('relay choice over a session: lists churn, relays fail and drop, the clock 
         const sb = adjustedScore(b, history.get(b.id), now);
         if (!Number.isFinite(sa)) fail(`adjusted score of ${a.hostName} is ${sa}`);
         if (counts(a) < counts(b)) fail(`${a.hostName} (silent, no recent success) ranks above ${b.hostName}`);
+        if (counts(a) === counts(b) && failing(a) && !failing(b)) fail(`${a.hostName} keeps failing and ranks above ${b.hostName}`);
+        if (counts(a) === counts(b) && failing(a) !== failing(b)) continue;
         if (counts(a) === counts(b) && sa < sb) fail(`${a.hostName} ${sa} ranks above ${b.hostName} ${sb}`);
         if (counts(a) === counts(b) && sa === sb && scored.indexOf(a) > scored.indexOf(b)) fail('a tie changed order');
       }

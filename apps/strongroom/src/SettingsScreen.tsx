@@ -139,7 +139,7 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
       <Group>
         <Row
           title="Unlock with fingerprint"
-          subtitle={status.biometricDropped ? 'Turned off because a fingerprint was added to this phone. Turn it on again.' : undefined}
+          subtitle={status.biometricDropped ? "Turned off because a fingerprint was added to this phone. If you didn't add it, remove it in the phone's settings first." : undefined}
           trailing={
             <Switch
               value={status.biometricEnabled}
@@ -150,6 +150,7 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
             />
           }
         />
+        {status.biometricDropped && <Row title="Leave it off" subtitle="Stops the note on the unlock screen." onPress={() => toggleFingerprint(false)} />}
       </Group>
       {slowUnlock && <Notice tone="warn" title="Unlock is slow">{slowUnlock}</Notice>}
       <Group title="Autofill keep-alive" footer="Keeps Strongroom ready to fill while other apps use password fields. Turning it off removes the ongoing status icon.">

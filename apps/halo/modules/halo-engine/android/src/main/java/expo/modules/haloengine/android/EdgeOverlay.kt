@@ -3,10 +3,11 @@ package expo.modules.haloengine.android
 import android.content.Context
 import android.graphics.PixelFormat
 import android.hardware.input.InputManager
+import android.os.SystemClock
 import android.provider.Settings
-import android.view.View
 import android.view.WindowManager
 import expo.modules.haloengine.core.FlashDecision
+import expo.modules.haloengine.core.OverlayPower
 import expo.modules.haloengine.core.Pattern
 import expo.modules.haloengine.core.Settings as HaloSettings
 
@@ -17,7 +18,9 @@ class EdgeOverlay(
 ) {
   private val wm = ctx.getSystemService(WindowManager::class.java)
   private var view: EdgeView? = null
+  private var power: OverlayPower? = null
   private var hidden = false
+  private var resting = false
 
   val attached get() = view != null
 
@@ -30,7 +33,10 @@ class EdgeOverlay(
     return try {
       val maxOpacity = ctx.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
       val v = EdgeView(ctx, source)
-      if (hidden) v.visibility = View.GONE
+      val p = OverlayPower(v) { source.animate(SystemClock.uptimeMillis()) }
+      p.hidden = hidden
+      p.resting = resting
+      v.onSettled = p::sync
       val lp = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.MATCH_PARENT,
@@ -48,6 +54,7 @@ class EdgeOverlay(
       ProbeLog.log(ctx, "overlay", "window alpha=${lp.alpha} maxObscuringOpacityForTouch=$maxOpacity")
       wm.addView(v, lp)
       view = v
+      power = p
       val max = wm.maximumWindowMetrics.bounds
       ProbeLog.log(ctx, "overlay", "window added screen=${max.width()}x${max.height()}")
       true
@@ -66,19 +73,23 @@ class EdgeOverlay(
   }
 
   fun kick() {
-    view?.kick()
+    power?.kick()
   }
 
   /** A hide rule matched: the view goes GONE and its frame loop stops; the window and the audio tap stay. */
   fun setHidden(h: Boolean) {
     hidden = h
-    view?.let { v ->
-      v.visibility = if (h) View.GONE else View.VISIBLE
-      if (h) v.stop()
-    }
+    power?.hidden = h
+  }
+
+  /** The screen went off or the always-on screen shows. */
+  fun setResting(r: Boolean) {
+    resting = r
+    power?.resting = r
   }
 
   fun flash(d: FlashDecision, colour: Int) {
+    power?.show()
     view?.flash(d, colour)
   }
 
@@ -88,6 +99,7 @@ class EdgeOverlay(
       runCatching { wm.removeView(v) }.onFailure { ProbeLog.log(ctx, "overlay", "remove FAILED ${it.javaClass.name}: ${it.message}") }
     }
     view = null
+    power = null
     ProbeLog.log(ctx, "overlay", "window removed")
   }
 }

@@ -17,11 +17,10 @@ import expo.modules.strongroomvault.core.DetectedForm
 import expo.modules.strongroomvault.core.Entry
 import expo.modules.strongroomvault.core.FormDetector
 import expo.modules.strongroomvault.core.MatchIndex
+import expo.modules.strongroomvault.core.NewPasswords
 import expo.modules.strongroomvault.core.Matching
-import expo.modules.strongroomvault.core.PasswordGenerator
 import expo.modules.strongroomvault.core.PendingSave
 import expo.modules.strongroomvault.core.Requester
-import expo.modules.strongroomvault.core.Saves
 import expo.modules.strongroomvault.core.SmsCodes
 import expo.modules.strongroomvault.core.TotpFill
 import expo.modules.strongroomvault.core.answerOnce
@@ -70,26 +69,28 @@ class StrongroomAutofillService : AutofillService() {
     val requester = requester(read, form) ?: return null
     val vault = VaultHolder.get(this)
     if (!vault.isSetUp) return null
-    val entries = try {
-      vault.takeIf { it.isUnlocked }?.all()
+    val contents = try {
+      vault.takeIf { it.isUnlocked }?.contents()
     } catch (e: IllegalStateException) {
       null // locked in between: answer as locked
     }
+    val entries = contents?.offered // never a kept old password
     val logins = FillValues.loginRoles(form).mapValues { read.ids[it.value] }
     val present = Datasets.Presenter(this, request.inlineSuggestionsRequest, reservePending = logins.isNotEmpty())
     val response = FillResponse.Builder()
     var any = false
 
+    val index = if (entries == null && (logins.isNotEmpty() || form.newPassword != null)) VaultHolder.index(this) else emptyList() // before the first PSL use, so a cold start's Keystore read overlaps the list loading
+
     form.newPassword?.let { first ->
       val boxes = listOf(first) + form.confirm
-      PasswordGenerator.lengthFor(boxes.map { read.nodes[it].maxLength })?.let { length ->
-        response.addDataset(Datasets.suggested(boxes.map(read.ids::get), PasswordGenerator.generate(length), present.of(SUGGEST, null)))
+      for (new in NewPasswords.offers(contents, index, requester, boxes.map { read.nodes[it].maxLength })) {
+        response.addDataset(Datasets.suggested(boxes.map(read.ids::get), new.password, present.of(if (new.username == null) SUGGEST else SUGGEST_SAVED, new.username)))
         any = true
       }
     }
 
     if (logins.isNotEmpty()) {
-      val index = if (entries == null) VaultHolder.index(this) else emptyList() // before the first PSL use, so a cold start's Keystore read overlaps the list loading
       val host = (requester as? Requester.Web)?.site?.takeIf(Matching::needsHostLabel)?.host
       if (entries != null) {
         val match = Matching.matcher(requester)
@@ -160,7 +161,7 @@ class StrongroomAutofillService : AutofillService() {
     val vault = VaultHolder.get(this)
     val applied = try {
       vault.isUnlocked && run {
-        Saves.apply(vault, listOf(save))
+        VaultHolder.applySaves(this, listOf(save))
         VaultHolder.refreshIndex(this)
         true
       }
@@ -194,6 +195,7 @@ class StrongroomAutofillService : AutofillService() {
 
   private companion object {
     const val SUGGEST = "Use a strong password"
+    const val SUGGEST_SAVED = "Use the new password you saved"
     const val OTHER_LOGINS = "Other logins"
     const val UNLOCK_CARD = "Unlock to fill a card"
   }

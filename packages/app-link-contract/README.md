@@ -179,9 +179,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
 **When it cannot work.** A start from a service, a broadcast receiver, a notification's `PendingIntent` or a plain `startActivity` has no calling package, so the check refuses it. That is why every "Do with Deputy" or "Add to Inflow" button lives in an app screen, never in a notification, and why an action can never be started by a Deputy run (Deputy works from a service). Never use `getReferrer()` instead: the caller sets it.
 
-## PROPOSE_TASK, ADD_TODO, ADD_MEDICINE and LINK_RECEIPT
+## PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE and LINK_RECEIPT
 
-All four are declared in `src/links.ts` with `defineAction`, so all are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.
+All five are declared in `src/links.ts` with `defineAction`, so all are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.
 
 **`com.haroon.deputy.action.PROPOSE_TASK`** opens Deputy's draft screen with a proposed task. Nothing runs until the owner starts it there, and Deputy's confirmation gate still stops anything that sends, pays, deletes or posts.
 
@@ -205,6 +205,16 @@ Results (`PROPOSE_TASK_RESULTS`): `{ status: 'done', code: 'handed_over' }` when
 
 Results (`ADD_TODO_RESULTS`): `{ status: 'done', code: 'added' }` or `{ status: 'cancelled', code: 'cancelled' }`.
 
+**`com.haroon.inflow.action.ADD_TODOS`** opens Inflow with a list of to-dos, after one fingerprint prompt; the owner can untick any of them, and one tap on Add saves the rest together. Nexus sends it for "Add all" on a meeting's tasks. An Inflow without this action answers `unavailable` (nothing starts), so the sender keeps its one-by-one `ADD_TODO` button and says that Inflow needs an update. More than 20 tasks: send the first 20 and say so.
+
+| Extra | Type | Limit |
+|---|---|---|
+| `titles` | string array, required | 20 items of 200; Inflow refuses an empty list or a blank title |
+| `dueAts` | string array | absent, or exactly as many items as `titles`: item n is the time of title n, epoch ms in digits, or an empty string for no time. Inflow refuses anything else |
+| `source` | string | 40 (the asking app; the screen names the verified calling app instead) |
+
+Results (`ADD_TODOS_RESULTS`): `{ status: 'done', code: 'added' }` when at least one was saved (the answer never says how many), or `{ status: 'cancelled', code: 'cancelled' }`.
+
 **`com.haroon.inflow.action.ADD_MEDICINE`** opens Inflow's "Add medicine" screen, filled in, after Inflow's fingerprint prompt; the medicine is saved (with reminders) only when the owner taps Add. Inbound only: Inflow answers with a status and a code, and nothing about the owner's medicines leaves Inflow (`NEVER_SHARE_DATA`). Nexus sends it from a Minutes action item that reads as a medicine instruction.
 
 | Extra | Type | Limit |
@@ -227,7 +237,7 @@ Results (`ADD_MEDICINE_RESULTS`): `{ status: 'done', code: 'added' }` or `{ stat
 
 Results (`LINK_RECEIPT_RESULTS`): `{ status: 'done', code: 'linked' }` or `{ status: 'cancelled', code: 'cancelled' }`.
 
-Extras cases: `fixtures/propose-task-extras.json`, `fixtures/add-todo-extras.json`, `fixtures/add-medicine-extras.json` and `fixtures/link-receipt-extras.json`, in the shape of `extras-cases.json` (valid, at the limit, too long, wrong type, missing required, unknown key). `links.test.ts` runs them against the live specs and checks each row's `spec` equals the action's extras; Deputy's and Inflow's Kotlin tests run the same files through `AppLinkGuard.validateExtras`.
+Extras cases: `fixtures/propose-task-extras.json`, `fixtures/add-todo-extras.json`, `fixtures/add-todos-extras.json`, `fixtures/add-medicine-extras.json` and `fixtures/link-receipt-extras.json`, in the shape of `extras-cases.json` (valid, at the limit, too long, wrong type, missing required, unknown key). `links.test.ts` runs them against the live specs and checks each row's `spec` equals the action's extras; Deputy's and Inflow's Kotlin tests run the same files through `AppLinkGuard.validateExtras`.
 
 **Cross-app flows** (`fixtures/flows/*.json`): one file per flow holds what crosses each hop (extras or share rows) and the inputs that make it. Each side runs its real code against the same file: the sender's test builds the payload and must equal it, the receiver's test reads it and checks the privacy rule at that hop. `FlowFixturesTest.kt` in Inflow, Deputy, Halo, Clipboard, HomeNet, TunnelWall and nexus-links (JVM), `src/__tests__/flows.test.ts` here and in Nexus, and the share tests in autopilot-contract, core, open-tunnel-core and nexus-links (TypeScript). Change a file only together with the code on both sides.
 

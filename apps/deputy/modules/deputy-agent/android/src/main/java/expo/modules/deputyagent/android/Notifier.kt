@@ -65,11 +65,11 @@ object Notifier {
       .setContentIntent(openApp(c))
       .setTimeoutAfter((g.expiresAt - System.currentTimeMillis()).coerceAtLeast(1))
     if (g.kind == GateKind.CONFIRM) {
-      val text = GateCopy.full(g)
+      val text = GateCopy.notice(g)
       // HyperOS keeps the gate collapsed in the shade and shows actions only when expanded, so the collapsed row has its own buttons.
       val (line, approvable) = GateCopy.row(g)
       val row = RemoteViews(c.packageName, R.layout.deputy_gate).apply {
-        setTextViewText(R.id.gate_text, if (approvable) line else "Expand to read and approve: $line")
+        setTextViewText(R.id.gate_text, if (approvable || g.details != null) line else "Expand to read and approve: $line")
         if (approvable) setOnClickPendingIntent(R.id.gate_approve, answer(c, 5, g.id, approve = true, row = true)) else setViewVisibility(R.id.gate_approve, View.GONE)
         setOnClickPendingIntent(R.id.gate_deny, answer(c, 6, g.id, approve = false))
       }
@@ -82,8 +82,8 @@ object Notifier {
       // A full-screen intent is meant to keep the heads-up until answered; HyperOS drops it after 1–3 s anyway (StopChip.gate).
       b.setContentTitle("Deputy needs your OK").setContentText(text).setFullScreenIntent(openApp(c), true)
         .setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(row).setCustomBigContentView(full).setCustomHeadsUpContentView(full)
-        .addAction(Notification.Action.Builder(null, "Approve", answer(c, 0, g.id, approve = true)).setAuthenticationRequired(true).build())
-        .addAction(Notification.Action.Builder(null, "Deny", answer(c, 1, g.id, approve = false)).build())
+      if (g.details == null) b.addAction(Notification.Action.Builder(null, "Approve", answer(c, 0, g.id, approve = true)).setAuthenticationRequired(true).build())
+      b.addAction(Notification.Action.Builder(null, "Deny", answer(c, 1, g.id, approve = false)).build())
     } else {
       // HyperOS opened Deputy from a plain Answer action but types inline into WhatsApp's Reply, so this copies a chat message's shape.
       val deputy = Person.Builder().setName("Deputy").build()

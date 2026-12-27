@@ -44,6 +44,7 @@ import expo.modules.haloengine.core.Spectrum
 import expo.modules.haloengine.core.SpectrumFrame
 import expo.modules.haloengine.core.TapAction
 import expo.modules.haloengine.core.TapPower
+import expo.modules.haloengine.core.wakesForNotification
 import java.time.LocalTime
 import java.util.concurrent.Executors
 
@@ -94,22 +95,30 @@ class HaloService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val type = intent?.getIntExtra(EXTRA_TYPE, MEDIA_PLAYBACK) ?: MEDIA_PLAYBACK
+    // No intent: Android itself re-creates the service after it closed Halo. Nothing asked for the foreground yet, so it may still say no.
+    if (intent == null && !running && !Comebacks.mayRestart(this)) {
+      stopSelf(startId)
+      return START_NOT_STICKY
+    }
+    val type = intent?.getIntExtra(EXTRA_TYPE, MEDIA_PLAYBACK) ?: SPECIAL_USE
     val path = intent?.getStringExtra(EXTRA_PATH) ?: "restart"
+    if (path == PATH_NOTICE) Comebacks.byPerson(this)
     ProbeLog.log(this, "service", "onStartCommand path=$path type=${typeName(type)} sdk=${Build.VERSION.SDK_INT} alreadyRunning=$running")
     try {
       startForeground(NOTIFICATION_ID, notification(), type)
       ProbeLog.log(this, "service", "startForeground ok path=$path type=${typeName(type)}")
     } catch (e: Exception) {
       ProbeLog.log(this, "service", "startForeground FAILED path=$path type=${typeName(type)} ${e.javaClass.name}: ${e.message}")
+      Comebacks.tell(this)
       stopSelf()
       return START_NOT_STICKY
     }
     if (running) {
       attachWindow()
-      return START_NOT_STICKY
+      return START_STICKY
     }
     running = true
+    Comebacks.ran(this)
     ProbeLog.log(this, "service", "notificationsEnabled=${getSystemService(NotificationManager::class.java).areNotificationsEnabled()}")
     onSettings = { s -> main.post { apply(s) } }
     onRetryWindow = { main.post { attachWindow() } }
@@ -120,19 +129,22 @@ class HaloService : Service() {
     applySettings(SettingsStore.load(this))
     Heartbeat.beat(this)
     Links.opened(this)
-    return START_NOT_STICKY
+    publish()
+    return START_STICKY
   }
 
   private fun now() = SystemClock.uptimeMillis()
 
   private fun apply(s: Settings) {
     if (!running) return
-    syncScreenOff(s.aod.enabled)
-    if (!s.enabled && !preview) {
+    // A settings screen can preview a stopped Halo; when it closes, Stop counts again.
+    val stopped = Comebacks.stopped(this)
+    syncScreenOff(s.aod.enabled && !stopped)
+    if ((!s.enabled || stopped) && !preview) {
       lightsOff()
       ProbeLog.log(this, "service", "lights disabled")
       // The always-on screen needs the screen-off receiver, and notification wakes need the policy, which live as long as this service.
-      if (!s.serviceWanted) stopSelf()
+      if (!s.serviceWanted || stopped) stopSelf()
       check()
       return
     }
@@ -238,11 +250,13 @@ class HaloService : Service() {
   /** P22: the Visualizer at its highest rate rests while nothing can show the music; SCREEN_ON, USER_PRESENT or the always-on screen closing bring it back. */
   private fun syncTap() {
     val screenOn = getSystemService(PowerManager::class.java).isInteractive
-    when (TapPower.action(TapPower.wanted(overlay != null, screenOn, aodShowing), tapOn)) {
+    val wanted = TapPower.wanted(overlay != null, screenOn, aodShowing)
+    when (TapPower.action(wanted, tapOn)) {
       TapAction.STOP -> pauseTap()
       TapAction.START -> resumeTap()
       TapAction.NONE -> Unit
     }
+    overlay?.setResting(!wanted)
   }
 
   private fun pauseTap() {
@@ -320,6 +334,7 @@ class HaloService : Service() {
       else -> "idle"
     }
     onChange?.invoke()
+    HaloTile.refresh()
   }
 
   /** The screen-off receiver exists only while the always-on screen is enabled. */
@@ -464,6 +479,7 @@ class HaloService : Service() {
     const val SPECIAL_USE = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
     private const val EXTRA_TYPE = "type"
     private const val EXTRA_PATH = "path"
+    private const val PATH_NOTICE = "notice"
     private const val CHANNEL = "halo_running"
     private const val NOTIFICATION_ID = 7001
     private const val BANDS = 32
@@ -474,9 +490,6 @@ class HaloService : Service() {
 
     @Volatile var running = false
       private set
-
-    /** Set when the owner presses Stop, so the app-open restart does not undo it; a new process starts false. */
-    @Volatile var stoppedByUser = false
 
     /** Main thread only: the screen-off receiver and AodActivity both run there. */
     val aodPolicy = AodPolicy()
@@ -565,9 +578,9 @@ class HaloService : Service() {
     fun wake(ctx: Context, d: FlashDecision, colour: Int, why: String) {
       val app = ctx.applicationContext
       val s = current(app)
-      if (!s.notify.wakeScreen || !s.aod.enabled) return
       // Screen on (the always-on screen itself, or the lock screen in use): the flash already shows there.
-      if (app.getSystemService(PowerManager::class.java).isInteractive) return
+      val screenOn = app.getSystemService(PowerManager::class.java).isInteractive
+      if (!wakesForNotification(running, screenOn, s.notify.wakeScreen, s.aod.enabled)) return
       val st = aodState(app)
       if (!aodPolicy.onNotificationWake(s.aod, st, s.notify.wakeScreen)) {
         ProbeLog.log(app, "aod", "$why wake skipped: locked=${st.keyguardLocked} charging=${st.charging} music=${st.musicPlaying} trigger=${s.aod.trigger.key} minute=${st.minuteOfDay}")
@@ -634,8 +647,12 @@ class HaloService : Service() {
         ProbeLog.log(ctx, "start", "startForegroundService accepted path=$path type=${typeName(type)}")
       } catch (e: Exception) {
         ProbeLog.log(ctx, "start", "startForegroundService FAILED path=$path type=${typeName(type)} ${e.javaClass.name}: ${e.message}")
+        Comebacks.tell(ctx)
       }
     }
+
+    /** The "Turn on" button of the stopped notice. */
+    fun turnOnIntent(ctx: Context): Intent = Intent(ctx, HaloService::class.java).putExtra(EXTRA_TYPE, SPECIAL_USE).putExtra(EXTRA_PATH, PATH_NOTICE)
 
     fun stop(ctx: Context) {
       ctx.stopService(Intent(ctx, HaloService::class.java))

@@ -8,13 +8,13 @@ import { APPS } from '../apps.ts';
 // The 2.0.0 notes live in docs/release-notes/2.0.0/<id>.md, ready for -m "$(cat docs/release-notes/2.0.0/<id>.md)".
 const VERSION = '2.0.0';
 const root = new URL('../../../../', import.meta.url);
-const notePath = (id: string) => new URL(`docs/release-notes/${VERSION}/${id}.md`, root);
+const notePath = (id: string, version = VERSION) => new URL(`docs/release-notes/${version}/${id}.md`, root);
 const readJson = (path: string) => JSON.parse(readFileSync(new URL(path, root), 'utf8'));
 
-// Apps outside the Store: note id -> name, folder, and the file that states the version.
-const OTHER_APPS: Record<string, { name: string; dir: string; versionFile: string }> = {
+// Apps outside the Store: note id -> name, folder, the file that states the version, and that version once it is past 2.0.0.
+const OTHER_APPS: Record<string, { name: string; dir: string; versionFile: string; version?: string }> = {
   sieve: { name: 'Sieve', dir: 'apps/sieve', versionFile: 'apps/sieve/src/manifest.json' },
-  'strongroom-extension': { name: 'Strongroom for Chrome', dir: 'apps/strongroom-extension', versionFile: 'apps/strongroom-extension/src/manifest.json' },
+  'strongroom-extension': { name: 'Strongroom for Chrome', dir: 'apps/strongroom-extension', versionFile: 'apps/strongroom-extension/src/manifest.json', version: '2.0.1' },
   'autonomous-browsing': { name: 'Autonomous Browsing', dir: 'apps/autonomous-browsing', versionFile: 'apps/autonomous-browsing/package.json' },
   'pdf-editor-desktop': { name: 'PDF Editor for Mac', dir: 'apps/pdf-editor-desktop', versionFile: 'apps/pdf-editor-desktop/package.json' },
   'design-editor-mac': { name: 'Design Editor for Mac', dir: 'apps/design-editor', versionFile: 'apps/design-editor/package.json' },
@@ -32,10 +32,12 @@ test(`every Store app has a ${VERSION} note and its app.json says ${VERSION}`, (
   }
 });
 
-test(`every app outside the Store has a ${VERSION} note and states ${VERSION}`, () => {
+test('every app outside the Store states its version and has a note for it', () => {
   for (const [id, app] of Object.entries(OTHER_APPS)) {
-    assert.ok(existsSync(notePath(id)), `missing docs/release-notes/${VERSION}/${id}.md`);
-    assert.equal(readJson(app.versionFile).version, VERSION, app.versionFile);
+    const version = app.version ?? VERSION;
+    assert.ok(existsSync(notePath(id, version)), `missing docs/release-notes/${version}/${id}.md`);
+    assert.equal(readFileSync(notePath(id, version), 'utf8').split('\n')[0], `${app.name} ${version}`, id);
+    assert.equal(readJson(app.versionFile).version, version, app.versionFile);
   }
 });
 

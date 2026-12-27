@@ -1,3 +1,5 @@
+import { isAllDay } from '@apps-hub/knowledge-core';
+
 export interface DueRow {
   title: string;
   dueAt: number;
@@ -11,6 +13,7 @@ export const TODAY_MAX_BYTES = 64 * 1024; // the provider in nexus-links refuses
 const DAY_MS = 86_400_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const two = (n: number) => String(n).padStart(2, '0');
 const BREAKS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu;
 
 /** Local midnight `plusDays` calendar days from the day of `ms` (calendar arithmetic, so a 23 or 25 hour day stays right). */
@@ -30,11 +33,13 @@ export const dueFor = (pick: QuickPick, now: number): number => startOfDay(now, 
 
 export function dueText(dueAt: number, now: number): string {
   const days = Math.round((startOfDay(dueAt) - startOfDay(now)) / DAY_MS);
-  if (days === 0) return 'Due today';
-  if (days === 1) return 'Due tomorrow';
   const d = new Date(dueAt);
-  const date = `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return days < 0 ? `Was due ${date}` : `Due ${date}`;
+  const time = isAllDay(dueAt) ? '' : ` at ${two(d.getHours())}:${two(d.getMinutes())}`;
+  if (days === 0) return `Due today${time}`;
+  if (days === 1) return `Due tomorrow${time}`;
+  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`;
+  const date = `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
+  return days < 0 ? `Was due ${date}` : `Due ${date}${time}`;
 }
 
 /** One line of plain text: no control or line-break characters, at most 200 UTF-16 units, never a split surrogate pair. */

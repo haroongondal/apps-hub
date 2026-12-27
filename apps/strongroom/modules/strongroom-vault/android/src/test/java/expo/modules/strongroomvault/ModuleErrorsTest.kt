@@ -53,6 +53,20 @@ class ModuleErrorsTest {
     assertEquals("HEADER_UNREADABLE", guarded { vault(store).unlock(password) }.code)
   }
 
+  @Test fun theGuidedFixSaysWhyItRefused() {
+    val v = vault().also { it.setUp(password, recoveryKey, fast) }
+    val id = v.put(null, Entry.Login("Example", "sam", "made-up-old-1", emptyList(), emptyList(), "", 1))
+    v.replacePassword(id, "Made-Up-New-Pw-29x")
+    assertEquals("FIX_WAITING", guarded { v.replacePassword(id, "Another-Made-Up-77q") }.code)
+    v.put(id, Entry.Login("Example", "sam", "made-up-other-3", emptyList(), emptyList(), "", 1))
+    assertEquals("LOGIN_CHANGED", guarded { v.acceptNewPassword(id) }.code)
+    v.put(id, Entry.Login("Example", "sam", "made-up-old-1", emptyList(), emptyList(), "", 1))
+    assertEquals("OLD_PASSWORD_BACK", guarded { v.acceptNewPassword(id) }.code)
+    v.delete(id)
+    assertEquals("NOT_FOUND", guarded { v.acceptNewPassword(id) }.code)
+    assertEquals("NOT_FOUND", guarded { v.putNewPasswordBack(id) }.code)
+  }
+
   @Test fun otherStateErrorsPassThroughUnchanged() {
     val e = IllegalStateException("something else")
     assertSame(e, coded(e))

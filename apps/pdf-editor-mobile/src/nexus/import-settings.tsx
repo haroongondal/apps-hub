@@ -35,7 +35,7 @@ async function importNotes(): Promise<string | null> {
     const parsed = parseNotesFile(await picked.text());
     if (!parsed.ok) return parsed.reason;
     const { add, skipped } = newNotes(parsed.texts, await existingNotes());
-    for (const text of add) await addNote(text);
+    for (const text of add) await addNote(text, parsed.written?.get(text) ?? null);
     return importLine(add.length, skipped, parsed.dropped);
   } finally {
     picked.delete();

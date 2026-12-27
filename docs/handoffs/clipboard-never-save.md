@@ -2,8 +2,8 @@
 
 ## Resume prompt
 
-(2026-12-27) This work is finished; there is nothing to resume. To fix the returning clips later, start from "Current state" below
-on a new branch from main.
+(2026-12-27) The returning clips are fixed on branch `up/clipboard`, not released and not yet checked on the phone. Next: the phone
+checks under "Current state" below, after the release through the Store.
 
 ## Goal and fixed constraints
 
@@ -37,6 +37,10 @@ on a new branch from main.
   twice, then its row deleted; (2) the two newest clips deleted one after the other. `ClipStore.remove` and `clearAll` call
   `forget`, which stores one address (`DISMISSED`), and `isNewestImage` skips the second copy without moving the row to its address.
 
+- Fixed on `up/clipboard` (2026-12-27): one stored time, `settled_at`, moves on when a copy is saved or found a repeat, is put back by
+  Clipboard, is refused, or on Resume, and no read saves a copy made up to it (`ClipStore.maySave`, `CapturePolicy.appOpenAllows`). A delete
+  does not move it, so a copy not read yet is still saved. `DISMISSED`, `forget` and the hash on disk are gone.
+
 ## File map
 
 - `apps/clipboard/modules/clipboard-core/android/.../core/ListedSpells.kt` and its test: the pure rules.
@@ -54,7 +58,23 @@ on a new branch from main.
 
 Finished on 2026-12-27. Clipboard 13 is released and checked on the phone; the worktree and its branches are deleted.
 
-Known and left unfixed by the owner's choice (2026-12-27): a deleted clip can come back on the next open, in the two ways under
-"Verified facts". If the owner asks for it later: when a repeat picture is skipped, move the newest row to the new address, and
-remember every deleted clip until the next save, not only the last one. Hidden clips must still leave no hash on disk
-(`CaptureGate.forget`). Write the tests first in `CaptureGateTest`, then repeat the two cases on the phone.
+Fixed on `up/clipboard`, approved by the owner on 2026-12-27, not yet checked on the phone: a deleted clip can no longer come back, in the
+two ways under "Verified facts" or by a click that only says "copy". `ClipStoreStateMachineTest` deletes in any order, repeats pictures, sends
+such clicks and kills the process.
+
+Phone checks (real phone, Store build, no `uiautomator dump`: it closes the bubble's list):
+
+1. Two newest, in the app: copy two words with the selection menu. Open Clipboard, delete the newest, wait 6 s, delete the other, wait 6 s.
+   Close and reopen Clipboard twice: neither is back.
+2. Two newest, in the bubble: copy two words. In a text field tap the bubble, swipe both away, Close, tap the bubble again: neither is back.
+   Open Clipboard: neither is back.
+3. Repeat picture: in Chrome use Copy image twice on the same picture. Clipboard shows one row. Delete it, wait 6 s, reopen Clipboard: it is
+   not back. Tap the bubble, then open Clipboard again: still not back.
+4. After a restart of the app: repeat 1 and 3, but force stop Clipboard after the delete (turn its accessibility service on again if the
+   phone switched it off), then open it: nothing is back.
+5. A click that only says "copy": delete the newest clip, then tap a mail or chat row whose text contains the word copy. Nothing is back.
+6. On purpose: copy the word from 1 again, with the selection menu and then with an app's own Copy button plus the bubble: it is saved again.
+7. Undo: swipe a clip away and tap Undo, in the app and in the bubble: it is back once, and deleting it afterwards keeps it away.
+8. A copy not read yet: with Nexus's own Copy button copy a word, tap the bubble and at once swipe an old clip away, Close, tap the bubble
+   again: the word is there.
+9. Resume: pause until turned on, copy a word, Resume, open the bubble: the word is not saved. Copy another word: it is saved.

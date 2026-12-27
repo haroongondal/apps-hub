@@ -60,19 +60,22 @@ class CapturePolicyTest {
     assertEquals(none, CapturePolicy.with(none, "bad name", true))
   }
 
-  // The refused-copy mark is the time the service refused a copy. The app-open read compares it with the clipboard's own copy time
+  // The settled mark is the time of the last refusal plus its grace. Every read compares it with the clipboard's own copy time
   // (ClipDescription.timestamp): the same clip, or an older one, is not saved; a newer copy (one the service missed, or made while it was off) is.
+  private fun afterRefusal(at: Long) = at + CapturePolicy.REFUSED_GRACE_MS
+
   @Test fun `after a refused copy the app-open read stores nothing`() {
-    val refusedAt = CapturePolicy.refusedAt(allowed = CapturePolicy.allows(0, now, "com.bank.app", setOf("com.bank.app")), now = now)
-    assertEquals(now, refusedAt)
+    assertFalse(CapturePolicy.allows(0, now, "com.bank.app", setOf("com.bank.app")))
+    val refusedAt = afterRefusal(now)
     assertFalse(CapturePolicy.appOpenAllows(refusedAt, now - 50, 0, now + 60_000, setOf("com.bank.app")))
     assertFalse(CapturePolicy.appOpenAllows(refusedAt, now + CapturePolicy.REFUSED_GRACE_MS, 0, now + 60_000, none))
   }
 
-  @Test fun `an allowed copy afterwards clears the mark`() {
-    val refusedAt = CapturePolicy.refusedAt(allowed = CapturePolicy.allows(0, now, "com.chat.app", setOf("com.bank.app")), now = now)
-    assertNull(refusedAt)
-    assertTrue(CapturePolicy.appOpenAllows(refusedAt, null, 0, now, setOf("com.bank.app")))
+  // An allowed event used to clear the mark, and an event can be a click that copied nothing: only the copy's own time tells.
+  @Test fun `an allowed copy afterwards is saved because it is newer, and the refused one still is not`() {
+    val refusedAt = afterRefusal(now)
+    assertTrue(CapturePolicy.appOpenAllows(refusedAt, now + 3_000, 0, now + 3_000, setOf("com.bank.app")))
+    assertFalse(CapturePolicy.appOpenAllows(refusedAt, now, 0, now + 3_000, setOf("com.bank.app")))
   }
 
   @Test fun `a newer copy the service never saw is saved on open, so the mark cannot block the app for good`() {
@@ -91,13 +94,36 @@ class CapturePolicyTest {
 
   @Test fun `a copy made during a pause is not saved when the app opens after the pause ends`() {
     val until = CapturePolicy.pauseUntil("10m", now)!!
-    val refusedAt = CapturePolicy.refusedAt(CapturePolicy.allows(until, now, "com.chat.app", none), now)
+    assertFalse(CapturePolicy.allows(until, now, "com.chat.app", none))
+    val refusedAt = afterRefusal(now)
     assertFalse(CapturePolicy.appOpenAllows(refusedAt, now - 10, until, until + 1, none))
   }
 
+  // An app's own Copy button gives no signal, so a copy made with it during a pause left no refused mark.
+  @Test fun `a copy the service missed during a pause is not saved after the pause ends`() {
+    val until = CapturePolicy.pauseUntil("10m", now)!!
+    assertFalse(CapturePolicy.appOpenAllows(0, now + 1_000, until, until + 1, none))
+    assertFalse("copied as the pause ended", CapturePolicy.appOpenAllows(0, until, until, until + 1, none))
+    assertFalse("no copy time", CapturePolicy.appOpenAllows(0, null, until, until + 1, none))
+    assertTrue("copied after the pause", CapturePolicy.appOpenAllows(0, until + 1, until, until + 2, none))
+  }
+
+  @Test fun `a copy time ahead of the clock is not saved`() {
+    assertFalse("the clock went back since the copy", CapturePolicy.appOpenAllows(0, now + 1, 0, now, none))
+  }
+
+  @Test fun `after the clock went back the mark comes back to now, so new copies are saved and the old one is not`() {
+    val back = now - 60_000L
+    val mark = CapturePolicy.settled(afterRefusal(now), back)
+    assertEquals(back, mark)
+    assertFalse(CapturePolicy.appOpenAllows(mark, back - 5, 0, back + 10, none))
+    assertTrue(CapturePolicy.appOpenAllows(mark, back + 5, 0, back + 10, none))
+    assertEquals("a refusal's own grace is not a clock change", afterRefusal(now), CapturePolicy.settled(afterRefusal(now), now))
+  }
+
   @Test fun `with nothing refused the app-open read still follows the pause`() {
-    assertTrue(CapturePolicy.appOpenAllows(null, now, 0, now, none))
-    assertFalse(CapturePolicy.appOpenAllows(null, now, CapturePolicy.UNTIL_OFF, now, none))
+    assertTrue(CapturePolicy.appOpenAllows(0, now, 0, now, none))
+    assertFalse(CapturePolicy.appOpenAllows(0, now, CapturePolicy.UNTIL_OFF, now, none))
   }
 
   // Ruling: the pause is a wall-clock end time. The clock going back makes it last longer (fail closed); the clock going forward ends it early,
@@ -131,8 +157,7 @@ class CapturePolicyTest {
     val strongroom = "com.haroon.strongroom"
     assertFalse(CapturePolicy.allows(0, now, strongroom, emptySet()))
     assertEquals("Clipboard never saves from this app.", CapturePolicy.refusal(0, now, strongroom, emptySet()))
-    val refusedAt = CapturePolicy.refusedAt(CapturePolicy.allows(0, now, strongroom, emptySet()), now)
-    assertFalse(CapturePolicy.appOpenAllows(refusedAt, now, 0, now + 5_000, emptySet()))
+    assertFalse(CapturePolicy.appOpenAllows(afterRefusal(now), now, 0, now + 5_000, emptySet()))
     // Removing every listed app never lets Strongroom through.
     assertFalse(CapturePolicy.allows(0, now, strongroom, CapturePolicy.with(setOf(strongroom), strongroom, false)))
   }

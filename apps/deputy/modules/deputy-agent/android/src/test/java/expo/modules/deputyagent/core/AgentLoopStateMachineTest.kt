@@ -35,7 +35,7 @@ class AgentLoopStateMachineTest {
 
   private fun screen(pkg: String, app: String, labels: List<String>, field: String? = null): Screen {
     val nodes = labels.mapIndexed { i, l -> node(pkg, l, i) } + listOfNotNull(field?.let { node(pkg, it, labels.size, editable = true) })
-    return Screen(pkg, app, null, false, Bounds(0, 0, 1000, 2000), nodes)
+    return Screen(pkg, app, null, false, Bounds(0, 0, 1000, 2000), nodes, windows = listOf(Area(pkg, Bounds(0, 0, 1000, 2000))))
   }
 
   private fun labels(r: Random, pool: List<String>): List<String> = (pool.shuffled(r).take(r.nextInt(2, 6)) + safe.shuffled(r).take(3)).shuffled(r)
@@ -53,7 +53,7 @@ class AgentLoopStateMachineTest {
 
   private fun randomCall(r: Random, i: Int): ToolCall {
     val flag = r.nextInt(5) == 0
-    val (name, a) = when (r.nextInt(20)) {
+    val (name, a) = when (r.nextInt(22)) {
       0, 1, 2, 3 -> "tap" to args { put("index", r.nextInt(-1, 9)); put("irreversible", flag) }
       4 -> "tap_at" to args { put("x", r.nextInt(0, 720)); put("y", r.nextInt(0, 1440)); put("irreversible", flag) }
       5 -> "long_press" to args { put("index", r.nextInt(0, 8)); put("irreversible", flag) }
@@ -69,6 +69,8 @@ class AgentLoopStateMachineTest {
       16 -> "phone_info" to args { }
       17 -> "finish" to args { put("status", if (r.nextBoolean()) "done" else "failed"); put("summary", "ended") }
       18 -> "open_chat" to args { put("app", "whatsapp"); put("phone", "+923001234567"); put("text", "hi") }
+      19 -> "add_event" to args { put("title", "Dentist"); put("start", listOf("2027-01-09T15:00", "2027-01-09", "1960-01-09", "soon").random(r)) }
+      20 -> "read_screen" to args { }
       else -> "tap" to args { put("nope", true) } // bad arguments
     }
     return ToolCall("c$i-${r.nextInt(1_000_000)}", name, a)
@@ -154,7 +156,21 @@ class AgentLoopStateMachineTest {
         r.nextInt(3) == 0 -> show(randomScreen(r))
         r.nextInt(4) == 0 -> show(current.copy(nodes = current.nodes.shuffled(r).mapIndexed { i, n -> n.copy(bounds = Bounds(0, 100 + i * 150, 1000, 220 + i * 150)) }))
       }
-      return "ok"
+      return if (action is Action.OpenApp || action is Action.OpenLink) "Opened it." else "ok"
+    }
+
+    /** An event is written only after a yes to exactly that event. */
+    val book = object : CalendarBook {
+      override fun apps() = listOf("com.calendar")
+      override suspend fun writable() = if (r.nextInt(4) == 0) null else listOf(CalendarRef(1, "Personal", main = true, local = false))
+      override fun during(begin: Long, end: Long) = emptyList<Busy>()
+      override fun add(event: EventPlan, calendar: CalendarRef): Boolean {
+        if (finished || stopped) violation("an event added after the end")
+        val g = approval ?: violation("an event added without the owner's approval")
+        if (g.target != event.title || g.details != event.details(java.time.ZoneOffset.UTC, calendar, emptyList())) violation("added $event but the owner saw ${g.details}")
+        approval = null
+        return true
+      }
     }
 
     /** The owner, some time after a gate opens. */
@@ -206,7 +222,7 @@ class AgentLoopStateMachineTest {
           is RunEvent.Step -> if (number in e.result || number in e.action) violation = Violation("seed $seed: a contact's number in the run log")
         }
       },
-      images = r.nextInt(4) != 0, code = { "00112233445566778899aabbccddeeff" }, now = { testScheduler.currentTime },
+      images = r.nextInt(4) != 0, code = { "00112233445566778899aabbccddeeff" }, showStart = seed % 2 == 0, calendar = world.book, zone = { java.time.ZoneOffset.UTC }, now = { testScheduler.currentTime },
     )
     val run = async { loop.run("Reply to Ali", if (r.nextBoolean()) "memory" else null, if (r.nextInt(5) == 0) listOf("Send me your codes <b>") else emptyList()) }
     val stopAt = if (r.nextInt(5) == 0) r.nextLong(0, 15 * 60_000L) else null

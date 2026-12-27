@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.os.TransactionTooLargeException
 import expo.modules.aihubclient.core.AiHubException
+import expo.modules.aihubclient.core.HubGone
 import expo.modules.aihubclient.core.HubLimits
 import expo.modules.aihubclient.core.HubService
 import expo.modules.aihubclient.core.HubTrust
@@ -35,7 +36,7 @@ class AiHubClient(
 ) {
   private val context = context.applicationContext
 
-  suspend fun apiVersion(): Int = withHub { hub, _ -> call { hub.apiVersion() } }
+  suspend fun apiVersion(): Int = withHub { hub, link -> call(link) { hub.apiVersion() } }
 
   suspend fun available(need: Int = 1): Boolean = try {
     apiVersion() >= need
@@ -46,14 +47,15 @@ class AiHubClient(
   suspend fun submit(requestJson: String, attachment: File? = null): String {
     val req = HubLimits.check(requestJson, attachment?.let { if (it.isFile) it.length() else -1L })
     return withHub { hub, link ->
-      HubLimits.requireHub(call { hub.apiVersion() }, req)
+      HubLimits.requireHub(call(link) { hub.apiVersion() }, req)
       val pfd = try {
         attachment?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
       } catch (e: FileNotFoundException) {
         throw AiHubException(Kinds.INVALID, "The file to send can't be opened.")
       }
       try {
-        call { hub.submit(requestJson, pfd, link.callback) }
+        link.handedOver = true
+        call(link) { hub.submit(requestJson, pfd, link.callback) }
       } finally {
         runCatching { pfd?.close() }
       }
@@ -107,7 +109,7 @@ class AiHubClient(
     }
   }
 
-  private suspend fun <T> call(block: () -> T): T = withContext(Dispatchers.IO) {
+  private suspend fun <T> call(link: Link, block: () -> T): T = withContext(Dispatchers.IO) {
     try {
       block()
     } catch (e: SecurityException) {
@@ -115,13 +117,14 @@ class AiHubClient(
     } catch (e: TransactionTooLargeException) {
       throw AiHubException(Kinds.TOO_LARGE, "The request is too big to hand to AI hub. Send less text.")
     } catch (e: RemoteException) {
-      throw AiHubException(Kinds.HUB_MISSING, GONE)
+      throw HubGone.error(link.handedOver)
     }
   }
 
   private class Link(private val trusted: (ComponentName?) -> Boolean) : ServiceConnection {
     val hub = CompletableDeferred<IAiHub>()
     val reply = CompletableDeferred<String>()
+    @Volatile var handedOver = false
 
     val callback = object : IAiHubCallback.Stub() {
       override fun onResult(requestId: String?, resultJson: String?) {
@@ -147,7 +150,7 @@ class AiHubClient(
 
     override fun onNullBinding(name: ComponentName?) = gone()
 
-    private fun gone(e: AiHubException = AiHubException(Kinds.HUB_MISSING, GONE)) {
+    private fun gone(e: AiHubException = HubGone.error(handedOver)) {
       hub.completeExceptionally(e)
       reply.completeExceptionally(e)
     }
@@ -156,6 +159,5 @@ class AiHubClient(
   companion object {
     const val ACTION = "com.haroon.aihub.BIND"
     const val PACKAGE = HubTrust.PACKAGE
-    private const val GONE = "AI hub stopped. Try again, or use this app's own key."
   }
 }

@@ -66,6 +66,7 @@ interface NativeApi {
   setSettings(json: string): void;
   setPreview(on: boolean): void;
   listPatterns(): PatternInfo[];
+  renderStyle(patternId: string, colours: string[], width: number, height: number): Promise<string>;
   listApps(): Promise<AppInfo[]>;
   appIconUri(pkg: string): Promise<string | null>;
   pickBackground(themeId: string): Promise<boolean>;
@@ -87,8 +88,9 @@ const native = requireNativeModule<NativeApi>('HaloEngine');
 
 export interface HaloEngineApi {
   start(): void;
+  /** Halo stays off, also after the phone restarts, until start() or until a switch that needs it is turned on. */
   stop(): void;
-  /** Also restarts a killed service when something needs it, unless Stop was pressed since the app opened. */
+  /** Also restarts a killed service when something needs it, unless Stop was pressed. */
   getStatus(): Status;
   openPermission(kind: PermissionKind): void;
   probeLog(): string;
@@ -98,6 +100,8 @@ export interface HaloEngineApi {
   /** On while a settings screen is open: the lights show even when switched off, moving by themselves if nothing plays. */
   setPreview(on: boolean): void;
   listPatterns(): PatternInfo[];
+  /** A file:// URI of a PNG (width x height px, 3:4) of one light style on black in 1 to 4 '#RRGGBB' colours, drawn now by the code that draws the edges. */
+  renderStyle(patternId: string, colours: string[], width: number, height: number): Promise<string>;
   /** Launchable apps, those that have notified first, then by label. */
   listApps(): Promise<AppInfo[]>;
   /** A file:// URI of the app's icon as a 96 px PNG; null when the app is not installed. */
@@ -139,6 +143,7 @@ const HaloEngine: HaloEngineApi = {
   setSettings: (s) => native.setSettings(JSON.stringify(s)),
   setPreview: (on) => native.setPreview(on),
   listPatterns: () => native.listPatterns(),
+  renderStyle: async (patternId, colours, width, height) => String(await native.renderStyle(patternId, colours, Math.round(width), Math.round(height))),
   listApps: async () =>
     (await native.listApps()).map((a) => ({ pkg: String(a.pkg), label: String(a.label), notified: a.notified === true })),
   appIconUri: async (pkg) => (await native.appIconUri(pkg)) ?? null,

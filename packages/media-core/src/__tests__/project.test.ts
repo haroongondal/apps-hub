@@ -92,9 +92,10 @@ test('projectProblem: empty, too many clips, too long, or fine', () => {
 const info = (tracks: MediaInfo['tracks'], durationS = 12.37): MediaInfo =>
   ({ id: 'content://v', name: 'v.mp4', bytes: 1, durationS, container: 'mp4', tracks });
 
-test('sourceFrom: display size after turning, length floored to a tenth, sound noted', () => {
+// Both probes (Probe.kt and probe.ts) give the shown size with the turn beside it, as here.
+test('sourceFrom: a clip filmed upright stays tall, length floored to a tenth, sound noted', () => {
   const s = sourceFrom(info([
-    { index: 0, kind: 'video', codec: 'h264', width: 1920, height: 1080, fps: 60, rotation: 90 },
+    { index: 0, kind: 'video', codec: 'h264', width: 1080, height: 1920, fps: 60, rotation: 90 },
     { index: 1, kind: 'audio', codec: 'aac' },
   ]));
   assert.deepEqual(s, { uri: 'content://v', name: 'v.mp4', durationS: 12.3, width: 1080, height: 1920, fps: 60, hasAudio: true });
@@ -109,6 +110,11 @@ test('sourceFrom: no picture, or shorter than a tenth, gives nothing', () => {
 test('parseDraft: round-trips a project', () => {
   const p = splitAt(two(), 3.5, 'x');
   assert.deepEqual(parseDraft(JSON.stringify(p)), p);
+});
+
+test('parseDraft: keeps the chosen shape; a shape this build does not know goes back to as filmed', () => {
+  assert.equal(parseDraft(JSON.stringify({ ...two(), shape: '1:1' }))?.shape, '1:1');
+  assert.deepEqual(parseDraft(JSON.stringify({ ...two(), shape: '4:3' })), two());
 });
 
 test('parseDraft: anything malformed gives nothing', () => {

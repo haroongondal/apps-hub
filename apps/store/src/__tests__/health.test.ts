@@ -10,6 +10,7 @@ import {
   accessibilitySeen,
   appHealth,
   healthApps,
+  healthPill,
   listenerSeen,
   needsAutostart,
   parseHealthRow,
@@ -184,4 +185,29 @@ test('the native sibling table covers every installable app with the same packag
 test("the background update check's pinned key is the Store's pinned key", () => {
   const kt = fs.readFileSync(path.join(import.meta.dirname, '../../modules/store-installer/android/src/main/java/expo/modules/storeinstaller/core/UpdateNotices.kt'), 'utf8');
   assert.equal(/const val SIGNING_CERT_SHA256 = "([0-9a-f]{64})"/.exec(kt)?.[1], SIGNING_CERT_SHA256);
+});
+
+// L2: Halo's accessibility service is the Notch, which is optional: off is not a missing setting.
+test('L2: an optional feature that is off is not a warning', () => {
+  const settings = { accessibility: '', listeners: HALO_LISTENER };
+  const report = parseHealthRow([row({ app_id: 'halo', accessibility: 0, listener: 1, ai_source: 'none' })], 'halo', NOW);
+  for (const r of [report, null]) {
+    const halo = appHealth(app('halo'), 'Halo', settings, r);
+    assert.equal(halo.needsLook, false);
+    assert.deepEqual([halo.lines[0].label, halo.lines[0].tone, halo.lines[0].fix], ['Notch: off', 'neutral', 'accessibility']);
+    assert.match(halo.lines[0].todo ?? '', /^Only if you want the Notch.*tap Notch/);
+  }
+  assert.equal(appHealth(app('halo'), 'Halo', { ...settings, listeners: '' }, report).needsLook, true, 'the listener is still needed');
+  assert.equal(appHealth(app('deputy'), 'Deputy', { accessibility: '', listeners: null }, null).needsLook, true, 'not optional');
+});
+
+// S3: the Store cannot read Autostart, so it never says All set while that is unchecked and the steps were not opened.
+test('S3: no All set while Autostart is unchecked', () => {
+  assert.deepEqual(healthPill(app('netlens'), false, false), { label: 'Check Autostart', tone: 'neutral' });
+  assert.deepEqual(healthPill(app('netlens'), false, true), { label: 'All set', tone: 'ok' });
+  assert.deepEqual(healthPill(app('strongroom'), false, false), { label: 'All set', tone: 'ok' });
+  assert.deepEqual(healthPill(app('halo'), true, true), { label: 'Needs a look', tone: 'warn' });
+  const screen = fs.readFileSync(path.join(import.meta.dirname, '../HealthScreen.tsx'), 'utf8');
+  assert.match(screen, /healthPill\(app, health\.needsLook, steps\.includes\(app\.id\)\)/);
+  assert.match(screen, /Store cannot check Autostart on this phone\./);
 });

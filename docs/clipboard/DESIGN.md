@@ -64,7 +64,9 @@ clip from anywhere.
   status bar, never under the keyboard) and the spot persists for the next
   keyboards and restarts; a tap without a drag opens the panel as before
   (owner, 2026-11-13: the fixed spot covered app content while typing). Tapping
-  it opens a panel just above the keyboard listing recent text clips; tapping a
+  it first reads the clipboard (§4), so a copy no signal announced is already
+  listed, then opens a panel just above the keyboard with recent text clips,
+  pinned ones first; tapping a
   clip **pastes it into the focused field** (`setPrimaryClip` then
   `ACTION_PASTE` on `findFocus(FOCUS_INPUT)`; if that fails the clip stays on
   the clipboard with a toast). Both windows are `FLAG_NOT_FOCUSABLE` so the
@@ -78,9 +80,9 @@ clip from anywhere.
   later in the bubble panel. The row goes at once; "Clip deleted" with Undo
   stays 5 s and the delete is committed then or when the app leaves the
   screen. Screen readers get the same as a "Delete" accessibility action.
-  Deleting the newest clip remembers its fingerprint so the same clipboard
-  isn't saved again on the next open (not for hidden clips, which have no
-  stored text, until Phase 3).
+  Deleting keeps nothing of the clip: a copy is judged once (§4), so what was
+  saved and deleted is never saved again, hidden clips included. Copying the
+  same thing again later saves it again.
 
 ## 3. Goals, non-goals, anti-goals
 
@@ -125,6 +127,38 @@ clip from anywhere.
    Deputy's Stop chip), reads `getPrimaryClip()` while it has focus, then
    removes it. Opening the bubble panel also reads the current clip, so the
    latest copy is never missed even if no signal fired.
+
+**Every read goes through one gate** (`ClipStore.read` and `maySave`: an
+announced copy, the app opening, the bubble opening). An event that looks like
+a copy can be a click that copied nothing, and on opening the copy's app is
+unknown, so the clipboard's own copy time decides before the content is read.
+Refused: a copy made while a never-save app was in front, and any copy up to the
+*settled mark* or the end of a timed pause. The mark (`settled_at`) is one time
+in the app's prefs: the latest of a copy that was judged (saved, or a repeat of
+the last clip; a picture once its bytes are in), a clip Clipboard put back
+itself, a refused copy (plus 2 s) and the owner's Resume. A delete does not move
+it, so a copy not read yet is still saved. It holds no text and no hash, is
+never cleared, only moved on, and comes back to now when the clock went back.
+
+Known limits:
+- A copy time ahead of a clock that was set back is refused until the clock
+  passes it, then judged like a new one.
+- After a clock set back, the first copy can be missed if no window changed
+  before it.
+- After a clock that ran ahead is corrected, a copy whose time falls inside old
+  never-save times is not saved.
+- At the update from version 13, a copy not read yet can be skipped once.
+- In split screen, copying a clip again during the 5 s of its Undo counts as a
+  repeat, so it is deleted with it.
+
+The bubble's list waits for its read, at most 0.6 s; with no focus by then it
+opens without the new copy and the next tap tries again. What the person sees:
+- Ordinary text, however long ago it was copied: first after the pinned clips.
+- Marked sensitive, or only a code: not in the bubble; the app lists "Password ·
+  hidden" or "Code · hidden", without its text, and the code's row goes 10
+  minutes after it was saved.
+- An image: in the app only. During a pause: nothing is read.
+- With Android's "Show clipboard access" on, its notice shows on the read.
 
 Images: the clip holds a content URI whose read grant is temporary, so the
 bytes are copied into app storage at capture time. Limit 25 MB per item; a
@@ -242,7 +276,8 @@ depends on S3.)*
   both the in-memory last fingerprint and the "dismissed" fingerprint blocked
   every path. Now the dismissed fingerprint only blocks the open-the-app read
   (`core/CaptureGate.kt`, JVM-tested) and deleting the newest clip clears the
-  last fingerprint. Verified on the emulator.
+  last fingerprint. Verified on the emulator. (Replaced on 2026-12-27 by the
+  settled mark in §4: the one fingerprint let other deleted clips return.)
 - Still open: S3 for WhatsApp; S5 (survived a package update and ~3 h with
   Autostart on, not yet a full day); the cold-start lost keystroke (not seen
   on the phone).

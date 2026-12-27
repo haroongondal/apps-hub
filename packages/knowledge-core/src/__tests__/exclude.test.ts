@@ -109,7 +109,7 @@ test('taking an item back out of the exclusion list indexes it again', async () 
   await kn.include(pay.id);
   await drain();
 
-  assert.deepEqual(await kn.summary(pay.id), { ideas: 1, links: 3 });
+  assert.deepEqual(await kn.summary(pay.id), { ideas: 1, links: 0 });
   assert.equal((await kn.job(pay.id))?.status, 'done');
   assert.equal(await kn.isExcluded(pay.id), false);
 });

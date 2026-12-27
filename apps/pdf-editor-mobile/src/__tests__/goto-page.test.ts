@@ -67,3 +67,12 @@ test('Back leaves at once when the page reports no change, and asks when it repo
   assert.match(editor, /leaveAsk\.current = setTimeout\(\(\) => \{ leaveAsk\.current = null; confirmLeave\(\); \}, LEAVE_ASK_MS\);\s*webRef\.current\?\.injectJavaScript\(ASK_CHANGED\);/);
   assert.match(editor, /case 'changed':\s*if \(!leaveAsk\.current\) break;\s*clearTimeout\(leaveAsk\.current\);\s*leaveAsk\.current = null;\s*if \(msg\.changed\) confirmLeave\(\);\s*else router\.back\(\);/);
 });
+
+test('a PDF from the library opens to read, a scan sent to the editor opens to edit', () => {
+  const read = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', file), 'utf8');
+  const editor = read('app/editor.tsx');
+  assert.match(editor, /useState\(params\.edit === '1'\)/);
+  assert.match(editor, /uri: assetUri \+ startHash/);
+  assert.match(read('src/scan/export.ts'), /pathname: '\/editor'[^\n]*edit: '1'/);
+  assert.doesNotMatch(read('src/library/open-item.ts'), /edit:/);
+});

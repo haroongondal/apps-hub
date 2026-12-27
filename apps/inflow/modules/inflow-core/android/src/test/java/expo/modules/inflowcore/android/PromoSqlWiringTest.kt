@@ -14,7 +14,7 @@ class PromoSqlWiringTest {
 
   @Test fun everyQueryUsesTheSamePromoKeys() {
     val c = SqlItemStore.Companion
-    for (sql in listOf(c.HOME_CONVERSATIONS_SQL, c.HOME_IMPORTANT_SQL, c.statsSql(true), c.contactsSql(false, false), c.contactsSql(true, true), c.PROMOTIONS_SQL, c.SMS_PROMOTION_SQL)) {
+    for (sql in listOf(c.HOME_CONVERSATIONS_SQL, c.HOME_IMPORTANT_SQL, c.HOME_ALERTS_SQL, c.ALERTS_COUNT_SQL, c.statsSql(true), c.contactsSql(false, false), c.contactsSql(true, true), c.PROMOTIONS_SQL, c.SMS_PROMOTION_SQL)) {
       assertTrue(sql, sql.contains(c.PROMO_KEYS))
     }
     assertTrue(!c.statsSql(false).contains(c.PROMO_KEYS))

@@ -1,4 +1,5 @@
 import { planSource, transcribeInChunks, type ContentPort, type Segment, type TranscribeSource } from '@apps-hub/knowledge-core';
+import type { Item } from '@apps-hub/library-core';
 import { ScanStore } from '@apps-hub/scan-core';
 import { AudioChunks } from 'audio-chunks';
 import { File, Paths } from 'expo-file-system';
@@ -7,6 +8,7 @@ import { openLibrary } from '../library/open-library';
 import { itemFile } from '../library/paths';
 
 import { ai } from './ai';
+import { madeHere } from './labels';
 import { pieceStore } from './piece-store';
 import { scanSegments } from './scan-text';
 import { hubLanguage, pieceKey, readLanguage, type LanguageChoice, type LanguageFile } from './transcribe-language';
@@ -37,6 +39,18 @@ export function audioFile(itemId: string): { file: File; ext: AudioExt } {
     if (file.exists) return { file, ext };
   }
   return { file: itemFile(itemId, 'audio.m4a'), ext: 'm4a' };
+}
+
+const WRITTEN = 'written.txt';
+
+/** Keeps when an item was written or recorded (for a recording, its end), since "tomorrow" in it counts from then; null says nobody knows. */
+export const setWritten = (itemId: string, at: number | null): void => itemFile(itemId, WRITTEN).write(String(at ?? ''));
+
+/** Null when it is not known: shared, imported without a date, edited on another day, or made before this was kept. */
+export function writtenAt(item: Pick<Item, 'id' | 'kind' | 'title' | 'createdAt'>): number | null {
+  const file = itemFile(item.id, WRITTEN);
+  if (file.exists) return Number(file.textSync()) || null;
+  return item.kind === 'audio' && madeHere(item.title) ? item.createdAt : null;
 }
 
 interface Piece {
@@ -121,7 +135,7 @@ export const content: ContentPort = {
       if (!file.exists) throw new Error('The image is missing from this device.');
       return [{ text: await ai.readImage(file), locator: null }];
     }
-    // A scan has text only after the owner tapped Make searchable; it is cited by page, like a PDF.
+    // A scan has text only after the owner tapped Read for Ask; it is cited by page, like a PDF.
     if (item.kind === 'scan') return scanSegments(await (await scanStore()).pageTexts(item.id));
     if (item.kind === 'pdf') {
       const pages = itemFile(item.id, 'pages.json');

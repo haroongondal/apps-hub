@@ -25,6 +25,18 @@ class CleanupTest {
 
   private fun ids(gs: List<CleanupGroup>, kind: CleanupKind) = gs.filter { it.kind == kind }.map { g -> g.members.map { it.id }.toSet() }.toSet()
 
+  // An old family print is soft in every photo of it, and the photo may be the only copy.
+  @Test
+  fun aPhotoOfAnOldPrintIsNeverOfferedAsBlurry() {
+    val soft = photo(1, lap = 40f)
+    val gs = groups(listOf(soft, photo(2, lap = 40f).copyAsPrint(), photo(3)))
+    assertEquals(setOf(setOf(1L)), ids(gs, CleanupKind.BLURRY))
+    val two = photo(4, 77L).copyAsPrint() to photo(5, 77L)
+    assertEquals("copies of it are still found", setOf(setOf(4L, 5L)), ids(groups(two.toList()), CleanupKind.COPIES))
+  }
+
+  private fun CleanupPhoto.copyAsPrint() = CleanupPhoto(id, vec, scores, bytes, takenAt, pixels, relativePath, print = true)
+
   @Test
   fun copiesGroupResizedNotOthers() {
     val noisy = hex("fffffde5fdffd3d7")

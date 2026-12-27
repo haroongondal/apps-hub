@@ -1,7 +1,8 @@
-import { AiError, locatorLabel, type Job, type MinutesAction, type MinutesPoint, type Source } from '@apps-hub/knowledge-core';
+import { AiError, locatorLabel, type Job, type Minutes, type MinutesAction, type MinutesPoint, type Source } from '@apps-hub/knowledge-core';
 import type { ItemKind } from '@apps-hub/library-core';
 import type { Tone } from '@apps-hub/ui';
 
+import { withoutBox } from './checklist.ts';
 import { HUB_COPY, WAITING_LINE, type HubState } from './hub-state.ts';
 
 const MAX_TITLE = 80;
@@ -9,7 +10,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 export function noteTitle(text: string): string {
   const line = text.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
-  const chars = Array.from(line.replace(/^#+\s*/, '').replace(/[\x00-\x1f\x7f-\x9f]/g, ''));
+  const chars = Array.from(withoutBox(line).replace(/^#+\s*/, '').replace(/[\x00-\x1f\x7f-\x9f]/g, ''));
   if (chars.length === 0) return 'Untitled note';
   return chars.length > MAX_TITLE ? `${chars.slice(0, MAX_TITLE - 1).join('').trimEnd()}…` : chars.join('');
 }
@@ -20,6 +21,9 @@ export function captureTitle(kind: keyof typeof CAPTURED, at: Date): string {
   const time = `${at.getDate()} ${MONTHS[at.getMonth()]} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   return `${CAPTURED[kind]}, ${time}`;
 }
+
+/** A recording that still carries the name captureTitle gave it, so Nexus made it, at the time the item was saved. */
+export const madeHere = (title: string): boolean => /^(?:Voice note|Meeting), \d{1,2} [A-Z][a-z]{2} \d\d:\d\d$/.test(title);
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -41,7 +45,10 @@ export function jobLabel(
 ): { label: string; tone: Tone } {
   if (keptOut) return { label: 'Not in Nexus', tone: 'neutral' };
   if (!job) return { label: 'Not processed yet', tone: 'neutral' };
-  if (job.status === 'done') return { label: `${plural(found.ideas, 'idea')}, ${plural(found.links, 'link')}`, tone: 'ok' };
+  if (job.status === 'done') {
+    const label = [found.ideas && plural(found.ideas, 'idea'), found.links && plural(found.links, 'link')].filter(Boolean).join(', ') || 'Ready';
+    return job.error ? { label: `${label}. ${job.error}`, tone: 'warn' } : { label, tone: 'ok' };
+  }
   if (job.status === 'failed') {
     const why = job.error === WAITING_LINE ? 'AI hub never answered. Check AI hub and your connection, then try again' : (job.error ?? 'unknown error').replace(RETRY_PROMISE, '');
     return { label: `Couldn't process it: ${why}`, tone: 'danger' };
@@ -50,6 +57,9 @@ export function jobLabel(
   if (job.status === 'queued' && job.error) return { label: job.error, tone: 'warn' };
   return { label: `${WORKING[job.stage as Exclude<Job['stage'], 'done'>](kind)}…`, tone: 'accent' };
 }
+
+/** Failed, or finished with a stretch of a long recording left out. */
+export const canRetry = (job: Job | null): boolean => job?.status === 'failed' || (job?.status === 'done' && job.error !== null);
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -64,12 +74,15 @@ export function minutesDetail(p: MinutesPoint & Partial<Pick<MinutesAction, 'own
   return [p.owner, p.due, p.cites.map((c) => clockTime(c.startSec)).join(', ')].filter(Boolean).join(' · ');
 }
 
+export const missingLine = (gaps: NonNullable<Minutes['missing']>): string => gaps.map((g) => `${clockTime(g.startSec)} to ${clockTime(g.endSec)}`).join(' and ');
+
 export const seekTo = (p: MinutesPoint): number => p.cites[0].startSec;
 
 // The queue's own messages promise a later retry; minutes, Ask and the CV maker run only on a tap, so they say what to do instead.
 export function actionError(err: unknown): string {
   if (err instanceof AiError && err.kind === 'rate') return 'AI hub is busy. Wait a minute, then try again.';
   if (err instanceof AiError && (err.kind === 'offline' || err.kind === 'unanswered')) return 'AI hub did not answer. Check your connection, then try again.';
+  if (err instanceof AiError && err.kind === 'timeout') return `${err.message} Wait a moment, then try again.`;
   const message = err instanceof Error ? err.message : String(err);
   return RETRY_PROMISE.test(message) ? `${message.replace(RETRY_PROMISE, '')} Wait a moment, then try again.` : message;
 }

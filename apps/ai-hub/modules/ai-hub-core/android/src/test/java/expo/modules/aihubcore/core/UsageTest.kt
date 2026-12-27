@@ -22,6 +22,13 @@ class UsageTest {
     assertEquals(emptyMap<String, Map<String, UsageCount>>(), base.apps)
   }
 
+  @Test fun aRemovedAppLosesItsTotalsAndItsDaysAndNoOtherAppDoes() {
+    val both = usage.recordJob("com.haroon.nexus", "chat", 100, JobCount(1)).record("com.haroon.testapp", "groq", 3, 4, 400).recordJob("com.haroon.testapp", "chat", 100, JobCount(1))
+    val left = both.without("com.haroon.testapp")
+    assertEquals(usage.recordJob("com.haroon.nexus", "chat", 100, JobCount(1)), left)
+    assertEquals("an app it has never heard of", left, left.without("com.haroon.other"))
+  }
+
   @Test fun roundTrip() {
     assertEquals(usage, Usage.fromJson(usage.toJson()))
   }

@@ -10,7 +10,7 @@ export interface Clip {
   text: string | null;
   mime: string | null;
   source: string | null;
-  /** An accessibility event type, or "app" when the app read the clipboard on open. */
+  /** An accessibility event type, or "app" when the clipboard was read as the app or the bubble opened. */
   via: string;
   grabMs: number | null;
   /** Pinned clips are listed first and stay until deleted, except a one-time code, which goes after 10 minutes. */
@@ -41,7 +41,7 @@ interface ClipboardCoreApi {
   copyText(text: string): void;
   /** Opens an http(s) link, the dialer for a tel: uri, or the map for a geo: query; anything else is refused. False when nothing opened. */
   openAction(uri: string): boolean;
-  /** When saving is paused until, in ms since 1970: 0 when not paused, a huge number for "until I turn it back on". */
+  /** When saving is paused until, in ms since 1970: a past time or 0 when not paused, a huge number for "until I turn it back on". */
   getPausedUntil(): number;
   /** Pauses saving: '10m', '1h' or 'until-resumed'. Returns the end time. */
   pauseSaving(choice: string): number;

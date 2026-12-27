@@ -4,6 +4,7 @@ import android.database.Cursor
 import expo.modules.inflowcore.core.Channel
 import expo.modules.inflowcore.core.Direction
 import expo.modules.inflowcore.core.LedgerStore
+import expo.modules.inflowcore.core.MoneyTotals
 import expo.modules.inflowcore.android.LedgerSql.PUSH_SOURCE
 import expo.modules.inflowcore.core.Parsed
 import expo.modules.inflowcore.core.Payment
@@ -153,46 +154,13 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
 
   override fun undecided(): List<Txn> = txns("t.own_set = 0 AND t.pair_id IS NULL")
 
-  /** Own transfers left out; per account and currency, never converted. */
-  fun money(from: Long, to: Long): Map<String, Any> {
-    val accounts = db.rawQuery(
-      "SELECT account, currency, SUM(CASE direction WHEN 'IN' THEN amount_minor ELSE 0 END), " +
-        "SUM(CASE direction WHEN 'OUT' THEN amount_minor ELSE 0 END), COUNT(*) " +
-        "FROM txns WHERE own = 0 AND at >= ? AND at < ? GROUP BY account, currency ORDER BY account, currency",
-      from, to,
-    ).use { c ->
-      buildList {
-        while (c.moveToNext()) {
-          add(mapOf("account" to c.getString(0), "currency" to c.getString(1), "moneyIn" to c.getLong(2), "moneyOut" to c.getLong(3), "count" to c.getInt(4)))
-        }
-      }
-    }
-    // Money out only. A transaction nobody has sorted yet (no AI result) is not in any category.
-    val categories = db.rawQuery(
-      "SELECT category, currency, SUM(amount_minor), COUNT(*) FROM txns " +
-        "WHERE own = 0 AND direction = 'OUT' AND category IS NOT NULL AND at >= ? AND at < ? " +
-        "GROUP BY category, currency ORDER BY SUM(amount_minor) DESC, category",
-      from, to,
-    ).use { c ->
-      buildList {
-        while (c.moveToNext()) add(mapOf("category" to c.getString(0), "currency" to c.getString(1), "total" to c.getLong(2), "count" to c.getInt(3)))
-      }
-    }
-    // Every person or shop, both directions; own transfers are one row with no name. A blank name is "Unknown" on screen.
-    // Grouped ignoring case; the name shown is the spelling of the newest row (SQLite takes the bare columns from the single MAX(at) row).
-    val parties = db.rawQuery(PARTIES_SQL, from, to).use { c ->
-      buildList {
-        while (c.moveToNext()) {
-          add(
-            mapOf(
-              "name" to c.str(0)?.ifEmpty { null }, "own" to (c.getInt(1) != 0), "currency" to c.getString(2),
-              "moneyIn" to c.getLong(3), "moneyOut" to c.getLong(4), "count" to c.getInt(5),
-            ),
-          )
-        }
-      }
-    }
-    return mapOf("accounts" to accounts, "categories" to categories, "parties" to parties)
+  /** The Money tab's numbers for `from <= at < to`, added up by MoneyTotals (Ask AI's totals come from the same rows and the same function). */
+  fun money(from: Long, to: Long): Map<String, Any> = MoneyTotals.of(between(from, to)).let { m ->
+    mapOf(
+      "accounts" to m.accounts.map { mapOf("account" to it.account, "currency" to it.currency, "moneyIn" to it.moneyIn, "moneyOut" to it.moneyOut, "count" to it.count) },
+      "categories" to m.categories.map { mapOf("category" to it.category, "currency" to it.currency, "total" to it.total, "count" to it.count) },
+      "parties" to m.parties.map { mapOf("name" to it.name, "own" to it.own, "currency" to it.currency, "moneyIn" to it.moneyIn, "moneyOut" to it.moneyOut, "count" to it.count) },
+    )
   }
 
   /** All-time totals with one person or shop (null name = Unknown), or of own transfers when own. */
@@ -322,13 +290,8 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
     const val REPEAT_HISTORY_SQL = "SELECT COALESCE(label, counterparty), amount_minor, currency, at FROM txns " +
       "WHERE direction = 'OUT' AND own = 0 AND at >= ? AND trim(COALESCE(label, counterparty, '')) <> '' ORDER BY at, id"
     const val COUNTERPARTIES_SQL = "SELECT counterparty FROM txns WHERE counterparty IS NOT NULL AND id <> ? UNION SELECT label FROM txns WHERE label IS NOT NULL AND id <> ?"
-    // The name a person or shop is shown under: the AI's clean name, else the bank's text. Grouping and matching use its lower() (shortcut: lower() folds ASCII only, which covers the names seen so far).
-    const val PARTY = "COALESCE(label, counterparty, '')"
+    // The name a person or shop is shown under (MoneyTotals.partyKey is the same key): the AI's clean name, else the bank's text, matched by its lower() (shortcut: lower() folds ASCII only, which covers the names seen so far).
     const val PARTY_KEY_T = "lower(COALESCE(t.label, t.counterparty, ''))"
     const val PARTY_CLAUSE = "t.own = 0 AND $PARTY_KEY_T = lower(?)"
-    const val PARTIES_SQL = "SELECT CASE WHEN own = 1 THEN NULL ELSE $PARTY END, own, currency, " +
-      "SUM(CASE direction WHEN 'IN' THEN amount_minor ELSE 0 END), SUM(CASE direction WHEN 'OUT' THEN amount_minor ELSE 0 END), COUNT(*), MAX(at) " +
-      "FROM txns WHERE at >= ? AND at < ? GROUP BY own, CASE WHEN own = 1 THEN '' ELSE lower($PARTY) END, currency " +
-      "ORDER BY SUM(amount_minor) DESC, 1"
   }
 }

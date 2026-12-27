@@ -111,3 +111,18 @@ test('probing is bounded to 8 at a time by default', async () => {
   await connectBestRelay(nodes, new LatencyProber(probe), { failedIds: new Set(), maxAttempts: 1, tryConnect: async () => 'connected' });
   assert.equal(peak, 8);
 });
+
+test('every try is reported before it starts, with how many the pass will make', async () => {
+  const seen: string[] = [];
+  const nodes = [relay(1), relay(2), relay(3), relay(4)];
+  await connectRankedRelay(nodes, {
+    failedIds: new Set([nodes[0]!.id]),
+    maxAttempts: 6,
+    onAttempt: (attempt, total) => seen.push(`${attempt} of ${total}`),
+    tryConnect: async (node) => {
+      seen.push(node.hostName);
+      return node.hostName === 'relay-3' ? 'connected' : 'failed';
+    },
+  });
+  assert.deepEqual(seen, ['1 of 3', 'relay-2', '2 of 3', 'relay-3']);
+});

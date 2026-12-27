@@ -47,7 +47,7 @@ function rng(seed: number) {
 }
 type R = ReturnType<typeof rng>;
 
-const HUB_KINDS = ['hub-missing', 'not-allowed', 'version', 'no-key', 'too-large', 'invalid', 'busy', 'cancelled', 'timeout', 'provider-error'];
+const HUB_KINDS = ['hub-missing', 'not-allowed', 'version', 'no-key', 'too-large', 'invalid', 'busy', 'cancelled', 'timeout', 'dropped', 'provider-error'];
 const secret = (r: R) => `SECRET-${r.int(1e9)}`;
 
 function chatReq(r: R, words: string[]): ChatRequest {

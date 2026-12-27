@@ -42,6 +42,7 @@ object Reel {
   const val TITLE_MAX = 40
   const val SUB_MAX = 40
   val EASES = setOf("linear", "out", "inout")
+  // The two dips are only in plans saved before 2026-12-27; they are drawn as plain cuts.
   val TRANSITIONS = setOf("cut", "dip-black", "dip-white", "crossfade", "slide", "zoom", "whip")
   val OVERLAY_KINDS = setOf("crossfade", "slide", "zoom", "whip")
   const val WHIP_LIFT = 0.25
@@ -98,7 +99,6 @@ object Reel {
     var over: Layer? = null
     var tint: Tint? = null
     val out = reel.transitions.getOrNull(i)
-    val into = if (i > 0) reel.transitions.getOrNull(i - 1) else null
     if (out != null && out.durS > 0 && local > dur - out.durS) {
       val u = (local - (dur - out.durS)) / out.durS
       val next = Layer(i + 1, reel.shots[i + 1].from, 1.0, 0.0, 1.0)
@@ -113,11 +113,7 @@ object Reel {
           over = next.copy(dx = 1 - ease("inout", u), blur = if (u > 0.15 && u < 0.85) 1.0 else 0.0)
           if (kotlin.math.abs(local - (dur - out.durS / 2)) < 1.0 / plan.fps) tint = Tint("white", WHIP_LIFT)
         }
-        "dip-black", "dip-white" -> tint = Tint(if (out.kind == "dip-white") "white" else "black", min(1.0, 2 * u))
       }
-    }
-    if (into != null && (into.kind == "dip-black" || into.kind == "dip-white") && into.durS > 0 && local < into.durS / 2) {
-      tint = Tint(if (into.kind == "dip-white") "white" else "black", 1 - local / (into.durS / 2))
     }
     val outro = reel.outro
     if (outro != null && i == plan.clips.size - 1 && local > dur - outro.durS) {
@@ -142,11 +138,12 @@ object Reel {
     return frame(plan, reel, i, time - starts[i])
   }
 
-  // The music's gain at time t of the reel: fade in from the start, fade out to the music's end.
+  // The music's gain at time t of the reel: fade in from the start, fade out to the music's end. A song that starts again
+  // (several pieces that touch) is one stretch of music.
   fun musicGain(plan: ComposePlan, reel: ReelBlock?, t: Double): Double {
-    val m = plan.music.firstOrNull() ?: return 1.0
-    if (reel == null) return 1.0
-    val len = m.outS - m.inS
+    if (reel == null || plan.music.isEmpty()) return 1.0
+    val last = plan.music.last()
+    val len = last.startS + last.outS - last.inS - plan.music.first().startS
     if (t < 0 || t > len) return 0.0
     val fin = if (reel.fadeInS > 0) min(1.0, t / reel.fadeInS) else 1.0
     val fout = if (reel.fadeOutS > 0) min(1.0, (len - t) / reel.fadeOutS) else 1.0
@@ -173,7 +170,7 @@ object Reel {
     "mono" to round6(grade(saturate(0.0), 1.08, d(1.0, 1.0, 1.0), d(0.0, 0.0, 0.0))),
   )
 
-  // The look, then darkening (the title card's photo), then a dip or the ending toward black or white, as one
+  // The look, then darkening (the title card's photo), then a whip's lift or the ending toward black or white, as one
   // column-major 4x4 matrix for Media3's RgbMatrix (RGBA; the offsets sit in the last column).
   fun colourMatrix(look: String, darken: Double, tint: Tint?): FloatArray {
     val m = LOOKS[look] ?: LOOKS.getValue("natural")
@@ -204,17 +201,16 @@ object Reel {
     return m
   }
 
-  // Where an overlay layer sits on the output frame: alpha, size (1 = the whole frame) and the centre's x in device
-  // coordinates (a slide starts one frame width to the right, which is 2 in device coordinates).
-  data class OverlayPlace(val alpha: Float, val scale: Float, val anchorX: Float)
-  fun overlayPlace(l: Layer) = OverlayPlace(l.alpha.toFloat(), l.scale.toFloat(), (2 * l.dx).toFloat())
+  // Where an overlay layer sits on the output frame: alpha, size (1 = the whole frame) and the two anchors' x in device
+  // coordinates. The layer's centre ends at frameX - layerX * scale: a slide starts one frame width to the right, which is 2.
+  // Media3 throws on an anchor outside -1..1 (StaticOverlaySettings, 1.11.1), so the 2 is split between the two.
+  data class OverlayPlace(val alpha: Float, val scale: Float, val frameX: Float, val layerX: Float)
+  fun overlayPlace(l: Layer) = OverlayPlace(l.alpha.toFloat(), l.scale.toFloat(), l.dx.toFloat(), (-l.dx / l.scale).toFloat())
 
-  // When overlays fail on a phone (the safe retry): every crossfade, slide or zoom becomes a dip to the ending's colour,
+  // When overlays fail on a phone (the safe retry): every transition becomes a plain cut, never a white or black frame,
   // and the title's words are baked into the title card instead of laid over it, so the retry adds no overlay at all.
-  fun safe(reel: ReelBlock): ReelBlock {
-    val dip = if (reel.outro?.color == "white") "dip-white" else "dip-black"
-    return reel.copy(transitions = reel.transitions.map { if (it.kind in OVERLAY_KINDS) it.copy(kind = dip) else it }, safe = true)
-  }
+  fun safe(reel: ReelBlock): ReelBlock =
+    reel.copy(transitions = reel.transitions.map { ReelTransition("cut", 0.0) }, safe = true)
 
   // Whether the reel lays anything over its photos (the next photo coming in, or the title's words), so a failure may be
   // the GPU's overlays and worth one retry without them.

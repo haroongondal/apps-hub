@@ -5,7 +5,7 @@ import InflowCore, { type ReportCurrency, type ReportData, type ReportRow } from
 import { Bar } from './Bar.tsx';
 import { LOAD_ERROR } from './messages.ts';
 import { formatAmount } from './money.ts';
-import { barFraction, changeLabel } from './report.ts';
+import { barFraction, changeLabel, reportNote } from './report.ts';
 
 const COLUMNS = 96;
 
@@ -18,7 +18,7 @@ function Categories({ title, rows, currency }: { title: string; rows: ReportCurr
   return (
     <Group title={title}>
       {rows.map((r, i) => {
-        const change = changeLabel(r.change);
+        const change = changeLabel(r.change, r.amount, currency);
         return (
           <Row
             key={`${r.name}|${i}`}
@@ -145,14 +145,16 @@ export function ReportScreen({ id, title, onBack }: { id: number; title: string;
         <Header title={title} />
       </View>
       {error !== null && <Notice tone="danger">{error}</Notice>}
-      {error === null && data === null && <Notice>{row?.message ?? 'This report is not ready yet.'}</Notice>}
+      {error === null && data === null && <Notice>{row === null ? 'This report is not ready yet.' : reportNote(row)}</Notice>}
       {data?.currencies.map((cur) => (
         <React.Fragment key={cur.currency}>
           {data.currencies.length > 1 && <Text variant="heading">{cur.currency}</Text>}
           <Currency cur={cur} />
         </React.Fragment>
       ))}
-      {data !== null && data.insights.length === 0 && <Notice>Numbers only: AI was off when Inflow made this report. The numbers come from your bank messages on this phone.</Notice>}
+      {data !== null && data.insights.length === 0 && (
+        <Notice>{(row && reportNote(row)) ?? 'Numbers only: AI was off when Inflow made this report. The numbers come from your bank messages on this phone.'}</Notice>
+      )}
       {data !== null && data.insights.length > 0 && (
         <Group title="What stands out">
           {data.insights.map((s, i) => (

@@ -3,6 +3,7 @@ import { AppState, View } from 'react-native';
 import { Button, Group, Header, Notice, Readout, Row, Screen, Sheet, Text, space } from '@apps-hub/ui';
 import Vault, { type EntryView, type TotpCode } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
+import { fixSteps } from './fix-steps.ts';
 import { PassView } from './PassView.tsx';
 import { groupCode, parseWifi, plural } from './forms.ts';
 import { BackButton, HIDE_FROM_ACCESSIBILITY } from './parts.tsx';
@@ -21,10 +22,12 @@ interface Props {
   notice?: string | null;
   onBack: () => void;
   onEdit: () => void;
+  // Opens the steps left when this login has a new password its site hasn't taken yet.
+  onFinish: () => void;
   onLocked: () => void;
 }
 
-export function EntryScreen({ id, notice = null, onBack, onEdit, onLocked }: Props) {
+export function EntryScreen({ id, notice = null, onBack, onEdit, onFinish, onLocked }: Props) {
   const [entry, setEntry] = useState<EntryView | null>(null);
   const [revealed, setRevealed] = useState<Partial<Record<Secret, string>>>({});
   const [message, setMessage] = useState<{ tone: 'ok' | 'warn' | 'danger'; text: string } | null>(notice ? { tone: 'warn', text: notice } : null);
@@ -152,6 +155,7 @@ export function EntryScreen({ id, notice = null, onBack, onEdit, onLocked }: Pro
       />
     ) : null;
 
+  const steps = entry && fixSteps(entry);
   const fields: ReactNode[] = [];
   if (entry?.type === 'login') {
     if (codeRow) fields.push(codeRow);
@@ -185,6 +189,11 @@ export function EntryScreen({ id, notice = null, onBack, onEdit, onLocked }: Pro
       <BackButton onPress={onBack} />
       <Header title={entry?.name ?? 'Entry'} />
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
+      {steps && (
+        <Notice tone="warn" title={steps.title} action={<Button label="Finish" size="sm" onPress={onFinish} accessibilityLabel="Finish changing this password" />}>
+          {steps.body}
+        </Notice>
+      )}
       {entry && (
         <>
           {entry.type === 'pass' && <PassView id={id} onLocked={onLocked} presentable={entry.presentable !== false} />}

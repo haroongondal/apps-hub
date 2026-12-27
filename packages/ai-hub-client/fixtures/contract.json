@@ -1,4 +1,39 @@
 {
+  "errors": {
+    "denied": "not-allowed",
+    "auth": "no-key",
+    "too_large": "too-large",
+    "invalid": "invalid",
+    "busy": "busy",
+    "rate": "busy",
+    "cancelled": "cancelled",
+    "timeout": "timeout",
+    "dropped": "dropped",
+    "bad_request": "provider-error",
+    "server": "provider-error",
+    "offline": "provider-error",
+    "internal": "provider-error"
+  },
+  "rejections": [
+    {
+      "status": 413,
+      "body": "{\"error\":{\"message\":\"Request too large for model: tokens per minute\"}}",
+      "error": "too_large",
+      "text": "rejected the request (HTTP 413)"
+    },
+    {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"Please reduce the length of the messages or completion.\",\"type\":\"invalid_request_error\",\"param\":\"messages\",\"code\":\"context_length_exceeded\"}}",
+      "error": "too_large",
+      "text": "rejected the request (HTTP 400)"
+    },
+    {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"it said context_length_exceeded\",\"type\":\"invalid_request_error\"}}",
+      "error": "bad_request",
+      "text": "rejected the request (HTTP 400)"
+    }
+  ],
   "requests": {
     "chat": {
       "apiVersion": 1,

@@ -132,7 +132,10 @@ object AiRunner {
     }
     if (fastOnly) {
       AiMeta.errorAfter(true, result, store.meta(AiMeta.ERROR))?.let { store.setMeta(AiMeta.ERROR, it) } ?: store.deleteMeta(AiMeta.ERROR)
-      if (result.saved > 0) StoreHolder.captured(ctx, result.saved)
+      if (result.saved > 0) {
+        StoreHolder.captured(ctx, result.saved)
+        TodoAlarm.rearm(ctx)
+      }
       return result
     }
     // Every transaction gets a category (a failure here never hides the item run's result).
@@ -149,6 +152,7 @@ object AiRunner {
     store.setMeta(AiMeta.LAST_RUN_AT, System.currentTimeMillis().toString())
     if (result.error != null) store.setMeta(AiMeta.ERROR, result.error) else store.deleteMeta(AiMeta.ERROR)
     if (result.saved + categorised > 0) StoreHolder.captured(ctx, result.saved + categorised)
+    if (result.saved > 0) TodoAlarm.rearm(ctx)   // a to-do read from a message may have a date
     return result
   }
 
@@ -169,13 +173,13 @@ object AiRunner {
   fun makeReportNow(ctx: Context): Pair<Boolean, String?> =
     makeReport(ctx) { _, now -> ReportSchedule.weekSoFar(now, ZoneId.systemDefault()) }
 
-  /** "Try again" on a report that did not finish. A partial week is remade as the week so far. */
+  /** "Try again" on a report without the AI's notes. A partial week is remade as the week so far. */
   fun retryReport(ctx: Context, id: Long): Pair<Boolean, String?> =
     makeReport(ctx) { store, now ->
       val row = SqlReportStore(store.db).get(id)
       when {
         row == null -> null
-        row.status == ReportRun.READY -> null
+        row.status == ReportRun.READY && row.message == null -> null
         row.partial -> ReportSchedule.weekSoFar(now, ZoneId.systemDefault())
         else -> Period(row.kind, row.periodStart, row.periodEnd, false)
       }
@@ -187,6 +191,7 @@ object AiRunner {
       try {
         val p = period(store, System.currentTimeMillis()) ?: return@Callable true to null
         reportRun(ctx, store, AiConfig(store)).make(p, manual = true)
+        true to null   // the report is there; when the AI's notes are missing its row says why
       } catch (e: Exception) {
         Log.w(TAG, "report failed: ${e.javaClass.simpleName}")
         false to FAILED
@@ -213,6 +218,7 @@ object AiRunner {
           { val blocks = cfg.blocks(); store.allAppSettings().filter { it.record && it.pkg in eligible && "app:${it.pkg}" !in blocks }.map { it.pkg to it.label } },
           { plan, pkgs -> store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS, Ask.wordTerms(plan), Ask.senderTerms(plan)) },
           { plan -> SqlLedgerStore(store.db).askTxns(plan.from, plan.to, Ask.MAX_TXNS) },
+          { from, to -> SqlLedgerStore(store.db).between(from, to + 1) },
           { from, to -> HealthForAsk.context(healthOn, SqlHealthStore(store.db), SqlMedicineStore(store), from, to, System.currentTimeMillis(), zone) },
           System::currentTimeMillis, zone,
         ).run(q),

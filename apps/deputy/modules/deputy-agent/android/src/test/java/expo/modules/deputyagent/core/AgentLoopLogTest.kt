@@ -51,7 +51,7 @@ class AgentLoopLogTest {
     val loop = AgentLoop(
       "r1", Phone(screen), Script(*turns, call("finish", """{"status":"done","summary":"x"}""")), Gates(now = { 0L }), policy,
       Guard(Caps(), Prices(1.0, 0.1, 2.0), { 0L }, 0.0), ObservationBuilder(policy, "Deputy"), "SYSTEM", events::add, images = false,
-      code = { "00112233445566778899aabbccddeeff" }, now = { 0L },
+      code = { "00112233445566778899aabbccddeeff" }, showStart = true, now = { 0L },
     )
     loop.run("t")
     return events.filterIsInstance<RunEvent.Step>()

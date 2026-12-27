@@ -1,8 +1,13 @@
 package expo.modules.aihubcore.android
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
@@ -18,13 +23,41 @@ class AiHubService : Service() {
 
   override fun onCreate() {
     super.onCreate()
-    worker = Worker(applicationContext)
+    worker = Worker(applicationContext, ::enterForeground, ::leaveForeground)
   }
 
   override fun onDestroy() {
     worker.shutdown()
     super.onDestroy()
   }
+
+  // Android allows six hours of this type a day, then stops the app if the service stays in the foreground.
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    leaveForeground()
+    stopSelf()
+  }
+
+  // Android refuses while the asking app is behind, and once the day's six hours are used.
+  // shortcut: Android 9 and older go without, add the call with no type if the hub ever runs on one.
+  private fun enterForeground(): Boolean = try {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      false
+    } else {
+      getSystemService(NotificationManager::class.java)
+        .createNotificationChannel(NotificationChannel(CHANNEL, "While AI hub is working", NotificationManager.IMPORTANCE_LOW))
+      val note = Notification.Builder(this, CHANNEL)
+        .setSmallIcon(android.R.drawable.stat_notify_sync)
+        .setContentTitle("AI hub is working")
+        .setContentText("Waiting for an AI answer.")
+        .build()
+      startForeground(NOTIFICATION_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+      true
+    }
+  } catch (e: RuntimeException) {
+    false
+  }
+
+  private fun leaveForeground() = stopForeground(STOP_FOREGROUND_REMOVE)
 
   override fun onBind(intent: Intent?): IBinder = binder
 
@@ -69,5 +102,10 @@ class AiHubService : Service() {
       allowed()
       return worker.status()
     }
+  }
+
+  private companion object {
+    const val CHANNEL = "working"
+    const val NOTIFICATION_ID = 1
   }
 }

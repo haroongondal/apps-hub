@@ -131,8 +131,8 @@ test('fitness stays a finite number for any row the parser accepts', () => {
 
 test('a relay with a negative uptime cannot scramble the ranking of the others', async () => {
   const odd = makeNode({ ip: '203.0.113.9', uptimeMs: -5_000 });
-  const good = makeNode({ ip: '203.0.113.1', speedBps: 900_000_000 });
-  const mid = makeNode({ ip: '203.0.113.2', speedBps: 400_000_000 });
+  const good = makeNode({ ip: '203.0.113.1', speedBps: 40_000_000 });
+  const mid = makeNode({ ip: '203.0.113.2', speedBps: 20_000_000 });
   const low = makeNode({ ip: '203.0.113.3', speedBps: 1 });
   const ranked = await new LatencyProber(async () => 50).probeAndScoreNodes([low, odd, mid, good]);
   const order = ranked.map((n) => n.ip).filter((ip) => ip !== odd.ip);

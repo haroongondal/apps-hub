@@ -42,6 +42,20 @@ test('no notice when nothing was checked or nothing needs changing', () => {
   assert.equal(checkNotice({ checked: 1, reused: 0, weak: 0, common: 1 })?.title, 'Passwords to change: 1 well known');
 });
 
+test('a new password that was replaced elsewhere is said first, even with nothing else to change', () => {
+  const counts = countsOf({ ...report, overwritten: 1 });
+  assert.equal(counts.overwritten, 1);
+  const n = checkNotice(counts)!;
+  assert.equal(n.title, 'A new password was replaced');
+  assert.match(n.body, /no longer holds the new password/);
+  assert.notEqual(n.key, checkNotice(countsOf(report))!.key, 'dismissing the usual notice does not hide it');
+  assert.ok(checkNotice({ checked: 9, reused: 0, weak: 0, common: 0, overwritten: 1 }));
+  const started = checkGeneration();
+  assert.equal(keepSessionCheck(counts, started), true);
+  assert.equal(sessionCheckCounts()?.overwritten, 1);
+  forgetSessionCheck();
+});
+
 test('Dismiss hides the notice until the counts change', () => {
   const n = checkNotice({ checked: 4, reused: 2, weak: 0, common: 0 });
   assert.ok(n);
@@ -137,6 +151,7 @@ test('a lock and every change that can change a password forget the kept counts'
   after('EntryScreen.tsx', /Vault\.remove\(id\)/);
   after('VaultScreen.tsx', /Vault\.remove\(id\)/);
   after('VaultScreen.tsx', /if \(!syncSettled\(s\)\) return;/);
+  after('FixScreen.tsx', /try \{\s+act\(\);\s+\} catch \(e\) \{\s+read\(\);/);
   after('ImportScreen.tsx', /Vault\.commitImport\(\)/);
   after('AuthenticatorImportScreen.tsx', /Vault\.commitAuthenticatorImport\(\)/);
   after('DataScreens.tsx', /Vault\.deleteImport\(batch\.at\)/);

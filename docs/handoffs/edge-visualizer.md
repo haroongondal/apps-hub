@@ -201,3 +201,22 @@ Open naming: app name, package (com.haroon.<name>), Store release id, @apps-hub/
 - 2026-12-02 Wave 7 (test-and-fix): Notch honours the owner's channel lock-screen setting; peeks and progress cards clear on lock; clock-back and time-zone fixes; invisible characters stripped. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 7).
 - 2026-12-02 Wave 9 (red team): `BootReceiver` checks the action before logging; one wiring test covers every exported receiver. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 9).
 - 2026-12-02 Wave 10: `probe.log` holds no app names and the older log is deleted once (`probe.log.wiped-v2`). Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 10).
+
+## Staying on (2026-12-27, branch up/halo)
+Cause of "off for two and a half hours": `HaloService.onStartCommand` always returned `START_NOT_STICKY`, so Android never re-created it.
+- **Android's rules, with the source.** `Service.START_STICKY` (reference): re-created with a null intent, and the Android 12 limit on starts from the
+  background "doesn't impact restarts of a sticky foreground service". A start from the listener or a job is a background start: allowed here only while
+  battery use is unrestricted (guide "Restrictions on starting a foreground service from the background"; since Android 15 the overlay permission counts
+  only with a visible window). A boot start may not be `mediaPlayback` (Android 15 changes), so every start without the person uses `specialUse`.
+  Memory warnings (`onTrimMemory` running levels) do not reach apps on Android 14 to 17, so memory is freed at known quiet moments instead.
+- **HyperOS.** Android's documents say nothing about Autostart, and an app cannot read it. Measured here earlier: start after boot works with it on.
+- **How it comes back:** Android's own restart, the notification listener, phone start, an app update, and a check every 15 minutes (`ComebackJob`), all
+  through `core/Comeback.kt`: at most 5 starts an hour without the person. Refused, over the limit, or closed by the person in the system: one quiet "Halo
+  has stopped" notice. One "user requested" end since the person last switched Halo on (or opened the app) outweighs every later end, and is remembered.
+- **Tiles** say "On" only while Halo runs; "Stopped" when only the switch is on, and a tap then starts it.
+- **Stop is kept** (`halo_run` preferences) until Start, Restart Halo, "Turn on" or turning on a switch; before, a new process forgot it.
+- **Memory:** the lights window gives its surface back while nothing moves, a rule hides it or the screen is dark (`core/OverlayPower.kt`); React Native
+  loads only when the app's screen opens, and is freed when that screen is closed for good (swiped away in Recents). **Back and Home do not free it:**
+  since Android 12 Back only moves the app to the background, and Android asks apps not to finish the screen there (behaviour changes, "Root launcher
+  activities are no longer finished on Back press"), so freeing on Back would mean a full reload at every reopen. Nothing measured on the phone yet.
+- **Style pictures:** `core/PatternSample.kt` plus `FacePreview.renderStyle`, drawn into the cache folder; no picture files in the app.

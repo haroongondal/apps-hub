@@ -25,6 +25,17 @@ class ReelCacheTest {
     assertTrue(back.getValue(7L).second.camera)
   }
 
+  @Test fun thePictureInsideBlackBarsIsKeptWithOrWithoutFaces() {
+    val area = FaceBox(0.0, 0.2, 1.0, 0.6)
+    val rows = mapOf(
+      1L to (5L to ReelMeasure(false, 2.0, p, null, area)),
+      2L to (5L to ReelMeasure(false, 2.0, p, listOf(FaceBox(0.1, 0.3, 0.2, 0.2)), area)),
+    )
+    val back = ReelCache.decode(ReelCache.encode(rows))
+    assertEquals(rows, back)
+    assertEquals(emptyMap<Long, Any>(), ReelCache.decode("3 5 0 1 1 1 1 1 1 ? 0,0.5,1,0.9"))
+  }
+
   @Test fun badLinesAreSkippedNotFatal() {
     val good = ReelCache.encode(mapOf(1L to (5L to ReelMeasure(false, 2.0, p))))
     val text = "junk\n1 2 3\nx 5 0 1 1 1 1 1 1\n2 5 7 1 1 1 1 1 1\n3 5 0 NaN 1 1 1 1 1\n4 5 0 1 1 1 1 1 1 0.9,0.9,0.5,0.5\n" + good

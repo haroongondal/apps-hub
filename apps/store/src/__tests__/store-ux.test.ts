@@ -20,9 +20,9 @@ test('ST1: an app needs a look exactly when Setup and health shows it so', () =>
   const settings = { accessibility: DEPUTY, listeners: '' };
   const reports = [null, null, null];
   const ids = needsLookIds(apps, settings, reports, names);
-  assert.deepEqual(ids, ['halo'], 'Deputy is on, HomeNet needs nothing, Halo has both services off');
+  assert.deepEqual(ids, ['halo'], 'Deputy is on, HomeNet needs nothing, Halo has notification access off');
   for (const [i, a] of apps.entries()) assert.equal(ids.includes(a.id), appHealth(a, names[a.id as keyof typeof names], settings, reports[i]).needsLook);
-  assert.deepEqual(needsLookIds(apps, { accessibility: null, listeners: null }, reports, names), ['deputy', 'halo']);
+  assert.deepEqual(needsLookIds(apps, { accessibility: null, listeners: null }, reports, names), ['deputy'], 'the Notch is optional');
 });
 
 test('ST1: the top notice counts the apps and names them in plain words', () => {
@@ -97,4 +97,11 @@ test('ST3: the list row shows the description first, and Setup and health shows 
   const health = src('src/HealthScreen.tsx');
   assert.match(health, /\{about\[app\.id\] && \(\s*<Text variant="meta" tone="muted">\s*\{about\[app\.id\]\}/);
   for (const f of [appSrc, health]) assert.doesNotMatch(f, /from 'react-native'.*\bText\b/, 'Text comes from @apps-hub/ui');
+});
+
+// S3: an app that says All set no longer lists the keep-running steps; one tap brings them back.
+test('S3: keep-running steps show for an app that needs a look, else behind a button', () => {
+  const health = src('src/HealthScreen.tsx');
+  assert.match(health, /needsAutostart\(app\) &&\s*\(health\.needsLook \|\| steps\.includes\(app\.id\) \? \(/);
+  assert.match(health, /<Button label=\{`Show how to keep \$\{name\} running`\}[^>]*onPress=\{\(\) => setSteps\(\(s\) => \[\.\.\.s, app\.id\]\)\}/);
 });

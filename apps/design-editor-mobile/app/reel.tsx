@@ -3,24 +3,28 @@ import {
   neverFolder, neverKind, neverLike, parseReelQuery, pickFor, planReel, PRESETS, REASON_TEXT, reelPhotos, rulesOf,
   swapChoices, swapPick, windowText, withFaces, EMPTY_PREFS, dayCountsFrom, suggestReelsFromDays,
   anotherVersion, beatGridFrom, beatLine, keptPicks, NEXT_PRESET, scoreContext, storyboard, tileLabel, whyPicked,
-  type AudioSource, type BeatState, type MediaInfo, type NeverKind, type ReelCandidate, type ReelChip, type ReelLength, type ReelPreset, type ReelPrefs,
-  type ReelSize,
+  copiesNeeded, focusAt, markAt, SIZES,
+  type BeatState, type ReelOptions, type MediaInfo, type NeverKind, type ReelCandidate, type ReelChip, type ReelLength, type ReelPreset, type ReelPrefs,
+  type ReelSize, type CopyAsk, type PhotoCopies, type PhotoEdit, type PhotoEdits, type Turn,
 } from '@apps-hub/media-core';
 import { Button, Field, Group, Header, Notice, Pill, Progress, Row, Screen, Segmented, Sheet, Text, radius, space, useTheme } from '@apps-hub/ui';
 import DesignMedia, { CompositionView } from 'design-media';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { plainError } from '../src/media/errors';
 import { FreeSongs } from '../src/media/FreeSongs';
+import { bundledSong, nextSongTurn } from '../src/media/songs';
 import { pickFiles, startJobs } from '../src/media/jobs';
 import { isBusy, useQueue } from '../src/media/queue';
 import { timeText } from '../src/media/tools';
 import { DEPUTY_APPS, DEPUTY_TEXT, deputyDraft, NEXUS_TEXT, nexusProblem } from '../src/reel/links';
 import { REEL_NEEDS_TOOL } from '../src/photos/view';
+import { BUNDLED_SONGS, reelIntro, reelSong, songForStyle, type AppSong } from '../src/reel/bundled-songs';
+import { freshCopies } from '../src/reel/copies';
 import { forgetReelPrefs, loadReelPrefs, saveReelPrefs } from '../src/reel/prefs-file';
-import { reelSections } from '../src/reel/sections';
+import { gridTile, reelSections } from '../src/reel/sections';
 
 const PRESET_OPTIONS = (['calm', 'upbeat', 'cinematic'] as ReelPreset[]).map(k => ({ key: k, label: PRESETS[k].label }));
 type LengthKey = '15' | '30' | '60' | 'fit';
@@ -45,6 +49,9 @@ const NEVER_KIND: Record<'document' | 'screen' | 'graphic', { kind: NeverKind; l
   graphic: { kind: 'graphics', label: 'Never pick memes and graphics' },
 };
 const DAY = 86_400_000;
+const SHEET_SIDE = 240; // the square a photo is shown in on its sheet
+
+const makeCopy = (a: CopyAsk) => DesignMedia.reelCopy(a.uri, a.turn, a.area, a.fit?.width ?? 0, a.fit?.height ?? 0);
 
 const say = (e: unknown) => plainError(e, 'Something went wrong. Try again.');
 
@@ -71,7 +78,7 @@ function Tile({ uri, size, label, hint, badge, dim, onPress }: { uri: string; si
 export default function MakeAReel() {
   const { c } = useTheme();
   const width = useWindowDimensions().width;
-  const tile = (width - 2 * space.lg - 3 * space.xs) / 4;
+  const tile = gridTile(width, space.lg, space.xs);
   const [query, setQuery] = useState('');
   const [chips, setChips] = useState<ReelChip[]>([]);
   const [finding, setFinding] = useState(false);
@@ -84,6 +91,8 @@ export default function MakeAReel() {
   const [order, setOrder] = useState<string[] | null>(null);
   const [keep, setKeep] = useState<string[] | null>(null); // "Make another version": these photos, whatever the style
   const [seed, setSeed] = useState(0);
+  const [edits, setEdits] = useState<PhotoEdits>({}); // Rotate and "keep in view", by photo
+  const [copies, setCopies] = useState<PhotoCopies>({});
   const [showLeft, setShowLeft] = useState(false);
   const [sheetFor, setSheetFor] = useState<string | null>(null);
   const [leftFor, setLeftFor] = useState<string | null>(null);
@@ -92,12 +101,16 @@ export default function MakeAReel() {
   const [size, setSize] = useState<ReelSize>('reel');
   const [fps, setFps] = useState<FpsKey | null>(null); // null: the preset's own
   const [title, setTitle] = useState('');
-  const [song, setSong] = useState<AudioSource | null>(null);
+  const [chosenSong, setSong] = useState<AppSong | 'none' | null>(null);
+  const [turn, setTurn] = useState(0); // this reel's place in line: a style's songs take turns
+  const [styleSong, setStyleSong] = useState<AppSong | null>(null);
+  const song = reelSong(chosenSong, styleSong);
   const [songsOpen, setSongsOpen] = useState(false);
   const [beats, setBeats] = useState<BeatState | null>(null);
   const [musicStart, setMusicStart] = useState<StartKey>('best');
   const [playing, setPlaying] = useState(false);
   const [previewBroken, setPreviewBroken] = useState(false);
+  const remade = useRef<string | null>(null); // the plan whose copies were made again after its preview failed
   const [starting, setStarting] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [nexusNote, setNexusNote] = useState<string | null>(null);
@@ -134,6 +147,15 @@ export default function MakeAReel() {
   // An edit to the photos: on another version it changes the kept photos, else the owner's order over the picker's picks.
   const edit = (fn: (p: string[]) => string[]) => (keep ? setKeep(fn(picks)) : setOrder(fn(picks)));
 
+  // The style's own bundled song; without one (or if it cannot be read) the reel is simply silent.
+  useEffect(() => {
+    const s = songForStyle(BUNDLED_SONGS, preset, turn);
+    if (!s) return setStyleSong(null);
+    let live = true;
+    bundledSong(s).then(f => { if (live) setStyleSong(f); }, () => { if (live) setStyleSong(null); });
+    return () => { live = false; };
+  }, [preset, turn]);
+
   // The song's beats, found on the phone (Android) and cached there by the song; a song with no steady beat gets an even pace.
   useEffect(() => {
     setMusicStart('best');
@@ -151,10 +173,11 @@ export default function MakeAReel() {
   }, [song]);
   const grid = beats?.state === 'found' ? beats.grid : null;
 
-  // Faces for the photos in the reel, looked for on the phone the first time each is picked.
+  // Faces for the photos in the reel, and for those left out as documents (a face brings a portrait back), looked for on
+  // the phone the first time each is needed.
   useEffect(() => {
     if (!cands) return;
-    const missing = needFaces(cands, picks);
+    const missing = needFaces(cands, picks, picked?.leftOut);
     if (!missing.length) return;
     let live = true;
     const none = missing.map(uri => ({ uri, faces: [] as number[][] }));
@@ -162,29 +185,52 @@ export default function MakeAReel() {
       .then(found => { if (live) setCands(cs => (cs ? withFaces(withFaces(cs, none), found) : cs)); })
       .catch(() => { if (live) setCands(cs => (cs ? withFaces(cs, none) : cs)); });
     return () => { live = false; };
-  }, [cands, picks]);
+  }, [cands, picks, picked]);
 
+  // Turned photos, and groups shown whole over a blurred copy: made on the phone one at a time before the reel is planned.
+  const frame = SIZES[size];
+  const ask = useMemo(
+    () => (cands && !needFaces(cands, picks).length ? copiesNeeded(cands, picks, frame, edits).find(a => !(a.key in copies)) : undefined),
+    [cands, picks, frame, edits, copies],
+  );
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    const keepCopy = (made: PhotoCopies[string]) => { if (live) setCopies(c => ({ ...c, [ask.key]: made })); };
+    makeCopy(ask).then(keepCopy, () => keepCopy(null));
+    return () => { live = false; };
+  }, [ask]);
+
+  const options = useMemo<ReelOptions>(() => ({
+    preset, length: lengthValue, size, fps: fps ? (Number(fps) as 30 | 60) : undefined,
+    title: title.trim() ? { text: title, sub: '' } : null, seed: seed + 1,
+    song: song ? { uri: song.uri, name: song.name, durationS: song.durationS, volume: song.volume, grid, fromStart: musicStart === 'start' } : null,
+  }), [preset, lengthValue, size, fps, title, song, seed, grid, musicStart]);
   const planned = useMemo(() => {
-    if (!cands || picks.length === 0 || needFaces(cands, picks).length) return null;
-    return planReel(reelPhotos(cands, picks), {
-      preset, length: lengthValue, size, fps: fps ? (Number(fps) as 30 | 60) : undefined,
-      title: title.trim() ? { text: title, sub: '' } : null, seed: seed + 1,
-      song: song ? { uri: song.uri, name: song.name, durationS: song.durationS, grid, fromStart: musicStart === 'start' } : null,
-    });
-  }, [cands, picks, preset, lengthValue, size, fps, title, song, seed, grid, musicStart]);
+    if (!cands || picks.length === 0 || needFaces(cands, picks).length || ask) return null;
+    return planReel(reelPhotos(cands, picks, frame, edits, copies), options);
+  }, [cands, picks, frame, edits, copies, ask, options]);
   const story = useMemo(() => (previewBroken && planned?.ok ? storyboard(planned.plan) : []), [previewBroken, planned]);
   const planJson = useMemo(() => (planned?.ok ? JSON.stringify(planned.plan) : null), [planned]);
   // What the plan did, not only what the grid says: a steady beat that does not fit falls back to an even pace (W25 review 3).
   const beatText = beatLine(beats, planned?.ok === true && planned.onBeat);
   useEffect(() => { setPlaying(false); setPreviewBroken(false); }, [planJson]);
 
-  function resetPicks() { setRemoved([]); setForced([]); setOrder(null); setKeep(null); setSeed(0); setShowLeft(false); }
+  function resetPicks() { setRemoved([]); setForced([]); setOrder(null); setKeep(null); setSeed(0); setShowLeft(false); setEdits({}); setCopies({}); }
+
+  // A copy may have left the phone's cache: make them again once, then say the preview cannot play.
+  function previewFailed() {
+    setPlaying(false);
+    if (Object.keys(copies).length && remade.current !== planJson) { remade.current = planJson; return setCopies({}); }
+    setPreviewBroken(true);
+  }
 
   // The same photos in the next style, ready to make again.
   function makeAnother() {
     const v = anotherVersion(preset, picks);
     setKeep(v.keep);
     setPreset(v.preset);
+    void nextSongTurn().then(setTurn);
     setFps(null);
     setJobId(null);
     setDeputy(null);
@@ -206,6 +252,7 @@ export default function MakeAReel() {
       setAbout([q.words && `Photos of ${q.words}`, q.window && `${q.words ? 'from' : 'Photos from'} ${windowText(q.window)}`].filter(Boolean).join(' '));
       setTitle(defaultTitle(text, q));
       resetPicks();
+      setTurn(await nextSongTurn());
       setJobId(null);
       setDeputy(null);
     } catch (e) {
@@ -230,13 +277,15 @@ export default function MakeAReel() {
 
   async function make() {
     setError(null);
-    if (!planned) return;
+    if (!planned || !cands) return;
     if (!planned.ok) return setError(planned.reason);
     setStarting(true);
     setPlaying(false);
     try {
       const name = title.trim() || 'Reel';
-      const [id] = await startJobs([{ info: { id: picks[0], name } as MediaInfo, plan: planned.plan }]);
+      const ready = planReel(reelPhotos(cands, picks, frame, edits, await freshCopies(copiesNeeded(cands, picks, frame, edits), makeCopy)), options);
+      if (!ready.ok) return setError(ready.reason);
+      const [id] = await startJobs([{ info: { id: picks[0], name } as MediaInfo, plan: ready.plan }]);
       setJobId(id);
       setDeputy(null);
     } catch (e) { setError(say(e)); } finally { setStarting(false); }
@@ -268,6 +317,10 @@ export default function MakeAReel() {
   const summary = picked ? leftOutText(leftOutSummary(picked.leftOut)) : null;
   const sheetPhoto = sheetFor ? byUri.get(sheetFor) : undefined;
   const sheetIndex = sheetFor ? picks.indexOf(sheetFor) : -1;
+  const sheetEdit: PhotoEdit = (sheetFor && edits[sheetFor]) || {};
+  const sheetTurn: Turn = sheetEdit.turn ?? 0;
+  const mark = sheetPhoto && sheetEdit.focus ? markAt(sheetEdit.focus, SHEET_SIDE, sheetPhoto, sheetTurn) : null;
+  const editPhoto = (e: PhotoEdit) => { if (sheetFor) setEdits(all => ({ ...all, [sheetFor]: { ...all[sheetFor], ...e } })); };
   const swaps = sheetFor && picked && cands ? swapChoices(cands, { ...picked, picks }, sheetFor, undefined, removed) : [];
   const leftPhoto = leftFor ? picked?.leftOut.find(l => l.uri === leftFor) : undefined;
   const nexusHint = picks.length ? nexusProblem(Math.min(10, picks.length)) : null;
@@ -279,7 +332,7 @@ export default function MakeAReel() {
   return (
     <Screen scroll>
       <Button label="Back" variant="ghost" onPress={() => router.back()} />
-      <Header title="Make a reel from my photos" subtitle="Design Editor picks your best photos, leaves out receipts and screenshots, and makes a moving video with music. Everything stays on your phone." />
+      <Header title="Make a reel from my photos" subtitle={reelIntro(BUNDLED_SONGS.length)} />
 
       <Field
         label="What should the reel show?"
@@ -358,26 +411,27 @@ export default function MakeAReel() {
       {picks.length ? (
         <Group title="Style" footer={planned?.ok ? `${timeText(planned.lengthS)}, ${planned.plan.width} x ${planned.plan.height} at ${planned.plan.fps} fps.` : undefined}>
           <Segmented options={PRESET_OPTIONS} value={preset} onChange={p => { setPreset(p); setFps(null); setOrder(null); }} accessibilityLabel="Style" />
-          <Text tone="muted">{preset === 'calm' ? 'Slow moves and soft fades.' : preset === 'upbeat' ? 'Quick cuts, slides and zooms.' : 'Slow pushes, fades through black and a film look.'}</Text>
+          <Text tone="muted">{preset === 'calm' ? 'Slow moves and soft fades.' : preset === 'upbeat' ? 'Quick cuts, slides and zooms.' : 'Slow pushes, soft fades and a film look.'}</Text>
           <Segmented options={LENGTHS} value={length} onChange={l => { setLength(l); setOrder(null); setKeep(null); }} accessibilityLabel="Length" />
-          <Segmented options={SIZE_OPTIONS} value={size} onChange={setSize} accessibilityLabel="Shape" />
+          <Segmented options={SIZE_OPTIONS} value={size} onChange={s => { setSize(s); setCopies({}); }} accessibilityLabel="Shape" />
           <Segmented options={FPS} value={fps ?? (`${PRESETS[preset].fps}` as FpsKey)} onChange={setFps} accessibilityLabel="Frame rate" />
           <Field label="Title" placeholder="No title" value={title} onChangeText={setTitle} maxLength={40} hint="Shown over the first photo. Leave it empty for none." />
           {song ? (
             <>
-              <Row title={song.name} subtitle={`Music, ${timeText(song.durationS)}. It fades in and out with the reel.`} trailing={<Button label="Remove" variant="ghost" size="sm" onPress={() => setSong(null)} />} />
+              <Row title={song.name} subtitle={`Music, ${timeText(song.durationS)}. ${planned?.ok && planned.plan.music.length > 1 ? 'It starts again to fill the reel, and fades in and out.' : 'It fades in and out with the reel.'}`} trailing={<Button label="Remove" variant="ghost" size="sm" onPress={() => setSong('none')} />} />
               {beatText ? <Text tone="muted" accessibilityLiveRegion="polite">{beatText}</Text> : null}
               {grid ? (
                 <Segmented options={MUSIC_START} value={musicStart} onChange={setMusicStart} accessibilityLabel="Music starts" />
               ) : null}
             </>
           ) : (
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <View style={{ flex: 1 }}><Button label="Music from this phone" variant="secondary" block onPress={() => { void addSong(); }} /></View>
-              <View style={{ flex: 1 }}><Button label={songsOpen ? 'Hide free songs' : 'Free songs'} variant="secondary" block onPress={() => setSongsOpen(o => !o)} accessibilityHint="Searches free songs from Freesound" /></View>
-            </View>
+            <Text tone="muted">No music yet. Without a song, the reel is saved with no sound.</Text>
           )}
-          {songsOpen && !song ? <FreeSongs onPick={async s => { setSong(s); setSongsOpen(false); }} /> : null}
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <View style={{ flex: 1 }}><Button label="Music from this phone" variant="secondary" block onPress={() => { void addSong(); }} /></View>
+            <View style={{ flex: 1 }}><Button label={songsOpen ? 'Hide free songs' : 'Free songs'} variant="secondary" block onPress={() => setSongsOpen(o => !o)} accessibilityHint="Shows the songs in this app and a search for more" /></View>
+          </View>
+          {songsOpen ? <FreeSongs onPick={async s => { setSong(s); setSongsOpen(false); }} /> : null}
 
           {planned && !planned.ok ? <Notice tone="warn">{planned.reason}</Notice> : null}
           {planJson && !previewBroken ? (
@@ -385,7 +439,7 @@ export default function MakeAReel() {
               plan={planJson}
               playing={playing}
               onEnded={() => setPlaying(false)}
-              onError={() => { setPlaying(false); setPreviewBroken(true); }}
+              onError={previewFailed}
               accessibilityLabel="Preview of your reel"
               style={{ height: previewH, borderRadius: radius.control, overflow: 'hidden', backgroundColor: c.raised }}
             />
@@ -418,6 +472,7 @@ export default function MakeAReel() {
 
       {output ? (
         <Group title="Your reel is ready" footer="It is saved in your Movies folder, under Design Editor.">
+          {output.note ? <Notice tone="warn">{output.note}</Notice> : null}
           <Row title={output.name} onPress={() => { DesignMedia.open(output.ref).catch(e => setError(say(e))); }} accessibilityHint="Plays the reel" />
           <Button label="Share" variant="secondary" block onPress={() => { DesignMedia.share(output.ref).catch(e => setError(say(e))); }} />
           <Button
@@ -447,7 +502,23 @@ export default function MakeAReel() {
       <Sheet visible={!!sheetPhoto} onClose={() => setSheetFor(null)} title={sheetIndex >= 0 ? `Photo ${sheetIndex + 1} of ${picks.length}` : 'Photo'}>
         {sheetPhoto ? (
           <View style={{ gap: space.sm }}>
-            <Image source={{ uri: sheetPhoto.uri }} resizeMode="contain" style={{ width: '100%', height: 200, borderRadius: radius.control, backgroundColor: c.raised }} accessibilityIgnoresInvertColors />
+            <Pressable
+              onPress={e => editPhoto({ focus: focusAt(e.nativeEvent.locationX, e.nativeEvent.locationY, SHEET_SIDE, sheetPhoto, sheetTurn) })}
+              accessibilityRole="imagebutton"
+              accessibilityLabel="The photo"
+              accessibilityHint="Tap the part to keep in view"
+              style={{ width: SHEET_SIDE, height: SHEET_SIDE, alignSelf: 'center', borderRadius: radius.control, overflow: 'hidden', backgroundColor: c.raised }}
+            >
+              <View pointerEvents="none" style={{ width: SHEET_SIDE, height: SHEET_SIDE }}>
+                <Image source={{ uri: sheetPhoto.uri }} resizeMode="contain" style={{ width: SHEET_SIDE, height: SHEET_SIDE, transform: [{ rotate: `${sheetTurn}deg` }] }} accessibilityIgnoresInvertColors />
+                {mark ? <View style={{ position: 'absolute', left: mark.x - 14, top: mark.y - 14, width: 28, height: 28, borderRadius: radius.pill, borderWidth: 3, borderColor: c.accent }} /> : null}
+              </View>
+            </Pressable>
+            <Text variant="caption" tone="muted" align="center">Tap the part to keep in view.</Text>
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <View style={{ flex: 1 }}><Button label="Rotate" variant="secondary" block onPress={() => editPhoto({ turn: ((sheetTurn + 90) % 360) as Turn })} accessibilityHint="Turns the photo a quarter turn to the right in this reel; the photo on your phone stays as it is" /></View>
+              <View style={{ flex: 1 }}><Button label="Undo changes" variant="secondary" block disabled={!sheetTurn && !sheetEdit.focus} onPress={() => editPhoto({ turn: 0, focus: undefined })} accessibilityHint="Shows the photo as it was" /></View>
+            </View>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               <View style={{ flex: 1 }}><Button label="Earlier" variant="secondary" block disabled={sheetIndex <= 0} onPress={() => edit(p => movePick(p, sheetPhoto.uri, -1))} accessibilityHint="Moves this photo one place earlier" /></View>
               <View style={{ flex: 1 }}><Button label="Later" variant="secondary" block disabled={sheetIndex >= picks.length - 1} onPress={() => edit(p => movePick(p, sheetPhoto.uri, 1))} accessibilityHint="Moves this photo one place later" /></View>

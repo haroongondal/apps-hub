@@ -63,6 +63,7 @@ class AiHubCoreModule : Module() {
 
     AsyncFunction("apps") { apps() }
     AsyncFunction("setAppEnabled") { packageName: String, enabled: Boolean -> setAppEnabled(packageName, enabled) }
+    AsyncFunction("removeApp") { packageName: String -> removeApp(packageName) }
 
     AsyncFunction("calls") { calls() }
     AsyncFunction("clearCalls") { store.put("call_log", CallLog.toJson(emptyList())) }
@@ -150,6 +151,7 @@ class AiHubCoreModule : Module() {
       mapOf(
         "packageName" to pkg,
         "label" to labelFor(pkg),
+        "installed" to installed(pkg),
         "enabled" to (!CallerPolicy.isStrongroom(pkg) && switches[pkg] == true),
         "pending" to (pkg in pending && pkg !in switches),
         // When it last asked while refused (0 when never): the order of the "wants to use AI" notices.
@@ -190,6 +192,17 @@ class AiHubCoreModule : Module() {
     store.update("pending") { PendingApps.toJson(PendingApps.remove(PendingApps.parse(it), packageName)) }
   }
 
+  // Forgets an app that is gone from the phone. The switch goes first: an app installed later under this name then has to ask again.
+  private fun removeApp(packageName: String) {
+    if (installed(packageName)) throw IllegalArgumentException("This app is still on the phone. Turn its AI off instead.")
+    synchronized(settingsLock) {
+      store.put("app_switches", buildJsonObject { switches().forEach { (k, v) -> if (k != packageName) put(k, v) } }.toString())
+    }
+    store.update("pending") { PendingApps.toJson(PendingApps.remove(PendingApps.parse(it), packageName)) }
+    store.update("usage") { Usage.fromJson(it).without(packageName).toJson() }
+    store.update("call_log") { CallLog.toJson(CallLog.remove(CallLog.parse(it), packageName)) }
+  }
+
   private fun calls(): List<Map<String, Any>> {
     val labels = HashMap<String, String>()
     return CallLog.parse(store.get("call_log")).map { c ->
@@ -218,6 +231,13 @@ class AiHubCoreModule : Module() {
     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
   } catch (e: PackageManager.NameNotFoundException) {
     pkg
+  }
+
+  private fun installed(pkg: String): Boolean = try {
+    context.packageManager.getApplicationInfo(pkg, 0)
+    true
+  } catch (e: PackageManager.NameNotFoundException) {
+    false
   }
 
   private fun serviceNamed(name: String): Service? = Service.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }

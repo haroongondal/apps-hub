@@ -21,7 +21,10 @@ import org.junit.Test
 
 class AddTodoTest {
   // Gradle runs module unit tests from the module's android/ folder: five levels up is the repo root.
-  private val cases = File("../../../../../packages/app-link-contract/fixtures/add-todo-extras.json").also {
+  private val cases = fixture("add-todo-extras.json")
+  private val manyCases = fixture("add-todos-extras.json")
+
+  private fun fixture(name: String) = File("../../../../../packages/app-link-contract/fixtures/$name").also {
     assertTrue("fixture not found from ${File(".").absoluteFile}", it.isFile)
   }.let { Json.parseToJsonElement(it.readText()).jsonArray.map { c -> c.jsonObject } }
 
@@ -40,17 +43,19 @@ class AddTodoTest {
   private fun type(s: String) = when (s) {
     "string" -> ExtraType.STRING
     "long" -> ExtraType.LONG
+    "stringArray" -> ExtraType.STRING_ARRAY
     else -> throw AssertionError("unexpected type $s")
   }
 
   @Test fun theSpecEqualsTheFixtureSpecInEveryRow() {
     assertEquals(13, cases.size)
-    for (c in cases) {
+    assertEquals(11, manyCases.size)
+    for ((c, want) in cases.map { it to AddTodo.SPEC } + manyCases.map { it to AddTodos.SPEC }) {
       val spec = c.getValue("spec").jsonObject.mapValues { (_, v) ->
         val o = v.jsonObject
         ExtraSpec(type(o.getValue("type").jsonPrimitive.content), o["max"]?.jsonPrimitive?.int, o["required"]?.jsonPrimitive?.boolean ?: false)
       }
-      assertEquals(c.getValue("name").jsonPrimitive.content, spec, AddTodo.SPEC)
+      assertEquals(c.getValue("name").jsonPrimitive.content, spec, want)
     }
   }
 
@@ -64,6 +69,34 @@ class AddTodoTest {
         assertTrue("$name: $reason", reason.contains(c.getValue("reason").jsonPrimitive.content, ignoreCase = true))
       }
     }
+  }
+
+  @Test fun everyListFixtureRowGetsTheSameVerdict() {
+    for (c in manyCases) {
+      val parsed = AddTodos.parse(c.getValue("raw").jsonObject.mapValues { value(it.value) })
+      assertEquals(c.getValue("name").jsonPrimitive.content, c.getValue("ok").jsonPrimitive.boolean, parsed != null)
+    }
+  }
+
+  @Test fun aListKeepsEachTitlesOwnTimeAndRefusesWhatDoesNotLineUp() {
+    assertEquals(listOf(AddTodoRequest("Book the photographer", 1799488800000L, null), AddTodoRequest("Send the date", null, null)), AddTodos.parse(mapOf("titles" to arrayOf(" Book the photographer", "Send the date"), "dueAts" to arrayOf("1799488800000", ""))))
+    assertEquals(listOf(null, null), AddTodos.parse(mapOf("titles" to listOf("a", "b")))!!.map { it.dueAt })
+    for (bad in listOf(
+      mapOf("titles" to emptyList<String>()), mapOf("titles" to listOf("a", "  ")), mapOf("titles" to listOf("a", "b"), "dueAts" to listOf("1")), mapOf("titles" to listOf("a"), "dueAts" to emptyList<String>()),
+      mapOf("titles" to listOf("a"), "dueAts" to listOf("tomorrow")), mapOf("titles" to listOf("a"), "dueAts" to listOf("-5")), mapOf("titles" to listOf("a"), "dueAts" to listOf("9".repeat(16))), mapOf("titles" to listOf("a"), "dueAts" to listOf("۱۲")),
+    )) assertNull(bad.toString(), AddTodos.parse(bad))
+  }
+
+  @Test fun oneTapWritesTheTickedOnesTogetherAndNothingBeforeTheUnlock() {
+    val saves = mutableListOf<List<Pair<String, Long?>>>()
+    val flow = AddTodoFlow(listOf(AddTodoRequest("a", 5L, null), AddTodoRequest("b", null, null), AddTodoRequest("c", 7L, null))) { saves += it }
+    assertEquals(AddTodoFlow.Outcome.LOCKED, flow.add(listOf("a", "b", "c")))
+    flow.unlocked()
+    assertEquals(AddTodoFlow.Outcome.EMPTY, flow.add(listOf(null, null, null)))
+    assertEquals(emptyList<List<Pair<String, Long?>>>(), saves)
+    assertEquals(AddTodoFlow.Outcome.ADDED, flow.add(listOf("a", null, "c")))
+    assertEquals(AddTodoFlow.Outcome.ALREADY_ADDED, flow.add(listOf("a", null, "c")))
+    assertEquals(listOf(listOf<Pair<String, Long?>>("a" to 5L, "c" to 7L)), saves)
   }
 
   @Test fun everyExtraComesThroughAndSourceIsDropped() {
@@ -87,6 +120,7 @@ class AddTodoTest {
   @Test fun theResultsAreTheOnesLinksTsDeclares() {
     assertEquals(listOf("done", "added", "cancelled", "cancelled"), listOf(AddTodo.STATUS_DONE, AddTodo.CODE_ADDED, AddTodo.STATUS_CANCELLED, AddTodo.CODE_CANCELLED))
     assertEquals("com.haroon.inflow.action.ADD_TODO", AddTodo.ACTION)
+    assertEquals("com.haroon.inflow.action.ADD_TODOS", AddTodos.ACTION)
   }
 
   // The flow: what the Add tap may write.
@@ -145,5 +179,8 @@ class AddTodoTest {
     val unlocked = unlock.indexOf("flow.unlocked()")
     assertTrue(unlock, prompt >= 0 && prompt < refused && refused < back && back < unlocked)
     assertEquals(1, Regex("\\.unlocked\\(\\)").findAll(src).count())
+    // ADD_TODOS is the same screen: it changes only how the extras are read, and the list is saved all or none.
+    assertEquals("class AddTodosActivity : AddTodoActivity() {\n  override fun requests(raw: Map<String, Any?>): List<AddTodoRequest>? = AddTodos.parse(raw)\n}", src.substring(src.indexOf("class AddTodosActivity")).trim())
+    assertTrue(src.contains("store.inTransaction { rows.forEach { (text, dueAt) -> store.addTodo(text, dueAt) } }"))
   }
 }

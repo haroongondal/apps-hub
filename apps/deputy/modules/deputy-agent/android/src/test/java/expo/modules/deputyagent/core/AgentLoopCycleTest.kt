@@ -53,7 +53,7 @@ class AgentLoopCycleTest {
     val policy = Policy({ TrustLevel.STANDARD }, null, "com.haroon.deputy")
     return AgentLoop(
       "r1", device, script, Gates(now = { 0L }), policy, Guard(Caps(maxSteps = 30), Prices(1.0, 0.1, 2.0), { 0L }, 0.0),
-      ObservationBuilder(policy, "Deputy"), "SYSTEM", {}, images = false, code = { "00112233445566778899aabbccddeeff" }, now = { 0L },
+      ObservationBuilder(policy, "Deputy"), "SYSTEM", {}, images = false, code = { "00112233445566778899aabbccddeeff" }, showStart = true, now = { 0L },
     ).run("t")
   }
 

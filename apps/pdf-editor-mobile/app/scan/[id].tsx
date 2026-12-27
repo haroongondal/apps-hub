@@ -28,6 +28,7 @@ import {
 } from '../../src/nexus/scan-text';
 import { enqueue, openKnowledge } from '../../src/nexus/worker';
 import { openInEditor, saveImages, savedMessage, shareImages, sharePdf } from '../../src/scan/export';
+import { scanSearchText } from '../../src/scan/phone-reader';
 import { getScanService } from '../../src/scan/service';
 import { discardSession, loadSession, saveSession } from '../../src/scan/session';
 import { newSession } from '../../src/scan/session-data';
@@ -117,7 +118,7 @@ export default function ScanScreen() {
           read: (file) => ai.readImage(file, SCAN_TEXT_PROMPT),
           savePage: async (pageId, text) => void (await service.setPageText(id, pageId, text)),
           texts: () => service.pageTexts(id),
-          setBody: (text) => lib.setBody(id, text),
+          setBody: async () => lib.setBody(id, await scanSearchText(id)), // with what the phone read on the other pages
           enqueue: () => enqueue(id),
         });
         const now = await service.pages(id);
@@ -133,14 +134,14 @@ export default function ScanScreen() {
         if (result.kind === 'failed') throw new Error(scanTextLine(result, now.length));
         return scanTextLine(result, now.length);
       },
-      "The scan isn't searchable yet.",
+      "Ask can't read this scan yet.",
     );
 
-  const makeSearchable = () => {
+  const readForAsk = () => {
     if (!needsConsent(pages)) return readPages();
-    Alert.alert('Make this scan searchable?', SCAN_SEARCHABLE, [
+    Alert.alert('Let Ask read this scan?', SCAN_SEARCHABLE, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Make searchable', onPress: readPages },
+      { text: 'Read for Ask', onPress: readPages },
     ]);
   };
 
@@ -196,7 +197,7 @@ export default function ScanScreen() {
         <Button label="Read as receipt" block variant="secondary" disabled={!!busy || pages.length === 0 || keptOut} onPress={() => router.push({ pathname: '/scan/receipt', params: { id } })} />
         {keptOut ? <Text tone="muted">{KEPT_OUT_LINE}</Text> : null}
         {!keptOut && !cards && unread > 0 ? (
-          <Button label="Make searchable" block variant="secondary" busy={busy === 'text'} disabled={!!busy} onPress={makeSearchable} />
+          <Button label="Read for Ask" block variant="secondary" busy={busy === 'text'} disabled={!!busy} onPress={readForAsk} accessibilityHint="Library search already finds this scan. This lets Ask Nexus read it too." />
         ) : null}
         <Button label="Add pages" block variant="secondary" disabled={!!busy || !item} onPress={startAppend} />
       </View>

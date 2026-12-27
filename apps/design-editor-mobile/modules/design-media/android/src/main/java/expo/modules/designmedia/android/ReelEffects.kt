@@ -36,8 +36,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 // The picture effects of one reel shot, the same for the preview and the export (core/Reel.kt holds the maths):
-// the pan and zoom as a crop matrix, a stretch to the output size (the crop already has its shape), the look with any
-// dip or ending as one colour matrix, then the next photo coming in and the title as bitmap overlays.
+// the pan and zoom as a crop matrix, a stretch to the output size (the crop already has its shape), the look with the
+// ending as one colour matrix, then the next photo coming in and the title as bitmap overlays.
 object ReelEffects {
   private const val TAG = "ReelEffects"
 
@@ -73,7 +73,7 @@ object ReelEffects {
       overlays += FrameOverlay(next) { t ->
         val l = frameOf(t).over
         if (l == null) StaticOverlaySettings.Builder().setAlphaScale(0f).build()
-        else Reel.overlayPlace(l).let { p -> StaticOverlaySettings.Builder().setAlphaScale(p.alpha).setScale(p.scale, p.scale).setBackgroundFrameAnchor(p.anchorX, 0f).build() }
+        else Reel.overlayPlace(l).let { p -> StaticOverlaySettings.Builder().setAlphaScale(p.alpha).setScale(p.scale, p.scale).setBackgroundFrameAnchor(p.frameX, 0f).setOverlayFrameAnchor(p.layerX, 0f).build() }
       }
     }
     val title = reel.title
@@ -182,7 +182,7 @@ class ReelBitmaps {
   fun words(make: () -> Bitmap): Bitmap = wordsSlot.get(0, make)
 }
 
-// The music's fade in and fade out (Reel.musicGain), counted in frames from the start of the music piece. A seek in the
+// The music's fade in and fade out (Reel.musicGain), counted in frames from the start of its piece of the music. A seek in the
 // preview starts the count again, so the fade there can be off until the next play from the start (the export never seeks).
 class ReelFade(private val gainAt: (Double) -> Double) : BaseAudioProcessor() {
   private var frames = 0L

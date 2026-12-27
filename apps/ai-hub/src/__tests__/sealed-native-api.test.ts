@@ -28,11 +28,11 @@ export function aidlMethods(src: string): string[] {
   return [...body.matchAll(/^\s*(?:oneway\s+)?[\w.<>[\]]+\s+(\w+)\s*\(/gm)].map((m) => m[1]);
 }
 
-const JS_CALLS = ['apiVersion', 'keys', 'addKey', 'removeKey', 'clearKeys', 'testKey', 'models', 'setModel', 'apps', 'setAppEnabled', 'calls', 'clearCalls'];
+const JS_CALLS = ['apiVersion', 'keys', 'addKey', 'removeKey', 'clearKeys', 'testKey', 'models', 'setModel', 'apps', 'setAppEnabled', 'removeApp', 'calls', 'clearCalls'];
 // A name that could hand a key out is refused even if someone adds it to the list above by mistake.
 const KEY_OUT = /export|reveal|show|copy|get(Key|Secret)|raw|plain|secret|decrypt|unseal/i;
 
-test('the Kotlin module declares exactly the twelve calls the app uses, none of which hands out a key', () => {
+test('the Kotlin module declares exactly the thirteen calls the app uses, none of which hands out a key', () => {
   const calls = nativeCalls(files(ANDROID, '.kt').map((f) => fs.readFileSync(f, 'utf8')));
   assert.deepEqual([...calls].sort(), [...JS_CALLS].sort());
   for (const c of calls) assert.doesNotMatch(c, KEY_OUT, c);
@@ -48,6 +48,18 @@ test('keys() sends only index, service, label and health', () => {
   const module = strip(fs.readFileSync(path.join(ANDROID, 'java/expo/modules/aihubcore/AiHubCoreModule.kt'), 'utf8'));
   const body = module.slice(module.indexOf('private fun keys()'), module.indexOf('private fun healthMap'));
   assert.deepEqual([...body.matchAll(/"(\w+)" to /g)].map((m) => m[1]), ['index', 'service', 'label', 'health']);
+});
+
+test('removeApp refuses an app that is still on the phone before it changes anything, and forgets the switch first', () => {
+  const module = strip(fs.readFileSync(path.join(ANDROID, 'java/expo/modules/aihubcore/AiHubCoreModule.kt'), 'utf8'));
+  const body = module.slice(module.indexOf('private fun removeApp('), module.indexOf('private fun calls()'));
+  const at = (s: string) => {
+    assert.ok(body.includes(s), s);
+    return body.indexOf(s);
+  };
+  assert.ok(at('if (installed(packageName)) throw') < at('app_switches'));
+  assert.ok(at('app_switches') < at('"usage"'), 'an app installed later under this name has to ask again, whatever fails after');
+  for (const name of ['"pending"', '"call_log"']) at(name);
 });
 
 test('the scanners catch a planted key-returning call', () => {

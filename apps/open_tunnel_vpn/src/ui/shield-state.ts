@@ -38,21 +38,33 @@ export function shieldCopy(
   tunnel: TunnelSnapshot,
   activeNode: VpnNode | null,
   scanning: boolean,
+  /** The try an auto-select pass is on, or null outside one. */
+  attempt: { n: number; of: number } | null = null,
 ): { title: string; subtitle: string; action: string } {
   const where = activeNode ? ` to ${countryLabel(activeNode)}` : '';
+  const trying =
+    attempt === null
+      ? null
+      : `Trying server ${attempt.n} of ${attempt.of}. ${attempt.n < attempt.of ? 'If it fails, the next one is tried.' : 'This is the last one in this round.'}`;
+  // Between two tries the state reads failed or off for a moment; the pass is still running.
+  if (trying !== null && (tunnel.state === 'error' || tunnel.state === 'disconnected')) {
+    return { title: 'Connecting', subtitle: trying, action: 'Tap to cancel' };
+  }
   switch (tunnel.state) {
     case 'connected':
       return {
         title: 'Connected',
         subtitle: activeNode
-          ? `${countryLabel(activeNode)} · ${activeNode.hostName}`
+          ? `${countryLabel(activeNode)} · ${activeNode.hostName}${
+              activeNode.measuredRttMs === null ? '' : ` · replied in ${Math.round(activeNode.measuredRttMs)} ms`
+            }`
           : 'The tunnel is up',
         action: 'Tap to disconnect',
       };
     case 'connecting':
       return {
         title: `Connecting${where}`,
-        subtitle: 'Opening the tunnel',
+        subtitle: trying ?? 'Opening the tunnel',
         action: 'Tap to cancel',
       };
     case 'reasserting':
@@ -74,7 +86,7 @@ export function shieldCopy(
       return {
         title: 'Connection failed',
         subtitle: scanning ? 'Measuring relays' : 'Tap to find another relay',
-        action: 'Connects to the best relay that answers',
+        action: scanning ? 'Tap to cancel' : 'Connects to the best relay that answers',
       };
     default:
       return {
@@ -84,7 +96,7 @@ export function shieldCopy(
           : activeNode
             ? `Tap to connect to ${countryLabel(activeNode)}`
             : 'Tap to connect to the best relay',
-        action: 'Connects the selected relay, or the best one',
+        action: scanning ? 'Tap to cancel' : 'Connects the selected relay, or the best one',
       };
   }
 }

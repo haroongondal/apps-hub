@@ -22,18 +22,19 @@ export interface TunnelShieldProps {
   /** Node the app last asked the client to start (label source). */
   activeNode: VpnNode | null;
   scanning: boolean;
+  attempt: { n: number; of: number } | null;
   onConnect(node: VpnNode): void;
   onAutoSelect(): void;
   onDisconnect(): void;
 }
 
-export function TunnelShield({ tunnel, activeNode, scanning, onConnect, onAutoSelect, onDisconnect }: TunnelShieldProps) {
+export function TunnelShield({ tunnel, activeNode, scanning, attempt, onConnect, onAutoSelect, onDisconnect }: TunnelShieldProps) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const tone = shieldTone(tunnel.state);
   const busy = shieldBusy(tunnel.state);
   const color = tone === 'neutral' ? c.faint : toneColors(c, tone).fg;
-  const { title, subtitle, action } = shieldCopy(tunnel, activeNode, scanning);
+  const { title, subtitle, action } = shieldCopy(tunnel, activeNode, scanning, attempt);
 
   // Busy states pulse instead of sitting static: a settling connection and
   // a shutdown must read as transient, never as a stable on or off. The
@@ -56,7 +57,7 @@ export function TunnelShield({ tunnel, activeNode, scanning, onConnect, onAutoSe
   }, [busy, pulse]);
 
   const press = () => {
-    switch (shieldTap(tunnel.state)) {
+    switch (shieldTap(tunnel.state, scanning)) {
       case 'connect':
         // The explicit start out of a terminal state — same path as the
         // sheet rows; the client owns the transition into `connecting`.

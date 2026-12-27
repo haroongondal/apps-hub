@@ -13,7 +13,7 @@ const router = read('src', 'screens', 'RouterScreen.tsx');
 const home = read('src', 'screens', 'HomeScreen.tsx');
 
 test('H1: device rows use the guess, keep the address in the subtitle and offer Name it', () => {
-  assert.match(scanner, /const \{ name, named \} = listNameFor\(item\);/);
+  assert.match(scanner, /const \{ name, named \} = listNameFor\(item, gatewayIp\);/);
   assert.match(scanner, /\{!named \? \(\s*<Button\s+label="Name it"/);
   assert.match(scanner, /item\.openPortsCsv \? `\$\{item\.lastIp\}:\$\{item\.openPortsCsv\}` : item\.lastIp/);
 });

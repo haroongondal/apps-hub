@@ -33,5 +33,5 @@ export async function openInEditor(itemId: string): Promise<void> {
   if (!item) throw new Error('This scan is no longer in the library. Go back and open it from the list.');
   const { path, bytes } = await (await getScanService()).buildPdf(itemId);
   if (!(await confirmLarge(bytes))) return;
-  router.push({ pathname: '/editor', params: { uri: pathToUri(path), name: `${item.title}.pdf`, itemId } });
+  router.push({ pathname: '/editor', params: { uri: pathToUri(path), name: `${item.title}.pdf`, itemId, edit: '1' } });
 }

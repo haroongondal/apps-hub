@@ -4,7 +4,7 @@ import type { ChatReply, ChatRequest, ErrorKind } from 'ai-hub-client/src/contra
 import { isRealReply } from './old-keys.ts';
 
 // error: what the page words itself. hubmissing, update, notallowed and nokey are the four AI hub states with a button; the rest are plain failures.
-export type AiReply = { ok: boolean; status: number; json?: object; error?: 'hubmissing' | 'update' | 'notallowed' | 'nokey' | 'timeout' | 'bad' };
+export type AiReply = { ok: boolean; status: number; json?: object; error?: 'hubmissing' | 'update' | 'notallowed' | 'nokey' | 'timeout' | 'offline' | 'bad' };
 export type AiSource = 'hub' | 'none'; // who answered last, for the Store's health row
 export type HubPort = { chat(req: ChatRequest): Promise<ChatReply> };
 
@@ -62,6 +62,7 @@ export function replyFromHubError(kind: ErrorKind): AiReply {
   if (kind === 'no-key') return { ok: false, status: 0, error: 'nokey' };
   if (kind === 'busy') return { ok: false, status: 429 };
   if (kind === 'timeout') return { ok: false, status: 0, error: 'timeout' };
+  if (kind === 'dropped') return { ok: false, status: 0, error: 'offline' };
   if (kind === 'provider-error') return { ok: false, status: 502 };
   return { ok: false, status: 0, error: 'bad' }; // too-large, invalid, cancelled
 }

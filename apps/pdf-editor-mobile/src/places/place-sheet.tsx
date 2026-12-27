@@ -50,8 +50,11 @@ export function PlaceSheet({ item, onSaved, onClose }: { item: Item; onSaved: ()
       const verdict = await ensurePlacePermissions();
       if (verdict !== 'ready') return explainMissing(verdict);
       const lib = await openLibrary();
-      await lib.addReminder({ itemId: item.id, lat: number(lat), lng: number(lng), radiusM: Number(radius), trigger });
-      await syncPlaceReminders();
+      const added = await lib.addReminder({ itemId: item.id, lat: number(lat), lng: number(lng), radiusM: Number(radius), trigger });
+      await syncPlaceReminders().catch(async (err) => {
+        await lib.removeReminder(added.id); // the phone did not take it, so it must not look saved, or a second Save would add it twice
+        throw err;
+      });
       onSaved();
       onClose();
     } catch (err) {

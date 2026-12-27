@@ -1,20 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Group, Notice, Row, Segmented, Text, space } from '@apps-hub/ui';
-import { apps, setAppEnabled, type AppInfo } from 'ai-hub-core';
+import { Button, Group, Notice, Row, Segmented, Text, confirmAction, space } from '@apps-hub/ui';
+import { apps, removeApp, setAppEnabled, type AppInfo } from 'ai-hub-core';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
 import { acceptResult, nextRequestId } from './read-order.ts';
-import { BLOCKED_TEXT, PENDING_TEXT, STRONGROOM, lastUsedText, periodText, plainError, usageText } from './format.ts';
+import { BLOCKED_TEXT, GONE_TEXT, PENDING_TEXT, STRONGROOM, appLine, plainError } from './format.ts';
 import { PENDING_SHOWN, morePendingText, pendingApps, pendingText } from './guide.ts';
 
 export interface AppsState {
   list: AppInfo[];
   error: string | null;
   toggle: (app: AppInfo, enabled: boolean) => Promise<void>;
+  remove: (app: AppInfo) => void;
 }
 
 /** The apps list, read once here so the notices at the top (AI2) and the Apps group below show the same state. */
-export function useApps(): AppsState {
+export function useApps(onRemoved: () => void): AppsState {
   const [list, setList] = useState<AppInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,17 +33,27 @@ export function useApps(): AppsState {
   }, []);
   useRefreshOnForeground(refresh);
 
-  const toggle = async (app: AppInfo, enabled: boolean) => {
+  const run = async (action: () => Promise<void>) => {
     setError(null);
     try {
-      await setAppEnabled(app.packageName, enabled);
+      await action();
       await refresh();
     } catch (e) {
       setError(plainError(e));
     }
   };
 
-  return { list, error, toggle };
+  const toggle = (app: AppInfo, enabled: boolean) => run(() => setAppEnabled(app.packageName, enabled));
+
+  const remove = (app: AppInfo) =>
+    confirmAction({
+      title: `Remove ${app.label}?`,
+      message: 'Its counts and recent requests are removed. If you install it again, it has to ask to use AI again.',
+      confirmLabel: 'Remove',
+      onConfirm: () => void run(() => removeApp(app.packageName).then(onRemoved)),
+    });
+
+  return { list, error, toggle, remove };
 }
 
 /** AI2: "<App> wants to use AI" with Allow, at the top of the hub, where "Allow <app> in AI hub" in the other app lands. */
@@ -64,7 +75,7 @@ export function PendingNotices({ apps: state }: { apps: AppsState }) {
   );
 }
 
-export function AppsGroup({ apps: { list, error, toggle } }: { apps: AppsState }) {
+export function AppsGroup({ apps: { list, error, toggle, remove } }: { apps: AppsState }) {
   return (
     <View style={{ gap: space.md }}>
       <Group title="Apps">
@@ -75,21 +86,20 @@ export function AppsGroup({ apps: { list, error, toggle } }: { apps: AppsState }
             <Row
               key={app.packageName}
               title={app.label}
-              subtitle={
-                app.pending
-                  ? PENDING_TEXT
-                  : `${usageText(app)}. ${lastUsedText(app.lastUsed, Date.now())}.\nToday: ${periodText(app.today)}.\nLast 30 days: ${periodText(app.last30)}.`
-              }
+              subtitle={app.installed ? (app.pending ? PENDING_TEXT : appLine(app, Date.now())) : GONE_TEXT}
+              trailing={app.installed ? undefined : <Button label="Remove" variant="secondary" size="sm" onPress={() => remove(app)} accessibilityLabel={`Remove ${app.label}`} />}
             >
-              <Segmented
-                accessibilityLabel={`AI for ${app.label}`}
-                options={[
-                  { key: 'on', label: 'On' },
-                  { key: 'off', label: 'Off' },
-                ]}
-                value={app.enabled ? 'on' : 'off'}
-                onChange={(key) => toggle(app, key === 'on')}
-              />
+              {app.installed ? (
+                <Segmented
+                  accessibilityLabel={`AI for ${app.label}`}
+                  options={[
+                    { key: 'on', label: 'On' },
+                    { key: 'off', label: 'Off' },
+                  ]}
+                  value={app.enabled ? 'on' : 'off'}
+                  onChange={(key) => toggle(app, key === 'on')}
+                />
+              ) : null}
             </Row>
           ),
         )}

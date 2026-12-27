@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, PermissionsAndroid, Platform, View } from 'react-native';
+import { Alert, AppState, Image, PermissionsAndroid, Platform, Pressable, View } from 'react-native';
 import {
   Button,
   Empty,
@@ -12,6 +12,7 @@ import {
   Row,
   Screen,
   Segmented,
+  Sheet,
   Text,
   ThemeProvider,
   confirmAction,
@@ -25,7 +26,8 @@ import StoreInstaller, { type InstallProgress, type InstallStatusEvent } from 's
 import { fetchManifest, signUrl, type Credentials } from './src/api';
 import { freshActive } from './src/active-installs';
 import { formatSize, meteredAsk } from './src/download-size';
-import { descriptionLine, descriptions, downloadLabel, installFailure, listSummary, statusPill, versionLines } from './src/present';
+import { APP_ICONS } from './src/icons';
+import { descriptionLine, descriptions, downloadLabel, installFailure, listSummary, releaseNote, statusPill, versionLines, whatsNew } from './src/present';
 import { appStatus, openablePackage, rowPackage, type Installed } from './src/status';
 import { needsLookIds, needsLookNotice } from './src/health';
 import { acceptResult, nextRequestId } from './src/read-order';
@@ -134,6 +136,12 @@ function Monogram({ name }: { name: string }) {
   );
 }
 
+function AppIcon({ id, name }: { id: string; name: string }) {
+  const source = APP_ICONS[id];
+  if (!source) return <Monogram name={name} />;
+  return <Image source={source} accessibilityIgnoresInvertColors importantForAccessibility="no" style={{ width: 44, height: 44, borderRadius: radius.control + 2 }} />;
+}
+
 function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => void }) {
   const { c } = useTheme();
   const [manifest, setManifest] = useState<StoreManifest | null>(null);
@@ -142,6 +150,7 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
   const [problems, setProblems] = useState<Record<string, Problem>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<{ name: string; text: string } | null>(null);
   const [hours, setHours] = useState(() => StoreInstaller.getUpdateCheckHours());
   const [showHealth, setShowHealth] = useState(false);
   const closeHealth = useCallback(() => setShowHealth(false), []);
@@ -423,10 +432,11 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
             const lines = versionLines(item, installed[item.id] ?? null);
             const openPkg = openablePackage(item, status);
             const description = descriptionLine(item);
+            const news = whatsNew(item, installed[item.id] ?? null);
             return (
               <Row
                 key={item.id}
-                leading={<Monogram name={item.name} />}
+                leading={<AppIcon id={item.id} name={item.name} />}
                 title={
                   <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm }}>
                     <Text variant="bodyStrong">{item.name}</Text>
@@ -492,13 +502,12 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
                     {status.warning}
                   </Text>
                 )}
-                {status.kind === 'update' && !!item.changelog && (
-                  <View style={{ gap: 2 }}>
-                    <Text variant="caption" tone="muted">
-                      What’s new
+                {news && (
+                  <Pressable accessibilityRole="button" accessibilityHint="Shows the whole release note" onPress={() => setNote({ name: item.name, text: releaseNote(item)! })}>
+                    <Text variant="meta" numberOfLines={2}>
+                      {`What’s new: ${news}`}
                     </Text>
-                    <Text variant="meta">{item.changelog}</Text>
-                  </View>
+                  </Pressable>
                 )}
                 {problem && (
                   <Notice tone="danger" title={problem.title} action={<Button label="Dismiss" variant="ghost" size="sm" onPress={() => report(pkg!, null)} />}>
@@ -534,6 +543,9 @@ function StoreList({ creds, onSignOut }: { creds: Credentials; onSignOut: () => 
       <Group title="Server">
         <Row title="Connected to" subtitle={creds.apiUrl} mono />
       </Group>
+      <Sheet visible={note !== null} onClose={() => setNote(null)} title={note ? `What’s new in ${note.name}` : ''}>
+        <Text>{note?.text}</Text>
+      </Sheet>
       <Button label="Sign out" variant="danger" onPress={askSignOut} block accessibilityHint="Removes the server address and token from this phone" />
     </Screen>
   );

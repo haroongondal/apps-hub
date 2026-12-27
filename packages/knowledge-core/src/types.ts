@@ -15,7 +15,7 @@ export type Relation = ConceptRelation | 'MENTIONS';
 
 export interface Extraction {
   concepts: { label: string; aliases: string[] }[];
-  atoms: { text: string; segment: number; concepts: string[] }[];
+  atoms: { text: string; segment: number; concepts: string[]; task?: true }[];
   relations: { from: string; to: string; type: ConceptRelation; weight: number; evidence: string }[];
 }
 
@@ -35,7 +35,7 @@ export interface ContentPort {
   withdrawn?(itemId: string): Promise<void>;
 }
 
-export type AiErrorKind = 'auth' | 'offline' | 'rate' | 'unanswered' | 'server' | 'bad_request' | 'bad_reply';
+export type AiErrorKind = 'auth' | 'offline' | 'rate' | 'unanswered' | 'dropped' | 'timeout' | 'server' | 'too_long' | 'bad_request' | 'bad_reply';
 
 export class AiError extends Error {
   readonly kind: AiErrorKind;

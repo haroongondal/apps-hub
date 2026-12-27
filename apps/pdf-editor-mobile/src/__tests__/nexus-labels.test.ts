@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { AiError, type Job } from '@apps-hub/knowledge-core';
 
-import { captureTitle, citationLabel, clockTime, jobLabel, minutesDetail, actionError, noteTitle, seekTo, sourceText } from '../nexus/labels.ts';
+import { canRetry, captureTitle, citationLabel, clockTime, jobLabel, minutesDetail, actionError, missingLine, noteTitle, seekTo, sourceText } from '../nexus/labels.ts';
 
 const job = (over: Partial<Job>): Job => ({ itemId: 'x', stage: 'text', status: 'queued', attempts: 0, error: null, updatedAt: 0, ...over });
 const none = { ideas: 0, links: 0 };
@@ -32,8 +32,33 @@ test('the card says what the queue is doing, in plain words', () => {
   assert.equal(jobLabel(job({ error: 'Offline.' }), 'note', 'ready', none).label, 'Offline.');
   assert.equal(jobLabel(job({ error: 'Offline.', status: 'running' }), 'audio', 'ready', none).label, 'Transcribing…'); // back online, working again
   assert.deepEqual(jobLabel(job({ stage: 'done', status: 'done' }), 'pdf', 'missing', { ideas: 1, links: 6 }), { label: '1 idea, 6 links', tone: 'ok' });
+  assert.equal(jobLabel(job({ stage: 'done', status: 'done' }), 'pdf', 'ready', { ideas: 2, links: 0 }).label, '2 ideas');
+  assert.equal(jobLabel(job({ stage: 'done', status: 'done' }), 'note', 'ready', none).label, 'Ready'); // a short note has no ideas, and that is fine
   assert.equal(jobLabel(job({ status: 'failed', error: 'HTTP 400' }), 'note', 'ready', none).tone, 'danger');
   assert.deepEqual(jobLabel(null, 'pdf', 'ready', none, true), { label: 'Not in Nexus', tone: 'neutral' }); // kept out wins over any stale job
+});
+
+test('a text that is too long is called that, and a lost connection too', () => {
+  const long = new AiError('too_long', 'This is too long for the AI service to take in one go.');
+  assert.match(actionError(long), /too long/);
+  assert.doesNotMatch(actionError(long), /connection/);
+  assert.match(jobLabel(job({ status: 'failed', error: long.message }), 'audio', 'ready', none).label, /too long/);
+  assert.equal(actionError(new AiError('timeout', 'The AI service took too long.')), 'The AI service took too long. Wait a moment, then try again.');
+  assert.equal(actionError(new AiError('dropped', 'The connection was lost. Nexus tries again.')), 'The connection was lost. Wait a moment, then try again.');
+});
+
+test('ideas found with a stretch missing name it', () => {
+  const done = job({ stage: 'done', status: 'done', error: 'No ideas from 10:00 to 20:00.' });
+  assert.deepEqual(jobLabel(done, 'audio', 'ready', { ideas: 4, links: 1 }), { label: '4 ideas, 1 link. No ideas from 10:00 to 20:00.', tone: 'warn' });
+  assert.equal(canRetry(done), true);
+  assert.equal(canRetry(job({ stage: 'done', status: 'done' })), false);
+  assert.equal(canRetry(job({ status: 'failed', error: 'x' })), true);
+  assert.equal(canRetry(null), false);
+});
+
+test('minutes name the stretches they leave out', () => {
+  assert.equal(missingLine([{ startSec: 600, endSec: 1200 }]), '10:00 to 20:00');
+  assert.equal(missingLine([{ startSec: 0, endSec: 60 }, { startSec: 3600, endSec: 3700 }]), '0:00 to 1:00 and 1:00:00 to 1:01:40');
 });
 
 test('minutes times read m:ss under an hour and h:mm:ss after', () => {

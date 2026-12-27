@@ -11,16 +11,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BootRearmTest {
-  @Test fun bootReArmsTheSummaryTheMedicinesTheBillsAndTheKeepAliveOnceEachInThatOrder() {
-    val calls = mutableListOf<String>()
-    assertTrue(BootRearm.onBoot("android.intent.action.BOOT_COMPLETED", { calls += "summary" }, { calls += "medicines" }, { calls += "bills" }, { calls += "keepAlive" }))
-    assertEquals(listOf("summary", "medicines", "bills", "keepAlive"), calls)
+  @Test fun bootAndANewTimeOrZoneReArmTheSummaryTheMedicinesTheBillsTheToDosAndTheKeepAliveOnceEachInThatOrder() {
+    for (action in listOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.TIME_SET", "android.intent.action.TIMEZONE_CHANGED")) {
+      val calls = mutableListOf<String>()
+      assertTrue(BootRearm.onBoot(action, { calls += "summary" }, { calls += "medicines" }, { calls += "bills" }, { calls += "todos" }, { calls += "keepAlive" }))
+      assertEquals(listOf("summary", "medicines", "bills", "todos", "keepAlive"), calls)
+    }
   }
 
   @Test fun anyOtherActionReArmsNothing() {
     var calls = 0
     for (a in listOf(null, "", "android.intent.action.LOCKED_BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED", "boot_completed")) {
-      assertFalse(a.toString(), BootRearm.onBoot(a, { calls++ }, { calls++ }, { calls++ }, { calls++ }))
+      assertFalse(a.toString(), BootRearm.onBoot(a, { calls++ }, { calls++ }, { calls++ }, { calls++ }, { calls++ }))
     }
     assertEquals(0, calls)
   }
@@ -28,7 +30,7 @@ class BootRearmTest {
   @Test fun aSummaryThatFailsStillReArmsTheMedicines() {
     var medicines = 0
     try {
-      BootRearm.onBoot(BootRearm.BOOT_COMPLETED, { throw IllegalStateException("store locked") }, { medicines++ }, {}, {})
+      BootRearm.onBoot(BootRearm.BOOT_COMPLETED, { throw IllegalStateException("store locked") }, { medicines++ }, {}, {}, {})
     } catch (_: IllegalStateException) {
     }
     assertEquals(1, medicines)
@@ -38,11 +40,11 @@ class BootRearmTest {
     val calls = mutableListOf<String>()
     var thrown: Throwable? = null
     try {
-      BootRearm.onBoot(BootRearm.BOOT_COMPLETED, { calls += "summary" }, { throw IllegalStateException("first") }, { throw IllegalArgumentException("second") }, { calls += "keepAlive" })
+      BootRearm.onBoot(BootRearm.BOOT_COMPLETED, { calls += "summary" }, { throw IllegalStateException("first") }, { throw IllegalArgumentException("second") }, { calls += "todos" }, { calls += "keepAlive" })
     } catch (e: Throwable) {
       thrown = e
     }
-    assertEquals(listOf("summary", "keepAlive"), calls)
+    assertEquals(listOf("summary", "todos", "keepAlive"), calls)
     assertEquals("first", thrown?.message)
   }
 

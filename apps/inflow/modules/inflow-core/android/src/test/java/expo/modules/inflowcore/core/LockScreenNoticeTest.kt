@@ -17,6 +17,11 @@ class LockScreenNoticeTest {
     assertFalse(n.toString().contains("Take"))
   }
 
+  @Test fun aToDoReminderSaysOnlyWhen() {
+    assertEquals(Notice("To-do reminder", "A to-do is due at 15:00", LockScreenNotice.PRIVATE), LockScreenNotice.todo("15:00"))
+    assertEquals("A to-do is due today", LockScreenNotice.todo(null).text)
+  }
+
   @Test fun replyAndMoneySuggestionsCanNameSomeoneSoTheyAreSecret() {
     for ((kind, title) in listOf(
       SuggestionKind.REPLY to SuggestionTitle.of(SuggestionKind.REPLY, "Ali Raza", null, 0, zone),

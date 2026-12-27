@@ -1,6 +1,7 @@
 package expo.modules.strongroomvault
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -53,14 +54,18 @@ import expo.modules.strongroomvault.core.CommonPasswords
 import expo.modules.strongroomvault.core.CsvExport
 import expo.modules.strongroomvault.core.Entry
 import expo.modules.strongroomvault.core.EntryCounts
+import expo.modules.strongroomvault.core.FixPlan
+import expo.modules.strongroomvault.core.Fixes
 import expo.modules.strongroomvault.core.GoogleImport
 import expo.modules.strongroomvault.core.HealthReport
+import expo.modules.strongroomvault.core.Holds
 import expo.modules.strongroomvault.core.HEADER_CHECK
 import expo.modules.strongroomvault.core.KEY_LOST
 import expo.modules.strongroomvault.core.ImportError
 import expo.modules.strongroomvault.core.ImportResult
 import expo.modules.strongroomvault.core.KdfOutOfRange
 import expo.modules.strongroomvault.core.MigrationImport
+import expo.modules.strongroomvault.core.OldPassword
 import expo.modules.strongroomvault.core.Otp
 import expo.modules.strongroomvault.core.PasswordGenerator
 import expo.modules.strongroomvault.core.PasswordHealth
@@ -290,7 +295,19 @@ class StrongroomVaultModule : Module() {
 
     Function("peekRows") { guard { rowsOf(VaultHolder.get(context)) } }
 
-    Function("entry") { id: String -> guard { vault().get(id)?.let { view(id, it) } } }
+    Function("entry") { id: String ->
+      guard {
+        val v = vault().contents()
+        val fix = v.waiting[id]?.let { mapOf("oldId" to it.oldId, "holds" to it.holds.id, "made" to (it.made != null), "accepted" to it.accepted) }
+        v.entries[id]?.let { view(id, it) }?.let { shown ->
+          when {
+            fix != null -> shown + ("fix" to fix)
+            v.isKept(id) -> shown + ("name" to OldPassword.label(shown["name"] as String))
+            else -> shown
+          }
+        }
+      }
+    }
 
     Function("reveal") { id: String, field: String -> guard { secret(vault(), id, field) } }
 
@@ -302,7 +319,11 @@ class StrongroomVaultModule : Module() {
 
     Function("copy") { id: String, field: String ->
       guard {
-        val value = if (field == "totp") currentTotp(vault(), id).code else secret(vault(), id, field)
+        val value = when (field) {
+          "totp" -> currentTotp(vault(), id).code
+          "made" -> vault().contents().waiting[id]?.made ?: throw IllegalStateException("new password gone")
+          else -> secret(vault(), id, field)
+        }
         SensitiveClipboard.copy(context, value)
       }
     }
@@ -527,14 +548,15 @@ class StrongroomVaultModule : Module() {
           ?: throw CodedException("EXPORT_CANCELLED", "Nothing was exported because no place to save it was picked. Tap Export and choose where to save the file.", null)
         withContext(Dispatchers.IO) {
           try {
-            val entries = guard { vault().all().values }
+            val vault = guard { vault().contents() }
+            val entries = vault.entries.values
             val bytes = CsvExport.csv(entries).toByteArray(Charsets.UTF_8)
             try {
               context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw IOException("no stream")
             } finally {
               bytes.fill(0)
             }
-            mapOf("logins" to entries.count { it is Entry.Login }, "cards" to entries.count { it is Entry.Card }, "notes" to entries.count { it is Entry.Note }, "passesSkipped" to entries.count { it is Entry.Pass })
+            mapOf("logins" to entries.count { it is Entry.Login }, "cards" to entries.count { it is Entry.Card }, "notes" to entries.count { it is Entry.Note }, "passesSkipped" to entries.count { it is Entry.Pass }, "newPasswordsSkipped" to vault.lostNewPasswords)
           } catch (e: Exception) {
             // The picker already made the file: don't leave an empty or half-written one behind.
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
@@ -668,7 +690,59 @@ class StrongroomVaultModule : Module() {
 
     // Ids, flag kinds and counts only: no password, and nothing derived from one, crosses the bridge.
     AsyncFunction("passwordCheck") Coroutine { ->
-      withContext(Dispatchers.Default) { guard { PasswordHealth.check(vault().all(), CommonPasswords.set).toMap() } }
+      withContext(Dispatchers.Default) { guard { vault().contents().let { PasswordHealth.check(it.offered, CommonPasswords.set).toMap() + ("overwritten" to it.waiting.values.count { w -> w.holds != Holds.NEW }) } } }
+    }
+
+    AsyncFunction("fixToday") Coroutine { ->
+      vault()
+      withContext(Dispatchers.Default) { guard { VaultHolder.fixToday(context, LocalDate.now().toString()).let { (report, plan) -> plan.toMap(report) } } }
+    }
+
+    Function("skipFix") { id: String ->
+      guard {
+        vault()
+        VaultHolder.skipFix(context, id)
+      }
+    }
+
+    // Made and saved in one step: the new password goes straight into the vault and never crosses the bridge.
+    Function("replacePassword") { id: String, length: Int, symbols: Boolean ->
+      guard {
+        vault().replacePassword(id, PasswordGenerator.generate(length, symbols))
+        VaultHolder.refreshIndex(context)
+      }
+    }
+
+    Function("acceptNewPassword") { id: String, shown: String ->
+      guard {
+        vault().acceptNewPassword(id, Holds.entries.first { it.id == shown })
+        VaultHolder.refreshIndex(context)
+      }
+    }
+
+    Function("putNewPasswordBack") { id: String ->
+      guard {
+        vault().putNewPasswordBack(id)
+        VaultHolder.refreshIndex(context)
+      }
+    }
+
+    Function("restoreOldPassword") { id: String ->
+      guard {
+        vault().restoreOldPassword(id)
+        VaultHolder.refreshIndex(context)
+      }
+    }
+
+    // Only the saved host goes out, as an address for the browser: no user name, no password, no path.
+    Function("openSite") { id: String ->
+      val url = guard { (vault().get(id) as? Entry.Login)?.let(Fixes::siteUrl) }
+        ?: throw CodedException("NO_SITE", "No website is saved for this login. Open its app or site yourself.", null)
+      try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      } catch (e: ActivityNotFoundException) {
+        throw CodedException("NO_BROWSER", "This phone has no app that opens websites. Install a browser, then try again.", e)
+      }
     }
 
     Function("setExpiryShare") { on: Boolean, names: Boolean ->
@@ -1101,6 +1175,14 @@ internal fun coded(e: IllegalStateException): Exception = when (e.message) {
     "That recovery key doesn't open this vault. Make a new one in Settings with New recovery key, write it down, then turn on sync.",
     e,
   )
+  "new password waiting" ->
+    CodedException("FIX_WAITING", "This login already has a new password its site hasn't taken yet. Finish that one first.", e)
+  "login gone" -> CodedException("NOT_FOUND", "That login is gone, so nothing changed. Go back and pick another.", e)
+  "old password back" ->
+    CodedException("OLD_PASSWORD_BACK", "This login holds its old password again, so nothing was deleted. Put the new password back, or go back to the old one.", e)
+  "login changed" -> CodedException("LOGIN_CHANGED", "This login changed a moment ago, so nothing was deleted. Look at it again, then choose.", e)
+  "new password gone" -> CodedException("NOT_FOUND", "This phone doesn't have the new password for this login, so nothing changed.", e)
+  "old password gone" -> CodedException("NOT_FOUND", "The old password isn't kept any more, so nothing changed.", e)
   "wrong setup token" -> CodedException("WRONG_SETUP_TOKEN", "The vault server didn't accept that setup token. Check it and try again.", e)
   "account exists" -> CodedException(
     "SYNC_ACCOUNT_EXISTS",
@@ -1200,6 +1282,15 @@ private fun HealthReport.toMap() = mapOf(
   "reused" to reused,
   "common" to common,
   "items" to items.map { mapOf("id" to it.id, "flags" to it.flags.map { f -> f.id }, "group" to it.reuseGroup) },
+)
+
+private fun FixPlan.toMap(report: HealthReport) = mapOf(
+  "report" to report.toMap(),
+  "today" to today.map { mapOf("id" to it.id, "guards" to it.guards, "shared" to it.shared, "flags" to it.flags.map { f -> f.id }) },
+  "picked" to day.picked.size,
+  "done" to done,
+  "left" to left,
+  "waiting" to waiting.map { (id, holds) -> mapOf("id" to id, "holds" to holds.id) },
 )
 
 private fun EntryCounts.toMap() = mapOf("logins" to logins, "cards" to cards, "notes" to notes, "passes" to passes)

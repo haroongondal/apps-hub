@@ -27,8 +27,9 @@ test('folders, screen-sized pictures and tiny images never go in a reel', () => 
   assert.equal(hardExclude(photo({ folder: 'Pictures/Design Editor/' })), 'own');
   assert.equal(hardExclude(photo({ screenSized: true, mime: 'image/png', camera: false })), 'screenshot');
   assert.equal(hardExclude(photo({ screenSized: true, mime: 'image/png', camera: true })), null, 'a camera PNG of that size is a photo');
-  assert.equal(hardExclude(photo({ width: 800, height: 599 })), 'small');
-  assert.equal(hardExclude(photo({ width: 600, height: 600 })), null);
+  assert.equal(hardExclude(photo({ width: 800, height: 539 })), 'small');
+  assert.equal(hardExclude(photo({ width: 1280, height: 591 })), null, 'the size WhatsApp sends a wide phone photo at');
+  assert.equal(hardExclude(photo({ width: 1080, height: 1080, area: { x: 0, y: 0.3, w: 1, h: 0.4 } })), 'small', 'what is left between the black bars counts');
   assert.equal(hardExclude(photo({ folder: 'DCIM/Camera/' })), null);
   assert.equal(hardExclude(photo({ folder: 'WhatsApp/Media/WhatsApp Images/' })), null);
   assert.equal(folderName('WhatsApp/Media/WhatsApp Images/'), 'WhatsApp Images');
@@ -42,7 +43,13 @@ test('CLIP kinds: a receipt, a screen and a meme go; a face lifts the bar; witho
   // A family dinner with the bill in view: faces keep it unless CLIP is very sure.
   const face = [{ x: 0.4, y: 0.3, w: 0.1, h: 0.1 }];
   assert.equal(hardExclude(photo({ faces: face, kinds: K({ document: 0.7 }) })), null);
-  assert.equal(hardExclude(photo({ faces: face, kinds: K({ document: 0.85 }) })), 'document');
+  // However sure CLIP is, a photo with a face is a document only when text covers it; then the face changes nothing.
+  const page = { paper: 0.6, colour: 6, edges: 0.3, rhythm: 0.8, flat: 0.4 };
+  const skin = { paper: 0.1, colour: 32, edges: 0.1, rhythm: 0.2, flat: 0.3 };
+  for (const pixels of [skin, null]) assert.equal(hardExclude(photo({ faces: face, pixels, kinds: K({ document: 0.95 }) })), null);
+  assert.equal(hardExclude(photo({ faces: face, pixels: page, kinds: K({ document: 0.7 }) })), 'document');
+  const never = { folders: [], kinds: ['documents' as const], like: [] };
+  assert.equal(hardExclude(photo({ faces: face, pixels: skin, kinds: K({ document: 0.5 }) }), never), null, 'nor for "never pick documents"');
   // No CLIP: a white page with lines of text is a document; a flat picture with no camera behind it is a graphic.
   assert.equal(lookKind(photo({ pixels: { paper: 0.6, colour: 6, edges: 0.3, rhythm: 0.8, flat: 0.4 } })), 'document');
   assert.equal(lookKind(photo({ pixels: { paper: 0.6, colour: 40, edges: 0.3, rhythm: 0.8, flat: 0.4 } })), null, 'a white wedding dress is colourful');
@@ -77,6 +84,13 @@ test('scores: people over places over plain photos, relevance first, a receipt-l
   const rel = cands.map((c, i) => ({ ...c, relevance: i === 2 ? 0.3 : 0.1 }));
   const ctx2 = scoreContext(rel);
   assert.ok(scorePhoto(rel[2], ctx2) - scorePhoto(cands[2], ctx) > 0.9, 'the best match for the words gains the whole relevance weight');
+});
+
+test('a portrait CLIP took for a document scores like any other portrait', () => {
+  const face = [{ x: 0.3, y: 0.2, w: 0.3, h: 0.3 }];
+  const [plain, doubted] = [K({ people: 0.2 }), K({ people: 0.2, document: 0.8 })].map(kinds => photo({ faces: face, kinds }));
+  const ctx = scoreContext([plain, doubted]);
+  assert.equal(scorePhoto(doubted, ctx), scorePhoto(plain, ctx));
 });
 
 // P1-1: 200 synthetic rows per seed; no receipt, document, screenshot or meme is ever picked, with or without CLIP, for a date

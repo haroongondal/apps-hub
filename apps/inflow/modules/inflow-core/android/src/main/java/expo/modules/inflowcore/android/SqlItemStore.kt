@@ -216,6 +216,11 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     return query(q.sql, *q.array).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
   }
 
+  /** The owner is done with an Important item: it stays saved and leaves Home's Important. */
+  fun markHandled(itemId: Long, now: Long) {
+    run("INSERT OR IGNORE INTO tombstones(hash, at) VALUES (?, ?)", "${ItemSql.HANDLED_PREFIX}$itemId", now)
+  }
+
   fun setTodoDone(id: Long, done: Boolean) {
     run("UPDATE todos SET done = ? WHERE id = ?", if (done) 1L else 0L, id)
   }
@@ -237,6 +242,20 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
         "ORDER BY t.due_at, t.id LIMIT $OPEN_TODOS_MAX",
       before, now,
     ).use { c -> buildList { while (c.moveToNext()) add(OpenTodo(c.getLong(0), c.getString(1), c.getLong(2))) } }
+
+  /** For the reminders: every open to-do due at or after [from], listed like the to-do list. */
+  fun datedTodos(from: Long, now: Long): List<OpenTodo> =
+    query(
+      "SELECT t.id, t.text, t.due_at FROM todos t LEFT JOIN items i ON i.id = t.item_id " +
+        "WHERE t.done = 0 AND t.due_at >= ? AND (t.item_id = $MANUAL_TODO OR (i.id IS NOT NULL AND $VISIBLE_I)) ORDER BY t.due_at, t.id",
+      from, now,
+    ).use { c -> buildList { while (c.moveToNext()) add(OpenTodo(c.getLong(0), c.getString(1), c.getLong(2))) } }
+
+  /** Gives each dated to-do the due time [moved] answers; null keeps it. */
+  fun moveTodos(moved: (Long) -> Long?) {
+    val rows = query("SELECT id, due_at FROM todos WHERE due_at IS NOT NULL").use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to c.getLong(1)) } }
+    for ((id, due) in rows) moved(due)?.let { run("UPDATE todos SET due_at = ? WHERE id = ?", it, id) }
+  }
 
   /** OtpSweep's candidates (ItemSql.otpSweepCandidates). */
   fun otpSweepCandidates(): List<StoredText> = stored(ItemSql.otpSweepCandidates())
@@ -420,7 +439,10 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     }
     // Chat-like apps, counted over non-promotional senders only: an app with none drops out of the inbox (it stays in apps()).
     val inbox = AppRows.build(stats(startOfDay, now, excludePromo = true), sms).filter { it.byContact }.map { it.toMap() }
-    val important = query(HOME_IMPORTANT_SQL, now - 7 * DAY_MS, now).use { c -> buildList { while (c.moveToNext()) add(c.toItem()) } }
+    val alerts = query(HOME_ALERTS_SQL, now, HOME_ALERTS.toLong()).use { c -> buildList { while (c.moveToNext()) add(c.toItem()) } }
+    val olderAlerts = query(ALERTS_COUNT_SQL, now).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 } - alerts.size
+    val important = alerts + query(HOME_IMPORTANT_SQL, now, now - 7 * DAY_MS, now - 2 * DAY_MS, now, now, (HOME_IMPORTANT - alerts.size).toLong())
+      .use { c -> buildList { while (c.moveToNext()) add(c.toItem()) } }
     // Not done, due from the start of today (soonest first) or undated and from the last 3 days (after the dated ones).
     val comingUp = query(
       "SELECT t.id, t.item_id, t.text, t.due_at, t.done FROM todos t LEFT JOIN items i ON i.id = t.item_id " +
@@ -430,7 +452,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       now, startOfDay, now - 3 * DAY_MS,
     ).use { c -> buildList { while (c.moveToNext()) add(c.toTodo()) } }
     val hasItems = query(HAS_ITEMS_SQL, now).use { it.moveToFirst() && it.getInt(0) != 0 }
-    return mapOf("conversations" to conversations, "inbox" to inbox, "important" to important, "comingUp" to comingUp, "hasItems" to hasItems)
+    return mapOf("conversations" to conversations, "inbox" to inbox, "important" to important, "olderAlerts" to olderAlerts, "comingUp" to comingUp, "hasItems" to hasItems)
   }
 
   /** Every app, newest first; same-label apps that are not contact apps are one row. */
@@ -501,6 +523,7 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
         args += filter["pkg"] as? String; args += filter["key"] as? String
       }
       "sender" -> { where += "COALESCE(n.name, i.sender) = ?"; args += filter["name"] as? String }
+      "alerts" -> where += ALERTS
       "search" -> {
         // shortcut: LIKE scans every row; switch to FTS5 if search passes ~300 ms on the phone.
         for (term in SearchText.likeTerms(filter["query"] as? String ?: "")) {
@@ -667,9 +690,15 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
         "ORDER BY i.posted_at DESC, i.id DESC LIMIT 5"
 
     // A transaction source lives in Money (one row per transaction), so it is never Important; nor is a promotional sender.
+    /** Home's Important has this many places, and security alerts at most HOME_ALERTS of them, so alerts nobody marked done never hide a bill. */
+    internal const val HOME_IMPORTANT = 8
+    internal const val HOME_ALERTS = 4
+    private val IMPORTANT = "r.importance = 'high' AND NOT EXISTS (SELECT 1 FROM txn_sources ts WHERE ts.item_id = i.id) AND ${notPromo("i")}"
+    internal val ALERTS = "$IMPORTANT AND ${ItemSql.SECURITY_ALERT} AND ${ItemSql.NOT_DONE}"
+    internal val HOME_ALERTS_SQL = "SELECT $ITEM_COLUMNS $ITEM_FROM WHERE $VISIBLE_I AND $ALERTS ORDER BY i.posted_at DESC, i.id DESC LIMIT ?"
+    internal val ALERTS_COUNT_SQL = "SELECT COUNT(*) $ITEM_FROM WHERE $VISIBLE_I AND $ALERTS"
     internal val HOME_IMPORTANT_SQL =
-      "SELECT $ITEM_COLUMNS $ITEM_FROM WHERE r.importance = 'high' AND i.posted_at >= ? AND $VISIBLE_I " +
-        "AND NOT EXISTS (SELECT 1 FROM txn_sources ts WHERE ts.item_id = i.id) AND ${notPromo("i")} ORDER BY i.posted_at DESC, i.id DESC LIMIT 5"
+      "SELECT $ITEM_COLUMNS $ITEM_FROM WHERE $VISIBLE_I AND $IMPORTANT AND NOT ${ItemSql.SECURITY_ALERT} AND ${ItemSql.STILL_IMPORTANT} ORDER BY i.posted_at DESC, i.id DESC LIMIT ?"
 
     internal fun statsSql(excludePromo: Boolean) =
       "SELECT i.pkg, COALESCE(a.label, MAX(i.app_label)), MAX(i.posted_at), SUM(CASE WHEN i.posted_at >= ? THEN 1 ELSE 0 END), " +

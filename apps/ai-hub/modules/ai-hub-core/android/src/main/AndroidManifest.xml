@@ -4,10 +4,21 @@
     <!-- Same definition in every app that takes part in the links, so install order doesn't matter. -->
     <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
     <uses-permission android:name="com.haroon.permission.AUTOPILOT" />
+    <!-- AiHubService is in the foreground while a request is open, so Android does not close it before the answer comes. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Tells an app that is gone from the phone from one Android only hides: a hidden one would lose its name and offer Remove. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <application>
         <service
             android:name="expo.modules.aihubcore.android.AiHubService"
             android:exported="true"
+            android:foregroundServiceType="dataSync"
             android:permission="com.haroon.permission.AI_HUB">
             <intent-filter>
                 <action android:name="com.haroon.aihub.BIND" />

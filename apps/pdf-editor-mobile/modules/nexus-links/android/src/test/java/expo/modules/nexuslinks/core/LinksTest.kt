@@ -21,6 +21,7 @@ import org.junit.Test
 class LinksTest {
   private val addTodo = "com.haroon.inflow.action.ADD_TODO"
   private val proposeTask = "com.haroon.deputy.action.PROPOSE_TASK"
+  private val addTodos = "com.haroon.inflow.action.ADD_TODOS"
   private val addMedicine = "com.haroon.inflow.action.ADD_MEDICINE"
   private val linkReceipt = "com.haroon.inflow.action.LINK_RECEIPT"
 
@@ -69,6 +70,13 @@ class LinksTest {
 
   @Test fun addTodoExtrasGetTheContractVerdicts() = runCases("add-todo-extras.json", addTodo)
 
+  @Test fun anAppThatIsThereButDoesNotKnowTheActionNeedsAnUpdate() {
+    assertEquals(mapOf("status" to "unavailable", "code" to "needs_update"), Links.missing(signedLikeUs = true).toMap())
+    assertEquals(mapOf("status" to "unavailable", "code" to "not_installed"), Links.missing(signedLikeUs = false).toMap())
+  }
+
+  @Test fun addTodosExtrasGetTheContractVerdicts() = runCases("add-todos-extras.json", addTodos)
+
   @Test fun proposeTaskExtrasGetTheContractVerdicts() = runCases("propose-task-extras.json", proposeTask)
 
   @Test fun addMedicineExtrasGetTheContractVerdicts() = runCases("add-medicine-extras.json", addMedicine)
@@ -83,7 +91,7 @@ class LinksTest {
 
   @Test fun onlyTheFourActionsAreAllowedEachToItsOwnApp() {
     assertEquals(
-      mapOf(addTodo to "com.haroon.inflow", addMedicine to "com.haroon.inflow", linkReceipt to "com.haroon.inflow", proposeTask to "com.haroon.deputy"),
+      mapOf(addTodo to "com.haroon.inflow", addTodos to "com.haroon.inflow", addMedicine to "com.haroon.inflow", linkReceipt to "com.haroon.inflow", proposeTask to "com.haroon.deputy"),
       Links.TARGETS.mapValues { it.value.pkg },
     )
     assertEquals(Links.Plan.Answer(Links.Result(Links.FAILED, "unknown_action")), Links.plan("com.haroon.inflow.action.DELETE_ALL", mapOf()))

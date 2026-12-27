@@ -21,7 +21,10 @@ export interface CurrentPlace {
 
 // Errors reject with a CodedException: permission_denied, location_off, no_fix, alert_failed.
 export interface PlaceRemindersModule {
-  /** Replaces every registered alert with `json` (a NativeReminder[]) and saves it for reboots. */
+  /**
+   * Replaces every registered alert with `json` (a NativeReminder[]) and saves it for reboots. Alerts that are not in it are gone
+   * even when this rejects with permission_denied, which only means that a new one could not be added.
+   */
   setReminders(json: string): Promise<void>;
   /** One fix from the last known location if it is recent, otherwise a new one (up to 20 s). */
   currentPlace(): Promise<CurrentPlace>;

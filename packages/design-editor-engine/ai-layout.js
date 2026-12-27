@@ -53,7 +53,7 @@
       'Use only these element types: text, rect, circle, star, line.',
       'Positions and sizes are fractions of the page from 0 to 1: x and y are the centre of the element, w and h its width and height. Text size is a fraction of the shorter page side (0.01 to 0.3).',
       `Fonts: ${FONTS.join(', ')}. Use Playfair Display or Dancing Script for display lines, Jost or Atkinson Hyperlegible Next for the rest. Use Noto Naskh Arabic for Urdu or Arabic text, and only for that.`,
-      'Colours are #rrggbb. Make the page legible: strong contrast between text and what lies behind it, a clear title, generous margins, nothing outside the page, and elements listed back to front.',
+      'Colours are #rrggbb. Make the page legible: strong contrast between text and what lies behind it, a clear title, generous margins, nothing outside the page, and elements listed back to front. Use the whole page with even space, and keep every line clear of the text.',
       `Use at most ${MAX_ITEMS} elements and at most ${MAX_TEXT} characters per text.`,
     ].join('\n');
   }
@@ -111,6 +111,90 @@
     return { bg: colour(input.bg, DEFAULT_BG), items };
   }
 
+  // ---- arrange: the checks a reply needs before it is a design. Every number is a fraction of the page. ----
+  const GAP = 0.02, EDGE = 0.04;
+  const top = (i) => i.y - i.h / 2, bottom = (i) => i.y + i.h / 2;
+  const apart = (a, b) => Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || top(b) >= bottom(a) || top(a) >= bottom(b);
+  const holds = (shape, i) => Math.abs(shape.x - i.x) <= shape.w / 2 && Math.abs(shape.y - i.y) <= shape.h / 2;
+  const isText = (i) => i.type === 'text', isLine = (i) => i.type === 'line', isShape = (i) => !isText(i) && !isLine(i);
+  const clear = (items) => {
+    const texts = items.filter(isText);
+    return texts.every((t, n) => items.every((i) => i === t || isShape(i) || (isText(i) && texts.indexOf(i) < n) || apart(t, i)));
+  };
+
+  // No text over text: each goes under the one it covers; if that runs off the page, over it, from the bottom up; if that
+  // does not fit either, all the text gets a little smaller. A shape behind one text only (a badge, a button) goes along.
+  function separate(items) {
+    const texts = items.filter(isText);
+    const behind = new Map(texts.map((t) => [t, []]));
+    for (const s of items.filter(isShape)) { const on = texts.filter((t) => holds(s, t)); if (on.length === 1) behind.get(on[0]).push(s); }
+    const from = new Map(texts.map((t) => [t, { ...t }]));
+    const stack = (down) => {
+      const placed = [];
+      for (const t of [...texts].sort(down ? (a, b) => top(a) - top(b) : (a, b) => bottom(b) - bottom(a))) {
+        if (!down) t.y = Math.min(t.y, 1 - EDGE - t.h / 2);
+        for (let hit; (hit = placed.find((p) => !apart(p, t)));) t.y = down ? bottom(hit) + GAP + t.h / 2 : top(hit) - GAP - t.h / 2;
+        placed.push(t);
+      }
+      return texts.every((t) => (down ? bottom(t) <= 1 : top(t) >= 0));
+    };
+    for (let k = 1; !stack(true) && !stack(false); k *= 0.9) for (const t of texts) { const o = from.get(t); Object.assign(t, { y: o.y, h: o.h * k * 0.9, size: o.size * k * 0.9 }); }
+    for (const t of texts) for (const s of behind.get(t)) s.y = Math.min(1 - s.h / 2, Math.max(s.h / 2, s.y + t.y - from.get(t).y));
+  }
+
+  // A line that crosses a text goes to the nearest free place above or below a text, or away when there is none.
+  function unstrike(items) {
+    const texts = items.filter(isText);
+    return items.filter((l) => {
+      if (!isLine(l) || texts.every((t) => apart(l, t))) return true;
+      if (l.h > GAP) return false; // a slanted or upright line through words
+      const d = GAP / 2 + l.h / 2, y = l.y;
+      const free = texts.flatMap((t) => [top(t) - d, bottom(t) + d]).filter((c) => c >= GAP && c <= 1 - GAP && texts.every((t) => apart({ ...l, y: c }, t)));
+      l.y = free.sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0];
+      return l.y !== undefined;
+    });
+  }
+
+  // Everything crowded at one end of the page: spread the groups (things that touch move as one) and put them in the middle of
+  // the space they have. Backgrounds, and bands along the top or bottom with what is on them, stay.
+  function balance(items) {
+    const back = (i) => isShape(i) && (i.w >= 0.95 || i.w * i.h >= 0.5);
+    let lo = 0, hi = 1;
+    const bands = [];
+    for (const b of items.filter(back)) {
+      if (b.w * b.h >= 0.5) { lo = Math.max(lo, top(b)); hi = Math.min(hi, bottom(b)); continue; }
+      bands.push(b);
+      if (top(b) <= GAP) lo = Math.max(lo, bottom(b)); else if (bottom(b) >= 1 - GAP) hi = Math.min(hi, top(b));
+    }
+    const groups = [];
+    for (const i of items.filter((x) => !back(x) && !bands.some((b) => holds(b, x)))) {
+      const touching = groups.filter((g) => g.some((x) => !apart(x, i)));
+      for (const g of touching) groups.splice(groups.indexOf(g), 1);
+      groups.push([i, ...touching.flat()]);
+    }
+    if (!groups.length || hi - lo < 0.2) return items;
+    const room = hi - lo, all = groups.flat();
+    const a = Math.min(...all.map(top)), b = Math.max(...all.map(bottom));
+    const over = (a - lo) / room, under = (hi - b) / room;
+    if (Math.max(over, under) <= 0.3 || Math.abs(over - under) <= 0.15) return items;
+    const mid = (a + b) / 2, to = (lo + hi) / 2;
+    const boxes = groups.map((g) => ({ g, from: Math.min(...g.map(top)), until: Math.max(...g.map(bottom)) }));
+    const spread = Math.max(1, Math.min(1.6, ...boxes.map((x) => (0.42 * room - (x.until - x.from) / 2) / Math.abs((x.from + x.until) / 2 - mid)).filter(Number.isFinite)));
+    const moved = new Map(boxes.flatMap(({ g, from, until }) => { const c = (from + until) / 2; return g.map((i) => [i, i.y + to + (c - mid) * spread - c]); }));
+    const next = items.map((i) => (moved.has(i) ? { ...i, y: moved.get(i) } : i));
+    return clear(next) && next.every((i) => top(i) >= 0 && bottom(i) <= 1) ? next : items;
+  }
+
+  // heights: how tall each item really is once its words are wrapped (a reply only guesses).
+  function arrange(layout, heights) {
+    let items = layout.items.map((i, n) => {
+      const h = isText(i) ? heights[n] : i.h;
+      return { ...i, h, y: h < 1 ? Math.min(1 - h / 2, Math.max(h / 2, i.y)) : 0.5 };
+    });
+    if (!clear(items) || items.some((i) => isText(i) && i.h > 1)) { separate(items); items = unstrike(items); }
+    return { ...layout, items: balance(items) };
+  }
+
   // The phone's four AI hub states (the Mac keeps its own keys and never calls this). open: which app the button opens.
   const HUB_NEEDED = {
     hubmissing: { message: 'AI needs AI hub.', button: 'Install AI hub', open: 'store' },
@@ -120,7 +204,7 @@
   };
   const hubNeeded = (error) => Object.hasOwn(HUB_NEEDED, error) ? HUB_NEEDED[error] : null;
 
-  const AiLayout = { MODEL, FONTS, buildRequest, parseReply, hubNeeded };
+  const AiLayout = { MODEL, FONTS, buildRequest, parseReply, arrange, hubNeeded };
   root.AiLayout = AiLayout;
   if (typeof module !== 'undefined' && module.exports) module.exports = AiLayout;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

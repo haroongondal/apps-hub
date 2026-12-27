@@ -656,17 +656,22 @@ export class Library {
     });
   }
 
-  async setDue(itemId: string, dueAt: number | null): Promise<void> {
+  /** `byWords`: read from the note's own text, not picked by the owner (dueByWords). */
+  async setDue(itemId: string, dueAt: number | null, byWords = false): Promise<void> {
     if (dueAt !== null && !isTime(dueAt)) throw new LibraryError('invalid_date', 'The due date must be a time in ms since 1970');
     await this.db.transaction(async (tx) => {
       await ridOf(tx, itemId);
       if (dueAt === null) await tx.run('DELETE FROM item_due WHERE item_id = ?', [itemId]);
-      else await tx.run('INSERT INTO item_due (item_id, due_at) VALUES (?, ?) ON CONFLICT(item_id) DO UPDATE SET due_at = excluded.due_at', [itemId, dueAt]);
+      else await tx.run('INSERT INTO item_due (item_id, due_at, by_words) VALUES (?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET due_at = excluded.due_at, by_words = excluded.by_words', [itemId, dueAt, byWords ? 1 : 0]);
     });
   }
 
   async getDue(itemId: string): Promise<number | null> {
     return ((await this.db.first('SELECT due_at FROM item_due WHERE item_id = ?', [itemId]))?.due_at as number | undefined) ?? null;
+  }
+
+  async dueByWords(itemId: string): Promise<boolean> {
+    return (await this.db.first('SELECT by_words FROM item_due WHERE item_id = ?', [itemId]))?.by_words === 1;
   }
 
   /** The day a document expires, YYYY-MM-DD; null clears it. Only a real calendar day is kept. */

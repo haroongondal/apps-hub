@@ -1,7 +1,7 @@
 import { locatorLabel, type Answer, type Minutes, type Segment } from '@apps-hub/knowledge-core';
 
 import { NAME_NUDGE } from './about-you.ts';
-import { clockTime } from './labels.ts';
+import { clockTime, missingLine } from './labels.ts';
 
 // Plain text for Share and Copy. Built only when the owner taps one of them; nothing here is sent anywhere by itself.
 
@@ -15,6 +15,7 @@ export function minutesText(title: string, m: Minutes): string {
   const out = [`Minutes of ${title}`, '', 'Summary', m.summary.trim()];
   if (m.decisions.length) out.push('', 'Decisions', ...m.decisions.map((d) => `- ${d.text.trim()}${detail([times(d.cites)])}`));
   if (m.actions.length) out.push('', 'Action items', ...m.actions.map((a) => `- ${a.text.trim()}${detail([a.owner, a.due, times(a.cites)])}`));
+  if (m.missing?.length) out.push('', `Not in these minutes: ${missingLine(m.missing)}`);
   return out.join('\n');
 }
 

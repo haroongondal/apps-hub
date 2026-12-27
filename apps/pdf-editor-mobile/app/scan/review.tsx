@@ -13,6 +13,7 @@ import { previewName, sheetChoice } from '../../src/scan/capture-rules';
 import { CropEditor } from '../../src/scan/crop-editor';
 import { FilterPicker } from '../../src/scan/filter-picker';
 import { pathToUri, uriToPath } from '../../src/scan/files-expo';
+import { readNewScans } from '../../src/scan/phone-reader';
 import { getScanService } from '../../src/scan/service';
 import { discardSession, loadSession, saveSession, sessionDir } from '../../src/scan/session';
 import type { ScanSession, SessionPage } from '../../src/scan/session-data';
@@ -202,6 +203,7 @@ export default function ReviewScreen() {
       } catch (e) {
         console.warn('The scan session folder could not be cleared', e);
       }
+      void readNewScans();
       router.dismissAll();
       router.push({ pathname: '/scan/[id]', params: { id: item.id } });
     } catch (e) {

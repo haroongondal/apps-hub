@@ -26,6 +26,15 @@ object Links {
         "source" to ExtraSpec(ExtraType.STRING, max = 40),
       ),
     ),
+    // "Add all": several to-dos for one unlock. An Inflow without it is `unavailable`, and the one-by-one buttons still work.
+    "com.haroon.inflow.action.ADD_TODOS" to Target(
+      "com.haroon.inflow",
+      mapOf(
+        "titles" to ExtraSpec(ExtraType.STRING_ARRAY, max = 20, required = true),
+        "dueAts" to ExtraSpec(ExtraType.STRING_ARRAY, max = 20),
+        "source" to ExtraSpec(ExtraType.STRING, max = 40),
+      ),
+    ),
     // Inbound to Inflow only: Nexus sends what a Minutes action item says; Inflow answers with a status and a code.
     "com.haroon.inflow.action.ADD_MEDICINE" to Target(
       "com.haroon.inflow",
@@ -61,6 +70,9 @@ object Links {
     fun toMap(): Map<String, Any?> = if (code == null) mapOf("status" to status) else mapOf("status" to status, "code" to code)
   }
 
+  // No activity of the app takes the action. When the app is there and signed like Nexus, it is an older one that does not know it yet.
+  fun missing(signedLikeUs: Boolean) = Result(UNAVAILABLE, if (signedLikeUs) "needs_update" else "not_installed")
+
   sealed interface Plan {
     data class Start(val pkg: String, val action: String, val extras: Map<String, Any>) : Plan
     data class Answer(val result: Result) : Plan
@@ -76,7 +88,7 @@ object Links {
 
   private val CODE = Regex("^[a-z0-9_]{1,40}$")
 
-  // Inflow's AddTodoActivity, AddMedicineActivity and LinkReceiptActivity and Deputy's ProposeTaskActivity put `status` and `code` extras on the result. `done` needs RESULT_OK too.
+  // Inflow's AddTodoActivity, AddTodosActivity, AddMedicineActivity and LinkReceiptActivity and Deputy's ProposeTaskActivity put `status` and `code` extras on the result. `done` needs RESULT_OK too.
   fun result(resultOk: Boolean, status: String?, code: String?): Result {
     val c = code?.takeIf { CODE.matches(it) }
     return when {

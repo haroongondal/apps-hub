@@ -44,3 +44,7 @@ class AodPolicy {
     AodTrigger.MUSIC -> st.musicPlaying
   }
 }
+
+/** Asked before the policy. After Stop the notification listener still hears every notification, so a Halo that does not run must not wake the screen. */
+fun wakesForNotification(running: Boolean, screenOn: Boolean, wakeScreen: Boolean, aodEnabled: Boolean): Boolean =
+  running && !screenOn && wakeScreen && aodEnabled

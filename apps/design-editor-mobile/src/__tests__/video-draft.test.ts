@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { addClip, addMusic, emptyProject, splitAt, type AudioSource, type Source } from '@apps-hub/media-core';
-import { droppedNote, dropUnreadable, isBlank, queued, restoreDraft } from '../video/draft.ts';
+import { addClip, addMusic, emptyProject, splitAt, type AudioSource, type MediaInfo, type Source } from '@apps-hub/media-core';
+import { droppedNote, dropUnreadable, isBlank, queued, restoreDraft, withSizes } from '../video/draft.ts';
 
 const src = (n: string): Source => ({ uri: `content://${n}`, name: `${n}.mp4`, durationS: 5, width: 1280, height: 720, fps: 30, hasAudio: true });
 const draft = (...names: string[]) => JSON.stringify(names.reduce((p, n, i) => addClip(p, src(n), `c${i}`), emptyProject()));
@@ -80,6 +80,14 @@ test('dropUnreadable: the count is of files, so a cut clip whose file is gone co
   const got = await dropUnreadable(p, async uri => uri !== 'content://gone');
   assert.deepEqual(got.project.clips.map(c => c.id), ['c1']);
   assert.equal(got.dropped, 1);
+});
+
+test('withSizes: a draft saved while tall clips were read as wide gets the real size back, and nothing else changes', () => {
+  const p = JSON.parse(draft('a', 'b'));
+  const tall: MediaInfo = { id: 'content://a', name: 'x', bytes: 1, durationS: 9, container: 'mp4', tracks: [{ index: 0, kind: 'video', codec: 'h264', width: 720, height: 1280, rotation: 90 }] };
+  const got = withSizes(p, [tall]);
+  assert.deepEqual(got.clips[0], { ...p.clips[0], source: { ...p.clips[0].source, width: 720, height: 1280 } });
+  assert.deepEqual(got.clips[1], p.clips[1]);
 });
 
 test('isBlank: only a project with no clips and no music counts as nothing to keep', () => {

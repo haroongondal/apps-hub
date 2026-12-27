@@ -6,6 +6,15 @@ import java.util.UUID
 // Reserved id of the tombstone setUp writes, so unlockWithKey always has a record to verify a key against.
 internal const val KEY_CHECK_ID = "key-check"
 
+// Then a login's id: the new password a fix made here, stamped 0 until the site has taken it and then with that time. Not an id the server
+// accepts, so like the key check it is only on this phone and in its backup file.
+private const val NEW_PASSWORD = "new-password/"
+
+// How long after that another device that still has the old password can put it back and be noticed.
+private const val KEEP_ACCEPTED_MS = 30 * 24 * 60 * 60_000L
+
+private fun reserved(id: String?) = id == KEY_CHECK_ID || id?.startsWith(NEW_PASSWORD) == true
+
 data class Row(val id: String, val type: String, val name: String, val subtitle: String)
 
 /** The unlocked vault. Every member is synchronized so lock() can't zero the key under a seal in flight. [accountKey] reads the Keystore copy (a fresh array). */
@@ -103,32 +112,34 @@ class Vault(
     if (wasLive) onLock?.invoke()
   }
 
-  @Synchronized fun rows(): List<Row> =
-    all().mapNotNull { (id, e) ->
+  @Synchronized fun rows(): List<Row> {
+    val vault = contents()
+    return vault.entries.mapNotNull { (id, e) ->
       when (e) {
-        is Entry.Login -> Row(id, "login", e.name, e.username)
+        is Entry.Login -> Row(id, "login", if (vault.isKept(id)) OldPassword.label(e.name) else e.name, e.username)
         is Entry.Card -> Row(id, "card", e.name, "\u2022\u2022\u2022\u2022 " + e.number.filter(Char::isDigit).takeLast(4))
         is Entry.Note -> Row(id, "note", e.name, "")
         is Entry.Pass -> Row(id, "pass", e.name, "")
         is Entry.Deleted -> null
       }
     }.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
+  }
 
   @Synchronized fun get(id: String): Entry? {
     val k = requireKey()
-    return store.all()[id]?.let { VaultFormat.openEntry(k, id, it) }?.takeIf { it !is Entry.Deleted }
+    return store.all()[id]?.takeUnless { reserved(id) }?.let { VaultFormat.openEntry(k, id, it) }?.takeIf { it !is Entry.Deleted }
   }
 
   @Synchronized fun all(): Map<String, Entry> {
     val k = requireKey()
     return store.all().mapNotNull { (id, sealed) ->
-      VaultFormat.openEntry(k, id, sealed)?.takeIf { it !is Entry.Deleted }?.let { id to it }
+      if (reserved(id)) null else VaultFormat.openEntry(k, id, sealed)?.takeIf { it !is Entry.Deleted }?.let { id to it }
     }.toMap()
   }
 
   @Synchronized fun put(id: String?, e: Entry): String {
     val k = requireKey()
-    require(id != KEY_CHECK_ID) { "reserved id" }
+    require(!reserved(id)) { "reserved id" }
     val rid = id ?: UUID.randomUUID().toString()
     store.putAll(mapOf(rid to VaultFormat.sealEntry(k, rid, e.stamped(clock()))))
     return rid
@@ -136,9 +147,134 @@ class Vault(
 
   @Synchronized fun delete(id: String) {
     val k = requireKey()
-    require(id != KEY_CHECK_ID) { "reserved id" }
-    store.putAll(mapOf(id to VaultFormat.sealEntry(k, id, Entry.Deleted(clock()))))
+    require(!reserved(id)) { "reserved id" }
+    val made = (NEW_PASSWORD + id).takeUnless { free(k, it) }
+    putSealed(k, *listOfNotNull(id, made).map { it to Entry.Deleted(clock()) }.toTypedArray())
   }
+
+  /**
+   * A new password for a login, its old one kept beside it as [OldPassword] and the new one kept once more for this phone only, all in one
+   * transaction: no moment and no failed write leaves only the new one, which the site may not have, and another device that writes the old
+   * one back can't make the new one disappear. Refused while an earlier fix waits, or when this version can't read what it would replace.
+   */
+  @Synchronized fun replacePassword(id: String, password: String) {
+    val k = requireKey()
+    val vault = contents()
+    val login = vault.entries[id] as? Entry.Login ?: throw IllegalStateException("login gone")
+    val oldId = OldPassword.ids(k)(id)
+    check(id !in vault.waiting && free(k, oldId)) { "new password waiting" }
+    putSealed(
+      k,
+      oldId to OldPassword.of(login).stamped(clock()),
+      NEW_PASSWORD + id to OldPassword.newOne(login, password),
+      id to login.copy(password = password, updatedAt = later(login)),
+    )
+  }
+
+  private fun free(k: ByteArray, recordId: String) = store.all()[recordId].let { it == null || VaultFormat.openEntry(k, recordId, it) is Entry.Deleted }
+
+  // Never the kept old password's own stamp, because entries that share one count as an import and deleting that would take both. And later
+  // than a login stamped by a device whose clock is ahead, so this stays the newest edit.
+  private fun later(login: Entry.Login) = maxOf(clock(), login.updatedAt) + 1
+
+  @Synchronized fun contents(): Contents {
+    val entries = all()
+    val k = requireKey()
+    val records = store.all()
+    val oldIds = OldPassword.ids(k)
+    val waiting = HashMap<String, Waiting>()
+    for ((id, login) in entries) {
+      if (login !is Entry.Login) continue
+      val oldId = oldIds(id)
+      val old = (entries[oldId] as? Entry.Login)?.password
+      val copy = records[NEW_PASSWORD + id]?.let { VaultFormat.openEntry(k, NEW_PASSWORD + id, it) as? Entry.Login }
+      val made = copy?.password
+      // With the old one deleted and the new one in the login, nothing is left to do.
+      if (old != null || (made != null && made != login.password)) {
+        waiting[id] = Waiting(oldId.takeIf { old != null }, old, made, login.password, accepted = old == null && copy!!.updatedAt > 0)
+      }
+    }
+    return Contents(entries, waiting)
+  }
+
+  /**
+   * After every write, unlock and sync: drops this phone's copy of a new password [KEEP_ACCEPTED_MS] after the site took it. A fix finished by
+   * deleting the old password by hand counts from here. A copy its login no longer holds stays until the person chooses. One whose login was
+   * deleted elsewhere in the middle of a fix becomes a login of its own beside the kept old password, or nobody would ever see it.
+   */
+  @Synchronized fun forgetFinished() {
+    val k = requireKey()
+    val vault = contents()
+    val oldIds = OldPassword.ids(k)
+    val now = clock()
+    val writes = ArrayList<Pair<String, Entry>>()
+    for ((copyId, sealed) in store.all()) {
+      val id = copyId.removePrefix(NEW_PASSWORD)
+      if (id == copyId || id in vault.waiting) continue
+      val copy = VaultFormat.openEntry(k, copyId, sealed) as? Entry.Login ?: continue
+      when {
+        copy.updatedAt == 0L && id !in vault.entries && oldIds(id) in vault.entries -> {
+          writes += copyId to Entry.Deleted(now)
+          writes += UUID.randomUUID().toString() to copy.stamped(now + writes.size) // never one stamp for two: that is an import
+        }
+        // Also a stamp from a clock that was ahead, which would keep it for as long as the clock was wrong.
+        copy.updatedAt == 0L || copy.updatedAt > now -> writes += copyId to copy.stamped(now)
+        now - copy.updatedAt >= KEEP_ACCEPTED_MS -> writes += copyId to Entry.Deleted(now)
+      }
+    }
+    if (writes.isNotEmpty()) putSealed(k, *writes.toTypedArray())
+  }
+
+  @Synchronized fun oldPasswordId(id: String): String? = OldPassword.ids(requireKey())(id).takeIf { get(it) != null }
+
+  /**
+   * The site took the password the login holds: the old one goes, and this phone keeps a copy of the one it took for a while, because another
+   * device can still write the old one back. For a login that changed after that, it says the change was wanted, and the copy goes at once.
+   * [shown] is what the person was told the login holds, so one another device changed meanwhile is refused, as is one that holds the old
+   * password again, and one that is gone, whose old password is the only one left.
+   */
+  @Synchronized fun acceptNewPassword(id: String, shown: Holds = Holds.NEW) {
+    val k = requireKey()
+    val vault = contents()
+    val login = vault.entries[id] as? Entry.Login ?: throw IllegalStateException("login gone")
+    val waiting = vault.waiting[id]
+    check(waiting?.holds != Holds.OLD) { "old password back" }
+    check(waiting == null || waiting.holds == shown) { "login changed" }
+    if (waiting?.accepted == true) return putSealed(k, *finished(k, id))
+    putSealed(k, *finished(k, id), NEW_PASSWORD + id to OldPassword.newOne(login, login.password).stamped(clock()))
+  }
+
+  /** The new password made on this phone goes back into a login that lost it; what the login holds is kept if no old password is yet. */
+  @Synchronized fun putNewPasswordBack(id: String) {
+    val k = requireKey()
+    val vault = contents()
+    val login = vault.entries[id] as? Entry.Login ?: throw IllegalStateException("login gone")
+    val made = vault.waiting[id]?.made ?: throw IllegalStateException("new password gone")
+    val oldId = OldPassword.ids(k)(id)
+    // The old one's stamp comes first, so later() is later than it too: two that share one would count as an import.
+    val kept = if (free(k, oldId)) arrayOf(oldId to OldPassword.of(login).stamped(clock())) else emptyArray()
+    putSealed(k, *kept, id to login.copy(password = made, updatedAt = later(login)))
+  }
+
+  @Synchronized fun restoreOldPassword(id: String) {
+    val k = requireKey()
+    val vault = contents()
+    val login = vault.entries[id] as? Entry.Login ?: throw IllegalStateException("login gone")
+    val old = vault.waiting[id]?.old ?: throw IllegalStateException("old password gone")
+    putSealed(k, id to login.copy(password = old, updatedAt = later(login)), *finished(k, id))
+  }
+
+  /** What ends a fix: the kept old password and this phone's copy of the new one, each as a tombstone. */
+  private fun finished(k: ByteArray, id: String): Array<Pair<String, Entry>> =
+    listOf(OldPassword.ids(k)(id), NEW_PASSWORD + id).filterNot { free(k, it) }.map { it to Entry.Deleted(clock()) }.toTypedArray()
+
+  private fun putSealed(k: ByteArray, vararg entries: Pair<String, Entry>) = store.putAll(entries.associate { (id, e) -> id to VaultFormat.sealEntry(k, id, e) })
+
+  /** Seals text this phone keeps outside the vault's records (it is never synced) under the vault key, so only an unlocked vault reads it. */
+  @Synchronized fun sealLocal(name: String, text: String): ByteArray = VaultFormat.sealEntry(requireKey(), name, Entry.Note(name, text, clock()))
+
+  /** Null for anything this vault's key didn't seal under [name]. */
+  @Synchronized fun openLocal(name: String, sealed: ByteArray): String? = (VaultFormat.openEntry(requireKey(), name, sealed) as? Entry.Note)?.text
 
   // Same erased JVM signature as the pairs overload below; the Kotlin name stays putMany for call sites.
   @JvmName("putManyEntries")
@@ -164,7 +300,7 @@ class Vault(
     val sealed = HashMap<String, ByteArray>()
     for ((id, e) in entries) {
       val rid = id ?: UUID.randomUUID().toString()
-      require(rid != KEY_CHECK_ID) { "reserved id" }
+      require(!reserved(rid)) { "reserved id" }
       sealed[rid] = VaultFormat.sealEntry(k, rid, e.stamped(if (id == null) now else now + 1))
     }
     store.putAll(sealed)
@@ -176,14 +312,17 @@ class Vault(
     all().values.groupingBy { it.updatedAt }.eachCount().filter { (at, n) -> n > 1 || at in known }.toList().sortedByDescending { it.first }
 
   // Tombstones keep the import's stamp: sync's tie goes to the delete, so untouched copies elsewhere go too, while an edit not yet pulled is newer and wins.
-  @Synchronized fun deleteImport(at: Long): Int = deleteWhere(at) { it.updatedAt == at }
+  @Synchronized fun deleteImport(at: Long): Int = deleteWhere(at) { it?.updatedAt == at }
 
   @Synchronized fun deleteAll(): Int = deleteWhere(clock()) { true }
 
-  private fun deleteWhere(stamp: Long, which: (Entry) -> Boolean): Int {
+  // [which] is asked about null for the copy of a new password whose login is gone.
+  private fun deleteWhere(stamp: Long, which: (Entry?) -> Boolean): Int {
     val k = requireKey()
-    val ids = all().filterValues(which).keys
-    store.putAll(ids.associateWith { VaultFormat.sealEntry(k, it, Entry.Deleted(stamp)) })
+    val entries = all()
+    val ids = entries.filterValues(which).keys
+    val made = store.all().keys.filter { it.startsWith(NEW_PASSWORD) && which(entries[it.removePrefix(NEW_PASSWORD)]) }
+    store.putAll((ids + made).associateWith { VaultFormat.sealEntry(k, it, Entry.Deleted(stamp)) })
     return ids.size
   }
 

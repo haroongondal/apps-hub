@@ -9,6 +9,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.nexuslinks.android.DueDialog
 import expo.modules.nexuslinks.android.LinkReader
 import expo.modules.nexuslinks.android.NexusWidget
 import expo.modules.nexuslinks.applink.AppLinkTarget
@@ -54,7 +55,7 @@ class NexusLinksModule : Module() {
       val activity = appContext.currentActivity
       if (activity == null || activity.isFinishing) return@AsyncFunction promise.resolve(Links.Result(Links.UNAVAILABLE).toMap())
       val intent = intent(start)
-      if (!AppLinkTarget.trustedActivity(activity, intent)) return@AsyncFunction promise.resolve(Links.Result(Links.UNAVAILABLE).toMap())
+      if (!AppLinkTarget.trustedActivity(activity, intent)) return@AsyncFunction promise.resolve(Links.missing(signedLikeUs(activity, start.pkg)).toMap())
       if (!pending.compareAndSet(null, promise)) return@AsyncFunction promise.resolve(Links.Result(Links.FAILED, "busy").toMap())
       val failed = try {
         activity.startActivityForResult(intent, Links.REQUEST_CODE)
@@ -69,6 +70,13 @@ class NexusLinksModule : Module() {
       if (failed != null) pending.getAndSet(null)?.resolve(failed.toMap())
     }.runOnQueue(Queues.MAIN)
 
+    // "Pick a date": local epoch ms, or null when the person left without picking one.
+    AsyncFunction("pickDue") { from: Double, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null || activity.isFinishing) return@AsyncFunction promise.resolve(null)
+      DueDialog.show(activity, from.toLong()) { promise.resolve(it?.toDouble()) }
+    }.runOnQueue(Queues.MAIN)
+
     // Opens the Store or AI hub for the owner to install, allow or set up AI. Never an implicit intent: the launch component must be that package, signed like Nexus.
     AsyncFunction("openApp") { app: String, promise: Promise ->
       val pkg = Opens.packageOf(app) ?: return@AsyncFunction promise.resolve(Links.Result(Links.FAILED, "unknown_app").toMap())
@@ -76,8 +84,7 @@ class NexusLinksModule : Module() {
       if (activity == null || activity.isFinishing) return@AsyncFunction promise.resolve(Links.Result(Links.UNAVAILABLE).toMap())
       val pm = activity.packageManager
       val launch = pm.getLaunchIntentForPackage(pkg) ?: return@AsyncFunction promise.resolve(Links.Result(Links.UNAVAILABLE).toMap())
-      val signed = runCatching { pm.checkSignatures(activity.packageName, pkg) == PackageManager.SIGNATURE_MATCH }.getOrDefault(false)
-      if (!Opens.trusted(pkg, launch.component?.packageName, signed)) return@AsyncFunction promise.resolve(Links.Result(Links.UNAVAILABLE).toMap())
+      if (!Opens.trusted(pkg, launch.component?.packageName, signedLikeUs(activity, pkg))) return@AsyncFunction promise.resolve(Links.Result(Links.UNAVAILABLE).toMap())
       val result = try {
         activity.startActivity(launch)
         Links.Result(Links.DONE)
@@ -101,6 +108,9 @@ class NexusLinksModule : Module() {
       if (readerLazy.isInitialized()) readerLazy.value.close()
     }
   }
+
+  private fun signedLikeUs(activity: Activity, pkg: String) =
+    runCatching { activity.packageManager.checkSignatures(activity.packageName, pkg) == PackageManager.SIGNATURE_MATCH }.getOrDefault(false)
 
   private fun failedRead() = mapOf("status" to "failed", "rows" to emptyList<Any>())
 

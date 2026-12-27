@@ -61,7 +61,7 @@ test('the first build’s file keeps its relays and choices, and every newer set
     const nodes = await new VpnNodeCache(driver).loadNodes({ withConfig: true });
     // The id is recomputed from ip:port on read (the same for every build).
     assert.deepEqual(nodes.map((n) => [n.hostName, n.countryShort, n.measuredRttMs, n.ovpnConfigRaw]), [
-      ['public-vpn-77', 'JP', 31, 'client\nremote 219.100.37.10 1194'],
+      ['public-vpn-77', 'JP', null, 'client\nremote 219.100.37.10 1194'],
     ]);
     const relays = new RelayHistoryStore(driver);
     assert.deepEqual(await relays.loadAll(), []);

@@ -31,14 +31,15 @@ import {
 
 import {
   COMMON_PORTS,
+  OLD_DEVICE_DAYS,
   checkPorts,
   detectControls,
   webUrlFor,
-  displayNameFor,
   isLikelyPhone,
   listNameFor,
   networkLabel,
   parseMac,
+  splitOldDevices,
   type DetectedControl,
   type KnownPort,
   type ReconciledDevice,
@@ -102,6 +103,9 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
     forgetDevice: forgetStoredDevice,
     currentNetworkId,
     networkName,
+    gatewayIp,
+    lastScan,
+    scannedAt,
     savedNetworks,
     loadNetworks,
     renameNetwork,
@@ -151,6 +155,17 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
     if (filter === 'phones') return devices.filter((row) => isLikelyPhone(row));
     return devices;
   }, [devices, filter]);
+
+  const [showOld, setShowOld] = useState(false);
+  const { recent, old, removable } = useMemo(
+    () => splitOldDevices(visible, scannedAt, gatewayIp),
+    [visible, scannedAt, gatewayIp],
+  );
+  // null is the one row that stands for every old device.
+  const listed = useMemo<(ReconciledDevice | null)[]>(
+    () => (old.length === 0 ? recent : [...recent, null, ...(showOld ? old : [])]),
+    [old, recent, showOld],
+  );
 
   // iOS has no live regions, so the finished result is announced explicitly.
   const prevPhase = useRef(phase);
@@ -213,9 +228,22 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
     },
   ];
 
+  const confirmRemoveOld = (): void => {
+    const rows = removable;
+    confirmAction({
+      title: `Remove ${rows.length} old ${rows.length === 1 ? 'device' : 'devices'}?`,
+      message: `Not seen for ${OLD_DEVICE_DAYS} days. Devices you named, tagged or trusted are kept. A removed device shows up as new if it comes back.`,
+      confirmLabel: 'Remove',
+      onConfirm: () =>
+        void (async () => {
+          for (const device of rows) await forgetDevice(device);
+        })(),
+    });
+  };
+
   const confirmForgetDetail = (device: ReconciledDevice): void => {
     confirmAction({
-      title: `Forget \u201c${displayNameFor(device)}\u201d?`,
+      title: `Forget \u201c${listNameFor(device, gatewayIp).name}\u201d?`,
       message: 'HomeNet removes its saved name and trust. It shows up as new if it answers a scan again.',
       confirmLabel: 'Forget',
       onConfirm: () => void forgetDevice(device),
@@ -310,7 +338,11 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
     };
   }, [bindingProxy, detailIp, iface, locationsByIp]);
 
-  const subnet = plan ? `${plan.networkIp}/${plan.prefix}` : null;
+  const subnet = lastScan?.subnetCidr ?? (plan ? `${plan.networkIp}/${plan.prefix}` : null);
+  // The saved list stays marked as such until a scan replaces it.
+  const saved = lastScan !== null && !scanning;
+  // Its rows stay unchecked while the first sweep runs.
+  const unchecked = lastScan !== null;
   const networkLine = subnet && networkName ? `${networkName}, ${subnet}` : subnet;
   const hasScanned = phase !== 'idle' || devices.length > 0;
 
@@ -338,15 +370,23 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
         }
       />
 
+      {saved ? (
+        <Notice title="Saved list, not live">
+          {`From your last scan, ${new Date(lastScan.at).toLocaleString()}. Scan again to see what is on your network now.`}
+        </Notice>
+      ) : null}
+
       {hasScanned && phase !== 'error' ? (
         <View style={{ gap: space.md }}>
-          <View accessibilityLiveRegion="polite">
-            <Readout
-              value={String(scanning ? discovered : activeCount)}
-              label={scanning ? 'devices answered so far' : 'devices responding'}
-              tone={scanning ? 'accent' : undefined}
-            />
-          </View>
+          {saved ? null : (
+            <View accessibilityLiveRegion="polite">
+              <Readout
+                value={String(scanning ? discovered : activeCount)}
+                label={scanning ? 'devices answered so far' : 'devices responding'}
+                tone={scanning ? 'accent' : undefined}
+              />
+            </View>
+          )}
           {networkLine ? (
             <Text variant="data" tone="muted">
               {networkLine}
@@ -363,7 +403,7 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
             </View>
           ) : (
             <Text variant="meta" tone="muted">
-              {`${newBadgeCount} new, ${devices.length} remembered on this network`}
+              {saved ? `${devices.length} remembered on this network` : `${newBadgeCount} new, ${devices.length} remembered on this network`}
             </Text>
           )}
         </View>
@@ -375,7 +415,7 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
           title="The scan didn't finish"
           action={<Button label="Try again" variant="secondary" size="sm" onPress={runScan} />}
         >
-          {`${errorNote} Check that Wi-Fi is on and connected, then try again.`}
+          {errorNote}
         </Notice>
       ) : null}
 
@@ -455,8 +495,8 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
   return (
     <Screen>
       <FlatList
-        data={visible}
-        keyExtractor={(row) => `${row.identityKey}-${String(row.id ?? 0)}`}
+        data={listed}
+        keyExtractor={(row) => (row === null ? 'old-devices' : `${row.identityKey}-${String(row.id ?? 0)}`)}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={footer}
@@ -464,14 +504,30 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
         keyboardShouldPersistTaps="handled"
         ItemSeparatorComponent={GroupSeparator}
         renderItem={({ item, index }) => {
-          const { name, named } = listNameFor(item);
+          if (item === null) {
+            return (
+              <GroupItem first={index === 0} last={index === listed.length - 1}>
+                <Row
+                  title={`${old.length} not seen for ${OLD_DEVICE_DAYS} days`}
+                  trailing={
+                    <Button label={showOld ? 'Hide' : 'Show'} variant="secondary" size="sm" onPress={() => setShowOld(!showOld)} accessibilityHint="Shows or hides the old devices" />
+                  }
+                >
+                  {removable.length > 0 && !scanning ? (
+                    <Button label="Remove old devices" variant="secondary" tone="danger" size="sm" onPress={confirmRemoveOld} accessibilityHint="Asks first. Named devices are kept." />
+                  ) : null}
+                </Row>
+              </GroupItem>
+            );
+          }
+          const { name, named } = listNameFor(item, gatewayIp);
           const facts = [
             item.isNew ? 'new' : null,
             item.isTrusted ? 'trusted' : null,
-            item.seenThisScan ? null : 'not seen in this scan',
+            item.seenThisScan || unchecked ? null : 'not seen in this scan',
           ].filter(Boolean);
           return (
-            <GroupItem first={index === 0} last={index === visible.length - 1}>
+            <GroupItem first={index === 0} last={index === listed.length - 1}>
               <Row
                 onPress={() => openDetail(item)}
                 accessibilityLabel={[name, item.lastIp, ...facts].join(', ')}
@@ -492,7 +548,7 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
                         {item.vendorOrModel}
                       </Text>
                     ) : null}
-                    {!item.seenThisScan ? (
+                    {!item.seenThisScan && !unchecked ? (
                       <Text variant="meta" tone="faint">
                         Not seen in this scan
                       </Text>
@@ -530,7 +586,7 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
         onClose={() => setDetail(null)}
         onDone={() => void saveDetail()}
         doneLabel="Save"
-        title={detail ? listNameFor(detail).name : 'Device'}
+        title={detail ? listNameFor(detail, gatewayIp).name : 'Device'}
       >
         {detail !== null ? (
           <>
@@ -614,11 +670,15 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
                 <Fact label="Services" value={detail.mdnsServicesCsv.split(',').join('\n')} />
               ) : null}
               <Fact label="First seen" value={new Date(detail.firstSeenAt).toLocaleString()} plain />
-              <Fact
-                label="This scan"
-                value={detail.seenThisScan ? 'Responded' : "Didn't respond"}
-                plain
-              />
+              {unchecked ? (
+                <Fact label="Last seen" value={new Date(detail.lastSeenAt).toLocaleString()} plain />
+              ) : (
+                <Fact
+                  label="This scan"
+                  value={detail.seenThisScan ? 'Responded' : "Didn't respond"}
+                  plain
+                />
+              )}
             </Group>
 
             <View style={{ gap: space.md }}>

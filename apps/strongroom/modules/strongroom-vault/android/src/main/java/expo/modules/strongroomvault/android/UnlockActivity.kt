@@ -107,6 +107,7 @@ class UnlockActivity : AppCompatActivity() {
 
   private fun passwordForm(error: String?) {
     unlockScreen()
+    if (VaultHolder.prefs(this).getBoolean(VaultHolder.BIOMETRIC_DROPPED, false)) body(FINGERPRINT_OFF, colors["muted"])
     error?.let { body(it, colors["danger"]) }
     val field = SecretEditText(this).apply {
       inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -141,8 +142,9 @@ class UnlockActivity : AppCompatActivity() {
   private fun unlocked() {
     when (req.mode) {
       "fill" -> work({
-        val e = vault().get(req.entryId!!)
-        e to (e !is Entry.Login || Matching.matches(e, req.requester))
+        val vault = vault().contents()
+        val e = vault.entries[req.entryId!!]
+        e to (e !is Entry.Login || !vault.isKept(req.entryId!!) && Matching.matches(e, req.requester))
       }) { (e, matches) ->
         when {
           e == null -> message(GONE)
@@ -196,20 +198,22 @@ class UnlockActivity : AppCompatActivity() {
   private fun pick(row: Row) {
     work({
       VaultHolder.touch()
-      val e = vault().get(row.id)
-      val prompt = (e as? Entry.Login)?.takeIf { !Matching.matches(it, req.requester) }?.let { LinkPrompt.build(it, req.requester, who.installedFromFile) }
+      val vault = vault().contents()
+      val e = vault.entries[row.id]
+      val kept = vault.isKept(row.id)
+      val prompt = (e as? Entry.Login)?.takeIf { kept || !Matching.matches(it, req.requester) }?.let { LinkPrompt.build(it, req.requester, who.installedFromFile, kept) }
       e to prompt
     }) { (e, prompt) ->
       when {
         e == null -> message(GONE)
-        prompt != null -> linkPrompt(row.id, e as Entry.Login, prompt)
+        prompt != null -> linkPrompt(row, e as Entry.Login, prompt)
         else -> fill(e)
       }
     }
   }
 
-  private fun linkPrompt(id: String, login: Entry.Login, prompt: LinkPrompt) {
-    screen(login.name, null)
+  private fun linkPrompt(row: Row, login: Entry.Login, prompt: LinkPrompt) {
+    screen(row.name, null)
     if (prompt.refusal != null) {
       body(prompt.refusal, colors["danger"])
       button("Cancel") { finish() }
@@ -217,15 +221,17 @@ class UnlockActivity : AppCompatActivity() {
     }
     asker("This login isn't saved for ", prompt)
     button("Fill once", primary = true) { fill(login) }.filterTouchesWhenObscured = true
-    button("Always use here") {
-      work({
-        VaultHolder.touch()
-        val linked = Saves.link(login, req.requester)
-        vault().put(id, linked)
-        VaultHolder.refreshIndex(this)
-        linked
-      }) { fill(it) }
-    }.filterTouchesWhenObscured = true
+    if (prompt.mayTie) {
+      button("Always use here") {
+        work({
+          VaultHolder.touch()
+          val linked = Saves.link(login, req.requester)
+          vault().put(row.id, linked)
+          VaultHolder.refreshIndex(this)
+          linked
+        }) { fill(it) }
+      }.filterTouchesWhenObscured = true
+    }
     button("Cancel") { finish() }
   }
 
@@ -338,6 +344,7 @@ class UnlockActivity : AppCompatActivity() {
     const val FILL_FOR = "This fill is for "
     const val FROM_FILE = "This app was installed from a file, not from an app store."
     const val WRONG_PASSWORD = "That isn't the master password. Try again."
+    const val FINGERPRINT_OFF = "Fingerprint unlock was turned off because a fingerprint was added to this phone. Open Strongroom to turn it on again."
     const val NOT_SET_UP = "Strongroom isn't set up on this phone yet. Open Strongroom and set it up first."
     const val GONE = "That entry is no longer in Strongroom. Pick another one."
     const val NO_MATCH = "This login isn't saved for this app or site, so Strongroom won't fill it. Use Other logins instead."

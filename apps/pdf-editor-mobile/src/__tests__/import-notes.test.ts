@@ -46,3 +46,18 @@ test('the result line says what happened in plain words', () => {
   assert.equal(importLine(55, 3, 1), 'Added 55 notes, 3 already in Nexus, 1 empty entry left out.');
   assert.equal(importLine(0, 4, 2), 'Added 0 notes, 4 already in Nexus, 2 empty entries left out.');
 });
+
+test('a note keeps the day it was written when the file has one', () => {
+  const at = Date.UTC(2023, 4, 9, 10);
+  const parsed = parseNotesFile(JSON.stringify({ notes: [
+    { title: 'Keep', createdTimestampUsec: at * 1000, userEditedTimestampUsec: at * 1000 + 5_000_000 },
+    { title: 'Plain', createdAt: at },
+    { title: 'Text', createdAt: '2023-05-09T10:00:00Z' },
+    { title: 'Written over months', createdTimestampUsec: at * 1000, userEditedTimestampUsec: (at + 90 * 86_400_000) * 1000 },
+    { title: 'Nonsense', createdAt: 'yesterday' },
+    { title: 'Tiny', createdAt: 5 },
+    { title: 'Future', createdAt: Date.now() + 86_400_000 },
+  ] }));
+  assert.ok(parsed.ok);
+  assert.deepEqual([...parsed.written!], [['Keep', at + 5_000], ['Plain', at], ['Text', at]]);
+});

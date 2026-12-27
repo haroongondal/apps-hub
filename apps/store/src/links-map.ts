@@ -35,8 +35,12 @@ export interface ShareLink {
   title: string;
   /** Release app ids of the apps that may read it. */
   readers: readonly string[];
-  /** Empty means always on (health rows). Otherwise every switch listed must be on, each in its own app. */
+  /** The provider's own switches must all be on; a reader's switch only decides what that reader reads. None at all on a health row. */
   switches: readonly Switch[];
+  /** The provider checks only that the caller is one of the owner's apps, not which one. */
+  anyApp?: boolean;
+  /** What a switch line cannot say. */
+  note?: string;
 }
 
 export interface ActionLink {
@@ -70,8 +74,8 @@ const HEALTH: readonly [string, string][] = [
   ['ai-hub', 'com.haroon.aihub.applink'],
 ];
 
-const share = (provider: string, authority: string, path: string, title: string, readers: string[], switches: Switch[]): ShareLink => ({
-  kind: 'share', provider, authority, path, title, readers, switches,
+const share = (provider: string, authority: string, path: string, title: string, readers: string[], switches: Switch[], more?: Pick<ShareLink, 'anyApp' | 'note'>): ShareLink => ({
+  kind: 'share', provider, authority, path, title, readers, switches, ...more,
 });
 
 export const HEALTH_LINKS: readonly ShareLink[] = HEALTH.map(([app, authority]) =>
@@ -83,18 +87,17 @@ const NETLENS = 'com.haroon.netlens.applink';
 
 export const SHARE_LINKS: readonly ShareLink[] = [
   ...HEALTH_LINKS,
-  share('inflow', INFLOW, 'suggestions', 'What Inflow suggests you do (reply, pay a bill, add an event). Deputy also marks one started, state only, when you tap Start on a Pay with Deputy draft Inflow sent', ['deputy', 'halo'], [
-    { app: 'inflow', name: 'Use AI (suggestions come from its AI check; Autopilot settings choose what it suggests)' },
+  share('inflow', INFLOW, 'suggestions', 'What Inflow suggests you do, such as reply, pay a bill or add an event, with the names in it. When you tap Start on a payment draft from Inflow, Deputy tells Inflow it was started', ['deputy', 'halo'], [
     { app: 'halo', name: 'Pulse while something waits, Waiting on the always-on screen or Waiting bubble' },
-  ]),
-  share('inflow', INFLOW, 'items', 'The one message a reply suggestion is about, read by Deputy when you tap Run on that suggestion', ['deputy'], [
-    { app: 'inflow', name: 'Use AI (suggestions come from its AI check; Autopilot settings choose what it suggests)' },
-  ]),
-  share('inflow', INFLOW, 'briefing', 'Your morning briefing lines (no message text)', ['halo'], [
+  ], { anyApp: true, note: 'Inflow has no switch for this. Replies and most suggestions come from Use AI; unusual payments are spotted without it.' }),
+  share('inflow', INFLOW, 'items', 'The whole message a reply suggestion is about, with who sent it, read by Deputy when you tap Run on that suggestion', ['deputy'], [], {
+    note: 'Inflow has no switch for this. It serves a message only while a reply suggestion about it is open, and those come from Use AI.',
+  }),
+  share('inflow', INFLOW, 'briefing', 'Your morning briefing: bills and events due, what you spent yesterday, who is home and how much is waiting. Medicine time and steps too, if you add them in Inflow', ['halo'], [
     { app: 'inflow', name: 'Show my morning briefing in Halo' },
     { app: 'halo', name: 'Briefing on the always-on screen' },
   ]),
-  share('inflow', INFLOW, 'ask_items', 'Your text messages and emails, for Ask my life (never one-time codes)', ['pdf-editor'], [
+  share('inflow', INFLOW, 'ask_items', 'Your text messages and emails, never one-time codes. Nexus keeps a copy and sends text to Gemini or Groq through AI hub', ['pdf-editor'], [
     { app: 'inflow', name: 'Let Nexus read my messages' },
     { app: 'pdf-editor', name: 'Inflow messages (Ask my life)' },
   ]),
@@ -102,47 +105,52 @@ export const SHARE_LINKS: readonly ShareLink[] = [
     { app: 'inflow', name: 'Let Nexus read my messages' },
     { app: 'pdf-editor', name: 'Inflow messages (Ask my life)' },
   ]),
-  share('inflow', INFLOW, 'debits', 'Money you spent in the last 60 days, to match receipts', ['pdf-editor'], [
+  share('inflow', INFLOW, 'debits', 'Money you spent in the last 60 days: amount, date, shop or person, and the end of the account number', ['pdf-editor'], [
     { app: 'inflow', name: 'Let Nexus match my receipts' },
   ]),
   share(
-    'netlens', NETLENS, 'who_is_home', 'Which tagged people are home and when they were last seen (no addresses)', ['halo', 'inflow'], [
+    'netlens', NETLENS, 'who_is_home', 'The names you gave tagged phones, whether each is home and when last seen (no addresses)', ['halo', 'inflow'], [
+      { app: 'netlens', name: 'Tell me who is home' },
       { app: 'netlens', name: 'Share with my other Haroon apps' },
+      { app: 'halo', name: 'Briefing on the always-on screen' },
       { app: 'halo', name: 'Show private briefing lines in the preview' },
-    ],
+    ], { anyApp: true },
   ),
-  share('netlens', NETLENS, 'new_devices', 'New devices found on your home Wi-Fi, as a plain guess (no addresses)', ['halo'], [
+  share('netlens', NETLENS, 'new_devices', 'New devices found on your home Wi-Fi, when, and a plain guess at what each is (no addresses)', ['halo'], [
+    { app: 'netlens', name: 'Tell me when a new device joins' },
     { app: 'netlens', name: 'Share with my other Haroon apps' },
     { app: 'halo', name: 'Red pulse when a network may not be safe' },
-  ]),
-  share('netlens', NETLENS, 'home_now', 'Whether this phone is on your home Wi-Fi right now', ['open-tunnel'], [
+  ], { anyApp: true }),
+  share('netlens', NETLENS, 'home_now', 'Whether this phone is on your home Wi-Fi, and since when', ['open-tunnel'], [
+    { app: 'netlens', name: 'Share with my other Haroon apps' },
     { app: 'netlens', name: "Tell my other apps when I'm on my home Wi-Fi" },
-  ]),
-  share('open-tunnel', 'com.haroon.opentunnel.applink', 'shield', "Whether Shields sees a network you do not trust (no network names). Inflow and Deputy show it as one line on Pay with Deputy and on Deputy's OK screen for a payment, read only while that screen is open; Halo's switch is for Halo only", ['halo', 'inflow', 'deputy'], [
+  ], { anyApp: true }),
+  share('open-tunnel', 'com.haroon.opentunnel.applink', 'shield', "Whether TunnelWall's Shields sees a network you do not trust (no network names). Inflow and Deputy warn you on the payment screen", ['halo', 'inflow', 'deputy'], [
     { app: 'open-tunnel', name: 'Shields' },
     { app: 'halo', name: 'Red pulse when a network may not be safe' },
   ]),
   // The same health row Store reads always; Halo reads it only while its red pulse is on, so it gets its own entry.
   share('open-tunnel', 'com.haroon.opentunnel.applink', 'health', 'Whether TunnelWall is set up and when it last ran, so Halo can tell Shields is running (no personal data)', ['halo'], [
     { app: 'halo', name: 'Red pulse when a network may not be safe' },
-  ]),
-  share('deputy', 'com.haroon.deputy.applink', 'waiting', 'What waits for you in Deputy, by the names you gave', ['halo', 'inflow'], [
+  ], { anyApp: true }),
+  share('deputy', 'com.haroon.deputy.applink', 'waiting', 'What waits for you in Deputy: the names of tasks and drafts, and when they are due', ['halo', 'inflow'], [
     { app: 'deputy', name: 'Share what is waiting with my other Haroon apps' },
-  ]),
-  share('deputy', 'com.haroon.deputy.applink', 'runs', 'Finished runs whose task you typed (no screen contents)', ['pdf-editor'], [
+    { app: 'halo', name: 'Pulse while something waits, Waiting on the always-on screen or Waiting bubble' },
+  ], { anyApp: true }),
+  share('deputy', 'com.haroon.deputy.applink', 'runs', 'Finished tasks you typed: the words, how they ended and when (no screen contents). Nexus sends their text to Gemini or Groq through AI hub', ['pdf-editor'], [
     { app: 'deputy', name: 'Let Nexus read my run history' },
     { app: 'pdf-editor', name: 'Deputy run history (Ask my life)' },
   ]),
-  share('strongroom', 'com.haroon.strongroom.applink', 'expiry', 'When cards and passes expire (names only if you choose Show names)', ['inflow'], [
+  share('strongroom', 'com.haroon.strongroom.applink', 'expiry', 'When cards and passes expire (their names too if you choose Show names)', ['inflow'], [
     { app: 'strongroom', name: 'Share expiry dates with my other Haroon apps' },
-  ]),
-  share('clipboard', 'com.haroon.clipboard.applink', 'pinned', 'Your pinned text clips (never passwords marked sensitive or one-time codes)', ['pdf-editor'], [
+  ], { anyApp: true }),
+  share('clipboard', 'com.haroon.clipboard.applink', 'pinned', 'Your pinned text clips and the app each came from. Marked passwords and one-time codes are left out, but a password copied as plain text is included. Nexus sends their text to Gemini or Groq through AI hub', ['pdf-editor'], [
     { app: 'clipboard', name: 'Let Nexus read my pinned clips' },
     { app: 'pdf-editor', name: 'Clipboard pinned clips (Ask my life)' },
   ]),
   share('pdf-editor', 'com.haroon.pdfeditor.applink', 'today', 'Titles of your own items due today (Inflow shows a count)', ['inflow'], [
     { app: 'pdf-editor', name: 'Show what is due today in my other apps' },
-  ]),
+  ], { anyApp: true }),
 ];
 
 export const ACTION_LINKS: readonly ActionLink[] = [
@@ -155,15 +163,19 @@ export const ACTION_LINKS: readonly ActionLink[] = [
     target: 'inflow', starters: ['pdf-editor', 'clipboard'], asksFirst: true,
   },
   {
+    kind: 'action', key: 'com.haroon.inflow.action.ADD_TODOS', name: 'ADD_TODOS', title: 'Add several to-dos in Inflow at once',
+    target: 'inflow', starters: ['pdf-editor'], asksFirst: true,
+  },
+  {
     kind: 'action', key: 'com.haroon.inflow.action.ADD_MEDICINE', name: 'ADD_MEDICINE', title: 'Add a medicine in Inflow',
     target: 'inflow', starters: ['pdf-editor'], asksFirst: true,
   },
   {
-    kind: 'action', key: 'com.haroon.inflow.action.LINK_RECEIPT', name: 'LINK_RECEIPT', title: 'Link a Nexus receipt to a payment in Inflow (carries no amount or shop name)',
+    kind: 'action', key: 'com.haroon.inflow.action.LINK_RECEIPT', name: 'LINK_RECEIPT', title: 'Link a Nexus receipt to a payment in Inflow (the amount and shop name stay in Nexus)',
     target: 'inflow', starters: ['pdf-editor'], asksFirst: true,
   },
   {
-    kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again (carries no data). Deputy sends it when a confirmation opens or closes, only while its waiting share is on',
+    kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again when something it may read changes. No information goes with it',
     target: 'halo', starters: ['netlens', 'open-tunnel', 'inflow', 'deputy'], asksFirst: false,
   },
 ];
@@ -183,6 +195,12 @@ export function installedApps(isInstalled: (packageName: string) => boolean): Re
   return out;
 }
 
+/** Installed apps that hold one of the link's switches, for the buttons that open them. */
+export function switchApps(link: Link, installed: Record<string, boolean>): string[] {
+  if (link.kind !== 'share') return [];
+  return [...new Set(link.switches.map((s) => s.app))].filter((id) => installed[id]);
+}
+
 const list = (ids: readonly string[]): string => ids.map(appName).join(', ');
 
 export interface LinkView {
@@ -195,16 +213,23 @@ export interface LinkView {
   missing: string[];
 }
 
+/** The sharing app's own switches first, then what only changes one reader, then what the code does not lock. */
+function switchLines(link: ShareLink): string[] {
+  const lines = [...new Set([link.provider, ...link.switches.map((s) => s.app)])].flatMap((id) => {
+    const names = link.switches.filter((s) => s.app === id).map((s) => s.name);
+    const verb = id === link.provider ? 'shares' : 'reads';
+    return names.length ? [`${appName(id)} ${verb} it only while on: ${names.join(', and ')}`] : [];
+  });
+  if (link.note) lines.push(link.note);
+  if (link.anyApp) lines.push(`${appName(link.provider)} would also answer any other of your apps that asked.`);
+  return lines.length ? lines : ['Always on'];
+}
+
 export function viewLink(link: Link, installed: Record<string, boolean>): LinkView {
   const needs = link.kind === 'share' ? [link.provider, ...link.readers] : [link.target, ...link.starters];
   const missing = [...new Set(needs)].filter((id) => installed[id] === false).map(appName);
   if (link.kind === 'share') {
-    return {
-      title: link.title,
-      who: `From ${appName(link.provider)}. May be read by ${list(link.readers)}.`,
-      switchLines: link.switches.length === 0 ? ['Always on'] : link.switches.map((s) => `${appName(s.app)}: ${s.name}`),
-      missing,
-    };
+    return { title: link.title, who: `From ${appName(link.provider)}. Read by ${list(link.readers)}.`, switchLines: switchLines(link), missing };
   }
   return {
     title: link.title,

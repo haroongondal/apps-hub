@@ -87,7 +87,7 @@ pnpm release store -m "Store fixes"        # the Store updates itself the same w
 pnpm release --all -m "Rebuild everything"
 ```
 
-The `-m` text becomes the app's `changelog` in the manifest, which the Store shows under an available update.
+The `-m` text becomes the app's `changelog` in the manifest, which the Store shows as one "What's new" line on the app's row (a tap opens the whole note).
 Each release also writes the app's one-line `description` (what the app does) from its entry in `tools/release/src/apps.ts`;
 the Store shows it under the app's name on the list and in Setup and health. The manifest's `DescriptionSchema`
 (`packages/store-manifest`) trims it and refuses an empty one, one over 120 characters, any control, format, surrogate,
@@ -155,10 +155,9 @@ changelog with `[branch build <short sha>]`. CI is not affected: it builds a pus
   so neither `adb install -d` nor the Store can go back. The old commit is rebuilt with `versionCode` = published + 1;
   its `versionName` stays the old one. The changelog defaults to `Rollback to <versionName> (<short sha>)`.
 - **Which commit.** Every release now records the full git sha it was built from in the manifest
-  (`android.commit`; optional, releases made before this have none). The Store shows its first seven characters on the
-  app's row as "Build from commit 8b8db0d", and hides the line when there is none. A rollback build also records
+  (`android.commit`; optional, releases made before this have none). The Store does not show it. A rollback build also records
   `android.rolledBackFrom` (`versionCode`, `versionName` and `commit` of the release it replaced; optional, so old
-  manifests parse and an older Store build drops it), and the row adds "Rolled back from 0.3.0 (41)" beside the commit
+  manifests parse and an older Store build drops it), and the row adds "Rolled back from 0.3.0 (41)"
   line. The next normal release replaces the whole `android` entry, so the line goes away on its own. Without `--to`, the target is the first parent
   of the last commit that changed the app's folder (`apps/<app>`) at or before that recorded commit, that is, the app as
   it was just before its latest change. (The recorded commit alone is not enough: it can be a merge of another app's
@@ -319,7 +318,10 @@ compromised Worker or `RELEASE_TOKEN` no longer choosing which of your apps a ta
    You don't edit Gradle by hand. Each release patches `android/app/build.gradle` with the shared signing key and
    the `appsHubVersion*` overrides (`applyAppsHubGradle`, which does nothing if they're already there), and fails
    loudly if the file has drifted from the Expo template.
-3. `pnpm release store` first: the Store installs only ids compiled into it. A push to `main` that changes
+3. Give the Store its icon: a copy of at most 128 px in `apps/store/assets/icons/<id>.png`, a line in
+   `apps/store/src/icons.ts` and one in `MADE_FROM` in `apps/store/src/__tests__/icons.test.ts`, which fails until then
+   and again when the launcher icon changes.
+4. `pnpm release store` first: the Store installs only ids compiled into it. A push to `main` that changes
    `packages/store-manifest` releases the Store automatically. Then `pnpm release <app>`. The Store reads its
    installed version with no further change (`QUERY_ALL_PACKAGES`, §3).
 
@@ -377,7 +379,8 @@ are not auto-checked.
 - **Accessibility** (Deputy, Clipboard, Halo) and **Notification access** (Halo, Inflow): the Store reads
   `Settings.Secure` itself (`enabled_accessibility_services`, `enabled_notification_listeners`) and matches the
   component names in the `SERVICES` table; a test checks that table against each app's manifest. An unset
-  accessibility key is "off"; a missing or refused listener key is "unknown", never "off".
+  accessibility key is "off"; a missing or refused listener key is "unknown", never "off". Halo's accessibility
+  service is the optional Notch: off is shown, not warned about.
 - **The app's own report**: the `health` share from `@apps-hub/app-link-contract`, queried for each app on a
   background thread with a 3 s limit. The Store declares `com.haroon.permission.AUTOPILOT` (signature) and
   holds it; `QUERY_ALL_PACKAGES` already makes every provider visible, so it needs no `<queries>` entry.
@@ -390,7 +393,8 @@ are not auto-checked.
   check, or an app without the share yet, shows "Not reported".
 - **Reconcile**: the phone's setting first, the app's report second; when both are known and differ the card
   says "not sure". The report also gives the AI line (from AI hub, own key, none).
-- **Autostart** cannot be read, so apps with a background service get a "Keep it running" card with the
+- **Autostart** cannot be read, so apps with a background service get a "Keep it running" card (shown when the
+  app needs a look, otherwise behind a button; the pill says "Check Autostart", not "All set", until the steps are opened) with the
   HyperOS steps (Deputy, Clipboard, Halo, Inflow, HomeNet and TunnelWall; `AUTOSTART_APPS` in `health.ts`; not Strongroom) and **Open app settings** (`ACTION_APPLICATION_DETAILS_SETTINGS`). Fix buttons open the
   accessibility list (the per-service page is not public SDK) or the app's notification access page
   (`ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`, Android 11+, falling back to the list).

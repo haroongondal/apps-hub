@@ -108,6 +108,17 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </activity>
+    <!-- ADD_TODOS: the same for several to-dos at once (Nexus, "Add all" on a meeting's tasks). Same guard and order as ADD_TODO: signature permission, the calling package checked in code, one fingerprint prompt, then the list; it saves only the ticked ones, when the owner taps Add. -->
+    <activity
+      android:name=".android.AddTodosActivity"
+      android:exported="true"
+      android:permission="com.haroon.permission.AUTOPILOT"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight">
+      <intent-filter>
+        <action android:name="com.haroon.inflow.action.ADD_TODOS" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
     <!-- ADD_MEDICINE: another app of the owner's (Nexus, from a doctor visit's minutes) asks Inflow to add a medicine. Same guard and order as ADD_TODO: signature permission, the calling package checked in code, the fingerprint prompt, then a screen; it saves only when the owner taps Add. Inbound only: the answer is a status and a code. -->
     <activity
       android:name=".android.AddMedicineActivity"
@@ -149,13 +160,17 @@
     <!-- Medicine reminders: the one alarm, and Taken, Skip and Snooze on a reminder. Not exported: only Inflow's own PendingIntents reach them. -->
     <receiver android:name=".android.MedicineAlarmReceiver" android:exported="false" />
     <receiver android:name=".android.MedicineActionReceiver" android:exported="false" />
-    <!-- The 08:00 and 20:00 summary: the alarm, and the restart that arms it again (with the medicine and bill reminders and the keep-alive). Not exported: only Inflow's own PendingIntent and the system's boot broadcast reach them. -->
+    <!-- To-do reminders: the one alarm. Not exported: only Inflow's own PendingIntent reaches it. -->
+    <receiver android:name=".android.TodoAlarmReceiver" android:exported="false" />
+    <!-- The 08:00 and 20:00 summary: the alarm, and the restart, new clock time or new time zone that arms it again (with the medicine, bill and to-do reminders and the keep-alive). Not exported: only Inflow's own PendingIntent and the system's broadcasts reach them. -->
     <receiver android:name=".android.DigestAlarmReceiver" android:exported="false" />
     <!-- The keep-alive, about every 3 hours: asks for the listener again and runs a missed Gmail sync or AI batch. Posts nothing. Not exported: only Inflow's own PendingIntent reaches it. -->
     <receiver android:name=".android.KeepAliveReceiver" android:exported="false" />
     <receiver android:name=".android.DigestBootReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
       </intent-filter>
     </receiver>
     <receiver

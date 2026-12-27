@@ -18,6 +18,7 @@ object Kinds {
   const val BUSY = "busy"
   const val CANCELLED = "cancelled"
   const val TIMEOUT = "timeout"
+  const val DROPPED = "dropped"
   const val PROVIDER = "provider-error"
 
   // The hub's onError kinds (Worker and AiError.Kind, lowercased). "auth" means the hub has no working key, so the app's own key may still help.
@@ -29,6 +30,7 @@ object Kinds {
     "busy", "rate" -> BUSY
     "cancelled" -> CANCELLED
     "timeout" -> TIMEOUT
+    "dropped" -> DROPPED
     else -> PROVIDER
   }
 }

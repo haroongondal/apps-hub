@@ -75,20 +75,28 @@ class ClipStoreWiringTest {
     )
   }
 
-  @Test fun deletingTheNewestClipForgetsItThroughCaptureGate() {
-    assertEquals(
-      listOf(
-        "val forgotten = CaptureGate.forget(text, lastFingerprint)",
-        "lastFingerprint = null",
-        "dismissedHidden = forgotten.memory",
-        "forgotten.disk?.let { prefs.edit().putInt(DISMISSED, it).apply() }",
-        "}",
-      ),
-      code("private fun forget(text: String?) {", "\n  /**"),
-    )
-    assertTrue(store.contains("return CaptureGate.skip(via, fingerprint, lastFingerprint, dismissed, claimed, dismissedHidden)"))
-    assertTrue(store.contains("prefs.edit().remove(DISMISSED).apply()\n    dismissedHidden = null\n    return id"))
-    assertTrue(store.contains("if (newest?.first != id) return\n    forget(newest.second)"))
-    assertTrue(store.contains("if (newest != null) forget(newest.second) else lastFingerprint = null"))
+  @Test fun resumingEndsThePauseForGoodAndStillRefusesACopyMadeInIt() {
+    val resume = code("fun resume() {", "fun neverSaveApps")
+    assertTrue("a clock set back must not pause again: $resume", resume.any { it.contains("remove(PAUSED_UNTIL)") })
+    assertTrue("$resume", resume.any { it.contains("settle(") })
+  }
+
+  @Test fun aCopyIsSettledWhenItIsJudgedOrPutBackAndNeverByADelete() {
+    for (function in listOf("fun remove(", "fun clearAll(")) {
+      val body = code(function, "\n  }")
+      assertTrue(function, body.none { it.contains("settle") || it.contains("prefs") })
+      assertTrue(function, "lastFingerprint = null" in body)
+    }
+    assertTrue("no hash of a clip goes to disk", !store.contains("putInt(DISMISSED"))
+    val text = code("private fun capture(", "\n  }")
+    assertTrue("saved first, then settled", text.indexOf("if (id >= 0L) settle(stamp)") > text.indexOfFirst { it.startsWith("val id = addId(") })
+    val image = code("private fun captureImage(", "\n  }")
+    assertTrue("a picture still being read is not a repeat", "if (fingerprint != unreadImage) settle(stamp)" in image)
+    assertTrue("a picture is judged once its bytes are in", image.indexOf("if (id >= 0L) settle(stamp)") > image.indexOf("unreadImage = null"))
+    assertEquals("a row that could not be written is not judged", 1, Regex("""lastFingerprint = null\s+return -1L""").findAll(store).count())
+    // Every clip Clipboard puts back goes through put, which settles it; copyText is new text, saved by the next read like any copy.
+    val callers = listOf("android/Bubble.kt", "ClipboardCoreModule.kt").map { File("src/main/java/expo/modules/clipboardcore/$it").readText() }
+    assertEquals(listOf(0, 1), callers.map { Regex("""\.setPrimaryClip\(""").findAll(it).count() })
+    assertTrue(callers[1].contains("Function(\"copyText\") { text: String -> clipboard.setPrimaryClip("))
   }
 }

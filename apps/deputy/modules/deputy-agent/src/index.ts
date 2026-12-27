@@ -36,6 +36,8 @@ export interface Gate {
   /** For a question, the question itself. */
   action: string;
   target: string | null;
+  /** All of what an approval does, line by line (an event's day, times and calendar). */
+  details?: string | null;
   draftText: string | null;
   reason: string | null;
   options: string[];

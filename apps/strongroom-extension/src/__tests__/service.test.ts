@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  createVault, formatAccountKey, fromBase64, headerToJson, KDF_FLOOR, loadPublicSuffixList, openEscrow, openSignin, parseEmailCode, parseRecoveryKey, parseTotp, randomBytes,
-  readEntries, recoveryLoginToken, rotateRecoveryKey, signInWithPassword, signInWithRecovery, SyncAuthError, toBase64, tokenHash, totpState, unlockWithRecovery,
+  createVault, formatAccountKey, fromBase64, headerToJson, KDF_FLOOR, loadPublicSuffixList, oldPasswordId, openEscrow, openSignin, parseEmailCode, parseRecoveryKey, parseTotp, randomBytes,
+  readEntries, recoveryLoginToken, rotateRecoveryKey, signInWithPassword, signInWithRecovery, SyncAuthError, toBase64, tokenHash, totpState, unlockWithRecovery, writeEntries,
 } from 'strongroom-core';
 import type { Header, RecordStore, StoredRecord, SyncReport, TotpState } from 'strongroom-core';
 import { COMMON_PASSWORDS } from '../common-passwords.ts';
@@ -430,6 +430,73 @@ test('a changed password for a saved username is offered as an update; the same 
   await s.call({ type: 'resolvePending', tabId: 3, action: 'save' });
   assert.equal((await s.call<Detail>({ type: 'get', id })).password, PW2);
   assert.equal((await s.call<{ rows: Row[] }>({ type: 'list' })).rows.length, 1);
+});
+
+// What the phone's guided fix leaves until the site took the new password: the login with the new one, and the old one kept as a login of its own.
+const OLD = ['made', 'up', 'old'].join('-');
+async function beingFixed(extra: { sites?: { https: boolean; host: string }[]; name?: string } = {}) {
+  const s = await unlocked();
+  const { id } = await add(s, { password: PW1 });
+  const key = fromBase64(s.session.data.get('vaultKey')!);
+  const oldId = oldPasswordId(key)(id);
+  const entry = { type: 'login' as const, name: extra.name ?? 'Bank (old password)', username: 'me', password: OLD, sites: extra.sites ?? [], apps: [], note: '', updatedAt: 1 };
+  await writeEntries(s.store, key, [{ id: oldId, entry }]);
+  return { ...s, id, oldId };
+}
+
+test('signing in with the old password while the new one waits for the site is never offered as an update', async () => {
+  const s = await beingFixed();
+  const at = page('https://login.bank.com/', 3);
+  await s.call({ type: 'capture', username: 'me', password: OLD }, at);
+  assert.equal(await s.call({ type: 'pending', tabId: 3 }), null);
+  // Captured, then saved without the card being asked for first.
+  await s.call({ type: 'capture', username: 'me', password: OLD }, at);
+  await s.call({ type: 'resolvePending', tabId: 3, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id: s.id })).password, PW1);
+  // Any other password is still an update, of the login and not of the kept one.
+  await s.call({ type: 'capture', username: 'me', password: PW2 }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 3 })).intent, 'update');
+  await s.call({ type: 'resolvePending', tabId: 3, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id: s.id })).password, PW2);
+  assert.equal((await s.call<Detail>({ type: 'get', id: s.oldId })).password, OLD);
+});
+
+test('a change form that takes the new password is recognised by the old one typed in it', async () => {
+  const s = await beingFixed();
+  const at = page('https://login.bank.com/change', 4);
+  await s.call({ type: 'capture', username: '', password: PW1, change: true, current: OLD }, at);
+  assert.equal(await s.call({ type: 'pending', tabId: 4 }), null, 'the login holds it already');
+  await s.call({ type: 'capture', username: '', password: PW2, change: true, current: OLD }, at);
+  assert.equal((await s.call<Pending>({ type: 'pending', tabId: 4 })).intent, 'update');
+});
+
+test('a kept old password is never offered or updated, even when an older version tied it to the site', async () => {
+  const s = await beingFixed({ sites: [{ https: true, host: 'login.bank.com' }], name: 'Bank' });
+  const at = page('https://login.bank.com/', 5);
+  const { rows } = await s.call<{ rows: Row[] }>({ type: 'candidates' }, at);
+  assert.deepEqual(rows.map((r) => r.id), [s.id]);
+  await assert.rejects(s.call({ type: 'fill', id: s.oldId }, at), /isn't saved for this website/);
+  await assert.rejects(s.call({ type: 'totpCode', id: s.oldId }, at), /isn't saved for this website/);
+  await s.call({ type: 'capture', username: 'me', password: PW2 }, at);
+  await s.call({ type: 'resolvePending', tabId: 5, action: 'save' });
+  assert.equal((await s.call<Detail>({ type: 'get', id: s.id })).password, PW2);
+  assert.equal((await s.call<Detail>({ type: 'get', id: s.oldId })).password, OLD);
+});
+
+test('a kept old password says so in the list and on its own page, whatever it is called', async () => {
+  const s = await beingFixed({ name: 'Bank' });
+  const { rows } = await s.call<{ rows: Row[] }>({ type: 'list' });
+  assert.deepEqual(rows.map((r) => [r.id, r.name]), [[s.id, 'Bank'], [s.oldId, 'Bank (old password)']]);
+  assert.equal((await s.call<Detail>({ type: 'get', id: s.oldId })).name, 'Bank (old password)');
+});
+
+test('Password check leaves a kept old password out, as the phone does', async () => {
+  const s = await beingFixed();
+  await add(s, { name: 'Shop', websites: 'https://shop.example.com', password: OLD });
+  const r = await s.call<PasswordCheck>({ type: 'passwordCheck' });
+  assert.deepEqual([r.checked, r.reused], [2, 0]);
+  await s.call({ type: 'remove', id: s.id });
+  assert.deepEqual((({ checked, reused }) => [checked, reused])(await s.call<PasswordCheck>({ type: 'passwordCheck' })), [2, 2], 'with its login gone it is an ordinary login');
 });
 
 test('dismissing a pending save forgets it; captures with no password or on non-web pages are ignored', async () => {

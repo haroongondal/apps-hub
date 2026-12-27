@@ -23,3 +23,9 @@ test('a tap starts from disconnected and retries after an error', () => {
   assert.equal(shieldTap('disconnected'), 'connect');
   assert.equal(shieldTap('error'), 'retry');
 });
+
+test('while a pass is running every tap stops it, so a tap never starts a second tunnel', () => {
+  for (const state of ['disconnected', 'connecting', 'connected', 'reasserting', 'disconnecting', 'error'] as const) {
+    assert.equal(shieldTap(state, true), 'stop', state);
+  }
+});

@@ -10,6 +10,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -168,6 +170,21 @@ class ComposeTest {
     assertEquals(0, items[1].effects.audioProcessors.size)
     assertEquals(1, items[2].effects.audioProcessors.size)
     assertEquals(2_000_000L, items[2].presentationDurationUs)
+  }
+
+  // A reel's song that starts again: the pieces touch, and the fades run over the whole of it, not over each piece.
+  @Test
+  fun aSongThatStartsAgainHasNoGapAndOneFade() {
+    val golden = Json.parseToJsonElement(fixtureText("reel-golden.json")).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }
+    val p = decodePlan(golden.first { it.getValue("name").jsonPrimitive.content == "calm" }.getValue("plan").jsonObject) as ComposePlan
+    val specs = musicItems(p)
+    assertEquals(3, specs.size)
+    assertEquals(listOf(0L, 0L, 0L), specs.map { it.gapBeforeUs })
+    assertEquals(listOf(0L, 12_500_000L, 25_000_000L), pieceStarts(specs))
+    val asked = ArrayList<Long>()
+    ComposeBuilder.musicSequence(specs, { at -> asked += at; emptyList() }) { s -> MediaItem.Builder().setMediaId(s.uri).build() }
+    assertEquals(listOf(0L, 12_500_000L, 25_000_000L), asked)
+    assertEquals("a silence between two pieces counts", listOf(0L, 7_000_000L), pieceStarts(listOf(MusicSpec("a", 0, 5_000_000, 3_000_000, 1f), MusicSpec("b", 0, 1_000_000, 2_000_000, 1f))))
   }
 
   @Test

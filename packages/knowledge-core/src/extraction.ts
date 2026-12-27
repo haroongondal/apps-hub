@@ -38,6 +38,7 @@ export function cleanExtraction(raw: unknown, segmentCount: number): Extraction 
         concepts: list(field(a, 'concepts'))
           .map((l) => str(l, 120))
           .filter(isKnown),
+        ...(field(a, 'task') === true ? { task: true as const } : {}),
       };
     })
     .filter((a) => a.text !== '');
@@ -56,4 +57,19 @@ export function cleanExtraction(raw: unknown, segmentCount: number): Extraction 
     .filter((r) => RELATIONS.includes(r.type) && isKnown(r.from) && isKnown(r.to) && conceptOf.get(normLabel(r.from)) !== conceptOf.get(normLabel(r.to)));
 
   return { concepts, atoms, relations };
+}
+
+/** The parts of one document as one: a concept or an idea two parts both name counts once, and every atom points at the whole document's segment. */
+export function joinExtractions(parts: readonly Extraction[]): Extraction {
+  const concepts = new Map<string, Extraction['concepts'][number]>();
+  const atoms = new Map<string, Extraction['atoms'][number]>();
+  for (const p of parts) {
+    for (const c of p.concepts) {
+      const seen = concepts.get(normLabel(c.label));
+      if (seen) seen.aliases = [...new Set([...seen.aliases, ...c.aliases])];
+      else concepts.set(normLabel(c.label), { ...c });
+    }
+    for (const a of p.atoms) if (!atoms.has(normLabel(a.text))) atoms.set(normLabel(a.text), a);
+  }
+  return { concepts: [...concepts.values()], atoms: [...atoms.values()], relations: parts.flatMap((p) => p.relations) };
 }

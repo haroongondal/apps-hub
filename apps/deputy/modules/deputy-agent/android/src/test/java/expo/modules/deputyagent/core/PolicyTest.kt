@@ -80,6 +80,16 @@ class PolicyTest {
   @Test fun rule4DeniesTypingIntoAPasswordField() =
     assertDeny(check(Action.TypeText(0, "hunter2", pressEnter = false), node(text = null, password = true)))
 
+  @Test fun theStockBrokersAppCanBeReadButNothingInItBoughtSoldOrMoved() {
+    val app = "com.catalyst.nxgeclear"
+    val p = Policy({ DefaultTrust.level(it, self) }, null, self)
+    fun tap(label: String) = p.check(Action.Tap(0), node(app, text = label), screen(app), modelFlag = false)
+    for (a in listOf(Action.OpenApp(app), Action.Scroll(Direction.DOWN, null), Action.Press(Button.BACK), Action.Look)) assertEquals(Verdict.Allow, p.check(a, null, screen(app), false))
+    for (l in listOf("Portfolio", "Holdings", "Orders", "Trades", "Account statement", "Market watch", "Reports", "ABC 120.50")) assertEquals(l, Verdict.Allow, tap(l))
+    for (l in listOf("Buy", "Sell", "Place order", "Confirm", "Submit", "Cancel order", "Withdraw", "Deposit", "Transfer")) assertDeny(tap(l))
+    assertDeny(p.check(Action.TypeText(0, "100", pressEnter = false), node(app, text = "Quantity"), screen(app), false))
+  }
+
   @Test fun rule5ReadOnlyAllowsLookingAndNavigating() {
     val bank = screen("com.bank")
     listOf(
@@ -215,7 +225,7 @@ class PolicyTest {
 
   @Test fun aLinkIsJudgedByTheAppThatOpensIt() {
     assertDeny(check(Action.OpenLink("https://vault.example/item", handler = "com.vault")))
-    assertEquals(Verdict.Allow, check(Action.OpenLink("https://bank.example/statements", handler = "com.bank")))
+    assertEquals("asks since the review of 2026-12-27", Verdict.Confirm("Open link", "https://bank.example/statements"), check(Action.OpenLink("https://bank.example/statements", handler = "com.bank")))
   }
 
   @Test fun screenTextThatClaimsAButtonIsSafeStillHitsTheGate() =

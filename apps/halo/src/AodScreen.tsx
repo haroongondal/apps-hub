@@ -4,8 +4,10 @@ import { Button, Field, Group, Header, Pill, Row, Screen, Segmented, Sheet, spac
 import HaloEngine, { DOT_KINDS, type AodTimeout, type AodTrigger, type ChargeEffect, type DotKind, type Settings } from 'halo-engine';
 import { addSlot, commitSlots, MAX_SLOTS, newTheme, slotErrors, type Slot } from './aodForm.ts';
 import { ThemePicture } from './FacePicker.tsx';
+import { switchOn } from './homeStatus.ts';
 import { parseTime } from './notifyForm.ts';
 import { SwitchRow } from './Stepper.tsx';
+import { useHalo } from './useHalo.ts';
 import type { UpdateSettings } from './useSettings.ts';
 
 type TimeoutKey = '10' | '30' | '60' | '300' | '900' | '1800' | 'never';
@@ -56,6 +58,7 @@ const TIME_ERROR = 'Use 24-hour time, like 22:00.';
 
 export default function AodScreen({ settings, update, onOpenTheme }: { settings: Settings; update: UpdateSettings; onOpenTheme: (id: string) => void }) {
   const a = settings.aod;
+  const { status, starting, turn } = useHalo();
   const themes = settings.themes;
   const setAod = (patch: Partial<Settings['aod']>) => update({ aod: patch });
   const themeName = (id: string) => themes.find((t) => t.id === id)?.name ?? 'Unknown theme';
@@ -89,7 +92,7 @@ export default function AodScreen({ settings, update, onOpenTheme }: { settings:
     <Screen scroll>
       <Header title="Always-on" subtitle="A dim clock on the locked screen, with the edge lights if you like." />
       <Group>
-        <SwitchRow title="Always-on screen" value={a.enabled} onChange={(enabled) => setAod({ enabled })} />
+        <SwitchRow title="Always-on screen" value={switchOn(a.enabled, status.running, starting)} onChange={(enabled) => turn(enabled, a.enabled, () => setAod({ enabled }))} />
       </Group>
       <Group title="Stop after" footer={a.timeoutSec === null ? NEVER_NOTE : undefined}>
         <View style={{ padding: space.md, gap: space.sm }}>

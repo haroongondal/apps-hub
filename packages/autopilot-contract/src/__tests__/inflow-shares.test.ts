@@ -37,7 +37,7 @@ test('the module manifest declares the ADD_TODO activity behind the link permiss
   const activity = /<activity\s[^>]*AddTodoActivity[^>]*>/.exec(xml)?.[0] ?? '';
   assert.match(activity, /android:exported="true"/);
   assert.match(activity, /android:permission="com\.haroon\.permission\.AUTOPILOT"/);
-  assert.equal(xml.split(ADD_TODO.name).length - 1, 1);
+  assert.equal(xml.split(`"${ADD_TODO.name}"`).length - 1, 1);
 });
 
 const briefingFixture = () => json('packages/autopilot-contract/fixtures/briefing.share.json');

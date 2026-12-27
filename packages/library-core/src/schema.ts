@@ -124,4 +124,8 @@ CREATE TABLE fts_refold (
 );
 INSERT INTO fts_refold (rid) SELECT rid FROM items;
 `,  // Later rebuilds of items must keep this table too (DROP cascades it).
+  `
+-- 1 when the due date was read from the note's own words, so it follows them; 0 when the owner picked it, and then it never changes by itself.
+ALTER TABLE item_due ADD COLUMN by_words INTEGER NOT NULL DEFAULT 0;
+`,
 ];

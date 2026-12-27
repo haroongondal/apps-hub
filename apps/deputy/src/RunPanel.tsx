@@ -159,6 +159,7 @@ function GateCard({ gate, onAnswered }: { gate: Gate; onAnswered: () => void }) 
     <Notice tone="warn" title="Deputy needs your OK">
       <View style={{ gap: space.sm }}>
         <Text>{`${gate.action}${gate.target ? ` "${gate.target}"` : ''} in ${gate.app}`}</Text>
+        {gate.details && <Text>{gate.details}</Text>}
         {gate.draftText && <Text>{`Text: ${gate.draftText}`}</Text>}
         {gate.reason && <Text tone="muted">{`Deputy says: ${gate.reason}`}</Text>}
         <Button label="Approve" onPress={() => answer(true, null)} block />

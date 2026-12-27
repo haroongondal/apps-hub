@@ -12,6 +12,7 @@ import android.provider.Settings
 import expo.modules.haloengine.android.AodPreviewActivity
 import expo.modules.haloengine.android.AppIcons
 import expo.modules.haloengine.android.Backgrounds
+import expo.modules.haloengine.android.Comebacks
 import expo.modules.haloengine.android.FacePreview
 import expo.modules.haloengine.android.HaloListener
 import expo.modules.haloengine.android.HaloService
@@ -86,20 +87,19 @@ class HaloEngineModule : Module() {
     OnDestroy { HaloService.onChange = null }
 
     Function("start") {
-      HaloService.stoppedByUser = false
-      HaloService.start(context, HaloService.MEDIA_PLAYBACK, "button")
+      Comebacks.startByPerson(context, "button")
     }
 
     Function("stop") {
-      HaloService.stoppedByUser = true
+      Comebacks.stop(context)
       HaloService.stop(context)
     }
 
     // The app calls this when it comes to the front, which is when overlay access may have just been granted.
-    // It also brings a killed service back (phone bug 2026-11-18), unless the owner pressed Stop in this process.
+    // It also brings a killed service back (phone bug 2026-11-18), unless the owner pressed Stop.
     Function("getStatus") {
-      if (!HaloService.running && !HaloService.stoppedByUser && SettingsStore.serviceWanted(context)) {
-        HaloService.start(context, HaloService.MEDIA_PLAYBACK, "app")
+      if (!HaloService.running && !Comebacks.stopped(context) && SettingsStore.serviceWanted(context)) {
+        Comebacks.startByPerson(context, "app")
       }
       HaloService.retryWindow()
       Heartbeat.beat(context)
@@ -164,6 +164,11 @@ class HaloEngineModule : Module() {
         val p = make()
         mapOf("id" to p.id, "family" to p.family.name.lowercase(), "name" to p.id.replace('-', ' ').replaceFirstChar { it.uppercase() })
       }
+    }
+
+    // One light style as the edges draw it, as a PNG in the cache folder; returns its file:// URI.
+    AsyncFunction("renderStyle") Coroutine { patternId: String, colours: List<String>, width: Int, height: Int ->
+      withContext(Dispatchers.IO) { FacePreview.renderStyle(context, patternId, colours, width, height) }
     }
 
     // Theme photos. false = the owner cancelled the picker. Deleting a theme calls clearBackground first.

@@ -143,10 +143,9 @@ the same days is instant. Nothing is added to `photo-index.bin`, so no forced re
   plus a hash of the prompt table.
 - Negative kinds:
   - document: "a photo of a receipt", "a photo of a bill or invoice", "a scanned document", "a page of printed text",
-    "a photo of a form", "a handwritten note";
+    "a photo of a form", "a handwritten note", "a whiteboard" (no ID card: it shows a face, so portraits scored as documents);
   - screen: "a screenshot of a phone screen", "a photo of a computer screen", "a photo of a TV screen";
-  - graphic: "a meme with text", "a sticker", "a chart or graph", "a QR code", "an advertisement poster";
-  - other: "a photo of an ID card", "a whiteboard".
+  - graphic: "a meme with text", "a sticker", "a chart or graph", "a QR code", "an advertisement poster".
 - Positive kinds:
   - people: "a photo of people smiling", "a group photo of family and friends", "a selfie", "children playing";
   - place: "a landscape", "a city street", "a beach", "mountains", "a sunset";
@@ -160,8 +159,9 @@ the same days is instant. Nothing is added to `photo-index.bin`, so no forced re
   `Telegram Documents`, any folder named like `receipt|scan|document|invoice`, and the app's own output folders
   (`Pictures/Design Editor`, Nexus scan exports).
 - Screen-sized PNG with no camera EXIF.
-- Shorter side under 600 px (stickers, thumbnails, forwarded previews).
-- `docLike` ≥ 0.60, or (paper ratio ≥ 0.45 and colourfulness < 15 and text rhythm high) when CLIP is missing.
+- Shorter side under 540 px (stickers, thumbnails, forwarded previews).
+- `docLike` ≥ 0.60, or (paper ratio ≥ 0.45 and colourfulness < 15 and text rhythm high) when CLIP is missing. A photo
+  with a face counts as a document only when text covers it, so photos left out as documents are looked at for faces.
 - Clean up says blurry (below 132.1) or dark/blown (existing rule).
 - Any rule the owner set with "never pick" (section 4.7).
 - The back-off stays. If the hard excludes leave fewer photos than the reel needs, the screen does **not** quietly
@@ -341,7 +341,7 @@ Decision:
   for Calm and Upbeat, the phone's own serif for Cinematic, Noto Naskh Arabic when the title has Arabic script (Urdu
   titles work). Decided (owner, 2026-12-03): Cinematic keeps the phone's serif and no font file (Playfair Display or
   another) is added.
-- Outro: the last 1.5 s dips to the preset colour, with an optional short line (empty by default). No watermark, no
+- Outro: the last 1.5 s fades to black, with an optional short line (empty by default). No watermark, no
   app name.
 - Either can be switched off.
 
@@ -392,7 +392,7 @@ Then:
 |---|---|---|---|
 | Average shot | 3.5 s (4–8 beats) | 1.0 s (1–2 beats) | 2.5 s (4 beats) |
 | Ken Burns | slow push, 1.00→1.08 | punch zoom, 1.00→1.15, fast ease-out | slow push to faces, 1.00→1.10 |
-| Transitions | crossfade, dip to white | cut on beat, slide, zoom, whip | dip to black, crossfade, zoom through |
+| Transitions | crossfade, slow zoom through | cut on beat, slide, zoom, whip | crossfade, zoom through |
 | Look | Warm | Vivid | Film |
 | Frame rate | 30 | 60 | 30 |
 | Title font | Atkinson Hyperlegible Next | Atkinson Hyperlegible Next Bold | The phone's own serif (decided 2026-12-03) |
@@ -551,7 +551,8 @@ under the coord device claim.
   - (a) Keep FFmpeg out of reels? Recommended: yes, keep it out.
   - (b) Allow optional photo location for trips? Recommended: not now.
   - (c) Ship 5 or 6 CC0 songs inside the app (about 10 MB) so a reel has good music with no Freesound key?
-    Decided (owner, 2026-12-03): no songs are bundled. Reels keep using the owner's Freesound picks, a song from the
-    phone, or no music.
+    Decided (owner, 2026-12-03): no songs are bundled. **Changed by the owner on 2026-12-27:** six CC0 songs are bundled
+    (15.3 MB), two for each style, taken in turn; `apps/design-editor-mobile/assets/songs/LICENSES.md` holds author, page,
+    licence and hash. A song shorter than the reel starts again. Freesound, a song from the phone and no music all stay.
   - (e) A serif font file for Cinematic titles? Decided (owner, 2026-12-03): no; the phone's own serif stays.
   - (d) Default to 60 fps for Upbeat? Recommended: yes.

@@ -157,6 +157,9 @@ test('a hub that needs the owner mid-run gives its state; a too-large page and o
   const r = await makeScanSearchable(big.deps);
   assert.deepEqual(r, { kind: 'failed', line: 'That photo is too large to read. Use a smaller one.', read: 0 });
 
+  const long = fake({ read: async () => Promise.reject(new AiError('too_long', 'Too big.')) });
+  assert.deepEqual(await makeScanSearchable(long.deps), { kind: 'failed', line: 'Too big.', read: 0 });
+
   const odd = await makeScanSearchable(fake({ read: async () => Promise.reject(new Error('boom')) }).deps);
   assert.equal(odd.kind === 'failed' && /couldn't read the pages/.test(odd.line), true);
 });
@@ -172,5 +175,5 @@ test('a missing page picture stops the run with a plain line', async () => {
 test('the done line counts the pages read', () => {
   assert.match(scanTextLine({ kind: 'done', read: 3 }, 3), /^Read 3 pages of 3\./);
   assert.match(scanTextLine({ kind: 'done', read: 1 }, 2), /^Read 1 page of 2\./);
-  assert.equal(scanTextLine({ kind: 'done', read: 0 }, 2), 'Every page is already searchable.');
+  assert.equal(scanTextLine({ kind: 'done', read: 0 }, 2), 'Ask can already read every page.');
 });

@@ -8,7 +8,10 @@ export interface Clip { id: string; source: Source; inS: number; outS: number; v
 export interface AudioSource { uri: string; name: string; durationS: number }
 // startS is the place on the video's timeline; inS and outS are times in the audio file.
 export interface Music { id: string; source: AudioSource; inS: number; outS: number; startS: number; volume: number }
-export interface Project { name: string; clips: Clip[]; music: Music[] }
+export const VIDEO_SHAPES = ['9:16', '1:1', '16:9'] as const;
+export type VideoShape = (typeof VIDEO_SHAPES)[number];
+// shape: none means as filmed, the shape of the first clip.
+export interface Project { name: string; clips: Clip[]; music: Music[]; shape?: VideoShape }
 
 export const MAX_CLIPS = 20;
 // A photo opens no video decoder, so a reel may hold more of them than a video holds clips.
@@ -28,10 +31,8 @@ export function sourceFrom(info: MediaInfo): Source | undefined {
   const video = info.tracks.find(t => t.kind === 'video');
   const durationS = floorTenth(info.durationS);
   if (!video?.width || !video.height || !(durationS >= MIN_RANGE_S)) return undefined;
-  const turned = video.rotation === 90 || video.rotation === 270;
   return {
-    uri: info.id, name: info.name, durationS,
-    width: turned ? video.height : video.width, height: turned ? video.width : video.height,
+    uri: info.id, name: info.name, durationS, width: video.width, height: video.height,
     fps: video.fps ?? 30, hasAudio: info.tracks.some(t => t.kind === 'audio'),
   };
 }
@@ -255,5 +256,6 @@ export function parseDraft(text: string): Project | undefined {
   const ok = clips as Clip[];
   const okMusic = music as Music[];
   if (!uniqueIds(ok) || !uniqueIds(okMusic) || overlaps(okMusic)) return undefined;
-  return { name: v.name, clips: ok, music: okMusic };
+  const shape = VIDEO_SHAPES.find(s => s === v.shape);
+  return { name: v.name, clips: ok, music: okMusic, ...(shape ? { shape } : {}) };
 }

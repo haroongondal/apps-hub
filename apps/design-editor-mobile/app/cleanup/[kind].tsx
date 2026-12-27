@@ -217,7 +217,7 @@ function Review({ kind }: { kind: CleanupKind }) {
         renderItem={({ item }) => 'head' in item ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.md }}>
             <Text variant="meta" tone="muted" style={{ flex: 1 }}>{photosText(item.head.length)}</Text>
-            <Button label="Not a mistake" variant="ghost" size="sm" onPress={() => { void dismiss(item.head); }} accessibilityHint="Stops suggesting these photos here" />
+            <Button label="Keep all" variant="ghost" size="sm" onPress={() => { void dismiss(item.head); }} accessibilityHint="Keeps these photos and stops suggesting them here" />
           </View>
         ) : (
           <View style={{ flexDirection: 'row', gap: space.xs }}>
@@ -250,7 +250,7 @@ function Review({ kind }: { kind: CleanupKind }) {
       </View>
       <Sheet visible={picked !== null} onClose={() => setPicked(null)} title="Photo">
         {picked ? <Image source={{ uri: picked }} resizeMethod="resize" resizeMode="contain" style={{ width: width - 2 * space.lg, height: width - 2 * space.lg }} accessibilityLabel="The photo you picked" /> : null}
-        <Button label="Not a mistake" onPress={() => { if (picked) void dismiss([picked]); }} accessibilityHint="Stops suggesting this photo here" />
+        <Button label="Keep this photo" onPress={() => { if (picked) void dismiss([picked]); }} accessibilityHint="Keeps this photo and stops suggesting it here" />
         <Button
           label="Open"
           variant="secondary"

@@ -75,6 +75,8 @@ export type ItemFilter =
   // One contact of one app: its chat, else its sender (the key a ContactRow carries).
   | { kind: 'contact'; pkg: string; key: string }
   | { kind: 'sender'; name: string }
+  // Security alerts not marked done.
+  | { kind: 'alerts' }
   | { kind: 'search'; query: string };
 
 export interface ConversationRow {
@@ -112,8 +114,10 @@ export interface HomeSummary {
   inbox: AppRow[];
   // Any visible item exists at all, in any app.
   hasItems: boolean;
-  // High importance, last 7 days, newest first, at most 5.
+  // High importance and not out of date (ItemSql.STILL_IMPORTANT), at most 8. Security alerts come first, at most 4 of them, and stay until markHandled.
   important: Item[];
+  // Security alerts not marked done that did not fit in `important`; the filter { kind: 'alerts' } lists them all.
+  olderAlerts: number;
   // Not done, due from the start of today (or undated, from the last 3 days), soonest first, at most 5.
   comingUp: Todo[];
 }
@@ -213,8 +217,9 @@ export interface ReportRow {
   // The week so far, made by hand; replaced by the real report when due.
   partial: boolean;
   createdAt: number;
-  // waiting: held back (daily AI limit); failed: gave up after its tries, Try again remakes it.
+  // ready: the numbers are there. waiting and failed: rows an older version could not make; Inflow makes their numbers at its next run.
   status: 'ready' | 'waiting' | 'failed';
+  // On a ready report: why the AI's notes are missing, null when nothing is missing.
   message: string | null;
   // The notification line; null until ready.
   headline: string | null;
@@ -486,6 +491,8 @@ export interface InflowCoreApi {
   setAiBlocked(blockKey: string, blocked: boolean): void;
   listAiBlocks(): string[];
   setTodoDone(id: number, done: boolean): void;
+  // Done with an item of Home's Important: it stays saved but leaves that list.
+  markHandled(itemId: number): void;
   // Done ones last when includeDone; the owner's own to-dos have itemId 0.
   listTodos(includeDone: boolean): Todo[];
   // Add and edit return the error copy for blank text, or null once saved. dueAt null = no date.
@@ -508,6 +515,7 @@ export interface InflowCoreApi {
   listReports(): ReportRow[];
   getReport(id: number): { row: ReportRow; data: ReportData | null } | null;
   // Weekly, partial, the week so far.
+  // ok: the report is there; when the AI's notes are missing its row's message says why.
   makeReportNow(): Promise<{ ok: boolean; message: string | null }>;
   retryReport(id: number): Promise<{ ok: boolean; message: string | null }>;
   notificationsAllowed(): boolean;

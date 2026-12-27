@@ -72,7 +72,12 @@ export function importConfirm(b: ImportBatch): string {
 export function exportedNotice(c: ExportCounts): string {
   const parts = [plural(c.logins, 'login', 'logins'), plural(c.cards, 'card', 'cards'), plural(c.notes, 'note', 'notes')];
   const left = c.passesSkipped > 0 ? ` ${plural(c.passesSkipped, 'pass', 'passes')} ${c.passesSkipped === 1 ? 'was' : 'were'} not exported: the file can't hold passes. ${c.passesSkipped === 1 ? 'It stays' : 'They stay'} in Strongroom.` : '';
-  return `Exported ${parts[0]}, ${parts[1]} and ${parts[2]}.${left} Delete the file once you're done with it: it isn't encrypted.`;
+  const lost = c.newPasswordsSkipped ?? 0;
+  const missing =
+    lost > 0
+      ? ` ${plural(lost, 'new password', 'new passwords')} you made ${lost === 1 ? 'is' : 'are'} not in the file, because another password was saved over ${lost === 1 ? 'it. It stays' : 'them. They stay'} in Strongroom. Put ${lost === 1 ? 'it' : 'them'} back in Password check, then export again.`
+      : '';
+  return `Exported ${parts[0]}, ${parts[1]} and ${parts[2]}.${left}${missing} Delete the file once you're done with it: it isn't encrypted.`;
 }
 
 // Same limits as the native Barcode encoder (Barcode.kt), so a bad code is caught on Save and not when the owner needs the pass at a till.
@@ -156,3 +161,11 @@ export function validateWifi(ssid: string, password: string, security: WifiSecur
   if (security === 'WPA' && !password) return 'Enter the Wi-Fi password, or choose Open for a network with none.';
   return null;
 }
+
+// What the Generate button makes: a length and whether it holds symbols (some sites refuse them).
+export const GENERATE = [
+  { key: '20s', label: '20, symbols' },
+  { key: '32s', label: '32, symbols' },
+  { key: '20n', label: '20, no symbols' },
+];
+export const generated = (key: string): [length: number, symbols: boolean] => [key.startsWith('32') ? 32 : 20, !key.endsWith('n')];

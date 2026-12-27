@@ -3,11 +3,10 @@ import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 
-type Key = 'index' | 'library' | 'cv';
+type Key = 'index' | 'library';
 const TABS: { key: Key; label: string }[] = [
   { key: 'index', label: 'Stream' },
   { key: 'library', label: 'Library' },
-  { key: 'cv', label: 'CV' },
 ];
 
 // adjustResize lifts everything at the bottom above the keyboard, tabs included; a custom
@@ -39,7 +38,6 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="library" />
-      <Tabs.Screen name="cv" />
     </Tabs>
   );
 }

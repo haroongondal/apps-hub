@@ -23,7 +23,10 @@ enum class ReportKind { WEEKLY, MONTHLY }
 /** `end` is exclusive; a partial period ("the week so far") ends now. */
 data class Period(val kind: ReportKind, val start: Long, val end: Long, val partial: Boolean)
 
-/** `status` is "ready", "waiting" or "failed"; `tries` counts the tries that counted (not waits for the cap or the network). */
+/**
+ * `status` is "ready" once the numbers are saved ("waiting" and "failed" are rows from before 2026-12-27, which had none). A ready row with a
+ * `message` lacks the AI's notes and says why; `tries` counts the tries for them that counted (not waits for the cap or the network).
+ */
 data class ReportRow(
   val id: Long, val kind: ReportKind, val periodStart: Long, val periodEnd: Long, val partial: Boolean, val createdAt: Long,
   val status: String, val message: String?, val tries: Int, val headline: String?,
@@ -226,6 +229,7 @@ Reply with one JSON object and nothing else, no markdown:
 
 Rules:
 - 3 to 5 short plain English sentences about where the money went and what stands out, using only the figures given.
+- Write every amount exactly as given, with its currency. For a change above 200 say that it went up a lot, without the percent.
 - No advice about investments.
 """.trim()
 
@@ -238,7 +242,7 @@ Rules:
 
   fun emptyReport(): String = compose(emptyList(), listOf(NO_TXNS))
 
-  /** The stored report: the phone's figures in minor units and the sentences (none when AI is off). */
+  /** The stored report: the phone's figures in minor units and the sentences (none when AI is off or its notes are missing). */
   fun compose(figures: List<CurrencyFigures>, insights: List<String>): String = buildJsonObject {
     put("currencies", ReportFigures.json(figures, mainUnits = false))
     put("insights", JsonArray(insights.map(::JsonPrimitive)))
@@ -293,89 +297,84 @@ interface ReportStore {
 }
 
 /**
- * Makes the weekly and monthly reports. The numbers come from the ledger (ReportFigures); with AI on the model adds sentences, with AI
- * off the report is numbers only, on the same schedule. `notify` gets the id and headline of a report that just became ready on
- * schedule (never a manual or partial one, nor a month with no transactions).
+ * Makes the weekly and monthly reports. The numbers come from the ledger (ReportFigures) and are saved first, so a report never waits for the
+ * AI and never fails with it. With AI on the model then adds sentences; when that does not work the report says why and a later run asks
+ * again. `notify` gets the id and headline of a report that just became ready on schedule (never a manual or partial one, nor a month with
+ * no transactions), once.
  */
 class ReportRun(
   private val store: ReportStore, private val provider: () -> TextAi?, private val spend: (AiReply) -> Unit,
   private val capReached: () -> Boolean, private val now: () -> Long, private val zone: ZoneId, private val notify: (Long, String) -> Unit,
 ) {
   /**
-   * The most recent ended week, then the most recent ended month: each once. Ready and given-up periods are skipped, and so is a
-   * period most of which a ready or given-up report already covers: after a time zone change the same week (or month) starts some
-   * hours earlier or later, and it is not made or announced a second time.
+   * The most recent ended week, then the most recent ended month: each once, and again only for missing AI notes. A period most of which a
+   * report already covers is skipped: after a time zone change the same week (or month) starts some hours earlier or later, and it is not
+   * made or announced a second time. Reports that an older version could not make get their numbers now, quietly and without the AI.
    */
   fun runDue() {
     for (p in listOf(ReportSchedule.lastWeek(now(), zone), ReportSchedule.lastMonth(now(), zone))) {
       val row = store.row(p)
-      if (row != null && done(row)) continue
-      if (row == null && store.overlapping(p.kind, p.start, p.end).any { done(it) && 2 * (minOf(it.periodEnd, p.end) - maxOf(it.periodStart, p.start)) > p.end - p.start }) continue
+      if (row != null && (done(row) || triedJustNow(row))) continue
+      if (row == null && store.overlapping(p.kind, p.start, p.end).any { it.status == READY && 2 * (minOf(it.periodEnd, p.end) - maxOf(it.periodStart, p.start)) > p.end - p.start }) continue
       make(p, manual = false)
     }
+    for (kind in ReportKind.entries) for (row in store.overlapping(kind, 0, Long.MAX_VALUE).filter { it.status != READY }) {
+      val p = Period(kind, row.periodStart, row.periodEnd, false)
+      val txns = store.txns(p.start, p.end)
+      save(p, if (txns.isEmpty()) ReportJson.emptyReport() else ReportJson.compose(figures(p, txns), emptyList()), if (txns.isEmpty()) null else gaveUp(NO_NOTES), MAX_TRIES)
+    }
   }
 
-  private fun done(row: ReportRow) = row.status == READY || (row.status == FAILED && row.tries >= MAX_TRIES)
+  private fun done(row: ReportRow) = row.status == READY && (row.message == null || row.tries >= MAX_TRIES)
 
-  /** `manual` (the owner asked, or pressed Try again) starts the tries over and never notifies. Returns ok and the message to show when not ok. */
-  fun make(p: Period, manual: Boolean): Pair<Boolean, String?> {
-    val result = makeOne(p, manual)
-    // Older "so far" rows would pile up: they go only once this one is saved (an exception before that keeps the old one).
-    if (p.partial) store.row(p)?.let { store.deletePartialsExcept(p.kind, it.id) }
-    return result
-  }
+  /** Home starts a run each time it opens: without this, three quick looks would use up the three tries. */
+  private fun triedJustNow(row: ReportRow) = row.status == READY && now() - row.createdAt in 0 until RETRY_MS
 
-  private fun makeOne(p: Period, manual: Boolean): Pair<Boolean, String?> {
-    val t = now()
-    var tries = if (manual) 0 else store.row(p)?.tries ?: 0
+  /** `manual` (the owner asked, or pressed Try again) starts the tries over and never notifies. The report is there afterwards, with or without the AI's notes. */
+  fun make(p: Period, manual: Boolean) {
+    val before = store.row(p)
+    var tries = if (manual) 0 else before?.tries ?: 0
     val txns = store.txns(p.start, p.end)
-    if (txns.isEmpty()) return ready(p, ReportJson.emptyReport(), tries, manual, t, quiet = p.kind == ReportKind.MONTHLY)   // an empty month is listed, not announced
-    val figures = ReportFigures.build(txns, if (p.partial) null else store.previousJson(p.kind, p.start), zone)
-    // AI off: the numbers alone, no sentences and no call.
-    val provider = provider() ?: return ready(p, ReportJson.compose(figures, emptyList()), tries, manual, t)
-    if (capReached()) return waiting(p, CAP_WAIT, tries, t)
-    val reply = try {
-      provider.complete(ReportJson.system(), ReportJson.user(p, figures, zone), ReportJson.MAX_TOKENS)
+    val quiet = manual || p.partial || before?.status == READY || (txns.isEmpty() && p.kind == ReportKind.MONTHLY)   // an empty month is listed, not announced
+    val figures = figures(p, txns)
+    val numbers = if (txns.isEmpty()) ReportJson.emptyReport() else ReportJson.compose(figures, emptyList())
+    val ai = if (txns.isEmpty()) null else provider()   // AI off: the numbers alone, no sentences and no call
+    val id = save(p, numbers, ai?.let { NO_NOTES }, tries)
+    // Older "so far" rows would pile up: they go only once this one is saved. A finished week replaces only the ones of the days it covers.
+    if (p.partial) store.deletePartialsExcept(p.kind, id) else if (p.kind == ReportKind.WEEKLY) store.deletePartialsBefore(ReportKind.WEEKLY, p.end)
+    store.prune()
+    if (!quiet) notify(id, ReportJson.headline(p, numbers, zone))
+    if (ai == null) return
+    if (capReached()) return Unit.also { save(p, numbers, CAP_WAIT, tries) }
+    val prompt = ReportJson.user(p, figures, zone)
+    val percents = figures.flatMap { f -> f.categories.flatMap { listOfNotNull(it.share, it.change) } }.joinToString(" ") { Math.abs(Math.round(it)).toString() }
+    val problem = try {
+      val reply = ai.complete(ReportJson.system(), prompt, ReportJson.MAX_TOKENS)
+      spend(reply)
+      // Whatever else the reply holds is ignored. A sentence with an amount the AI was not given is left out; a percent may be rounded.
+      val sentences = ReportJson.sentences(reply.text)?.filter { AmountCheck.passes(it, "$prompt $percents") }.orEmpty()
+      if (sentences.isNotEmpty()) return Unit.also { save(p, ReportJson.compose(figures, sentences), null, tries) }
+      NO_NOTES
     } catch (e: AiError) {
       // AI hub not ready or no network says nothing about this report: no try is used. A refusal, a timeout or a server failure may have been billed: it counts, so MAX_TRIES ends any loop.
-      if (e.kind.waits) return waiting(p, e.message ?: RETRY, tries, t)
-      return badReply(p, ++tries, t, e.message.takeIf { e.kind != AiError.Kind.BAD_REQUEST })
+      if (e.kind.waits) return Unit.also { save(p, numbers, e.message ?: NO_NOTES, tries) }
+      e.message.takeIf { e.kind != AiError.Kind.BAD_REQUEST } ?: NO_NOTES
     }
-    spend(reply)
-    // Whatever numbers the reply holds are ignored: only its sentences are kept, next to the phone's figures.
-    val sentences = ReportJson.sentences(reply.text) ?: return badReply(p, ++tries, t)
-    return ready(p, ReportJson.compose(figures, sentences), tries, manual, t)
+    tries++
+    save(p, numbers, if (tries >= MAX_TRIES) gaveUp(problem) else problem, tries)
   }
 
-  private fun ready(p: Period, json: String, tries: Int, manual: Boolean, t: Long, quiet: Boolean = false): Pair<Boolean, String?> {
-    val headline = ReportJson.headline(p, json, zone)
-    val id = store.save(p, READY, null, tries, headline, json, t)
-    // Only the "so far" rows of the week this report covers: one the owner made of the week after it stays.
-    if (p.kind == ReportKind.WEEKLY && !p.partial) store.deletePartialsBefore(ReportKind.WEEKLY, p.end)
-    store.prune()
-    if (!manual && !p.partial && !quiet) notify(id, headline)
-    return true to null
-  }
+  private fun figures(p: Period, txns: List<Txn>) = ReportFigures.build(txns, if (p.partial) null else store.previousJson(p.kind, p.start), zone)
 
-  private fun waiting(p: Period, message: String, tries: Int, t: Long): Pair<Boolean, String?> {
-    store.save(p, WAITING, message, tries, null, null, t)
-    return false to message
-  }
+  private fun save(p: Period, json: String, message: String?, tries: Int): Long = store.save(p, READY, message, tries, ReportJson.headline(p, json, zone), json, now())
 
-  private fun badReply(p: Period, tries: Int, t: Long, waitMessage: String? = null): Pair<Boolean, String?> {
-    val failed = tries >= MAX_TRIES
-    val message = if (failed) FAILED_COPY else waitMessage ?: RETRY
-    store.save(p, if (failed) FAILED else WAITING, message, tries, null, null, t)
-    return false to message
-  }
+  private fun gaveUp(problem: String) = problem.replace(HubCopy.LATER, "Tap Try again.")
 
   companion object {
     const val READY = "ready"
-    const val WAITING = "waiting"
-    const val FAILED = "failed"
     const val MAX_TRIES = 3
+    const val RETRY_MS = 30 * 60_000L
     const val CAP_WAIT = "Waiting for tomorrow: today's AI limit is reached."
-    const val RETRY = "Inflow will try again soon."
-    const val FAILED_COPY = "Couldn't make this report."
+    const val NO_NOTES = "The AI has not written its notes yet. ${HubCopy.LATER}"
   }
 }

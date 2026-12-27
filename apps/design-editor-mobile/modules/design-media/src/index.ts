@@ -37,6 +37,7 @@ export interface RawReelCandidate {
   verdict: { blurry: boolean; dark: boolean; group: string | null; best: boolean } | null;
   vec: string | null; // base64 of the 512 int8 CLIP values
   faces: number[][] | null; // [x, y, w, h] shares of the displayed photo; null until looked for
+  area: number[] | null; // the picture without the black bars baked in around it, in the same shares; null when there are none
 }
 export interface RemovedPhoto { uri: string; name: string; bytes: number; trashedAt: number; expiresAt: number }
 
@@ -47,6 +48,7 @@ export interface DesignMediaModule {
   probe(uri: string): Promise<MediaInfo>;
   codecReport(): Promise<CodecInfo[]>;
   persistAccess(uri: string): Promise<boolean>;
+  pickVideos(room: number): Promise<string[]>; // Android's photo picker, videos only, at most `room`; [] when the person backs out; access is kept
   freeBytes(): Promise<number>;
   encoderStats(): Promise<Record<string, number[]>>;
   enqueue(jobsJson: string, cbrOnly: boolean): Promise<string[]>;
@@ -80,6 +82,9 @@ export interface DesignMediaModule {
   // The song's beats, found on the phone from its first 180 s and cached in the app's folder (core/Beats.kt); null when the
   // file has no sound or is under 8 s. media-core's beatGridFrom checks the numbers before the planner uses them.
   reelBeats(uri: string): Promise<{ bpm: number; beats: number[]; downbeat: number; confidence: number; bestStartS: number } | null>;
+  // A copy of a gallery photo in the app's cache for the reel: `area` of it (null: all), turned clockwise by 0, 90, 180 or
+  // 270, and with fitW and fitH (0: none) shown whole in a frame of that size over a blurred copy. The photo is not changed.
+  reelCopy(uri: string, turn: number, area: number[] | null, fitW: number, fitH: number): Promise<{ uri: string; width: number; height: number }>;
   reelFaces(uris: string[]): Promise<{ uri: string; faces: number[][] }[]>; // FaceDetector on a 512 px copy, at most 200 photos
   // Hand-offs: each opens a screen in the other app, where the owner decides. Deputy's answer is one of handed_over, cancelled, not_installed, refused, busy.
   proposeDeputyTask(task: string, apps: string[]): Promise<'handed_over' | 'cancelled' | 'not_installed' | 'refused' | 'busy'>;
@@ -93,7 +98,7 @@ export interface DesignMediaModule {
   trashPhotos(uris: string[]): Promise<{ moved: number; uris: string[]; noted: boolean }>; // opens Android's dialog; 0 and [] when the owner says no; uris: the ones sent, for Undo; noted false: in Android's trash but not in Recently removed
   recentlyRemoved(): Promise<RemovedPhoto[]>; // trashed here in the last 30 days and still in Android's trash
   restorePhotos(uris: string[]): Promise<{ restored: number; uris: string[] }>; // opens Android's dialog; 0 and [] when the owner says no
-  dismissCleanup(kind: CleanupKind, uris: string[]): Promise<void>; // "Not a mistake": never shown in that kind again
+  dismissCleanup(kind: CleanupKind, uris: string[]): Promise<void>; // "Keep all": never shown in that kind again
   undismissCleanup(kind: CleanupKind, uris: string[]): Promise<void>; // undoes dismissCleanup for just these photos
   clearCleanupDismissals(): Promise<void>; // brings every dismissed photo back
   // Quick edits: cut-out and upscale models. Same download-then-install steps as the photo models above.

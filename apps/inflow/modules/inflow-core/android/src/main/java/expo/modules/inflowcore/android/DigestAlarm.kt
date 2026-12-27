@@ -67,16 +67,16 @@ class DigestAlarmReceiver : BroadcastReceiver() {
   }
 }
 
-/** After a restart the alarms are gone: arm the summary, the medicine reminders, the bill reminders Run set and the keep-alive again, each once (all are idempotent). */
+/** After a restart the alarms are gone: arm the summary, the medicine reminders, the bill reminders Run set, the to-do reminders and the keep-alive again, each once (all are idempotent). A new clock time or time zone moves the local hours, so it does the same. */
 class DigestBootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+    if (intent.action !in BootRearm.ACTIONS) return
     val app = context.applicationContext
     val action = intent.action
     val pending = goAsync()
     DigestAlarm.executor.execute {
       try {
-        BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearmAndWait(app) }, { BillReminderAlarm.rearmNow(app) }, { KeepAliveAlarm.arm(app) })
+        BootRearm.onBoot(action, { DigestAlarm.arm(app) }, { MedicineReminders.rearmAndWait(app) }, { BillReminderAlarm.rearmNow(app) }, { TodoAlarm.run(app) }, { KeepAliveAlarm.arm(app) })
       } finally {
         pending.finish()
       }

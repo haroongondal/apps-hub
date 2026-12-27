@@ -5,13 +5,17 @@ import android.os.Bundle
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
-import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 
 import expo.modules.ReactActivityDelegateWrapper
+import expo.modules.haloengine.core.ScreenTurns
 
 class MainActivity : ReactActivity() {
+  private var turn = 0
+
   override fun onCreate(savedInstanceState: Bundle?) {
+    turn = screens.opened()
+    (application as MainApplication).startReactNative()
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
@@ -36,8 +40,15 @@ class MainActivity : ReactActivity() {
           object : DefaultReactActivityDelegate(
               this,
               mainComponentName,
-              fabricEnabled
-          ){})
+              BuildConfig.IS_NEW_ARCHITECTURE_ENABLED
+          ){
+            override fun onDestroy() {
+              super.onDestroy()
+              // The lights keep this process alive for days, and without this the closed screen's JavaScript engine stays with it.
+              // Here and not in the activity: Expo runs this one later, and the surface must be unloaded first.
+              if (screens.mayFree(turn, isFinishing)) reactHost?.destroy("the screen was closed", null)
+            }
+          })
   }
 
   /**
@@ -57,5 +68,9 @@ class MainActivity : ReactActivity() {
       // Use the default back button implementation on Android S
       // because it's doing more than [Activity.moveTaskToBack] in fact.
       super.invokeDefaultOnBackPressed()
+  }
+
+  private companion object {
+    val screens = ScreenTurns()
   }
 }

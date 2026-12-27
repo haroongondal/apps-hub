@@ -55,4 +55,13 @@ class ObservationLiftTest {
     assertTrue(obs.text, obs.text.contains("Call the bank"))
     assertTrue(obs.screenshotSafe)
   }
+
+  // A shop card is one clickable row: with a long title the price fell past the 120 characters a row keeps, and it was on no line at all.
+  @Test fun aRowsPriceIsStillReadWhenItsTitleIsLong() {
+    val title = "Compact 20W USB-C fast wall charger with foldable plug for phones and tablets, white, one year warranty, 1 piece"
+    val obs = build(node(clickable = true), node(title, depth = 1), node("4.6 out of 5", depth = 1), node("Rs 990", depth = 1))
+    assertTrue(obs.text, obs.text.contains("Rs 990"))
+    assertTrue(obs.text, obs.text.contains("4.6 out of 5"))
+    assertEquals("a tap on the price still lands on the card", obs.all[0], obs.clickTarget(3))
+  }
 }

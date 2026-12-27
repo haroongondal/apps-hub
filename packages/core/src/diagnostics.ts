@@ -5,9 +5,10 @@
  * values without touching the native binder.
  *
  * Decision order (first match wins):
- *   1. gateway avgRttMs > 30  OR gateway jitterMs > 15  OR gateway loss > 2%
+ *   1. gateway avgRttMs > 30  OR gateway jitterMs > 15  OR gateway loss
+ *      ("loss" is > 2% AND at least 3 lost probes on that hop)
  *      → LOCAL_WIFI_CONGESTION (the device↔router hop is the bottleneck)
- *   2. WAN avgRttMs > 120 OR WAN loss > 2%
+ *   2. WAN avgRttMs > 120 OR WAN loss
  *      → ISP_WAN_DEGRADATION (router is fine, the wider path is not)
  *   3. dnsResolveMs > 150 → SLOW_DNS_SERVER (browsing hangs on name lookups)
  *   4. otherwise → HEALTHY
@@ -16,7 +17,7 @@
  * RTT capability is judged on the BEST proven path (min avgRttMs) while
  * reliability is judged on the WORST path (max packetLossPct). A single
  * provider-specific slowdown therefore cannot fake an ISP verdict, but loss
- * observed on any WAN target still counts — a packet dropped once is dropped.
+ * observed on any WAN target still counts.
  */
 import type { HopMetrics } from './model.ts';
 
@@ -33,6 +34,8 @@ export interface DiagnosticThresholds {
   gatewayJitterMs: number;
   /** Hop packet-loss ceiling (%), applied to gateway and WAN alike. */
   packetLossPct: number;
+  /** Fewest unanswered probes on one hop before its loss counts, so one stray probe never decides. */
+  minLostProbes: number;
   /** WAN path average RTT ceiling (ms). */
   wanAvgRttMs: number;
   /** DNS resolver wall-time ceiling (ms). */
@@ -45,6 +48,7 @@ export const DEFAULT_DIAGNOSTIC_THRESHOLDS: Readonly<DiagnosticThresholds> =
     gatewayAvgRttMs: 30,
     gatewayJitterMs: 15,
     packetLossPct: 2,
+    minLostProbes: 3,
     wanAvgRttMs: 120,
     dnsResolveMs: 150,
   });
@@ -63,22 +67,30 @@ export interface WanSummary {
   avgRttMs: number | null;
   /** Worst WAN path packet loss (max); 0 when no hop data exists at all. */
   packetLossPct: number;
+  /** Most unanswered probes on one WAN path. */
+  lostProbes: number;
 }
 
 export function summarizeWan(hops: readonly HopMetrics[]): WanSummary {
   if (hops.length === 0) {
-    return { avgRttMs: null, packetLossPct: 0 };
+    return { avgRttMs: null, packetLossPct: 0, lostProbes: 0 };
   }
   let bestRtt: number | null = null;
   let worstLoss = 0;
+  let mostLost = 0;
   for (const hop of hops) {
     const loss = hop.packetLossPct;
     if (loss > worstLoss) worstLoss = loss;
+    if (hop.lostProbes > mostLost) mostLost = hop.lostProbes;
     if (hop.avgRttMs !== null && (bestRtt === null || hop.avgRttMs < bestRtt)) {
       bestRtt = hop.avgRttMs;
     }
   }
-  return { avgRttMs: bestRtt, packetLossPct: worstLoss };
+  return { avgRttMs: bestRtt, packetLossPct: worstLoss, lostProbes: mostLost };
+}
+
+function isLossy(hop: Pick<HopMetrics, 'packetLossPct' | 'lostProbes'>, thresholds: DiagnosticThresholds): boolean {
+  return hop.packetLossPct > thresholds.packetLossPct && hop.lostProbes >= thresholds.minLostProbes;
 }
 
 /** True when any gateway metric crosses its SPEC §5 ceiling. */
@@ -90,7 +102,7 @@ export function isGatewayDegraded(
   return (
     (gateway.avgRttMs !== null && gateway.avgRttMs > thresholds.gatewayAvgRttMs) ||
     (gateway.jitterMs !== null && gateway.jitterMs > thresholds.gatewayJitterMs) ||
-    gateway.packetLossPct > thresholds.packetLossPct
+    isLossy(gateway, thresholds)
   );
 }
 
@@ -102,7 +114,7 @@ export function isWanDegraded(
   const summary = summarizeWan(wan);
   return (
     (summary.avgRttMs !== null && summary.avgRttMs > thresholds.wanAvgRttMs) ||
-    summary.packetLossPct > thresholds.packetLossPct
+    isLossy(summary, thresholds)
   );
 }
 
@@ -132,7 +144,7 @@ export function triggeredChecks(
         `Gateway jitter ${g.jitterMs.toFixed(1)}ms > ${thresholds.gatewayJitterMs}ms`,
       );
     }
-    if (g.packetLossPct > thresholds.packetLossPct) {
+    if (isLossy(g, thresholds)) {
       reasons.push(
         `Gateway packet loss ${g.packetLossPct.toFixed(1)}% > ${thresholds.packetLossPct}%`,
       );
@@ -145,7 +157,7 @@ export function triggeredChecks(
         `WAN best-path avg RTT ${summary.avgRttMs.toFixed(1)}ms > ${thresholds.wanAvgRttMs}ms`,
       );
     }
-    if (summary.packetLossPct > thresholds.packetLossPct) {
+    if (isLossy(summary, thresholds)) {
       reasons.push(
         `WAN worst-path packet loss ${summary.packetLossPct.toFixed(1)}% > ${thresholds.packetLossPct}%`,
       );

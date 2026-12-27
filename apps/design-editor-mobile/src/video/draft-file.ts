@@ -1,8 +1,8 @@
-import type { Project } from '@apps-hub/media-core';
+import type { MediaInfo, Project } from '@apps-hub/media-core';
 import DesignMedia from 'design-media';
 import * as FileSystem from 'expo-file-system/legacy';
 
-import { isBlank, queued, restoreDraft } from './draft';
+import { isBlank, queued, restoreDraft, withSizes } from './draft';
 
 export const draftPath = () => `${FileSystem.documentDirectory}video-project.json`;
 
@@ -29,7 +29,9 @@ export const discardDraft = () => serial(remove);
 
 export const canOpen = (uri: string) => DesignMedia.probe(uri).then(() => true, () => false);
 
-export async function loadDraft(readable: (uri: string) => Promise<boolean> = canOpen) {
+export async function loadDraft() {
   const text = await FileSystem.readAsStringAsync(draftPath()).catch(() => undefined);
-  return restoreDraft(text, readable);
+  const infos: MediaInfo[] = [];
+  const { project, dropped } = await restoreDraft(text, async uri => { infos.push({ ...(await DesignMedia.probe(uri)), id: uri }); return true; });
+  return { project: withSizes(project, infos), dropped };
 }

@@ -15,6 +15,7 @@ import {
   shouldRefreshList,
   type RelayHistoryEntry,
 } from '../relay-memory.ts';
+import { computeFitnessScore } from '../fitness.ts';
 import { createVpnNode, type VpnNode } from '../vpn-node.ts';
 
 const NOW = 1_800_000_000_000;
@@ -140,4 +141,37 @@ test('history stamped ahead of the clock (the clock was set back since) counts f
   assert.deepEqual(rankWithHistory([silent, answered], [entry(silent.id, { lastOkMs: ahead })], NOW).map((n) => n.hostName), ['r2', 'r3']);
   // Up to a minute ahead is a small clock correction: the stamp counts in full.
   assert.equal(adjustedScore(node, entry(node.id, { lastOkMs: NOW + FUTURE_STAMP_SLACK_MS }), NOW), 30 + 15);
+});
+
+// Made-up relays: a near one with a modest line and a far one with a huge advertised line.
+const placed = (n: number, countryShort: string, rttMs: number, speedMbps: number): VpnNode => {
+  const node = { ...relay(n, 0), countryShort, speedBps: speedMbps * 1_000_000, uptimeMs: 86_400_000, measuredRttMs: rttMs };
+  return { ...node, fitnessScore: computeFitnessScore(node) };
+};
+
+test('a huge advertised line speed does not lift a slow relay over one that answers fast', () => {
+  const near = placed(1, 'IN', 90, 20);
+  const far = placed(2, 'US', 400, 900);
+  assert.equal(rankWithHistory([far, near], [], NOW)[0], near);
+});
+
+test('of two relays that reply alike, the one in a nearer country goes first', () => {
+  const far = placed(1, 'US', 200, 40);
+  const near = placed(2, 'AE', 200, 30);
+  assert.deepEqual(rankWithHistory([far, near], [], NOW, 5).map((n) => n.hostName), ['r2', 'r1']);
+  // Across the date line is near, not a day away.
+  const overTheLine = placed(3, 'NZ', 200, 30);
+  assert.equal(rankWithHistory([placed(4, 'DE', 200, 30), overTheLine], [], NOW, -11)[0], overTheLine);
+  // Without the phone's time zone the distance counts for nothing.
+  assert.equal(rankWithHistory([far, near], [], NOW)[0], far);
+});
+
+test('a near, fast relay that keeps failing still loses to a far, slow one', () => {
+  const near = placed(1, 'IN', 40, 50);
+  const far = placed(2, 'US', 450, 5);
+  const once = entry(near.id, { fails: 1, lastFailMs: NOW });
+  const twice = entry(near.id, { fails: 2, lastFailMs: NOW });
+  assert.equal(rankWithHistory([far, near], [once], NOW, 5)[0], near);
+  assert.equal(rankWithHistory([far, near], [twice], NOW, 5)[0], far);
+  assert.equal(rankWithHistory([far, near], [{ ...twice, lastFailMs: NOW - FAIL_FADE_MS }], NOW, 5)[0], near);
 });

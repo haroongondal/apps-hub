@@ -20,6 +20,7 @@ import {
   rankWithHistory,
   shouldRefreshList,
   type RelayAttempt,
+  withProbe,
   type VpnNode,
 } from 'open-tunnel-core';
 import { openAppDatabase, type AppDatabase } from './src/data/open-database.ts';
@@ -32,7 +33,7 @@ import { killSwitchView } from './src/tunnel/kill-switch.ts';
 import { autoConnectDecision, forgetNetwork, trustNetwork, untrustedNow, waitsForHome } from './src/tunnel/trusted-wifi.ts';
 import { backupBinding, firewallBinding, openTunnelBinding, nativeTcpProbe, protectionBinding } from './src/tunnel/native-tcp-probe.ts';
 import { applyImport, type ImportPlan } from './src/backup/settings-file.ts';
-import { MAX_ATTEMPTS, attemptRelay, bestRelayFailure, isAuthError } from './src/tunnel/relay-failover.ts';
+import { MAX_ATTEMPTS, attemptRelay, bestRelayFailure, isAuthError, startUnlessCancelled } from './src/tunnel/relay-failover.ts';
 import {
   createTunnelClient,
   OpenTunnelError,
@@ -92,6 +93,7 @@ function OpenTunnelApp() {
   const [sheet, setSheet] = useState<SheetKind>('none');
   const [tab, setTab] = useState<TabKey>('home');
   const [scanning, setScanning] = useState(false);
+  const [attempt, setAttempt] = useState<{ n: number; of: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -174,7 +176,8 @@ function OpenTunnelApp() {
   const rankByHistory = useCallback(async (opened: AppDatabase | null, list: readonly VpnNode[]): Promise<VpnNode[]> => {
     if (opened === null) return [...list];
     try {
-      return rankWithHistory(list, await opened.relays.loadAll(), Date.now());
+      // The time zone is the only hint of where the phone is: no location permission, nothing sent anywhere.
+      return rankWithHistory(list, await opened.relays.loadAll(), Date.now(), -new Date().getTimezoneOffset() / 60);
     } catch {
       return [...list];
     }
@@ -273,7 +276,7 @@ function OpenTunnelApp() {
 
   // Starts one relay, or throws why it could not (auto-select counts a throw as a failed relay and tries the next).
   const startRelay = useCallback(
-    async (node: VpnNode) => {
+    async (node: VpnNode, cancelled: () => boolean = () => false) => {
       if (database === null) throw new Error('The local database is still opening. Try again in a moment.');
       setActionError(null);
       await requestNotifications();
@@ -297,7 +300,8 @@ function OpenTunnelApp() {
         disallowedApps: Platform.OS === 'android' ? (settings?.disallowedApps ?? []) : [],
       });
       await database.settings.setLastNodeId(node.id);
-      setActiveNode(resolved);
+      // The cache holds no reply time: keep the one just measured for the connected line.
+      setActiveNode(withProbe(resolved, { measuredRttMs: node.measuredRttMs }));
       // Switching relays never double-starts: a live tunnel gets an
       // explicit stop before the new start (plan §5).
       const current = client.getSnapshot();
@@ -306,7 +310,7 @@ function OpenTunnelApp() {
       if (switching && !(Platform.OS === 'android' && config.enableKillSwitch)) {
         await client.stopTunnel();
       }
-      await client.startTunnel(config);
+      await startUnlessCancelled(client, config, cancelled);
       setSheet('none');
     },
     [client, database, settings, refreshList],
@@ -338,7 +342,10 @@ function OpenTunnelApp() {
     setActionError((current) => noticeAfterList(current, stale, shown.length));
   }, [shown.length]);
 
+  // The running auto-select pass; a tap on the shield sets its flag.
+  const pass = useRef<{ cancelled: boolean } | null>(null);
   const autoSelect = useCallback(async (refetch = false) => {
+    if (pass.current !== null) return;
     if (busy || scanning || shown.length === 0) {
       // "No servers yet" only when the whole list is empty; a country with no relays asks for another country.
       if (shown.length === 0) {
@@ -348,6 +355,8 @@ function OpenTunnelApp() {
       return;
     }
     setActionError(null);
+    const run = { cancelled: false };
+    pass.current = run;
     setScanning(true);
     try {
       // A refetched list comes back probed and ranked; a failed refetch falls back to the cache.
@@ -363,8 +372,13 @@ function OpenTunnelApp() {
       const options = {
         failedIds: failedIds.current,
         maxAttempts: MAX_ATTEMPTS,
+        onAttempt: (n: number, of: number) => {
+          if (mountedRef.current) setAttempt({ n, of });
+        },
         // A relay that cannot start throws, and connectRankedRelay moves on; only the owner stopping the tunnel ends the pass.
-        tryConnect: (node: VpnNode): Promise<RelayAttempt> => attemptRelay(() => startRelay(node), () => settled(client)),
+        cancelled: () => run.cancelled,
+        tryConnect: (node: VpnNode): Promise<RelayAttempt> =>
+          attemptRelay(() => startRelay(node, () => run.cancelled), () => settled(client)),
       };
       let result = await connectRankedRelay(ranked, options);
       // Every relay already failed: a stale cache is the likely cause (relays churn within hours), so refresh once.
@@ -387,7 +401,11 @@ function OpenTunnelApp() {
     } catch (error) {
       if (mountedRef.current) setActionError(describeLocalError(error));
     } finally {
-      if (mountedRef.current) setScanning(false);
+      pass.current = null;
+      if (mountedRef.current) {
+        setScanning(false);
+        setAttempt(null);
+      }
     }
   }, [busy, scanning, startRelay, shown, nodes.length, countryName, client, database, refreshList, inCountry, rankByHistory]);
 
@@ -675,6 +693,8 @@ function OpenTunnelApp() {
   }, [client]);
 
   const disconnect = useCallback(() => {
+    if (pass.current !== null) pass.current.cancelled = true;
+    setAttempt(null);
     void client.stopTunnel();
   }, [client]);
 
@@ -720,6 +740,7 @@ function OpenTunnelApp() {
           tunnel={tunnel}
           activeNode={shieldTarget(activeNode, country, tunnel.state)}
           scanning={scanning}
+          attempt={attempt}
           onConnect={(node) => void connect(node)}
           onAutoSelect={() => void autoSelect()}
           onDisconnect={disconnect}
@@ -753,7 +774,7 @@ function OpenTunnelApp() {
         activeId={activeId}
         live={live}
         tunnel={tunnel}
-        busy={busy}
+        busy={busy || scanning}
         onConnect={(node) => void connect(node)}
         onRefresh={() => {
           if (database !== null) void refreshList(database);

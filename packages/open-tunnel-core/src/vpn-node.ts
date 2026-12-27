@@ -85,14 +85,14 @@ export function createVpnNode(input: VpnNodeInput): VpnNode {
   });
 }
 
-/** Applies probe results as a fresh object; the input node is never mutated. */
+/** Applies probe results as a fresh object; the input node is never mutated. A null reply time means no answer. */
 export function withProbe(
   node: VpnNode,
   probe: Partial<Pick<VpnNode, 'measuredRttMs' | 'fitnessScore'>>,
 ): VpnNode {
   return Object.freeze({
     ...node,
-    measuredRttMs: probe.measuredRttMs ?? node.measuredRttMs,
+    measuredRttMs: probe.measuredRttMs === undefined ? node.measuredRttMs : probe.measuredRttMs,
     fitnessScore: probe.fitnessScore ?? node.fitnessScore,
   });
 }

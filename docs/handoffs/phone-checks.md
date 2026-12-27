@@ -799,9 +799,9 @@ the reel maths was checked in TS and Kotlin and as rendered PNG frames only. Cla
    same time in both (Media3 hands effects composition time in one and the item's own time in the other; `Reel.localUs`
    handles both, unproven on a phone).
 7. NOT RUN: colours: a Cinematic reel's look is a gentle teal and orange grade, not washed out or neon (RgbMatrix
-   colour space); Calm is a little warmer; the outro fades to white for Calm and to black for Upbeat and Cinematic, never to grey.
+   colour space); Calm is a little warmer; no frame between two photos is fully white or black (upgrade of 2026-12-27), and every style ends in black, never in white or grey.
 8. NOT RUN: the safe retry: force a failure of the overlay path (a debug build with overlays made to throw): the reel
-   is made again with dips in place of overlay transitions, and the queue shows one finished job.
+   is made again with plain cuts (never white or black), the app says that plain cuts were used, and the queue shows one finished job.
 9. NOT RUN: music: a reel with a phone song fades in over the first 0.4 s and out over the last 1.5 s (less on a short reel); Stop then Play in
    the preview after seeking to the middle starts at full volume, not from silence.
 10. NOT RUN: the picks screen: Swap, Earlier, Later, Remove, Pick others, Use it anyway and "Never pick screenshots" each
@@ -841,7 +841,7 @@ Design Editor (2.0.0 or later):
    tap to progress); `cacheDir/reel-title` holds at most 4 pictures after 6 reels.
 6. NOT RUN: the whip pan (Upbeat): the frames around the middle are streaked sideways and a little brighter, with no
    visible seam; the preview and the made reel look the same.
-7. NOT RUN (review W24-3): force the overlay path to fail (debug build): the safe retry makes the reel with dips, the
+7. NOT RUN (review W24-3): force the overlay path to fail (debug build): the safe retry makes the reel with plain cuts, the
    title's words are baked into the card, and nothing is laid over the photos.
 8. NOT RUN (review W24-8): make a 60 s Upbeat reel at 60 fps and watch memory in Android Studio: the overlay bitmaps
    stay at about one next photo and the title words, not one per transition.

@@ -14,7 +14,8 @@ export function golden() {
   const cases = (['calm', 'upbeat', 'cinematic'] as ReelPreset[]).map(preset => {
     const r = planReel(photos, {
       preset, length: 30, title: { text: 'Lahore trip', sub: 'November' }, seed: 7,
-      song: { uri: 'content://song', name: 'Song', durationS: 120, grid: preset === 'calm' ? null : beatGrid(preset === 'upbeat' ? 128 : 92, 120) },
+      // Calm's song is shorter than its reel, so it starts again twice.
+      song: { uri: 'content://song', name: 'Song', durationS: preset === 'calm' ? 12.5 : 120, volume: preset === 'calm' ? 0.8 : 1, grid: preset === 'calm' ? null : beatGrid(preset === 'upbeat' ? 128 : 92, 120) },
     });
     if (!r.ok) throw new Error(r.reason);
     const plan: ComposePlan = r.plan;

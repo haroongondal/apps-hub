@@ -20,6 +20,11 @@ test('a finished job shows its size in MB; a failure carries its reason; nothing
   }
 });
 
+test('a finished job tells the person what was done differently', () => {
+  const outputs = [{ name: 'a.mp4', ref: 'content://x', bytes: 18_040_000, note: 'The photos change with plain cuts.' }];
+  assert.equal(jobText(job({ state: 'done', tool: 'compose', outputs })).line, 'Make a video · Saved 18.0 MB. The photos change with plain cuts.');
+});
+
 test('a finished photo scan says Ready, never Saved', () => {
   assert.equal(jobText(job({ state: 'done', tool: 'photo-index' as never, outputs: [] })).line, 'Get photos ready for search · Ready');
 });

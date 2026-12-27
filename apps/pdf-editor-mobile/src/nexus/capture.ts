@@ -8,8 +8,11 @@ import { newId } from '../library/ids';
 import { openLibrary } from '../library/open-library';
 import { itemDir, itemFile } from '../library/paths';
 
+import { setWritten, writtenAt } from './content';
+import { dueAfterEdit, sameDay } from './due';
 import { captureTitle, noteTitle } from './labels';
 import type { AudioExt } from './share-intake';
+import { refreshTodayShare } from './today-share';
 import { enqueue } from './worker';
 
 // Files first, row second: a crash in between leaves a directory the start-up sweep removes.
@@ -37,14 +40,45 @@ async function addItem(
   return item;
 }
 
-export const addNote = (text: string) =>
-  addItem('note', noteTitle(text), (id) => itemFile(id, 'note.md').write(text), text);
+/** `written`: the day the words are from, when that is known. */
+export const addNote = (text: string, written: number | null = null) =>
+  addItem(
+    'note',
+    noteTitle(text),
+    (id) => {
+      itemFile(id, 'note.md').write(text);
+      if (written !== null) setWritten(id, written);
+    },
+    text,
+  );
+
+/** A thought typed just now: a deadline in it ("by Friday") becomes its due date. Shared and imported text is older than today, so it never does. */
+export async function captureNote(text: string): Promise<Item> {
+  const item = await addNote(text, Date.now());
+  await followDeadline(item.id, '', text, true);
+  return item;
+}
+
+async function followDeadline(itemId: string, before: string, after: string, dayKnown: boolean): Promise<void> {
+  try {
+    const lib = await openLibrary();
+    const due = dueAfterEdit(before, after, { due: await lib.getDue(itemId), byWords: await lib.dueByWords(itemId), now: Date.now(), dayKnown });
+    if (due === undefined) return;
+    await lib.setDue(itemId, due, true);
+    await refreshTodayShare();
+  } catch (err) {
+    console.warn('Could not set the due date', err); // the note itself is saved
+  }
+}
 
 export const addRecording = (uri: string) =>
   addItem(
     'audio',
     captureTitle('audio', new Date()),
-    (id) => new File(uri).copy(itemFile(id, 'audio.m4a')),
+    (id) => {
+      new File(uri).copy(itemFile(id, 'audio.m4a'));
+      setWritten(id, Date.now());
+    },
     undefined,
     () => new File(uri).delete(), // the recorder's file is the only copy until the row exists
   );
@@ -58,7 +92,9 @@ export const addMeeting = (recordingUri: string, id: string, startedAt: Date) =>
     captureTitle('meeting', startedAt),
     async (itemId) => {
       if (!AudioChunks) throw new Error('Meeting recording works on Android only.');
-      await AudioChunks.cut(recordingUri, 0, WHOLE_MS, itemFile(itemId, 'audio.m4a').uri);
+      const file = itemFile(itemId, 'audio.m4a');
+      await AudioChunks.cut(recordingUri, 0, WHOLE_MS, file.uri);
+      setWritten(itemId, startedAt.getTime() + (await AudioChunks.durationMs(file.uri).catch(() => 0))); // it may be saved days after it was recorded
     },
     undefined,
     undefined,
@@ -69,7 +105,10 @@ export const addPhoto = (uri: string) =>
   addItem('image', captureTitle('image', new Date()), (id) => new File(uri).copy(itemFile(id, 'image.jpg')));
 
 export const addSharedAudio = (src: File, ext: AudioExt, title: string) =>
-  addItem('audio', title, (id) => src.move(itemFile(id, `audio.${ext}`)));
+  addItem('audio', title, (id) => {
+    src.move(itemFile(id, `audio.${ext}`));
+    setWritten(id, null);
+  });
 
 // Decoded and written again as an upright JPEG, so every image item's image.jpg is a JPEG whatever was shared.
 export const addSharedPhoto = (src: File, title: string) =>
@@ -78,8 +117,21 @@ export const addSharedPhoto = (src: File, title: string) =>
   });
 
 export async function saveNote(item: Item, text: string): Promise<void> {
+  // Nothing is waited for before the write, or a box ticked meanwhile would be written over (saveTick).
+  const file = itemFile(item.id, 'note.md');
+  const before = file.exists ? file.textSync() : '';
+  file.write(text);
   const lib = await openLibrary();
-  itemFile(item.id, 'note.md').write(text);
   await lib.setBody(item.id, text);
   await lib.updateItem(item.id, { title: noteTitle(text), sizeBytes: dirSize(item.id) });
+  const written = writtenAt(item);
+  const today = written !== null && sameDay(written, Date.now());
+  if (written !== null && !today) setWritten(item.id, null); // words of two days in one note: "tomorrow" could count from either
+  await followDeadline(item.id, before, text, today);
+}
+
+/** A box ticked or cleared: the text alone changes, so the note keeps its title, its place in the list and its due date. */
+export async function saveTick(itemId: string, text: string): Promise<void> {
+  itemFile(itemId, 'note.md').write(text);
+  await (await openLibrary()).setBody(itemId, text);
 }

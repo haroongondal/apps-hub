@@ -11,6 +11,10 @@ export type BestRelayResult =
 export interface BestRelayOptions {
   failedIds: ReadonlySet<string>;
   maxAttempts: number;
+  /** Called before each try, so the screen can say which one is running. */
+  onAttempt?(attempt: number, total: number): void;
+  /** True once the person has stopped the pass; no further try starts. */
+  cancelled?(): boolean;
   tryConnect(node: VpnNode): Promise<RelayAttempt>;
 }
 
@@ -28,10 +32,12 @@ export async function connectRankedRelay(ranked: readonly VpnNode[], options: Be
   if (candidates.length === 0) return { outcome: 'none-left' };
   let attempts = 0;
   for (const node of candidates) {
+    if (options.cancelled?.()) return { outcome: 'cancelled', attempts };
     attempts += 1;
+    options.onAttempt?.(attempts, candidates.length);
     const result = await options.tryConnect(node).catch((): RelayAttempt => 'failed');
+    if (result === 'cancelled' || options.cancelled?.()) return { outcome: 'cancelled', attempts };
     if (result === 'connected') return { outcome: 'connected', node, attempts };
-    if (result === 'cancelled') return { outcome: 'cancelled', attempts };
   }
   return { outcome: 'all-failed', attempts };
 }
