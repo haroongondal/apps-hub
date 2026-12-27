@@ -4,6 +4,29 @@ import type { AppStatus, Installed } from './status.ts';
 
 export type PillTone = 'neutral' | 'accent' | 'ok' | 'warn';
 
+/** Whether the published release describes this row: not when the installed copy is newer, or signed with another key. */
+function isPublishedOrOlder(published: number, installed: Installed | null): boolean {
+  return !installed || (installed.signingCertSha256.includes(SIGNING_CERT_SHA256) && installed.versionCode <= published);
+}
+
+/** The whole release note, without build, commit and pull request tags (CI sends the commit subject). */
+export function releaseNote(app: Pick<StoreApp, 'changelog'>): string | null {
+  return app.changelog.replace(/ *(\[branch build [0-9a-f]+\]|\(([0-9a-f]{7,40}|#\d+)\))/g, '').trim() || null;
+}
+
+// The "Changes since" line and the headings of docs/release-notes say nothing on their own, and neither does their title.
+const NOT_NEWS = /^(#.*|Changes since .*|What's new|What changed|What you need to do)?$/;
+const TITLE = /^.+ \d+\.\d+\.\d+$/;
+
+/** S2: one line of the note: the first bullet under "What's new", else the first line that is not a title or heading. */
+export function whatsNew(app: Pick<StoreApp, 'changelog' | 'android'>, installed: Installed | null): string | null {
+  if (!app.android || !isPublishedOrOlder(app.android.versionCode, installed)) return null;
+  const lines = (releaseNote(app) ?? '').split('\n').map((l) => l.trim());
+  const head = lines.indexOf("What's new");
+  const bullet = head < 0 ? undefined : lines.slice(head + 1).find((l) => l.startsWith('- '));
+  return (bullet ?? lines.find((l, i) => !NOT_NEWS.test(l) && !(i === 0 && lines.length > 1 && TITLE.test(l))))?.replace(/^- /, '') ?? null;
+}
+
 export function versionLines(app: StoreApp, installed: Installed | null): { label: string; version: string }[] {
   const release = app.android;
   const lines: { label: string; version: string }[] = [];
@@ -11,15 +34,8 @@ export function versionLines(app: StoreApp, installed: Installed | null): { labe
   if (release && (!installed || installed.versionCode < release.versionCode)) {
     lines.push({ label: 'Available', version: `${release.versionName} (${release.versionCode})` });
   }
-  // Only the published build has a known commit: skip when the installed copy is newer than it, or signed with another
-  // key (then it is not the published build at all, whatever its versionCode).
-  const foreignKey = installed !== null && !installed.signingCertSha256.includes(SIGNING_CERT_SHA256);
-  if (release && !foreignKey && (!installed || installed.versionCode <= release.versionCode)) {
-    const updating = installed !== null && installed.versionCode < release.versionCode;
-    if (release.commit) lines.push({ label: updating ? 'Available build from commit' : 'Build from commit', version: release.commit.slice(0, 7) });
-    const back = release.rolledBackFrom;
-    if (back) lines.push({ label: 'Rolled back from', version: `${back.versionName} (${back.versionCode})` });
-  }
+  const back = release && isPublishedOrOlder(release.versionCode, installed) ? release.rolledBackFrom : undefined;
+  if (back) lines.push({ label: 'Rolled back from', version: `${back.versionName} (${back.versionCode})` });
   return lines;
 }
 

@@ -7,6 +7,8 @@ export type State = 'on' | 'off' | 'not-sure' | 'unknown';
 interface Services {
   accessibility?: string;
   listener?: string;
+  /** Set when accessibility only serves an extra the owner may leave off; the name is what Android lists it as. */
+  optional?: string;
 }
 
 export const SERVICES: Readonly<Record<string, Services>> = {
@@ -15,6 +17,7 @@ export const SERVICES: Readonly<Record<string, Services>> = {
   halo: {
     accessibility: 'expo.modules.notchisland.android.NotchAccessibilityService',
     listener: 'expo.modules.haloengine.android.HaloListener',
+    optional: 'Notch',
   },
   inflow: { listener: 'expo.modules.inflowcore.android.InflowListener' },
 };
@@ -94,7 +97,11 @@ export interface Line {
 
 const WORDS: Record<State, string> = { on: 'on', off: 'off', 'not-sure': 'not sure', unknown: 'unknown' };
 
-function serviceLine(kind: Fix, state: State, name: string): Line {
+function serviceLine(kind: Fix, state: State, name: string, optional?: string): Line {
+  if (optional && state === 'off') {
+    const todo = `Only if you want the ${optional}: open accessibility settings, tap ${optional}, and turn it on.`;
+    return { label: `${optional}: off`, tone: 'neutral', todo, fix: kind };
+  }
   const what = kind === 'accessibility' ? 'Accessibility' : 'Notification access';
   const label = `${what}: ${WORDS[state]}`;
   if (state === 'on') return { label, tone: 'ok' };
@@ -117,7 +124,7 @@ export function appHealth(app: HealthApp, name: string, settings: { accessibilit
   const lines: Line[] = [];
   const a11y = reconcile(accessibilitySeen(settings.accessibility, app), report?.accessibility);
   const listener = reconcile(listenerSeen(settings.listeners, app), report?.listener);
-  if (a11y) lines.push(serviceLine('accessibility', a11y, name));
+  if (a11y) lines.push(serviceLine('accessibility', a11y, name, SERVICES[app.id]?.optional));
   if (listener) lines.push(serviceLine('listener', listener, name));
   const ai = report && parseAiSource(report.ai_source);
   lines.push(ai ? { label: AI_WORDS[ai], tone: 'neutral' } : { label: 'Not reported', tone: 'neutral' });
@@ -129,6 +136,13 @@ export const AUTOSTART_APPS: readonly string[] = [...Object.keys(SERVICES), 'net
 
 export function needsAutostart(app: HealthApp): boolean {
   return AUTOSTART_APPS.includes(app.id);
+}
+
+/** The card's pill. Autostart cannot be read, so it is not "All set" until the owner has at least opened its steps. */
+export function healthPill(app: HealthApp, needsLook: boolean, stepsOpened: boolean): { label: string; tone: Tone } {
+  if (needsLook) return { label: 'Needs a look', tone: 'warn' };
+  if (needsAutostart(app) && !stepsOpened) return { label: 'Check Autostart', tone: 'neutral' };
+  return { label: 'All set', tone: 'ok' };
 }
 
 export const AUTOSTART_STEPS = 'Tap Open app settings, turn on Autostart, then open Battery saver and choose No restrictions.';

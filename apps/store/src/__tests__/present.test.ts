@@ -1,8 +1,10 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { SIGNING_CERT_SHA256, type StoreApp } from '@apps-hub/store-manifest';
 import { STORE_PACKAGE, appStatus, type Installed } from '../status.ts';
-import { downloadLabel, installFailure, listSummary, statusPill, versionLines } from '../present.ts';
+import { downloadLabel, installFailure, listSummary, statusPill, releaseNote, versionLines, whatsNew } from '../present.ts';
 
 const app: StoreApp = {
   id: 'netlens',
@@ -31,31 +33,32 @@ const old = installed({ versionCode: 4, versionName: '0.1.0' });
 const commit = '8b8db0d' + 'a'.repeat(33);
 const withCommit: StoreApp = { ...app, android: { ...app.android!, commit } };
 
-test('version lines add the short commit of the published build, and hide it when there is none', () => {
-  assert.deepEqual(versionLines(withCommit, installed()), [
-    { label: 'Installed', version: '0.2.0 (5)' },
-    { label: 'Build from commit', version: '8b8db0d' },
-  ]);
-  assert.deepEqual(versionLines(withCommit, null).at(-1), { label: 'Build from commit', version: '8b8db0d' });
-  assert.deepEqual(versionLines(withCommit, old).at(-1), { label: 'Available build from commit', version: '8b8db0d' });
-  assert.equal(versionLines(withCommit, installed({ versionCode: 6 })).length, 1);
-  assert.equal(versionLines(app, installed()).length, 1);
+test('version lines never name the commit a build came from', () => {
+  for (const copy of [null, installed(), old]) assert.doesNotMatch(JSON.stringify(versionLines(withCommit, copy)), /commit|8b8db0d/i);
 });
 
 test('version lines say a build is a rollback, with the build it replaced, and only for the published build', () => {
   const rolled: StoreApp = { ...withCommit, android: { ...withCommit.android!, rolledBackFrom: { versionCode: 4, versionName: '0.3.0' } } };
   assert.deepEqual(versionLines(rolled, installed()), [
     { label: 'Installed', version: '0.2.0 (5)' },
-    { label: 'Build from commit', version: '8b8db0d' },
     { label: 'Rolled back from', version: '0.3.0 (4)' },
   ]);
-  assert.deepEqual(versionLines(rolled, old).slice(-2), [
-    { label: 'Available build from commit', version: '8b8db0d' },
-    { label: 'Rolled back from', version: '0.3.0 (4)' },
-  ]);
-  const noCommit: StoreApp = { ...app, android: { ...app.android!, rolledBackFrom: { versionCode: 4, versionName: '0.3.0' } } };
-  assert.deepEqual(versionLines(noCommit, null).at(-1), { label: 'Rolled back from', version: '0.3.0 (4)' });
+  assert.deepEqual(versionLines(rolled, null).at(-1), { label: 'Rolled back from', version: '0.3.0 (4)' });
   assert.equal(versionLines(rolled, installed({ versionCode: 6 })).length, 1);
+});
+
+test("what's new is one line, without commit or branch build tags, for the published build only", () => {
+  const notes = (changelog: string, copy: Installed | null = old) => whatsNew({ ...app, changelog }, copy);
+  assert.equal(notes('Faster search.\nSecond line.'), 'Faster search.');
+  assert.equal(notes('Faster search. [branch build 8b8db0d]'), 'Faster search.');
+  assert.equal(notes('Rollback to 0.2.0 (8b8db0d)'), 'Rollback to 0.2.0');
+  assert.equal(notes('[branch build 8b8db0d]'), null);
+  assert.equal(notes('Clipboard: never-save catches more copies (#167)'), 'Clipboard: never-save catches more copies');
+  assert.equal(notes(''), null);
+  assert.equal(notes('Faster search.', null), 'Faster search.');
+  assert.equal(notes('Faster search.', installed()), 'Faster search.');
+  assert.equal(notes('Faster search.', installed({ versionCode: 6 })), null);
+  assert.equal(notes('Faster search.', installed({ signingCertSha256: ['0'.repeat(64)] })), null);
 });
 
 test('version lines show installed and, when newer, available', () => {
@@ -123,9 +126,9 @@ test('a refused download says Store deleted it and installed nothing', () => {
   assert.match(installFailure('FAILURE_VERIFY', null)!, /^The downloaded file did not pass Store’s checks\. Store deleted it/);
 });
 
-// A copy signed with another key is not the published build, whatever its versionCode, so the row must not say which
-// commit it was built from or that it was rolled back.
-test('a copy signed with another key gets no commit or rollback line', () => {
+// A copy signed with another key is not the published build, whatever its versionCode, so the row must not say it was
+// rolled back.
+test('a copy signed with another key gets no rollback line', () => {
   const rolled = { ...app, android: { ...app.android!, commit: 'ab12'.repeat(10), rolledBackFrom: { versionCode: 4, versionName: '0.1.0' } } };
   const foreignKey = installed({ signingCertSha256: ['0'.repeat(64)] });
   assert.deepEqual(versionLines(rolled, foreignKey), [{ label: 'Installed', version: '0.2.0 (5)' }]);
@@ -133,8 +136,8 @@ test('a copy signed with another key gets no commit or rollback line', () => {
     { label: 'Installed', version: '0.2.0 (4)' },
     { label: 'Available', version: '0.2.0 (5)' },
   ]);
-  assert.deepEqual(versionLines(rolled, installed()).map((l) => l.label), ['Installed', 'Build from commit', 'Rolled back from']);
-  assert.deepEqual(versionLines(rolled, null).map((l) => l.label), ['Available', 'Build from commit', 'Rolled back from']);
+  assert.deepEqual(versionLines(rolled, installed()).map((l) => l.label), ['Installed', 'Rolled back from']);
+  assert.deepEqual(versionLines(rolled, null).map((l) => l.label), ['Available', 'Rolled back from']);
 });
 
 // A copy signed with another key cannot be updated from Store (its row says to uninstall it once), so the header must not
@@ -145,4 +148,21 @@ test('list summary does not call a copy signed with another key up to date', () 
   assert.equal(listSummary([appStatus(app, installed()), appStatus(app, foreign)]), '1 app is signed with a different key');
   assert.equal(listSummary([appStatus(app, foreign), appStatus(app, foreign)]), '2 apps are signed with a different key');
   assert.equal(listSummary([appStatus(app, old), appStatus(app, foreign)]), '1 update ready to install');
+});
+
+const note = (id: string) => readFileSync(join(import.meta.dirname, '../../../../docs/release-notes/2.0.0', `${id}.md`), 'utf8');
+
+test("what's new from a real release note is its first change, not the title, and the whole note stays reachable", () => {
+  const news = (id: string) => whatsNew({ ...app, changelog: note(id) }, old);
+  assert.equal(news('halo'), 'Two Quick Settings tiles: Edge lights and Always-on screen.');
+  assert.match(news('store')!, /^Update all installs your updates/);
+  for (const id of ['ai-hub', 'clipboard', 'deputy', 'design-editor', 'halo', 'inflow', 'netlens', 'open-tunnel', 'pdf-editor', 'store', 'strongroom']) {
+    assert.doesNotMatch(news(id)!, /2\.0\.0|^What|^Changes since|^- /, id);
+  }
+  assert.equal(whatsNew({ ...app, changelog: 'Halo 2.0.0\n\nChanges since 0.7.1.\n\nA plain line.' }, old), 'A plain line.');
+  assert.match(releaseNote({ ...app, changelog: note('halo') })!, /What you need to do\n- Add the tiles/);
+  assert.equal(releaseNote({ ...app, changelog: 'Fix sync [branch build 8b8db0d]' }), 'Fix sync');
+  const screen = readFileSync(join(import.meta.dirname, '../../App.tsx'), 'utf8');
+  assert.match(screen, /onPress=\{\(\) => setNote\(\{ name: item\.name, text: releaseNote\(item\)! \}\)\}/);
+  assert.match(screen, /<Sheet visible=\{note !== null\}/);
 });

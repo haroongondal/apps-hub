@@ -4,7 +4,7 @@ import { Button, Empty, Group, Header, Notice, Pill, Row, Screen, Text, space } 
 import { appHealthShare, type AppHealthRow } from '@apps-hub/app-link-contract';
 import StoreInstaller from 'store-installer';
 import { acceptResult, nextRequestId } from './read-order.ts';
-import { AUTOSTART_STEPS, SERVICES, appHealth, healthApps, needsAutostart, parseHealthRow, type Fix, type HealthApp, type Line } from './health.ts';
+import { AUTOSTART_STEPS, SERVICES, appHealth, healthApps, healthPill, needsAutostart, parseHealthRow, type Fix, type HealthApp, type Line } from './health.ts';
 
 export interface Snapshot {
   apps: HealthApp[];
@@ -61,6 +61,8 @@ function HealthLine({ line, app }: { line: Line; app: HealthApp }) {
 export function HealthScreen({ names, about = {}, onBack, onOpenLinks }: { names: Record<string, string>; about?: Record<string, string>; onBack: () => void; onOpenLinks: () => void }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
+  // shortcut: opened steps are forgotten on leaving this screen; store a per-app tick if "Check Autostart" keeps coming back too often.
+  const [steps, setSteps] = useState<string[]>([]);
 
   const reads = useRef(0);
   // Only the newest read lands: one started before the owner changed a setting must not replace the read made on return.
@@ -99,7 +101,7 @@ export function HealthScreen({ names, about = {}, onBack, onOpenLinks }: { names
       <Header title="Setup and health" subtitle="What each of your apps needs on this phone, and whether it has it." trailing={back} />
 
       <Group>
-        <Row title="What your apps share" subtitle="Every link between your apps and the switches that turn each on." onPress={onOpenLinks} />
+        <Row title="What your apps share" subtitle="Every link between your apps and the switches for them." onPress={onOpenLinks} />
       </Group>
 
       {snap && snap.apps.length === 0 && <Empty title="No apps installed yet" body="Install an app from Store and it shows up here." action={<Button label="Show the apps" variant="secondary" onPress={onBack} />} />}
@@ -109,13 +111,14 @@ export function HealthScreen({ names, about = {}, onBack, onOpenLinks }: { names
           {snap.apps.map((app, i) => {
             const name = names[app.id] ?? app.id;
             const health = appHealth(app, name, snap.settings, snap.reports[i]);
+            const pill = healthPill(app, health.needsLook, steps.includes(app.id));
             return (
               <Row
                 key={app.id}
                 title={
                   <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm }}>
                     <Text variant="bodyStrong">{name}</Text>
-                    <Pill label={health.needsLook ? 'Needs a look' : 'All set'} tone={health.needsLook ? 'warn' : 'ok'} />
+                    <Pill label={pill.label} tone={pill.tone} />
                   </View>
                 }
               >
@@ -128,13 +131,23 @@ export function HealthScreen({ names, about = {}, onBack, onOpenLinks }: { names
                   <HealthLine key={line.label} line={line} app={app} />
                 ))}
                 {needsAutostart(app) && (
-                  <Notice
-                    title={`Keep ${name} running`}
-                    action={<Button label="Open app settings" size="sm" variant="secondary" onPress={() => StoreInstaller.openAppSettings(app.packageName)} />}
-                  >
-                    {`Xiaomi phones stop apps in the background. ${AUTOSTART_STEPS}`}
-                  </Notice>
+                  <Text variant="meta" tone="muted">
+                    Store cannot check Autostart on this phone.
+                  </Text>
                 )}
+                {needsAutostart(app) &&
+                  (health.needsLook || steps.includes(app.id) ? (
+                    <Notice
+                      title={`Keep ${name} running`}
+                      action={<Button label="Open app settings" size="sm" variant="secondary" onPress={() => StoreInstaller.openAppSettings(app.packageName)} />}
+                    >
+                      {`Xiaomi phones stop apps in the background. ${AUTOSTART_STEPS}`}
+                    </Notice>
+                  ) : (
+                    <View style={{ alignSelf: 'flex-start' }}>
+                      <Button label={`Show how to keep ${name} running`} size="sm" variant="ghost" onPress={() => setSteps((s) => [...s, app.id])} />
+                    </View>
+                  ))}
               </Row>
             );
           })}
