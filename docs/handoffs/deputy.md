@@ -393,7 +393,7 @@ not to be built unless asked. My calls, not confirmed by the owner:
   deliberately (the user decides).
 - **Phone spike results (session 5, 2026-10-29, over wireless debugging; adb
   only for screenshots, UI dumps and taps; no adb installs or grants).**
-  - Phone: Android 16, HyperOS `OS3.0`, model 24116RACCG.
+  - Phone: Android 16, HyperOS `OS3.0`, model Xiaomi phone.
   - **Install path.** The user installed Deputy 2 from Store 8 at 00:24
     (installer of record `com.haroon.store`). Store 8 still listed Deputy as "Not
     installed", which is the missing `<queries>` entry. After updating to Store 9

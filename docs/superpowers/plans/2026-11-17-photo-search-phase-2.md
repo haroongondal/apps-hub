@@ -94,4 +94,4 @@ Acceptance). Phase 1 facts and deferred items: `docs/handoffs/photo-search.md`.
 
 ### Task 5 (after the owner's go): on the phone
 
-- [ ] Install from the Store; claim `device:49kjmnuwonkffqzh` with coord. Walk the tab: ask → allow → get the search tool → scan → search. Check AC-1 (airplane mode search), AC-3 (time for 1,000 photos, plugged in), AC-4 (≤ 1 s per search), AC-5 (logcat shows no network in search; gallery files unchanged), AC-6 (scan shows the waiting notice when hot or below 20%), and AC-2 on the COCO set if the owner allowed it. Record numbers in the handoff; release the device.
+- [ ] Install from the Store; claim `device:<phone-serial>` with coord. Walk the tab: ask → allow → get the search tool → scan → search. Check AC-1 (airplane mode search), AC-3 (time for 1,000 photos, plugged in), AC-4 (≤ 1 s per search), AC-5 (logcat shows no network in search; gallery files unchanged), AC-6 (scan shows the waiting notice when hot or below 20%), and AC-2 on the COCO set if the owner allowed it. Record numbers in the handoff; release the device.

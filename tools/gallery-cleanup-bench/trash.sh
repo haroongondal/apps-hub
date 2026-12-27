@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# usage: ANDROID_SERIAL=<adb serial> trash.sh run|keep|clean <work_dir>   (touches only its own imagetoolsspike-* files)
+# usage: PHONE_SERIAL=<ro.serialno> ANDROID_SERIAL=<adb serial> trash.sh run|keep|clean <work_dir>   (touches only its own imagetoolsspike-* files)
 # HyperOS Gallery may sync new photos to Xiaomi Cloud; the two photos are synthetic 64x48 gradients made here.
 set -euo pipefail
 adb=${ADB:-adb}
-want=49kjmnuwonkffqzh
+want=${PHONE_SERIAL:?set PHONE_SERIAL to the ro.serialno of the phone you mean, so no other device is touched}
 dir=/storage/emulated/0/Pictures/ImageToolsSpike
 rel=Pictures/ImageToolsSpike/
 images=content://media/external/images/media

@@ -35,7 +35,7 @@ TS; `coord claim apps/strongroom` before any build-install-test loop; on the
 phone (owner's word, 2026-11-18): E2E runs over adb on the owner's phone —
 only ever the side-by-side test build (`-PstrongroomIdSuffix=.synctest`, app
 name "Strongroom test"), never the Store app `com.haroon.strongroom` or its
-data, and coord-queue the device (`device:49kjmnuwonkffqzh`) around any
+data, and coord-queue the device (`device:<phone-serial>`) around any
 install/tap; the emulator is the fallback (owner: "use mobile over adb
 instead of emulator"); no commit attribution lines; explicit `git add`
 pathspecs.
@@ -400,8 +400,7 @@ server, so the AVD came back as a **fresh state** — app and Firefox gone.
 Rebuilt: installed the 9844f85 debug APK, granted `RECEIVE_SMS` via adb
 (app stopped), set `settings put secure autofill_service
 com.haroon.strongroom/…StrongroomAutofillService`, and created a fresh vault
-(master password `scan-qr-vault-pass-1`, recovery key
-`GEB3-FOXU-C6EK-PWKB` / `2K7K-ITA3-MEUU-CNN7` — group 5 is `2K7K`;
+(a test master password and recovery key;
 fingerprint, Chrome autofill and Google import skipped). Firefox is absent,
 so this E2E is app-only; the browser flows from Task 5 remain the recorded
 evidence.
@@ -437,16 +436,16 @@ Verified flows:
 ## Task 7 flow E2E (2026-11-18 to 19 — on the phone)
 
 The owner's word this run: **"use mobile over adb instead of emulator"** —
-the flow E2E runs on the owner's phone (Xiaomi 24116RACCG, Android 16)
+the flow E2E runs on the owner's phone (Xiaomi phone, Android 16)
 over adb, with the coord queue guarding the device. The emulator part of
 the run, for the record:
 
 - The session server restart killed the emulator and Metro mid-setup; on
-  relaunch the previously created vault (`scan-qr-vault-pass-1`) was
+  relaunch the previously created vault (`<test password>`) was
   **rejected twice** — userdata apparently rolled back to an older vault
   state around the emulator's crash. The vault was empty test data, so the
   clean reset was `pm clear` (app stopped), `RECEIVE_SMS` re-granted,
-  autofill service re-set, fresh setup begun with `otp-import-pass-1`.
+  autofill service re-set, fresh setup begun with `<test password>`.
 - During setup's Continue, the app **ANRed** ("Strongroom isn't responding")
   under heavy host load (system_server/systemui GCs taking seconds in
   logcat); "Wait" didn't clear it and the system killed the process
@@ -460,16 +459,14 @@ the run, for the record:
   app name "Strongroom test", id `com.haroon.strongroom.synctest`,
   installs beside the Store app without touching the owner's vault.
 
-Phone run results (2026-11-19, USB serial `49kjmnuwonkffqzh`; the device
+Phone run results (2026-11-19, USB serial `<phone-serial>`; the device
 queue had to be re-entered after a server restart — apps-hub-46 lent it,
 then 66/63/1f took turns; released to apps-hub-1f at the end):
 
 - **Vault state surprise:** the test app's vault was no longer the empty
-  vault set up on 2026-11-18 — it held what looks like real account data
-  (Amazon Web Services ×2, Binance, carta, Deel, GitHub, Google; e.g.
-  `haroonmukhtar4@gmail.com`). Presumably pulled in by another session's
+  vault set up on 2026-11-18 — it held what looks like real account data. Presumably pulled in by another session's
   testing or sync; it was treated as read-only. The 2026-11-18 password
-  `otp-import-pass-1` still unlocked it (5-minute auto-lock had fired:
+  `<test password>` still unlocked it (5-minute auto-lock had fired:
   unlock screen, field native ≈ (540,558), Unlock ≈ (540,768)).
 - **Flow verified live:** Settings → "Import from Google Authenticator"
   row → flow screen (How steps, "Scan the first QR") → Scan with CAMERA
@@ -499,7 +496,7 @@ then 66/63/1f took turns; released to apps-hub-1f at the end):
 
 Same side-by-side test build as Task 7 (`-PstrongroomIdSuffix=.synctest
 -PstrongroomScreenshots=true`), installed over the previous one with
-`adb install -r` (the reinstall locks the vault; `otp-import-pass-1` unlocks
+`adb install -r` (the reinstall locks the vault; `<test password>` unlocks
 it). The test entry came from a Google CSV with a `totp` column, because the
 camera can't be fed a QR: `strongroom-e2e-code.csv` (pushed to Downloads,
 selected through DocumentsUI, never the owner's real export on Recent) with
@@ -529,7 +526,7 @@ duplicates merged"; the entry appeared under its name with a live code.
   merge), so re-importing the CSV after the remove-code run put a sealed
   copy of the secret back without the camera; the second entry was deleted
   afterwards. With the secret stored:
-  `tools/disk-check.sh 49kjmnuwonkffqzh com.haroon.strongroom.synctest
+  `tools/disk-check.sh <phone-serial> com.haroon.strongroom.synctest
   test-pass-1 code-test@example.com b32:GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ`
   printed `secret 1, plain: 0` / `plain or UTF-16: 0` / `Base64: 0` (password),
   the same three zeros for the username, `secret 3, base32 text or raw

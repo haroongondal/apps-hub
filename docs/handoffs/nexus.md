@@ -391,7 +391,7 @@ green; nothing tried on the phone yet.
 
 Next step: the security-engineer review is done and its findings fixed (S5 log); the code review of chunk
 persistence, the Meeting service and Minutes quality was not run (dispatch cap). Then the phone
-test through the coord queue (`device:49kjmnuwonkffqzh`), installing from the Store only, with the 28
+test through the coord queue (`device:<phone-serial>`), installing from the Store only, with the 28
 steps in the S5 log. Then the owner decides on Arabic/Urdu OCR (sizes in the S5 log) and on merging and
 releasing `eco/nexus`.
 

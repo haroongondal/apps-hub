@@ -174,7 +174,7 @@ video out of those pictures using CapCut".
   off adb; no run was started). The revised 429 wait and its log line are
   untested on the phone.
 - 2026-11-06 19:04 (owner: "phone is connected"; coord claim
-  `device:49kjmnuwonkffqzh`, released after): third Drive run on the same
+  `device:<phone-serial>`, released after): third Drive run on the same
   0.2.6 build. Owner approved one "Type and press Enter in Drive" gate (~67 s).
   **Task done**, $0.0182, no 429 (no `Deputy` warning in logcat), so fixes 1
   and 2 weren't exercised. Result `Movies/Deputy/deputy-20261106-190723.mp4`,

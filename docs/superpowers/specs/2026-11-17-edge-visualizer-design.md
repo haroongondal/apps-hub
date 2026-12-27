@@ -58,7 +58,7 @@ pattern names, clock designs, strings, icon or name.
 - Kotlin owns everything that runs in the background (service, audio, overlay, drawing, AOD, rules). React Native
   only renders settings and status with `@apps-hub/ui` (`<ThemeProvider brand="halo">`), as in Deputy and
   Strongroom. No hand-rolled colours or fonts in RN screens. Copy is sentence case, plain words.
-- Android only. Test phone: Xiaomi 24116RACCG, HyperOS, Android 16. minSdk follows the repo's Expo default;
+- Android only. Test phone: Xiaomi phone, HyperOS, Android 16. minSdk follows the repo's Expo default;
   APIs used below need 31+ (rounded corners, cutout path, audio-mode listener) and the phone has them.
 - Install only through the private Store; never `adb install`. Claim `device:<serialno>` with coord before
   driving the phone. The owner grants HyperOS special permissions (Display pop-up windows while running in
@@ -198,7 +198,7 @@ and Halo's own notifications).
 
 ## 13. Spike results (phone, Halo 0.3.1, 2026-11-17)
 
-Xiaomi 24116RACCG, HyperOS, Android 16. Owner installed Store 19 + Halo 0.3.1 and granted overlay, notification
+Xiaomi phone, HyperOS, Android 16. Owner installed Store 19 + Halo 0.3.1 and granted overlay, notification
 access, mic, notifications; Halo is battery-unrestricted (deviceidle whitelist).
 - (a) Visualizer session 0 from the foreground service (type mediaPlayback, 0x2): **works** — 34k FFT frames, 3.8k
   with real sound, while the phone was used normally and then locked.

@@ -23,7 +23,7 @@ pre-made tensors on the phone from `/data/local/tmp` over adb and writes the raw
 - Pass: ≤ 300 ms per photo including the thumbnail, ≤ 400 MB RAM; phone vectors match the Mac's (cosine ≥ 0.99).
 - Fail path: try ncnn before changing the model (not part of this plan; a fail stops here and is recorded).
 - No app install, no app change; files only in `/data/local/tmp/pb`; removed at the end (`phone.sh clean`).
-- Claim `device:49kjmnuwonkffqzh` with coord before the first adb command; release it right after.
+- Claim `device:<phone-serial>` with coord before the first adb command; release it right after.
 - USB adb only (Wi-Fi copies at ~1 MB/s; the image tensor file is 117 MB).
 - ONNX Runtime version 1.32.0 on both sides (Mac pip wheel and Android AAR).
 - Commit only when the owner asks (handoff rule). Never add Claude attribution lines (memory).
@@ -144,9 +144,9 @@ Verify: `llvm-readelf -d clip-bench | grep NEEDED` lists `libonnxruntime.so` and
 
 - [ ] **Step 2: Claim the phone and find the USB device**
 
-`coord claim device:49kjmnuwonkffqzh "photo-search Phase 0 benchmark in /data/local/tmp, no install"`.
+`coord claim device:<phone-serial> "photo-search Phase 0 benchmark in /data/local/tmp, no install"`.
 Exit 3 → follow the queue procedure. Then `ANDROID_SERIAL` = the `adb devices` entry whose
-`getprop ro.serialno` is `49kjmnuwonkffqzh` and that is not an `_adb-tls-connect` / `ip:port` entry.
+`getprop ro.serialno` is `<phone-serial>` and that is not an `_adb-tls-connect` / `ip:port` entry.
 No USB entry → ask the owner to plug the phone in.
 
 - [ ] **Step 3: Smoke test on 3 rows** (wrong layout/byte order check, Review Focus 5)
@@ -179,7 +179,7 @@ Then `phone.sh info` again (temperature after).
 the queue's cpuset (foreground) includes the A76 cores; A55 ms × 1,000 photos vs AC-3's 5 minutes;
 text median vs AC-4; first20 vs last20 drift.
 
-- [ ] **Step 5:** `phone.sh clean`, `coord release device:49kjmnuwonkffqzh`, tell the next queued session.
+- [ ] **Step 5:** `phone.sh clean`, `coord release device:<phone-serial>`, tell the next queued session.
 
 ### Task 4: Record
 

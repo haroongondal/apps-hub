@@ -95,7 +95,7 @@ the preset list and the fit-check, though not the video ladder.
 
 ### 3.1 Phone: Redmi Note 14 Pro 4G
 
-- Model 24116RACCG, Android 16, HyperOS `OS3.0` (**verified** in `docs/handoffs/deputy.md`, from the phone).
+- Model Xiaomi phone, Android 16, HyperOS `OS3.0` (**verified** in `docs/handoffs/deputy.md`, from the phone).
 - SoC **MediaTek Helio G100 Ultra**, 6 nm: 2× Cortex-A76 at 2.2 GHz + 6× Cortex-A55 at 2.0 GHz,
   Mali-G57 MC2; storage UFS 2.2; camera records up to 1080p60, no 4K (Source: GSMArena,
   PhoneArena). MediaTek publishes no separate sheet for the "Ultra"; CPU-Monkey reports the same

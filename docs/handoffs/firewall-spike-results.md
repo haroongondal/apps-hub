@@ -58,14 +58,14 @@ already does this (`files/spike.log`).
   scans. Devices-responding counts on the emulator are too noisy to compare (on: 161, 110;
   off: 106, 99, 120).
 
-## Owner's phone (2026-11-01, Redmi 24116RACCG, HyperOS 3.0, Android 16)
+## Owner's phone (2026-11-01, Redmi Xiaomi phone, HyperOS 3.0, Android 16)
 
 Installed over wireless debugging at the owner's request (a one-off exception to the Store-only
 rule; separate package `com.opentunnel.open_tunnel_vpn.spike`, debug build).
 
 | Check | Result |
 |---|---|
-| Firewall starts in its own process | PASS: system DNS taken from the router (192.168.18.1), no crash |
+| Firewall starts in its own process | PASS: system DNS taken from the router (<lan-ip>), no crash |
 | Traffic flows | PASS: 22 of 22 DNS answers complete; Android marks the VPN network VALIDATED |
 | Real app names on this ROM | PASS: Google Play services, Gmail, Play Store, Google app, Xiaomi push (`com.xiaomi.xmsf`), `com.miui.analytics`, `com.facebook.services` |
 | Domain names on flows | PASS (for example `mtalk.google.com`, `z-m-gateway.facebook.com`, an Aliyun load balancer for Xiaomi push) |
@@ -89,10 +89,10 @@ modes on the phone, and battery over two nights (firewall on, then off).
 
 ## Build 3, Private DNS Automatic (owner's phone, 2026-11-01)
 
-Settings: Private DNS `opportunistic` (Automatic). Router 192.168.18.1 (no DoT).
+Settings: Private DNS `opportunistic` (Automatic). Router <lan-ip> (no DoT).
 Browsed in Gmail and Play Store (Chrome is blocked by design in this build).
 
-- PASS: sites and Google apps load; `dns <name> status=1 via 192.168.18.1:53` lines present;
+- PASS: sites and Google apps load; `dns <name> status=1 via <lan-ip>:53` lines present;
   flows carry domains and verdict `Exit` (Gmail, Play, Dynamite, Google Play services).
 - Not exercised: the DoT rule. No `private dns: blocked` line, because Android sent no
   DNS-over-TLS to the tun address. The router is the network DNS and sits in the LAN exclusion,

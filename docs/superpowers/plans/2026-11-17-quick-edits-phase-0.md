@@ -29,7 +29,7 @@ separate scratch venv for the Real-ESRGAN export); C++17, NDK 27.1.12297006, ORT
 - Weights Apache-2.0, MIT or BSD only. Not `onnx-community/ISNet-ONNX` (AGPL tag).
 - Every model used: pinned URL (HF URL with a revision commit hash, or a GitHub release asset),
   SHA-256, byte size, licence of that exact file.
-- Phone: `device:49kjmnuwonkffqzh`, claimed by the controller only. Files only in
+- Phone: `device:<phone-serial>`, claimed by the controller only. Files only in
   `/data/local/tmp/it`, long runs under `nohup`, USB adb, no app install, no `uiautomator dump`.
   Folder removed and claim released right after the measurements. A76 = cpu6, cpu7 (mask `c0`
   for both, `40` for cpu6 alone).

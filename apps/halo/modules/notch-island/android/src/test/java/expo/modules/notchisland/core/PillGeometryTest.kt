@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PillGeometryTest {
-  // The Xiaomi 24116RACCG's hole: 1080 px wide screen, hole x 510..570, 110 px deep, density 2.8125.
+  // The test phone's hole: 1080 px wide screen, hole x 510..570, 110 px deep, density 2.8125.
   private val hole = Cutout(510, 570, 110)
   private val d = 2.8125f
 

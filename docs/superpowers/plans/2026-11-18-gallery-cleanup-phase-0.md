@@ -33,7 +33,7 @@ works, Phase 0, AC-3, AC-4). Facts not re-measured: `docs/handoffs/photo-search.
 - Datasets: clear licence, source URL and licence recorded; nothing downloaded is committed.
   Each download in its own new empty folder under `.superpowers/sdd/2026-11-18-image-tools-2.0/dl/`,
   scripts elsewhere, Python with `-I`.
-- Phone `49kjmnuwonkffqzh`, claimed by the controller only. Files only in `/data/local/tmp/gc`
+- Phone `<phone-serial>`, claimed by the controller only. Files only in `/data/local/tmp/gc`
   and the spike's own `Pictures/ImageToolsSpike`; never touch, trash, move or modify any other
   photo; every test image removed (file and MediaStore row) at the end. Long runs under `nohup`,
   no app install, no `uiautomator dump`. A55 timing on cpu2 (background cpuset 0-3), A76 on cpu6.

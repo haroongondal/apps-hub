@@ -13,8 +13,8 @@ verified facts below and do not redo that work. Follow the same handoff contract
   (2) fix "unable to connect to any VPN" on their Android phone (wireless debugging on).
 - Install on the phone only through the Store app, never `adb install`
   (memory `install-via-store-only`). adb is fine for logcat, screenshots, taps.
-- Phone: Xiaomi 24116RACCG, Android 16, serial
-  `adb-49kjmnuwonkffqzh-zHnffO (2)._adb-tls-connect._tcp` (the non-"(2)" one dropped).
+- Phone: Xiaomi phone, Android 16, serial
+  `adb-<phone-serial> (2)._adb-tls-connect._tcp` (the non-"(2)" one dropped).
 
 ## Verified facts (do not re-derive)
 

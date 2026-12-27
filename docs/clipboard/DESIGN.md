@@ -7,7 +7,7 @@ is lost to Gboard's 1-hour delete. Status: owner said "start working" on
 
 ## 1. Intent and why
 
-On the owner's phone (Xiaomi 24116RACCG, Android 16, HyperOS 3.0, not rooted):
+On the owner's phone (Xiaomi phone, Android 16, HyperOS 3.0, not rooted):
 
 - Gboard deletes unpinned clips after 1 hour. That is fixed inside Gboard and
   can't be changed without root.

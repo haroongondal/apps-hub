@@ -59,7 +59,7 @@ session runs" in `docs/build-sessions.md`. Continue from "Current state + exact 
     image 111 ms (1), 61 ms (2); text 19 ms.
 - Design Editor mobile manifest removes `READ_MEDIA_IMAGES` today (`tools:node="remove"`);
   `allowBackup="false"`. Tabs: Designs, Media, Queue (`app/(tabs)/_layout.tsx`).
-- Phone (from Model Host Phase 0): Redmi Note 14 Pro 4G, serial `49kjmnuwonkffqzh`, Helio
+- Phone (from Model Host Phase 0): Redmi Note 14 Pro 4G, serial `<phone-serial>`, Helio
   G100-Ultra (2× A76 2.2 GHz + 6× A55 2.0 GHz), MemAvailable 4.3–4.6 GB. Wi-Fi adb copies at
   about 1 MB/s; use USB.
 

@@ -43,8 +43,8 @@ Rules that do not bend: commit with explicit pathspecs, never `git add -A`, no `
 "Generated with" lines; the worktree sandbox refuses compound shell commands around git, so keep git commands
 plain; no new third-party dependency without asking. **Phone:** the owner's real vault is the Store-installed
 `com.haroon.strongroom` — never replace, clear or uninstall it; releases reach it only through the Store.
-Before any adb on the phone (USB serial `49kjmnuwonkffqzh`, always `adb -s`), claim it with coord
-(`~/.claude/plugins/cache/claude-coord/coord/1.0.0/bin/coord claim device:49kjmnuwonkffqzh "<what for>"`),
+Before any adb on the phone (USB serial `<phone-serial>`, always `adb -s`), claim it with coord
+(`~/.claude/plugins/cache/claude-coord/coord/1.0.0/bin/coord claim device:<phone-serial> "<what for>"`),
 release it when done and message the next session; while only waiting off-device, or while fixing bugs
 found in testing, lend it to the next session (`coord lend`/`coord back`) and ask for it back; no
 `uiautomator dump` on the phone; don't change phone settings without asking (the owner allowed
@@ -187,7 +187,7 @@ All in the plan's "Decisions"; the owner delegated them on 2026-11-05 ("do what 
   the Mac); `adb install` allowed, but only after the session using the phone says "phone free". Ruling R26:
   install a SIDE-BY-SIDE test build with its own applicationId (Gradle property suffix, default empty);
   never replace, update or uninstall the Store-installed `com.haroon.strongroom` (the owner's real vault).
-  Phone USB serial `49kjmnuwonkffqzh` (always `adb -s`). No `uiautomator dump` on the phone. Phone queue:
+  Phone USB serial `<phone-serial>` (always `adb -s`). No `uiautomator dump` on the phone. Phone queue:
   apps-hub-63 (Design Editor, testing now; will message **strongroom-sync-dc** "phone free") → this work
   (6c) → **apps-hub-ad** (Model Host benchmarks, 3–4 h idle on USB; send it "phone free" when 6c is done;
   leave `/data/local/tmp/mb` and `svc power stayon usb` alone).

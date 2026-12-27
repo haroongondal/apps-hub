@@ -18,7 +18,7 @@
 - Copy is sentence case, plain words. Card labels: "Timer", "Stopwatch", "Now playing", "Nothing playing", "Speaker", "End call", "Done".
 - Notification access is one switch under Notification access; without it, now playing and calls are skipped and the clock and battery keep working.
 - Test files must be listed in the `test` script of `apps/notch/package.json`.
-- Device tests only on `device:49kjmnuwonkffqzh` through coord. Install through the Store only. Do not force-stop Notch.
+- Device tests only on `device:<phone-serial>` through coord. Install through the Store only. Do not force-stop Notch.
 - No Claude attribution lines in commits or PRs.
 - Release (`pnpm release notch`) and merge only on the owner's go.
 
@@ -342,7 +342,7 @@ git commit -m "Notch: settings for now playing, timer and notification access"
 
 ### Task 10: Phone verification and the release gate (no code)
 
-This task needs the phone and the owner. Before any phone step: `coord claim device:49kjmnuwonkffqzh "Notch phase 2 test"`; if queued, `coord wait` in the background. Release the claim when done.
+This task needs the phone and the owner. Before any phone step: `coord claim device:<phone-serial> "Notch phase 2 test"`; if queued, `coord wait` in the background. Release the claim when done.
 
 - [ ] **Step 1: Bump the version**
 
