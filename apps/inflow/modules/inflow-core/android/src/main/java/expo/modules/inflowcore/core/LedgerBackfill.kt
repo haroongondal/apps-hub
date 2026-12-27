@@ -48,7 +48,8 @@ class LedgerBackfill(private val store: BackfillStore, private val ledger: Ledge
     /** Bump whenever BankParser's patterns change: every saved item without a ledger source is then read once more. */
     // 3: every Alfalah transaction email (not only POS) with its Ref# and stated time, and the duplicate repair.
     // 4: the repair again, for AI rows made before the bank's own text came and for UBL's second email.
-    const val VERSION = 4
+    // 5: UBL's second mail about a Raast transfer, and the time its first mail states.
+    const val VERSION = 5
     const val VERSION_KEY = "ledgerPatternsVersion"
     const val CURSOR_KEY = "backfillCursor"
     private const val DONE_AT_KEY = "backfillDoneAt"

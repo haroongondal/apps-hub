@@ -133,6 +133,22 @@ object Dedup {
       ?.id
   }
 
+  /**
+   * UBL mails one Raast transfer twice: once with a Transaction ID, and hours later without one, giving only the day. So a mail and a
+   * UBL transaction for the same money on the same account and day are one payment when exactly one of them has an ID. Two transfers
+   * of one amount in a day keep their two rows, because each has its own ID; the later mail goes to the one with the fewest messages.
+   */
+  fun ublSecondMail(p: Parsed, channel: Channel, sameDay: List<Txn>, sources: (Long) -> Int): Long? {
+    if (channel !in EMAIL_CHANNELS || !p.account.startsWith("UBL ") || p.direction != Direction.OUT) return null
+    return sameDay
+      .filter {
+        !it.byAi && it.direction == p.direction && it.amountMinor == p.amountMinor && it.currency == p.currency && it.account == p.account &&
+          (p.txId == null) != (it.txId == null) && (it.txId != null || EMAIL_CHANNELS.containsAll(it.channels))
+      }
+      .minWithOrNull(compareBy<Txn>({ sources(it.id) }, { it.id }))
+      ?.id
+  }
+
   fun match(p: Parsed, channel: Channel, at: Long, candidates: List<Txn>, byTxId: Txn?): Long? {
     // Raast gives both legs of one transfer the same ID, so an ID match must also be the same money moving the same way.
     if (p.txId != null && byTxId != null && byTxId.direction == p.direction && byTxId.amountMinor == p.amountMinor && byTxId.currency == p.currency) return byTxId.id
@@ -202,6 +218,7 @@ class Ledger(
       return Dedup.match(p, channel, t, near, byTxId) ?: completes(p, t, near)
     }
     val hit = hitNear(at, p.txId?.let { store.byTxId(it, p.direction) }) ?: stated?.let { hitNear(arrived, null) }
+      ?: BankParser.dayOf(at).let { d -> Dedup.ublSecondMail(p, channel, store.near(p.direction, p.amountMinor, p.currency, d.first, d.last), store::sourceCount) }
     val id = if (hit != null) {
       store.addSource(hit, itemId, channel, p.txId, at)
       if (store.get(hit)?.byAi == true) store.clearByAi(hit)

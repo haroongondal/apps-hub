@@ -2,7 +2,7 @@
 
 ## Resume prompt
 
-Dated 2026-12-25, 19:52. Continue the home-screen widgets work (Deputy, Inflow, Nexus). Read `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets/docs/handoffs/home-widgets.md` completely first; that copy is newer than the one on main. Trust the verified facts and don't redo that work. Follow the handoff contract in `~/.claude/CLAUDE.md`. Work only in that worktree. No Claude attribution lines. The release and the phone checks are done; the owner chose to leave the two known flaws, so change no code unless they ask; anything committed, merged or released needs their word. Then continue from "Current state + exact next step".
+Dated 2026-12-27. Continue the home-screen widgets work (Deputy, Inflow, Nexus). Read `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets/docs/handoffs/home-widgets.md` completely first; if it differs from the copy on main, the worktree's is newer. Trust the verified facts and don't redo that work. Follow the handoff contract in `~/.claude/CLAUDE.md`. Work only in that worktree. No Claude attribution lines. The release and the phone checks are done; the owner chose to leave the two known flaws, so change no code unless they ask; anything committed, merged or released needs their word. Then continue from "Current state + exact next step".
 
 ## Goal and fixed constraints
 
@@ -27,7 +27,7 @@ One home-screen widget per app, any width and height, with lines and buttons tha
 
 ## Phone results (Android 17, HyperOS 4)
 
-Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets".
+Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets". HyperOS reports 4 by 2 cells as about 332 by 164 dp.
 - Passed: Inflow at nine sizes, every button of all three widgets, Stop, the switch that hides amounts.
 - Passed: Deputy, asked to read Inflow's amount off the home screen, answered "NOT VISIBLE". Every text of Inflow's widget carries the package `com.haroon.inflow`, which Deputy's rule needs.
 - The checks not run then were done in the second phone check, below. Still not run: an Inflow to-do due today that goes once done, and Deputy keeping a Nexus title out of its history.
@@ -52,6 +52,7 @@ Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets".
 
 ## Session log
 
+- 2026-12-27 S2, continued: the notes merged to main first, at the owner's request; the last two checks wait for the phone.
 - 2026-12-25 S2 (19:10 to 19:52): run 51796158292 published; Deputy 23 and Nexus 42 updated from the Store, the owner put on Inflow 28; all checks run, two flaws left.
 - 2026-12-25 S1: design approved from a mockup, built, reviewed, fixed, merged (#151), released, checked on the phone. Four flaws found, fixed and merged (#156). Release run 51796158292 started for all three apps. Handed off while it was running.
 
@@ -71,7 +72,7 @@ Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets".
 
 ## Current state + exact next step
 
-At 19:52 on 2026-12-25: Deputy 23, Inflow 28 and Nexus 42 are on the phone from the Store and every agreed check has run. The phone is released. The results are committed on branch `home-widgets-fixes`, not merged to main.
+On 2026-12-27: Deputy 23, Inflow 28 and Nexus 42 have been on the phone from the Store since 2026-12-25, and the results so far are merged to main. Next, as the owner asked on 2026-12-27, once the phone is connected: the two checks still not run (an Inflow to-do due today that appears and goes once done; Deputy keeping a Nexus title out of its history), then remove the test entries and write the results here and in `phone-checks.md`.
 
 Two flaws are known. The owner decided on 2026-12-25 to leave both as they are: no code changes, and no next step unless the owner asks for one. If they do:
 

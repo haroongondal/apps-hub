@@ -23,7 +23,7 @@ class EmailTest {
     assertEquals("<ubl-1430551744@mail.ubl.example>", e.messageId)
     assertEquals(at, e.at)
     assertEquals(
-      Parsed(Direction.OUT, 700000, "PKR", "UBL 33", "JAYISHA NOOR", "1430551744", accountPartial = true),
+      Parsed(Direction.OUT, 700000, "PKR", "UBL 33", "JAYISHA NOOR", "1430551744", accountPartial = true, at = java.time.ZonedDateTime.of(2026, 10, 23, 18, 53, 20, 0, java.time.ZoneId.of("Asia/Karachi")).toInstant().toEpochMilli()),
       BankParser.parse(e.text),
     )
   }
