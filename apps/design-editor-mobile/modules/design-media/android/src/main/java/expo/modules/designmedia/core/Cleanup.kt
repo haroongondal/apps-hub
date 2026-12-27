@@ -7,6 +7,7 @@ enum class CleanupKind(val wire: String) { BLURRY("blurry"), COPIES("copies"), L
 class CleanupPhoto(
   val id: Long, val vec: ByteArray, val scores: PhotoScores, val bytes: Long, val takenAt: Long,
   val pixels: Long, val relativePath: String?,
+  val print: Boolean = false, // a photo of an old printed photo (ReelPrompts.isPrint)
 )
 
 data class CleanupOptions(val blurThreshold: Double = BLUR_DEFAULT, val lookalikeCosine: Double = LOOKALIKE_DEFAULT)
@@ -43,7 +44,7 @@ fun cleanupGroups(photos: List<CleanupPhoto>, dismissed: Set<Pair<CleanupKind, L
     linkLookalikes(ps, uf, cosine)
   }
   return listOfNotNull(
-    single(CleanupKind.BLURRY, of(CleanupKind.BLURRY).filter { it.scores.laplacian < blur }.sortedWith(compareBy({ it.scores.laplacian }, { it.id }))),
+    single(CleanupKind.BLURRY, of(CleanupKind.BLURRY).filter { it.scores.laplacian < blur && !it.print }.sortedWith(compareBy({ it.scores.laplacian }, { it.id }))),
   ) + copies + lookalikes + listOfNotNull(
     single(CleanupKind.SCREENSHOTS, of(CleanupKind.SCREENSHOTS).filter { it.relativePath?.contains("Screenshots") == true }.sortedWith(NEWEST)),
     single(CleanupKind.DARK, of(CleanupKind.DARK).filter {

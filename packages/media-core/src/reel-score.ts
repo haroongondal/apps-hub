@@ -35,6 +35,7 @@ export interface ReelCandidate {
   verdict?: CleanupVerdict | null;
   vec?: Int8Array | null; // the CLIP vector, for "not too alike" and "photos like this one"
   faces?: Box[] | null; // null until faces were looked for
+  area?: Box | null; // the picture without the black bars baked in around it; null when there are none
 }
 
 export type LeftOutReason =
@@ -70,9 +71,9 @@ export interface NeverRules { folders: string[]; kinds: NeverKind[]; like: Int8A
 export const NO_RULES: NeverRules = { folders: [], kinds: [], like: [] };
 
 // Thresholds. They start from the spec; tools/reel-bench (Mac) is where they get measured.
-export const MIN_SHORT_SIDE = 600;
+export const MIN_SHORT_SIDE = 540; // WhatsApp sends a wide phone photo at 1280x591
 export const DOC_CUT = 0.6; // CLIP document + screen + graphic probability
-export const DOC_CUT_WITH_FACES = 0.8; // a photo with a face needs more before it is called a document
+export const DOC_CUT_WITH_FACES = 0.8; // a photo with a face needs more before it is called a screenshot or a graphic
 export const GRAPHIC_CUT = 0.5;
 export const PAPER_CUT = 0.45;
 export const DULL_COLOUR = 15;
@@ -104,21 +105,24 @@ export function cosine(a: Int8Array, b: Int8Array): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
-export const docLike = (k: KindScores) => k.document + k.screen + k.graphic;
 const faceCount = (c: ReelCandidate) => c.faces?.length ?? 0;
+const textCovers = (p?: PixelSignals | null) => !!p && p.paper >= PAPER_CUT && p.colour < DULL_COLOUR && p.rhythm >= RHYTHM_HIGH;
+// CLIP takes some portraits for documents, so a photo with a face counts as one only when text covers it.
+const portrait = (c: ReelCandidate) => faceCount(c) > 0 && !textCovers(c.pixels);
+const documentScore = (c: ReelCandidate) => (c.kinds && !portrait(c) ? c.kinds.document : 0);
 
 // What kind of non-photo this looks like, from CLIP when there is a vector, else from the pixels. null: a real photo.
 export function lookKind(c: ReelCandidate): 'document' | 'screen' | 'graphic' | null {
   const k = c.kinds;
   if (k) {
-    const cut = faceCount(c) > 0 ? DOC_CUT_WITH_FACES : DOC_CUT;
-    if (docLike(k) < cut) return null;
-    if (k.graphic >= k.document && k.graphic >= k.screen) return 'graphic';
-    return k.screen > k.document ? 'screen' : 'document';
+    const document = documentScore(c);
+    if (document + k.screen + k.graphic < (portrait(c) ? DOC_CUT_WITH_FACES : DOC_CUT)) return null;
+    if (k.graphic >= document && k.graphic >= k.screen) return 'graphic';
+    return k.screen > document ? 'screen' : 'document';
   }
   const p = c.pixels;
   if (!p) return null;
-  if (p.paper >= PAPER_CUT && p.colour < DULL_COLOUR && p.rhythm >= RHYTHM_HIGH) return 'document';
+  if (textCovers(p)) return 'document';
   if (!c.camera && p.flat >= FLAT_CUT && faceCount(c) === 0) return 'graphic';
   return null;
 }
@@ -131,7 +135,7 @@ export function hardExclude(c: ReelCandidate, rules: NeverRules = NO_RULES): Lef
   if (rules.folders.some(f => folderOf(f).toLowerCase() === folder.toLowerCase())) return 'never-folder';
   if (c.screenSized && /png/i.test(c.mime) && !c.camera) return 'screenshot';
   if (DOC_FOLDER.test(folder)) return 'document';
-  if (Math.min(c.width, c.height) < MIN_SHORT_SIDE) return 'small';
+  if (Math.min(c.width * (c.area?.w ?? 1), c.height * (c.area?.h ?? 1)) < MIN_SHORT_SIDE) return 'small';
   const kind = lookKind(c);
   if (kind === 'screen') return rules.kinds.includes('screenshots') ? 'never-kind' : 'screenshot';
   if (kind === 'document') return rules.kinds.includes('documents') ? 'never-kind' : 'document';
@@ -141,7 +145,7 @@ export function hardExclude(c: ReelCandidate, rules: NeverRules = NO_RULES): Lef
   if (c.vec && rules.like.some(v => cosine(v, c.vec!) >= LIKE_COSINE)) return 'like-this';
   // A softer "never" on a whole kind: the owner said so, so even a likely one goes.
   const k = c.kinds;
-  if (k && rules.kinds.includes('documents') && k.document >= 0.35) return 'never-kind';
+  if (k && rules.kinds.includes('documents') && documentScore(c) >= 0.35) return 'never-kind';
   if (k && rules.kinds.includes('graphics') && k.graphic >= 0.35) return 'never-kind';
   if (k && rules.kinds.includes('screenshots') && k.screen >= 0.35) return 'never-kind';
   return null;
@@ -191,7 +195,7 @@ export function scorePhoto(c: ReelCandidate, ctx: ScoreContext): number {
     + WEIGHTS.quality * quality
     + WEIGHTS.camera * cameraOriginal(c)
     + WEIGHTS.colour * colour
-    - WEIGHTS.doc * (k ? k.document + k.screen : 0)
+    - WEIGHTS.doc * (k ? documentScore(c) + k.screen : 0)
     - WEIGHTS.graphic * (k ? k.graphic : 0);
 }
 

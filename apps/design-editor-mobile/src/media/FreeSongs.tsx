@@ -1,20 +1,55 @@
-import { FREESOUND_KEY_PAGE, isFreesoundUrl, songKeyFrom, type SongHit } from '@apps-hub/media-core';
+import { FREESOUND_KEY_PAGE, isFreesoundUrl, PRESETS, songKeyFrom, type SongHit } from '@apps-hub/media-core';
 import { Button, Field, Group, Notice, Row, Text, space } from '@apps-hub/ui';
 import DesignMedia, { type SongPreviewEvent } from 'design-media';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { plainError } from './errors';
-import { downloadSong, loadToken, saveToken, searchSongs } from './songs';
+import { bundledSong, downloadSong, loadToken, saveToken, searchSongs } from './songs';
+import { BUNDLED_SONGS, type AppSong, type BundledSong } from '../reel/bundled-songs';
 import { newestOnly } from '../timeline/latest';
 import { timeText } from './tools';
 
-export interface PickedSong { uri: string; name: string; durationS: number }
+export type PickedSong = AppSong;
+type OnPick = (song: PickedSong) => Promise<void>;
 
 const say = (e: unknown) => plainError(e, 'Something went wrong. Try again.');
 
-// The Sound section's free songs: the person's own Freesound key, a search, and one song added at the line.
-export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<void> }) {
+// Where a person adds music: the songs that come with the app, then the search.
+export function FreeSongs({ onPick }: { onPick: OnPick }) {
+  return (
+    <>
+      <AppSongs onPick={onPick} />
+      <FreesoundSearch onPick={onPick} />
+    </>
+  );
+}
+
+function AppSongs({ onPick }: { onPick: OnPick }) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function add(s: BundledSong) {
+    setError(null);
+    setAdding(s.file);
+    try { await onPick(await bundledSong(s)); } catch (e) { setError(say(e)); } finally { setAdding(null); }
+  }
+  return (
+    <Group title="Songs in this app" footer="Ready to use, with no internet and no credit needed.">
+      {error ? <Notice tone="warn">{error}</Notice> : null}
+      {BUNDLED_SONGS.map(s => (
+        <Row
+          key={s.file}
+          title={s.name}
+          subtitle={`${PRESETS[s.style].label} · ${timeText(s.durationS)}`}
+          trailing={<Button label="Add" variant="secondary" size="sm" busy={adding === s.file} disabled={adding !== null} onPress={() => { void add(s); }} accessibilityLabel={`Add ${s.name}`} />}
+        />
+      ))}
+    </Group>
+  );
+}
+
+// The free songs: the person's own Freesound key, a search, and one song added at the line.
+function FreesoundSearch({ onPick }: { onPick: OnPick }) {
   const [token, setToken] = useState<string | null>(null);
   const [keyDraft, setKeyDraft] = useState('');
   const [query, setQuery] = useState('');
@@ -118,7 +153,7 @@ export function FreeSongs({ onPick }: { onPick: (song: PickedSong) => Promise<vo
           <Row
             key={hit.id}
             title={hit.name}
-            subtitle={adding === hit.id ? 'Getting this song. This can take a moment.' : on === 'loading' ? 'Loading the song' : on === 'playing' ? `Playing · ${timeText(hit.durationS)}` : timeText(hit.durationS)}
+            subtitle={adding === hit.id ? 'Getting this song. This can take a moment.' : on === 'loading' ? 'Loading the song' : on === 'playing' ? `Playing · ${timeText(hit.durationS)}` : [hit.mood, timeText(hit.durationS)].filter(Boolean).join(' · ')}
             trailing={(
               <View style={{ flexDirection: 'row', gap: space.xs }}>
                 <Button label={on ? 'Stop' : 'Play'} variant="ghost" size="sm" onPress={() => listen(hit)} accessibilityHint={on ? 'Stops this song' : 'Plays this song from Freesound before you add it'} />

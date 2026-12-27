@@ -18,8 +18,10 @@ import expo.modules.designmedia.core.ClipPlan
 import expo.modules.designmedia.core.ComposePlan
 import expo.modules.designmedia.core.Reel
 import expo.modules.designmedia.core.ConvertPlan
+import expo.modules.designmedia.core.Messages
 import expo.modules.designmedia.core.QualityPlan
 import expo.modules.designmedia.core.SizePlan
+import expo.modules.designmedia.core.causeChain
 import expo.modules.designmedia.core.convertBps
 import expo.modules.designmedia.core.microseconds
 import expo.modules.designmedia.core.qualityBps
@@ -90,7 +92,7 @@ object TransformerRunner {
     }
   }
 
-  // A reel whose crossfade, slide or zoom overlays fail on this phone's GPU is made once more with dips in their place.
+  // A reel whose crossfade, slide or zoom overlays fail on this phone is made once more with plain cuts, and the person is told.
   fun compose(req: Request, plan: ComposePlan, done: (Outcome) -> Unit): Runner {
     val reel = plan.reel
     if (reel == null || !Reel.needsOverlays(reel)) return composeOnce(req, plan, done)
@@ -98,9 +100,11 @@ object TransformerRunner {
     var current: Runner? = null
     current = composeOnce(req, plan) { first ->
       if (first is Outcome.Failed && !stopped) {
-        Log.w(TAG, "reel failed with overlays (${first.detail}), making it again with dips")
+        Log.w(TAG, "reel failed with overlays (${first.detail}), making it again with plain cuts")
         req.out.delete()
-        current = composeOnce(req, plan.copy(reel = Reel.safe(reel)), done)
+        current = composeOnce(req, plan.copy(reel = Reel.safe(reel))) { again ->
+          done(if (again is Outcome.Written) again.copy(note = Messages.PLAIN_CUTS) else again)
+        }
       } else done(first)
     }
     return object : Runner {
@@ -130,7 +134,7 @@ object TransformerRunner {
           }
 
           override fun onError(composition: Composition, result: ExportResult, exception: ExportException) =
-            done(Outcome.Failed("export error ${ExportException.getErrorCodeName(exception.errorCode)}"))
+            done(Outcome.Failed("export error ${ExportException.getErrorCodeName(exception.errorCode)}: ${causeChain(exception)}"))
         },
       )
     }.build()

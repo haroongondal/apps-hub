@@ -11,4 +11,5 @@ config.resolver.nodeModulesPaths = [
   path.resolve(monorepoRoot, 'node_modules'),
   ...(config.resolver.nodeModulesPaths ?? []),
 ];
+config.resolver.assetExts.push('ogg'); // two of the bundled songs (assets/songs)
 module.exports = config;

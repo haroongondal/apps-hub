@@ -20,6 +20,7 @@ import expo.modules.designmedia.core.MusicSpec
 import expo.modules.designmedia.core.composeItems
 import expo.modules.designmedia.core.forceAudio
 import expo.modules.designmedia.core.musicItems
+import expo.modules.designmedia.core.pieceStarts
 import java.nio.ByteBuffer
 
 // The one place a "Make a video" Composition is made: the preview plays it and the export writes it.
@@ -57,7 +58,7 @@ object ComposeBuilder {
     if (music.isEmpty()) return Composition.Builder(listOf(video)).build()
     val r = reel
     val p = plan
-    val fade: List<AudioProcessor> = if (r == null) emptyList() else listOf(ReelFade { t -> Reel.musicGain(p, r, t) })
+    val fade = { atUs: Long -> if (r == null) emptyList() else listOf<AudioProcessor>(ReelFade { t -> Reel.musicGain(p, r, atUs / 1e6 + t) }) }
     return Composition.Builder(listOf(video, musicSequence(music, fade) { media(it.uri, it.startUs, it.endUs) })).build()
   }
 
@@ -74,11 +75,12 @@ object ComposeBuilder {
   fun clipGain(spec: ItemSpec): List<AudioProcessor> = if (spec.keepAudio) gain(spec.volume) else emptyList()
 
   // The music row: sound only, a gap for the silence before each piece. It is never longer than the video (the planner cuts it).
-  fun musicSequence(specs: List<MusicSpec>, fade: List<AudioProcessor> = emptyList(), media: (MusicSpec) -> MediaItem): EditedMediaItemSequence {
+  // fade is asked once per piece, with where the piece starts in the music (pieceStarts): a processor counts from its own piece.
+  fun musicSequence(specs: List<MusicSpec>, fade: (Long) -> List<AudioProcessor> = { emptyList() }, media: (MusicSpec) -> MediaItem): EditedMediaItemSequence {
     val b = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
-    for (s in specs) {
+    for ((s, atUs) in specs.zip(pieceStarts(specs))) {
       if (s.gapBeforeUs > 0) b.addGap(s.gapBeforeUs)
-      b.addItem(EditedMediaItem.Builder(media(s)).setRemoveVideo(true).setDurationUs(s.endUs).setEffects(Effects(gain(s.volume) + fade, emptyList())).build())
+      b.addItem(EditedMediaItem.Builder(media(s)).setRemoveVideo(true).setDurationUs(s.endUs).setEffects(Effects(gain(s.volume) + fade(atUs), emptyList())).build())
     }
     return b.build()
   }

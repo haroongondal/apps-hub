@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { outputSize, planCompose } from '../compose.ts';
 import { readFileSync } from 'node:fs';
-import { addClip, addMusic, emptyProject, setClipVolume, setMusicVolume, type AudioSource, type Music, type Project, type Source } from '../project.ts';
+import { addClip, addMusic, emptyProject, setClipVolume, setMusicVolume, sourceFrom, type AudioSource, type Music, type Project, type Source } from '../project.ts';
 
 const src = (name: string, durationS: number, width: number, height: number, fps = 30, hasAudio = true): Source =>
   ({ uri: `content://${name}`, name, durationS, width, height, fps, hasAudio });
@@ -14,6 +14,24 @@ test('outputSize: the first clip sets the shape; short side at most 1080, even s
   assert.deepEqual(outputSize(proj(src('a', 5, 720, 1280), src('b', 5, 1920, 1080))), { width: 720, height: 1280 });
   assert.deepEqual(outputSize(proj(src('a', 5, 1081, 721))), { width: 1080, height: 720 });
   assert.deepEqual(outputSize(emptyProject()), { width: 0, height: 0 });
+});
+
+test('outputSize: a chosen shape wins over the first clip, at the same short side', () => {
+  const p = proj(src('a', 5, 1080, 1920));
+  assert.deepEqual(outputSize({ ...p, shape: '16:9' }), { width: 1920, height: 1080 });
+  assert.deepEqual(outputSize({ ...p, shape: '1:1' }), { width: 1080, height: 1080 });
+  assert.deepEqual(outputSize({ ...proj(src('a', 5, 1280, 720)), shape: '9:16' }), { width: 720, height: 1280 });
+  assert.deepEqual(outputSize({ ...emptyProject(), shape: '1:1' }), { width: 0, height: 0 });
+});
+
+test('two clips filmed upright on the phone make a tall video', () => {
+  const upright = (id: string) => sourceFrom({
+    id, name: id, bytes: 1, durationS: 5, container: 'mp4',
+    tracks: [{ index: 0, kind: 'video', codec: 'h264', width: 1080, height: 1920, fps: 30, rotation: 90 }],
+  })!;
+  const r = planCompose(proj(upright('a'), upright('b')));
+  assert.ok(r.ok);
+  assert.deepEqual([r.plan.width, r.plan.height], [1080, 1920]);
 });
 
 test('planCompose: every clip travels in the plan, with the size, rate and planned size', () => {

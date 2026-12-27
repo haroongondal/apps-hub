@@ -63,6 +63,7 @@ test('an empty reply is a reply with no content, which the page words itself', (
 test('hub failures map to the statuses and errors the page words, and never carry the hub text', () => {
   assert.deepEqual(replyFromHubError('busy'), { ok: false, status: 429 });
   assert.deepEqual(replyFromHubError('timeout'), { ok: false, status: 0, error: 'timeout' });
+  assert.deepEqual(replyFromHubError('dropped'), { ok: false, status: 0, error: 'offline' }); // the page: "Check your connection and try again."
   assert.deepEqual(replyFromHubError('provider-error'), { ok: false, status: 502 });
   for (const k of ['too-large', 'invalid', 'cancelled'] as const) assert.deepEqual(replyFromHubError(k), { ok: false, status: 0, error: 'bad' });
   assert.deepEqual(replyFromHubError('hub-missing'), { ok: false, status: 0, error: 'hubmissing' });
@@ -127,7 +128,7 @@ test('only a real reply counts as served (it is what lets the old keys go)', asy
   assert.deepEqual([real.seen.served, tool.seen.served, empty.seen.served], [1, 1, 0]);
 });
 
-for (const kind of ['hub-missing', 'not-allowed', 'no-key', 'busy', 'timeout', 'provider-error'] as const) {
+for (const kind of ['hub-missing', 'not-allowed', 'no-key', 'busy', 'timeout', 'dropped', 'provider-error'] as const) {
   test(`${kind} is never served`, async () => {
     const { route, seen } = setup(fail(kind));
     await route(sanitised());

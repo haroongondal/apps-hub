@@ -7,6 +7,7 @@ export interface Track {
   index: number;            // container track index (FFprobe stream index / MediaExtractor track)
   kind: 'video' | 'audio' | 'other';
   codec: Codec;
+  // width and height are the shown size: the probe has already applied rotation, so never turn them again.
   width?: number; height?: number; fps?: number; rotation?: 0 | 90 | 180 | 270; hdr?: boolean;
   channels?: number; sampleRate?: number; language?: string; bitrate?: number;
 }
@@ -57,6 +58,7 @@ export interface ComposePlan { tool: 'compose'; clips: ComposeClip[]; music: Com
 // clip i + 1. Rectangles are [x, y, w, h] as shares of the photo's displayed size: the part of the photo the frame shows.
 export type ReelEase = 'inout' | 'out' | 'linear';
 export type ReelLook = 'natural' | 'warm' | 'vivid' | 'film' | 'mono';
+// The two dips are only in plans saved before 2026-12-27; they are drawn as plain cuts.
 export type ReelTransitionKind = 'cut' | 'dip-black' | 'dip-white' | 'crossfade' | 'slide' | 'zoom' | 'whip';
 export interface ReelShot { from: number[]; to: number[]; ease: ReelEase; title?: true }
 export interface ReelBlock {

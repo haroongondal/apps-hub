@@ -36,9 +36,10 @@ object ReelCandidates {
   private val IMAGES = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
   private val lock = Any()
 
-  // Version 2 (Wave 25): sharpness is Clean up's Laplacian on the 512 px copy, as the index measures it; version 1 lines
-  // (256 px, which reads sharper) are measured again, and the old file is removed.
-  private fun cacheFile(ctx: Context) = File(ctx.filesDir, "reel-signals-2.txt").also { File(ctx.filesDir, "reel-signals.txt").delete() }
+  // Version 3: black bars are looked for too, so photos measured before are measured again and the old files removed.
+  private fun cacheFile(ctx: Context) = File(ctx.filesDir, "reel-signals-3.txt").also {
+    for (old in listOf("reel-signals.txt", "reel-signals-2.txt")) File(ctx.filesDir, old).delete()
+  }
   private fun promptFile(ctx: Context) = File(ctx.filesDir, "reel-prompts.bin")
 
   private class Meta(val id: Long, val takenAt: Long, val modified: Long, val w: Int, val h: Int, val mime: String, val folder: String)
@@ -68,6 +69,7 @@ object ReelCandidates {
         "verdict" to verdicts[uri]?.let { v -> mapOf("blurry" to v["blurry"], "dark" to v["dark"], "group" to v["group"], "best" to v["best"]) },
         "vec" to row?.vec?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
         "faces" to got?.faces?.let(::boxes),
+        "area" to got?.area?.let { boxes(listOf(it)).first() },
       )
     }
   }
@@ -124,12 +126,13 @@ object ReelCandidates {
     val px = IntArray(bmp.width * bmp.height)
     bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
     val signals = ReelSignals.of(px, bmp.width, bmp.height)
+    val area = ReelSignals.picture(px, bmp.width, bmp.height)
     if (bmp !== thumb) bmp.recycle()
     thumb.recycle()
     // Sharpness on the same 512 px copy and the same Laplacian as the photo index (Gallery.scores), so a photo the index
     // has not reached yet is not ranked sharper for being measured smaller.
     val sharp = Gallery.scores(ctx, m.id)?.laplacian?.toDouble() ?: 0.0
-    return ReelMeasure(camera, sharp, signals)
+    return ReelMeasure(camera, sharp, signals, area = area)
   }
 
   private fun detect(ctx: Context, uri: String): List<FaceBox> = runCatching {
@@ -155,12 +158,12 @@ object ReelCandidates {
   }.onFailure { Log.w(TAG, "faces: ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
 
   // The prompt table's text vectors, made once with the search's text model and cached by model and table.
-  private fun prompts(ctx: Context): List<FloatArray>? {
+  @Synchronized fun prompts(ctx: Context): List<FloatArray>? {
     if (!PhotoSearch.ready(ctx)) return null
     val key = ReelPrompts.cacheKey(ClipModels.REVISION)
     val f = promptFile(ctx)
     if (f.isFile) ReelPrompts.decodeCache(f.readBytes(), key)?.let { return it }
-    val vecs = PhotoSearch.textVectors(ctx, ReelPrompts.PROMPTS)?.let(ReelPrompts::unitAll) ?: return null
+    val vecs = PhotoSearch.textVectors(ctx, ReelPrompts.ALL)?.let(ReelPrompts::unitAll) ?: return null
     runCatching {
       val tmp = File(f.parentFile, f.name + ".tmp")
       tmp.writeBytes(ReelPrompts.encodeCache(key, vecs))

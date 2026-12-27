@@ -6,6 +6,7 @@ import expo.modules.designmedia.android.Access
 import expo.modules.designmedia.android.CleanupTool
 import expo.modules.designmedia.android.CleanupTrash
 import expo.modules.designmedia.android.ReelCandidates
+import expo.modules.designmedia.android.ReelCopies
 import expo.modules.designmedia.android.CodecReport
 import expo.modules.designmedia.android.CompositionView
 import expo.modules.designmedia.android.DesignIntake
@@ -20,12 +21,14 @@ import expo.modules.designmedia.android.Shares
 import expo.modules.designmedia.android.SongBeats
 import expo.modules.designmedia.android.SongPreview
 import expo.modules.designmedia.android.Thumbs
+import expo.modules.designmedia.android.VideoPicker
 import expo.modules.designmedia.android.Waveform
 import expo.modules.designmedia.vision.Vision
 import expo.modules.designmedia.core.AtomicFile
 import expo.modules.designmedia.core.EncoderStatsStore
 import expo.modules.designmedia.core.QueueStore
 import expo.modules.designmedia.core.TrashAction
+import expo.modules.designmedia.core.copyRequest
 import expo.modules.designmedia.core.decodeJobs
 import expo.modules.designmedia.core.shownQueue
 import expo.modules.designmedia.core.thumbFolder
@@ -71,6 +74,7 @@ class DesignMediaModule : Module() {
       SongPreview.stop()
       SongPreview.listener = null
       Handoffs.dropDeputy()
+      VideoPicker.drop()
     }
 
     // A share while the app is open (singleTask) arrives here, not in onCreate: copy it, then tell the screen.
@@ -90,6 +94,7 @@ class DesignMediaModule : Module() {
 
     OnActivityResult { _, result ->
       CleanupTrash.onResult(context, result.requestCode, result.resultCode)
+      VideoPicker.onResult(context, result.requestCode, result.data)
       Handoffs.onDeputyResult(result.requestCode, result.resultCode == Activity.RESULT_OK, result.data?.getStringExtra("code"))
     }
 
@@ -134,6 +139,8 @@ class DesignMediaModule : Module() {
     AsyncFunction("codecReport") { CodecReport.list() }
 
     AsyncFunction("persistAccess") { uri: String -> Access.persist(context, Uri.parse(uri)) }
+
+    AsyncFunction("pickVideos") { room: Int, promise: Promise -> VideoPicker.open(appContext.currentActivity, room, promise) }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("freeBytes") { context.cacheDir.usableSpace }
 
@@ -188,6 +195,10 @@ class DesignMediaModule : Module() {
     AsyncFunction("reelBeats") { uri: String -> SongBeats.find(context, uri) }.runOnQueue(readScope)
 
     AsyncFunction("reelFaces") { uris: List<String> -> ReelCandidates.faces(context, uris) }.runOnQueue(readScope)
+
+    AsyncFunction("reelCopy") { uri: String, turn: Int, area: List<Double>?, fitW: Int, fitH: Int ->
+      ReelCopies.make(context, uri, requireNotNull(copyRequest(turn, area, fitW, fitH)) { "copy" })
+    }.runOnQueue(readScope)
 
     AsyncFunction("photosTaken") { fromMs: Double, toMs: Double, uris: List<String>? ->
       Handoffs.photosTaken(context, fromMs.toLong(), toMs.toLong(), uris)

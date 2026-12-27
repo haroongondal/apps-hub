@@ -40,6 +40,10 @@ export async function pickFiles(accept: ('video' | 'audio' | 'image')[], multipl
   return probeFiles(res.assets.map(a => a.uri));
 }
 
+// Videos from Android's photo picker, which shows them as pictures; at most `room` of them.
+export const pickVideos = async (room: number): Promise<MediaInfo[]> =>
+  Platform.OS === 'android' ? probeFiles(await DesignMedia.pickVideos(room)) : pickFiles(['video'], true);
+
 // Both ways in, the picker and the share sheet, end here: the tool screen only ever sees probed files.
 export async function probeFiles(uris: string[]): Promise<MediaInfo[]> {
   const infos: MediaInfo[] = [];

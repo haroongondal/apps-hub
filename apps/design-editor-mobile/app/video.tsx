@@ -1,7 +1,7 @@
 import {
-  addClip, addMusic, audioSourceFrom, deleteClip, deleteMusic, emptyProject, locate, MAX_MUSIC, moveClip, moveMusic, planCompose,
+  addClip, addMusic, audioSourceFrom, deleteClip, deleteMusic, emptyProject, locate, MAX_CLIPS, MAX_MUSIC, moveClip, moveMusic, planCompose,
   projectProblem, setClipVolume, setMusicVolume, sourceFrom, splitAt, totalS, trimAt, trimMusicAt, unheardMusic, VOLUME_STEPS,
-  type MediaInfo, type Project,
+  type MediaInfo, type Project, type VideoShape,
 } from '@apps-hub/media-core';
 import { Button, confirmAction, Group, Header, Notice, Screen, Segmented, Text, radius, space, useTheme } from '@apps-hub/ui';
 import { CompositionView, type CompositionViewHandle } from 'design-media';
@@ -11,7 +11,7 @@ import { AppState, View } from 'react-native';
 
 import { plainError } from '../src/media/errors';
 import { FreeSongs, type PickedSong } from '../src/media/FreeSongs';
-import { pickFiles, startJobs } from '../src/media/jobs';
+import { pickFiles, pickVideos, startJobs } from '../src/media/jobs';
 import { timeText } from '../src/media/tools';
 import { ClipStrip } from '../src/timeline/ClipStrip';
 import { droppedNote, dropUnreadable } from '../src/video/draft';
@@ -30,6 +30,10 @@ const loudnessOf = (v: number): Loudness => {
   const gaps = VOLUME_STEPS.map(s => Math.abs(s - v));
   return LOUDNESS[gaps.indexOf(Math.min(...gaps))].key;
 };
+
+const SHAPES: { key: VideoShape | 'filmed'; label: string }[] = [
+  { key: 'filmed', label: 'As filmed' }, { key: '9:16', label: 'Tall' }, { key: '1:1', label: 'Square' }, { key: '16:9', label: 'Wide' },
+];
 
 function Pair({ children }: { children: ReactNode }) {
   return <View style={{ flexDirection: 'row', gap: space.sm }}>{children}</View>;
@@ -90,8 +94,9 @@ export default function MakeAVideo() {
   async function add() {
     setError(null);
     setPlaying(false);
+    if (project.clips.length >= MAX_CLIPS) return setError(`A video can have up to ${MAX_CLIPS} clips.`);
     try {
-      const infos = await pickFiles(['video'], true);
+      const infos = await pickVideos(MAX_CLIPS - project.clips.length);
       let next = project;
       let skipped = 0;
       for (const info of infos) {
@@ -130,9 +135,9 @@ export default function MakeAVideo() {
     setPlaying(false);
     if (project.music.length >= MAX_MUSIC) throw new Error(`A video can have up to ${MAX_MUSIC} pieces of music.`);
     const id = newId();
-    const next = addMusic(project, { uri: song.uri, name: song.name, durationS: song.durationS }, id, headS);
-    if (next === project) throw new Error('There is no room for music here. Move the line to a place without music.');
-    setProject(next);
+    const added = addMusic(project, { uri: song.uri, name: song.name, durationS: song.durationS }, id, headS);
+    if (added === project) throw new Error('There is no room for music here. Move the line to a place without music.');
+    setProject(setMusicVolume(added, id, song.volume ?? 1));
     chooseMusic(id);
     setSongsOpen(false);
   }
@@ -260,6 +265,14 @@ export default function MakeAVideo() {
         </Pair>
       </View>
 
+      <Group title="Shape" footer="As filmed takes the shape of the first clip. A clip of another shape gets black bars, so nothing is cut off.">
+        <Segmented
+          options={SHAPES}
+          value={project.shape ?? 'filmed'}
+          onChange={k => edit({ ...project, shape: k === 'filmed' ? undefined : k })}
+          accessibilityLabel="Shape of the video"
+        />
+      </Group>
       <Group title="Sound" footer="Music comes from sound files on this phone or from free songs, and stops where the video ends.">
         {chosenClip && !chosenClip.source.hasAudio ? (
           <Text tone="muted">This clip has no sound of its own.</Text>
@@ -294,7 +307,7 @@ export default function MakeAVideo() {
         </Pair>
         <Pair>
           <Half label="Move here" disabled={!chosenMusic} onPress={() => edit(moveMusic(project, chosenMusic!.id, headS), 'Here the music would overlap other music or start at the very end. Move the line, then try again.')} accessibilityHint="The chosen music starts at the line" />
-          <Half label={songsOpen ? 'Hide free songs' : 'Free songs'} disabled={!loaded || !project.clips.length} onPress={() => setSongsOpen(o => !o)} accessibilityHint="Searches free songs from Freesound and adds one at the line" />
+          <Half label={songsOpen ? 'Hide free songs' : 'Free songs'} disabled={!loaded || !project.clips.length} onPress={() => setSongsOpen(o => !o)} accessibilityHint="Shows the songs in this app and a search for more, and adds one at the line" />
         </Pair>
       </View>
       {songsOpen ? <FreeSongs onPick={addFreeSong} /> : null}

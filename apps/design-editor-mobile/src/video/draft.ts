@@ -1,4 +1,4 @@
-import { emptyProject, parseDraft, type Project } from '@apps-hub/media-core';
+import { emptyProject, parseDraft, sourceFrom, type MediaInfo, type Project } from '@apps-hub/media-core';
 
 // A project with nothing in it is the same as no draft, so it is not kept on the phone.
 export const isBlank = (p: Project) => p.clips.length === 0 && p.music.length === 0;
@@ -15,6 +15,15 @@ export async function dropUnreadable(project: Project, readable: (uri: string) =
   if (!gone.size) return { project, dropped: 0 };
   const kept = <T extends { source: { uri: string } }>(xs: T[]) => xs.filter(x => !gone.has(x.source.uri));
   return { project: { ...project, clips: kept(project.clips), music: kept(project.music) }, dropped: gone.size };
+}
+
+// Drafts saved before 2026-12-27 hold tall clips as wide ones, so the size is taken from the file again.
+export function withSizes(project: Project, infos: MediaInfo[]): Project {
+  const real = new Map(infos.map(i => [i.id, sourceFrom(i)]));
+  return { ...project, clips: project.clips.map(c => {
+    const s = real.get(c.source.uri);
+    return s ? { ...c, source: { ...c.source, width: s.width, height: s.height } } : c;
+  }) };
 }
 
 export const restoreDraft = (text: string | undefined, readable: (uri: string) => Promise<boolean>) =>

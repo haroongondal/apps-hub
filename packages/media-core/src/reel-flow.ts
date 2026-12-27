@@ -2,8 +2,8 @@
 // the native module, the default title, which photos still need faces, and the photos and options the planner gets.
 import { windowText, type ReelQuery } from './reel.ts';
 import { pickReel, type LeftOut, type Picked } from './reel-pick.ts';
-import { BEAT_CONFIDENCE, PRESETS, reelPhotoCount, TITLE_MAX, type BeatGrid, type ReelLength, type ReelPhoto, type ReelPreset } from './reel-plan.ts';
-import { vecFromBase64, type Box, type NeverRules, type ReelCandidate } from './reel-score.ts';
+import { BEAT_CONFIDENCE, coverSize, FACE_MARGIN, inArea, PRESETS, reelPhotoCount, SIZES, TITLE_MAX, unionBox, type BeatGrid, type ReelLength, type ReelPhoto, type ReelPreset } from './reel-plan.ts';
+import { hardExclude, vecFromBase64, type Box, type NeverRules, type ReelCandidate } from './reel-score.ts';
 
 // What design-media's reelCandidates returns (RawReelCandidate in modules/design-media/src/index.ts).
 export interface RawCandidate {
@@ -15,6 +15,7 @@ export interface RawCandidate {
   verdict: ReelCandidate['verdict'];
   vec: string | null;
   faces: number[][] | null;
+  area: number[] | null; // the picture without black bars around it
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -37,6 +38,7 @@ export function fromRaw(r: RawCandidate): ReelCandidate {
     pixels: r.pixels ?? null, kinds: r.kinds ?? null, relevance: finite(r.relevance) ? r.relevance : null, verdict: r.verdict ?? null,
     vec: r.vec ? vecFromBase64(r.vec) : null,
     faces: boxesOf(r.faces),
+    area: boxesOf([r.area])?.[0] ?? null,
   };
 }
 
@@ -50,10 +52,17 @@ export function defaultTitle(text: string, q: ReelQuery): string {
   return t.slice(0, TITLE_MAX);
 }
 
-// Which picked photos have not been looked at for faces yet (the phone looks at these before planning).
-export const needFaces = (cands: ReelCandidate[], uris: string[]): string[] => {
+// How many left-out photos are looked at in one go, so the reel's own photos are never kept waiting long.
+const DOUBTED_AT_ONCE = 40;
+
+// Which photos have not been looked at for faces yet: the picked ones (the phone looks at these before planning), then those
+// left out for looking like a document that a face would bring back as a portrait.
+export const needFaces = (cands: ReelCandidate[], uris: string[], leftOut: LeftOut[] = []): string[] => {
   const by = new Map(cands.map(c => [c.uri, c]));
-  return uris.filter(u => by.get(u) && by.get(u)!.faces == null);
+  const unseen = (u: string) => !!by.get(u) && by.get(u)!.faces == null;
+  const why = (u: string, faces: Box[] | null) => hardExclude({ ...by.get(u)!, faces });
+  const doubted = leftOut.map(l => l.uri).filter(u => unseen(u) && why(u, null) === 'document' && why(u, [{ x: 0, y: 0, w: 1, h: 1 }]) !== 'document');
+  return [...uris.filter(unseen), ...doubted.slice(0, DOUBTED_AT_ONCE)];
 };
 
 // Faces the phone found, put on the candidates.
@@ -62,10 +71,66 @@ export function withFaces(cands: ReelCandidate[], found: { uri: string; faces: n
   return cands.map(c => (by.has(c.uri) ? { ...c, faces: by.get(c.uri)! } : c));
 }
 
-export const reelPhotos = (cands: ReelCandidate[], picks: string[]): ReelPhoto[] => {
-  const by = new Map(cands.map(c => [c.uri, c]));
-  return picks.flatMap(u => { const c = by.get(u); return c ? [{ uri: c.uri, width: c.width, height: c.height, faces: c.faces ?? [] }] : []; });
+// What the owner did to a photo in its sheet. focus: the point to keep in view, in shares of the photo as it is stored.
+export type Turn = 0 | 90 | 180 | 270; // clockwise
+export interface PhotoEdit { turn?: Turn; focus?: { x: number; y: number } }
+export type PhotoEdits = Record<string, PhotoEdit>;
+interface Frame { width: number; height: number }
+
+// A copy the phone makes (design-media reelCopy): the picture without its bars, turned, and for `fit` whole inside the frame
+// over a blurred copy of itself. copies holds what came back by key, null when it could not be made.
+export interface CopyAsk { key: string; uri: string; turn: Turn; area: number[] | null; fit: Frame | null }
+export type PhotoCopies = Record<string, { uri: string; width: number; height: number } | null>;
+
+const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 };
+const turnBox = (b: Box, turn: Turn): Box =>
+  turn === 90 ? { x: 1 - b.y - b.h, y: b.x, w: b.h, h: b.w } : turn === 180 ? { x: 1 - b.x - b.w, y: 1 - b.y - b.h, w: b.w, h: b.h }
+    : turn === 270 ? { x: b.y, y: 1 - b.x - b.w, w: b.h, h: b.w } : b;
+const turnedSize = (w: number, h: number, turn: Turn) => (turn % 180 ? { width: h, height: w } : { width: w, height: h });
+// Where a picture shown whole sits in a frame.
+const containBox = (p: Frame, f: Frame): Box => {
+  const k = Math.min(f.width / p.width, f.height / p.height), w = (p.width * k) / f.width, h = (p.height * k) / f.height;
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
 };
+
+function copyAsk(c: ReelCandidate, e: PhotoEdit, frame: Frame): CopyAsk | null {
+  const turn = e.turn ?? 0, a = c.area ?? WHOLE;
+  const p = turnedSize(c.width * a.w, c.height * a.h, turn);
+  const faces = (c.faces ?? []).map(f => turnBox(inArea(f, a), turn)), group = unionBox(faces), cover = coverSize(p.width, p.height, frame.width, frame.height);
+  // Several people who do not fit in the frame's crop are shown whole, unless the owner chose what to keep in view.
+  const cut = !e.focus && faces.length > 1 && (group!.w > cover.w * (1 - 2 * FACE_MARGIN) || group!.h > cover.h * (1 - 2 * FACE_MARGIN));
+  if (!turn && !cut) return null;
+  const fit = cut ? { width: frame.width, height: frame.height } : null;
+  return { key: [c.uri, turn, fit ? `${fit.width}x${fit.height}` : ''].join('|'), uri: c.uri, turn, area: c.area ? [a.x, a.y, a.w, a.h] : null, fit };
+}
+
+const pickedOf = (cands: ReelCandidate[], picks: string[]) => { const by = new Map(cands.map(c => [c.uri, c])); return picks.flatMap(u => by.get(u) ?? []); };
+
+export const copiesNeeded = (cands: ReelCandidate[], picks: string[], frame: Frame, edits: PhotoEdits): CopyAsk[] =>
+  pickedOf(cands, picks).flatMap(c => copyAsk(c, edits[c.uri] ?? {}, frame) ?? []);
+
+export const reelPhotos = (cands: ReelCandidate[], picks: string[], frame: Frame = SIZES.reel, edits: PhotoEdits = {}, copies: PhotoCopies = {}): ReelPhoto[] =>
+  pickedOf(cands, picks).map(c => {
+    const e = edits[c.uri] ?? {}, ask = copyAsk(c, e, frame), copy = ask && copies[ask.key];
+    const faces = e.focus ? [] : c.faces ?? [], focus = e.focus ? { ...e.focus, w: 0, h: 0 } : null;
+    if (!ask || !copy) return { uri: c.uri, width: c.width, height: c.height, faces, salient: focus, area: c.area };
+    const a = c.area ?? WHOLE, at = ask.fit ? containBox(turnedSize(c.width * a.w, c.height * a.h, ask.turn), ask.fit) : WHOLE;
+    const onCopy = (b: Box): Box => { const t = turnBox(inArea(b, a), ask.turn); return { x: at.x + t.x * at.w, y: at.y + t.y * at.h, w: t.w * at.w, h: t.h * at.h }; };
+    return { uri: copy.uri, width: copy.width, height: copy.height, faces: faces.map(onCopy), salient: focus && onCopy(focus) };
+  });
+
+// The sheet shows the photo whole in a square of `side`, turned: a tap there as a point of the photo, and back.
+const unturn = (t: Turn) => ((360 - t) % 360) as Turn;
+export function focusAt(tapX: number, tapY: number, side: number, c: ReelCandidate, turn: Turn): { x: number; y: number } {
+  const at = containBox(turnedSize(c.width, c.height, turn), { width: side, height: side });
+  const share = (v: number, from: number, size: number) => Math.min(1, Math.max(0, (v / side - from) / size));
+  const { x, y } = turnBox({ x: share(tapX, at.x, at.w), y: share(tapY, at.y, at.h), w: 0, h: 0 }, unturn(turn));
+  return { x, y };
+}
+export function markAt(focus: { x: number; y: number }, side: number, c: ReelCandidate, turn: Turn): { x: number; y: number } {
+  const at = containBox(turnedSize(c.width, c.height, turn), { width: side, height: side }), t = turnBox({ ...focus, w: 0, h: 0 }, turn);
+  return { x: (at.x + t.x * at.w) * side, y: (at.y + t.y * at.h) * side };
+}
 
 // The picks for a preset and length: as many as the reel wants, at least 6 when there are 6.
 export function pickFor(cands: ReelCandidate[], preset: ReelPreset, length: ReelLength, o: { rules?: NeverRules; removed?: string[]; forced?: string[]; seed?: number }): Picked {

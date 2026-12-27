@@ -4,11 +4,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 // What the reel picker measured on each photo, kept in files/reel-signals.txt so a photo is read once: one line per
-// photo, "id modified camera sharpness paper colour edges rhythm flat [faces]". A line for a photo whose modified time
+// photo, "id modified camera sharpness paper colour edges rhythm flat [faces [area]]", ? for faces not looked for yet. A line for a photo whose modified time
 // changed is measured again. The file is the app's own, but it is still read as untrusted: a bad line is skipped.
 data class ReelMeasure(
   val camera: Boolean, val sharpness: Double, val pixels: PixelSignals,
   val faces: List<FaceBox>? = null, // null until faces were looked for
+  val area: FaceBox? = null, // the picture without the black bars baked in around it; null when there are none
 )
 
 // A face as shares of the photo's displayed width and height (top-left origin).
@@ -24,10 +25,13 @@ object ReelCache {
       val p = m.pixels
       append(id).append(' ').append(modified).append(' ').append(if (m.camera) 1 else 0).append(' ').append(f(m.sharpness))
       for (x in listOf(p.paper, p.colour, p.edges, p.rhythm, p.flat)) append(' ').append(f(x))
-      m.faces?.let { fs -> append(' ').append(if (fs.isEmpty()) "-" else fs.joinToString(";") { b -> listOf(b.x, b.y, b.w, b.h).joinToString(",") { f(it) } }) }
+      if (m.faces != null || m.area != null) append(' ').append(m.faces?.let { fs -> if (fs.isEmpty()) "-" else fs.joinToString(";", transform = ::box) } ?: "?")
+      m.area?.let { append(' ').append(box(it)) }
       append('\n')
     }
   }
+
+  private fun box(b: FaceBox) = listOf(b.x, b.y, b.w, b.h).joinToString(",") { f(it) }
 
   private fun f(v: Double) = "%.4f".format(java.util.Locale.ROOT, v)
 
@@ -36,14 +40,15 @@ object ReelCache {
     val out = HashMap<Long, Pair<Long, ReelMeasure>>()
     for (line in text.lineSequence().take(MAX_LINES)) {
       val parts = line.trim().split(' ')
-      if (parts.size != 9 && parts.size != 10) continue
+      if (parts.size !in 9..11) continue
       val id = parts[0].toLongOrNull() ?: continue
       val modified = parts[1].toLongOrNull() ?: continue
       val nums = parts.subList(3, 9).map { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() } }
       if (nums.any { it == null } || parts[2] !in setOf("0", "1")) continue
       val n = nums.map { it!! }
-      val faces = if (parts.size == 10) parseFaces(parts[9]) ?: continue else null
-      out[id] = modified to ReelMeasure(parts[2] == "1", n[0], PixelSignals(n[1], n[2], n[3], n[4], n[5]), faces)
+      val faces = if (parts.size > 9 && parts[9] != "?") parseFaces(parts[9]) ?: continue else null
+      val area = if (parts.size == 11) parseFaces(parts[10])?.singleOrNull() ?: continue else null
+      out[id] = modified to ReelMeasure(parts[2] == "1", n[0], PixelSignals(n[1], n[2], n[3], n[4], n[5]), faces, area)
     }
     return out
   }

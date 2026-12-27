@@ -34,8 +34,8 @@ export interface PresetSpec {
 export const PRESETS: Record<ReelPreset, PresetSpec> = {
   calm: {
     label: 'Calm', shotS: 3.5, pattern: [1], beats: [8, 4], heroBeats: 8, zoom: 1.08, ease: 'inout',
-    transitions: ['crossfade', 'dip-white'], transitionS: { crossfade: 0.8, 'dip-white': 0.7 },
-    look: 'warm', fps: 30, font: 'atkinson', titleS: 2.5, outroColor: 'white', maxSpeed: 0.06,
+    transitions: ['crossfade', 'zoom'], transitionS: { crossfade: 0.8, zoom: 0.8 },
+    look: 'warm', fps: 30, font: 'atkinson', titleS: 2.5, outroColor: 'black', maxSpeed: 0.06,
   },
   upbeat: {
     label: 'Upbeat', shotS: 1, pattern: [2, 1, 0.75, 1.25, 1, 0.75, 1.25], beats: [2, 1, 1, 2], heroBeats: 4, zoom: 1.15, ease: 'out',
@@ -44,7 +44,7 @@ export const PRESETS: Record<ReelPreset, PresetSpec> = {
   },
   cinematic: {
     label: 'Cinematic', shotS: 2.5, pattern: [1.4, 1], beats: [4], heroBeats: 8, zoom: 1.1, ease: 'inout',
-    transitions: ['dip-black', 'crossfade', 'zoom'], transitionS: { 'dip-black': 0.8, crossfade: 0.7, zoom: 0.5 },
+    transitions: ['crossfade', 'zoom'], transitionS: { crossfade: 0.7, zoom: 0.5 },
     look: 'film', fps: 30, font: 'playfair', titleS: 2.5, outroColor: 'black', maxSpeed: 0.08,
   },
 };
@@ -75,9 +75,11 @@ export const SUB_MAX = 40;
 // The song's beats, from the phone's beat finder (design-media core/Beats.kt). Times are seconds in the song file.
 export interface BeatGrid { bpm: number; beats: number[]; downbeat: number; confidence: number; bestStartS: number }
 
-export interface ReelPhoto { uri: string; width: number; height: number; faces?: Box[] | null; salient?: { x: number; y: number } | null }
+// salient: the point the owner chose to keep in view. area: the picture without the black bars baked in around it. Everything is
+// in shares of the whole photo.
+export interface ReelPhoto { uri: string; width: number; height: number; faces?: Box[] | null; salient?: { x: number; y: number } | null; area?: Box | null }
 
-export interface ReelSong { uri: string; name: string; durationS: number; grid?: BeatGrid | null; fromStart?: boolean }
+export interface ReelSong { uri: string; name: string; durationS: number; grid?: BeatGrid | null; fromStart?: boolean; volume?: number }
 
 export interface ReelOptions {
   preset: ReelPreset;
@@ -146,6 +148,15 @@ export function facesKept(r: Rect, faces: Box[]): boolean {
   return faces.every(f => f.x >= r.x + mx && f.y >= r.y + my && f.x + f.w <= r.x + r.w - mx && f.y + f.h <= r.y + r.h - my);
 }
 
+// A photo with black bars is planned as its picture alone; onWhole puts the crop back on the whole photo.
+export const inArea = <T extends { x: number; y: number; w?: number; h?: number }>(b: T, a: Box): T =>
+  ({ ...b, x: (b.x - a.x) / a.w, y: (b.y - a.y) / a.h, ...(b.w === undefined ? {} : { w: b.w / a.w, h: b.h! / a.h }) });
+const pictureOf = (p: ReelPhoto): ReelPhoto => {
+  const a = p.area;
+  return a ? { uri: p.uri, width: p.width * a.w, height: p.height * a.h, faces: p.faces?.map(f => inArea(f, a)), salient: p.salient && inArea(p.salient, a) } : p;
+};
+const onWhole = (r: Rect, a?: Box | null): Rect => (a ? { x: a.x + r.x * a.w, y: a.y + r.y * a.h, w: r.w * a.w, h: r.h * a.h } : r);
+
 export type Motion = 'in' | 'out' | 'pan-right' | 'pan-left' | 'rise';
 
 export interface ShotMotion { from: Rect; to: Rect; motion: Motion }
@@ -171,8 +182,9 @@ export function shotMotion(photo: ReelPhoto, frameW: number, frameH: number, dur
   const { size, faces, group, focus, base } = restCrop(photo, frameW, frameH);
   const roomX = 1 - size.w, roomY = 1 - size.h;
   const options: Motion[] = [];
-  if (roomX > 0.15) options.push('pan-right', 'pan-left');
-  if (roomY > 0.15) options.push('rise');
+  // Pans and rises run between the photo's edges, away from a point the owner chose; zooming about it keeps it on screen.
+  if (roomX > 0.15 && !photo.salient) options.push('pan-right', 'pan-left');
+  if (roomY > 0.15 && !photo.salient) options.push('rise');
   options.push('in', 'out');
   const usable = options.filter(m => m !== prev);
   // A wide photo whose faces do not fit the frame pans across them in reading order.
@@ -212,7 +224,7 @@ export function shotMotion(photo: ReelPhoto, frameW: number, frameH: number, dur
 
 const frameRound = (t: number, fps: number) => Math.round(t * fps) / fps;
 
-// The phone's safe retry (core/Reel.kt Reel.safe) swaps overlays for dips itself; the planner always plans the preset's own.
+// The phone's safe retry (core/Reel.kt Reel.safe) swaps overlays for cuts itself; the planner always plans the preset's own.
 function pickTransitions(n: number, spec: PresetSpec, pick: () => number, first: ReelTransitionKind | null, onBeat: boolean): ReelTransitionKind[] {
   const pool = onBeat && spec.beatTransitions ? spec.beatTransitions : spec.transitions;
   const kinds = [...new Set(pool)].slice(0, 3);
@@ -305,6 +317,39 @@ export function beatTiming(grid: BeatGrid, songS: number, photos: number, spec: 
   return { cuts, total, musicStartS: s0, onBeat: true };
 }
 
+// ---- music that fills the reel: a song that ends first starts again ----
+
+const MAX_PIECES = 20;
+const SEAM_ROOM_S = 2; // how far a reel on the beat may run past the length asked for
+
+// The beats of a song played over and over. Beats next to the seam are left out where they would crowd it or shift the bars. A
+// song whose beats stop well before its end (only the first 3 minutes are looked at) keeps the beats it has.
+function repeatBeats(g: BeatGrid, songS: number): BeatGrid {
+  const once = g.beats.filter(b => b >= 0 && b <= songS).sort((a, b) => a - b);
+  if (once.length < 16 || songS - once[once.length - 1] > 4) return g;
+  const beats = [...once];
+  for (let at = songS; at < songS + MAX_REEL_S; at += songS) {
+    if (at + once[0] - beats[beats.length - 1] < 30 / g.bpm) beats.pop();
+    beats.push(...once.slice(beats.length % 4).map(b => b + at));
+  }
+  return { ...g, beats };
+}
+
+// The song from startS on, and from its beginning again as often as the reel needs. Whole milliseconds, so the phone finds no
+// gap between two pieces.
+function musicPieces(song: ReelSong, startS: number, totalS: number): ComposeMusic[] {
+  const songMs = Math.floor(song.durationS * 1000 + 1e-6), pieces: ComposeMusic[] = [];
+  let inMs = Math.round(Math.min(Math.max(0, startS), Math.max(0, song.durationS - 1)) * 1000), atMs = 0, left = Math.round(totalS * 1000);
+  while (left >= 500 && songMs - inMs >= 500 && pieces.length < MAX_PIECES) {
+    const ms = Math.min(left, songMs - inMs);
+    pieces.push({ uri: song.uri, name: song.name, inS: inMs / 1000, outS: (inMs + ms) / 1000, startS: atMs / 1000, volume: song.volume ?? 1 });
+    atMs += ms; left -= ms; inMs = 0;
+  }
+  return pieces;
+}
+
+const musicLength = (m: ComposeMusic[]) => (m.length ? m[m.length - 1].startS + m[m.length - 1].outS - m[m.length - 1].inS - m[0].startS : 0);
+
 const cleanText = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 export function planReel(photos: ReelPhoto[], o: ReelOptions): ReelPlanned {
@@ -322,12 +367,15 @@ export function planReel(photos: ReelPhoto[], o: ReelOptions): ReelPlanned {
   const n = wantS === null ? photos.length : Math.min(photos.length, Math.max(1, Math.floor((wantS - titleS) / Math.max(MIN_SHOT_S, spec.shotS / 2))));
   const song = o.song ?? null;
 
-  let timing: Timing | null = song?.grid ? beatTiming(song.grid, song.durationS, n, spec, wantS, hasTitle, !!song.fromStart) : null;
+  // The best part starts the music, but early enough that a song long enough for the reel does not run out.
+  const spare = (song?.durationS ?? 0) - (wantS ?? titleS + spec.shotS * n) - SEAM_ROOM_S;
+  const grid = song?.grid ? { ...repeatBeats(song.grid, song.durationS), bestStartS: Math.min(song.grid.bestStartS, spare >= 0 ? spare : Infinity) } : null;
+  let timing: Timing | null = grid ? beatTiming(grid, Infinity, n, spec, wantS, hasTitle, !!song!.fromStart) : null;
   if (!timing) {
     const perShot = clamp(wantS === null ? spec.shotS : (wantS - titleS) / n, MIN_SHOT_S, MAX_SHOT_S);
     const total = Math.min(MAX_REEL_S, titleS + perShot * n);
     const cuts = [...(hasTitle ? [titleS] : []), ...evenEnds(n, titleS, total, spec)];
-    timing = { cuts, total, musicStartS: song && !song.fromStart ? song.grid?.bestStartS ?? 0 : 0, onBeat: false };
+    timing = { cuts, total, musicStartS: song?.fromStart ? 0 : grid?.bestStartS ?? 0, onBeat: false };
   }
   // Every cut on a frame; every shot at least MIN_SHOT_S.
   const ends = timing.cuts.map(t => frameRound(t, fps));
@@ -362,27 +410,19 @@ export function planReel(photos: ReelPhoto[], o: ReelOptions): ReelPlanned {
   const shots = shotList.map(s => {
     if (s.title) {
       // The title card holds the hero photo almost still, faces in view, under the words.
-      const { base: r, focus } = restCrop(s.photo, width, height);
+      const { base: r, focus } = restCrop(pictureOf(s.photo), width, height);
       const m = zoomAbout(r, 1.04, focus);
-      return { from: wire(r), to: wire(m), ease: 'linear' as ReelEase, title: true as const };
+      return { from: wire(onWhole(r, s.photo.area)), to: wire(onWhole(m, s.photo.area)), ease: 'linear' as ReelEase, title: true as const };
     }
-    const m = shotMotion(s.photo, width, height, s.durS, spec, prev, pick);
+    const m = shotMotion(pictureOf(s.photo), width, height, s.durS, spec, prev, pick);
     prev = m.motion;
-    return { from: wire(m.from), to: wire(m.to), ease: spec.ease };
+    return { from: wire(onWhole(m.from, s.photo.area)), to: wire(onWhole(m.to, s.photo.area)), ease: spec.ease };
   });
   const clips: ComposeClip[] = shotList.map((s, i) => ({
     uri: s.photo.uri, name: s.title ? 'Title' : `Photo ${i + (hasTitle ? 0 : 1)}`, inS: 0, outS: s.durS, hasAudio: false, volume: 1, still: true,
   }));
-  const music: ComposeMusic[] = [];
-  let fadeOutS = 0;
-  if (song) {
-    const inS = Math.min(Math.max(0, timing.musicStartS), Math.max(0, song.durationS - 1));
-    const outS = Math.min(song.durationS, inS + total);
-    if (outS - inS >= 0.5) {
-      music.push({ uri: song.uri, name: song.name, inS: +inS.toFixed(3), outS: +outS.toFixed(3), startS: 0, volume: 1 });
-      fadeOutS = Math.min(FADE_OUT_S, (outS - inS) / 3);
-    }
-  }
+  const music = song ? musicPieces(song, timing.musicStartS, total) : [];
+  const fadeOutS = Math.min(FADE_OUT_S, musicLength(music) / 3);
   const outro = o.outro !== false ? { durS: frameRound(Math.min(OUTRO_S, 0.5 * shotsS[shotsS.length - 1]), fps), color: spec.outroColor } : undefined;
   const reel: ReelBlock = {
     version: 1,
@@ -440,7 +480,7 @@ export interface FrameLayer { shot: number; rect: Rect; alpha: number; dx: numbe
 export interface ReelFrame {
   base: FrameLayer; // the shot playing
   over: FrameLayer | null; // the next shot's first frame coming in (crossfade, slide, zoom)
-  tint: { color: 'black' | 'white'; amount: number } | null; // a dip or the ending
+  tint: { color: 'black' | 'white'; amount: number } | null; // a whip's lift or the ending
   title: { alpha: number; rise: number } | null;
   shotStartS: number;
 }
@@ -469,7 +509,6 @@ export function reelFrameAt(plan: ComposePlan, t: number): ReelFrame {
   let over: FrameLayer | null = null;
   let tint: ReelFrame['tint'] = null;
   const out = reel.transitions[i];
-  const into = i > 0 ? reel.transitions[i - 1] : null;
   if (out && out.durS > 0 && local > dur - out.durS) {
     const u = (local - (dur - out.durS)) / out.durS; // 0..1 across the transition
     const next: FrameLayer = { shot: i + 1, rect: rectOf(reel.shots[i + 1].from), alpha: 1, dx: 0, scale: 1, blur: 0 };
@@ -481,10 +520,6 @@ export function reelFrameAt(plan: ComposePlan, t: number): ReelFrame {
       over = { ...next, dx: 1 - ease('inout', u), blur: u > 0.15 && u < 0.85 ? 1 : 0 };
       if (Math.abs(local - (dur - out.durS / 2)) < 1 / plan.fps) tint = { color: 'white', amount: WHIP_LIFT };
     }
-    if (out.kind === 'dip-black' || out.kind === 'dip-white') tint = { color: out.kind === 'dip-white' ? 'white' : 'black', amount: Math.min(1, 2 * u) };
-  }
-  if (into && (into.kind === 'dip-black' || into.kind === 'dip-white') && into.durS > 0 && local < into.durS / 2) {
-    tint = { color: into.kind === 'dip-white' ? 'white' : 'black', amount: 1 - local / (into.durS / 2) };
   }
   const outro = reel.outro;
   if (outro && i === plan.clips.length - 1 && local > dur - outro.durS) {
@@ -500,12 +535,12 @@ export function reelFrameAt(plan: ComposePlan, t: number): ReelFrame {
   return { base, over, tint, title, shotStartS: starts[i] };
 }
 
-// The music's gain at a moment of the reel: a fade in at the start and a fade out that ends with the music.
+// The music's gain at a moment of the reel: a fade in at the start and a fade out that ends with the music. A song that starts
+// again is one stretch of music: it does not fade there.
 export function musicGainAt(plan: ComposePlan, t: number): number {
-  const m = plan.music[0];
   const r = plan.reel;
-  if (!m || !r) return 1;
-  const len = m.outS - m.inS;
+  if (!plan.music.length || !r) return 1;
+  const len = musicLength(plan.music);
   if (t < 0 || t > len) return 0;
   const fin = r.fadeInS > 0 ? Math.min(1, t / r.fadeInS) : 1;
   const fout = r.fadeOutS > 0 ? Math.min(1, (len - t) / r.fadeOutS) : 1;

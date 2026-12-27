@@ -5,7 +5,8 @@
   "results": [
     {
       "id": 101,
-      "name": "Calm loop",
+      "name": "Calm_loop.wav",
+      "tags": ["loop", "music", "relaxing"],
       "duration": 92.4,
       "license": "http://creativecommons.org/publicdomain/zero/1.0/",
       "previews": { "preview-hq-mp3": "https://cdn.freesound.org/previews/101/101_1-hq.mp3", "preview-lq-mp3": "https://cdn.freesound.org/previews/101/101_1-lq.mp3" }

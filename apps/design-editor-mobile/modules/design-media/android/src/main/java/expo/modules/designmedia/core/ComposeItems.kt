@@ -28,6 +28,15 @@ fun musicItems(plan: ComposePlan): List<MusicSpec> {
   }
 }
 
+// Where each piece starts, counted from the start of the first one.
+fun pieceStarts(specs: List<MusicSpec>): List<Long> {
+  var at = 0L
+  return specs.mapIndexed { i, s ->
+    if (i > 0) at += s.gapBeforeUs
+    at.also { at += s.endUs - s.startUs }
+  }
+}
+
 // A silent clip among clips with sound, or under music, needs a silent track, or the sequence has a gap in its sound.
 fun forceAudio(plan: ComposePlan): Boolean = plan.clips.any { it.hasAudio } || plan.music.isNotEmpty()
 

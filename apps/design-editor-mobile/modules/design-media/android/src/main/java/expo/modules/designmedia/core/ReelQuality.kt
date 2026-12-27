@@ -1,7 +1,7 @@
 package expo.modules.designmedia.core
 
 // What a reel needs from Clean up: which photos are blurry or dark (the Clean up thresholds, never the owner's
-// slider), and which copy or look-alike group a photo is in. Dismissals are ignored: "Not a mistake" in Clean up
+// slider), and which copy or look-alike group a photo is in. Dismissals are ignored: "Keep all" in Clean up
 // does not make a blurry photo sharp. Screenshots are not judged here.
 data class ReelFlag(val id: Long, val blurry: Boolean, val dark: Boolean, val group: String?, val best: Boolean)
 

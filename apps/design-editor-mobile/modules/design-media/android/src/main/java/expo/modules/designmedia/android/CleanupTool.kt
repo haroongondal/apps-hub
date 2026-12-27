@@ -17,6 +17,7 @@ import expo.modules.designmedia.core.CleanupStores
 import expo.modules.designmedia.core.LOOKALIKE_DEFAULT
 import expo.modules.designmedia.core.LOOKALIKE_STRICT
 import expo.modules.designmedia.core.PhotoIndexFile
+import expo.modules.designmedia.core.ReelPrompts
 import expo.modules.designmedia.core.TRASH_KEEP_MS
 import expo.modules.designmedia.core.cleanupGroups
 import expo.modules.designmedia.core.galleryImageId
@@ -48,8 +49,12 @@ object CleanupTool {
     val rows = PhotoIndexFile.read(File(ctx.filesDir, "photo-index.bin"))
     val meta = gallery(ctx)
     // Joining against live rows drops photos already trashed or deleted since the last scan.
+    // Only a soft photo can be taken for a blurry one, so only those are checked for being a photo of an old print.
+    val soft = rows.filter { it.scores.laplacian < BLUR_MAX }
+    val vectors = if (soft.isEmpty()) null else runCatching { ReelCandidates.prompts(ctx) }.getOrNull()
+    val prints = if (vectors == null) emptySet() else soft.filter { ReelPrompts.isPrint(ReelPrompts.photoUnit(it.vec), vectors) }.mapTo(HashSet()) { it.key.id }
     val photos = rows.mapNotNull { r ->
-      meta[r.key.id]?.let { CleanupPhoto(r.key.id, r.vec, r.scores, it.bytes, it.takenAt, it.pixels, it.path) }
+      meta[r.key.id]?.let { CleanupPhoto(r.key.id, r.vec, r.scores, it.bytes, it.takenAt, it.pixels, it.path, r.key.id in prints) }
     }
     val dismissed = dismissals(ctx).all().mapNotNullTo(HashSet()) { (wire, id) -> kindOf(wire)?.let { it to id } }
     val opts = CleanupOptions(

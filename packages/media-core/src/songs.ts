@@ -1,22 +1,21 @@
 // Only CC0 sounds: no credit is owed, so the app never has to print one.
 // The query is built by hand: React Native's URL polyfill is incomplete.
 export const FREESOUND_SEARCH_URL = 'https://freesound.org/apiv2/search/';
-export const SONG_MIN_S = 15;
+export const SONG_MIN_S = 30;
 export const SONG_MAX_S = 600;
 const PAGE_SIZE = 15;
-// An empty search lists the most downloaded sounds tagged "music", so the panel opens on songs rather than effects.
+// Freesound is mostly sound effects, so only sounds tagged "music" are listed; an empty search lists the most downloaded.
 const POPULAR_QUERY = 'music';
-const POPULAR_TAG = 'tag:music';
 
-export interface SongHit { id: number; name: string; durationS: number; previewUrl: string }
+export interface SongHit { id: number; name: string; mood: string | null; durationS: number; previewUrl: string }
 export interface SongPage { hits: SongHit[]; hasMore: boolean }
 
 export function songSearchUrl(query: string, token: string, page: number): string {
   const typed = query.trim();
-  const filter = `license:"Creative Commons 0" duration:[${SONG_MIN_S} TO ${SONG_MAX_S}]${typed ? '' : ` ${POPULAR_TAG}`}`;
+  const filter = `license:"Creative Commons 0" duration:[${SONG_MIN_S} TO ${SONG_MAX_S}] tag:music`;
   const params: [string, string][] = [
     ['query', typed || POPULAR_QUERY], ['token', token.trim()], ['filter', filter],
-    ['fields', 'id,name,duration,license,previews'], ['page', String(page)], ['page_size', String(PAGE_SIZE)],
+    ['fields', 'id,name,duration,license,previews,tags'], ['page', String(page)], ['page_size', String(PAGE_SIZE)],
   ];
   if (!typed) params.push(['sort', 'downloads_desc']);
   return `${FREESOUND_SEARCH_URL}?${params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
@@ -42,6 +41,25 @@ export function songKeyFrom(text: unknown): string | null {
   return /^[A-Za-z0-9]{20,64}$/.test(t) ? t : null;
 }
 
+// Many songs are named after their file ("NewsReportMusic.wav"): read as words. A name with spaces was written by a person.
+export function songTitle(raw: string): string {
+  const bare = raw.replace(/\.(wav|mp3|ogg|flac|aiff?|m4a)$/i, '').trim();
+  const words = /\s/.test(bare) ? bare
+    : bare.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().replace(/ [A-Z][a-z]+/g, w => w.toLowerCase());
+  return words ? words[0].toUpperCase() + words.slice(1) : raw;
+}
+
+const MOODS: [string, RegExp][] = [
+  ['Calm', /^(calm|relax(ed|ing)?|ambient|chill|peaceful|soft|meditation|lo-?fi)$/i],
+  ['Happy', /^(happy|upbeat|fun|cheerful|joyful|uplifting)$/i],
+  ['Dramatic', /^(epic|cinematic|dramatic|orchestral|trailer|suspense|tense|dark)$/i],
+  ['Sad', /^(sad|melanchol(y|ic)|emotional)$/i],
+  ['Lively', /^(energetic|dance|techno|house|rock|funk|edm)$/i],
+];
+
+export const songMood = (tags: unknown): string | null =>
+  Array.isArray(tags) ? MOODS.find(([, is]) => tags.some(t => typeof t === 'string' && is.test(t)))?.[0] ?? null : null;
+
 export function parseSongPage(json: unknown): SongPage {
   if (typeof json !== 'object' || json === null) return { hits: [], hasMore: false };
   const body = json as { results?: unknown; next?: unknown };
@@ -56,7 +74,7 @@ export function parseSongPage(json: unknown): SongPage {
     if (typeof s.id !== 'number' || !Number.isInteger(s.id) || typeof s.name !== 'string') continue;
     if (!isCc0(s.license) || !(durationS > 0)) continue;
     if (!isFreesoundUrl(preview)) continue;
-    hits.push({ id: s.id, name: s.name, durationS, previewUrl: preview });
+    hits.push({ id: s.id, name: songTitle(s.name), mood: songMood(s.tags), durationS, previewUrl: preview });
   }
   return { hits, hasMore: typeof body.next === 'string' && body.next !== '' };
 }

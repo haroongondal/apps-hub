@@ -51,6 +51,30 @@ class ReelSignalsTest {
     }
   }
 
+  // A picture with black bars of the given sizes baked in around it, a little noise in the black as JPEG leaves it.
+  private fun barred(top: Int, bottom: Int, side: Int): IntArray {
+    val px = photo(3)
+    val r = Random(5)
+    return IntArray(W * H) { i ->
+      val x = i % W; val y = i / W
+      if (y < top || y >= H - bottom || x < side || x >= W - side) r.nextInt(0, 14).let { rgb(it, it, it) } else px[i]
+    }
+  }
+
+  @Test fun blackBarsBakedIntoAPhotoAreFound() {
+    val b = ReelSignals.picture(barred(50, 51, 0), W, H)!!
+    assertTrue("$b", b.x == 0.0 && b.w == 1.0 && b.y * H in 50.0..52.0 && (b.y + b.h) * H in 203.0..205.0)
+    val s = ReelSignals.picture(barred(0, 0, 30), W, H)!!
+    assertTrue("$s", s.y == 0.0 && s.h == 1.0 && s.x * W in 30.0..32.0)
+  }
+
+  @Test fun aPhotoThatIsOnlyDarkSomewhereHasNoBars() {
+    assertNull(ReelSignals.picture(photo(1), W, H))
+    assertNull("a night sky over a lit street", ReelSignals.picture(barred(90, 0, 0), W, H))
+    assertNull("dark at both ends, but not alike", ReelSignals.picture(barred(80, 20, 0), W, H))
+    assertNull("a black picture", ReelSignals.picture(IntArray(W * H) { rgb(3, 3, 3) }, W, H))
+  }
+
   @Test fun aPrintedPageIsPaperWithTextRhythmAndLittleColour() {
     for (seed in 1..5) {
       val s = ReelSignals.of(page(seed), W, H)
@@ -105,7 +129,7 @@ class ReelSignalsTest {
 
 class ReelPromptsTest {
   @Test fun theTableHasEveryKindFromTheSpecAndAStableHash() {
-    assertEquals(30, ReelPrompts.PROMPTS.size)
+    assertEquals(29, ReelPrompts.PROMPTS.size)
     assertEquals(ReelPrompts.PROMPTS.size, ReelPrompts.KIND_OF.size)
     assertTrue(ReelPrompts.KIND_OF.toSet() == ReelPrompts.KINDS.toSet())
     assertEquals(ReelPrompts.tableHash(), ReelPrompts.tableHash())
@@ -122,10 +146,31 @@ class ReelPromptsTest {
     val k = ReelPrompts.kindScores(receipt, prompts)
     assertEquals(1.0, k.values.sum(), 1e-9)
     assertTrue("$k", k.getValue("document") > 0.9)
-    val idCard = ReelPrompts.photoUnit(ByteArray(64) { if (it == ReelPrompts.PROMPTS.indexOf("a photo of an ID card")) 90 else 3 })
-    assertTrue("other counts as a document", ReelPrompts.kindScores(idCard, prompts).getValue("document") > 0.9)
+    assertTrue("a whiteboard counts as a document", ReelPrompts.kindScores(near("a whiteboard" to 90), prompts).getValue("document") > 0.9)
     val beach = ReelPrompts.photoUnit(ByteArray(64) { if (it == ReelPrompts.PROMPTS.indexOf("a beach")) 90 else 3 })
     assertTrue(ReelPrompts.kindScores(beach, prompts).getValue("place") > 0.9)
+  }
+
+  // A made-up photo's closeness to some prompts; one the table does not ask about cannot count.
+  private fun near(vararg closeness: Pair<String, Int>) = ReelPrompts.photoUnit(ByteArray(64).also { v ->
+    for ((prompt, c) in closeness) ReelPrompts.PROMPTS.indexOf(prompt).takeIf { it >= 0 }?.let { v[it] = c.toByte() }
+  })
+
+  // An ID card shows a face, so one person looking at the camera is close to it: such portraits were left out as documents.
+  @Test fun aPortraitAlmostAsCloseToAnIdCardAsToASelfieIsPeople() {
+    val k = ReelPrompts.kindScores(near("a photo of an ID card" to 63, "a selfie" to 60), axes())
+    assertTrue("$k", k.getValue("people") > 0.9 && k.getValue("document") < 0.1)
+  }
+
+  // Every text vector the phone makes: the reel's prompts, then the ones that tell a photo of an old print.
+  private fun everyAxis() = ReelPrompts.ALL.indices.map { i -> FloatArray(64) { if (it == i) 1f else 0f } }
+  private fun nearAny(prompt: String) = ReelPrompts.photoUnit(ByteArray(64) { if (it == ReelPrompts.ALL.indexOf(prompt)) 90 else 3 })
+
+  @Test fun aPhotoOfAnOldPrintIsToldApartAndChangesNothingForTheReel() {
+    for (p in ReelPrompts.PRINTS) assertTrue(p, ReelPrompts.isPrint(nearAny(p), everyAxis()))
+    for (p in listOf("a selfie", "a landscape", "a photo of a receipt")) assertFalse(p, ReelPrompts.isPrint(nearAny(p), everyAxis()))
+    val selfie = nearAny("a selfie")
+    assertEquals(ReelPrompts.kindScores(selfie, everyAxis().take(ReelPrompts.PROMPTS.size)), ReelPrompts.kindScores(selfie, everyAxis()))
   }
 
   @Test fun relevanceIsScaledToTheBestMatch() {
@@ -140,7 +185,7 @@ class ReelPromptsTest {
   }
 
   @Test fun theCacheRoundTripsAndRefusesAnotherKeyOrADamagedFile() {
-    val v = ReelPrompts.unitAll(axes(8).map { it.copyOf() })
+    val v = ReelPrompts.unitAll(everyAxis().map { it.copyOf() })
     val bytes = ReelPrompts.encodeCache("m1:${ReelPrompts.tableHash()}", v)
     val back = ReelPrompts.decodeCache(bytes, "m1:${ReelPrompts.tableHash()}")!!
     assertEquals(v.size, back.size)

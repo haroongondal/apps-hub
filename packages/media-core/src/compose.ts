@@ -10,7 +10,8 @@ const AUDIO_BPS = 192_000;
 export function outputSize(p: Project): { width: number; height: number } {
   const s = p.clips[0]?.source;
   if (!s) return { width: 0, height: 0 };
-  return dimsFor(s.width, s.height, 2 * Math.floor(Math.min(PRESET.maxShortSide, s.width, s.height) / 2));
+  const [w, h] = p.shape ? p.shape.split(':').map(Number) : [s.width, s.height];
+  return dimsFor(w, h, 2 * Math.floor(Math.min(PRESET.maxShortSide, s.width, s.height) / 2));
 }
 
 // Music never makes the video longer: each piece is cut at the video's end, and a piece with nothing left is left out.

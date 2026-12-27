@@ -21,7 +21,7 @@ export function keptPicks(keep: string[], cands: ReelCandidate[]): string[] {
 // ---- storyboard ----
 
 export const TRANSITION_WORDS: Record<ReelTransitionKind, string> = {
-  cut: 'a cut', 'dip-black': 'a fade through black', 'dip-white': 'a fade through white', crossfade: 'a crossfade',
+  cut: 'a cut', 'dip-black': 'a cut', 'dip-white': 'a cut', crossfade: 'a crossfade',
   slide: 'a slide', zoom: 'a zoom', whip: 'a whip pan',
 };
 

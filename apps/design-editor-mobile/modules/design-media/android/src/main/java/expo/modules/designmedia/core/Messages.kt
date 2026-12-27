@@ -17,6 +17,7 @@ object Messages {
   const val IMAGE_HDR = "This photo carries a second picture, such as an HDR copy, so it is left as it is."
   const val IMAGE_FAILED = "Couldn't shrink this image. It may be damaged, animated or too large."
   const val TOOL_MISSING = "Get the search tool first, then try again."
+  const val PLAIN_CUTS = "This phone couldn't draw the moves between photos, so the photos change with plain cuts."
   const val NO_APP = "No app on this phone can open that file."
 
   fun working(n: Int, of: Int) = "Working on $n of $of"

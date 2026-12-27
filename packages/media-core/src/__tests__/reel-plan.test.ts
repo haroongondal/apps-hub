@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { rng } from '../reel-pick.ts';
 import {
   BEAT_CONFIDENCE, coverSize, ease, FACE_MARGIN, facesKept, lerpRect, MIN_SHOT_S, musicGainAt, OVERLAY_KINDS, planReel, PRESETS,
-  reelFrameAt, reelPhotoCount, reelProblem, rectOf, shotMotion, shotStarts, SIZES,
+  rectAt, reelFrameAt, reelPhotoCount, reelProblem, rectOf, shotMotion, shotStarts, SIZES,
   type BeatGrid, type ReelPhoto, type ReelPreset, type Rect,
 } from '../reel-plan.ts';
 import type { ComposePlan } from '../types.ts';
@@ -131,10 +131,52 @@ test('title card, ending and what is on screen at each moment', () => {
     const mid = starts[i + 1] - t.durS / 2;
     const f = reelFrameAt(q, mid);
     if (t.kind === 'crossfade') assert.ok(f.over && f.over.shot === i + 1 && f.over.alpha > 0.3 && f.over.alpha < 0.7);
-    if (t.kind === 'dip-black') assert.ok(f.tint && f.tint.amount > 0.9 && f.tint.color === 'black');
     // The cut is seamless: the overlay's last frame is the next shot's first.
     if (OVERLAY_KINDS.includes(t.kind)) assert.deepEqual(reelFrameAt(q, starts[i + 1] - 1e-6).over!.rect, rectOf(q.reel!.shots[i + 1].from));
   });
+});
+
+// The review of 2026-12-27 measured frames that were fully white (Calm) between photos.
+test('no style goes white or black between photos, and every ending fades to black', () => {
+  for (const preset of ['calm', 'upbeat', 'cinematic'] as ReelPreset[]) for (let seed = 1; seed <= 20; seed++) {
+    const q = plan(photos(12), { preset, length: 30, seed });
+    const total = shotStarts(q).at(-1)! + q.clips.at(-1)!.outS;
+    for (let t = 0; t < total - q.reel!.outro!.durS; t += 1 / q.fps) {
+      const { tint } = reelFrameAt(q, t);
+      assert.ok(!tint || tint.amount <= 0.25, `${preset} ${seed} at ${t}: ${tint?.color} ${tint?.amount}`);
+    }
+    assert.equal(q.reel!.outro!.color, 'black');
+  }
+});
+
+test('a plan saved when styles still had fades through white or black shows a plain cut there', () => {
+  const q = plan(photos(4), { preset: 'cinematic', length: 15 });
+  for (const kind of ['dip-white', 'dip-black'] as const) {
+    q.reel!.transitions = q.reel!.transitions.map(() => ({ kind, durS: 0.5 }));
+    assert.equal(reelProblem(q), null);
+    for (const s of shotStarts(q).slice(1)) for (const t of [s - 0.25, s - 0.01, s + 0.01]) assert.equal(reelFrameAt(q, t).tint, null);
+  }
+});
+
+// The owner's tap (review of 2026-12-27): random pans and rises took the chosen point off the screen in a quarter of the reels.
+test('a point chosen by a tap stays on screen for the whole of every shot, in every shape and style', () => {
+  const sizes = Object.keys(SIZES) as (keyof typeof SIZES)[];
+  const points = [{ x: 0.9, y: 0.5 }, { x: 0.02, y: 0.97 }, { x: 0.5, y: 0.1 }, { x: 1, y: 0 }];
+  let shots = 0;
+  const lost: string[] = [];
+  for (const size of sizes) for (const preset of ['calm', 'upbeat', 'cinematic'] as ReelPreset[]) for (const [width, height] of [[4000, 3000], [3000, 4000], [1280, 591]]) for (let seed = 1; seed <= 60; seed++) {
+    const salient = points[seed % points.length];
+    const area = seed % 3 ? null : { x: 0, y: 0, w: 1, h: 1 };
+    const q = plan(Array.from({ length: 5 }, (_, i) => ({ uri: `p${i}`, width, height, faces: [], salient, area })), { preset, size, length: 15, seed, title: { text: 'Trip', sub: '' } });
+    q.clips.forEach((c, i) => {
+      shots++;
+      for (let k = 0; k <= 40; k++) {
+        const r = rectAt(q, i, (k / 40) * c.outS);
+        if (salient.x < r.x - 1e-3 || salient.x > r.x + r.w + 1e-3 || salient.y < r.y - 1e-3 || salient.y > r.y + r.h + 1e-3) { lost.push(`${size} ${preset} ${width}x${height} seed ${seed} shot ${i}`); break; }
+      }
+    });
+  }
+  assert.equal(lost.length, 0, `${lost.length} of ${shots} shots lose the point, first ${lost[0]}`);
 });
 
 // A steady 120 BPM grid with a little timing noise, the loudest part at 32 s.
@@ -187,6 +229,40 @@ test('music: starts at the best part unless asked, fades in and out, never longe
   const short = plan(photos(8), { preset: 'calm', length: 30, song: { uri: 's', name: 'S', durationS: 10 } });
   assert.ok(short.music[0].outS <= 10 && short.reel!.fadeOutS <= 10 / 3 + 1e-9);
   assert.deepEqual(plan(photos(3), { preset: 'calm', length: 15 }).music, []);
+});
+
+// Before, a reel longer than its song went silent when the song ended, and on the beat it was cut to the song's length.
+test('a song shorter than the reel starts again, with no gap, no second fade and the reel at its full length', () => {
+  const songs = { evenPace: null, onTheBeat: { ...grid(120, 49.5, 0), bestStartS: 20 } };
+  for (const [name, g] of Object.entries(songs)) for (const length of [30, 60] as const) {
+    const q = plan(photos(20), { preset: 'calm', length, song: { uri: 's', name: 'S', durationS: 49.5, grid: g } });
+    const total = shotStarts(q).at(-1)! + q.clips.at(-1)!.outS;
+    assert.ok(Math.abs(total - length) < 2.5, `${name}: ${total} for ${length}`);
+    let at = 0;
+    for (const [i, m] of q.music.entries()) {
+      assert.equal(Math.round(m.startS * 1000), at, `${name}: piece ${i} starts where the one before ends`);
+      assert.ok(m.inS >= 0 && m.outS <= 49.5 && (i === 0 || m.inS === 0) && (i === q.music.length - 1 || m.outS === 49.5), `${name} ${i}`);
+      at += Math.round(m.outS * 1000) - Math.round(m.inS * 1000);
+    }
+    assert.ok(Math.abs(at / 1000 - total) < 0.51, `${name}: ${at / 1000} s of music in ${total} s`);
+    if (q.music.length > 1) assert.equal(musicGainAt(q, q.music[1].startS), 1, 'full sound where it starts again');
+    assert.ok(musicGainAt(q, at / 1000 - 0.1) < 0.1, 'one fade out, at the end');
+    assert.equal(reelProblem(q), null);
+  }
+  assert.ok(plan(photos(20), { preset: 'calm', length: 60, song: { uri: 's', name: 'S', durationS: 49.5 } }).music.length > 1);
+});
+
+test('a song that is long enough is not started again: it starts early enough to last', () => {
+  const q = plan(photos(20), { preset: 'calm', length: 60, song: { uri: 's', name: 'S', durationS: 70, grid: { ...grid(100, 70), bestStartS: 38 } } });
+  assert.equal(q.music.length, 1);
+  const total = shotStarts(q).at(-1)! + q.clips.at(-1)!.outS;
+  assert.ok(Math.abs(total - 60) < 2.5, `a reel of ${total} s where 60 was asked for`);
+  assert.ok(Math.abs(q.music[0].outS - q.music[0].inS - total) < 0.01, `${q.music[0].outS - q.music[0].inS} s of music in ${total} s`);
+});
+
+test('the song\'s own volume goes into the plan, and a sound of a moment does not make hundreds of pieces', () => {
+  assert.equal(plan(photos(8), { preset: 'calm', length: 30, song: { uri: 's', name: 'S', durationS: 120, volume: 0.5 } }).music[0].volume, 0.5);
+  assert.ok(plan(photos(40), { preset: 'calm', length: 'fit', song: { uri: 's', name: 'S', durationS: 1 } }).music.length <= 20);
 });
 
 test('photo counts per preset and length', () => {

@@ -287,11 +287,20 @@ function makeText(kind) {
 $$('[data-text]').forEach(b => b.onclick = () => place(makeText(b.dataset.text)));
 
 const uploads = [];
+// A template's empty photo frame takes the next photo, whole (never cut); otherwise it lands in the middle of the page.
+const PHOTO_FRAME = 'photo frame';
 async function addImage(url) {
   const img = await FabricImage.fromURL(url);
-  const k = Math.min(1, (W * 0.6) / img.width, (H * 0.6) / img.height);
+  const all = canvas.getObjects();
+  const frame = all.find(o => o.name === PHOTO_FRAME && !all.some(i => i instanceof FabricImage && o.containsPoint(i.getCenterPoint())));
+  const k = frame ? Math.min(frame.getScaledWidth() / img.width, frame.getScaledHeight() / img.height) : Math.min(1, (W * 0.6) / img.width, (H * 0.6) / img.height);
   img.set({ scaleX: k, scaleY: k });
   place(img);
+  if (!frame) return;
+  const { x, y } = frame.getCenterPoint();
+  img.set({ left: x, top: y, angle: frame.angle });
+  img.setCoords();
+  frame.set({ strokeWidth: 0, strokeDashArray: null }); // the dashes only say where the photo goes
 }
 function readFiles(files) {
   for (const f of files) {
@@ -340,11 +349,11 @@ document.addEventListener('cut', e => copySelection(e) && del());
 // The Urdu line is real Arabic script in ARABIC_FONT, right to left, like any text the owner types in Urdu.
 const TEMPLATES = [
   { name: 'For sale', bg: '#1d2433', items: () => [
-    new Rect({ left: W / 2, top: H * 0.2, width: W * 0.62, height: 150 * s(), rx: 24 * s(), ry: 24 * s(), fill: '#ffd43b' }),
-    new Textbox('For sale', { left: W / 2, top: H * 0.2, width: W * 0.6, fontSize: 110 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#1d2433', textAlign: 'center' }),
-    new Textbox('Item name', { left: W / 2, top: H * 0.42, width: W * 0.84, fontSize: 88 * s(), fontFamily: SANS, fontWeight: 'bold', fill: '#ffffff', textAlign: 'center', lineHeight: 1.05 }),
-    new Textbox('Rs 25,000', { left: W / 2, top: H * 0.7, width: W * 0.8, fontSize: 96 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#ffd43b', textAlign: 'center' }),
-    new Textbox('Message me if you are interested', { left: W / 2, top: H * 0.84, width: W * 0.8, fontSize: 36 * s(), fontFamily: SANS, fill: '#ffffff', textAlign: 'center' }),
+    new Rect({ left: W / 2, top: H * 0.42, width: W * 0.8, height: H * 0.44, rx: 24 * s(), ry: 24 * s(), fill: '#2c3548', stroke: '#ffd43b', strokeWidth: 4 * s(), strokeDashArray: [16 * s(), 12 * s()], name: PHOTO_FRAME }),
+    new Textbox('For sale', { left: W / 2, top: H * 0.11, width: W * 0.8, fontSize: 100 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#ffd43b', textAlign: 'center' }),
+    new Textbox('Item name', { left: W / 2, top: H * 0.71, width: W * 0.84, fontSize: 68 * s(), fontFamily: SANS, fontWeight: 'bold', fill: '#ffffff', textAlign: 'center', lineHeight: 1.05 }),
+    new Textbox('Rs 25,000', { left: W / 2, top: H * 0.82, width: W * 0.8, fontSize: 84 * s(), fontFamily: 'Jost', fontWeight: 'bold', fill: '#ffd43b', textAlign: 'center' }),
+    new Textbox('Message me if you are interested', { left: W / 2, top: H * 0.92, width: W * 0.8, fontSize: 36 * s(), fontFamily: SANS, fill: '#ffffff', textAlign: 'center' }),
   ] },
   { name: 'Thank you', bg: '#e7f5ff', items: () => [
     new Textbox('Thank you', { left: W / 2, top: H * 0.4, width: W * 0.86, fontSize: 130 * s(), fontFamily: 'Dancing Script', fontWeight: 'bold', fill: '#1864ab', textAlign: 'center' }),
@@ -464,7 +473,8 @@ async function generate() {
     const refusedKey = res.status === 401 || res.status === 403;
     if (refusedKey) aiShowKeyRow(true);
     if (!res.ok) return aiStatus(AI_ERR[res.error] || (refusedKey ? AI_COPY.aiRefused : res.status === 429 ? AI_COPY.aiRateLimit : AI_COPY.aiFailed));
-    const layout = AiLayout.parseReply(res.json);
+    const reply = AiLayout.parseReply(res.json);
+    const layout = AiLayout.arrange(reply, buildItems(reply).map(o => o.getScaledHeight() / H));
     if (!(await applyLayout(layout))) return aiStatus(AI_COPY.aiFailed);
     aiStatus(hadObjects ? AI_COPY.aiDoneNewPage : AI_COPY.aiDone);
   } catch (e) { aiStatus(e?.plain ? e.message : AI_COPY.aiFailed); } finally { go.disabled = false; }
@@ -807,6 +817,7 @@ function inspect() {
   const range = (id, label, min, max, step, value) => `<div class="row"><label for="${id}">${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}" style="width:110px"></div>`;
   box.replaceChildren(el(`
     <h2>${multi ? `${o.size()} items` : isText ? 'Text' : isImg ? 'Image' : isGroup ? 'Group' : 'Shape'}</h2>
+    ${o.name === PHOTO_FRAME ? '<button id="framePhoto" style="width:100%">Add a photo</button>' : ''}
     ${hasFill ? `<div class="row"><label for="fill">Colour</label><input type="color" id="fill" value="${hex(o.fill)}"></div>` : ''}
     ${!multi && !isImg && !isGroup ? `<div class="row"><label for="stroke">Outline</label><input type="color" id="stroke" value="${hex(o.stroke)}"><input type="number" id="sw" min="0" max="200" style="width:56px" value="${Math.round(o.strokeWidth || 0)}" aria-label="Outline width"></div>` : ''}
     ${o.type === 'rect' ? `<div class="row"><label for="rx">Corner radius</label><input type="number" id="rx" min="0" style="width:72px" value="${Math.round(o.rx || 0)}"></div>` : ''}
@@ -881,6 +892,7 @@ function inspect() {
   on('ungrp', 'onclick', ungroup);
   on('lock', 'onclick', () => { setLock(o, !locked); canvas.requestRenderAll(); record(); inspect(); });
   on('rbg', 'onclick', () => removeBg(o, +$('#tol').value));
+  on('framePhoto', 'onclick', () => $('#drop').click());
   if (isImg) {
     const apply = () => {
       const f = [];
