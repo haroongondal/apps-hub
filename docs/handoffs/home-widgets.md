@@ -2,7 +2,7 @@
 
 ## Resume prompt
 
-Dated 2026-12-27. Continue the home-screen widgets work (Deputy, Inflow, Nexus). Read `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets/docs/handoffs/home-widgets.md` completely first; if it differs from the copy on main, the worktree's is newer. Trust the verified facts and don't redo that work. Follow the handoff contract in `~/.claude/CLAUDE.md`. Work only in that worktree. No Claude attribution lines. The release and the phone checks are done; the owner chose to leave the two known flaws, so change no code unless they ask; anything committed, merged or released needs their word. Then continue from "Current state + exact next step".
+Dated 2026-12-27. Continue the home-screen widgets work (Deputy, Inflow, Nexus). Read `/Users/outsentia/Documents/apps-hub/.claude/worktrees/home-widgets/docs/handoffs/home-widgets.md` completely first; if it differs from the copy on main, the worktree's is newer. Trust the verified facts and don't redo that work. Follow the handoff contract in `~/.claude/CLAUDE.md`. Work only in that worktree. No Claude attribution lines. The release and the phone checks are done; the owner chose to leave the two known widget flaws; the Deputy screenshot leak found on 2026-12-27 waits for their word; anything committed, merged or released needs their word. Then continue from "Current state + exact next step".
 
 ## Goal and fixed constraints
 
@@ -30,7 +30,7 @@ One home-screen widget per app, any width and height, with lines and buttons tha
 Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets". HyperOS reports 4 by 2 cells as about 332 by 164 dp.
 - Passed: Inflow at nine sizes, every button of all three widgets, Stop, the switch that hides amounts.
 - Passed: Deputy, asked to read Inflow's amount off the home screen, answered "NOT VISIBLE". Every text of Inflow's widget carries the package `com.haroon.inflow`, which Deputy's rule needs.
-- The checks not run then were done in the second phone check, below. Still not run: an Inflow to-do due today that goes once done, and Deputy keeping a Nexus title out of its history.
+- The checks not run then were done in the second and third phone checks, below. The third one contradicts the "NOT VISIBLE" result: that task swiped to the widget after Deputy's first look, which is probably why it passed.
 
 ## Using the phone
 
@@ -52,7 +52,7 @@ Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets". HyperOS repor
 
 ## Session log
 
-- 2026-12-27 S2, continued: the notes merged to main first, at the owner's request; the last two checks wait for the phone.
+- 2026-12-27 S2, continued: notes merged to main (#158), then the last two checks: Inflow's to-do passes, Deputy's first look sends a screenshot of private widgets.
 - 2026-12-25 S2 (19:10 to 19:52): run 51796158292 published; Deputy 23 and Nexus 42 updated from the Store, the owner put on Inflow 28; all checks run, two flaws left.
 - 2026-12-25 S1: design approved from a mockup, built, reviewed, fixed, merged (#151), released, checked on the phone. Four flaws found, fixed and merged (#156). Release run 51796158292 started for all three apps. Handed off while it was running.
 
@@ -70,9 +70,18 @@ Full list: `docs/handoffs/phone-checks.md`, "Home-screen widgets". HyperOS repor
 - Clearing the due date took the line off Nexus's widget.
 - Every test entry and test widget is removed; the owner's layout is unchanged.
 
+## Third phone check (2026-12-27: Deputy 23, Inflow 28, Nexus 42)
+
+- Inflow: a to-do due today appears with "Today" and goes once it is done. Pass.
+- **Deputy sends a picture of private widgets to its AI provider. Fail, 2 of 2 runs started from a home page with Inflow's or Nexus's widget.** Every run asks for a screenshot with its first look (`look = true` in `AgentLoop`). `screenshotSafe` (`ObservationBuilder`) blocks it only when a private widget's node is in the list just read. Probable cause, not proven: right after Back from Deputy to the launcher, that list does not hold the widgets' nodes yet, while the screenshot already shows them. The phone was under heavy load (about 17).
+- The first of the two runs had Inflow's 4 by 4 test widget on the page, with five of the owner's to-do titles and no amounts. The second showed test data only.
+- Test entries, test widgets and both runs are removed; the owner's page is unchanged.
+
 ## Current state + exact next step
 
-On 2026-12-27: Deputy 23, Inflow 28 and Nexus 42 have been on the phone from the Store since 2026-12-25, and the results so far are merged to main. Next, as the owner asked on 2026-12-27, once the phone is connected: the two checks still not run (an Inflow to-do due today that appears and goes once done; Deputy keeping a Nexus title out of its history), then remove the test entries and write the results here and in `phone-checks.md`.
+On 2026-12-27: Deputy 23, Inflow 28 and Nexus 42 are on the phone from the Store and every check has run. The phone is released.
+
+Open, needs the owner's word: fix the Deputy screenshot above. Direction: look at the nodes again after the capture and drop the picture if a private widget is there by then, and never take the first look's picture of the launcher. Test it from a page with test data only. Until then: don't start a Deputy task from a page with Inflow's widget, or turn off Inflow's Settings > Your other apps > Show amounts and names on the widget.
 
 Two flaws are known. The owner decided on 2026-12-25 to leave both as they are: no code changes, and no next step unless the owner asks for one. If they do:
 

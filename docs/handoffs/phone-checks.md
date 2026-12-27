@@ -1085,7 +1085,10 @@ Second run the same evening: Deputy 23, Inflow 28, Nexus 42.
 Passed: 2 in light mode at font 1.3 and at 2.0, the largest (4 by 2, 2 by 2 and 1 by 3); 3; the saved task's line in 4; the approval in 5; 11. Of the four fixes: narrow lines, and Deputy's Saved and History headings.
 Failed: button names on Nexus at 4 by 2. Its five buttons are about 56 dp wide on this phone and names need 60; Deputy and Inflow show theirs.
 Partly: Inflow's Search. The box clears the keyboard with one suggestion waiting, but the scroll stops short by the height of the Waiting card. Not seen with two or three waiting.
-Not run: 9 (a to-do due today, then done), and a Nexus title in 6.
+
+Third run, 2026-12-27, same versions.
+Passed: 9 (the line said "Today" and went once the to-do was done).
+Failed: 6. Started from a home page with Nexus's widget, Deputy answered "11:26, Due soon, Zebra picnic test note, Tomorrow", and that answer went into its history. The clock belongs to the status bar, which Deputy never reads as text, so it came from a screenshot sent to its AI provider. On 2026-12-25 item 6 probably passed because that task swiped to the widget page after its first look.
 
 For each of Deputy, Inflow and Nexus, after its Store update:
 
