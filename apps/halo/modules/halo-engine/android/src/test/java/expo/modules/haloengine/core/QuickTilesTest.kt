@@ -12,48 +12,66 @@ class QuickTilesTest {
 
   @Test
   fun stateFollowsTheStoredSwitch() {
-    assertEquals(TileMode.ON, QuickTiles.mode(QuickTile.LIGHTS, lightsOn, true))
-    assertEquals(TileMode.OFF, QuickTiles.mode(QuickTile.AOD, lightsOn, true))
-    assertEquals(TileMode.OFF, QuickTiles.mode(QuickTile.LIGHTS, aodOn, true))
-    assertEquals(TileMode.ON, QuickTiles.mode(QuickTile.AOD, aodOn, true))
+    assertEquals(TileMode.ON, QuickTiles.mode(QuickTile.LIGHTS, lightsOn, true, true))
+    assertEquals(TileMode.OFF, QuickTiles.mode(QuickTile.AOD, lightsOn, true, true))
+    assertEquals(TileMode.OFF, QuickTiles.mode(QuickTile.LIGHTS, aodOn, true, true))
+    assertEquals(TileMode.ON, QuickTiles.mode(QuickTile.AOD, aodOn, true, true))
   }
 
   @Test
   fun defaultsMatchAFreshInstall() {
     val d = SettingsCodec.decode("{}")
-    assertEquals(TileMode.ON, QuickTiles.mode(QuickTile.LIGHTS, d, true))
-    assertEquals(TileMode.OFF, QuickTiles.mode(QuickTile.AOD, d, true))
+    assertEquals(TileMode.ON, QuickTiles.mode(QuickTile.LIGHTS, d, true, true))
+    assertEquals(TileMode.OFF, QuickTiles.mode(QuickTile.AOD, d, true, true))
   }
 
   @Test
   fun missingOverlayMeansSetupWhateverTheSwitch() {
     for (s in listOf(lightsOn, aodOn)) {
       for (t in QuickTile.entries) {
-        assertEquals(TileMode.SETUP, QuickTiles.mode(t, s, false))
-        assertSame(TileTap.OpenApp, QuickTiles.tap(t, s, false))
+        assertEquals(TileMode.SETUP, QuickTiles.mode(t, s, false, true))
+        assertSame(TileTap.OpenApp, QuickTiles.tap(t, s, false, true))
       }
     }
   }
 
   @Test
   fun lookHasSentenceCaseLabelsAndPlainSubtitles() {
-    assertEquals(TileLook(TileMode.ON, "Edge lights", "On"), QuickTiles.look(QuickTile.LIGHTS, lightsOn, true))
-    assertEquals(TileLook(TileMode.OFF, "Always-on screen", "Off"), QuickTiles.look(QuickTile.AOD, lightsOn, true))
-    assertEquals(TileLook(TileMode.SETUP, "Edge lights", "Set up in Halo"), QuickTiles.look(QuickTile.LIGHTS, lightsOn, false))
+    assertEquals(TileLook(TileMode.ON, "Edge lights", "On"), QuickTiles.look(QuickTile.LIGHTS, lightsOn, true, true))
+    assertEquals(TileLook(TileMode.OFF, "Always-on screen", "Off"), QuickTiles.look(QuickTile.AOD, lightsOn, true, true))
+    assertEquals(TileLook(TileMode.SETUP, "Edge lights", "Set up in Halo"), QuickTiles.look(QuickTile.LIGHTS, lightsOn, false, true))
+  }
+
+  @Test
+  fun aTileSaysOnOnlyWhileHaloRuns() {
+    for ((t, s) in listOf(QuickTile.LIGHTS to lightsOn, QuickTile.AOD to aodOn)) {
+      assertEquals(TileMode.OFF, QuickTiles.mode(t, s, true, false))
+      assertEquals("Stopped", QuickTiles.look(t, s, true, false).subtitle)
+    }
+    assertEquals("a switch that is off is just off", "Off", QuickTiles.look(QuickTile.AOD, lightsOn, true, false).subtitle)
+  }
+
+  @Test
+  fun aTapOnAStoppedTileStartsHaloAndKeepsTheSwitchOn() {
+    assertSame(TileTap.Start, QuickTiles.tap(QuickTile.LIGHTS, lightsOn, true, false))
+    assertSame(TileTap.Start, QuickTiles.tap(QuickTile.AOD, aodOn, true, false))
+    assertSame("setup still comes first", TileTap.OpenApp, QuickTiles.tap(QuickTile.LIGHTS, lightsOn, false, false))
+    val on = QuickTiles.tap(QuickTile.AOD, lightsOn, true, false) as TileTap.Write
+    assertTrue("a tile that is switched off is switched on", on.settings.aod.enabled)
   }
 
   @Test
   fun lightsTapFlipsOnlyEnabled() {
-    val w = QuickTiles.tap(QuickTile.LIGHTS, lightsOn, true) as TileTap.Write
+    val w = QuickTiles.tap(QuickTile.LIGHTS, lightsOn, true, true) as TileTap.Write
     assertFalse(w.settings.enabled)
     assertEquals(lightsOn.copy(enabled = false), w.settings)
-    val back = QuickTiles.tap(QuickTile.LIGHTS, w.settings, true) as TileTap.Write
+    val back = QuickTiles.tap(QuickTile.LIGHTS, w.settings, true, true) as TileTap.Write
     assertEquals(lightsOn, back.settings)
   }
 
   @Test
   fun aodTapFlipsOnlyAodEnabled() {
-    val w = QuickTiles.tap(QuickTile.AOD, aodOn, true) as TileTap.Write
+    val w = QuickTiles.tap(QuickTile.AOD, aodOn, true, true) as TileTap.Write
     assertFalse(w.settings.aod.enabled)
     assertEquals(aodOn.copy(aod = aodOn.aod.copy(enabled = false)), w.settings)
     assertEquals(300, w.settings.aod.timeoutSec)

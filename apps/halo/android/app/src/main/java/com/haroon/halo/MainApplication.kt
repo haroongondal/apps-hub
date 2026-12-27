@@ -38,8 +38,12 @@ class MainApplication : Application(), ReactApplication {
   override val reactHost: ReactHost
     get() = ReactNativeHostWrapper.createReactHost(applicationContext, reactNativeHost)
 
-  override fun onCreate() {
-    super.onCreate()
+  private var reactNativeStarted = false
+
+  // Not in onCreate: Android starts this process for the lights far more often than for the app's screen, and only the screen needs React Native.
+  fun startReactNative() {
+    if (reactNativeStarted) return
+    reactNativeStarted = true
     DefaultNewArchitectureEntryPoint.releaseLevel = try {
       ReleaseLevel.valueOf(BuildConfig.REACT_NATIVE_RELEASE_LEVEL.uppercase())
     } catch (e: IllegalArgumentException) {
@@ -51,6 +55,6 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)
+    if (reactNativeStarted) ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)
   }
 }

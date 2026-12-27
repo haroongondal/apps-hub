@@ -7,10 +7,13 @@ export interface HomeLine {
   restart: boolean;
 }
 
-export function statusLine(s: Pick<Status, 'running' | 'audio' | 'playingApp'>, enabled: boolean, setupDone: boolean): HomeLine {
+/** A main switch says on only while Halo really runs: the phone may have closed it with the setting still on. */
+export const switchOn = (enabled: boolean, running: boolean, starting: boolean): boolean => enabled && (running || starting);
+
+export function statusLine(s: Pick<Status, 'running' | 'audio' | 'playingApp'>, enabled: boolean, setupDone: boolean, starting = false): HomeLine {
   if (!enabled) return { text: 'The lights are off.', restart: false };
   if (!setupDone) return { text: 'Finish setting up below to see the lights.', restart: false };
-  if (!s.running) return { text: 'Halo is not running.', restart: true };
+  if (!s.running) return starting ? { text: 'Halo is starting.', restart: false } : { text: 'Halo is not running.', restart: true };
   if (s.audio === 'blocked') return { text: 'Another visualizer app is using the audio. Close it to see the lights.', restart: false };
   if (s.playingApp !== null || s.audio === 'ok') return { text: 'Music is playing.', restart: false };
   return { text: 'Waiting for music.', restart: false };

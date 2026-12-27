@@ -1,7 +1,10 @@
 import React, { useMemo } from 'react';
-import { Button, Group, Header, Pill, Row, Screen } from '@apps-hub/ui';
-import HaloEngine, { type PatternFamily, type PatternInfo, type Settings } from 'halo-engine';
+import { Button, Group, Header, Row, Screen } from '@apps-hub/ui';
+import HaloEngine, { type PatternFamily, type Settings } from 'halo-engine';
+import { Picture } from './FacePicker.tsx';
 import { Stepper, SwitchRow } from './Stepper.tsx';
+import { StylePicker, useStylePictures } from './StylePicker.tsx';
+import { drawOrder, styleGroups } from './styles.ts';
 import type { UpdateSettings } from './useSettings.ts';
 
 const tenths = (v: number) => String(Math.round(v * 10));
@@ -9,28 +12,23 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 const familyTitle = (f: PatternFamily) => f[0].toUpperCase() + f.slice(1);
 
 export default function LightsScreen({ settings, update, onColours }: { settings: Settings; update: UpdateSettings; onColours: () => void }) {
-  const families = useMemo(() => {
-    const out = new Map<PatternFamily, PatternInfo[]>();
-    for (const p of HaloEngine.listPatterns()) out.set(p.family, [...(out.get(p.family) ?? []), p]);
-    return [...out];
-  }, []);
+  const patterns = useMemo(() => HaloEngine.listPatterns(), []);
+  const { inUse, families } = styleGroups(patterns, settings.pattern);
+  const pictures = useStylePictures(drawOrder(patterns, settings.pattern), settings.colors.palette);
   const p = settings.params;
   const set = (patch: Partial<Settings['params']>) => update({ params: patch });
 
   return (
     <Screen scroll>
       <Header title="Lights" subtitle="Changes show on the screen edges while you are here." trailing={<Button label="Colours" variant="secondary" size="sm" onPress={onColours} accessibilityHint="Choose the light colours" />} />
-      {families.map(([family, patterns]) => (
+      {inUse && (
+        <Group title="In use">
+          <Row leading={<Picture uri={pictures[inUse.id] ?? null} width={72} height={96} label={`${inUse.name} lights`} />} title={inUse.name} subtitle="Pick another style below." />
+        </Group>
+      )}
+      {families.map(([family, styles]) => (
         <Group key={family} title={familyTitle(family)}>
-          {patterns.map((pt) => (
-            <Row
-              key={pt.id}
-              title={pt.name}
-              trailing={pt.id === settings.pattern ? <Pill label="Selected" tone="accent" /> : undefined}
-              accessibilityLabel={pt.id === settings.pattern ? `${pt.name}, selected` : pt.name}
-              onPress={() => update({ pattern: pt.id })}
-            />
-          ))}
+          <StylePicker title={familyTitle(family)} styles={styles} uris={pictures} value={inUse?.id ?? ''} onChange={(pattern) => update({ pattern })} />
         </Group>
       ))}
       <Group title="Look">

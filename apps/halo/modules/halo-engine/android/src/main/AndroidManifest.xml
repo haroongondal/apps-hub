@@ -27,6 +27,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Edge lighting" />
         </service>
+        <!-- Checks every 15 minutes that Halo still runs; only the system's job scheduler may bind it. -->
+        <service
+            android:name="expo.modules.haloengine.android.ComebackJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name="expo.modules.haloengine.android.HaloListener"
             android:exported="true"

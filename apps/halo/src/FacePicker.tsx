@@ -25,10 +25,10 @@ function useRendered(load: () => Promise<string>, key: string): string | null {
   return uri;
 }
 
-function Picture({ uri, width, height, label }: { uri: string | null; width: number | '100%'; height?: number; label: string }) {
+export function Picture({ uri, width, height, ratio = 0.5, label }: { uri: string | null; width: number | '100%'; height?: number; ratio?: number; label: string }) {
   const { c } = useTheme();
   return (
-    <View style={{ width, height, aspectRatio: height ? undefined : 0.5, borderRadius: radius.control, overflow: 'hidden', backgroundColor: c.raised, borderWidth: 1, borderColor: c.line }}>
+    <View style={{ width, height, aspectRatio: height ? undefined : ratio, borderRadius: radius.control, overflow: 'hidden', backgroundColor: c.raised, borderWidth: 1, borderColor: c.line }}>
       {uri && <Image source={{ uri }} accessibilityLabel={label} resizeMode="cover" style={{ width: '100%', height: '100%' }} />}
     </View>
   );

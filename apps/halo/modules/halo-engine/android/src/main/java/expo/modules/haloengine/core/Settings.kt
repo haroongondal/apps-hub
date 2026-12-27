@@ -140,7 +140,12 @@ data class Settings(
 )
 
 /** The foreground service is needed for the lights, the always-on screen (its screen-off receiver) or notification wakes. */
-val Settings.serviceWanted: Boolean get() = enabled || aod.enabled || notify.enabled || links.shieldPulse || links.waitingPulse || links.bubble
+val Settings.serviceWanted: Boolean get() = switches.any { it }
+
+private val Settings.switches get() = listOf(enabled, aod.enabled, notify.enabled, links.shieldPulse, links.waitingPulse, links.bubble)
+
+/** Something that needs the service went from off to on. */
+fun Settings.turnsOn(before: Settings): Boolean = switches.zip(before.switches).any { (now, was) -> now && !was }
 
 val STARTER_THEMES: List<Theme> = listOf(
   Theme("night", "Night", "big-digits", colours = SettingsColors(ColorSource.WALLPAPER, listOf("#FFFFFF")), edge = ThemeEdge(on = false)),

@@ -6,15 +6,16 @@ enum class QuickTile(val label: String) {
   AOD("Always-on screen"),
 }
 
-/** ON and OFF follow the stored switch. SETUP: what the tile needs is missing, so a tap opens Halo and changes nothing. */
+/** ON needs the stored switch and a running Halo: the phone, or Stop, may have closed it with the switch still on. SETUP: what the tile needs is missing, so a tap opens Halo and changes nothing. */
 enum class TileMode { ON, OFF, SETUP }
 
 /** What the tile shows: the label, the line under it and its state. */
 data class TileLook(val mode: TileMode, val label: String, val subtitle: String)
 
-/** What a tap does: store these settings through the app's own write path, or open the app. */
+/** What a tap does: store these settings through the app's own write path, start a stopped Halo, or open the app. */
 sealed interface TileTap {
   data class Write(val settings: Settings) : TileTap
+  object Start : TileTap
   object OpenApp : TileTap
 }
 
@@ -29,17 +30,17 @@ object QuickTiles {
     QuickTile.AOD -> s.aod.enabled
   }
 
-  fun mode(tile: QuickTile, s: Settings, overlayAllowed: Boolean): TileMode = when {
+  fun mode(tile: QuickTile, s: Settings, overlayAllowed: Boolean, running: Boolean): TileMode = when {
     !overlayAllowed -> TileMode.SETUP
-    isOn(tile, s) -> TileMode.ON
+    isOn(tile, s) && running -> TileMode.ON
     else -> TileMode.OFF
   }
 
-  fun look(tile: QuickTile, s: Settings, overlayAllowed: Boolean): TileLook {
-    val mode = mode(tile, s, overlayAllowed)
+  fun look(tile: QuickTile, s: Settings, overlayAllowed: Boolean, running: Boolean): TileLook {
+    val mode = mode(tile, s, overlayAllowed, running)
     val subtitle = when (mode) {
       TileMode.ON -> "On"
-      TileMode.OFF -> "Off"
+      TileMode.OFF -> if (isOn(tile, s)) "Stopped" else "Off"
       TileMode.SETUP -> "Set up in Halo"
     }
     return TileLook(mode, tile.label, subtitle)
@@ -51,6 +52,9 @@ object QuickTiles {
     QuickTile.AOD -> s.copy(aod = s.aod.copy(enabled = !s.aod.enabled))
   }
 
-  fun tap(tile: QuickTile, s: Settings, overlayAllowed: Boolean): TileTap =
-    if (!overlayAllowed) TileTap.OpenApp else TileTap.Write(flip(tile, s))
+  fun tap(tile: QuickTile, s: Settings, overlayAllowed: Boolean, running: Boolean): TileTap = when {
+    !overlayAllowed -> TileTap.OpenApp
+    isOn(tile, s) && !running -> TileTap.Start
+    else -> TileTap.Write(flip(tile, s))
+  }
 }

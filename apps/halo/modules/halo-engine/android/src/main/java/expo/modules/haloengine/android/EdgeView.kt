@@ -15,6 +15,7 @@ import expo.modules.haloengine.core.EdgeEvents
 import expo.modules.haloengine.core.EdgePath
 import expo.modules.haloengine.core.FlashDecision
 import expo.modules.haloengine.core.FrameInput
+import expo.modules.haloengine.core.OverlayPower
 import expo.modules.haloengine.core.Pattern
 import expo.modules.haloengine.core.PatternParams
 import expo.modules.haloengine.core.Settings
@@ -24,7 +25,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Canvas renderer of a pattern's DrawList. Frames run only between [kick] and the fade-out after `animate` turns false. */
-class EdgeView(ctx: Context, private val source: Source) : View(ctx) {
+class EdgeView(ctx: Context, private val source: Source) : View(ctx), OverlayPower.Edge {
   interface Source {
     fun animate(nowMs: Long): Boolean
     fun spectrum(nowMs: Long): SpectrumFrame
@@ -51,6 +52,14 @@ class EdgeView(ctx: Context, private val source: Source) : View(ctx) {
   private var fade = 0f
   private var lastDrawMs = -1L
 
+  override val moving get() = looping
+  override val laidOut get() = path != null
+  override var visible: Boolean
+    get() = visibility == VISIBLE
+    set(v) { visibility = if (v) VISIBLE else GONE }
+  /** The frame loop ended, or the view got its size. */
+  var onSettled: (() -> Unit)? = null
+
   /** Minimum gap between frames in ms; 0 draws every display frame. */
   var frameIntervalMs = 0L
 
@@ -72,6 +81,7 @@ class EdgeView(ctx: Context, private val source: Source) : View(ctx) {
       } else {
         looping = false
         ProbeLog.log(context, "frame", "loop stopped frames=$frames p95=${fmt(p95())}")
+        onSettled?.invoke()
       }
     }
   }
@@ -90,7 +100,7 @@ class EdgeView(ctx: Context, private val source: Source) : View(ctx) {
     invalidate()
   }
 
-  fun kick() {
+  override fun kick() {
     if (looping || path == null || visibility != VISIBLE) return
     looping = true
     fadeStartMs = -1
@@ -112,7 +122,7 @@ class EdgeView(ctx: Context, private val source: Source) : View(ctx) {
     if (looping && !source.animate(now)) fadeStartMs = now - FADE_MS
   }
 
-  fun stop() {
+  override fun stop() {
     choreographer.removeFrameCallback(tick)
     looping = false
   }
@@ -125,6 +135,8 @@ class EdgeView(ctx: Context, private val source: Source) : View(ctx) {
   override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
     rebuild()
     if (events.active(SystemClock.uptimeMillis())) kickEvents()
+    // Posted: a view must not change its visibility inside its own layout.
+    post { onSettled?.invoke() }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration?) {
