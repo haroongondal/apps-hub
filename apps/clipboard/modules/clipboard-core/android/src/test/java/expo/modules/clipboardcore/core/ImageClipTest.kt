@@ -120,4 +120,13 @@ class ImageClipTest {
       assertEquals(n, listOf(n), ImageClip.orphans(listOf(n), setOf(1L, 12L, 1000L)))
     }
   }
+
+  // Phone check 2026-12-27: the same Chrome picture copied twice made two rows, because each copy had a new address.
+  @Test fun sameBytesComparesThePictureItself() {
+    fun same(a: ByteArray, b: ByteArray) = ImageClip.sameBytes(a.inputStream(), b.inputStream())
+    val picture = ByteArray(5_000) { it.toByte() }
+    assertTrue(same(picture, picture.copyOf()))
+    assertFalse(same(picture, picture.copyOf().also { it[4_999] = 0 }))
+    assertFalse(same(picture, picture.copyOf(4_999)))
+  }
 }

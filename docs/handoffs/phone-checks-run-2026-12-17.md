@@ -300,8 +300,18 @@ Builds: TunnelWall 24, Nexus 42, Clipboard 12, Store 29.
 - Nexus still showed "Could not delete it: Allow precise location for Nexus in Settings" from an earlier delete (known,
   left unfixed by the owner's choice).
 
-Still not run from the older waves: Clipboard never-save apps and images, Store resume, Update all and killing it
-mid-download, Nexus W10.4.
+Later the same day, Clipboard 12:
+
+- W3.2, W3.3, W7.1 PASS with Android's Copy button: a word copied in an app on the never-save list is not saved, also after
+  opening Clipboard. FINDING: a copy the service does not see (Ctrl+C) is saved on the next open, because
+  `CapturePolicy.appOpenAllows` cannot know its app. Not run: killing Clipboard first.
+- FINDING: Settings, Never save, Choose: while searching, the keyboard covers every result. Back hides the keyboard.
+- W4.1 PASS for a picture from Chrome (preview and app name). Not run: a screenshot, pasting it, a file over 25 MB.
+- W4.2 PASS: delete and Undo work on an image clip.
+- W14.1 FAIL: the same Chrome picture copied twice makes two rows. `ClipStore` compares the image's URI, and Chrome gives
+  each copy a new one.
+
+Cannot run now: Store Update all and interrupted downloads (no update is waiting), Nexus W10.4 (its update is long past).
 
 ## Session log
 

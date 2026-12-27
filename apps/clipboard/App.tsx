@@ -368,29 +368,8 @@ function Home() {
           <Row
             title="Never save from these apps"
             subtitle={never.length === 0 ? 'No apps chosen.' : `${never.length} ${never.length === 1 ? 'app' : 'apps'} chosen. Copies from them are not saved.`}
-            trailing={<Button label={pickerOpen ? 'Done' : 'Choose'} variant="secondary" size="sm" onPress={togglePicker} />}
+            trailing={<Button label="Choose" variant="secondary" size="sm" onPress={togglePicker} />}
           />
-          {pickerOpen ? (
-            <View style={{ padding: space.md, gap: space.sm }}>
-              <Field label="Find an app" value={appQuery} onChangeText={setAppQuery} placeholder="App name" autoCorrect={false} autoCapitalize="none" />
-              {pickerRows(apps, never, appQuery).map((a) => (
-                <Row
-                  key={a.pkg}
-                  title={a.label}
-                  subtitle={a.pkg}
-                  trailing={
-                    <Switch
-                      value={never.includes(a.pkg)}
-                      onValueChange={(on) => changeNever(a.pkg, on)}
-                      accessibilityLabel={`Never save from ${a.label}`}
-                      trackColor={{ false: c.line, true: c.accent }}
-                      thumbColor={never.includes(a.pkg) ? c.surface : c.muted}
-                    />
-                  }
-                />
-              ))}
-            </View>
-          ) : null}
         </Group>
         <Group title="Other apps">
           <Row
@@ -407,6 +386,28 @@ function Home() {
             }
           />
         </Group>
+        {/* Its own sheet, so the search box is at the top and the keyboard does not cover the results. */}
+        <Sheet visible={pickerOpen} onClose={togglePicker} title="Never save from">
+          <View style={{ gap: space.sm }}>
+            <Field label="Find an app" value={appQuery} onChangeText={setAppQuery} placeholder="App name" autoCorrect={false} autoCapitalize="none" />
+            {pickerRows(apps, never, appQuery).map((a) => (
+              <Row
+                key={a.pkg}
+                title={a.label}
+                subtitle={a.pkg}
+                trailing={
+                  <Switch
+                    value={never.includes(a.pkg)}
+                    onValueChange={(on) => changeNever(a.pkg, on)}
+                    accessibilityLabel={`Never save from ${a.label}`}
+                    trackColor={{ false: c.line, true: c.accent }}
+                    thumbColor={never.includes(a.pkg) ? c.surface : c.muted}
+                  />
+                }
+              />
+            ))}
+          </View>
+        </Sheet>
       </Sheet>
     </Screen>
   );
