@@ -196,6 +196,11 @@ export function HomeScreen({
 // ---------------------------------------------------------------------------
 // Throughput
 
+function Speed({ label, bytes }: { label: string; bytes: number }) {
+  const [value, unit] = formatBytes(bytes).split(' ');
+  return <Readout label={label} value={value} unit={`${unit}/s`} tone="ok" />;
+}
+
 function ThroughputRow({ ring, traffic }: {
   ring: { all(): readonly TrafficSample[]; recentAverage(count?: number): TrafficSample | null };
   traffic: { bytesIn: number; bytesOut: number; connectedDurationSec: number };
@@ -205,11 +210,16 @@ function ThroughputRow({ ring, traffic }: {
   const { c } = useTheme();
   return (
     <View style={{ gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.lg }}>
-      <View style={{ flexDirection: 'row', gap: space.xl }}>
-        <Readout label="Down" value={formatBytes(traffic.bytesIn)} unit="/s" tone="ok" />
-        <Readout label="Up" value={formatBytes(traffic.bytesOut)} unit="/s" tone="ok" />
-        <Readout label="Connected" value={formatDuration(traffic.connectedDurationSec)} />
+      {/* Half the row each, the unit in small type: at readout size the box holds about 13 characters. */}
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        <View style={{ flex: 1 }}>
+          <Speed label="Down" bytes={traffic.bytesIn} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Speed label="Up" bytes={traffic.bytesOut} />
+        </View>
       </View>
+      <Text variant="meta" tone="muted">{`Connected for ${formatDuration(traffic.connectedDurationSec)}`}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 40 }}>
         {bars.map((bar, index) => (
           <View
