@@ -321,7 +321,8 @@ Same day, Clipboard 13 (commit 7f9b21a5d, the fixes for the three findings above
 - W14.1 PASS: the same Chrome picture copied twice makes one row.
 - App picker PASS: its own sheet, one result or many show above the keyboard and scroll. The floating bubble covers one switch
   at a time until the list is scrolled.
-- FINDING (left unfixed by the owner's choice, 2026-12-27): a deleted clip can come back on the next open. Two ways, both seen:
+- FINDING (fixed on `up/clipboard` on 2026-12-27 after the owner approved it, not yet checked on the phone; the checks are in
+  `clipboard-never-save.md`): a deleted clip can come back on the next open. Two ways, both seen:
   1. Copy the same Chrome picture twice, delete its row, reopen Clipboard. The row keeps the first copy's address and the
      delete remembers that one, but the clipboard holds the second (`ClipStore.captureImage`, `isNewestImage`). New in 13.
   2. Delete the two newest clips one after the other, reopen Clipboard: the first one is back. `ClipStore.forget` keeps only
