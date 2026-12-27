@@ -179,6 +179,38 @@ An observation is text, built from the accessibility tree, plus an optional
 screenshot. It is built only after `Policy.preObserve(pkg)` allows the foreground
 package (safety rule 2).
 
+- **The app that was open before the task is hidden** (`core/StartScreen.kt`,
+  2026-12-27). Until an app Deputy opened fills the screen, the model is shown only
+  the apps Deputy opened itself. Every other window (split screen, behind a panel or
+  a chooser, one the shade covered at the start) is left out as a blocked one is,
+  its name and title included, and no picture is taken. A launch counts only when
+  `Device.perform` reports `Opened …` and the phone named the app; that app is shown
+  once it is in front. The hiding ends for good when an opened app is in front,
+  covers the screen (full width, 90% of the height) and no other app's window is
+  left. **The apps from before stay hidden for the whole run** all the same, so one
+  Back shows nothing of them, unless Deputy opened that app or the owner allowed it.
+  If nothing tells what was there at the start (the shade covered it), only opened
+  apps are ever shown. While the app in front is hidden, only opening something, a direct tool,
+  `wait`, `ask_user` and `finish` run.
+  - **A task about "this screen"** is shown it from the first step, as before: the
+    owner's own words must say so clearly ("this page", "what's on my screen",
+    `StartScreen.asked`), in a task they started themselves that opens no app and
+    writes to nobody ("Send Ali: read this article" is not about the screen).
+    Repeating tasks, proposed tasks and shared text never count.
+  - Otherwise the model can call `read_screen`: a confirm gate, "Read the screen that
+    is open in <app>", and the yes covers that app only: its text, and a picture when
+    it fills the screen. Every other app stays hidden.
+  - An app lock or a permission prompt in front of an opened app is hidden too. The
+    note says that one may be there and to ask the owner with `ask_user`.
+  - The shade in front (a task started with Run now) is never read; Back is allowed
+    there, only to close it.
+  - **shortcut:** a see-through page of an opened app that fills the screen counts as
+    filling it, because Android doesn't tell. Its text is safe; a picture could show
+    what is behind.
+- **Settled pages** (`core/PageCheck.kt`): a page that shows a spinner or "Loading" is
+  read again until it stops (10 s at most). A zero, a "none", an empty page, or a list
+  just sorted counts only once it has stayed the same for 3 s. One run waits 30 s in
+  all, and a page already waited for isn't waited for again.
 - **Windows:** `getWindows()` with `FLAG_RETRIEVE_INTERACTIVE_WINDOWS`. Read the
   active window and other application windows; use the input-method window only
   to know the keyboard is up. System UI's windows (status bar, heads-up,
@@ -197,7 +229,8 @@ package (safety rule 2).
   has text, a description, a hint or an id, or is clickable, editable, scrollable
   or checkable. Drop empty wrappers. A clickable row without its own label gets
   its children's labels (S4: most rows in Settings, NayaPay and Flutter apps carry
-  the label in a child). Cap at 150 nodes and 8,000 characters (S4 saw at most 69
+  the label in a child). The row keeps 120 characters; a child past that, such as the
+  price after a long product name, keeps its own line. Cap at 150 nodes and 8,000 characters (S4 saw at most 69
   shown); when over, keep the nodes nearest the viewport centre and say how many were dropped.
 - **Redaction:** `isPassword()` nodes keep their role and drop their text (rule 3).
   Views that opt out of accessibility data (`isAccessibilityDataSensitive()`, an
@@ -220,7 +253,8 @@ package (safety rule 2).
 
 - **Index map:** the executor keeps `index → NodeRef(pkg, text, desc, viewId,
   bounds, flags)` for the current observation only.
-- **Screenshot** (`takeScreenshot`, API 30+): attached when it is the first step,
+- **Screenshot** (`takeScreenshot`, API 30+): attached when it is the first step and
+  the open screen is not hidden (above),
   the tree has fewer than 5 labelled nodes (Flutter, WebView, games), the model
   calls `look`, or two actions in a row changed nothing. Downscale to about 720 px
   wide (exactly 720, since `tap_at` uses those pixels), JPEG at quality 70. The
@@ -248,8 +282,8 @@ Confirm step is never run from a batch; it gets its own turn.
 
 `look` and `tap_at` aren't offered to a model that can't read images (§9.2).
 Action tools take an optional `memo` (facts from this screen the model will need;
-see §7, History). `look`, `phone_info`, `find_contact`, `ask_user` and `finish`
-don't.
+see §7, History). `look`, `read_screen`, `phone_info`, `find_contact`, `ask_user` and
+`finish` don't.
 
 | Tool                                              | Notes                                                                                                   |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -267,12 +301,14 @@ don't.
 | `phone_info()`                                    | Android version, battery, free storage, next alarm and the app that set it ("another app" when that app is blocked), network and time, read without opening an app. Always allowed. |
 | `open_settings(page)`                             | Opens one Settings page by intent. Pages are `Tools.PAGES`: wifi, bluetooth, internet, airplane, display, sound, volume, battery, storage, apps, location, date, about, nfc. Security and accessibility pages aren't offered. |
 | `set_alarm(hour, minute, label?)`                 | `ACTION_SET_ALARM` with `EXTRA_SKIP_UI`, handled by the phone's clock app.                              |
+| `add_event(title, start, end?, time_zone?, calendar?, past?)` | One calendar event in one step and one approval (`core/CalendarEvent.kt`, `android/PhoneCalendar.kt`). `start` is `2027-01-09T15:00` or, for all day, `2027-01-09`; without `end` it lasts an hour or that day. Code works out the weekday, both ends, the time zone and the calendar; the gate shows all of it plus what else is on then, and nothing is written before the yes. A past start goes back to the model once unless `past` is set. It only inserts, sets no reminder and invites nobody. The approval names the calendar's account and says when someone else owns it; such a calendar is the default only when there is no other. The titles of other events and the calendars' names and accounts go to the owner only, never to the model or the log. |
+| `read_screen()`                                   | Offered only while the app in front is hidden (§5). Asks the owner first.                               |
 | `set_timer(seconds, label?)`                      | `ACTION_SET_TIMER` with `EXTRA_SKIP_UI`; 1 to 86,400 s.                                                 |
 | `make_video(photos, seconds_each?)`               | 1 to 30 photo file names already on the phone (downloads included), 1 to 10 s each (default 3). Finds them in MediaStore by name (an exact name beats its "name (1)" copies; the newest copy wins), renders one MP4 with Media3 (portrait unless most photos are landscape, letterboxed, a 0.4 s fade through black at each photo's ends) and saves it to `Movies/Deputy`. Pixels never reach the model; the result names the file and the photos used. Needs the optional photos permission (§14). Judged against the gallery app (§8.2). |
 | `find_contact(name)`                              | Matching contacts with numbers in international form where the phone can format them (at most 8; a local number gets the SIM's country code). Needs the optional contacts permission (§14); without it the tool says so. Judged by `Policy.lookup` (§8.2). |
 | `open_chat(app, phone, text)`                     | `app` is `whatsapp` or `sms`. Builds a `whatsapp://send?phone=…&text=…` or `smsto:…?body=…` link, so the message is typed in and never sent: Send stays a tap the policy judges. It runs as an `open_link`. |
 | `ask_user(question, options?)`                    | A `question` gate. Returns the owner's text. Never counts as approval (FR-7).                           |
-| `finish(status, summary)`                         | `done` or `failed`, with a summary for the owner.                                                       |
+| `finish(status, summary, not_found)`              | `done` or `failed`, with a summary for the owner. `not_found` names the parts of the question no screen answered. A `done` answer is checked first (§7, Answers). |
 
 `irreversible` is the model's flag. It can raise a verdict to confirm and never
 lower one (§8.2).
@@ -345,6 +381,14 @@ run(task, opts):
   node signatures) three times injects "that did nothing, try something else". Five
   times ends the run as `failed: stuck`. Retry limit is 2 without a new
   observation (rule 9).
+- **Answers** (`core/AnswerCheck.kt`): a `finish(done)` after a screen was read is held
+  back, once per reason and twice at most, when the page filled in after the model read
+  it; when the task asks for the cheapest and the list wasn't sorted by price; when a row
+  already seen has a lower price than the answer (those rows go back inside the fenced
+  `<screen>` block); or when `not_found` names something. Code, not the model, counts the
+  priced rows and adds "Looked at about 12 results, sorted by price." or says the list
+  wasn't sorted, and adds "Not found: …". At a limit nothing is held back, and an answer
+  that was held is still told if the run then ends without one.
 - **Declined:** an owner "no" ends the run as `declined` at once (AC-2). The model
   isn't asked to find another route to the same step.
 - **Deputy's own screen in front:** before the run's first model step (the owner
@@ -433,6 +477,37 @@ class Policy(
      `open_settings`, and taps on a labelled node whose label matches no irreversible verb.
    - Deny: `type_text`, unlabelled taps, `tap_at` without a labelled node, and
      verb-matching taps. The reason names the setting to change (AC-3).
+   - **Nothing in it changes** (owner and review, 2026-12-27; the Apps screen promises
+     it, so it holds for money apps by default and for every app set to read-only by
+     hand). Also refused:
+     - a tap whose text, description or id holds a word that changes or confirms
+       something or signs in (`VerbMatcher.matchChange`: cancel, modify, edit, amend,
+       change, update, yes, ok, proceed, continue, execute, save, apply, accept, agree,
+       login, sign in, exercise, renew, redeem, convert, switch, exit, enable, disable,
+       add, freeze, next, done, finish, "close position", "square off", and their Urdu,
+       Arabic and Roman Urdu forms). "Close", "Dismiss", "Not now" and Back stay
+       allowed; a pop-up with only OK is closed with Back, which the refusal says;
+     - any tap, scroll or swipe on a switch, a slider or a number wheel, or on something
+       that lies in one (`Around.inSetter`: the wheel's own numbers are plain text), and
+       a tap on a row that holds one. A list that holds one still scrolls, and a
+       progress bar that only shows a value is no slider (`DeviceRules.adjusts`);
+     - a tap on a button whose name has no letter: a tick, a plus, an icon glyph, a key
+       of the app's own keypad;
+     - a sideways swipe that starts on any element of the app (the loop looks up what is
+       under the finger) or a sideways scroll without a list, since a finger drawn over
+       a row can cancel or sell it. A list's own sideways scroll is allowed and never
+       falls back to a finger.
+   - Confirm: an http or https link the app would open, as in a browser: the page can act
+     as soon as it opens, and the address carries what Deputy read.
+   - **Pages opened by their exact name** (owner, 2026-12-27; `VerbMatcher.isPage`): Order
+     history, Order book, Order status, Trade history, Trade summary, Trade log,
+     Transaction history, Deposit history, Withdrawal history. The whole label must match
+     after trimming, in any letter case, and not when the element is or holds a switch,
+     holds any other text or button, has an id that says something else, or while any
+     field on the page holds a value.
+   - **What it costs:** labels are judged by words, so a mail or headline that holds one
+     ("Your order has shipped", "Next week's plan") can be read in the list but not
+     opened. Set the app to standard if that matters more.
 6. **Standard app:** Confirm when any of these holds; otherwise Allow.
    - The target's label (text, description, hint, view id) matches the verb list.
    - The target sits in a flow on the sensitive list (security settings in
@@ -492,7 +567,10 @@ already in the field. On every other step the flag counts, swipes and scrolls in
 `Policy.lookup` gives them the same trust and task limits as opening the app. The
 app is the one the phone resolves for contacts. Deny when none resolves, when it is
 Deputy or a blocked app, or when `allowedApps` is set and doesn't list it; otherwise
-Allow. A read-only app can be looked up. `phone_info` reads no app and has no check.
+Allow. A read-only app can be looked up. `add_event` writes without a screen, so
+`Policy.refuseEvent` judges every calendar app on the phone (they show the same
+events): Deny when there is none, when one is blocked or read-only, or when none is in
+`allowedApps`; otherwise the owner is always asked, never Allow. `phone_info` reads no app and has no check.
 `make_video` reads the gallery's photos the same way but goes through `check` with
 the gallery as its package, so a read-only gallery Denies it (it adds a video).
 
@@ -549,6 +627,19 @@ approve, pair, forward, dial, and
        waits (overlays go with the old connection).
      - The notification (heads-up, shade row, expanded actions) and Deputy's own
        gate screen are unchanged and stay as the other ways to answer.
+   - **`details`** (`add_event`): lines Deputy's own code wrote, never cut. They are
+     shown and approved in Deputy and on the approval card only. The notification says
+     "Open Deputy to read and approve", with Deny and no Approve: it would cut long
+     text, and every app with notification access can read it.
+   - **Answer card** (`StopChip.answer`, `core/AnswerCard.kt`): the same kind of window
+     after a run that finished, failed or hit a limit, with the summary and Close. It
+     closes after a minute in view, by Close or at the next run, and is left out when
+     Deputy itself is in front. `FLAG_SECURE` keeps it out of screenshots, recordings
+     and casts. A lock drops it for good, and it isn't shown on a
+     phone that is locked when the run ends. Both cards look for a lock every 250 ms as
+     well, because Lockdown locks the phone with the screen on and sends no broadcast.
+     The silent "Deputy finished" notification and History keep
+     the answer.
 3. Each action is a `PendingIntent` to a non-exported receiver carrying the gate id.
    The receiver accepts an id once, only while the run is waiting on it, then
    cancels the notification. An unknown, repeated or expired id is dropped. The
@@ -577,6 +668,14 @@ approve, pair, forward, dial, and
 - **shortcut:** `open_settings` is judged as AOSP Settings, though HyperOS opens
   some pages (battery) in its security centre. Resolve the page's handler if a
   block on that app has to hold.
+- **shortcut:** a see-through page of an opened app that fills the screen counts as
+  filling it (§5), because Android doesn't tell. What is behind it is never sent as
+  text, but could show in a picture. Accepted in the review of 2026-12-27.
+- **shortcut:** read-only judges a tap by its label, so a button that changes something
+  under a word on neither list is still tapped unless the model flags it. Add the word
+  when an app shows one.
+- **shortcut:** a wheel an app built from an ordinary list tells Android it is a list, so
+  read-only can scroll it and change the value it shows; saving that is still refused.
 - Read-only denies unlabelled taps, so icon-only navigation in banking apps needs
   the owner to promote the app or use the deep link.
 - An app with notification access can press a gate's Approve action, as it can
@@ -725,8 +824,13 @@ facts (Android version, locale, date and time). It states:
 - Only the latest screen is shown in full, so put anything needed from a screen in
   the `memo` before leaving it.
 - Prefer the direct tools to tapping through apps: `phone_info` for questions
-  about the phone, `open_settings`, `set_alarm`, `set_timer`, `open_link` and
-  `open_app`.
+  about the phone, `open_settings`, `set_alarm`, `set_timer`, `add_event`, `open_link`
+  and `open_app`.
+- The app that was open before the task isn't shown until an app is opened; call
+  `read_screen` only when the task is about it.
+- Answer only from what was read; sort or filter before naming the cheapest, nearest,
+  newest or best; answer every part, say how much of a list was read, and put what
+  wasn't found in `not_found`.
 - To make a video from photos, get them onto the phone first (download them and
   note each file name in the memo), then call `make_video` with those names. Don't
   use a video editing app.
@@ -1006,6 +1110,10 @@ In the module's `AndroidManifest.xml` (merged into the app, so no config plugin)
   "Allow photos", which asks for Allow all; `READ_MEDIA_VISUAL_USER_SELECTED` is
   declared so that "Select photos" leaves `READ_MEDIA_IMAGES` denied and the row
   optional, because a partial grant can't see new downloads),
+  `READ_CALENDAR` and `WRITE_CALENDAR` (for `add_event`; one Android prompt, asked by
+  `CalendarAccessActivity` the first time an event is added. The insert intent needs no
+  permission but only opens the calendar app's form, so it can't give one step, one
+  approval or a check that the event was kept),
   `com.android.alarm.permission.SET_ALARM` (for `set_alarm` and `set_timer`) and
   `ACCESS_NETWORK_STATE` (for `phone_info`'s network line) and
   `USE_FULL_SCREEN_INTENT` (asks the system to keep an approval's heads-up on

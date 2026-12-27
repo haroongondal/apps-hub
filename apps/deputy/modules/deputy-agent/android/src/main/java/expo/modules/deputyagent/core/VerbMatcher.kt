@@ -37,6 +37,21 @@ object VerbMatcher {
     "bhej", "ada kar", "mita do", "mita dein", "hata do", "hata dein", "hatao",
   ).map { it to fold(it).split(' ') }
 
+  // Words that change or confirm something or sign in. Only a read-only app refuses them (Policy.readOnly): anywhere else a
+  // question on every Cancel, OK or Login would be noise. "Close" alone closes a pop-up; with a position or an account it is a trade.
+  private val CHANGES = listOf(
+    "log in", "sign in", "close position", "close positions", "close account", "close all", "square off",
+    "cancel", "modify", "edit", "amend", "change", "update", "yes", "ok", "okay", "proceed", "continue", "execute", "save", "apply", "accept", "agree",
+    "login", "signin", "exercise", "renew", "redeem", "convert", "switch", "exit", "enable", "disable", "add", "freeze", "unfreeze", "next", "done", "finish",
+  ).map { it.split(' ') }
+
+  // The same in Urdu, Arabic and Roman Urdu.
+  private val CHANGES_OTHER_LANGUAGES = listOf(
+    "منسوخ", "ترمیم", "تبدیل", "اپ ڈیٹ", "ہاں", "ٹھیک ہے", "اوکے", "جاری رکھیں", "آگے بڑھیں", "محفوظ", "لاگو", "قبول", "متفق", "لاگ ان", "سائن ان", "تجدید", "شامل", "اگلا", "مکمل", "ختم", "فعال", "منجمد",
+    "إلغاء", "تعديل", "تغيير", "تحديث", "نعم", "موافق", "أوافق", "متابعة", "استمرار", "تنفيذ", "حفظ", "تطبيق", "تسجيل الدخول", "دخول", "ممارسة", "تجديد", "إضافة", "التالي", "تم", "إنهاء", "تفعيل", "تعطيل", "تجميد", "استرداد", "خروج",
+    "mansookh", "tarmeem", "tabdeel", "haan", "theek hai", "jari rakhein", "aage barhein", "mehfooz", "qubool", "tajdeed", "shamil", "agla", "mukammal", "khatam",
+  ).map { it to fold(it).split(' ') }
+
   // One spelling per letter: Arabic yeh, kaf, alef-with-hamza and teh marbuta fold to the Urdu or plain form; marks (harakat) are dropped.
   private fun fold(s: String): String = s.lowercase(Locale.ROOT)
     .replace(MARKS, "").replace('ي', 'ی').replace('ى', 'ی').replace('ك', 'ک').replace('ہ', 'ه').replace('ۃ', 'ه').replace('ة', 'ه')
@@ -46,25 +61,49 @@ object VerbMatcher {
   private val NON_LATIN = Regex("[^a-z]+")
   private val NON_LETTERS = Regex("\\P{L}+")
 
-  fun match(label: String?): String? {
-    if (label.isNullOrBlank()) return null
+  fun match(label: String?): String? = readings(label).firstNotNullOfOrNull(::matchOne)
+
+  private fun readings(label: String?): List<String> {
+    if (label.isNullOrBlank()) return emptyList()
     // NFKC turns Arabic presentation forms and full-width Latin into the plain letters the lists use.
     val nfkc = Normalizer.normalize(label, Normalizer.Form.NFKC)
     // An invisible character may sit inside a word ("Se\u00ADnd") or between two ("Delete\u2060it"): try both readings, and
     // ask when either holds a verb. Asking once too often costs a tap; missing a verb skips the owner.
-    return listOf(nfkc.replace(INVISIBLE, ""), nfkc.replace(INVISIBLE, " ")).firstNotNullOfOrNull(::matchOne)
+    return listOf(nfkc.replace(INVISIBLE, ""), nfkc.replace(INVISIBLE, " "))
   }
 
-  private fun matchOne(text: String): String? {
-    val raw = text.substringAfter(":id/").replace(CAMEL, "$1 $2")
-    val words = fold(raw).split(NON_LETTERS).filter { it.isNotEmpty() }
+  private fun raw(text: String) = text.substringAfter(":id/").replace(CAMEL, "$1 $2")
+
+  private fun words(text: String) = fold(raw(text)).split(NON_LETTERS).filter { it.isNotEmpty() }
+
+  // "Clear" with what it clears ("Clear chat", "Clear watch history"); alone it is a calculator's C key.
+  private fun matchOne(text: String): String? = find(text, VERBS, OTHER_LANGUAGES) ?: "clear".takeIf { "clear" in words(text).dropLast(1) }
+
+  private fun find(text: String, latinVerbs: List<List<String>>, otherVerbs: List<Pair<String, List<String>>>): String? {
+    val words = words(text)
     // The old split too: an English verb glued to a non-ASCII letter ("Confirmé", "Sendبھیجیں") must still match.
-    val latin = raw.lowercase(Locale.ROOT).split(NON_LATIN).filter { it.isNotEmpty() }
-    return VERBS.firstOrNull { verb -> words.windowed(verb.size).any { it == verb } || latin.windowed(verb.size).any { it == verb } }?.joinToString(" ")
-      ?: OTHER_LANGUAGES.firstOrNull { (_, verb) -> words.windowed(verb.size).any { it == verb } }?.first
-      // "Clear" with what it clears ("Clear chat", "Clear watch history"); alone it is a calculator's C key.
-      ?: "clear".takeIf { "clear" in words.dropLast(1) }
+    val latin = raw(text).lowercase(Locale.ROOT).split(NON_LATIN).filter { it.isNotEmpty() }
+    return latinVerbs.firstOrNull { verb -> words.windowed(verb.size).any { it == verb } || latin.windowed(verb.size).any { it == verb } }?.joinToString(" ")
+      ?: otherVerbs.firstOrNull { (_, verb) -> words.windowed(verb.size).any { it == verb } }?.first
   }
 
-  fun match(node: NodeRef): String? = listOf(node.text, node.desc, node.childText, node.hint, node.viewId).firstNotNullOfOrNull { match(it) }
+  fun match(node: NodeRef): String? = texts(node).firstNotNullOfOrNull { match(it) }
+
+  /** A word that changes or confirms something or signs in, in anything the element says about itself. */
+  fun matchChange(node: NodeRef): String? = texts(node).flatMap(::readings).firstNotNullOfOrNull { find(it, CHANGES, CHANGES_OTHER_LANGUAGES) }
+
+  // Pages that only show things though their name holds a refused word (owner, 2026-12-27). The whole name, never a part of one.
+  private val PAGES = setOf(
+    "order history", "order book", "order status", "trade history", "trade summary", "trade log", "transaction history", "deposit history", "withdrawal history",
+  )
+
+  /** Whether every name the element gives itself is one of those pages, and its id says nothing else that acts. */
+  fun isPage(node: NodeRef): Boolean {
+    val name = listOf(node.text, node.desc, node.childText, node.hint).mapNotNull { it?.trim()?.lowercase(Locale.ROOT)?.ifEmpty { null } }.distinct().singleOrNull()
+    if (name !in PAGES) return false
+    val rest = NodeRef(node.pkg, (words(node.viewId.orEmpty()) - words(name!!).toSet()).joinToString(" "), null, null, null, node.bounds)
+    return match(rest) == null && matchChange(rest) == null
+  }
+
+  private fun texts(node: NodeRef) = listOf(node.text, node.desc, node.childText, node.hint, node.viewId)
 }

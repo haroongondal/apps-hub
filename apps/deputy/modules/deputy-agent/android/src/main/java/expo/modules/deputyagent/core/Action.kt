@@ -20,14 +20,33 @@ data class NodeRef(
   val childText: String? = null,
   /** A switch or checkbox: whether it is on; null for anything that can't be checked. */
   val checked: Boolean? = null,
+  /** A spinner that turns until something has loaded. */
+  val busy: Boolean = false,
+  /** A slider, seek bar, rating or number wheel: touching or scrolling it sets a value. */
+  val adjusts: Boolean = false,
 ) {
   val label: String? get() = text?.takeIf { it.isNotBlank() } ?: desc?.takeIf { it.isNotBlank() } ?: childText
 }
 
+/** What the screen shows around a step's target, which the target alone doesn't say. */
+data class Around(
+  /** The target holds a switch, a slider or a number wheel. */
+  val holdsSetter: Boolean = false,
+  /** The target, or what a finger would start on, is such a control or lies in one: a number wheel's own numbers are plain text. */
+  val inSetter: Boolean = false,
+  /** The target holds nothing but its own name, and no field on the page holds a value. False unless somebody looked. */
+  val plain: Boolean = false,
+  /** The element a finger drawn over the screen would start on, in a read-only app. */
+  val finger: NodeRef? = null,
+)
+
 /** `showsSelf`: Deputy's name is on screen, as on its own App info page. */
 data class ScreenContext(val pkg: String, val title: String?, val showsSelf: Boolean, val unread: List<Bounds> = emptyList())
 
-enum class Direction { UP, DOWN, LEFT, RIGHT }
+enum class Direction { UP, DOWN, LEFT, RIGHT;
+
+  val sideways get() = this == LEFT || this == RIGHT
+}
 
 enum class Button { BACK, HOME, RECENTS, NOTIFICATIONS }
 
@@ -39,7 +58,8 @@ sealed interface Action {
   data class TapAt(val x: Int, val y: Int) : Action
   data class LongPress(val index: Int) : Action
   data class TypeText(val index: Int, val text: String, val pressEnter: Boolean) : Action
-  data class Scroll(val direction: Direction, val index: Int?) : Action
+  /** `exact`: only the list's own scroll, never a finger drawn over it, which sideways could act on a row (swipe to cancel). */
+  data class Scroll(val direction: Direction, val index: Int?, val exact: Boolean = false) : Action
   data class Swipe(val direction: Direction) : Action
   data class Press(val button: Button) : Action
   data class Wait(val seconds: Int) : Action

@@ -11,9 +11,11 @@ data class Screen(
   val viewport: Bounds,
   val nodes: List<NodeRef>,
   val unread: List<Area> = emptyList(),
+  /** Every app window on screen with the part it covers, the one in front included; an app that couldn't be named has an empty `pkg`. */
+  val windows: List<Area> = emptyList(),
 )
 
-/** A window on screen whose nodes aren't read: the keyboard, System UI. */
+/** A window on screen and the app it belongs to. In `unread`, one whose nodes aren't read: the keyboard, System UI. */
 data class Area(val pkg: String, val bounds: Bounds)
 
 /** `nodes` maps the indices in `text` to their elements, valid for this observation only. */
@@ -32,6 +34,35 @@ data class Observation(
   /** The node a tap on `all[i]` actually lands on: itself if clickable, else its nearest clickable ancestor. */
   fun clickTarget(i: Int): NodeRef = all[clickIndex[i]]
 
+  /** The element and everything it lies in, up to the window. */
+  private fun upwards(n: NodeRef): List<NodeRef> {
+    val out = mutableListOf(n)
+    for (i in all.indexOf(n) - 1 downTo 0) if (all[i].depth < out.last().depth) out += all[i]
+    return out
+  }
+
+  /** What the screen shows around a step's target: what it lies in, and everything inside it, drawn or not. */
+  fun around(target: NodeRef?, finger: NodeRef? = null): Around {
+    val inSetter = listOfNotNull(target, finger).flatMap(::upwards).any(::sets)
+    val at = target?.let(all::indexOf) ?: -1
+    if (target == null || at < 0) return Around(inSetter = inSetter, finger = finger)
+    val inside = all.drop(at + 1).takeWhile { it.depth > target.depth }
+    val names = (inside + target).flatMap { listOf(it.text, it.desc, it.hint, it.childText) }.mapNotNull { it?.trim()?.ifEmpty { null } }.toSet()
+    // A field with text, or a PIN whose text is never read, is a value that a tap beside it could send.
+    val filled = all.any { it.editable && (it.password || !it.text.isNullOrBlank()) }
+    return Around(
+      holdsSetter = inside.any(::sets),
+      inSetter = inSetter,
+      plain = names.size == 1 && !filled && inside.none { it.clickable || it.editable || it.scrollable || it.pkg != target.pkg },
+      finger = finger,
+    )
+  }
+
+  private fun sets(n: NodeRef) = n.checked != null || n.adjusts
+
+  /** What the model gets when the app in front is hidden (StartScreen): no app name, title or element. The policy keeps the real context. */
+  fun unseen(code: String) = copy(text = "<screen title=\"not shown\" nodes=\"0\" code=\"$code\">\n" + TagFence.close("screen", code), nodes = emptyMap(), labelled = 0)
+
   fun hit(x: Int, y: Int): Int? = all.indices
     .filter { i -> all[i].visible && all[i].bounds.let { x in it.left..it.right && y in it.top..it.bottom } }
     .minByOrNull { i -> all[i].bounds.let { (it.right - it.left).toLong() * (it.bottom - it.top) } }
@@ -43,16 +74,20 @@ class ObservationBuilder(
   private val maxNodes: Int = 150,
   private val maxChars: Int = 8_000,
 ) {
-  /** `code` is the run's TagFence code for the <screen> wrapper; without one (tools, tests) the tags are plain. */
-  fun build(pkg: String, code: String? = null, read: () -> Screen): Observation? {
+  /**
+   * `code` is the run's TagFence code for the <screen> wrapper; without one (tools, tests) the tags are plain. An app that `hides` names
+   * (StartScreen) is left out as a blocked one is, and asked about again on every read, since the read itself can end the hiding.
+   */
+  fun build(pkg: String, code: String? = null, hides: (String) -> Boolean = { false }, read: () -> Screen): Observation? {
     if (!policy.preObserve(pkg)) return null
     val screen = read()
     if (!policy.preObserve(screen.pkg)) return null
     // Rule 2: the shade's rows all belong to System UI, whatever app posted them, so a blocked app's can't be left out.
     val shade = screen.pkg == SYSTEM_UI
-    val (nodes, lifted) = if (shade) emptyList<NodeRef>() to emptySet() else liftChildLabels(screen.nodes, screen.pkg)
+    val readable = { p: String -> readable(p, screen.pkg) && !hides(p) }
+    val (nodes, lifted) = if (shade) emptyList<NodeRef>() to emptySet() else liftChildLabels(screen.nodes, readable)
     val lines = nodes.mapIndexedNotNull { i, n ->
-      if (i !in lifted && readable(n.pkg, screen.pkg)) TreeDump.line(i, shorten(n))?.let { Triple(i, n, it) } else null
+      if (i !in lifted && readable(n.pkg)) TreeDump.line(i, shorten(n))?.let { Triple(i, n, it) } else null
     }
     val cx = (screen.viewport.left + screen.viewport.right) / 2.0
     val cy = (screen.viewport.top + screen.viewport.bottom) / 2.0
@@ -71,9 +106,9 @@ class ObservationBuilder(
       labelled = kept.count { it.second.label != null },
       app = screen.app,
       viewport = screen.viewport,
-      all = nodes.map { if (readable(it.pkg, screen.pkg)) redact(it) else it.copy(text = null, desc = null, hint = null, viewId = null, childText = null) },
+      all = nodes.map { if (readable(it.pkg)) redact(it) else it.copy(text = null, desc = null, hint = null, viewId = null, childText = null) },
       clickIndex = clickIndex(nodes),
-      screenshotSafe = (screen.nodes.map { it.pkg } + screen.unread.map { it.pkg }).all { readable(it, screen.pkg) },
+      screenshotSafe = (screen.nodes.map { it.pkg } + screen.unread.map { it.pkg }).all { readable(it, screen.pkg) } && (screen.nodes.map { it.pkg } + screen.windows.map { it.pkg }).none(hides),
     )
   }
 
@@ -96,12 +131,13 @@ class ObservationBuilder(
 
   private companion object {
     const val MAX_FIELD = 2_000
+    const val ROW_MAX = 120
     val PRIVATE_WIDGETS = setOf("com.haroon.inflow", "com.haroon.pdfeditor")
     const val SHADE = "not read: the notification shade, lock screen or a system dialog. Press back"
   }
 
   /** Spike S4: a clickable row often has no text and its label sits in children; returns the rows and the children used. */
-  private fun liftChildLabels(nodes: List<NodeRef>, front: String): Pair<List<NodeRef>, Set<Int>> {
+  private fun liftChildLabels(nodes: List<NodeRef>, readable: (String) -> Boolean): Pair<List<NodeRef>, Set<Int>> {
     val out = nodes.toMutableList()
     val used = HashSet<Int>()
     for ((i, row) in nodes.withIndex()) {
@@ -116,11 +152,15 @@ class ObservationBuilder(
           c.depth > nested -> Unit
           c.clickable || c.editable || c.scrollable -> nested = c.depth
           // Rule 2: an embedded view (a widget, another app's window inside this one) keeps its own app; a blocked one is never read.
-          c.visible && !c.password && readable(c.pkg, front) -> c.label?.let { parts += it; used += j }
+          c.visible && !c.password && readable(c.pkg) -> c.label?.let {
+            parts += it
+            // A part the cut would drop, such as the price after a long title, keeps its own line.
+            if (parts.sumOf { p -> p.length + 2 } - 2 <= ROW_MAX) used += j
+          }
         }
         j++
       }
-      if (parts.isNotEmpty()) out[i] = row.copy(childText = parts.joinToString(", ").take(120))
+      if (parts.isNotEmpty()) out[i] = row.copy(childText = parts.joinToString(", ").take(ROW_MAX))
     }
     return out to used
   }

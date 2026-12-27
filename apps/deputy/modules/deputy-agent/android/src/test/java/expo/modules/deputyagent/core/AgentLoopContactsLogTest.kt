@@ -52,7 +52,7 @@ class AgentLoopContactsLogTest {
     val script = Script(call("find_contact", """{"name":"Sara"}"""), call("finish", """{"status":"done","summary":"x"}"""))
     AgentLoop(
       "r1", Phone(chat, found), script, Gates(now = { 0L }), policy, Guard(Caps(), Prices(1.0, 0.1, 2.0), { 0L }, 0.0),
-      ObservationBuilder(policy, "Deputy"), "SYSTEM", events::add, images = false, code = { "00112233445566778899aabbccddeeff" }, now = { 0L },
+      ObservationBuilder(policy, "Deputy"), "SYSTEM", events::add, images = false, code = { "00112233445566778899aabbccddeeff" }, showStart = true, now = { 0L },
     ).run("t")
     return events.filterIsInstance<RunEvent.Step>().single() to script
   }

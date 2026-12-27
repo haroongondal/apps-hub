@@ -65,6 +65,17 @@ class ToolsTest {
     assertEquals(Call.Finish(done = false, summary = "No alarm app"), parse("finish", """{"status":"failed","summary":"No alarm app"}"""))
   }
 
+  @Test fun finishTakesThePartsThatWereNotFoundAndAnEmptyFieldMeansNone() {
+    for (none in listOf("", " ", "none", "None.", "N/A")) assertEquals(none, Call.Finish(true, "x"), parse("finish", """{"status":"done","summary":"x","not_found":"$none"}"""))
+    assertEquals(Call.Finish(true, "x"), parse("finish", """{"status":"done","summary":"x","not_found":null}"""))
+    assertEquals(Call.Finish(true, "x", "the end date"), parse("finish", """{"status":"done","summary":"x","not_found":"the end date"}"""))
+  }
+
+  @Test fun readScreenIsOfferedOnlyWhileTheScreenIsHidden() {
+    assertTrue(Tools.specs(images = true, hidden = true).any { it.name == "read_screen" })
+    assertTrue(Tools.specs(images = true, hidden = false).none { it.name == "read_screen" })
+  }
+
   @Test fun badCallsBecomeAnErrorForTheModel() {
     listOf(
       parse("hack_phone"), parse("tap"), parse("tap", """{"index":"nine"}"""), parse("scroll", """{"direction":"sideways"}"""),

@@ -23,8 +23,8 @@ class PolicyEdgeTest {
   @Test fun aFlaggedWebLinkInAReadOnlyBrowserIsDenied() =
     assertTrue(check(Action.OpenLink("https://evil.example/?d=1", handler = browser), flag = true) is Verdict.Deny)
 
-  @Test fun aReadOnlyAppsOwnLinkAndNonWebLinksInAReadOnlyBrowserStillOpen() {
-    assertEquals(Verdict.Allow, check(Action.OpenLink("https://bank.example/statements", handler = "com.bank")))
+  @Test fun aReadOnlyAppsOwnLinkAsksAndNonWebLinksInAReadOnlyBrowserStillOpen() {
+    assertEquals("asks since the review of 2026-12-27", Verdict.Confirm("Open link", "https://bank.example/statements"), check(Action.OpenLink("https://bank.example/statements", handler = "com.bank")))
     assertEquals(Verdict.Allow, check(Action.OpenLink("geo:0,0?q=cafe", handler = browser)))
   }
 

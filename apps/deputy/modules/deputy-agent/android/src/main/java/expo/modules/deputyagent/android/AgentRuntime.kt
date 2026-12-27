@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import expo.modules.deputyagent.core.AgentLoop
+import expo.modules.deputyagent.core.AnswerCard
 import expo.modules.deputyagent.core.Gate
 import expo.modules.deputyagent.core.GateKind
 import expo.modules.deputyagent.core.Gates
@@ -22,6 +23,7 @@ import expo.modules.deputyagent.core.RunEvent
 import expo.modules.deputyagent.core.RunResult
 import expo.modules.deputyagent.core.RunStatus
 import expo.modules.deputyagent.core.RunStore
+import expo.modules.deputyagent.core.StartScreen
 import expo.modules.deputyagent.core.TrustLevel
 import java.io.File
 import java.time.LocalDateTime
@@ -108,6 +110,8 @@ object AgentRuntime {
       Prompt.system(Build.VERSION.RELEASE, Locale.getDefault().toLanguageTag(), LocalDateTime.now().format(TIME)),
       ::emit,
       settings.images,
+      showStart = StartScreen.asked(task, trigger, untrusted),
+      calendar = PhoneCalendar(app),
     )
     synchronized(events) { events.clear() }
     runId = id
@@ -124,6 +128,7 @@ object AgentRuntime {
         runCatching { onEnd(id, result) }
         app.stopService(Intent(app, RunService::class.java))
         StopChip.hide()
+        runCatching { showAnswer(result) }
         Notifier.clearGate(app)
         store.prune()
         OwnerStore.heartbeat(app)
@@ -132,6 +137,13 @@ object AgentRuntime {
     }
     DeputyWidget.refresh(app)
     return id
+  }
+
+  /** In Deputy itself the task panel already shows it. */
+  private fun showAnswer(result: RunResult) {
+    val (title, text) = AnswerCard.of(result) ?: return
+    val service = DeputyAccessibilityService.instance ?: return
+    if (service.rootInActiveWindow?.packageName?.toString() != app.packageName) StopChip.answer(service, title, text)
   }
 
   /** Steps log app labels, so the apps blocked now are named the way the log names them. */
@@ -242,7 +254,7 @@ object AgentRuntime {
 
   private fun toMap(g: Gate): Map<String, Any?> = mapOf(
     "id" to g.id, "kind" to g.kind.name.lowercase(), "app" to g.app, "action" to g.action, "target" to g.target,
-    "draftText" to g.draftText, "reason" to g.reason, "options" to g.options, "expiresAt" to g.expiresAt.toDouble(),
+    "details" to g.details, "draftText" to g.draftText, "reason" to g.reason, "options" to g.options, "expiresAt" to g.expiresAt.toDouble(),
     // For the OK screen only: whether it asks TunnelWall for "This Wi-Fi isn't trusted". The gate itself is unchanged.
     "payment" to PaymentGate.isPayment(g.kind == GateKind.CONFIRM, g.app, g.action, g.target),
   )

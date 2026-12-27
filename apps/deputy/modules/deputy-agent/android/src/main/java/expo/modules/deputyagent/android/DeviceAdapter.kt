@@ -41,6 +41,7 @@ import expo.modules.deputyagent.core.DeviceRules
 import expo.modules.deputyagent.core.Direction
 import expo.modules.deputyagent.core.NodeRef
 import expo.modules.deputyagent.core.Screen
+import expo.modules.deputyagent.core.StartScreen
 import expo.modules.deputyagent.core.TrustLevel
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -77,7 +78,13 @@ class DeviceAdapter(private val context: Context) : Device {
     root?.let { flatten(it, refs, infos) }
     val heading = infos.firstOrNull { it.isHeading && !it.text.isNullOrBlank() }?.text?.toString()
     // Other apps' windows (split screen, dialogs) are read too; System UI's (status bar, heads-up, shade) aren't.
-    for (w in windows) if (w !== active && w.type == AccessibilityWindowInfo.TYPE_APPLICATION) w.root?.let { flatten(it, refs, infos) }
+    val apps = ArrayList<Area>()
+    for (w in windows) if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+      val r = if (w === active) root else w.root
+      if (w !== active) r?.let { flatten(it, refs, infos) }
+      // What it draws, not what it takes touches from: a dialog takes them from the whole screen while the app behind it still shows.
+      apps += Area(r?.packageName?.toString().orEmpty(), Rect().also { b -> if (r != null) r.getBoundsInScreen(b) else w.getBoundsInScreen(b) }.let { Bounds(it.left, it.top, it.right, it.bottom) })
+    }
     this.refs = refs
     this.infos = infos
     unread = windows.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD || it.type == AccessibilityWindowInfo.TYPE_SYSTEM }
@@ -86,7 +93,7 @@ class DeviceAdapter(private val context: Context) : Device {
     display = s.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.let { Bounds(it.left, it.top, it.right, it.bottom) }
     val pkg = root?.packageName?.toString().orEmpty()
     val title = listOfNotNull(active?.title?.toString(), heading).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-    return Screen(pkg, label(pkg), title.ifEmpty { null }, windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }, display, refs, unread)
+    return Screen(pkg, label(pkg), title.ifEmpty { null }, windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }, display, refs, unread, apps)
   }
 
   override suspend fun screenshot(): String? {
@@ -170,18 +177,18 @@ class DeviceAdapter(private val context: Context) : Device {
   override suspend fun perform(action: Action, target: NodeRef?): String {
     val s = awaitService()
     return when (action) {
-      is Action.OpenApp -> start(s, context.packageManager.getLaunchIntentForPackage(action.pkg), "Opened ${label(action.pkg)}.")
-      is Action.OpenLink -> start(s, linkIntent(action.url), "Opened the link.")
+      is Action.OpenApp -> start(s, context.packageManager.getLaunchIntentForPackage(action.pkg), "${StartScreen.OPENED}${label(action.pkg)}.")
+      is Action.OpenLink -> start(s, linkIntent(action.url), "${StartScreen.OPENED}the link.")
       is Action.Tap -> live(target) { n -> if (n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped." else press(s, n, 50) }
       is Action.TapAt -> gesture(s, dot(action.x, action.y), 50)
       is Action.LongPress -> live(target) { n -> press(s, n, 700) }
       is Action.TypeText -> live(target) { n -> type(n, action) }
-      is Action.Scroll -> if (target == null) gesture(s, stroke(DeviceRules.scrollLine(display, action.direction)), 300) else live(target) { n -> scroll(s, n, action.direction) }
+      is Action.Scroll -> if (target == null) gesture(s, stroke(DeviceRules.scrollLine(display, action.direction)), 300) else live(target) { n -> scroll(s, n, action.direction, action.exact) }
       is Action.Swipe -> gesture(s, stroke(DeviceRules.line(display, action.direction)), 300)
       is Action.Press -> if (s.performGlobalAction(global(action.button))) "Pressed ${action.button.name.lowercase()}." else "The phone didn't press ${action.button.name.lowercase()}."
       is Action.Wait -> delay(action.seconds * 1_000L).let { "Waited ${action.seconds} s." }
       Action.Look -> "A screenshot comes with the next screen."
-      is Action.OpenSettings -> start(s, Intent(SETTINGS_PAGES.getValue(action.page)), "Opened ${action.page} settings.")
+      is Action.OpenSettings -> start(s, Intent(SETTINGS_PAGES.getValue(action.page)), "${StartScreen.OPENED}${action.page} settings.")
       is Action.SetAlarm -> start(
         s,
         Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, action.hour).putExtra(AlarmClock.EXTRA_MINUTES, action.minute)
@@ -233,15 +240,16 @@ class DeviceAdapter(private val context: Context) : Device {
 
   private fun blockedNotice() = SystemClock.elapsedRealtime() - DeputyAccessibilityService.blockedNoticeAt < DeputyAccessibilityService.HEADS_UP_MS
 
-  private suspend fun scroll(s: AccessibilityService, n: AccessibilityNodeInfo, d: Direction): String {
-    val exact = when (d) {
+  private suspend fun scroll(s: AccessibilityService, n: AccessibilityNodeInfo, d: Direction, exact: Boolean): String {
+    val way = when (d) {
       Direction.UP -> AccessibilityAction.ACTION_SCROLL_UP
       Direction.DOWN -> AccessibilityAction.ACTION_SCROLL_DOWN
       Direction.LEFT -> AccessibilityAction.ACTION_SCROLL_LEFT
       Direction.RIGHT -> AccessibilityAction.ACTION_SCROLL_RIGHT
     }
     val step = if (d == Direction.UP || d == Direction.LEFT) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-    if (n.performAction(exact.id) || n.performAction(step)) return "Scrolled."
+    if (n.performAction(way.id) || n.performAction(step)) return "Scrolled."
+    if (exact) return "It doesn't scroll further that way."
     val r = Rect().also(n::getBoundsInScreen)
     return gesture(s, stroke(DeviceRules.scrollLine(Bounds(r.left, r.top, r.right, r.bottom), d)), 300)
   }
@@ -363,6 +371,8 @@ internal fun toRef(n: AccessibilityNodeInfo, depth: Int): NodeRef {
     visible = n.isVisibleToUser,
     depth = depth,
     checked = if (n.isCheckable) n.isChecked else null,
+    busy = n.className == "android.widget.ProgressBar" && n.rangeInfo == null, // a bar that shows how far it is has a range
+    adjusts = DeviceRules.adjusts(n.className?.toString(), n.rangeInfo != null, n.actionList.any { it.id == AccessibilityAction.ACTION_SET_PROGRESS.id }),
   )
 }
 

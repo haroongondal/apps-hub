@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- add_event, asked for the first time an event is added; reading finds the calendar to add to and what is on at that time. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Keeps an approval's heads-up on screen until it is answered (Notifier.gate). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Same definition in every app that takes part in Autopilot, so install order doesn't matter. -->
@@ -74,6 +77,13 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay" />
+        <!-- Shows Android's calendar prompt the first time add_event needs it. Not exported: only Deputy opens it. -->
+        <activity
+            android:name="expo.modules.deputyagent.android.CalendarAccessActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- "New Deputy task" Quick Settings tile. Only the system can bind it; it opens an empty draft after unlock and never starts a run. -->
         <service
             android:name="expo.modules.deputyagent.android.DraftTileService"
@@ -115,6 +125,7 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <provider android:authorities="com.haroon.inflow.autopilot" />
+        <provider android:authorities="com.android.calendar" />
         <!-- AppLinkTarget checks the resolved Inflow's package and signature before every read. -->
         <package android:name="com.haroon.inflow" />
         <!-- AppLinkTarget checks the resolved Halo's receiver permission and signature before every CHANGED ping. -->

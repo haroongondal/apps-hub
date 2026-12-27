@@ -59,6 +59,11 @@ object DeviceRules {
     return pkg == name || label.contains(name, ignoreCase = true) || (word.length >= 4 && pkg.contains(word, ignoreCase = true))
   }
 
+  /** Whether touching or scrolling an element sets a value. A progress bar has a range too but only shows it, unless it says it can be set. */
+  fun adjusts(className: String?, hasRange: Boolean, settable: Boolean) = className in SETTERS || hasRange && (settable || className != "android.widget.ProgressBar")
+
+  private val SETTERS = setOf("android.widget.SeekBar", "android.widget.RatingBar", "android.widget.NumberPicker")
+
   suspend fun settle(lastEvent: () -> Long, now: () -> Long) {
     val start = now()
     while (now() - start < 3_000 && now() - maxOf(start, lastEvent()) < 400) delay(50)

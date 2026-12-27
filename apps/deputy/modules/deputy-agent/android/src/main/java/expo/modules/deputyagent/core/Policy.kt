@@ -18,7 +18,7 @@ class Policy(
 ) {
   fun preObserve(pkg: String): Boolean = pkg != self && trust(pkg) != TrustLevel.BLOCKED
 
-  fun check(action: Action, target: NodeRef?, screen: ScreenContext, modelFlag: Boolean): Verdict {
+  fun check(action: Action, target: NodeRef?, screen: ScreenContext, modelFlag: Boolean, around: Around = Around()): Verdict {
     if (action is Action.TapAt && screen.unread.any { action.x in it.left..it.right && action.y in it.top..it.bottom }) {
       return Verdict.Deny("That point is on the keyboard or a system window, which Deputy doesn't read. Type with type_text, or press back to close it.")
     }
@@ -34,7 +34,7 @@ class Policy(
       is Action.SetTimer -> action.handler
       is Action.MakeVideo -> action.handler
       is Action.Press, is Action.Wait, Action.Look -> null
-      else -> target?.pkg ?: screen.pkg
+      else -> target?.pkg ?: around.finger?.pkg ?: screen.pkg
     }
     if (pkg == self || (pkg == screen.pkg && changesDeputysAccess(screen, target))) {
       return Verdict.Deny("Deputy can't act on its own app or on the settings that control its access.")
@@ -61,20 +61,40 @@ class Policy(
     // change something, swipes and scrolls included (a swipe can archive a mail); typing without Enter or a code sends nothing.
     val flag = modelFlag && action !is Action.Press && action !is Action.Wait && action != Action.Look &&
       action !is Action.OpenApp && action !is Action.OpenSettings && !(action is Action.TypeText && !action.pressEnter && !CODE.containsMatchIn(action.text))
-    return if (pkg != null && trust(pkg) == TrustLevel.READ_ONLY) readOnly(action, target, flag) else standard(action, target, screen, flag)
+    return if (pkg != null && looksOnly(pkg)) readOnly(action, target, flag, around) else standard(action, target, screen, flag)
   }
 
-  private fun readOnly(action: Action, target: NodeRef?, modelFlag: Boolean): Verdict {
-    // A read-only browser still opens any site, and the address carries what Deputy read: ask, as in a standard one.
-    if (!modelFlag && action is Action.OpenLink && action.handler in browsers && action.url.substringBefore(':').lowercase() in WEB) {
+  /** Read-only, by default (money apps) or set on the Apps screen, which promises that Deputy reads the app and changes nothing in it. */
+  fun looksOnly(pkg: String) = trust(pkg) == TrustLevel.READ_ONLY
+
+  private fun readOnly(action: Action, target: NodeRef?, modelFlag: Boolean, around: Around): Verdict {
+    val tap = action is Action.Tap || action is Action.TapAt
+    // A switch or a slider changes a setting whatever its label says, and a finger sets a slider just by landing on it. A list that holds one still scrolls.
+    if (around.inSetter || target?.checked != null || target?.adjusts == true || tap && around.holdsSetter) {
+      return Verdict.Deny("That is a switch, a slider or a row that holds one, and $LOOK_ONLY")
+    }
+    // A finger drawn sideways can act on the row it starts on, and a scroll without a list is such a swipe.
+    // A list's own sideways scroll can't (AgentLoop keeps it to that).
+    if (action is Action.Swipe && action.direction.sideways && around.finger != null || action is Action.Scroll && action.direction.sideways && target == null) {
+      return Verdict.Deny("Swiping sideways can act on a row, so Deputy doesn't in a read-only app. Tap a tab, or scroll a list sideways by its index.")
+    }
+    // A read-only browser still opens any site, an app's own link can act as soon as it opens, and the address carries what Deputy read: ask, as in a standard app.
+    if (!modelFlag && action is Action.OpenLink && action.url.substringBefore(':').lowercase() in WEB) {
       return Verdict.Confirm("Open link", action.url)
     }
     val looks = action is Action.Scroll || action is Action.Swipe || action is Action.Press ||
       action is Action.Wait || action is Action.Look || action is Action.OpenApp || action is Action.OpenLink || action is Action.OpenSettings
-    val safeTap = (action is Action.Tap || action is Action.TapAt) && target?.label != null && VerbMatcher.match(target) == null
+    if (tap && target?.label != null && !named(target)) {
+      return Verdict.Deny("That button has no name in words, only a symbol or a number, so Deputy can't tell what it does, and $LOOK_ONLY")
+    }
+    val safeTap = tap && target?.label != null &&
+      (around.plain && VerbMatcher.isPage(target) || VerbMatcher.match(target) == null && VerbMatcher.matchChange(target) == null)
     return if (!modelFlag && (looks || safeTap)) Verdict.Allow
-    else Verdict.Deny("This app is read-only for Deputy, so it can look but not change anything. To allow this, set the app to standard on Deputy's Apps screen.")
+    else Verdict.Deny(LOOK_ONLY.replaceFirstChar(Char::uppercase))
   }
+
+  /** A name with a letter in it: not a tick, a plus, an icon font's glyph or a key of the app's own keypad ("2", "2 ABC"). */
+  private fun named(n: NodeRef) = listOf(n.text, n.desc, n.childText).any { it != null && it.any(Char::isLetter) && !KEY.matches(it.trim()) }
 
   private fun standard(action: Action, target: NodeRef?, screen: ScreenContext, modelFlag: Boolean): Verdict {
     if (action is Action.OpenLink && action.url.substringBefore(':').lowercase() in WEB) return Verdict.Confirm("Open link", action.url)
@@ -107,6 +127,18 @@ class Policy(
     else -> Verdict.Allow
   }
 
+  /**
+   * add_event writes to the calendar without showing its screen. Null means the owner is asked: it never runs unasked. Every calendar app
+   * shows the same events, so one that is blocked or read-only stops it, whichever app would open.
+   */
+  fun refuseEvent(apps: List<String>): Verdict.Deny? = when {
+    apps.isEmpty() -> Verdict.Deny("Deputy couldn't tell which app keeps the calendar, so it added nothing.")
+    apps.any { it == self || trust(it) == TrustLevel.BLOCKED } -> Verdict.Deny("The calendar is blocked for Deputy.")
+    allowedApps != null && apps.none { it in allowedApps } -> Verdict.Deny("This task may only use these apps: ${allowedApps.joinToString()}.")
+    apps.any { trust(it) == TrustLevel.READ_ONLY } -> Verdict.Deny("The calendar is read-only for Deputy, so it can look but not add. To allow this, set the calendar app to standard on Deputy's Apps screen.")
+    else -> null
+  }
+
   // Enter in a search box runs a search. A browser's address bar is one too, so text that could be an address, or carry
   // a number, is still asked about: either could send what Deputy read to a site.
   private fun isSearch(n: NodeRef?) = listOf(n?.hint, n?.viewId, n?.desc).any { it != null && SEARCH.containsMatchIn(it) }
@@ -126,20 +158,23 @@ class Policy(
   private fun isSensitive(s: ScreenContext) = s.pkg in PERMISSION_DIALOGS || s.pkg in INSTALLERS || s.pkg == SYSTEM_UI ||
     (s.pkg in SETTINGS && SECURITY_PAGES.any { s.title.orEmpty().contains(it, ignoreCase = true) })
 
-  private companion object {
-    const val PLACEHOLDER_MAX = 20
-    val SEARCH = Regex("(?i)(?<![a-z])search")
-    val DIGITS = Regex("\\d{5}")
+  companion object {
+    private const val PLACEHOLDER_MAX = 20
+    private val KEY = Regex("[0-9*#]\\W{0,3}[A-Z]{3,4}")
+    private const val LOOK_ONLY = "this app is read-only for Deputy, so it can look but taps nothing that changes, confirms or signs in. To close a message, press back; " +
+      "if it stays, say so and finish. If the app needs a sign-in, ask the owner to do it with ask_user. To allow more, the owner sets the app to standard on Deputy's Apps screen."
+    private val SEARCH = Regex("(?i)(?<![a-z])search")
+    private val DIGITS = Regex("\\d{5}")
     private val CODE = Regex("\\d{4}") // verification boxes often submit on the last digit
     // A scheme, www. or a bare host.tld/path: what a chat app turns into a tappable link.
     private val URL = Regex("(?i)\\b[a-z][a-z0-9+.-]*://|\\bwww\\.|\\b[a-z0-9-]+\\.[a-z]{2,}/")
-    val SCHEMES = setOf("https", "http", "tel", "sms", "smsto", "mailto", "geo", "whatsapp")
-    val WEB = setOf("https", "http")
+    private val SCHEMES = setOf("https", "http", "tel", "sms", "smsto", "mailto", "geo", "whatsapp")
+    private val WEB = setOf("https", "http")
     // shortcut: packages and titles cover AOSP and HyperOS as far as known; extend them from the S4 dumps.
     val SETTINGS = setOf("com.android.settings", "com.android.settings.intelligence", "com.miui.securitycenter")
-    val PERMISSION_DIALOGS = setOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
-    val INSTALLERS = setOf("com.android.packageinstaller", "com.google.android.packageinstaller", "com.miui.packageinstaller")
-    val SELF_PAGES = listOf("accessibility", "special app access", "special access")
-    val SECURITY_PAGES = listOf("security", "privacy", "password", "lock", "biometric", "fingerprint", "face", "permission", "device admin", "unknown apps", "encryption", "credential")
+    private val PERMISSION_DIALOGS = setOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
+    private val INSTALLERS = setOf("com.android.packageinstaller", "com.google.android.packageinstaller", "com.miui.packageinstaller")
+    private val SELF_PAGES = listOf("accessibility", "special app access", "special access")
+    private val SECURITY_PAGES = listOf("security", "privacy", "password", "lock", "biometric", "fingerprint", "face", "permission", "device admin", "unknown apps", "encryption", "credential")
   }
 }

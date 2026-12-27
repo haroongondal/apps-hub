@@ -93,4 +93,14 @@ class DeviceRulesTest {
     assertEquals(busy + 3_000, now())
     events.cancel()
   }
+
+  @Test fun onlySomethingAFingerCanSetCountsAsSettingAValue() {
+    for (c in listOf("android.widget.SeekBar", "android.widget.RatingBar", "android.widget.NumberPicker")) assertEquals(c, true, DeviceRules.adjusts(c, hasRange = false, settable = false))
+    assertEquals("a slider an app drew itself", true, DeviceRules.adjusts("com.example.Dial", hasRange = true, settable = false))
+    assertEquals(true, DeviceRules.adjusts("android.widget.ProgressBar", hasRange = true, settable = true))
+    assertEquals("a bar that only shows how much data is used", false, DeviceRules.adjusts("android.widget.ProgressBar", hasRange = true, settable = false))
+    for (c in listOf("androidx.recyclerview.widget.RecyclerView", "android.widget.ListView", "androidx.viewpager.widget.ViewPager", "android.widget.ScrollView", null)) {
+      assertEquals("$c", false, DeviceRules.adjusts(c, hasRange = false, settable = false))
+    }
+  }
 }

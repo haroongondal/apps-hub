@@ -103,7 +103,7 @@ class AgentLoopTest {
     val events = mutableListOf<RunEvent>()
     val gates = Gates(now = { testScheduler.currentTime })
     val guard = Guard(caps, Prices(1.0, 0.1, 2.0), { testScheduler.currentTime }, spentToday = 0.0)
-    return Run(AgentLoop("r1", device, provider, gates, policy, guard, ObservationBuilder(policy, "Deputy", maxNodes = maxNodes), "SYSTEM", events::add, images, { CODE }) { testScheduler.currentTime }, events, gates)
+    return Run(AgentLoop("r1", device, provider, gates, policy, guard, ObservationBuilder(policy, "Deputy", maxNodes = maxNodes), "SYSTEM", events::add, images, { CODE }, showStart = true) { testScheduler.currentTime }, events, gates)
   }
 
   private fun Run.finished() = events.filterIsInstance<RunEvent.Finished>().single()
@@ -811,7 +811,7 @@ class AgentLoopTest {
   private suspend fun runLive(model: Moving): RunResult {
     val policy = Policy({ TrustLevel.STANDARD }, null, self)
     val guard = Guard(Caps(), Prices(1.0, 0.1, 2.0), { 0 }, spentToday = 0.0)
-    return AgentLoop("r1", model.device, model, Gates(now = { 0 }), policy, guard, ObservationBuilder(policy, "Deputy"), "SYSTEM", {}, true) { 0 }.run("t")
+    return AgentLoop("r1", model.device, model, Gates(now = { 0 }), policy, guard, ObservationBuilder(policy, "Deputy"), "SYSTEM", {}, true, showStart = true) { 0 }.run("t")
   }
 
   @Test fun anUngatedStepActsOnItsElementWhereItMovedWhileTheModelThought() = runTest {
