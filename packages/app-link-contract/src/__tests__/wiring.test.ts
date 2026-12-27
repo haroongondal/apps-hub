@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { ADD_MEDICINE, ADD_TODO, auditManifest, CHANGED_PING, HEALTH_AUTHORITIES, LINK_PERMISSION, LINK_RECEIPT, PROPOSE_TASK, SIBLING_PACKAGES } from '../index.ts';
+import { ADD_MEDICINE, ADD_TODO, ADD_TODOS, auditManifest, CHANGED_PING, HEALTH_AUTHORITIES, LINK_PERMISSION, LINK_RECEIPT, PROPOSE_TASK, SIBLING_PACKAGES } from '../index.ts';
 import type { Action, ExtraSpec } from '../index.ts';
 
 const repo = path.resolve(import.meta.dirname, '../../../..');
@@ -27,7 +27,7 @@ const APPS: Record<string, string> = {
   store: 'store',
 };
 const PACKAGES: Record<string, string> = { ...SIBLING_PACKAGES, store: 'com.haroon.store' };
-const ACTIONS: Action<Record<string, ExtraSpec>>[] = [PROPOSE_TASK, ADD_TODO, ADD_MEDICINE, LINK_RECEIPT];
+const ACTIONS: Action<Record<string, ExtraSpec>>[] = [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT];
 const SKIP = new Set(['node_modules', 'build', '.gradle', '.cxx', 'ios', '__tests__', 'test', 'androidTest', '.expo', 'dist']);
 
 function walk(dir: string, keep: (name: string) => boolean, out: string[] = []): string[] {
@@ -288,7 +288,8 @@ test('every Kotlin copy of an action extras spec, sender or receiver, equals the
   // Senders: HomeNet, Inflow, Nexus and Design Editor to Deputy; Clipboard and Nexus to Inflow. Receivers: Deputy, Inflow.
   for (const s of ['netlens com.haroon.deputy.action.PROPOSE_TASK', 'inflow com.haroon.deputy.action.PROPOSE_TASK', 'pdf-editor com.haroon.deputy.action.PROPOSE_TASK',
     'design-editor com.haroon.deputy.action.PROPOSE_TASK', 'deputy com.haroon.deputy.action.PROPOSE_TASK', 'clipboard com.haroon.inflow.action.ADD_TODO',
-    'pdf-editor com.haroon.inflow.action.ADD_TODO', 'inflow com.haroon.inflow.action.ADD_TODO', 'pdf-editor com.haroon.inflow.action.ADD_MEDICINE',
+    'pdf-editor com.haroon.inflow.action.ADD_TODO', 'inflow com.haroon.inflow.action.ADD_TODO', 'pdf-editor com.haroon.inflow.action.ADD_TODOS', 'inflow com.haroon.inflow.action.ADD_TODOS',
+    'pdf-editor com.haroon.inflow.action.ADD_MEDICINE',
     'inflow com.haroon.inflow.action.ADD_MEDICINE', 'pdf-editor com.haroon.inflow.action.LINK_RECEIPT', 'inflow com.haroon.inflow.action.LINK_RECEIPT']) {
     assert.ok(seen.includes(s), `no spec found for ${s}`);
   }

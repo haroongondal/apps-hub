@@ -38,6 +38,26 @@ export const ADD_TODO_RESULTS = {
   cancelled: { status: 'cancelled', code: 'cancelled' },
 } as const satisfies Record<string, ActionResult>;
 
+// Several to-dos with one unlock and one Add. `dueAts` is absent (none has a time) or exactly as long as `titles`: item n is the time of
+// title n, epoch ms written in digits, or '' for no time. Inflow refuses a blank title, any other due text and unequal lengths.
+// Its own action, not extra extras on ADD_TODO: an older Inflow refuses an unknown extra, but simply has no ADD_TODOS (`unavailable`).
+export const ADD_TODOS = defineAction({
+  app: 'inflow',
+  name: 'ADD_TODOS',
+  screen: true,
+  extras: {
+    titles: { type: 'stringArray', max: 20, required: true },
+    dueAts: { type: 'stringArray', max: 20 },
+    source: { type: 'string', max: 40 },
+  },
+  description: 'Opens Inflow with a list of filled-in to-dos; they are saved together only when the owner taps Add',
+});
+
+export const ADD_TODOS_RESULTS = {
+  added: { status: 'done', code: 'added' },
+  cancelled: { status: 'cancelled', code: 'cancelled' },
+} as const satisfies Record<string, ActionResult>;
+
 // Inbound only: another app hands Inflow a medicine to add; nothing about the owner's medicines leaves Inflow (NEVER_SHARE_DATA).
 // `timesPerDay` (1 to 4) fills in usual times when `times` ("HH:MM", at most 4) is absent. `note` is shown on the screen, not saved.
 export const ADD_MEDICINE = defineAction({

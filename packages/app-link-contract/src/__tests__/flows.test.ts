@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { ADD_MEDICINE, ADD_TODO, LINK_RECEIPT, NEXUS_ITEM_ID, PROPOSE_TASK, validateExtras } from '../index.ts';
+import { ADD_MEDICINE, ADD_TODO, ADD_TODOS, LINK_RECEIPT, NEXUS_ITEM_ID, PROPOSE_TASK, validateExtras } from '../index.ts';
 import type { Action, ExtraSpec } from '../index.ts';
 
 // The cross-app flow fixtures (fixtures/flows): each side's real code builds or reads them in its own tests (Kotlin through the JVM
@@ -28,9 +28,14 @@ test('every PROPOSE_TASK Inflow and Nexus send fits the contract, with the sende
   }
 });
 
-test('every ADD_TODO and ADD_MEDICINE Nexus sends fits the contract', () => {
+test('every ADD_TODO, ADD_TODOS and ADD_MEDICINE Nexus sends fits the contract', () => {
   const f = flow('minutes-actions.json');
   for (const c of f.addTodo) if (c.extras) accepted(ADD_TODO, c.extras, c.name);
+  for (const c of f.addTodos) {
+    if (!c.extras) continue;
+    accepted(ADD_TODOS, c.extras, c.name);
+    if (c.extras.dueAts) assert.equal(c.extras.dueAts.length, c.extras.titles.length, c.name);
+  }
   for (const c of f.addMedicine) {
     if (!c.extras) continue;
     accepted(ADD_MEDICINE, c.extras, c.name);
