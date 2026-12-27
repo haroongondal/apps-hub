@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ReportRow } from 'inflow-core';
-import { barFraction, changeLabel, reportTitle } from '../report.ts';
+import { barFraction, changeLabel, reportNote, reportTitle } from '../report.ts';
 
 const row = (kind: 'weekly' | 'monthly', start: Date, end: Date, partial = false): ReportRow => ({
   id: 1,
@@ -25,11 +25,15 @@ test('barFraction scales to 0..1 and is 0 without a maximum', () => {
 });
 
 test('changeLabel words the change against the last report', () => {
-  assert.equal(changeLabel(38), 'Up 38%');
-  assert.equal(changeLabel(-12.4), 'Down 12%');
-  assert.equal(changeLabel(0.2), 'Same as before');
-  assert.equal(changeLabel(-0.4), 'Same as before');
-  assert.equal(changeLabel(null), null);
+  assert.equal(changeLabel(38, 138_00, 'PKR'), 'Up 38%');
+  assert.equal(changeLabel(-12.4, 100_00, 'PKR'), 'Down 12%');
+  assert.equal(changeLabel(0.2, 100_00, 'PKR'), 'Same as before');
+  assert.equal(changeLabel(-0.4, 100_00, 'PKR'), 'Same as before');
+  assert.equal(changeLabel(null, 100_00, 'PKR'), null);
+  // Past 200% the earlier amount says more than the percent (I6).
+  assert.equal(changeLabel(200, 300_00, 'PKR'), 'Up 200%');
+  assert.equal(changeLabel(6427, 65_270_00, 'PKR'), 'Up from about Rs 1,000');
+  assert.equal(changeLabel(201, 60_20, 'USD'), 'Up from about USD 20');
 });
 
 test('reportTitle names a week by its Monday to Sunday dates', () => {
@@ -48,4 +52,14 @@ test('reportTitle names a month and marks a partial week', () => {
   // Made on Wednesday 12 Nov 2025: the period still starts the Sunday before, the label is still the whole week.
   const p = row('weekly', new Date(2025, 10, 9, 21), new Date(2025, 10, 12, 15), true);
   assert.equal(reportTitle(p), 'Week of 10–16 Nov (so far)');
+});
+
+test('a report without the AI notes says why, one with them says nothing', () => {
+  assert.equal(reportNote({ status: 'ready', message: null }), null);
+  assert.equal(
+    reportNote({ status: 'ready', message: 'The connection was lost before the AI answered. Inflow will try again later.' }),
+    'Numbers only. The connection was lost before the AI answered. Inflow will try again later.',
+  );
+  assert.equal(reportNote({ status: 'failed', message: "Couldn't make this report." }), "Couldn't make this report.");
+  assert.equal(reportNote({ status: 'waiting', message: null }), 'This report is not ready yet.');
 });

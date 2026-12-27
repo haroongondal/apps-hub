@@ -9,6 +9,8 @@ import { itemRenameTarget } from './RecordMenus.tsx';
 import { deleteTodoConfirm } from './records.ts';
 import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
 import { EMPTY } from './empty.ts';
+import { duringPermissionPrompt } from './lockGrace.ts';
+import { REMINDERS_OFF } from './medicines.ts';
 import { TodoSheet, type TodoTarget } from './TodoSheet.tsx';
 
 // Every to-do, open ones first and done ones after, so a to-do marked done is never lost. Edit, mark done or not done, and delete from each row.
@@ -17,6 +19,7 @@ export function TodosScreen({ adding = false, onBack, onOpen }: { adding?: boole
   const [todos, setTodos] = useState<Todo[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [allowed, setAllowed] = useState(true);
   const [editing, setEditing] = useState<TodoTarget>(adding ? 'new' : null);
   const [selected, setSelected] = useState<Item | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
@@ -24,6 +27,7 @@ export function TodosScreen({ adding = false, onBack, onOpen }: { adding?: boole
   const load = useCallback(() => {
     try {
       setTodos(InflowCore.listTodos(true));
+      setAllowed(InflowCore.notificationsAllowed());
       setError(null);
     } catch {
       setError(LOAD_ERROR);
@@ -41,6 +45,15 @@ export function TodosScreen({ adding = false, onBack, onOpen }: { adding?: boole
   const change = (apply: () => void) => {
     try {
       apply();
+    } catch {
+      setError(SAVE_ERROR);
+      return;
+    }
+    load();
+  };
+  const allowReminders = async () => {
+    try {
+      await duringPermissionPrompt(() => InflowCore.askNotifications());
     } catch {
       setError(SAVE_ERROR);
       return;
@@ -66,6 +79,11 @@ export function TodosScreen({ adding = false, onBack, onOpen }: { adding?: boole
       {error !== null && (
         <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
           <Notice tone="danger">{error}</Notice>
+        </View>
+      )}
+      {!allowed && todos.some((t) => !t.done && t.dueAt !== null) && (
+        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+          <Notice tone="warn" action={<Button label="Allow notifications" variant="secondary" size="sm" onPress={allowReminders} />}>{REMINDERS_OFF}</Notice>
         </View>
       )}
       <FlatList

@@ -28,6 +28,34 @@ object ItemSql {
   // Ask AI's words (in the normalised search text) and sender (the saved name or the sender as it arrived), one ? each.
   const val ASK_WORD = "i.search LIKE ? ESCAPE '\\'"
   const val ASK_SENDER = "(COALESCE(n.name, '') || ' ' || COALESCE(i.sender, '')) LIKE ? ESCAPE '\\'"
+  /** Tombstone key prefix of an Important item the owner marked done. */
+  const val HANDLED_PREFIX = "handled:"
+
+  private const val ITEM_WORDS = "(COALESCE(i.title, '') || ' ' || COALESCE(i.email_text, i.text))"
+  private fun like(x: String, words: List<String>) = words.joinToString(" OR ", "(", ")") { "$x LIKE '%$it%'" }
+
+  /**
+   * A new login, a stolen card and the like. The AI's one-sentence summary may use any of these words; the message itself only the plain ones,
+   * because banks end ordinary texts with "never share your password" and "beware of fraud".
+   */
+  val SECURITY_ALERT = "(r.kind = 'account_alert' AND (" +
+    like("r.summary", listOf("login", "log-in", "logged in", "sign-in", "signed in", "new device", "password", "security", "suspicious", "unusual", "unauthori", "fraud", "stolen", "lost card", "blocked", "locked", "hacked", "compromised")) +
+    " OR " + like(ITEM_WORDS, listOf("new login", "new log-in", "new sign-in", "new device", "unusual activity", "suspicious", "unauthori", "stolen", "was this you", "password was changed", "password has been changed")) + "))"
+  private val BALANCE = like("(COALESCE(r.summary, '') || ' ' || $ITEM_WORDS)", listOf("balance", "بیلنس"))
+
+  /** Neither marked done nor finished as a to-do. */
+  const val NOT_DONE = "NOT EXISTS (SELECT 1 FROM tombstones h WHERE h.hash = '$HANDLED_PREFIX' || i.id) " +
+    "AND (NOT EXISTS (SELECT 1 FROM todos d WHERE d.item_id = i.id) OR EXISTS (SELECT 1 FROM todos d WHERE d.item_id = i.id AND d.done = 0))"
+
+  /**
+   * Home's Important leaves out what is out of date (`r` is the item's AI result). What the owner marked done, or finished as a to-do, goes. A
+   * security alert goes only that way. The rest stays a week at most: a balance, a payment or a parcel two days, and nothing whose to-dos, bill or
+   * event are past. The ?s: a week ago, two days ago, then now twice.
+   */
+  val STILL_IMPORTANT = "$NOT_DONE AND ($SECURITY_ALERT OR (i.posted_at >= ? " +
+    "AND (NOT (r.kind IN ('money', 'delivery') OR (r.kind = 'account_alert' AND $BALANCE)) OR i.posted_at >= ?) " +
+    "AND (NOT EXISTS (SELECT 1 FROM todos d WHERE d.item_id = i.id) OR EXISTS (SELECT 1 FROM todos d WHERE d.item_id = i.id AND d.done = 0 AND (d.due_at IS NULL OR d.due_at >= ?))) " +
+    "AND NOT EXISTS (SELECT 1 FROM suggestions s WHERE s.item_id = i.id AND s.due_at < ?)))"
   // Nexus's ask_items and ask_ids: Ask AI's filter (never the picked-chat exception), posted after the first AI key, never Strongroom or Inflow, paged by id (two ?: since-id, first-key time).
   val NEXUS_ASK_WHERE = "i.id > ? AND i.posted_at >= ? AND i.pkg NOT IN (${AutopilotAccess.SQL_LIST}) AND $NEVER_SEND_FILTER"
   val NEXUS_ASK_ITEMS_SQL = "SELECT i.id, i.app_label, COALESCE(n.name, i.sender), substr(COALESCE(i.email_text, i.text), 1, ${NexusShares.MAX_TEXT}), i.posted_at " +
@@ -153,6 +181,7 @@ object LedgerSql {
    * Ask AI (R35): the newest `limit` non-own transactions in the range, of any age (not only since the first key). One with a
    * source that is an OTP, or belongs to an app, sender or recording the owner kept from the AI, is left out. R44 also reads the source's
    * stored channel, which outlives a deleted item: a transaction with a push (NOTIFICATION) source is never sent, even once that item is gone.
+   * This is about ledger rows and totals only: the bank's own SMS or email about such a payment is a message like any other and may go (askItems).
    */
   val ASK_TXNS_WHERE = "t.own = 0 AND t.at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM txn_sources s JOIN items i ON i.id = s.item_id " +
     "WHERE s.txn_id = t.id AND NOT (${ItemSql.NEVER_SEND_FILTER})) AND NOT EXISTS (SELECT 1 FROM txn_sources p WHERE p.txn_id = t.id AND $PUSH_SOURCE) " +

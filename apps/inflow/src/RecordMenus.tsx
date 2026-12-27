@@ -28,10 +28,24 @@ export function conversationRenameTarget(key: string, shownName: string): Rename
   return { senderKey: key, sender: shownName, name: null };
 }
 
-// Three-dot menu of a message row: rename its sender, delete it (after a confirmation).
-export function ItemMenu({ item, onRename, onChanged, onError }: { item: Item; onRename: (t: RenameTarget) => void; onChanged: () => void; onError: (message: string) => void }) {
+// Three-dot menu of a message row: rename its sender, delete it (after a confirmation). `canFinish` adds Done, for a list of things to be done with.
+export function ItemMenu({ item, onRename, onChanged, onError, canFinish = false }: { item: Item; onRename: (t: RenameTarget) => void; onChanged: () => void; onError: (message: string) => void; canFinish?: boolean }) {
   const rename = itemRenameTarget(item);
   const actions: RecordAction[] = [];
+  if (canFinish) {
+    actions.push({
+      label: 'Done',
+      onPress: () => {
+        try {
+          InflowCore.markHandled(item.id);
+        } catch {
+          onError(SAVE_ERROR);
+          return;
+        }
+        onChanged();
+      },
+    });
+  }
   if (rename !== null) actions.push({ label: 'Rename sender', onPress: () => onRename(rename) });
   actions.push(
     destructive('Delete', deleteItemConfirm(), () => {

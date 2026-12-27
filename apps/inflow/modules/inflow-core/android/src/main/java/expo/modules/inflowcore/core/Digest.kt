@@ -17,7 +17,7 @@ object Digest {
   const val MAX_LINES = 5
   const val MAX_TEXT = 60
   const val LATE_MS = 3 * 3_600_000L
-  private val MORNING_AT = LocalTime.of(8, 0)
+  val MORNING_AT: LocalTime = LocalTime.of(8, 0)
   private val EVENING_AT = LocalTime.of(20, 0)
 
   /** The next 08:00 or 20:00 strictly after [now] in [zone]. */

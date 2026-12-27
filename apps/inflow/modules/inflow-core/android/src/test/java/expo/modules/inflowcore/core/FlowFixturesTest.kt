@@ -143,6 +143,23 @@ class FlowFixturesTest {
     }
   }
 
+  @Test fun nexusAddAllOpensInflowsListAndSavesItTogetherOnlyOnTheOwnersTap() {
+    for (c in flow("minutes-actions.json").list("addTodos")) {
+      val name = c.str("name")
+      if (c["extras"] is JsonNull) continue // Nexus shows no button
+      val requests = AddTodos.parse(map(c["extras"])) ?: throw AssertionError("$name was refused")
+      val want = c.list("inflow").map { it.str("title")!! to it.num("dueAt") }
+      assertEquals(name, want, requests.map { it.title to it.dueAt })
+      val saved = mutableListOf<Pair<String, Long?>>()
+      val flow = AddTodoFlow(requests) { saved += it }
+      assertEquals(AddTodoFlow.Outcome.LOCKED, flow.add(requests.map { it.title }))
+      flow.unlocked()
+      assertTrue(name, saved.isEmpty())
+      assertEquals(AddTodoFlow.Outcome.ADDED, flow.add(requests.map { it.title }))
+      assertEquals(name, want, saved)
+    }
+  }
+
   @Test fun nexusMedicinesOpenInflowsScreenWithTheirTimesAndSaveOnlyOnTheOwnersTap() {
     val today = LocalDate.of(2026, 12, 2)
     for (c in flow("minutes-actions.json").list("addMedicine")) {

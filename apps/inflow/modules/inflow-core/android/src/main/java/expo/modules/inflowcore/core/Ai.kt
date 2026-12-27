@@ -2,6 +2,7 @@ package expo.modules.inflowcore.core
 
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -101,11 +102,11 @@ Rules:
   account: copy one of the known accounts listed in the request when the item clearly belongs to it, else null.
   counterparty: the shop or person, as a short clean name (no codes, city or branch), else null. Never a payment purpose such as "Others" and never the bank that sent the message.
   category: for money out one of ${Categories.OUT.joinToString(", ")}; for money in one of ${Categories.IN.joinToString(", ")}.
-- todos: things the owner has to do, each with "due" as local time in the stated time zone written YYYY-MM-DDTHH:MM, or null when no time is given. Work out words like "tomorrow" from the current time in the request.
+- todos: things the owner has to do, each with "due" as the day the item itself gives for it, written YYYY-MM-DD, or YYYY-MM-DDTHH:MM when the item also gives a time. Work out words like "tomorrow" from the item's own time. Null when the item gives no day; never guess one.
 - tags: up to 5 short lowercase words.
 - suggest: null unless the owner may want to act on this item, else {"type":"reply|bill|event|none","due":null,"detail":"..."}.
   reply only when a person asks the owner something or is waiting for an answer, never for an item with "own": true; bill for a payment the owner has to make; event for something that happens at a set time.
-  due: same format as todos, the time of the bill or event, null for reply. detail: one plain sentence of at most 200 characters about what is asked or due. Use type none when nothing is needed.
+  due: local time in the stated time zone written YYYY-MM-DDTHH:MM, the time of the bill or event, null for reply or when no time is given; work out words like "tomorrow" from the current time in the request. detail: one plain sentence of at most 200 characters about what is asked or due. Use type none when nothing is needed.
 """.trim()
 
   /** Items go in as one JSON array, so a line inside an item's text can never pass for another item. */
@@ -137,12 +138,13 @@ Rules:
     if (from < 0 || to <= from) return emptyList()
     val entries = runCatching { (Json.parseToJsonElement(reply.substring(from, to + 1)).jsonObject["items"] as? JsonArray) }.getOrNull() ?: return emptyList()
     val texts = batch.associate { it.itemId to TextCut.take(it.text, MAX_ITEM_CHARS) }
+    val byId = batch.associateBy { it.itemId }
     // An id answered twice is dropped whole: which of the two is the model's own answer cannot be told, so that item is retried.
     val twice = entries.mapNotNull { (it as? JsonObject)?.long("id") }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     val parsed = entries.mapNotNull { e ->
       val o = e as? JsonObject ?: return@mapNotNull null
       val id = o.long("id")?.takeIf { it in texts && it !in twice } ?: return@mapNotNull null
-      result(id, o, texts.getValue(id), zone)
+      result(id, o, texts.getValue(id), byId.getValue(id), batch, zone)
     }
     // A model that gives different texts the same summary is describing one item for all of them: only the first keeps it, the rest are retried.
     val firstText = HashMap<String, String>()
@@ -153,11 +155,12 @@ Rules:
     }
   }
 
-  private fun result(id: Long, o: JsonObject, text: String, zone: ZoneId): AiResult? {
+  private fun result(id: Long, o: JsonObject, text: String, input: AiInput, batch: List<AiInput>, zone: ZoneId): AiResult? {
     val kind = enumOf<Kind>(o.str("kind")) ?: return null
     val importance = enumOf<Importance>(o.str("importance")) ?: return null
     val summary = o.str("summary")?.trim()?.let { TextCut.take(it, MAX_SUMMARY) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val todos = (o["todos"] as? JsonArray).orEmpty().mapNotNull { todo(it, zone) }.take(MAX_TODOS)
+    val sameSender = if (input.sender == null) emptyList() else batch.filter { it.sender == input.sender && it.itemId != id }.map { it.text }
+    val todos = (o["todos"] as? JsonArray).orEmpty().let { all -> all.mapNotNull { todo(it, text, input.at, all.size == 1, sameSender, zone) } }.take(MAX_TODOS)
     val tags = (o["tags"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
       .map { it.replace(',', ' ').replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() && it.length <= MAX_TAG }
       .distinctBy { it.lowercase(Locale.ROOT) }.take(MAX_TAGS)
@@ -172,10 +175,13 @@ Rules:
     return AiSuggest(type, due(o, zone), detail)
   }
 
-  private fun todo(e: JsonElement, zone: ZoneId): AiTodo? {
+  /** The date comes from the item's own words (StatedDates); the model only says which of them is meant. */
+  private fun todo(e: JsonElement, item: String, sent: Long, only: Boolean, sameSender: List<String>, zone: ZoneId): AiTodo? {
     val o = e as? JsonObject ?: return null
     val text = o.str("text")?.trim()?.let { TextCut.take(it, MAX_SUMMARY) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return AiTodo(text, due(o, zone))
+    val due = o.str("due")?.trim()
+    val picked = runCatching { LocalDateTime.parse(due, DUE) }.getOrNull() ?: runCatching { LocalDate.parse(due).atTime(23, 59) }.getOrNull()
+    return AiTodo(text, StatedDates.due(item, sent, picked, only, zone, sameSender))
   }
 
   private fun due(o: JsonObject, zone: ZoneId): Long? =

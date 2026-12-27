@@ -11,7 +11,7 @@ import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from './money.ts';
 import { ExportSheet } from './ExportSheet.tsx';
 import { deleteTxnConfirm, txnName } from './records.ts';
-import { reportTitle } from './report.ts';
+import { reportNote, reportTitle } from './report.ts';
 import { TxnEditSheet } from './TxnEditSheet.tsx';
 import { TxnSheet } from './TxnSheet.tsx';
 
@@ -104,14 +104,13 @@ function ReportsGroup({ onOpen }: { onOpen: (r: ReportRow) => void }) {
             key={r.id}
             title={reportTitle(r)}
             subtitle={
-              r.status === 'ready' ? (r.headline ?? undefined) : (
-                <Text variant="meta" tone={r.status === 'failed' ? 'warn' : 'muted'}>
-                  {r.message ?? (r.status === 'waiting' ? "Waiting for tomorrow's AI limit." : "Couldn't make this report.")}
-                </Text>
-              )
+              <View style={{ gap: 2 }}>
+                {r.headline !== null && <Text variant="meta" tone="muted">{r.headline}</Text>}
+                {reportNote(r) !== null && <Text variant="meta" tone="muted">{reportNote(r)}</Text>}
+              </View>
             }
             onPress={r.status === 'ready' ? () => onOpen(r) : undefined}
-            trailing={r.status === 'failed' ? <Button label="Try again" size="sm" variant="secondary" busy={working === r.id} disabled={working !== null} onPress={() => run(r.id, () => InflowCore.retryReport(r.id))} /> : undefined}
+            trailing={reportNote(r) !== null ? <Button label="Try again" size="sm" variant="secondary" busy={working === r.id} disabled={working !== null} onPress={() => run(r.id, () => InflowCore.retryReport(r.id))} /> : undefined}
           />
         ))}
         {!allowed && <Row title="Get a notification when a report is ready" onPress={ask} />}

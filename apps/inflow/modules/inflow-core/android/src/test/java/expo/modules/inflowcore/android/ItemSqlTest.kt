@@ -247,6 +247,39 @@ class ItemSqlTest {
     assertEquals(listOf(2L), askTxns())
   }
 
+  // --- Home's Important ---
+
+  @Test fun importantDropsAnOldBalanceTextAPastBillAndWhatIsDoneButKeepsSecurityAlertsAndWhatStillMatters() {
+    val day = 86_400_000L
+    val now = 100 * day
+    fun high(id: Long, kind: String, daysAgo: Long, text: String = "m$id") {
+      item(id, at = now - daysAgo * day, text = text)
+      db.exec("INSERT INTO ai_results(item_id, kind, summary, importance, at) VALUES (?, ?, 's', 'high', 0)", id, kind)
+    }
+    fun todo(item: Long, due: Long?, done: Long = 0) = db.exec("INSERT INTO todos(item_id, text, due_at, done) VALUES (?, 't', ?, ?)", item, due, done)
+    fun suggested(item: Long, due: Long) = db.exec("INSERT INTO suggestions(kind, title, item_id, due_at, dedupe_key, state, created_at, updated_at, expires_at) VALUES ('BILL', 't', ?, ?, ?, 'WAITING', 0, 0, 0)", item, due, "k$item")
+    high(1, "account_alert", 5, "Your account balance is low: PKR 120")
+    high(2, "account_alert", 1, "Your account balance is low: PKR 90")
+    high(3, "message", 5)
+    high(4, "bill", 5); suggested(4, now - 1)
+    high(5, "bill", 5); suggested(5, now + day)
+    high(6, "reminder", 5); todo(6, now - 1)
+    high(7, "reminder", 5); todo(7, now - 1); todo(7, now + 1)
+    high(8, "reminder", 5); todo(8, null, done = 1)
+    high(9, "reminder", 5); todo(9, null)
+    // Security alerts stay until the owner marks them done: not by age, not by a to-do's or suggestion's date, not by a balance in the same text.
+    high(10, "account_alert", 30, "New login to your account from a new device")
+    high(11, "account_alert", 5, "Card reported stolen and blocked. Available balance PKR 500"); todo(11, now - 1); suggested(11, now - 1)
+    high(12, "account_alert", 5, "New sign-in on Example Phone")
+    db.exec("INSERT INTO tombstones VALUES ('${ItemSql.HANDLED_PREFIX}' || 12, 0)")
+    high(13, "account_alert", 5, "Unusual activity: was this you?"); todo(13, now - 1, done = 1)
+    high(14, "message", 5); db.exec("INSERT INTO tombstones VALUES ('${ItemSql.HANDLED_PREFIX}' || 14, 0)")
+    high(15, "account_alert", 5, "Your package has expired")   // neither a balance nor security: a week, like the rest
+    high(16, "account_alert", 9, "Your package has expired")
+    assertEquals(listOf(2L, 3L, 5L, 7L, 9L, 10L, 11L, 15L), db.ids("SELECT i.id FROM items i LEFT JOIN ai_results r ON r.item_id = i.id WHERE ${ItemSql.STILL_IMPORTANT} ORDER BY i.id", now - 7 * day, now - 2 * day, now, now))
+    // SqlItemStore.HOME_IMPORTANT_SQL and HOME_ALERTS_SQL carry it (HomeImportantTest).
+  }
+
   // --- Nexus's shares ---
 
   @Test fun nexusAskItemsAndIdsTakeTheFirstOnTimeAndPageById() {

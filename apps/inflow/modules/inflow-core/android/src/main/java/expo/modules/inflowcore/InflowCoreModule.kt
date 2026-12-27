@@ -51,6 +51,7 @@ import expo.modules.inflowcore.android.SqlReceiptLinkStore
 import expo.modules.inflowcore.android.SqlSuggestionStore
 import expo.modules.inflowcore.android.SuggestionNotifier
 import expo.modules.inflowcore.android.StoreHolder
+import expo.modules.inflowcore.android.TodoAlarm
 import expo.modules.inflowcore.core.AiBatch
 import expo.modules.inflowcore.core.AiChannels
 import expo.modules.inflowcore.core.AppSetting
@@ -603,8 +604,14 @@ class InflowCoreModule : Module() {
       AiConfig(store()).blocks()
     }
 
+    // "Done" on an item of Home's Important.
+    Function("markHandled") { itemId: Long ->
+      store().markHandled(itemId, System.currentTimeMillis())
+    }
+
     Function("setTodoDone") { id: Long, done: Boolean ->
       store().setTodoDone(id, done)
+      TodoAlarm.closed(context, id)
     }
 
     // To-dos: the AI's (itemId of the message) and the owner's own (itemId 0). Done ones last when includeDone.
@@ -618,6 +625,7 @@ class InflowCoreModule : Module() {
       if (clean == null) "Write what needs doing first."
       else {
         store().addTodo(clean, dueAt)
+        TodoAlarm.rearm(context)
         null
       }
     }
@@ -627,12 +635,14 @@ class InflowCoreModule : Module() {
       if (clean == null) "Write what needs doing first."
       else {
         store().updateTodo(id, clean, dueAt)
+        TodoAlarm.closed(context, id)   // a reminder still showing is about the old text or time
         null
       }
     }
 
     Function("deleteTodo") { id: Long ->
       store().deleteTodo(id)
+      TodoAlarm.closed(context, id)
     }
 
     // The suggestions in these states (SuggestionRow keys, lowercase kind and state), newest first. Expired ones are swept first.

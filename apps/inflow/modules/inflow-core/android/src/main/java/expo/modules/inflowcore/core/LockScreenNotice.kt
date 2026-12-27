@@ -18,6 +18,9 @@ object LockScreenNotice {
   /** No medicine name and no dose: the name shows in the app. [time] is the dose time, already formatted. */
   fun medicine(time: String): Notice = Notice(MEDICINE_TITLE, "Time for your $time dose", PRIVATE)
 
+  /** No title: it shows in the app. [time] is the due time, already formatted; null for a to-do with only a day. */
+  fun todo(time: String?): Notice = Notice("To-do reminder", if (time != null) "A to-do is due at $time" else "A to-do is due today", PRIVATE)
+
   /** Reply and money titles can name a person or a shop, so they are secret; bill and meeting titles carry only a kind and a date (SuggestionTitle). */
   fun suggestion(kind: SuggestionKind, title: String): Notice = Notice(
     title, null,

@@ -32,7 +32,7 @@ class AskRunTest {
     FakeHub.ai(foreground = true) { requests += it; hub(requests.size) },
     {}, { cap }, { listOf("sms.app" to "Messages") },
     { _, pkgs -> foundPkgs = pkgs; listOf(AskItem("Messages", "Bank", at("2026-11-10T12:00"), null, "You paid 500")) },
-    { emptyList() },
+    { emptyList() }, { _, _ -> emptyList() },
     { from, to -> HealthForAsk.context(healthSwitchOn, health, meds, from, to, now, zone) },
     { now }, zone,
   ).run(question)
@@ -67,7 +67,8 @@ class AskRunTest {
   }
 
   @Test fun aHubThatIsNotReadyAnswersInPlainWordsAndSendsNoHealth() {
-    for ((kind, copy) in listOf(Kinds.HUB_MISSING to HubCopy.MISSING, Kinds.NOT_ALLOWED to HubCopy.NOT_ALLOWED, Kinds.NO_KEY to HubCopy.NO_KEY, Kinds.TIMEOUT to "The AI took too long to answer. Try again.")) {
+    for ((kind, copy) in listOf(Kinds.HUB_MISSING to HubCopy.MISSING, Kinds.NOT_ALLOWED to HubCopy.NOT_ALLOWED, Kinds.NO_KEY to HubCopy.NO_KEY, Kinds.TIMEOUT to "The AI took too long to answer. Try again.",
+      Kinds.DROPPED to "The connection was lost before the AI answered. Try again.", Kinds.BUSY to "AI hub is busy. Try again.", Kinds.PROVIDER to "AI hub couldn't finish the request. Try again.")) {
       requests.clear()
       hub = { FakeHub.fail(kind) }
       val r = run(true)
@@ -84,7 +85,7 @@ class AskRunTest {
     val reply = AskRun(
       FakeHub.ai(foreground = true) { sent += it; if (sent.size == 1) FakeHub.reply("""{"from":"2026-11-01","to":"2026-11-14","apps":["sms.app"],"money":false}""") else FakeHub.reply("ok") },
       {}, { false }, { listOf("sms.app" to "Messages") },
-      { _, _ -> many }, { emptyList() }, { _, _ -> null }, { now }, zone,
+      { _, _ -> many }, { emptyList() }, { _, _ -> emptyList() }, { _, _ -> null }, { now }, zone,
     ).run("Summarise everything")
     assertEquals("ok", reply.answer)
     assertTrue("answer request ${sent[1].length} chars", sent[1].length < 20_000)   // 300 entries of 500 characters would be over 150,000
@@ -123,7 +124,7 @@ class AskRunTest {
     val reply = AskRun(
       FakeHub.ai(foreground = true) { sent += it; if (sent.size == 1) FakeHub.reply(planJson) else FakeHub.reply("ok") },
       {}, { false }, { listOf("sms.app" to "Messages") },
-      { plan, _ -> askItems(saved, plan) }, { emptyList() }, { _, _ -> null }, { now }, zone,
+      { plan, _ -> askItems(saved, plan) }, { emptyList() }, { _, _ -> emptyList() }, { _, _ -> null }, { now }, zone,
     ).run("What did the landlord say about the rent?")
     return reply to sent.map(FakeHub::user)
   }

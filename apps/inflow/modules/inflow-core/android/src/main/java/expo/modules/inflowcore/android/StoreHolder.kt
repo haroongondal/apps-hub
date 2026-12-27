@@ -47,7 +47,7 @@ object StoreHolder {
     return SqlItemStore.open(app).also { opened = it }
   }
 
-  /** The health row's last_seen_at: written when the app opens and when the listener connects, never by a provider query. Runs off the caller's thread. Also rebuilds the briefing snapshot (while sharing is on), arms the next summary alarm and the keep-alive, and arms the remembered bill reminders again (a force-stop clears alarms). */
+  /** The health row's last_seen_at: written when the app opens and when the listener connects, never by a provider query. Runs off the caller's thread. Also rebuilds the briefing snapshot (while sharing is on), arms the next summary alarm and the keep-alive, and arms the remembered bill reminders and the to-do reminders again (a force-stop clears alarms). */
   fun heartbeat(context: Context) {
     val app = context.applicationContext
     InflowListener.executor.execute { runCatching { get(app).getOrNull()?.let { AppHealth.beat(it, System.currentTimeMillis()) } } }
@@ -55,6 +55,7 @@ object StoreHolder {
     DigestAlarm.rearm(app)
     KeepAliveAlarm.rearm(app)
     BillReminderAlarm.rearm(app)
+    TodoAlarm.rearm(app)
     InflowWidget.refresh(app)
   }
 

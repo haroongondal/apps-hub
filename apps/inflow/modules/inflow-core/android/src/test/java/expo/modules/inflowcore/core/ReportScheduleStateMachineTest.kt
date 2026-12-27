@@ -13,7 +13,7 @@ import org.junit.Test
  * After every run: no two announced weekly (or monthly) reports cover mostly the same time (after a time zone change
  * neighbouring weeks may share some hours); a period is announced at most once and
  * never once the owner made it ready; a scheduled period never uses more than three tries; and while the phone stays in one time zone
- * and runs at least daily, the last ended week and month are ready or given up.
+ * and runs at least daily, the last ended week and month are ready. Every report has its numbers, whatever the AI did.
  */
 class ReportScheduleStateMachineTest {
   private val zones = listOf("Asia/Karachi", "Europe/London", "America/New_York", "Australia/Lord_Howe", "Pacific/Chatham", "Asia/Tokyo", "America/Los_Angeles").map(ZoneId::of)
@@ -68,12 +68,12 @@ class ReportScheduleStateMachineTest {
           runner().runDue()
           lastRun = now
           trace += "runDue ${Instant.ofEpochMilli(now)} ${zone.id} mode $mode"
+          for (row in store.rows) if (row.status != ReportRun.READY) fail("${row.kind} has no numbers: ${row.status}")
           for (row in store.rows) if (!row.partial && row.tries > ReportRun.MAX_TRIES) fail("${row.kind} used ${row.tries} tries")
-          // Liveness: in one zone, run daily, AI off: the last ended week and month are ready.
-          if (mode == 0 && gap < 24 * hour && zoneChangedAt < now - 40 * 24 * hour) {
+          // Liveness: in one zone, run daily: the last ended week and month are there, whatever the AI does.
+          if (gap < 24 * hour && zoneChangedAt < now - 40 * 24 * hour) {
             for (p in listOf(ReportSchedule.lastWeek(now, zone), ReportSchedule.lastMonth(now, zone))) {
-              val row = store.row(p) ?: fail("no row for the ended ${p.kind} ${Instant.ofEpochMilli(p.start)}")
-              if (row.status == ReportRun.WAITING) fail("the ended ${p.kind} is still waiting with AI off")
+              store.row(p) ?: fail("no row for the ended ${p.kind} ${Instant.ofEpochMilli(p.start)}")
             }
           }
         }

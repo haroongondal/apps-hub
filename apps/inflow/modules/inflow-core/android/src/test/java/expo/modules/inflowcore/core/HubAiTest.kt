@@ -49,6 +49,7 @@ class HubAiTest {
       Kinds.INVALID to (AiError.Kind.BAD_REQUEST to HubCopy.REFUSED),
       Kinds.BUSY to (AiError.Kind.SERVER to HubCopy.BUSY),
       Kinds.TIMEOUT to (AiError.Kind.TIMEOUT to HubCopy.TIMEOUT),
+      Kinds.DROPPED to (AiError.Kind.SERVER to HubCopy.DROPPED),
       Kinds.PROVIDER to (AiError.Kind.SERVER to HubCopy.FAILED),
       Kinds.CANCELLED to (AiError.Kind.SERVER to HubCopy.FAILED),
     )

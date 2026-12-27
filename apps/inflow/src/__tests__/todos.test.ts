@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Todo } from 'inflow-core';
-import { dueInput, parseDue } from '../todos.ts';
+import { dueInput, isAllDay, parseDue } from '../todos.ts';
 
 // TZ is Asia/Karachi (UTC+5, no daylight saving) in the test script.
 const KARACHI = 5 * 3600 * 1000;
@@ -23,5 +23,14 @@ test('dueInput is the inverse of parseDue', () => {
   assert.equal(dueInput(null), '');
   assert.equal(dueInput(at(2026, 11, 20, 9, 5)), '2026-11-20 09:05');
   assert.equal(parseDue(dueInput(at(2026, 11, 20, 9, 5))), at(2026, 11, 20, 9, 5));
+});
+
+test('a day with no time stays a day: from Inflow (23:59) and from Nexus (the last millisecond)', () => {
+  for (const due of [at(2026, 11, 20, 23, 59), at(2026, 11, 21, 0, 0) - 1]) {
+    assert.ok(isAllDay(due));
+    assert.equal(dueInput(due), '2026-11-20');
+  }
+  assert.ok(!isAllDay(at(2026, 11, 20, 23, 58)));
+  assert.ok(!isAllDay(at(2026, 11, 21, 0, 0)));
 });
 

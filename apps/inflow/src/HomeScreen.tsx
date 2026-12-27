@@ -17,9 +17,12 @@ import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
 import { formatAmount, monthOverview, monthRange } from './money.ts';
 import { ConversationMenu, ItemMenu, itemRenameTarget } from './RecordMenus.tsx';
 import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
+import { TodoSheet, type TodoTarget } from './TodoSheet.tsx';
 import { ActionNotice, loadPaidHints, SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
 
 const WAITING_SHOWN = 3;
+const FOUND_SHOWN = 5;
+const SEARCH_WAIT_MS = 300;
 const EMPTY_TEXT = "New notifications will appear here as they arrive. Inflow can't read ones that came before it was set up.";
 
 export function HomeScreen({
@@ -53,6 +56,7 @@ export function HomeScreen({
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Item[] | null>(null);
   const searchBox = useRef<TextInput>(null);
   const scroller = useRef<ScrollView>(null);
   const searchY = useRef(0);
@@ -70,6 +74,7 @@ export function HomeScreen({
   }, [searching, onSearching, top]);
   const [selected, setSelected] = useState<Item | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
+  const [dating, setDating] = useState<TodoTarget>(null);
   const [waiting, setWaiting] = useState<SuggestionRow[]>([]);
   const [paid, setPaid] = useState<Map<number, PaidHint>>(new Map());
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -128,6 +133,20 @@ export function HomeScreen({
     InflowCore.syncGmail().catch(() => {});
   }, []);
 
+  // The newest matches show while typing; the search key and "See all" open the whole list.
+  const find = useCallback(() => {
+    const q = query.trim();
+    try {
+      setFound(q === '' ? null : InflowCore.listItems({ kind: 'search', query: q }, null, FOUND_SHOWN, null));
+    } catch {
+      setError(LOAD_ERROR);
+    }
+  }, [query]);
+  useEffect(() => {
+    const t = setTimeout(find, SEARCH_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [find]);
+
   useEffect(() => {
     load();
     loadWaiting();
@@ -160,6 +179,10 @@ export function HomeScreen({
 
   const now = Date.now();
   const notice = healthNotice(status, now);
+  const reloadFound = () => {
+    load();
+    find();
+  };
   const search = () => {
     const q = query.trim();
     if (q !== '') onOpen({ kind: 'search', query: q }, `Search: ${q}`);
@@ -175,9 +198,9 @@ export function HomeScreen({
     refreshStatus();
     load();
   };
-  const finishTodo = (id: number) => {
+  const markDone = (apply: () => void) => {
     try {
-      InflowCore.setTodoDone(id, true);
+      apply();
     } catch {
       setError(SAVE_ERROR);
       return;
@@ -185,7 +208,6 @@ export function HomeScreen({
     load();
   };
   const openTodoItem = (itemId: number) => {
-    if (itemId === 0) return;   // a to-do the owner added has no message to open
     try {
       setSelected(InflowCore.getItem(itemId));
     } catch {
@@ -233,6 +255,65 @@ export function HomeScreen({
           {notice.body}
         </Notice>
       )}
+      <View onLayout={(e) => { searchY.current = e.nativeEvent.layout.y; }}>
+        <Field ref={searchBox} label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
+      </View>
+      {found !== null && (
+        <Group title="Found">
+          {found.length === 0 && <Row title={<Text tone="muted">Nothing you saved matches.</Text>} />}
+          {found.map((i) => (
+            <ItemRow key={i.id} item={i} now={now} onPress={() => setSelected(i)} menu={<ItemMenu item={i} onRename={setRenaming} onChanged={reloadFound} onError={setError} />} />
+          ))}
+          {found.length === FOUND_SHOWN && <Row title="See all" onPress={search} />}
+        </Group>
+      )}
+      {summary !== null && summary.important.length > 0 && (
+        <Group title="Important">
+          {summary.important.map((i) => (
+            <ItemRow
+              key={i.id}
+              item={i}
+              now={now}
+              onPress={() => setSelected(i)}
+              menu={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                  <Button label="Done" variant="secondary" size="sm" onPress={() => markDone(() => InflowCore.markHandled(i.id))} />
+                  <ItemMenu item={i} onRename={setRenaming} onChanged={load} onError={setError} />
+                </View>
+              }
+            />
+          ))}
+          {summary.olderAlerts > 0 && (
+            <Row title={`${summary.olderAlerts} older security ${summary.olderAlerts === 1 ? 'alert' : 'alerts'}`} onPress={() => onOpen({ kind: 'alerts' }, 'Security alerts')} />
+          )}
+        </Group>
+      )}
+      {summary !== null && (
+        <Group title="Coming up">
+          {medicineLine !== null && <Row title={medicineLine} onPress={onOpenMedicines} accessibilityHint="Opens Medicines" />}
+          {summary.comingUp.length === 0 && medicineLine === null ? (
+            <Row title={<Text tone="muted">Nothing coming up.</Text>} />
+          ) : (
+            summary.comingUp.map((t) => (
+              <Row
+                key={t.id}
+                title={t.text}
+                subtitle={dueLabel(t.dueAt, now)}
+                onPress={() => (t.itemId === 0 ? setDating(t) : openTodoItem(t.itemId))}
+                trailing={
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                    {t.dueAt === null && <Button label="Set date" variant="ghost" size="sm" onPress={() => setDating(t)} />}
+                    <Button label="Done" variant="secondary" size="sm" onPress={() => markDone(() => InflowCore.setTodoDone(t.id, true))} />
+                  </View>
+                }
+              />
+            ))
+          )}
+          <Row title="See all" onPress={onOpenTodos} />
+          {healthRow}
+        </Group>
+      )}
+      {summary === null && <Group>{healthRow}</Group>}
       {count > 0 && (
         <Group title="Waiting" footer={headline}>
           {waiting.slice(0, WAITING_SHOWN).map((r) => (
@@ -242,9 +323,6 @@ export function HomeScreen({
         </Group>
       )}
       {message !== null && <ActionNotice message={message} />}
-      <View onLayout={(e) => { searchY.current = e.nativeEvent.layout.y; }}>
-        <Field ref={searchBox} label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
-      </View>
       <Group title="Money">
         {!status.smsGranted ? (
           <Row title={<Text tone="muted">Allow SMS in Settings to see your spending.</Text>} onPress={onOpenMoney} />
@@ -285,40 +363,6 @@ export function HomeScreen({
           {allApps}
         </Group>
       )}
-      {summary !== null && summary.important.length > 0 && (
-        <Group title="Important">
-          {summary.important.map((i) => (
-            <ItemRow
-              key={i.id}
-              item={i}
-              now={now}
-              onPress={() => setSelected(i)}
-              menu={<ItemMenu item={i} onRename={setRenaming} onChanged={load} onError={setError} />}
-            />
-          ))}
-        </Group>
-      )}
-      {summary !== null && (
-        <Group title="Coming up">
-          {medicineLine !== null && <Row title={medicineLine} onPress={onOpenMedicines} accessibilityHint="Opens Medicines" />}
-          {summary.comingUp.length === 0 && medicineLine === null ? (
-            <Row title={<Text tone="muted">Nothing coming up.</Text>} />
-          ) : (
-            summary.comingUp.map((t) => (
-              <Row
-                key={t.id}
-                title={t.text}
-                subtitle={dueLabel(t.dueAt, now)}
-                onPress={() => openTodoItem(t.itemId)}
-                trailing={<Button label="Done" variant="secondary" size="sm" onPress={() => finishTodo(t.id)} />}
-              />
-            ))
-          )}
-          <Row title="See all" onPress={onOpenTodos} />
-          {healthRow}
-        </Group>
-      )}
-      {summary === null && <Group>{healthRow}</Group>}
       {empty && <Empty title="Nothing saved yet" body={EMPTY_TEXT} />}
       {summary !== null && summary.hasItems && (
         <Group title="Recent chats">
@@ -355,7 +399,7 @@ export function HomeScreen({
         }}
         onDeleted={() => {
           setSelected(null);
-          load();
+          reloadFound();
         }}
         onShowSender={(name) => {
           setSelected(null);
@@ -367,6 +411,14 @@ export function HomeScreen({
         onClose={() => setRenaming(null)}
         onSaved={() => {
           setRenaming(null);
+          reloadFound();
+        }}
+      />
+      <TodoSheet
+        target={dating}
+        onClose={() => setDating(null)}
+        onSaved={() => {
+          setDating(null);
           load();
         }}
       />

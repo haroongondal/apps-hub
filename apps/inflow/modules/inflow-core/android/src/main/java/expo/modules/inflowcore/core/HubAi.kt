@@ -25,10 +25,13 @@ object HubCopy {
   const val NOT_ALLOWED = "Allow Inflow in AI hub."
   const val VERSION = "AI needs a newer AI hub."
   const val NO_KEY = "Add a key in AI hub."
-  const val BUSY = "AI hub is busy. Inflow will try again later."
+  /** The end of a message about something Inflow repeats by itself. Ask AI does not, so there it reads "Try again." */
+  const val LATER = "Inflow will try again later."
+  const val BUSY = "AI hub is busy. $LATER"
   const val REFUSED = "AI hub couldn't take that request. Try fewer days or a shorter question."
-  const val FAILED = "AI hub couldn't finish the request. Inflow will try again later."
-  const val TIMEOUT = "The AI took too long to answer. Inflow will try again later."
+  const val FAILED = "AI hub couldn't finish the request. $LATER"
+  const val TIMEOUT = "The AI took too long to answer. $LATER"
+  const val DROPPED = "The connection was lost before the AI answered. $LATER"
   const val UNREADABLE = "AI hub sent a reply Inflow couldn't read. Update AI hub or Inflow."
 }
 
@@ -98,6 +101,7 @@ object HubChat {
     Kinds.TOO_LARGE, Kinds.INVALID -> AiError(AiError.Kind.BAD_REQUEST, HubCopy.REFUSED)
     Kinds.BUSY -> AiError(AiError.Kind.SERVER, HubCopy.BUSY)
     Kinds.TIMEOUT -> AiError(AiError.Kind.TIMEOUT, HubCopy.TIMEOUT)
+    Kinds.DROPPED -> AiError(AiError.Kind.SERVER, HubCopy.DROPPED)   // the service may have done the work already, so it counts as a try
     else -> AiError(AiError.Kind.SERVER, HubCopy.FAILED)   // provider-error and cancelled: no hub error text ever reaches the screen
   }
 }

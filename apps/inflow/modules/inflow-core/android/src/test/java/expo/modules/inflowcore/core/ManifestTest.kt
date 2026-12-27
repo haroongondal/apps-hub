@@ -38,8 +38,8 @@ class ManifestTest {
 
   @Test fun onlyTheKnownComponentsAreExported() {
     val exported = listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { tags(it) }.filter { it.attr("exported") == "true" }.map { it.attr("name").substringAfterLast('.') }
-    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity", "AddMedicineActivity", "LinkReceiptActivity"), exported.toSet())
-    assertEquals(8, exported.size)
+    assertEquals(setOf("InflowListener", "SmsReceiver", "AutopilotProvider", "HealthRationaleActivity", "ViewPermissionUsageActivity", "AddTodoActivity", "AddTodosActivity", "AddMedicineActivity", "LinkReceiptActivity"), exported.toSet())
+    assertEquals(9, exported.size)
   }
 
   private fun assertLinkScreen(name: String, action: String) {
@@ -57,6 +57,8 @@ class ManifestTest {
   }
 
   @Test fun addTodoIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddTodoActivity", AddTodo.ACTION)
+
+  @Test fun addTodosIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddTodosActivity", AddTodos.ACTION)
 
   @Test fun addMedicineIsAnExportedScreenBehindThePermissionWithItsOwnActionOnly() = assertLinkScreen(".android.AddMedicineActivity", AddMedicine.ACTION)
 
@@ -89,7 +91,7 @@ class ManifestTest {
 
   @Test fun medicineRemindersAddNoPermissionAndTheirReceiversAreNotExported() {
     val names = tags("receiver").associateBy { it.attr("name").substringAfterLast('.') }
-    for (n in listOf("MedicineAlarmReceiver", "MedicineActionReceiver")) assertEquals(n, "false", names.getValue(n).attr("exported"))
+    for (n in listOf("MedicineAlarmReceiver", "MedicineActionReceiver", "TodoAlarmReceiver")) assertEquals(n, "false", names.getValue(n).attr("exported"))
     val asked = tags("uses-permission").map { it.attr("name") }
     for (p in listOf("SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM", "FOREGROUND_SERVICE")) assertTrue(p, asked.none { it.endsWith(p) })
   }
@@ -103,7 +105,7 @@ class ManifestTest {
     }
     assertEquals(0, receivers.getValue("DigestAlarmReceiver").getElementsByTagName("intent-filter").length)
     val boot = receivers.getValue("DigestBootReceiver").getElementsByTagName("action")
-    assertEquals(listOf("android.intent.action.BOOT_COMPLETED"), (0 until boot.length).map { (boot.item(it) as Element).attr("name") })
+    assertEquals(BootRearm.ACTIONS.toList(), (0 until boot.length).map { (boot.item(it) as Element).attr("name") })
     val asked = tags("uses-permission").map { it.attr("name") }
     assertEquals(1, asked.count { it == "android.permission.RECEIVE_BOOT_COMPLETED" })
     assertEquals(

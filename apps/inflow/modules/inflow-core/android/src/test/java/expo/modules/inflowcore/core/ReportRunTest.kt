@@ -24,6 +24,7 @@ class ReportRunTest {
   private var aiOn = true
   private var offline = false
   private var slow = false
+  private var failWith: String? = null
   private val bodies = mutableListOf<String>()
   private var code = 200
   private val prompts = mutableListOf<String>()
@@ -49,6 +50,7 @@ class ReportRunTest {
     if (offline) FakeHub.fail(Kinds.PROVIDER)
     bodies += json
     if (slow) FakeHub.fail(Kinds.TIMEOUT)
+    failWith?.let { FakeHub.fail(it) }
     prompts += FakeHub.user(json)
     when (code) {
       200 -> Unit
@@ -68,6 +70,12 @@ class ReportRunTest {
     store.txnList += Txn(txnId++, Direction.OUT, minor, "PKR", "Alfalah 4321", "KFC", null, at(local), false, false, null, setOf(Channel.SMS), category = "Food & dining")
   }
 
+  /** The next 30-minute run. */
+  private fun ReportRun.tick() {
+    clock += ReportRun.RETRY_MS
+    runDue()
+  }
+
   private val week1 = ReportSchedule.lastWeek(at("2025-11-16T21:30:00"), karachi)   // 9 Nov 21:00 .. 16 Nov 21:00
 
   // Last week's report waited for the AI limit; meanwhile the owner made "this week so far". When last week's report is ready at last,
@@ -77,13 +85,13 @@ class ReportRunTest {
     addTxn("2025-11-17T12:00:00")
     cap = true
     run().runDue()
-    assertEquals("waiting", store.row(week1)!!.status)
+    assertEquals(ReportRun.CAP_WAIT, store.row(week1)!!.message)
     clock = at("2025-11-17T18:00:00")
     cap = false
     val soFar = ReportSchedule.weekSoFar(clock, karachi)
-    assertTrue(run().make(soFar, manual = true).first)
+    run().make(soFar, manual = true)
     run().runDue()
-    assertEquals("ready", store.row(week1)!!.status)
+    assertNull(store.row(week1)!!.message)
     assertEquals(listOf(soFar.start), store.rows.filter { it.partial }.map { it.periodStart })
   }
 
@@ -167,71 +175,131 @@ class ReportRunTest {
 
   // ---- caps and errors
 
-  @Test fun theCapMakesItWaitWithoutCountingATry() {
+  /** The week's report is there with its numbers and no notes, for this reason. */
+  private fun numbersOnly(message: String, tries: Int) {
+    val s = store.stored.single { it.row.kind == ReportKind.WEEKLY }
+    assertEquals("ready", s.row.status)
+    assertEquals("Week of 10–16 Nov: out PKR 1,500.50, top Food & dining", s.row.headline)
+    assertEquals("150050", currency(s.json!!)["totals"]!!.jsonObject["out"]!!.jsonPrimitive.content)
+    assertTrue(Json.parseToJsonElement(s.json!!).jsonObject["insights"]!!.jsonArray.isEmpty())
+    assertEquals(message, s.row.message)
+    assertEquals(tries, s.row.tries)
+  }
+
+  private fun notes() = Json.parseToJsonElement(store.stored.single { it.row.kind == ReportKind.WEEKLY }.json!!).jsonObject["insights"]!!.jsonArray.map { it.jsonPrimitive.content }
+
+  @Test fun theCapStillGivesTheNumbersAndTheNotesComeLaterWithoutCountingATry() {
     addTxn("2025-11-10T12:00:00")
     cap = true
     run().runDue()
+    numbersOnly(ReportRun.CAP_WAIT, 0)
+    assertEquals(1, notified.size)
     val row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("waiting", row.status)
-    assertEquals(ReportRun.CAP_WAIT, row.message)
     assertEquals(0, row.tries)
     assertTrue(prompts.isEmpty())
     cap = false
     clock += 30 * 60_000L
     run().runDue()
-    assertEquals("ready", store.rows.single { it.kind == ReportKind.WEEKLY }.status)
+    assertEquals(listOf("You spent 1,500.50 on food."), notes())
+    assertNull(store.rows.single { it.kind == ReportKind.WEEKLY }.message)
     assertEquals(1, prompts.size)
+    assertEquals("told once, when the numbers were there", 1, notified.size)
   }
 
-  @Test fun aHubThatIsNotReadyWaitsWithoutCountingATry() {
+  @Test fun aHubThatIsNotReadyStillGivesTheNumbersAndSaysWhatToDoWithoutCountingATry() {
     addTxn("2025-11-10T12:00:00")
     code = 401
     run().runDue()
-    var row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("waiting", row.status)
-    assertEquals(0, row.tries)
-    assertEquals(HubCopy.NO_KEY, row.message)
+    numbersOnly(HubCopy.NO_KEY, 0)
     code = 200
-    run().runDue()
-    assertEquals("ready", store.rows.single { it.kind == ReportKind.WEEKLY }.status)
+    run().tick()
+    assertEquals(listOf("You spent 1,500.50 on food."), notes())
+    assertEquals(1, notified.size)
   }
 
-  @Test fun aTimeoutCountsATryAndThreeOfThemFail() {
+  @Test fun aNoteWithAnAmountTheAiWasNotGivenIsLeftOut() {
+    addTxn("2025-11-10T12:00:00")
+    addTxn("2025-11-11T12:00:00", minor = 75_000)
+    store.txnList[1] = store.txnList[1].copy(category = "Groceries")
+    answer = { _ -> """{"insights":["Food was 1,500.50, 67% of the total.","In all about 2,300.","Groceries were PKR 750.00."]}""" }   // 66.68% may be rounded, an amount may not
+    run().runDue()
+    assertEquals(listOf("Food was 1,500.50, 67% of the total.", "Groceries were PKR 750.00."), notes())
+  }
+
+  // The phone may hold reports an older version could not make: they get their numbers, quietly and without the AI.
+  @Test fun aReportThatFailedBeforeGetsItsNumbers() {
+    addTxn("2025-11-10T12:00:00")
+    clock = at("2025-12-20T12:00:00")
+    store.save(week1, "failed", "Couldn't make this report.", 3, null, null, 1)
+    run().runDue()
+    val s = store.stored.single { it.row.periodStart == week1.start && it.row.kind == ReportKind.WEEKLY }
+    assertEquals("ready", s.row.status)
+    assertEquals("The AI has not written its notes yet. Tap Try again.", s.row.message)
+    assertEquals("150050", currency(s.json!!)["totals"]!!.jsonObject["out"]!!.jsonPrimitive.content)
+    assertTrue(allNotified.none { it.first == s.row.id })
+    run().make(week1, manual = true)   // Try again
+    assertEquals(null to listOf("You spent 1,500.50 on food."), store.row(week1)!!.message to Json.parseToJsonElement(s.json!!).jsonObject["insights"]!!.jsonArray.map { it.jsonPrimitive.content })
+  }
+
+  @Test fun triesByItselfAreAtLeastHalfAnHourApartAndTryAgainIsAtOnce() {
+    addTxn("2025-11-10T12:00:00")
+    slow = true
+    run().runDue()
+    clock += 29 * 60_000L   // Home opened again and again
+    repeat(3) { run().runDue() }
+    assertEquals(1, bodies.size)
+    numbersOnly("The AI took too long to answer. Inflow will try again later.", 1)
+    clock += 60_000L
+    run().runDue()
+    assertEquals(2, bodies.size)
+    run().make(week1, manual = true)
+    assertEquals(3, bodies.size)
+  }
+
+  @Test fun eachReasonHasItsOwnWords() {
+    addTxn("2025-11-10T12:00:00")
+    for ((kind, words, tries) in listOf(
+      Triple(Kinds.DROPPED, "The connection was lost before the AI answered. Inflow will try again later.", 1),
+      Triple(Kinds.TIMEOUT, "The AI took too long to answer. Inflow will try again later.", 1),
+      Triple(Kinds.BUSY, "AI hub is busy. Inflow will try again later.", 1),
+      Triple(Kinds.NO_KEY, "Add a key in AI hub.", 0), Triple(Kinds.NOT_ALLOWED, "Allow Inflow in AI hub.", 0),
+    )) {
+      failWith = kind
+      run().make(week1, manual = true)
+      numbersOnly(words, tries)
+    }
+  }
+
+  @Test fun aTimeoutCountsATryAndAfterThreeTheOwnerIsAsked() {
     addTxn("2025-11-10T12:00:00")
     slow = true
     val r = run()
     r.runDue()
-    var row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("waiting", row.status)
-    assertEquals(1, row.tries)
-    assertEquals("The AI took too long to answer. Inflow will try again later.", row.message)
-    repeat(2) { r.runDue() }
-    row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("failed", row.status)
-    assertEquals(3, row.tries)
+    numbersOnly("The AI took too long to answer. Inflow will try again later.", 1)
+    repeat(3) { r.tick() }
+    numbersOnly("The AI took too long to answer. Tap Try again.", 3)
     assertEquals(3, bodies.size)
+    assertEquals(1, notified.size)
   }
 
-  @Test fun aServerErrorCountsATryAndThreeOfThemFail() {
+  @Test fun aServerErrorCountsATry() {
     addTxn("2025-11-10T12:00:00")
     code = 503
     val r = run()
-    repeat(3) { r.runDue() }
-    val row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("failed", row.status)
-    assertEquals(3, row.tries)
+    repeat(3) { r.tick() }
+    numbersOnly("AI hub couldn't finish the request. Tap Try again.", 3)
   }
 
-  @Test fun aFailureBeforeTheNewPartialIsSavedKeepsTheOlderPartial() {
+  @Test fun aCrashInTheAiCallStillLeavesTheNewReportsNumbers() {
     addTxn("2025-11-10T12:00:00")
     addTxn("2025-11-17T12:00:00")
     clock = at("2025-11-12T12:00:00")
-    assertTrue(run().make(ReportSchedule.weekSoFar(clock, karachi), manual = true).first)
+    run().make(ReportSchedule.weekSoFar(clock, karachi), manual = true)
     clock = at("2025-11-19T12:00:00")
     answer = { _ -> throw IllegalStateException("boom") }
     try { run().make(ReportSchedule.weekSoFar(clock, karachi), manual = true) } catch (e: IllegalStateException) {}
-    assertEquals(1, store.rows.count { it.partial })
-    assertEquals("ready", store.rows.single { it.partial }.status)
+    val row = store.rows.single { it.partial }
+    assertEquals(listOf(ReportSchedule.weekSoFar(clock, karachi).start, "ready", ReportRun.NO_NOTES), listOf(row.periodStart, row.status, row.message))
   }
 
   @Test fun reportsAskForAtMost8000Tokens() {
@@ -244,31 +312,28 @@ class ReportRunTest {
     addTxn("2025-11-10T12:00:00")
     addTxn("2025-11-17T12:00:00")
     clock = at("2025-11-12T12:00:00")
-    assertTrue(run().make(ReportSchedule.weekSoFar(clock, karachi), manual = true).first)
+    run().make(ReportSchedule.weekSoFar(clock, karachi), manual = true)
     clock = at("2025-11-19T12:00:00")
-    assertTrue(run().make(ReportSchedule.weekSoFar(clock, karachi), manual = true).first)
+    run().make(ReportSchedule.weekSoFar(clock, karachi), manual = true)
     val partials = store.rows.filter { it.partial }
     assertEquals(1, partials.size)
     assertEquals(ReportSchedule.weekSoFar(clock, karachi).start, partials.single().periodStart)
   }
 
-  @Test fun threeBadRepliesFailAndAFourthTickMakesNoCall() {
+  @Test fun afterThreeBadRepliesAFourthTickMakesNoCall() {
     addTxn("2025-11-10T12:00:00")
     answer = { _ -> "I am sorry, I cannot do that." }
     val r = run()
     r.runDue()
-    var row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("waiting", row.status); assertEquals(1, row.tries); assertEquals(ReportRun.RETRY, row.message)
-    r.runDue()
-    row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("waiting", row.status); assertEquals(2, row.tries)
-    r.runDue()
-    row = store.rows.single { it.kind == ReportKind.WEEKLY }
-    assertEquals("failed", row.status); assertEquals(3, row.tries); assertEquals(ReportRun.FAILED_COPY, row.message)
+    numbersOnly(ReportRun.NO_NOTES, 1)
+    r.tick()
+    numbersOnly(ReportRun.NO_NOTES, 2)
+    r.tick()
+    numbersOnly("The AI has not written its notes yet. Tap Try again.", 3)
     assertEquals(3, prompts.size)
-    r.runDue()
+    r.tick()
     assertEquals(3, prompts.size)
-    assertTrue(notified.isEmpty())
+    assertEquals(1, notified.size)
     assertEquals(3, spent)   // every reply cost money, good or not
   }
 
@@ -276,15 +341,16 @@ class ReportRunTest {
     addTxn("2025-11-10T12:00:00")
     answer = { _ -> "nope" }
     val r = run()
-    repeat(3) { r.runDue() }
-    assertEquals("failed", store.rows.single { it.kind == ReportKind.WEEKLY }.status)
+    repeat(3) { r.tick() }
+    assertEquals(3, store.rows.single { it.kind == ReportKind.WEEKLY }.tries)
+    notified.size.let { assertEquals(1, it) }
     answer = { prompt -> good(Regex("to (\\d{4}-\\d{2}-\\d{2})").find(prompt)!!.groupValues[1]) }
-    val (ok, message) = r.make(week1, manual = true)
-    assertTrue(ok); assertNull(message)
+    r.make(week1, manual = true)
     val row = store.rows.single { it.kind == ReportKind.WEEKLY }
     assertEquals("ready", row.status)
     assertEquals(0, row.tries)
-    assertTrue(notified.isEmpty())   // a manual one never notifies
+    assertNull(row.message)
+    assertEquals(1, notified.size)   // a manual one never notifies
   }
 
   // P26: the model only sees figures, so a busy week is one ordinary request, not a failure.
@@ -313,7 +379,7 @@ class ReportRunTest {
     // A tick later makes nothing again; by hand it works too, still with no call.
     run().runDue()
     assertEquals(1, notified.size)
-    assertEquals(true to null, run().make(week1, manual = true))
+    run().make(week1, manual = true)
     assertTrue(bodies.isEmpty())
   }
 
@@ -350,7 +416,7 @@ class ReportRunTest {
     addTxn("2025-11-17T12:00:00")
     clock = at("2025-11-19T12:00:00")
     val partial = ReportSchedule.weekSoFar(clock, karachi)
-    assertTrue(run().make(partial, manual = true).first)
+    run().make(partial, manual = true)
     assertEquals(1, store.rows.count { it.partial })
     assertTrue(notified.isEmpty())
     // The week ends; the next tick makes the real report, drops the partial and tells the owner once.
@@ -371,7 +437,7 @@ class ReportRunTest {
     prompts.clear()
     clock = at("2025-11-19T12:00:00")
     addTxn("2025-11-18T12:00:00")
-    assertTrue(run().make(ReportSchedule.weekSoFar(clock, karachi), manual = false).first)
+    run().make(ReportSchedule.weekSoFar(clock, karachi), manual = false)
     assertTrue(notified.isEmpty())
     assertTrue(prompts.single().contains("\"change\":null"))   // a partial compares with nothing
   }

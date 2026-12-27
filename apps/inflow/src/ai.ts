@@ -1,4 +1,5 @@
 import type { AiKind } from 'inflow-core';
+import { isAllDay } from './todos.ts';
 
 const KINDS: Record<AiKind, string> = {
   money: 'Money',
@@ -26,12 +27,12 @@ export function dueLabel(dueAt: number | null, now: number): string {
   const d = new Date(dueAt);
   const n = new Date(now);
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / 86_400_000);
-  const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
-  if (days === 0) return `Today ${time}`;
-  if (days === 1) return `Tomorrow ${time}`;
-  if (days >= 2 && days <= 7) return `${WEEKDAYS[d.getDay()]} ${time}`;
+  const time = isAllDay(dueAt) ? '' : ` ${two(d.getHours())}:${two(d.getMinutes())}`;
+  if (days === 0) return `Today${time}`;
+  if (days === 1) return `Tomorrow${time}`;
+  if (days >= 2 && days <= 7) return `${WEEKDAYS[d.getDay()]}${time}`;
   const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return `${d.getFullYear() === n.getFullYear() ? day : `${day} ${d.getFullYear()}`} ${time}`;
+  return `${d.getFullYear() === n.getFullYear() ? day : `${day} ${d.getFullYear()}`}${time}`;
 }
 
 // Empty = no limit; otherwise dollars from 0.01 to 100.
@@ -65,5 +66,7 @@ export function askBasis(items: number, txns: number, from: number, to: number, 
   const last = midnight ? new Date(to - 1) : exclusive;
   const a = dayText(first, n);
   const b = dayText(last, n);
-  return `Based on ${plural(items, 'message', 'messages')} and ${plural(txns, 'transaction', 'transactions')} from ${a === b ? a : `${a} to ${b}`}`;
+  // A total counts transactions only, so messages are not mentioned.
+  const messages = items === 0 && txns > 0 ? '' : `${plural(items, 'message', 'messages')} and `;
+  return `Based on ${messages}${plural(txns, 'transaction', 'transactions')} from ${a === b ? a : `${a} to ${b}`}`;
 }

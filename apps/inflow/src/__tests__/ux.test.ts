@@ -60,6 +60,31 @@ test('I4: Home has a Health row with the next medicine or today\'s steps, and no
   assert.ok(!home.includes('See every app'));
 });
 
+// App review 2026-12-27 (docs/handoffs/app-review-2026-12-27.md, Inflow I3, I4 and I5).
+test('Home shows Important and Coming up before Waiting, Money and the apps', () => {
+  const home = src('HomeScreen.tsx');
+  const at = ['label="Search"', '<Group title="Important">', '<Group title="Coming up">', '<Group title="Waiting"', '<Group title="Money">', '<Group title="Inbox">', '<Group title="Recent chats">'].map((s) => home.indexOf(s));
+  assert.ok(at.every((i) => i > 0));
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+});
+
+test('an Important item, such as a security alert, can be marked done on Home', () => {
+  assert.match(src('HomeScreen.tsx'), /<Button label="Done"[^\n]*InflowCore\.markHandled\(i\.id\)/);
+  // The ones that do not fit open in their own list, where each can be marked done too.
+  assert.match(src('HomeScreen.tsx'), /summary\.olderAlerts > 0[\s\S]{0,220}onOpen\(\{ kind: 'alerts' \}, 'Security alerts'\)/);
+  assert.match(src('ListScreen.tsx'), /canFinish=\{filter\.kind === 'alerts'\}/);
+});
+
+test('a to-do with no date can be given one from Home', () => {
+  assert.match(src('HomeScreen.tsx'), /t\.dueAt === null && <Button label="Set date"[^>]*onPress=\{\(\) => setDating\(t\)\}/);
+});
+
+test('the search box finds while typing, a short wait after the last letter', () => {
+  const home = src('HomeScreen.tsx');
+  assert.match(home, /listItems\(\{ kind: 'search', query: q \}, null, FOUND_SHOWN, null\)/);
+  assert.match(home, /setTimeout\(find, SEARCH_WAIT_MS\);\s*return \(\) => clearTimeout\(t\);\s*\}, \[find\]\)/);
+});
+
 test('I6: empty lists say what to do next and have a button for it', () => {
   for (const e of Object.values(EMPTY)) {
     assert.match(e.action, /^[A-Z][a-z]/);

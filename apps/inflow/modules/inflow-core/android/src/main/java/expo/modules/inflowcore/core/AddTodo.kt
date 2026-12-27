@@ -42,11 +42,36 @@ object AddTodo {
   }
 }
 
+/** com.haroon.inflow.action.ADD_TODOS: several to-dos with one unlock and one Add (links.ts; fixtures/add-todos-extras.json). */
+object AddTodos {
+  const val ACTION = "com.haroon.inflow.action.ADD_TODOS"
+
+  // Equal to the spec in fixtures/add-todos-extras.json (AddTodoTest checks it).
+  val SPEC = mapOf(
+    "titles" to ExtraSpec(ExtraType.STRING_ARRAY, max = 20, required = true),
+    "dueAts" to ExtraSpec(ExtraType.STRING_ARRAY, max = 20),
+    "source" to ExtraSpec(ExtraType.STRING, max = 40),
+  )
+
+  /** Item n of `dueAts` is the time of title n: epoch ms in digits, or empty for none. A blank title, another due text or unequal lengths refuse the whole list. */
+  fun parse(raw: Map<String, Any?>): List<AddTodoRequest>? {
+    val extras = (AppLinkGuard.validateExtras(SPEC, raw) as? ExtrasCheck.Ok)?.extras ?: return null
+    val titles = (extras["titles"] as List<*>).map { Edits.todoText(it as String) ?: return null }
+    val dues = (extras["dueAts"] as List<*>?)?.map { d -> (d as String).let { if (it.isEmpty()) null else if (DIGITS.matches(it)) it.toLong() else return null } } ?: titles.map { null }
+    if (titles.isEmpty() || dues.size != titles.size) return null
+    return titles.zip(dues) { title, due -> AddTodoRequest(title, due, null) }
+  }
+
+  private val DIGITS = Regex("[0-9]{1,15}")
+}
+
 /**
  * What the Add tap may do. Nothing is written until [unlocked] was called (the caller does that only after Inflow's fingerprint prompt
- * succeeded) and the owner taps Add; one tap writes one row, a second writes none.
+ * succeeded) and the owner taps Add; one tap writes the to-dos it was given, all or none, and a second writes none.
  */
-class AddTodoFlow(val request: AddTodoRequest, private val save: (text: String, dueAt: Long?) -> Unit) {
+class AddTodoFlow(val requests: List<AddTodoRequest>, private val save: (List<Pair<String, Long?>>) -> Unit) {
+  constructor(request: AddTodoRequest, save: (text: String, dueAt: Long?) -> Unit) : this(listOf(request), { rows -> rows.forEach { save(it.first, it.second) } })
+
   enum class Outcome { ADDED, LOCKED, EMPTY, ALREADY_ADDED, FAILED }
 
   private var open = false
@@ -57,12 +82,16 @@ class AddTodoFlow(val request: AddTodoRequest, private val save: (text: String, 
   }
 
   /** [title] is what the owner left in the editable field. */
-  fun add(title: String): Outcome {
+  fun add(title: String): Outcome = add(listOf(title))
+
+  /** One title per request, null for one the owner unticked. */
+  fun add(titles: List<String?>): Outcome {
     if (!open) return Outcome.LOCKED
     if (added) return Outcome.ALREADY_ADDED
-    val text = Edits.todoText(title) ?: return Outcome.EMPTY
+    val rows = requests.zip(titles).mapNotNull { (r, title) -> Edits.todoText(title)?.let { it to r.dueAt } }
+    if (rows.isEmpty()) return Outcome.EMPTY
     return try {
-      save(text, request.dueAt)
+      save(rows)
       added = true
       Outcome.ADDED
     } catch (e: Exception) {
