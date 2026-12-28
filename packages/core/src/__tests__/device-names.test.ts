@@ -22,7 +22,7 @@ function fullDevice(overrides: Partial<StoredDevice> = {}): StoredDevice {
     lastIp: '192.168.7.5',
     hostname: 'Galaxy-S24.lan',
     customName: 'My TV',
-    vendorOrModel: 'Linux UPnP/1.0',
+    vendorOrModel: 'Unknown maker Q1',
     openPortsCsv: '80',
     mdnsServicesCsv: '',
     isTrusted: true,
@@ -118,7 +118,7 @@ test('displayNameFor follows custom, mDNS, friendly, NetBIOS, hostname, model, I
   const noNetbios = { ...noFriendly, netbiosName: null };
   assert.equal(displayNameFor(noNetbios), 'Galaxy-S24');
   const noHostname = { ...noNetbios, hostname: null };
-  assert.equal(displayNameFor(noHostname), 'Linux UPnP/1.0');
+  assert.equal(displayNameFor(noHostname), 'Unknown maker Q1');
   const noModel = { ...noHostname, vendorOrModel: null };
   assert.equal(displayNameFor(noModel), '192.168.7.5');
 });
@@ -134,8 +134,8 @@ test('displayNameFor ignores an IPv4-literal hostname', () => {
   });
   assert.equal(displayNameFor(device), '192.168.7.5');
   assert.equal(
-    displayNameFor({ ...device, vendorOrModel: 'Linux UPnP/1.0' }),
-    'Linux UPnP/1.0',
+    displayNameFor({ ...device, vendorOrModel: 'Unknown maker Q1' }),
+    'Unknown maker Q1',
   );
 });
 

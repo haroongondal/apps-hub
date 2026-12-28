@@ -51,3 +51,14 @@ test('H3: the gateway is "Your router" unless the person named it', () => {
   assert.deepEqual(listNameFor(dev(), '192.168.1.1'), { name: 'Unknown device', named: false });
   assert.deepEqual(listNameFor(dev(), null), { name: 'Unknown device', named: false });
 });
+
+test('a device named only by a server string gets a readable name, or counts as unnamed', () => {
+  const chromecast = 'Linux/4.9.118, UPnP/1.0, Chromecast/1.56.281';
+  assert.deepEqual(listNameFor(dev({ vendorOrModel: chromecast })), { name: 'Chromecast', named: true });
+  assert.deepEqual(listNameFor(dev({ vendorOrModel: 'Linux UPnP/1.0 Sonos/70.1 (ZPS12)' })), { name: 'Sonos', named: true });
+  assert.deepEqual(listNameFor(dev({ vendorOrModel: 'FreeRTOS/6.0.5, UPnP/1.0, IpBridge/1.17.0' })), { name: 'Hue bridge', named: true });
+  for (const raw of ['Linux/3.14 UPnP/1.0', 'Linux UPnP/1.0 miniupnpd/2.1', 'Microsoft-Windows/10.0 UPnP/1.0 UPnP-Device-Host/1.0']) {
+    assert.deepEqual(listNameFor(dev({ vendorOrModel: raw })), { name: 'Unknown device', named: false }, raw);
+  }
+  assert.deepEqual(listNameFor(dev({ vendorOrModel: chromecast, customName: chromecast })), { name: chromecast, named: true });
+});
