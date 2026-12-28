@@ -45,6 +45,7 @@ import {
 import { createNetLensNativeBinding } from 'netlens-core';
 
 import { DeputyRestartCard } from '../components/DeputyRestartCard';
+import { OtherRouters } from '../components/OtherRouters';
 import { QrCode } from '../components/QrCode';
 import { useNetworkScan } from '../scan/ScanProvider';
 
@@ -541,6 +542,8 @@ export default function RouterScreen({ at = null, onAt }: { at?: 'deputy' | null
           <DeputyRestartCard />
         </View>
       ) : null}
+
+      <OtherRouters gatewayIp={gatewayIp} />
 
       <GuestWifiCard />
 

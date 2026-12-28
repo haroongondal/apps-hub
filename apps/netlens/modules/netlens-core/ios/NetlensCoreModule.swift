@@ -507,6 +507,14 @@ public class NetlensCoreModule: Module {
       ["supported": false]
     }
 
+    AsyncFunction("getLinkWatch") { () -> [String: Any] in
+      ["supported": false]
+    }
+
+    AsyncFunction("setLinkWatch") { (_: Bool) -> [String: Any] in
+      ["supported": false]
+    }
+
     AsyncFunction("markDeviceMine") { (_: String) -> [String: Any] in
       ["supported": false]
     }

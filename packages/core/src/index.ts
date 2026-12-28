@@ -36,3 +36,5 @@ export * from './home-watch-stale.ts';
 export * from './deputy-proposal.ts';
 export * from './device-backup.ts';
 export * from './connection-log.ts';
+export * from './link-watch.ts';
+export * from './other-routers.ts';

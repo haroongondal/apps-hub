@@ -6,12 +6,13 @@
  * Note (Expo SDK 52+): requireNativeModule returns an object that IS an
  * EventEmitter, so listeners hang straight off the module.
  */
-import { parseDeputyOutcome, parseFileResult, parseHomeWatchStatus, tcpFetchArgsError, udpBroadcastArgsError, udpRequestArgsError } from '@apps-hub/core';
+import { parseDeputyOutcome, parseFileResult, parseHomeWatchStatus, parseLinkWatchStatus, tcpFetchArgsError, udpBroadcastArgsError, udpRequestArgsError } from '@apps-hub/core';
 import type {
   DeputyBinding,
   DeviceFileBinding,
   DnsResolution,
   HomeWatchBinding,
+  LinkWatchBinding,
   ListenerHandle,
   NetLensNativeBinding,
   ProbeOutcome,
@@ -136,6 +137,17 @@ export function createHomeWatchBinding(): HomeWatchBinding {
     },
     async markDeviceMine(ip) {
       return parseHomeWatchStatus(await NetLensCore.markDeviceMine(ip));
+    },
+  };
+}
+
+export function createLinkWatchBinding(): LinkWatchBinding {
+  return {
+    async getLinkWatch() {
+      return parseLinkWatchStatus(await NetLensCore.getLinkWatch());
+    },
+    async setLinkWatch(on) {
+      return parseLinkWatchStatus(await NetLensCore.setLinkWatch(on));
     },
   };
 }

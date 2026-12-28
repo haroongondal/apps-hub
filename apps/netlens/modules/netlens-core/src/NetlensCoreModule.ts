@@ -55,6 +55,9 @@ export interface NetlensCoreApi {
   /** Refreshes the stored home's label and URL and the device snapshot; the stored switches are never touched. */
   syncHomeWatch(home: Record<string, unknown>, snapshot: Record<string, unknown>): Promise<Record<string, unknown>>;
   markDeviceMine(ip: string): Promise<Record<string, unknown>>;
+  /** Automatic connection checks; iOS answers `{ supported: false }`. */
+  getLinkWatch(): Promise<Record<string, unknown>>;
+  setLinkWatch(on: boolean): Promise<Record<string, unknown>>;
   proposeDeputyTask(task: string, context: string): Promise<Record<string, unknown>>;
   saveTextFile(fileName: string, text: string): Promise<Record<string, unknown>>;
   pickTextFile(): Promise<Record<string, unknown>>;
