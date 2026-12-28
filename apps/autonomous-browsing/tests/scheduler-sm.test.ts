@@ -237,5 +237,6 @@ describe('Scheduler state machine', () => {
 
   it('starts only read-only routines with their values, records one outcome per due time, and abandons only held scheduled runs', async () => {
     for (let seed = 1; seed <= 300; seed++) await play(seed)
-  })
+    // 300 games take 4 to 5 s on a CI runner, right at vitest's default limit.
+  }, 30_000)
 })
