@@ -162,11 +162,13 @@ function mentionsIn(t: string, said: number): Mention[] {
   const today = dayStart(said);
   const out: Mention[] = [];
   const each = (re: RegExp, read: (g: Groups, before: string, after: string) => Reading | null) => {
-    for (const m of t.matchAll(re)) {
+    // exec, not matchAll: on the phone (Hermes) a matchAll match has no named groups. No pattern here can match nothing.
+    re.lastIndex = 0;
+    for (let m = re.exec(t); m; m = re.exec(t)) {
       const start = m.index;
       const end = start + m[0].length;
       if (out.some((o) => start < o.end && o.start < end)) continue;
-      const found = read((m.groups ?? {}) as Groups, t.slice(0, start), t.slice(end));
+      const found = read(m.groups as Groups, t.slice(0, start), t.slice(end));
       if (found) out.push({ start, end, ...found });
     }
   };
