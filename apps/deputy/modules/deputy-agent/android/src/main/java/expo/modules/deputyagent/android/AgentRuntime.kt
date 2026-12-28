@@ -143,7 +143,7 @@ object AgentRuntime {
   private fun showAnswer(result: RunResult) {
     val (title, text) = AnswerCard.of(result) ?: return
     val service = DeputyAccessibilityService.instance ?: return
-    if (service.rootInActiveWindow?.packageName?.toString() != app.packageName) StopChip.answer(service, title, text)
+    if (service.frontRoot()?.packageName?.toString() != app.packageName) StopChip.answer(service, title, text)
   }
 
   /** Steps log app labels, so the apps blocked now are named the way the log names them. */

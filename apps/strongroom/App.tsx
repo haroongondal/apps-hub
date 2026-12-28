@@ -8,6 +8,7 @@ import { EmailRecoveryScreen } from './src/EmailRecoveryScreen.tsx';
 import { EditScreen } from './src/EditScreen.tsx';
 import { EntryScreen } from './src/EntryScreen.tsx';
 import { FixScreen } from './src/FixScreen.tsx';
+import { opensList } from './src/fix-reminder.ts';
 import { ImportScreen } from './src/ImportScreen.tsx';
 import { PasswordCheckScreen } from './src/PasswordCheckScreen.tsx';
 import { RecoveryCheckScreen } from './src/RecoveryCheckScreen.tsx';
@@ -139,6 +140,10 @@ function Home() {
     setView(NO_VIEW);
     setNotice(null);
   }, [unlocked]);
+  // The daily reminder was tapped. status is read again each time the app comes to the front.
+  useEffect(() => {
+    if (opensList(unlocked, settingUp, route, () => Vault.takeReminderTap())) setRoute(FLOW_ROUTES.check);
+  }, [status, settingUp, route]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (deriving() || settingUp) return true;
@@ -197,6 +202,8 @@ function Home() {
       <PasswordCheckScreen
         all={route.all ?? false}
         onAll={(all) => setRoute({ name: 'check', all })}
+        reminder={status.fixReminder}
+        onReminder={refresh}
         onBack={home}
         onOpen={(id) => setRoute({ name: 'entry', id, fromCheck: true })}
         onFix={(id, why) => setRoute({ name: 'fix', id, why })}

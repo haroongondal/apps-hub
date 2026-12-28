@@ -4,6 +4,9 @@
 //
 //   pdfEditorShell({ savePdf, pickPdf, pickImage, alert, confirm,
 //                    emitDocumentLoaded, supports: { dragDrop, keyboard, fileInputs } })
+//
+// The phone also gives sign(pageIndex, x, y), command(type, payload), supports.resize and supports.answersSave: it writes
+// the file itself and answers savePdf's third argument, the save's id, with the command 'saved'.
 window.pdfEditorShell = function (main) {
   const A = main;
   const AR = window.pdfEditorArabic;
@@ -16,10 +19,11 @@ window.pdfEditorShell = function (main) {
   let tool = 'select', sel = null, fileName = 'document';
   const hist = [];
   // The document as opened or last saved (RP.docKey); the phone asks __editorChanged before Leave asks about losing changes.
-  let cleanKey = null;
-  const markClean = () => { cleanKey = RP.docKey(sources.length, pages); };
+  const marks = RP.saveMarks();
+  const keyNow = () => RP.docKey(sources.length, pages);
+  const markClean = () => marks.opened(keyNow());
   window.__editorChanged = () => {
-    try { return cleanKey === null ? pages.length > 0 : RP.docKey(sources.length, pages) !== cleanKey; } catch { return true; }
+    try { return marks.clean() === null ? pages.length > 0 : keyNow() !== marks.clean(); } catch { return true; }
   };
 
   async function loadPdf(file, append) {
@@ -255,6 +259,11 @@ window.pdfEditorShell = function (main) {
       e.annot = a;
       return e;
     }));
+    if (A.supports.resize && sel?.type === 'image' && tool === 'select' && pg.annots.includes(sel)) {
+      const grip = Object.assign(document.createElement('div'), { className: 'grip' });
+      Object.assign(grip.style, { left: (sel.x + sel.w) * S + 'px', top: (sel.y + sel.h) * S + 'px' });
+      pg.layer.append(grip);
+    }
   }
 
   function local(pg, e) {
@@ -284,7 +293,9 @@ window.pdfEditorShell = function (main) {
       const [x, y] = local(pg, e);
       if (tool === 'text' && hit?.type === 'text') return;
       e.preventDefault();
-      if (tool === 'select') {
+      if (tool === 'select' && e.target.classList.contains('grip')) {
+        drag = { kind: 'size', a: sel };
+      } else if (tool === 'select') {
         sel = hit || null;
         pages.forEach(renderAnnots);
         if (hit) drag = { kind: 'move', a: hit, last: [x, y] };
@@ -301,6 +312,8 @@ window.pdfEditorShell = function (main) {
       } else if (tool === 'image') {
         pendingImage = { pg, x, y };
         A.pickImage(pages.indexOf(pg), x, y);
+      } else if (tool === 'sign') {
+        A.sign(pages.indexOf(pg), x, y);
       }
       if (drag) pg.layer.setPointerCapture(e.pointerId);
     });
@@ -311,7 +324,8 @@ window.pdfEditorShell = function (main) {
         const dx = x - drag.last[0], dy = y - drag.last[1];
         drag.last = [x, y];
         if (a.pts) a.pts = a.pts.map(([px, py]) => [px + dx, py + dy]); else { a.x += dx; a.y += dy; }
-      } else if (drag.kind === 'draw') a.pts.push([x, y]);
+      } else if (drag.kind === 'size') Object.assign(a, RP.resized(a, x, y));
+      else if (drag.kind === 'draw') a.pts.push([x, y]);
       else if (drag.kind === 'rect') {
         a.x = Math.min(x, drag.from[0]); a.y = Math.min(y, drag.from[1]);
         a.w = Math.abs(x - drag.from[0]); a.h = Math.abs(y - drag.from[1]);
@@ -331,6 +345,15 @@ window.pdfEditorShell = function (main) {
     const w = Math.min(200, img.naturalWidth);
     add(pg, { type: 'image', x, y, w, h: w * img.naturalHeight / img.naturalWidth, data: c.toDataURL('image/png') });
     renderAnnots(pg);
+  }
+
+  // The signature as it stands upright to the owner, also on a page they turned: turned back by that turn, see-through paper kept.
+  function pngOf(img, rot) {
+    const t = RP.turnedBack(rot, img.naturalWidth, img.naturalHeight);
+    const c = Object.assign(document.createElement('canvas'), { width: t.width, height: t.height }), g = c.getContext('2d');
+    g.setTransform(...t.matrix);
+    g.drawImage(img, 0, 0);
+    return c.toDataURL('image/png');
   }
 
   if (A.supports.fileInputs) {
@@ -353,6 +376,8 @@ window.pdfEditorShell = function (main) {
     document.querySelectorAll('button[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
     const hint = $('#toolHint');
     if (hint) hint.hidden = t !== 'blackout';
+    const signHint = $('#signHint');
+    if (signHint) signHint.hidden = t !== 'sign';
     pages.forEach(renderAnnots);
   }
   document.querySelectorAll('button[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
@@ -463,8 +488,9 @@ window.pdfEditorShell = function (main) {
 
   $('#save').onclick = async () => {
     try {
-      A.savePdf(await buildPdf(), `${fileName}-edited.pdf`);
-      markClean();
+      const id = A.supports.answersSave ? marks.saving(keyNow()) : 0; // before the build: an edit made during it may not be in the file
+      A.savePdf(await buildPdf(), `${fileName}-edited.pdf`, id);
+      if (!id) markClean();
     } catch (err) {
       if (!err?.blackOut) return A.alert(AR.saveFailureMessage(err));
       pages[err.pageNumber - 1]?.slot.scrollIntoView({ block: 'start' });
@@ -472,7 +498,7 @@ window.pdfEditorShell = function (main) {
     }
   };
 
-  // Native-side command entry for bridge pushes (mobile): open/image/toast/goto-page/mode.
+  // Native-side command entry for bridge pushes (mobile): open/image/signature/saved/toast/goto-page/mode; any other goes to the shell's own command.
   window.__editorCommand = (type, payload = {}) => {
     if (type === 'open') {
       const bytes = Uint8Array.from(atob(payload.base64), c => c.charCodeAt(0));
@@ -484,6 +510,16 @@ window.pdfEditorShell = function (main) {
       const img = new Image();
       img.src = 'data:;base64,' + payload.base64;
       img.decode().then(() => placeImage(target.pg, target.x, target.y, img)).catch(() => A.alert('Could not read that image.'));
+    } else if (type === 'signature') {
+      const pg = pages[payload.pageIndex], img = new Image();
+      if (!pg) return A.alert('Could not place your signature. Tap the page again.');
+      img.src = 'data:image/png;base64,' + payload.base64;
+      img.decode().then(() => {
+        sel = add(pg, { type: 'image', ...RP.signatureBox(pg.vp, pg.rot, payload.x, payload.y, img.naturalWidth, img.naturalHeight), data: pngOf(img, pg.rot) });
+        setTool('select'); // so the next touch moves it; another signature is another tap on Sign
+      }).catch(() => A.alert('Could not place your signature. Tap the page again.'));
+    } else if (type === 'saved') {
+      marks.written(payload.id);
     } else if (type === 'toast') {
       A.alert(payload.message);
     } else if (type === 'mode') {
@@ -492,6 +528,6 @@ window.pdfEditorShell = function (main) {
       const pg = pages[Math.min(Math.max(1, Math.trunc(Number(payload.page)) || 1), pages.length) - 1];
       // a frame later, so the width-fit pass queued by layout() has scaled the pages first
       if (pg) requestAnimationFrame(() => pg.slot.scrollIntoView({ block: 'start' }));
-    }
+    } else A.command?.(type, payload);
   };
 };

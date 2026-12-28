@@ -1025,6 +1025,23 @@ raised while it is open) and can be presented over NFC for 60 seconds.
 - Open site opens the saved host and nothing else: https, or http only for an address with no public name
   (a router) that was saved as http.
 
+**The daily reminder (2026-12-28).** A switch on Password check, off at first, which asks for the notification permission
+as it is turned on. One notification a day, "Your five passwords for today are ready."
+- It is worked out while the vault is locked, so it knows three things, in the app's own settings: the time of day the
+  list was last opened, the moment it was last opened or reminded of, and whether nothing is left to fix. No login, no site,
+  no count. Switching it off removes all three. The last one is worked out again at every unlock and change (`VaultHolder`).
+- When (`core/FixReminder.kt`): at the clock time the list was last opened, moved into 8:00 to 20:30, at most once on each
+  date the phone shows. Only opening the list changes that time. Opening the list counts as that day's reminder, so a day the five are done is always quiet. The
+  time is kept as the clock showed it, so a new time zone can't move it into the night. A late job still reminds the same
+  day, but never from 22:00 to 8:00. A reminder lost to the night, or to days the phone was off, comes once: at 8:00, or as soon as
+  Strongroom next runs that day, in place of that day's own. A clock set back costs one day at most, and one that starts
+  before this feature existed is taken for wrong and changes nothing.
+- The notification says the same whatever is in the vault, and stays off paired watches. Its tap is an immutable intent
+  with nothing in it to an activity no other app can start. That notes the tap, for five minutes, and opens Strongroom as the icon does. The app
+  asks for the note only when the vault is open, and never leaves a screen with something half done, or a notice that shows once, for it.
+- It is one job, set again each time (`android/FixReminders.kt`), without a boot permission: a phone restart or a forced
+  stop drops it until Strongroom next runs, which the switch says once it is on. HyperOS may run it late.
+
 
 The Password check runs in Kotlin over the unlocked vault and gives the screen only ids, flag kinds
 and counts (weak by plain rules, reused, on the bundled SecLists 10k list). The expiry share is an

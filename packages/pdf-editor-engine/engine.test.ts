@@ -244,3 +244,77 @@ test('a PDF opened to read shows no editing tools, no page delete button and scr
   assert.match(read('./core.js'), /type === 'mode'\) \{\s*document\.body\.dataset\.mode = payload\.read \? 'read' : 'edit';/);
   assert.doesNotMatch(read('./desktop.html'), /data-mode/);
 });
+
+// ---- Sign (sign.js): pure helpers ----
+const sign = createRequire(import.meta.url)('./sign.js');
+const over = (px: number[], paper: number[]) => paper.map((p, c) => Math.round(p + (px[c] - p) * px[3] / 255));
+
+test('the paper of a photographed signature becomes see-through and the ink keeps its colour', () => {
+  const paper = [255, 255, 255], shade = [238, 236, 233], ink = [20, 30, 140], edge = [130, 140, 200];
+  const px = Uint8ClampedArray.from([paper, shade, ink, edge].flatMap(c => [...c, 255]));
+  sign.seeThrough(px);
+  const at = (i: number) => [...px.subarray(i * 4, i * 4 + 4)];
+  assert.equal(at(0)[3], 0);
+  assert.equal(at(1)[3], 0, 'a light shadow on the paper goes too');
+  assert.ok(at(2)[3] > 220, 'ink stays solid');
+  assert.ok(at(3)[3] > 60 && at(3)[3] < 200, 'the soft edge of a stroke stays soft');
+  // on white it looks as photographed, within what clearing the paper costs
+  over(at(2), paper).forEach((v, c) => assert.ok(Math.abs(v - ink[c]) <= 20, `ink channel ${c}: ${v}`));
+  // on a coloured page the page shows through the paper
+  assert.deepEqual(over(at(0), [250, 240, 200]), [250, 240, 200]);
+});
+
+test('the signature is cut to its ink; specks do not widen it, and an empty field has none', () => {
+  const w = 40, h = 20, px = new Uint8ClampedArray(w * h * 4);
+  assert.equal(sign.inkBox(px, w, h), null);
+  const dot = (x: number, y: number) => { px[(y * w + x) * 4 + 3] = 255; };
+  dot(1, 1); // one speck
+  assert.equal(sign.inkBox(px, w, h), null);
+  for (let x = 10; x < 30; x++) for (let y = 8; y < 11; y++) dot(x, y);
+  assert.deepEqual(sign.inkBox(px, w, h), { x: 10, y: 8, w: 20, h: 3 });
+});
+
+test('Sign is on the phone only: its tool, its script and its field', () => {
+  const page = read('./mobile.html'), desktop = read('./desktop.html');
+  assert.match(page, /<button class="ui-btn ui-btn--ghost" data-tool="sign"[^>]*>Sign</);
+  assert.ok(page.indexOf('<script src="sign.js">') > 0 && page.indexOf('<script src="sign.js">') < page.indexOf('<script src="core.js">'));
+  assert.match(read('./build.mjs'), /'sign\.js'/);
+  assert.match(page, /not a digital signature that proves who signed/);
+  assert.match(page, /id="signPhoto">Use a photo</);
+  assert.doesNotMatch(desktop, /sign\.js|data-tool="sign"/);
+});
+
+test('core.js never keeps the signature: each tap with Sign asks the app for it, and only its answer draws one', () => {
+  const core = read('./core.js');
+  assert.match(core, /tool === 'sign'\) \{\s*A\.sign\(pages\.indexOf\(pg\), x, y\);\s*\}/);
+  assert.equal(core.match(/signatureBox\(/g)?.length, 1);
+  const from = core.indexOf("type === 'signature'");
+  assert.ok(from > 0 && core.indexOf('signatureBox(') > from, 'the only place that draws it is the answer');
+  assert.doesNotMatch(core + read('./sign.js'), /localStorage|sessionStorage|indexedDB/);
+  assert.doesNotMatch(read('./sign.js'), /console\./);
+});
+
+test('the drawing field tells the app each time it opens or closes, so Back can close it instead of leaving', () => {
+  const nodes: Record<string, any> = {};
+  const g = globalThis as any, had = g.document;
+  g.document = { querySelector: (s: string) => (nodes[s] ??= { width: 1200, height: 600, hidden: true, getContext: () => ({ clearRect: () => { nodes.cleared = (nodes.cleared ?? 0) + 1; } }) }) };
+  try {
+    const posted: any[] = [];
+    const command = sign.pad((m: any) => posted.push(m), () => {});
+    assert.deepEqual(posted, [{ type: 'signPad', open: false }], 'a page loaded again starts closed');
+    const step = (what: () => void, open: boolean) => {
+      posted.length = 0;
+      nodes.cleared = 0;
+      what();
+      assert.deepEqual(posted, [{ type: 'signPad', open }]);
+      assert.equal(nodes['#signWrap'].hidden, !open);
+      assert.ok(nodes.cleared > 0, 'no drawing is left behind');
+    };
+    step(() => command('signature-pad'), true);
+    step(() => command('signature-close'), false);
+    step(() => command('signature-pad'), true);
+    step(() => nodes['#signCancel'].onclick(), false);
+    step(() => command('signature-pad'), true);
+    step(() => command('signature-saved'), false);
+  } finally { g.document = had; }
+});

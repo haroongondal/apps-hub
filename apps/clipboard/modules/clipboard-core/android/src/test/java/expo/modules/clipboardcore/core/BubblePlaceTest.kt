@@ -66,6 +66,13 @@ class BubblePlaceTest {
     assertTrue(BubblePlace.panelStale(2400, 1080, 1080, 2400))
   }
 
+  @Test fun `saved texts and recent clips each get a heading, and none without saved texts`() {
+    fun headings(saved: Int, rows: Int) = (0 until rows).map { BubblePlace.heading(it, saved) }
+    assertEquals(listOf("Saved texts", null, "Recent clips", null), headings(saved = 2, rows = 4))
+    assertEquals(listOf<String?>("Saved texts"), headings(saved = 1, rows = 1))
+    assertEquals(listOf<String?>(null, null, null), headings(saved = 0, rows = 3))
+  }
+
   @Test fun `the list shows the first text clips even when other kinds come first`() {
     // 50 pinned images and passwords, then 60 text clips: the list still has 50 text clips to paste.
     val rows = List(30) { "image" } + List(20) { "secret" } + List(60) { "text" } + listOf("code")

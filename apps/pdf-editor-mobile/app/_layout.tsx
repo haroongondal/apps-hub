@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { sweepPicked } from '../src/library/sweep';
 import { startAskSources } from '../src/nexus/ask-sources';
 import { PdfTextWorker } from '../src/nexus/PdfTextWorker';
 import { sweepInboxes } from '../src/nexus/share-inbox';
@@ -11,6 +12,8 @@ import { startShares } from '../src/nexus/today-share';
 import { startWorker } from '../src/nexus/worker';
 import { syncPlaceReminders } from '../src/places/sync';
 import { startScanReader } from '../src/scan/phone-reader';
+
+sweepPicked();
 
 export default function RootLayout() {
   useEffect(() => startWorker(), []);

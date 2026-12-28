@@ -84,6 +84,7 @@ import expo.modules.inflowcore.core.Retention
 import expo.modules.inflowcore.core.SuggestionKind
 import expo.modules.inflowcore.core.SuggestionMoves
 import expo.modules.inflowcore.core.SuggestionState
+import expo.modules.inflowcore.core.WhatFor
 import expo.modules.inflowcore.core.toMap
 import expo.modules.inflowcore.core.toRow
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +108,12 @@ class InflowCoreModule : Module() {
 
   private fun store(): SqlItemStore =
     StoreHolder.get(context).getOrElse { throw CodedException("STORE_UNAVAILABLE", it.message, it) }
+
+  /** A category that is not in the transaction's direction list is refused, never stored. */
+  private fun checkCategory(ledger: SqlLedgerStore, txnId: Long, category: String?) {
+    val txn = ledger.get(txnId) ?: throw CodedException("TXN_MISSING", "That transaction is gone.", null)
+    if (category != null && category !in Categories.forDirection(txn.direction)) throw CodedException("BAD_CATEGORY", "That category doesn't fit this transaction.", null)
+  }
 
   private fun clearOpened(olderThanMs: Long = 0L) = MediaStore.clearOpened(File(context.cacheDir, "open"), olderThanMs)
 
@@ -313,12 +320,60 @@ class InflowCoreModule : Module() {
       mapOf("out" to Categories.OUT, "in" to Categories.IN)
     }
 
-    // null = back to the AI's choice. A name that is not in the txn's direction list is refused, never stored.
+    // null = back to the category of a remembered person, else to the AI's choice.
     Function("setCategory") { txnId: Long, category: String? ->
-      val ledger = SqlLedgerStore(store().db)
-      val txn = ledger.get(txnId) ?: throw CodedException("TXN_MISSING", "That transaction is gone.", null)
-      if (category != null && category !in Categories.forDirection(txn.direction)) throw CodedException("BAD_CATEGORY", "That category doesn't fit this transaction.", null)
-      ledger.setCategory(txnId, category)
+      val store = store()
+      val ledger = SqlLedgerStore(store.db)
+      checkCategory(ledger, txnId, category)
+      store.inTransaction {
+        ledger.setCategory(txnId, category)
+        WhatFor(ledger).sort(txnId, byOwner = true)
+      }
+    }
+
+    // "What was this for?" on Money (WhatFor): who is remembered, and as what, is never logged, shared or sent.
+    Function("moneyQuestions") { ->
+      WhatFor(SqlLedgerStore(store().db)).questions(System.currentTimeMillis()).map {
+        mapOf(
+          "txnId" to it.txn.id, "name" to it.name, "account" to it.txn.account, "amount" to it.txn.amountMinor, "currency" to it.txn.currency,
+          "at" to it.txn.at, "choices" to it.choices,
+        )
+      }
+    }
+
+    Function("answerMoneyQuestion") { txnId: Long, category: String ->
+      val store = store()
+      val ledger = SqlLedgerStore(store.db)
+      checkCategory(ledger, txnId, category)
+      store.inTransaction { WhatFor(ledger).answer(txnId, category) }
+      WhatFor(ledger).older(txnId)
+    }
+
+    // Null once saved; the new count when [older], the one the owner was shown, is no longer what a Yes would sort: then nothing changed.
+    Function("rememberPerson") { txnId: Long, older: Int ->
+      val store = store()
+      checkCategory(SqlLedgerStore(store.db), txnId, null)   // gone when the bank's own text took its place: said, not swallowed
+      store.inTransaction { WhatFor(SqlLedgerStore(store.db)).remember(txnId, older, System.currentTimeMillis()) }
+    }
+
+    // The person's page: "Always: Family" with Change and Stop. [name] is the name the page shows.
+    Function("personRule") { name: String ->
+      WhatFor(SqlLedgerStore(store().db)).rule(name)?.category
+    }
+
+    Function("changePersonRule") { name: String, category: String ->
+      if (category !in Categories.OUT) throw CodedException("BAD_CATEGORY", "That category doesn't fit payments.", null)
+      val store = store()
+      store.inTransaction { WhatFor(SqlLedgerStore(store.db)).change(name, category) }
+    }
+
+    Function("stopPersonRule") { name: String ->
+      val store = store()
+      store.inTransaction { WhatFor(SqlLedgerStore(store.db)).stop(name) }
+    }
+
+    Function("putAwayMoneyQuestion") { txnId: Long ->
+      WhatFor(SqlLedgerStore(store().db)).putAway(txnId)
     }
 
     Function("listReports") { ->

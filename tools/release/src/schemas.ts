@@ -33,13 +33,13 @@ export const SCHEMAS: Record<string, SchemaSource[]> = {
     { kind: 'const', db: 'strongroom.db', file: 'apps/strongroom/modules/strongroom-vault/android/src/main/java/expo/modules/strongroomvault/android/SqliteRecordStore.kt', pattern: /const val VERSION = (\d+)/g, version: 2 },
   ],
   inflow: [
-    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/InflowMigration.kt', pattern: /const val SCHEMA_VERSION = (\d+)/g, version: 13,
+    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/InflowMigration.kt', pattern: /const val SCHEMA_VERSION = (\d+)/g, version: 14,
       // Builds before the upgrade moved into InflowMigration kept the constant in SqlItemStore.
       formerly: [{ file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', pattern: /private const val SCHEMA_VERSION = (\d+)/g }] },
     { kind: 'unversioned', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', why: 'opens the file; its version is InflowMigration.SCHEMA_VERSION above' },
   ],
   clipboard: [
-    { kind: 'const', db: 'clips.db', file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/core/ClipSchema.kt', pattern: /const val VERSION = (\d+)/g, version: 3,
+    { kind: 'const', db: 'clips.db', file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/core/ClipSchema.kt', pattern: /const val VERSION = (\d+)/g, version: 4,
       openedIn: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt',
       formerly: [{ file: 'apps/clipboard/modules/clipboard-core/android/src/main/java/expo/modules/clipboardcore/android/ClipStore.kt', pattern: /"clips\.db", null, (\d+)\)/g }] },
   ],

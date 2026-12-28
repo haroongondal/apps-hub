@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { Button, Empty, Group, Header, Notice, Row, Screen, Text, space, useTheme } from '@apps-hub/ui';
+import { Button, Empty, Group, Header, Notice, Row, Screen, Text, confirmAction, space, useTheme } from '@apps-hub/ui';
+import { CategorySheet } from './CategorySheet.tsx';
 import { EMPTY } from './empty.ts';
 import InflowCore, { addCapturedListener, type Txn } from 'inflow-core';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
-import { formatAmount } from './money.ts';
+import { RULE_NOTE, formatAmount } from './money.ts';
 import { TxnRow } from './MoneyScreen.tsx';
+import { stopRuleConfirm } from './records.ts';
 import { TxnEditSheet } from './TxnEditSheet.tsx';
 import { TxnSheet } from './TxnSheet.tsx';
 
@@ -23,6 +25,9 @@ export function PartyScreen({ title, name, own, onBack }: { title: string; name:
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Txn | null>(null);
   const [editing, setEditing] = useState<Txn | null>(null);
+  // The category remembered for this person ("What was this for?"), or null.
+  const [rule, setRule] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
   const busy = useRef(false);
   const count = useRef(0);
 
@@ -37,7 +42,10 @@ export function PartyScreen({ title, name, own, onBack }: { title: string; name:
         setTxns((prev) => (reset ? page : [...prev, ...page]));
         count.current = reset ? page.length : count.current + page.length;
         setMore(page.length >= limit);
-        if (reset) setTotals(InflowCore.partyTotals(name, own));
+        if (reset) {
+          setTotals(InflowCore.partyTotals(name, own));
+          setRule(own || name === null ? null : InflowCore.personRule(name));
+        }
         setError(null);
       } catch {
         setError(LOAD_ERROR);
@@ -66,6 +74,22 @@ export function PartyScreen({ title, name, own, onBack }: { title: string; name:
     load(true, null);
   };
 
+  const saveRule = (job: () => void) => {
+    setChanging(false);
+    try {
+      job();
+    } catch {
+      setError(SAVE_ERROR);
+      return;
+    }
+    load(true, null);
+  };
+  const askStop = () => {
+    if (name === null || rule === null) return;
+    const c = stopRuleConfirm(name, rule);
+    confirmAction({ title: c.title, message: c.message, confirmLabel: c.confirmLabel, onConfirm: () => saveRule(() => InflowCore.stopPersonRule(name)) });
+  };
+
   const now = Date.now();
   const last = txns.length > 0 ? txns[txns.length - 1] : null;
   const header = (
@@ -77,6 +101,16 @@ export function PartyScreen({ title, name, own, onBack }: { title: string; name:
           <Row title="Transactions" trailing={<Text variant="data">{String(t.count)}</Text>} />
         </Group>
       ))}
+      {rule !== null && (
+        <Group title="What payments to them are for" footer={RULE_NOTE}>
+          <Row title={`Always: ${rule}`}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+              <Button label="Change" size="sm" variant="secondary" accessibilityLabel={`Change ${rule} for ${title}`} onPress={() => setChanging(true)} />
+              <Button label="Stop" size="sm" variant="secondary" accessibilityLabel={`Stop sorting payments to ${title}`} onPress={askStop} />
+            </View>
+          </Row>
+        </Group>
+      )}
     </View>
   );
 
@@ -106,6 +140,7 @@ export function PartyScreen({ title, name, own, onBack }: { title: string; name:
         onEndReachedThreshold={0.5}
         ListEmptyComponent={loaded && error === null ? <Empty title={EMPTY.party.title} body={EMPTY.party.body} action={<Button label={EMPTY.party.action} variant="secondary" onPress={onBack} />} /> : null}
       />
+      <CategorySheet visible={changing} title={`Always for ${title}`} selected={rule} onPick={(c) => name !== null && saveRule(() => InflowCore.changePersonRule(name, c))} onClose={() => setChanging(false)} />
       <TxnSheet
         txn={selected}
         onClose={() => setSelected(null)}

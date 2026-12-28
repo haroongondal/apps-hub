@@ -221,12 +221,12 @@ class AgentLoop(
             if (call.action == Action.Press(Button.RECENTS)) recents = true
             act(obs, call.action, call.irreversible, turn.text)?.also {
               val link = (call.action as? Action.OpenLink)?.url
-              if (verdict != "deny" && !it.startsWith(STALE)) answer.did(link?.let(device::resolveLink) ?: obs.context.pkg, link ?: targetOf(obs, call.action)?.label)
+              if (verdict != "deny" && !undone(it)) answer.did(link?.let(device::resolveLink) ?: obs.context.pkg, link ?: targetOf(obs, call.action)?.label)
             } ?: return declined()
           }
         }
         history += Msgs.tool(first.id, if (repeats >= 3) "$result That did nothing. Try something else." else result)
-        var ran = call is Call.Act && verdict == "allow"
+        var ran = call is Call.Act && verdict == "allow" && !undone(result)
         val calls = mutableSetOf(first.name to first.args)
         for ((i, extra) in turn.toolCalls.drop(1).withIndex()) {
           val r = when {
@@ -236,7 +236,7 @@ class AgentLoop(
             guard.tripped() != null -> "not run: a limit was reached."
             else -> batched(obs, extra)
           }
-          ran = ran && verdict == "allow" && !r.startsWith("not run")
+          ran = ran && verdict == "allow" && !undone(r)
           history += Msgs.tool(extra.id, r)
         }
       }
@@ -544,6 +544,9 @@ class AgentLoop(
       else -> result
     }
   }
+
+  /** The policy allowed the step, but the phone did nothing: the element had changed, or something lay in the way of the finger. */
+  private fun undone(result: String) = result.startsWith(STALE) || result.startsWith("not run")
 
   private fun declined() = end(RunStatus.DECLINED, "The owner said no, so Deputy stopped before that step.")
 

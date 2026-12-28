@@ -40,6 +40,14 @@ class ObservationBuilderTest {
     assertTrue(build(screen(node("Hi")).copy(unread = listOf(Area("com.android.systemui", viewport))))!!.screenshotSafe)
   }
 
+  @Test fun aBlockedAppsOverlayCostsNoScreenshotButTakesNoTap() {
+    val bubble = Bounds(850, 1300, 950, 1400)
+    val obs = build(screen(node("Hi")).copy(overlays = listOf(Area("com.vault", bubble))))!!
+    assertTrue(obs.screenshotSafe)
+    assertFalse(obs.text, obs.text.contains("vault"))
+    assertTrue(policy.check(Action.TapAt(900, 1350), null, obs.context, modelFlag = false) is Verdict.Deny)
+  }
+
   @Test fun unreadWindowsReachThePolicy() {
     val keyboard = Bounds(0, 1500, 1000, 2000)
     assertEquals(listOf(keyboard), build(screen(node("Hi")).copy(unread = listOf(Area("com.keyboard", keyboard))))!!.context.unread)

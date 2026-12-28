@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Clip } from 'clipboard-core';
+import { clipTodo } from '../inflow.ts';
 import { formatIban, isValidIban, isValidS10, recognise, smartActions } from '../smart.ts';
 
 const clip = (text: string | null, kind: Clip['kind'] = 'text'): Clip => ({
-  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null,
+  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null, label: null,
 });
 const kinds = (text: string) => recognise(clip(text)).map((f) => f.kind);
 const one = (text: string) => {
@@ -21,6 +22,13 @@ test('sensitive and hidden clips are never recognised', () => {
   assert.deepEqual(recognise(clip(null, 'secret')), []);
   assert.deepEqual(recognise(clip('content://media/1', 'image')), []);
   assert.deepEqual(recognise(clip(text)).map((f) => f.kind), ['link', 'phone', 'iban']);
+});
+
+// Owner, 2026-12-27: no other app gets a saved text, so none is offered to a browser, the dialer, a map or Inflow.
+test('a saved text offers nothing that hands it to another app', () => {
+  const saved = { ...clip('Call 0300-1234567, IBAN PK36SCBL0000001123456702, https://example.com'), pinned: true, label: 'Bank' };
+  assert.deepEqual(smartActions(saved), []);
+  assert.equal(clipTodo(saved), null);
 });
 
 test('links: http and https only, trailing punctuation dropped', () => {

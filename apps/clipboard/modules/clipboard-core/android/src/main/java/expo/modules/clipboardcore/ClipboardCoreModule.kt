@@ -16,6 +16,7 @@ import expo.modules.clipboardcore.android.ClipStore
 import expo.modules.clipboardcore.applink.AppLinkTarget
 import expo.modules.clipboardcore.core.InflowTodo
 import expo.modules.clipboardcore.core.OpenTarget
+import expo.modules.clipboardcore.core.SavedText
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -80,9 +81,8 @@ class ClipboardCoreModule : Module() {
 
     Function("copy") { id: Long ->
       val store = ClipStore.get(context)
-      val text = store.reuse(id)
-      if (text != null) {
-        store.put(clipboard, ClipData.newPlainText("Clipboard", text))
+      store.reuse(id)?.let {
+        store.put(clipboard, it)
         return@Function true
       }
       // An image: its address on our own provider; the app that pastes gets a temporary read grant, and nothing else can open it.
@@ -94,6 +94,11 @@ class ClipboardCoreModule : Module() {
     Function("remove") { id: Long -> ClipStore.get(context).remove(id) }
 
     Function("setPinned") { id: Long, pinned: Boolean -> ClipStore.get(context).setPinned(id, pinned) }
+
+    // A full disk throws; the sheet stays open with what was typed and says it was not saved.
+    Function("saveText") { id: Long?, name: String, text: String ->
+      runCatching { ClipStore.get(context).saveText(id, name, text) }.getOrDefault(SavedText.FAILED).id
+    }
 
     Function("getRetentionDays") { ClipStore.get(context).retentionDays() }
 

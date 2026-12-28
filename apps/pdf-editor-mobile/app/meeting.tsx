@@ -1,4 +1,4 @@
-import { Button, Header, Notice, Readout, Screen, space, Text } from '@apps-hub/ui';
+import { Button, confirmAction, Header, Notice, Readout, Screen, space, Text } from '@apps-hub/ui';
 import type { MeetingStatus } from 'audio-chunks';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -6,7 +6,7 @@ import { Alert, View } from 'react-native';
 
 import { IconButton } from '../src/library/icon-button';
 import { errorMessage } from '../src/library/use-library';
-import { currentMeeting, meetingStatus, saveMeeting, startMeeting, stopMeeting } from '../src/nexus/meeting';
+import { currentMeeting, deleteMeeting, meetingStatus, saveMeeting, startMeeting, stopMeeting } from '../src/nexus/meeting';
 import { formatElapsed, type MeetingState } from '../src/nexus/meeting-session';
 import { UnsavedMeeting } from '../src/nexus/unsaved-meeting';
 
@@ -17,7 +17,7 @@ const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 export default function MeetingScreen() {
   const [state, setState] = useState<MeetingState | null>(null);
   const [status, setStatus] = useState<MeetingStatus | null>(null);
-  const [busy, setBusy] = useState<'start' | 'stop' | null>(null);
+  const [busy, setBusy] = useState<'start' | 'stop' | 'delete' | null>(null);
 
   const refresh = useCallback(async () => {
     setStatus(meetingStatus());
@@ -66,6 +66,26 @@ export default function MeetingScreen() {
     }
   };
 
+  const remove = () =>
+    confirmAction({
+      title: 'Delete this recording?',
+      message: 'Recording stops, and what was recorded is removed from this phone. Nothing is saved or sent to AI. This cannot be undone.',
+      onConfirm: () => void removeNow(),
+    });
+  const removeNow = async () => {
+    setBusy('delete');
+    setState(null); // ends the status polling, so the meeting being deleted is not offered for saving
+    try {
+      await deleteMeeting();
+      leave();
+    } catch (err) {
+      Alert.alert('Could not delete the recording', errorMessage(err));
+      await refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <Screen scroll>
       <Header title="Meeting" trailing={<IconButton icon="close" label="Close" onPress={leave} />} />
@@ -83,6 +103,7 @@ export default function MeetingScreen() {
           ) : null}
           <Text tone="muted">{KEEP_GOING}</Text>
           <Button label="Stop and save" block busy={busy === 'stop'} onPress={() => void stop()} />
+          <Button label="Delete recording" block variant="danger" onPress={remove} />
         </>
       ) : null}
       {state === 'none' ? (

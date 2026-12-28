@@ -1,19 +1,23 @@
-import { Button, Empty, fonts, rtlIconTransform, space, Text, useTheme } from '@apps-hub/ui';
+import { Button, confirmAction, Empty, fonts, rtlIconTransform, space, Text, useTheme } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Asset } from 'expo-asset';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, I18nManager, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, I18nManager, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
+import { backPress } from '../src/editor/back';
 import { ASK_CHANGED, injectCommand, openFailedText, parseMessage } from '../src/editor/bridge';
 import { pageParam, pendingPage } from '../src/editor/goto-page';
+import { signing } from '../src/editor/sign';
+import { signature } from '../src/editor/signature';
+import { signaturePhoto } from '../src/editor/signature-photo';
 import { dirSize, exportPdf, writeBase64Atomic } from '../src/library/files';
 import { newId } from '../src/library/ids';
 import { openLibrary } from '../src/library/open-library';
@@ -58,6 +62,17 @@ const confirmLeave = () =>
     { text: 'Leave', style: 'destructive', onPress: () => router.back() },
   ]);
 
+const signatureMenu = (change: () => void, remove: () => void) =>
+  Alert.alert('Your signature', 'It stays on this phone and opens only with your fingerprint.', [
+    { text: 'Change signature', onPress: change },
+    {
+      text: 'Delete signature',
+      style: 'destructive',
+      onPress: () => confirmAction({ title: 'Delete your signature?', message: 'PDFs you already signed keep it. To sign again you draw a new one.', onConfirm: remove }),
+    },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+
 export default function EditorScreen() {
   const params = useLocalSearchParams<{ uri?: string; name?: string; itemId?: string; page?: string; edit?: string }>();
   const { c } = useTheme();
@@ -80,6 +95,7 @@ export default function EditorScreen() {
   const lastInfo = useRef<DocInfo | null>(null);
   const sharingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const goto = useRef(pendingPage(pageParam(params.page)));
+  const [{ onSign, onBack }] = useState(() => signing({ store: signature, send: (cmd) => injectCommand(webRef, cmd), photo: signaturePhoto, menu: signatureMenu }));
 
   useEffect(() => {
     if (params.uri && params.name) lastDoc = { uri: params.uri, name: params.name, append: false };
@@ -181,6 +197,13 @@ export default function EditorScreen() {
           }
         })();
         break;
+      case 'signTool':
+      case 'signPad':
+      case 'sign':
+      case 'signaturePhoto':
+      case 'saveSignature':
+        void onSign(msg);
+        break;
       case 'save':
         if (sharingTimer.current) clearTimeout(sharingTimer.current);
         setSharing(false);
@@ -200,6 +223,7 @@ export default function EditorScreen() {
                 copyError = err;
               }
             }
+            if (!copyError) injectCommand(webRef, { type: 'saved', id: msg.id });
             try {
               if (await Sharing.isAvailableAsync()) {
                 await Sharing.shareAsync(fileUri, { mimeType: 'application/pdf', dialogTitle: 'Share edited PDF', UTI: 'com.adobe.pdf' });
@@ -217,7 +241,7 @@ export default function EditorScreen() {
         })();
         break;
     }
-  }, [reopenDoc]);
+  }, [reopenDoc, onSign]);
 
   // Back asks the page first: with nothing changed it just leaves (scrolling is not a change). No answer within
   // LEAVE_ASK_MS (the page still loading or busy) asks the owner anyway.
@@ -226,6 +250,13 @@ export default function EditorScreen() {
     leaveAsk.current = setTimeout(() => { leaveAsk.current = null; confirmLeave(); }, LEAVE_ASK_MS);
     webRef.current?.injectJavaScript(ASK_CHANGED);
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      const back = BackHandler.addEventListener('hardwareBackPress', () => backPress({ closeField: onBack, reading: () => reading.current, leave }));
+      return () => back.remove();
+    }, [onBack, leave]),
+  );
 
   // Share = the in-page Save button through the bridge; spin while building.
   const share = useCallback(() => {

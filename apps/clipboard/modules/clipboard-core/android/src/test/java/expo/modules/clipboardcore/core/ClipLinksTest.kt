@@ -52,6 +52,23 @@ class ClipLinksTest {
     assertEquals(ClipLinks.HEALTH_COLUMNS.size, ClipLinks.health(true, null).size)
   }
 
+  // Owner, 2026-12-27: saved texts hold account numbers and addresses and go to no other app.
+  @Test fun `a saved text never crosses, with the switch on and Nexus asking`() {
+    assertTrue(ClipLinks.pinnedReader(true, ClipLinks.NEXUS_PACKAGE))
+    for (label in listOf("Home", "")) assertNull(ClipLinks.pinnedRow(7, "text", "1 Example Street", true, 5, "com.example", label))
+    val stored = listOf(null, "Home", null).mapIndexed { i, label -> ClipLinks.StoredPin(i + 1L, "text", "text $i", true, 5, null, label) }
+    assertEquals(listOf(1L, 3L), ClipLinks.pinnedPage(0, emptyList()) { since, _ -> stored.filter { it.id > since } }.map { it[0] })
+  }
+
+  // The same spaces as saved-texts.test.ts gives the SQL, then marks that only Kotlin folds.
+  @Test fun `a pinned clip that differs from a saved text only by white space never crosses`() {
+    val saved = listOf("XX00 TEST 0000 1111 2222")
+    fun served(text: String) = ClipLinks.pinnedPage(0, saved) { since, _ -> listOf(ClipLinks.StoredPin(1, "text", text, true, 5, null, null)).filter { it.id > since } }.size
+    for (t in listOf("XX00 TEST 0000 1111 2222", "XX00TEST000011112222", "XX00 TEST 0000 1111 2222\n", "\tXX00 TEST\r\n0000  1111 2222 ", "XX00\u00A0TEST\u00A00000\u00A01111\u00A02222",
+      "\u200FXX00\u2009TEST\u200B0000 1111 2222")) assertEquals(t, 0, served(t))
+    for (t in listOf("XX00 TEST 0000 1111 2223", "XX00 TEST 0000")) assertEquals(t, 1, served(t))
+  }
+
   @Test fun `only Nexus reads pinned clips, and only with the switch on`() {
     assertTrue(ClipLinks.pinnedReader(true, "com.haroon.pdfeditor"))
     assertFalse(ClipLinks.pinnedReader(false, "com.haroon.pdfeditor"))

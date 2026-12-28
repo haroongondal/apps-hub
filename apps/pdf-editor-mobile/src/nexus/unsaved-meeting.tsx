@@ -4,7 +4,7 @@ import { Alert, View } from 'react-native';
 
 import { errorMessage } from '../library/use-library';
 
-import { discardMeeting, saveMeeting } from './meeting';
+import { deleteMeeting, saveMeeting } from './meeting';
 
 export function UnsavedMeeting({ reason, onDone }: { reason?: string | null; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -23,10 +23,7 @@ export function UnsavedMeeting({ reason, onDone }: { reason?: string | null; onD
     confirmAction({
       title: 'Delete this meeting?',
       message: 'The recording is removed from this phone. This cannot be undone.',
-      onConfirm: () => {
-        discardMeeting();
-        onDone();
-      },
+      onConfirm: () => void deleteMeeting().then(onDone, (err) => Alert.alert('Could not delete the recording', errorMessage(err))),
     });
   return (
     <Notice

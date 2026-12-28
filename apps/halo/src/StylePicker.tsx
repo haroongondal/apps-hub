@@ -36,7 +36,8 @@ function StyleCell({ style, uri, selected, onPress }: { style: PatternInfo; uri:
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       accessibilityLabel={style.name}
-      style={{ width: '31%', gap: space.xs }}
+      // Three to a row: 31% plus the two gaps was wider than the card, so the third wrapped. The cells grow to fill the row.
+      style={{ width: '29%', flexGrow: 1, gap: space.xs }}
     >
       <View style={{ borderRadius: radius.control + 2, borderWidth: 2, borderColor: selected ? c.accent : 'transparent', padding: 2 }}>
         <Picture uri={uri} width="100%" ratio={WIDTH / HEIGHT} label={`${style.name} lights`} />

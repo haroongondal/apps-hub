@@ -223,6 +223,23 @@ package (safety rule 2).
   `tap_at` could type into a password field, or a tap could hit another app's
   heads-up), and a blocked app's unread window (its own keyboard, say) withholds
   the screenshot. The Stop chip lets gestures through while they run.
+- **Accessibility overlays are never the app in front** (`DeviceRules.front`,
+  2026-12-28). One can hold the focus: Clipboard opens a 1 px window for a moment
+  after every copy, to read it. The app in front is then the top app window under
+  the overlay, or the shade when that covers the screen, so a copy presses no Back,
+  ends no run and costs no screenshot. An overlay's nodes are never read. Where a
+  blocked app's overlay lies (Clipboard's bubble and its list of clips), or one
+  Android can't name, the screenshot is painted black and `tap_at` is refused.
+- **No gesture lands on another app's accessibility overlay**, whatever its trust
+  (`DeviceRules.touch`, 2026-12-28): a finger there acts in that app (a swipe on
+  Clipboard's list deletes a clip), not in the one below. Every tap, swipe and
+  scroll made by gesture asks for the windows afresh right before it is sent, and
+  does nothing when it would start on one, since the window it starts on gets all of
+  it. Only the overlay that is hit is asked for its app's name (one that hangs takes
+  seconds); the model is told whose window is in the way, unless the app is blocked.
+  Android lists only windows that take touches or hold the
+  focus, so an overlay that takes none (edge lights) isn't in that list and blocks
+  nothing; Clipboard's focused 1 px window blocks its 1 px.
 - **Title:** the window title plus the first heading, so the Settings page
   rules in §8.2 see the page name.
 - **Nodes:** flatten the tree in reading order. Keep a node if it is visible and
@@ -267,8 +284,9 @@ package (safety rule 2).
   app-window area samples all near-black is dropped. No screenshot is taken while
   a blocked app's window is read, while System UI is in front, right after
   `press(recents)`, or within 10 s of a blocked app posting a notification (its
-  heads-up may be on screen). The model is told when a wanted screenshot is
-  missing.
+  heads-up may be on screen). A blocked app's accessibility overlay is painted out
+  instead (**Accessibility overlays** above). The model is told when a wanted
+  screenshot is missing.
 
 ## 6. Model-facing tools
 
@@ -276,9 +294,10 @@ The loop runs the first tool call of a reply. Up to 4 more run in order (5 in
 all) only when each is a `tap`, `long_press` or `type_text` on an element of the
 screen the model saw, the element is unchanged on a fresh read, the policy says
 Allow, and the step before it ran. Anything else, a repeat of an earlier call in
-the reply, a tripped cap, a screen change, or a Confirm or Deny verdict stops the
-rest, and each skipped call is answered `not run: …` so the model looks again. A
-Confirm step is never run from a batch; it gets its own turn.
+the reply, a tripped cap, a screen change, a step that did nothing (a stale element,
+a refused touch), or a Confirm or Deny verdict stops the rest, and each skipped call
+is answered `not run: …` so the model looks again. A Confirm step is never run from a
+batch; it gets its own turn.
 
 `look` and `tap_at` aren't offered to a model that can't read images (§9.2).
 Action tools take an optional `memo` (facts from this screen the model will need;
@@ -468,7 +487,11 @@ class Policy(
 1. **Self:** an action whose target window or node belongs to `self`, or that opens
    Settings pages that change Deputy's accessibility, special access or
    permissions → Deny (rule 4).
-2. **Blocked:** target package trust is `blocked` → Deny.
+2. **Blocked:** target package trust is `blocked` → Deny. Blocked by default
+   (`DefaultTrust.BLOCKED`): Strongroom, Clipboard (its saved texts must not leave
+   the phone, 2026-12-28), the Store, other password managers and authenticators,
+   and the package installers. A level the owner set on the Apps screen wins over
+   the default for any app but Deputy.
 3. **Allowed apps:** `allowedApps` is set and the package isn't in it → Deny
    (rule 8).
 4. **Passwords:** `type_text` into an `isPassword` node → Deny (rule 3).
@@ -671,6 +694,15 @@ approve, pair, forward, dial, and
 - **shortcut:** a see-through page of an opened app that fills the screen counts as
   filling it (§5), because Android doesn't tell. What is behind it is never sent as
   text, but could show in a picture. Accepted in the review of 2026-12-27.
+- **shortcut:** the rules for Settings pages (§8.2: Deputy's own access, security
+  pages) look at the app in front, so they don't cover Settings beside another app
+  (split screen) or under its window. Judge them by the target's window if a run
+  gets there.
+- **shortcut:** an app window whose app Android doesn't name doesn't stop a
+  screenshot, so a blocked app's could show in one. Withhold it when that is seen.
+- **shortcut:** floating windows drawn with the "display over other apps" permission
+  (chat heads, Halo's waiting bubble) aren't accessibility overlays. A tap is refused
+  where the last read listed one as a system window (§5); swipes aren't checked.
 - **shortcut:** read-only judges a tap by its label, so a button that changes something
   under a word on neither list is still tapped unless the model flags it. Add the word
   when an app shows one.

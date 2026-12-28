@@ -2,10 +2,16 @@ package expo.modules.deputyagent.android
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Rect
 import android.os.SystemClock
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import expo.modules.deputyagent.core.DeviceRules
 import expo.modules.deputyagent.core.NodeRef
 import expo.modules.deputyagent.core.Policy
+import expo.modules.deputyagent.core.StartScreen
 import expo.modules.deputyagent.core.TreeDump
 import expo.modules.deputyagent.core.TrustLevel
 
@@ -38,8 +44,28 @@ class DeputyAccessibilityService : AccessibilityService() {
 
   override fun onInterrupt() = Unit
 
+  /** The window of the app in front (DeviceRules.front), whatever overlay has the focus. */
+  fun front(all: List<AccessibilityWindowInfo> = windows): AccessibilityWindowInfo? {
+    val display = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.bounds()
+    return DeviceRules.front(
+      all.map { w ->
+        DeviceRules.Pane(
+          active = w.isActive,
+          overlay = w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY,
+          app = w.type == AccessibilityWindowInfo.TYPE_APPLICATION && !w.isInPictureInPictureMode,
+          full = w.type == AccessibilityWindowInfo.TYPE_SYSTEM && StartScreen.fills(Rect().also(w::getBoundsInScreen).bounds(), display),
+          layer = w.layer,
+        )
+      },
+    )?.let(all::get)
+  }
+
+  /** `rootInActiveWindow`, but never an overlay's. */
+  fun frontRoot(): AccessibilityNodeInfo? =
+    rootInActiveWindow.let { if (it?.window?.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) front()?.root else it }
+
   fun dumpForeground(): DumpResult {
-    val root = rootInActiveWindow ?: return DumpResult(null, 0, "No window could be read. Open an app and try again.")
+    val root = frontRoot() ?: return DumpResult(null, 0, "No window could be read. Open an app and try again.")
     val pkg = root.packageName?.toString().orEmpty()
     val policy = Policy(trust = OwnerStore.trust(this)::level, allowedApps = null, self = packageName)
     TreeDump.refusal(policy, pkg)?.let { return DumpResult(pkg, 0, it) }

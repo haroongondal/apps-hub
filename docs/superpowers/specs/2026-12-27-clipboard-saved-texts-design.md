@@ -1,6 +1,15 @@
 # Clipboard: named saved texts in the bubble
 
-Status: a proposal for the owner. Nothing here is approved or built.
+Status: approved by the owner on 2026-12-27 and built on 2026-12-28 (branch `up2/clipboard`); not yet checked on the phone. The owner's answers:
+never given to Nexus or any other app; the full text is shown in the bubble; made for about ten.
+
+What the build added to this page:
+- "Save with a name" turns the clip into the saved text, so a pinned clip leaves what Nexus reads. A pinned clip that says the
+  same as a saved text, whatever its spaces and line breaks, is not given to Nexus either.
+- A saved text has no Open link, Call, Open map, Track parcel, Copy IBAN or Add to Inflow: each hands it to another app or makes a clip of it.
+- The bubble shows the whole text, not only its first line. A text over 2,000 characters is refused, not cut.
+- A copied or pasted saved text is marked sensitive on the clipboard, and its bubble row is hidden from apps that read the screen through
+  accessibility, except real screen readers. While the bubble's list holds one, it is left out of screenshots, recordings and casts.
 
 ## Intent
 

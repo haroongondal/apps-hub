@@ -12,6 +12,8 @@ data class Txn(
   val pairId: Long?, val channels: Set<Channel>,
   val category: String? = null, val label: String? = null, val byAi: Boolean = false,   // set from an AI result; the numbers above never come from it for a pattern txn
   val categorySet: Boolean = false,   // the owner chose `category`; no AI path changes it again
+  val asked: Boolean = false,   // "What was this for?" was answered or put away, so it never asks about this one again
+  val byRule: Boolean = false,   // `category` came from the person's PersonRule (categorySet is true too); a hand choice clears it
 )
 
 interface LedgerStore {
@@ -35,10 +37,22 @@ interface LedgerStore {
   /** Every distinct account string of known transactions, for Accounts.resolve. */
   fun accounts(): List<String>
   fun setCounterpartyIfNull(id: Long, counterparty: String)
-  /** A null label keeps the label already there. A category the owner set stays; the label still updates. */
+  /** A null label keeps the label already there. A category the owner set stays; the label still updates, except on a remembered person's payment (byRule), which stays under their name. */
   fun setAiDetails(id: Long, category: String, label: String?)
-  /** The owner's choice (categorySet = true); null clears both, so the AI fills the category again. */
-  fun setCategory(id: Long, category: String?)
+  /** The owner's choice (categorySet = true), by hand or [byRule]; null clears all three, so the AI fills the category again. */
+  fun setCategory(id: Long, category: String?, byRule: Boolean = false)
+  /** The owner answered or put away "What was this for?" for this payment. */
+  fun setAsked(id: Long)
+  /** Money out to one row of the Money tab's people and shops ([person] is MoneyTotals.partyKey), own transfers left out, oldest first. */
+  fun paidTo(person: String): List<Txn>
+  /** Money out that has a clean name and that the bank calls [counterparty] (any case of A to Z), own transfers left out, oldest first. */
+  fun namedUnder(counterparty: String): List<Txn>
+  /** The payments the rule of [person] sorted, those marked as an own transfer since then too. */
+  fun sortedByRule(person: String): List<Txn>
+  fun rules(): List<PersonRule>
+  /** Replaces the person's rule, if there was one. */
+  fun putRule(rule: PersonRule)
+  fun removeRule(person: String)
   /** Transactions with no category, not owner-set and tried fewer than 3 times, newest first. */
   fun uncategorized(limit: Int): List<Txn>
   /** The categoriser sent these and did not categorise them: one more try each. */
@@ -63,6 +77,8 @@ interface LedgerStore {
   fun knownCounterparties(excludeId: Long): Set<String>
   /** Every transaction, oldest first. */
   fun all(): List<Txn>
+  /** Every transaction (own ones too) with `from <= at < to`, oldest first: what the Money tab and the reports add up. */
+  fun between(from: Long, to: Long): List<Txn>
   /** Moves every source of `from` onto `to` (to keeps its earliest source's time). */
   fun moveSources(from: Long, to: Long)
   /** Replaces the bank name (a waiting suggestion's title that shows it follows). */
@@ -182,6 +198,9 @@ object OwnTransfer {
     return ' ' !in tag && (tag in BANK_TAGS || BIC.matches(counterparty!!.trim().substringAfterLast(' ').uppercase(Locale.ROOT)))
   }
 
+  /** One word that is a wallet's or a bank's: a tag ("JAZZCASH") or a bank code ("MUCBPKKKRTG"). */
+  fun isBankWord(word: String): Boolean = word.uppercase(Locale.ROOT).let { it in BANK_TAGS || BIC.matches(it) }
+
   private fun normalize(s: String?): String =
     (s ?: "").uppercase(Locale.ROOT).replace(NOT_LETTER, "").replace(SPACES, " ").trim()
 }
@@ -191,6 +210,8 @@ class Ledger(
   private val store: LedgerStore, private val ownerName: () -> String?,
   private val onNewTxn: (txnId: Long, itemId: Long) -> Unit = { _, _ -> },
 ) {
+  private val whatFor = WhatFor(store)
+
   private companion object {
     /** One bank reference is one payment: copies sharing it fold together if they are within a month. */
     const val REF_WINDOW_MS = 31 * 86_400_000L
@@ -243,12 +264,14 @@ class Ledger(
       val target = store.get(id) ?: return id
       if (r.category != null) {
         if (target.category == null) store.setAiDetails(id, r.category, r.label)
-        if (r.categorySet) store.setCategory(id, r.category)   // the owner's choice wins over a category the target already has
+        if (r.categorySet && !(r.byRule && target.categorySet)) store.setCategory(id, r.category, r.byRule)   // the owner's choice wins over a category the target already has
       }
+      if (r.asked) store.setAsked(id)
       if (r.own && !target.own && !target.ownSet) store.setOwn(id, true, false, target.pairId)
       // The receipt goes with the payment that took its place, unless that one has its own link or can no longer be linked (money in, own transfer).
       link?.let { l -> if (store.receiptLink(id) == null && LinkReceipt.linkable(store.get(id))) store.putReceiptLink(l.copy(txnId = id)) }
     }
+    whatFor.sort(id)   // last, so a hand choice that moved over stays and MoneySuggestions saw the payment as before
     return id
   }
 
@@ -317,6 +340,7 @@ class Ledger(
     store.addSource(id, itemId, channel, null, at)
     store.setAiDetails(id, money.category, money.counterparty)
     runCatching { onNewTxn(id, itemId) }
+    whatFor.sort(id)
     return id
   }
 
@@ -324,6 +348,7 @@ class Ledger(
     store.setAiDetails(txnId, money.category, money.counterparty)
     val t = store.get(txnId) ?: return
     if (money.own && !t.own && !t.ownSet) store.setOwn(txnId, true, false, t.pairId)
+    whatFor.sort(txnId)
   }
 
   fun addChannel(itemId: Long, channel: Channel) = store.addChannel(itemId, channel)
@@ -344,6 +369,7 @@ class Ledger(
       if (t.ownSet || t.pairId != null || !(t.byAi || emailOnly)) continue
       val into = twinOf(t) ?: continue
       fold(t, into)
+      whatFor.sort(into.id)
       merged++
     }
     return merged
@@ -369,8 +395,9 @@ class Ledger(
     t.counterparty?.let { store.setCounterpartyIfNull(into.id, it) }
     if (t.category != null) {
       if (into.category == null) store.setAiDetails(into.id, t.category, t.label?.takeUnless(PlaceholderName::matches))
-      if (t.categorySet && !into.categorySet) store.setCategory(into.id, t.category)
+      if (t.categorySet && (!into.categorySet || (into.byRule && !t.byRule))) store.setCategory(into.id, t.category, t.byRule)
     }
+    if (t.asked) store.setAsked(into.id)
     if (into.byAi && !t.byAi) store.clearByAi(into.id)
     link?.let { l -> if (store.receiptLink(into.id) == null && LinkReceipt.linkable(store.get(into.id))) store.putReceiptLink(l.copy(txnId = into.id)) }
     store.deleteTxn(t.id)
@@ -378,8 +405,9 @@ class Ledger(
 
   /** The owner's edit of a transaction's clean name. A later AI reading of another source may still change it. */
   fun editLabel(txnId: Long, label: String?): Boolean {
-    if (store.get(txnId) == null) return false
+    val before = store.get(txnId) ?: return false
     store.setOwnerLabel(txnId, label)
+    whatFor.renamed(before)
     return true
   }
 
@@ -402,6 +430,9 @@ class Ledger(
       return
     }
     val sides = txn.pairId?.let(store::paired).orEmpty().map { it.id }.toSet() + txnId
-    sides.forEach { store.setOwn(it, false, true, null) }
+    sides.forEach {
+      store.setOwn(it, false, true, null)
+      whatFor.sort(it, byOwner = true)
+    }
   }
 }

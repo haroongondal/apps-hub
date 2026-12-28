@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
   <uses-permission android:name="com.haroon.permission.AUTOPILOT" />
+  <!-- isOnline: whether the phone has a connection, so Stream can say when it has none. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <application>
     <!-- The home-screen widget. Not exported: the system updates it all the same. Its taps only open screens. -->
     <receiver

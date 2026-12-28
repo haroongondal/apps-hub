@@ -42,6 +42,8 @@ export interface NexusLinksModule {
   openApp(app: OpenableApp): Promise<LinkResult>;
   /** `bytes` (8 to 32) from the phone's SecureRandom as lower-case hex: the code in each AI prompt's fences, preferred over any global crypto.getRandomValues. */
   randomHex(bytes: number): string;
+  /** Whether the phone itself has a connection (a VPN alone does not count). Null: it could not be checked, which is not a yes. */
+  isOnline(): boolean | null;
   /** Redraws the home-screen widget from files/widget.json, if one is placed. */
   refreshWidget(): void;
 }

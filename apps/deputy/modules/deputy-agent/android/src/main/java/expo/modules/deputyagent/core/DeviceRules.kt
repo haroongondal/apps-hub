@@ -31,6 +31,48 @@ object DeviceRules {
     (p shr 16 and 0xFF) < 16 && (p shr 8 and 0xFF) < 16 && (p and 0xFF) < 16
   }
 
+  /** A window; a higher `layer` lies on top. `app`: an app's own window; `full`: a system window that covers the screen, such as the open shade. */
+  data class Pane(val active: Boolean = false, val overlay: Boolean = false, val app: Boolean = false, val full: Boolean = false, val layer: Int = 0)
+
+  /**
+   * Which window is the app in front. An accessibility overlay can hold the focus (Clipboard's 1 px window after every copy) without being that
+   * app: what it lies on is, or a blocked overlay would press Back in, or end, a task in another app.
+   */
+  fun front(windows: List<Pane>): Int? {
+    val active = windows.indices.firstOrNull { windows[it].active } ?: return null
+    if (!windows[active].overlay) return active
+    return windows.indices.filter { i -> windows[i].let { !it.overlay && (it.app || it.full) } }.maxByOrNull { windows[it].layer }
+  }
+
+  /** The overlays that stay out of a picture and take no tap: a blocked app's, and one Android can't name. Deputy hides its own by itself. */
+  fun offLimits(overlays: List<Area>, self: String, trust: (String) -> TrustLevel): List<Area> =
+    overlays.filter { it.pkg != self && (it.pkg.isEmpty() || trust(it.pkg) == TrustLevel.BLOCKED) }
+
+  /** An accessibility overlay by its window id. Its app isn't known yet: Android asks that app, and one that hangs takes seconds to answer. */
+  data class Overlay(val id: Int, val bounds: Bounds, val layer: Int)
+
+  /** The overlay a finger that goes down here lands on. */
+  fun hit(x: Int, y: Int, overlays: List<Overlay>): Overlay? =
+    overlays.filter { (_, b) -> x in b.left..b.right && y in b.top..b.bottom }.maxByOrNull { it.layer }
+
+  /** `app` is null for one that is blocked or has no name. */
+  fun inTheWay(app: String?) = "not run: ${app?.let { "$it's" } ?: "another app's"} floating window (a bubble, a card or a list) lies there. Scroll a list by its index, act somewhere else, or ask the owner with ask_user to close it."
+
+  /**
+   * Sends a finger along `line` (x1, y1, x2, y2) unless it would go down on another app's overlay, trusted or not: the whole gesture goes to the
+   * window it starts on, and would act there, such as deleting a clip. `own` is Deputy's chip, hidden by now. Only an overlay that is hit is named.
+   */
+  suspend fun touch(line: IntArray, own: Int?, overlays: () -> List<Overlay>, name: (Overlay) -> String?, send: suspend () -> String): String {
+    val met = hit(line[0], line[1], overlays().filter { it.id != own }) ?: return send()
+    return inTheWay(name(met))
+  }
+
+  /** The picture with every off-limits overlay painted out where it was before and after the capture, since a list can open or move meanwhile. */
+  suspend fun <T : Any> picture(offLimits: () -> List<Area>, shoot: suspend () -> T?, paint: (T, Bounds) -> Unit): T? {
+    val before = offLimits()
+    return shoot()?.also { shot -> (before + offLimits()).forEach { paint(shot, it.bounds) } }
+  }
+
   /** Matches on where a node is, since the observation's copy may be redacted or carry lifted child labels. */
   fun find(raw: List<NodeRef>, target: NodeRef): Int? = raw.indexOfFirst {
     it.pkg == target.pkg && it.depth == target.depth && it.bounds == target.bounds && it.viewId == target.viewId

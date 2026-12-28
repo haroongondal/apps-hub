@@ -151,6 +151,9 @@ object Fixes {
     )
   }
 
+  /** Whether no login can be chosen, today or on another day: the daily reminder stops then. */
+  fun nothingLeft(vault: Contents, report: HealthReport): Boolean = report.items.all { it.id in vault.waiting }
+
   private fun ranked(entries: Map<String, Entry>, report: HealthReport): List<Fix> {
     val sizes = report.items.groupingBy { it.reuseGroup }.eachCount()
     return report.items.map { Fix(it.id, guards(entries[it.id] as Entry.Login), if (it.reuseGroup > 0) sizes.getValue(it.reuseGroup) else 1, it.flags) }

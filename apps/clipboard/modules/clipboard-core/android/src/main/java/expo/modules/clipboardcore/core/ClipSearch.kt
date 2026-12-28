@@ -49,6 +49,9 @@ object ClipSearch {
     return terms.all { folded.contains(it) }
   }
 
+  /** What a row is searched in: a saved text's name and text, or a clip's text. */
+  fun searched(label: String?, text: String?): String? = if (label == null) text else "$label\n$text"
+
   fun clampLimit(limit: Int): Int = limit.coerceIn(1, MAX_PAGE)
 
   /** One page of the rows that match, in the order given. */

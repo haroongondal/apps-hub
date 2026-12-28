@@ -310,3 +310,12 @@ Next:
 
 - 2026-12-02 Wave 4: Image clips (PNG, JPEG, WebP up to 25 MB) with a thumbnail, pasted back through a non-exported FileProvider; `content://` only; read off the main thread with a 5 s limit. Not phone-checked; Android code not compiled in the cloud run (see phone-checks.md, Wave 4).
 - 2026-12-02 Wave 7 (test-and-fix): codes in Urdu, Arabic or full-width digits, or wrapped in direction marks or no-break spaces, are now codes; a code dated in the future after the clock went back goes at once; image clips refuse every com.haroon.clipboard authority, with or without a "<user>@" prefix (expo-file-system's provider was open); the refused-copy flag is kept in prefs, which closes the Wave 3 limit (not compiled); links before Urdu or Arabic punctuation or inside <> open. Harness 92/0 (ClipLinks.kt is dropped by the harness for `android.content.ActivityNotFoundException`; its 12 tests pass with a local stub).
+- 2026-12-28 Saved texts (branch `up2/clipboard`): built as the approved design says, with its differences listed there. Not released. Phone checks
+  (Store build, made-up texts, no `uiautomator dump`):
+  1. After the update every clip and pin is still there.
+  2. Clip menu, "Save with a name", Save: it is first in the app and no longer among the clips. The sheet's two fields stay above the keyboard.
+  3. Bubble in two apps: "Saved texts" first with the whole text, "Recent clips" below; a tap pastes it. Open the bubble again: same order, no new clip.
+  4. After that paste the keyboard's own clipboard and the phone's copy preview do not show the text.
+  5. Edit it, find it by name and by text, delete it, Undo. "Clear all" keeps it. "4829" as the text is refused with a reason.
+  6. With "Let Nexus read my pinned clips" on: pin a clip, let Nexus read it, name it: Nexus drops it at its next read.
+  7. With TalkBack on, the bubble reads the name and the text.

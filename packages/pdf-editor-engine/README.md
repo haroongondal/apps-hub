@@ -14,6 +14,7 @@ apps-hub/
     ├── textedit.js        content-stream lexer/rewriter for in-place text edits
     ├── redact.js          Black out: removes the text under a box on Save
     ├── pages.js           Save: page copies that keep links, form fields and bookmarks, turns, upright pictures and text
+    ├── sign.js            the phone's signature: drawing field, see-through paper, cut to the ink
     ├── core.js            controller, booted by either shell via pdfEditorShell()
     ├── desktop.html       desktop chrome (native dialogs, download save); styled by packages/ui/web
     ├── mobile.html        mobile chrome (touch strips, toast + confirm sheet)
@@ -22,13 +23,14 @@ apps-hub/
 
 Both shells boot the same `core.js`; they differ only in the adapter they hand
 it (`savePdf`, `pickPdf`, `pickImage`, `alert`, `confirm`, `emitDocumentLoaded`,
-`supports`, and on mobile only `emitDocInfo`). `core.js` classic-scripts PDF.js and pdf-lib — no ES modules — so
+`supports`, and on mobile only `emitDocInfo`, `sign`, `command`, `supports.resize` and `supports.answersSave`). `core.js` classic-scripts PDF.js and pdf-lib — no ES modules — so
 the desktop app still works from `file://` with no server and no build step.
 
 ## Features
 
 - **Edit existing text in place.** Click a line and retype it. The editor rewrites the PDF's own text, so the result stays real, selectable text. When every character you type is already in the embedded font, the original font is reused; otherwise that line falls back to the closest standard font (Helvetica, Times or Courier, keeping bold and italic).
 - **Add content:** text, freehand drawing, highlights, white-out boxes and images, in any colour and size.
+- **Sign (phone only):** puts the saved signature where you tap, upright also on a turned page. The page never keeps it: `sign.js` hands the drawing to the app (`saveSignature`), and each tap asks the app for it (`sign`), which answers with `signature` only after the fingerprint. A selected picture has a corner to pull it bigger or smaller.
 - **Black out** hides something for real: on Save it paints a black box and removes the text under it from the page, so it can't be selected, searched or copied. White-out only paints a white box over the text, which stays in the file.
 - **Pages:** reorder, rotate, delete, and merge in pages from another PDF (Add PDF on desktop, Add on mobile, or drop a file onto the desktop window).
 - Undo (Cmd/Ctrl+Z) and delete the selected item (Delete).

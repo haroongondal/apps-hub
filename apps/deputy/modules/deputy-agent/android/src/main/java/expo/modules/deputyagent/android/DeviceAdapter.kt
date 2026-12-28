@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.net.ConnectivityManager
@@ -66,13 +68,13 @@ class DeviceAdapter(private val context: Context) : Device {
   private val video = VideoMaker(context)
   private var unread: List<Area> = emptyList()
 
-  override suspend fun foregroundPkg(): String = awaitService().rootInActiveWindow?.packageName?.toString().orEmpty()
+  override suspend fun foregroundPkg(): String = awaitService().frontRoot()?.packageName?.toString().orEmpty()
 
   override fun read(): Screen {
     val s = service()
     val windows = s.windows
-    val active = windows.firstOrNull { it.isActive }
-    val root = active?.root ?: s.rootInActiveWindow
+    val active = s.front(windows)
+    val root = active?.root ?: s.frontRoot()
     val refs = ArrayList<NodeRef>()
     val infos = ArrayList<AccessibilityNodeInfo>()
     root?.let { flatten(it, refs, infos) }
@@ -83,24 +85,37 @@ class DeviceAdapter(private val context: Context) : Device {
       val r = if (w === active) root else w.root
       if (w !== active) r?.let { flatten(it, refs, infos) }
       // What it draws, not what it takes touches from: a dialog takes them from the whole screen while the app behind it still shows.
-      apps += Area(r?.packageName?.toString().orEmpty(), Rect().also { b -> if (r != null) r.getBoundsInScreen(b) else w.getBoundsInScreen(b) }.let { Bounds(it.left, it.top, it.right, it.bottom) })
+      apps += Area(r?.packageName?.toString().orEmpty(), Rect().also { b -> if (r != null) r.getBoundsInScreen(b) else w.getBoundsInScreen(b) }.bounds())
     }
     this.refs = refs
     this.infos = infos
-    unread = windows.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD || it.type == AccessibilityWindowInfo.TYPE_SYSTEM }
-      .map { w -> Area(w.root?.packageName?.toString().orEmpty(), Rect().also(w::getBoundsInScreen).let { Bounds(it.left, it.top, it.right, it.bottom) }) }
+    val system = windows.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD || it.type == AccessibilityWindowInfo.TYPE_SYSTEM }.map(::area)
+    val overlays = offLimits(windows)
+    unread = system + overlays
     active?.getBoundsInScreen(appWindow) ?: appWindow.setEmpty()
-    display = s.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.let { Bounds(it.left, it.top, it.right, it.bottom) }
+    display = s.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.bounds()
     val pkg = root?.packageName?.toString().orEmpty()
     val title = listOfNotNull(active?.title?.toString(), heading).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-    return Screen(pkg, label(pkg), title.ifEmpty { null }, windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }, display, refs, unread, apps)
+    return Screen(pkg, label(pkg), title.ifEmpty { null }, windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }, display, refs, system, apps, overlays)
   }
+
+  private fun area(w: AccessibilityWindowInfo) = Area(w.root?.packageName?.toString().orEmpty(), Rect().also(w::getBoundsInScreen).bounds())
+
+  private fun overlays(windows: List<AccessibilityWindowInfo>) = windows.filter { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+
+  private fun offLimits(windows: List<AccessibilityWindowInfo>) = DeviceRules.offLimits(overlays(windows).map(::area), context.packageName, OwnerStore.trust(context)::level)
 
   override suspend fun screenshot(): String? {
     val s = awaitService()
     if (blockedNotice()) return null
-    val full = StopChip.hiddenFor { shoot(s) ?: run { delay(350); shoot(s) } } ?: return null
-    delay(150)
+    // Painted out, not refused: Clipboard's bubble shows whenever the keyboard does.
+    val full = DeviceRules.picture(
+      {
+        s.clearCache() // as in gesture: a list that opened a moment ago must be painted out too
+        offLimits(s.windows)
+      },
+      { StopChip.hiddenFor { shoot(s) ?: run { delay(350); shoot(s) } }?.also { delay(150) } },
+    ) { shot, b -> Canvas(shot).drawRect(Rect(b.left, b.top, b.right, b.bottom), Paint()) } ?: return null
     if (blockedNotice()) return null.also { full.recycle() }
     val scale = AgentLoop.SHOT_WIDTH.toFloat() / full.width
     val small = Bitmap.createScaledBitmap(full, AgentLoop.SHOT_WIDTH, (full.height * scale).toInt(), true)
@@ -180,11 +195,11 @@ class DeviceAdapter(private val context: Context) : Device {
       is Action.OpenApp -> start(s, context.packageManager.getLaunchIntentForPackage(action.pkg), "${StartScreen.OPENED}${label(action.pkg)}.")
       is Action.OpenLink -> start(s, linkIntent(action.url), "${StartScreen.OPENED}the link.")
       is Action.Tap -> live(target) { n -> if (n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped." else press(s, n, 50) }
-      is Action.TapAt -> gesture(s, dot(action.x, action.y), 50)
+      is Action.TapAt -> gesture(s, intArrayOf(action.x, action.y, action.x, action.y), 50)
       is Action.LongPress -> live(target) { n -> press(s, n, 700) }
       is Action.TypeText -> live(target) { n -> type(n, action) }
-      is Action.Scroll -> if (target == null) gesture(s, stroke(DeviceRules.scrollLine(display, action.direction)), 300) else live(target) { n -> scroll(s, n, action.direction, action.exact) }
-      is Action.Swipe -> gesture(s, stroke(DeviceRules.line(display, action.direction)), 300)
+      is Action.Scroll -> if (target == null) gesture(s, DeviceRules.scrollLine(display, action.direction), 300) else live(target) { n -> scroll(s, n, action.direction, action.exact) }
+      is Action.Swipe -> gesture(s, DeviceRules.line(display, action.direction), 300)
       is Action.Press -> if (s.performGlobalAction(global(action.button))) "Pressed ${action.button.name.lowercase()}." else "The phone didn't press ${action.button.name.lowercase()}."
       is Action.Wait -> delay(action.seconds * 1_000L).let { "Waited ${action.seconds} s." }
       Action.Look -> "A screenshot comes with the next screen."
@@ -233,9 +248,9 @@ class DeviceAdapter(private val context: Context) : Device {
   private suspend fun press(s: AccessibilityService, n: AccessibilityNodeInfo, ms: Long): String {
     val r = Rect().also(n::getBoundsInScreen)
     if (unread.any { r.centerX() in it.bounds.left..it.bounds.right && r.centerY() in it.bounds.top..it.bounds.bottom }) {
-      return "That element is under the keyboard or a system window, so nothing was tapped. Close it, then look again."
+      return "not run: that element is under the keyboard or a system window. Close it, then look again."
     }
-    return gesture(s, dot(r.centerX(), r.centerY()), ms)
+    return gesture(s, intArrayOf(r.centerX(), r.centerY(), r.centerX(), r.centerY()), ms)
   }
 
   private fun blockedNotice() = SystemClock.elapsedRealtime() - DeputyAccessibilityService.blockedNoticeAt < DeputyAccessibilityService.HEADS_UP_MS
@@ -251,12 +266,24 @@ class DeviceAdapter(private val context: Context) : Device {
     if (n.performAction(way.id) || n.performAction(step)) return "Scrolled."
     if (exact) return "It doesn't scroll further that way."
     val r = Rect().also(n::getBoundsInScreen)
-    return gesture(s, stroke(DeviceRules.scrollLine(Bounds(r.left, r.top, r.right, r.bottom), d)), 300)
+    return gesture(s, DeviceRules.scrollLine(r.bounds(), d), 300)
   }
 
-  private suspend fun gesture(s: AccessibilityService, path: Path, ms: Long): String = StopChip.hiddenFor {
+  private suspend fun gesture(s: AccessibilityService, line: IntArray, ms: Long): String {
+    val now = {
+      s.clearCache() // the window list can be 100 ms behind (notificationTimeout)
+      overlays(s.windows).map { DeviceRules.Overlay(it.id, Rect().also(it::getBoundsInScreen).bounds(), it.layer) }
+    }
+    val app = { o: DeviceRules.Overlay -> s.windows.firstOrNull { it.id == o.id }?.root?.packageName?.toString().orEmpty() }
+    // Known by id from before it hides, because a hidden chip can no longer be named.
+    val own = DeviceRules.hit(line[0], line[1], now())?.takeIf { app(it) == context.packageName }?.id
+    val name = { o: DeviceRules.Overlay -> app(o).takeIf { it.isNotEmpty() && OwnerStore.trust(context).level(it) != TrustLevel.BLOCKED }?.let(::label) }
+    return StopChip.hiddenFor { DeviceRules.touch(line, own, now, name) { dispatch(s, line, ms) } }
+  }
+
+  private suspend fun dispatch(s: AccessibilityService, line: IntArray, ms: Long): String =
     suspendCancellableCoroutine { c ->
-      val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build()
+      val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path(line), 0, ms)).build()
       val sent = s.dispatchGesture(
         g,
         object : AccessibilityService.GestureResultCallback() {
@@ -265,9 +292,8 @@ class DeviceAdapter(private val context: Context) : Device {
         },
         null,
       )
-      if (!sent) c.resume("The phone refused the gesture.")
+      if (!sent) c.resume("not run: the phone refused the gesture. Look again.")
     }
-  }
 
   private suspend fun shoot(s: AccessibilityService): Bitmap? = withTimeoutOrNull(5_000) {
     suspendCancellableCoroutine { c ->
@@ -278,7 +304,7 @@ class DeviceAdapter(private val context: Context) : Device {
           override fun onSuccess(r: AccessibilityService.ScreenshotResult) {
             val buffer = r.hardwareBuffer
             val hardware = Bitmap.wrapHardwareBuffer(buffer, r.colorSpace)
-            val copy = hardware?.copy(Bitmap.Config.ARGB_8888, false)
+            val copy = hardware?.copy(Bitmap.Config.ARGB_8888, true)
             hardware?.recycle()
             buffer.close()
             c.resume(copy)
@@ -319,11 +345,11 @@ class DeviceAdapter(private val context: Context) : Device {
 
 private fun shownText(n: AccessibilityNodeInfo) = if (n.isShowingHintText) "" else n.text?.toString().orEmpty()
 
-private fun dot(x: Int, y: Int) = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+internal fun Rect.bounds() = Bounds(left, top, right, bottom)
 
-private fun stroke(l: IntArray) = Path().apply {
+private fun path(l: IntArray) = Path().apply {
   moveTo(l[0].toFloat(), l[1].toFloat())
-  lineTo(l[2].toFloat(), l[3].toFloat())
+  if (l[0] != l[2] || l[1] != l[3]) lineTo(l[2].toFloat(), l[3].toFloat())
 }
 
 private fun global(b: Button) = when (b) {

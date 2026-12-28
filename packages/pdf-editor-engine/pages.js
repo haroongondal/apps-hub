@@ -1,6 +1,6 @@
 // Page helpers for core.js: which pages to draw while scrolling (paintPlan), and for Save (buildPdf)
-// copying pages so links, form fields and bookmarks still land on them, turning pages, and placing
-// added pictures and text upright. A classic script (no ES modules) so it loads from
+// copying pages so links, form fields and bookmarks still land on them, turning pages, placing
+// added pictures and text upright, and the size and place of a signature. A classic script (no ES modules) so it loads from
 // file:// before core.js; the helpers are also exported through CommonJS for the node tests.
 (function () {
   // pdf-lib's copyPages copies a page a second time, outside the page tree, whenever a link or an
@@ -218,6 +218,30 @@
     return { x: px, y: py, rotate: PDFLib.degrees(Math.round(Math.atan2(qy - py, qx - px) * 180 / Math.PI)) };
   }
 
+  // How to draw a picture of w by h turned back by the owner's own turn of the page, so it stands upright as they see it: the
+  // canvas to draw on and its transform (canvas setTransform order).
+  function turnedBack(rot, w, h) {
+    const cos = Math.round(Math.cos(rot * Math.PI / 180)), sin = Math.round(Math.sin(rot * Math.PI / 180));
+    const [width, height] = sin ? [h, w] : [w, h];
+    return { width, height, matrix: [cos, -sin, sin, cos, (width - cos * w - sin * h) / 2, (height + sin * w - cos * h) / 2] };
+  }
+
+  // Where a signature of this size in pixels lands: centred on the tap, about a third of the page wide, whole on the page. rot is
+  // the owner's own turn of the page: the picture is turned back by it (turnedBack), so its sides swap on a page on its side.
+  function signatureBox(vp, rot, x, y, width, height) {
+    const side = rot % 180 !== 0, across = side ? vp.height : vp.width, down = side ? vp.width : vp.height;
+    const k = Math.min(0.3 * across / width, 0.12 * down / height);
+    const w = (side ? height : width) * k, h = (side ? width : height) * k;
+    const inside = (at, size, room) => Math.max(0, Math.min(at - size / 2, room - size));
+    return { x: inside(x, w, vp.width), y: inside(y, h, vp.height), w, h };
+  }
+
+  // A picture's new size when its corner is dragged to (x, y): its own shape, and never too small to take hold of again.
+  function resized({ x: left, y: top, w, h }, x, y) {
+    const k = Math.max((x - left) / w, (y - top) / h, 8 / Math.min(w, h));
+    return { w: w * k, h: h * k };
+  }
+
   // Embeds each picture once per Save: a signature put on every page of a contract is stored once and
   // drawn from that one copy, not once per page.
   function pngEmbedder(out) {
@@ -266,7 +290,23 @@
     ])]);
   }
 
-  const api = { paintPlan, copyPagesLinked, addForm, addOutline, turnPage, upright, pngEmbedder, undoTarget, docKey };
+  // The docKey that is safe on the phone: as opened, or as in the last file the app said it wrote. A save that failed, or is still
+  // being written, changes nothing here, so Leave still asks; an answer for a file opened before this one is dropped.
+  function saveMarks() {
+    const writing = new Map();
+    let clean = null, id = 0;
+    return {
+      clean: () => clean,
+      opened(key) { clean = key; writing.clear(); },
+      saving(key) { writing.set(++id, key); return id; },
+      written(done) {
+        if (writing.has(done)) clean = writing.get(done);
+        writing.delete(done);
+      },
+    };
+  }
+
+  const api = { paintPlan, copyPagesLinked, addForm, addOutline, turnPage, upright, turnedBack, signatureBox, resized, pngEmbedder, undoTarget, docKey, saveMarks };
   if (typeof window !== 'undefined') window.pdfEditorPages = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

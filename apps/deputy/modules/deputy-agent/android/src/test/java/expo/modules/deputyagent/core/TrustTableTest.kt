@@ -50,6 +50,15 @@ class TrustTableTest {
     assertEquals(emptyMap<String, TrustLevel>(), table(bank to TrustLevel.BLOCKED).set(bank, TrustLevel.READ_ONLY, "Meezan Bank", null))
   }
 
+  // set() never stored a level equal to the default, so a Clipboard nobody changed has no STANDARD left behind from when that was its default.
+  @Test fun clipboardStartsBlockedAndOnlyAChoiceMadeByHandOpensIt() {
+    val clipboard = "com.haroon.clipboard"
+    assertEquals(TrustLevel.BLOCKED, table().level(clipboard))
+    assertEquals(mapOf(clipboard to TrustLevel.STANDARD), table().set(clipboard, TrustLevel.STANDARD, "Clipboard", null))
+    assertEquals("a choice from before is kept, as for any app", TrustLevel.READ_ONLY, table(clipboard to TrustLevel.READ_ONLY).level(clipboard))
+    assertEquals(emptyMap<String, TrustLevel>(), table(clipboard to TrustLevel.READ_ONLY).set(clipboard, TrustLevel.BLOCKED, "Clipboard", null))
+  }
+
   @Test fun flagsMoneyAppsByTheirDefault() {
     assertTrue(table(bank to TrustLevel.STANDARD).financial(bank))
     assertFalse(table().financial("com.whatsapp"))

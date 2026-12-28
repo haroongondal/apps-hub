@@ -1,6 +1,6 @@
 # Strongroom: five fixes a day as a habit, later passkeys (addition 12)
 
-Not approved, not built. Two parts: A is small, B is large and stands alone.
+A is approved and built (2026-12-28, DESIGN §16); B is neither. A is small, B is large and stands alone.
 
 ## Already there (finding R1, built 2026-12-27)
 Password check opens on "Fix 5 today": most important sites first, the same five all day, "2 of 5 done today, 120 left for other
@@ -13,7 +13,7 @@ one notification: "Your five passwords for today are ready." Tap it, unlock, and
 stays quiet on a day the five are done.
 **Builds on.** `core/Fixes.kt` (the day's choice), `android/SyncJobService.kt` (how a job is scheduled here, without a boot permission),
 `src/PasswordCheckScreen.tsx`. The notification permission is already declared.
-**Data.** The switch, the time and the last day finished, in the app's own settings. No count, name or site there or in the notification:
+**Data.** The switch, the time, the last day opened or reminded, and a yes or no for "nothing left", in the app's own settings. No count, name or site there or in the notification:
 the vault is locked when it shows, and a lock screen is public.
 **Leaves the phone.** Nothing.
 **Could go wrong.** HyperOS may delay or drop the job, so a reminder can be late; the list itself never depends on it. A phone restart

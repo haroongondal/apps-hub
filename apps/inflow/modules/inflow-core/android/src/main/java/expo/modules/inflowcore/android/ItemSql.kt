@@ -169,10 +169,10 @@ object ItemSql {
 
 /** The ledger's SQL that decides what may leave Inflow (Ask AI's transactions, Nexus's debits), with its bind order. Pure text, like ItemSql. */
 object LedgerSql {
-  // Columns: id, direction, amount, currency, account, counterparty, tx id, at, own, own set, pair id, channels, category, label, by AI, category set.
+  // Columns: id, direction, amount, currency, account, counterparty, tx id, at, own, own set, pair id, channels, category, label, by AI, category set, asked, by rule.
   fun txns(where: String) =
     "SELECT t.id, t.direction, t.amount_minor, t.currency, t.account, t.counterparty, t.tx_id, t.at, t.own, t.own_set, t.pair_id, " +
-      "(SELECT group_concat(channel) FROM txn_sources s WHERE s.txn_id = t.id), t.category, t.label, t.by_ai, t.category_set FROM txns t WHERE $where"
+      "(SELECT group_concat(channel) FROM txn_sources s WHERE s.txn_id = t.id), t.category, t.label, t.by_ai, t.category_set, t.asked, t.by_rule FROM txns t WHERE $where"
 
   // The channel column is a comma list; ',NOTIFICATION,' is a source that was a bare push (WhatsApp, a bank app), whatever became of its item.
   const val PUSH_SOURCE = "instr(',' || p.channel || ',', ',NOTIFICATION,') > 0"

@@ -181,6 +181,15 @@ test('Ask tries once more by itself after a lost connection, and after nothing e
   }
 });
 
+// In a render the React Compiler may keep the first answer for as long as the screen lives.
+test('the phone\'s connection is read each time a screen loads its data, never in a render', () => {
+  for (const [file, line] of [['(tabs)/index.tsx', 'setOffline(phoneOffline());'], ['item.tsx', 'offline: phoneOffline(),']] as const) {
+    const src = app(file);
+    assert.ok(src.includes(line), file);
+    assert.equal(src.match(/phoneOffline\(/g)?.length, 1, file);
+  }
+});
+
 test('CV is not a main tab; Library > Add opens the list at the same address', () => {
   assert.doesNotMatch(app('(tabs)/_layout.tsx'), /cv/i);
   assert.match(readFileSync(path.join(import.meta.dirname, '../library/add-actions.ts'), 'utf8'), /label: 'Your CVs'[^\n]*router\.push\('\/cv'\)/);

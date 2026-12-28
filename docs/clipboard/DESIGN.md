@@ -36,6 +36,11 @@ clip from anywhere.
   store is swept at the first save or read in a process, then at most once an
   hour (and after the clock went back); in between, only expired codes are
   deleted, by an indexed query, so the 10 minutes stay exact (Wave 14).
+- **Saved texts** (2026-12-28): a text with a name (`clips.label`, table version 4), typed in the app or made from a clip with "Save with a
+  name". Listed first in the app and the bubble, in the order they were saved. A row with a label is not part of the history: Clear all, the
+  sweep, the newest-clip checks and Nexus's share leave it out (`core/ClipSchema.kt`, run on real SQLite by
+  `src/__tests__/saved-texts.test.ts`), and it gets no smart actions. It goes only by its own delete. Stored readable in `clips.db` like every
+  text clip, with no backup. Design: `docs/superpowers/specs/2026-12-27-clipboard-saved-texts-design.md`.
 - **Smart actions** (2026-11-23): a text clip's row shows one button per kind
   of thing found in it: a link ("Open link", http/https only), a phone number
   ("Call", E.164 or Pakistani 03xx-xxxxxxx / +92; opens the dialer with

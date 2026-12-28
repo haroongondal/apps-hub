@@ -57,13 +57,14 @@ test('the vault module keeps services private plus the keep-alive foreground ser
   const autofill = serviceNamed(vaultModule, 'StrongroomAutofillService');
   const syncJob = serviceNamed(vaultModule, 'SyncJobService');
   const clipboardJob = serviceNamed(vaultModule, 'ClipboardClearJob');
+  const reminderJob = serviceNamed(vaultModule, 'FixReminderJob');
   const keepAlive = serviceNamed(vaultModule, 'KeepAliveService');
   assert.equal(attr(autofill, 'android:name'), 'expo.modules.strongroomvault.android.StrongroomAutofillService');
   assert.deepEqual(
     [syncJob, clipboardJob].map((j) => attr(j, 'android:name')),
     ['expo.modules.strongroomvault.android.SyncJobService', 'expo.modules.strongroomvault.android.ClipboardClearJob'],
   );
-  for (const job of [syncJob, clipboardJob]) {
+  for (const job of [syncJob, clipboardJob, reminderJob]) {
     assert.equal(attr(job, 'android:exported'), 'false');
     assert.equal(attr(job, 'android:permission'), 'android.permission.BIND_JOB_SERVICE');
   }
@@ -72,6 +73,18 @@ test('the vault module keeps services private plus the keep-alive foreground ser
   assert.equal(attr(keepAlive, 'android:exported'), 'false');
   assert.equal(attr(keepAlive, 'android:foregroundServiceType'), 'specialUse');
   assert.match(serviceBlock(vaultModule, 'KeepAliveService'), /android\.app\.PROPERTY_SPECIAL_USE_FGS_SUBTYPE/);
+});
+
+// A tapped reminder goes through an activity no other app can start, so none can ask for the list, and nothing but the icon's own intent opens Strongroom.
+test("the reminder's tap reaches a private activity and the app has no other way in", () => {
+  const tag = [...vaultModule.matchAll(/<activity\b[^>]*>/g)].map((m) => m[0]).find((t) => attr(t, 'android:name') === 'expo.modules.strongroomvault.android.OpenFixesActivity');
+  assert.ok(tag, 'OpenFixesActivity is declared');
+  assert.equal(attr(tag, 'android:exported'), 'false');
+  assert.match(tag, /\/>$/, 'no intent filter');
+  assert.equal(attr(tag, 'android:theme'), '@android:style/Theme.NoDisplay');
+  assert.equal(attr(tag, 'android:excludeFromRecents'), 'true');
+  assert.deepEqual([...main.matchAll(/<action android:name="([^"]+)"/g)].map((m) => m[1]), ['android.intent.action.VIEW', 'android.intent.action.MAIN']);
+  assert.doesNotMatch(mainActivity, /\bintent\b|onNewIntent|getStringExtra|getBooleanExtra/i, 'the exported activity reads nothing it is sent');
 });
 
 // The NFC tag service has to be exported for the system to bind it, and only the system may (BIND_NFC_SERVICE).

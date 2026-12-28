@@ -13,6 +13,8 @@ data class Screen(
   val unread: List<Area> = emptyList(),
   /** Every app window on screen with the part it covers, the one in front included; an app that couldn't be named has an empty `pkg`. */
   val windows: List<Area> = emptyList(),
+  /** Blocked apps' accessibility overlays lying over the app in front (Clipboard's bubble and list): painted out of a picture, never tapped. */
+  val overlays: List<Area> = emptyList(),
 )
 
 /** A window on screen and the app it belongs to. In `unread`, one whose nodes aren't read: the keyboard, System UI. */
@@ -102,7 +104,7 @@ class ObservationBuilder(
     return Observation(
       text = header + "\n" + kept.joinToString("") { it.third + "\n" } + (code?.let { TagFence.close("screen", it) } ?: "</screen>"),
       nodes = kept.associate { (i, n) -> i to redact(n) },
-      context = ScreenContext(screen.pkg, screen.title, screen.nodes.any { it.label?.contains(selfLabel, ignoreCase = true) == true }, screen.unread.map { it.bounds }),
+      context = ScreenContext(screen.pkg, screen.title, screen.nodes.any { it.label?.contains(selfLabel, ignoreCase = true) == true }, (screen.unread + screen.overlays).map { it.bounds }),
       labelled = kept.count { it.second.label != null },
       app = screen.app,
       viewport = screen.viewport,

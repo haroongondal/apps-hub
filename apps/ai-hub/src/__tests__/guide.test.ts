@@ -77,7 +77,7 @@ test('A1: the newest failure of the last day goes to the top; an older one stays
   const failed = call({ error: 'dropped' });
   assert.equal(newestFailure([], now), null);
   assert.equal(newestFailure([call(), call({ job: 'embed' })], now), null);
-  assert.equal(newestFailure([call(), failed, call({ error: 'auth', time: now - 60 * 60_000 })], now), failed);
+  assert.equal(newestFailure([call({ job: 'embed' }), failed, call({ error: 'auth', time: now - 60 * 60_000 })], now), failed);
   assert.equal(newestFailure([call({ error: 'auth', time: now - 86_400_000 })], now), null);
 });
 
@@ -129,4 +129,25 @@ test('A3: the free Gemini key warning sits with every Gemini key in use, and wit
   assert.equal(keySubtitle({ service: 'gemini', health }, now), `Working. Checked 5 min ago\n${GEMINI_FREE_WARNING}`);
   assert.equal(keySubtitle({ service: 'groq', health }, now), 'Working. Checked 5 min ago');
   assert.match(src('KeysGroup.tsx'), /subtitle=\{keySubtitle\(key, Date\.now\(\)\)\}/);
+});
+
+test('A1: a later success of the same app and job takes the notice down; another app or job does not', () => {
+  const ok = (over: Partial<CallInfo> = {}) => call({ job: 'transcribe', time: now - 60_000, ...over });
+  const failed = call({ job: 'transcribe', error: 'offline' });
+  assert.equal(newestFailure([ok(), failed], now), null);
+  assert.equal(newestFailure([ok({ service: 'gemini' }), failed], now), null);
+  assert.equal(newestFailure([ok({ packageName: 'com.haroon.inflow' }), failed], now), failed);
+  assert.equal(newestFailure([ok({ job: 'chat' }), failed], now), failed);
+  // A success from before the failure says nothing about it.
+  assert.equal(newestFailure([failed, ok({ time: now - 600_000 })], now), failed);
+  // The newest failure still standing wins.
+  const other = call({ packageName: 'com.haroon.inflow', error: 'server', time: now - 3_600_000 });
+  assert.equal(newestFailure([ok(), failed, other], now), other);
+  assert.equal(newestFailure([failed, other], now), failed);
+});
+
+test('A1: a key failure stays until that service works again, for whichever app', () => {
+  const refused = call({ job: 'transcribe', error: 'auth', code: 401 });
+  assert.equal(newestFailure([call({ job: 'transcribe', service: 'gemini' }), refused], now), refused);
+  assert.equal(newestFailure([call({ packageName: 'com.haroon.inflow', job: 'chat' }), refused], now), null);
 });

@@ -45,6 +45,10 @@
       android:name="expo.modules.strongroomvault.android.ClipboardClearJob"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
+    <service
+      android:name="expo.modules.strongroomvault.android.FixReminderJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
     <!-- §15.3: the code extractor. SMS_RECEIVED is a protected broadcast, but any app can send this exported receiver an explicit
          intent with no action and its own pdus; BROADCAST_SMS (held by the telephony stack only) keeps every other sender out. -->
     <receiver
@@ -62,6 +66,14 @@
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
       android:windowSoftInputMode="adjustResize"
       android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+    <!-- The daily reminder's tap. Not exported and carries nothing: it opens Strongroom as its icon does, unlock first. -->
+    <activity
+      android:name="expo.modules.strongroomvault.android.OpenFixesActivity"
+      android:exported="false"
+      android:theme="@android:style/Theme.NoDisplay"
+      android:taskAffinity=""
+      android:excludeFromRecents="true"
+      android:noHistory="true" />
     <activity
       android:name="expo.modules.strongroomvault.android.ScanActivity"
       android:exported="false"

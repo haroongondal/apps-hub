@@ -273,6 +273,17 @@ class AgentLoopTest {
     assertTrue(script.seen[1].contains("the screen changed"))
   }
 
+  @Test fun aTouchThatDidNothingStopsTheRestOfTheReply() = runTest {
+    for (nothing in listOf(DeviceRules.inTheWay("Halo"), "stale_screen: that element changed")) {
+      val device = FakeDevice(chat, reply = { if (it == Action.Tap(3)) nothing else "ok" })
+      val done = call("finish", """{"status":"done","summary":"x"}""")
+      val script = Script(calls("tap" to """{"index":3}""", "tap" to """{"index":4}"""), calls("tap" to """{"index":1}""", "tap" to """{"index":3}""", "tap" to """{"index":4}"""), done)
+      run(device, script).loop.run("t")
+      assertFalse("$nothing ${device.performed}", Action.Tap(4) in device.performed)
+      assertTrue(script.seen[1].contains("an earlier step in this reply didn't run"))
+    }
+  }
+
   @Test fun aSuggestionRunWithUntrustedTextGetsNoMemoryOfEarlierRuns() = runTest {
     val script = Script(call("finish", """{"status":"done","summary":"x"}"""))
     run(FakeDevice(clock), script).loop.run("t", "<memory>\nOpen com.clock\n</memory>", untrusted = listOf("hi"))

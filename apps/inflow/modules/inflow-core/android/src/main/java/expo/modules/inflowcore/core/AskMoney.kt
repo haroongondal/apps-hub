@@ -121,7 +121,7 @@ object AskMoney {
   private const val MIN_START = 5
   private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
 
-  private fun words(s: String): List<String> = SearchText.normalize(s).split(NOT_WORD).filter { it.isNotEmpty() }
+  fun words(s: String): List<String> = SearchText.normalize(s).split(NOT_WORD).filter { it.isNotEmpty() }
 
   private fun joined(s: String): String = words(s).joinToString("")
 

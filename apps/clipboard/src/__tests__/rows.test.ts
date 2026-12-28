@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Clip } from 'clipboard-core';
 import { clipSubtitle, clipTitle, keepLabel, uncopiedNotice } from '../rows.ts';
 
-const base: Clip = { id: 1, at: 0, kind: 'text', text: 'hello', mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null };
+const base: Clip = { id: 1, at: 0, kind: 'text', text: 'hello', mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null, label: null };
 
 test('hidden kinds never show text', () => {
   assert.equal(clipTitle({ ...base, kind: 'secret', text: null }), 'Password · hidden');
@@ -26,6 +26,12 @@ test('subtitle shows age and source, and says when a clip was saved on open', ()
 
 test('pinned clips say so first', () => {
   assert.equal(clipSubtitle({ ...base, pinned: true, source: 'com.whatsapp' }, 30_000), 'Pinned · just now · com.whatsapp · saved when you opened Clipboard');
+});
+
+test('a saved text shows its name as the title and the text under it', () => {
+  const saved = { ...base, text: '1 Example Street\nSampletown', pinned: true, label: 'Home' };
+  assert.equal(clipTitle(saved), 'Home');
+  assert.equal(clipSubtitle(saved, 30_000), 'Saved text · 1 Example Street\nSampletown');
 });
 
 test('keep labels', () => {

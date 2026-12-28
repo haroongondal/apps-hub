@@ -37,6 +37,7 @@ export function TxnSheet({
   const [category, setCategory] = useState<string | null>(null);
   const [categorySet, setCategorySet] = useState(false);
   const [choices, setChoices] = useState<string[] | null>(null);
+  const [rule, setRule] = useState<string | null>(null);   // the category remembered for this payment's person, read when the choices open
   const [sources, setSources] = useState<Array<Item | null>>([]);
   const [error, setError] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -118,6 +119,8 @@ export function TxnSheet({
     if (!txn) return;
     try {
       const all = InflowCore.categories();
+      const name = txn.label ?? txn.counterparty;
+      setRule(txn.direction === 'out' && !own && name !== null ? InflowCore.personRule(name) : null);
       setChoices(txn.direction === 'in' ? all.in : all.out);
       setError(null);
     } catch {
@@ -125,10 +128,10 @@ export function TxnSheet({
     }
   };
 
-  // null hands the choice back to the AI; the owner's pick is kept and never overwritten.
+  // null hands the choice back to the person's remembered category, else to the AI; the owner's pick is kept and never overwritten.
   const pick = (next: string | null) => {
     if (!txn) return;
-    if (next === null && !categorySet) {   // already the AI's: clearing would drop its category and pay to ask again
+    if (next === null && !categorySet && rule === null) {   // already the AI's: clearing would drop its category and pay to ask again
       setChoices(null);
       return;
     }
@@ -138,8 +141,8 @@ export function TxnSheet({
       setError(SAVE_ERROR);
       return;
     }
-    setCategory(next);
-    setCategorySet(next !== null);
+    setCategory(next ?? rule);
+    setCategorySet((next ?? rule) !== null);
     setChoices(null);
     setError(null);
     onChanged();
@@ -198,7 +201,7 @@ export function TxnSheet({
           {nexusLinked ? <Button label={NEXUS_REMOVE} variant="secondary" size="sm" onPress={askRemoveNexusLink} /> : null}
           {choices !== null && (
             <Group title="Choose a category">
-              <Row title="Let the AI choose" onPress={() => pick(null)} trailing={!categorySet ? <Text variant="meta" tone="accent">Selected</Text> : undefined} />
+              <Row title={rule !== null ? `Always: ${rule}` : 'Let the AI choose'} onPress={() => pick(null)} trailing={rule === null && !categorySet ? <Text variant="meta" tone="accent">Selected</Text> : undefined} />
               {choices.map((name) => (
                 <Row key={name} title={name} onPress={() => pick(name)} trailing={categorySet && category === name ? <Text variant="meta" tone="accent">Selected</Text> : undefined} />
               ))}

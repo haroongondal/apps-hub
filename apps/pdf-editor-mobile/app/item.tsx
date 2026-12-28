@@ -16,7 +16,7 @@ import { acceptResult, nextRequestId } from '../src/library/read-order';
 import { errorMessage, useDebounced } from '../src/library/use-library';
 import { addTodoExtras, proposeTaskExtras } from '../src/nexus/action-links';
 import { addMedicineExtras } from '../src/nexus/medicine';
-import { hubState } from '../src/nexus/ai';
+import { hubState, phoneOffline } from '../src/nexus/ai';
 import { MINUTES_FOOTER, MINUTES_HINT, MINUTES_REPLACE } from '../src/nexus/consent-copy';
 import { actionDetail, actionDue, dayText, noteDates, saidAt, type ActionDue } from '../src/nexus/due';
 import { HubNotice } from '../src/nexus/hub-notice';
@@ -47,6 +47,7 @@ import { PlaceSheet } from '../src/places/place-sheet';
 import { removePlaceReminder } from '../src/places/sync';
 
 interface Loaded {
+  offline: boolean;
   item: Item;
   job: Job | null;
   found: { ideas: number; links: number };
@@ -392,6 +393,7 @@ export default function ItemScreen() {
         segments: item.kind === 'note' && !source ? [] : await kn.segmentsOf(item.id),
         related: (await kn.related(item.id)).map((r) => r.item),
         ai: await hubState(),
+        offline: phoneOffline(),
         places: await kn.lib.listReminders(item.id),
         keptOut: await kn.isExcluded(item.id),
         minutes: item.kind === 'audio' ? await kn.minutes(item.id) : null,
@@ -440,7 +442,7 @@ export default function ItemScreen() {
     );
   }
   const { item, job } = data;
-  const status = jobLabel(job, item.kind, data.ai, data.found, data.keptOut);
+  const status = jobLabel(job, item.kind, data.ai, data.found, data.keptOut, data.offline);
   const retry = async () => {
     await (await openKnowledge()).retry(item.id);
     await kick();

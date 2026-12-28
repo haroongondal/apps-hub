@@ -27,28 +27,35 @@ object ClipLinks {
   fun pinnedReader(switchOn: Boolean, callingPackage: String?): Boolean = switchOn && callingPackage == NEXUS_PACKAGE
 
   // Re-checked per row whatever the SQL returned: hidden kinds (secret, code), images and files never cross, and neither does a text row that
-  // is only a code (an older build saved some codes as text).
-  fun pinnedRow(id: Long, kind: String, text: String?, pinned: Boolean, pinnedAt: Long, source: String?): Array<Any?>? {
-    if (!pinned || kind != ClipKind.TEXT.id || text == null || ClipKind.of(false, text, null) == ClipKind.CODE) return null
+  // is only a code (an older build saved some codes as text). A saved text ([label]) never crosses either (owner, 2026-12-27).
+  fun pinnedRow(id: Long, kind: String, text: String?, pinned: Boolean, pinnedAt: Long, source: String?, label: String? = null): Array<Any?>? {
+    if (label != null || !pinned || kind != ClipKind.TEXT.id || text == null || ClipKind.of(false, text, null) == ClipKind.CODE) return null
     return arrayOf(id, cap(text), pinnedAt, source ?: "")
   }
 
   /** One stored row as the pinned query reads it, before [pinnedRow] decides whether it may cross. */
-  data class StoredPin(val id: Long, val kind: String, val text: String?, val pinned: Boolean, val pinnedAt: Long, val source: String?)
+  data class StoredPin(
+    val id: Long, val kind: String, val text: String?, val pinned: Boolean, val pinnedAt: Long, val source: String?, val label: String?,
+  )
 
   // At most this many SQL pages per share query (10,000 rows), so one query stays bounded.
   const val PINNED_MAX_READS = 50
 
+  // What two copies of one number or address can differ in: spaces, line breaks and invisible marks.
+  private val GAPS = Regex("""[\s\p{Z}\p{Cf}]+""")
+  private fun solid(text: String) = text.replace(GAPS, "")
+
   /**
-   * One page of the pinned share after [sinceId]. Nexus reads an empty page as the end of the list and deletes what it kept beyond it, so a
+   * One page of the pinned share after [sinceId], without the clips that say the same as one of the [saved] texts. Nexus reads an empty page as the end of the list and deletes what it kept beyond it, so a
    * full SQL page that [pinnedRow] filters to nothing (only codes) is never served: the next SQL page is read instead. Empty means the table
    * really ended. Past [PINNED_MAX_READS] it throws, which Nexus reads as a failed read that deletes nothing.
    */
-  fun pinnedPage(sinceId: Long, fetch: (since: Long, limit: Int) -> List<StoredPin>): List<Array<Any?>> {
+  fun pinnedPage(sinceId: Long, saved: Collection<String>, fetch: (since: Long, limit: Int) -> List<StoredPin>): List<Array<Any?>> {
+    val withheld = saved.map(::solid).toSet()
     var since = sinceId
     repeat(PINNED_MAX_READS) {
       val batch = fetch(since, PINNED_MAX_ROWS)
-      val rows = batch.mapNotNull { pinnedRow(it.id, it.kind, it.text, it.pinned, it.pinnedAt, it.source) }
+      val rows = batch.filter { it.text == null || solid(it.text) !in withheld }.mapNotNull { pinnedRow(it.id, it.kind, it.text, it.pinned, it.pinnedAt, it.source, it.label) }
       if (rows.isNotEmpty() || batch.size < PINNED_MAX_ROWS) return rows
       since = batch.maxOf { it.id }
     }

@@ -85,6 +85,18 @@ class FixesTest {
     assertEquals(1, plan(made, first.day).done)
   }
 
+  @Test fun nothingIsLeftOnceEveryLoginIsFixedOrWaitsForItsSite() {
+    fun nothingLeft(v: Contents) = Fixes.nothingLeft(v, PasswordHealth.check(v.offered, emptySet()))
+    assertFalse(nothingLeft(Contents(vault, emptyMap())))
+    assertTrue(nothingLeft(Contents(mapOf("ok" to login("${strong}C3")), emptyMap())))
+    assertTrue(nothingLeft(Contents(emptyMap(), emptyMap())))
+    // A login that lost its new password still waits: it is finished from its own list, never chosen for a day.
+    val lost = mapOf("p" to login("kq8"), "p-old" to login("kq8"))
+    val waiting = Waiting("p-old", "kq8", "${strong}H8", "kq8", accepted = false)
+    assertTrue(nothingLeft(Contents(lost, mapOf("p" to waiting))))
+    assertFalse(nothingLeft(Contents(lost + ("z" to login("zq7")), mapOf("p" to waiting))))
+  }
+
   @Test fun aKeptOldPasswordIsNotCheckedItself() {
     val entries = mapOf("a" to login("${strong}D4"), "a-old" to login("${strong}A1"), "b" to login("${strong}A1"))
     val report = PasswordHealth.check(Contents(entries, mapOf("a" to Waiting("a-old", "${strong}A1", null, "${strong}D4", accepted = false))).offered, emptySet())

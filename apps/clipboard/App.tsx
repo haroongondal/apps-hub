@@ -5,6 +5,7 @@ import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, S
 import ClipboardCore, { type Clip } from 'clipboard-core';
 import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel, uncopiedNotice } from './src/rows';
 import { clipTodo, inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
+import { saveErrors, type SaveErrors } from './src/saved';
 import { PAUSE_CHOICES, isPaused, pausedText, pickerRows } from './src/pause';
 import { smartActions, type SmartAction } from './src/smart';
 import { SwipeToDelete } from './src/SwipeToDelete';
@@ -37,6 +38,8 @@ function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [apps, setApps] = useState<{ pkg: string; label: string }[]>([]);
   const [appQuery, setAppQuery] = useState('');
+  /** The open "Save with a name" sheet; `id` is the clip or saved text it was opened from, null for a new one. */
+  const [draft, setDraft] = useState<{ id: number | null; name: string; text: string; errors: SaveErrors } | null>(null);
   const [pending, setPending] = useState<Clip | null>(null);
   const pendingRef = useRef<Clip | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,6 +115,15 @@ function Home() {
     reload();
     setNotice({ text: clip.pinned ? 'Unpinned. It goes after the time you keep clips for.' : clip.kind === 'code' ? 'Pinned. A one-time code still goes after 10 minutes.' : 'Pinned. It stays until you delete it.', tone: 'ok' });
   };
+  const openDraft = (clip?: Clip) => setDraft({ id: clip?.id ?? null, name: clip?.label ?? '', text: clip?.text ?? '', errors: {} });
+  const saveDraft = () => {
+    if (!draft) return;
+    const outcome = ClipboardCore.saveText(draft.id, draft.name, draft.text);
+    if (outcome !== 'saved') return setDraft({ ...draft, errors: saveErrors(outcome) });
+    setDraft(null);
+    reload();
+    setNotice({ text: 'Saved. It comes first in the bubble and stays until you delete it.', tone: 'ok' });
+  };
   const changeKeep = (key: string) => {
     const days = Number(key);
     ClipboardCore.setRetentionDays(days);
@@ -169,10 +181,8 @@ function Home() {
     setPending(null);
   };
   const clearAll = () => {
-    // Drop the pending delete without committing it: the native clearAll must see that clip as the newest, so it is the one dismissed.
-    if (timer.current) clearTimeout(timer.current);
-    pendingRef.current = null;
-    setPending(null);
+    // A saved text waiting for Undo goes now: Clear all keeps saved texts, so it would come back.
+    commit();
     ClipboardCore.clearAll();
     reload();
     setNotice({ text: 'All clips cleared.', tone: 'ok' });
@@ -180,13 +190,14 @@ function Home() {
   const askClearAll = () =>
     confirmAction({
       title: 'Clear all clips?',
-      message: `This removes ${shown.length} saved ${shown.length === 1 ? 'clip' : 'clips'} from this phone. It can\u2019t be undone.`,
+      message: `This removes ${history.length} ${history.length === 1 ? 'clip' : 'clips'} from this phone, pinned ones too. Saved texts stay. It can\u2019t be undone.`,
       confirmLabel: 'Clear all',
       onConfirm: clearAll,
     });
 
   const now = Date.now();
   const shown = (searching ? found : clips).filter((clip) => clip.id !== pending?.id);
+  const history = shown.filter((clip) => !clip.label);
   const header = (
     <View style={{ paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.xl }}>
       <Header
@@ -219,7 +230,7 @@ function Home() {
         </Notice>
       ) : null}
       {pending ? (
-        <Notice action={<Button label="Undo" variant="secondary" size="sm" onPress={undo} />}>Clip deleted.</Notice>
+        <Notice action={<Button label="Undo" variant="secondary" size="sm" onPress={undo} />}>{pending.label ? 'Saved text deleted.' : 'Clip deleted.'}</Notice>
       ) : notice ? (
         <Notice tone={notice.tone}>{notice.text}</Notice>
       ) : null}
@@ -233,11 +244,12 @@ function Home() {
         autoCapitalize="none"
         clearButtonMode="while-editing"
       />
+      <Button label="New saved text" variant="secondary" size="sm" onPress={() => openDraft()} accessibilityHint="Keeps a text you type often under a name, first in the bubble" />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.xs, minHeight: 32 }}>
         <Text variant="caption" tone="muted" accessibilityRole="header">
           History
         </Text>
-        {shown.length > 0 && !searching ? <Button label="Clear all" variant="ghost" size="sm" tone="danger" onPress={askClearAll} /> : null}
+        {history.length > 0 && !searching ? <Button label="Clear all" variant="ghost" size="sm" tone="danger" onPress={askClearAll} /> : null}
       </View>
     </View>
   );
@@ -274,7 +286,10 @@ function Home() {
           // An IBAN keeps its own "Pay account" to-do; any other plain text clip gets its first 200 characters.
           const generic = smart.some((a) => a.todo) ? null : clipTodo(item);
           const inflow = smart.flatMap((a) => (a.todo ? [a.todo] : [])).concat(generic ? [generic] : []);
-          const pinLabel = item.pinned ? 'Unpin' : 'Pin';
+          const own = item.label
+            ? [{ name: 'edit', label: 'Edit', run: () => openDraft(item) }]
+            : [{ name: 'pin', label: item.pinned ? 'Unpin' : 'Pin', run: () => togglePin(item) }];
+          if (!item.label && item.kind === 'text' && item.text) own.push({ name: 'name', label: 'Save with a name', run: () => openDraft(item) });
           return (
             <GroupItem first={index === 0} last={index === shown.length - 1}>
               <SwipeToDelete
@@ -282,14 +297,14 @@ function Home() {
                 onPress={() => copy(item)}
                 onDelete={() => remove(item)}
                 actions={[
-                  { name: 'pin', label: pinLabel, run: () => togglePin(item) },
+                  ...own,
                   ...smart.map((a) => ({ name: a.kind, label: a.accessibilityLabel, run: () => runAction(a) })),
                   ...inflow.map((todo) => ({ name: 'inflow', label: 'Add to Inflow', run: () => addToInflow(todo) })),
                 ]}
               >
                 <Row
                   title={<Text numberOfLines={3}>{clipTitle(item)}</Text>}
-                  subtitle={clipSubtitle(item, now)}
+                  subtitle={<Text variant="meta" tone="muted" numberOfLines={3}>{clipSubtitle(item, now)}</Text>}
                   onPress={() => copy(item)}
                   leading={
                     item.thumb ? (
@@ -302,7 +317,7 @@ function Home() {
                       accessibilityLabel="More actions for this clip"
                       actions={[
                         { label: 'Copy', onPress: () => copy(item) },
-                        { label: pinLabel, onPress: () => togglePin(item) },
+                        ...own.map((a) => ({ label: a.label, onPress: a.run })),
                         ...smart.map((a) => ({ label: a.label, onPress: () => runAction(a) })),
                         ...inflow.map((todo) => ({ label: 'Add to Inflow', onPress: () => addToInflow(todo) })),
                         { label: 'Delete', onPress: () => remove(item) },
@@ -352,7 +367,7 @@ function Home() {
             accessibilityLabel="Keep clips for"
           />
           <Text variant="meta" tone="muted">
-            Pinned clips stay until you delete them, except a one-time code, which goes after 10 minutes.
+            Pinned clips and saved texts stay until you delete them, except a one-time code, which goes after 10 minutes.
           </Text>
         </View>
         <Group title="Saving">
@@ -374,7 +389,7 @@ function Home() {
         <Group title="Other apps">
           <Row
             title="Let Nexus read my pinned clips"
-            subtitle="Nexus can read the clips you pinned, and may send them to AI when you turn on Ask my life. Clips that apps mark as passwords, one-time codes and pictures never go. Don't pin a password."
+            subtitle="Nexus can read the clips you pinned, and may send them to AI when you turn on Ask my life. Saved texts, clips that apps mark as passwords, one-time codes and pictures never go. Don't pin a password."
             trailing={
               <Switch
                 value={nexusPinned}
@@ -408,6 +423,25 @@ function Home() {
             ))}
           </View>
         </Sheet>
+      </Sheet>
+      <Sheet visible={draft !== null} onClose={() => setDraft(null)} title={draft?.id ? 'Saved text' : 'New saved text'} doneLabel="Save" onDone={saveDraft}>
+        {draft ? (
+          <>
+            <Field label="Name" value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} error={draft.errors.name} placeholder="Home address" maxLength={40} />
+            <Field
+              label="Text"
+              value={draft.text}
+              onChangeText={(text) => setDraft({ ...draft, text })}
+              error={draft.errors.text}
+              hint="Up to 2,000 characters. A PIN or any number of 4 to 8 digits is never kept."
+              multiline
+              style={{ minHeight: 120, textAlignVertical: 'top', paddingVertical: space.md }}
+            />
+            <Text variant="meta" tone="muted">
+              It stays until you delete it. It is kept only on this phone, with no backup, and is never shared with Nexus.
+            </Text>
+          </>
+        ) : null}
       </Sheet>
     </Screen>
   );

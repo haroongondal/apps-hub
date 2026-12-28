@@ -32,11 +32,19 @@ object BubblePlace {
   fun panelStale(openedW: Int, openedH: Int, screenW: Int, screenH: Int): Boolean = openedW != screenW || openedH != screenH
 
   /**
-   * The rows the bubble's list shows: the first [limit] text clips in list order (pinned first, then newest). Filtering after a cut of
+   * The rows the bubble's list shows: the first [limit] text rows in list order (saved texts, pinned clips, then newest). Filtering after a cut of
    * [limit] rows of every kind left the list short, or empty with "Nothing to paste yet", when images, passwords or codes came first.
    */
   fun <T> panelRows(rows: Sequence<T>, kindOf: (T) -> String, limit: Int): List<T> =
     rows.filter { kindOf(it) == ClipKind.TEXT.id }.take(limit.coerceAtLeast(0)).toList()
+
+  /** The heading above row [index] of the list when its first [saved] rows are saved texts; with none the list has no headings. */
+  fun heading(index: Int, saved: Int): String? = when {
+    saved == 0 -> null
+    index == 0 -> "Saved texts"
+    index == saved -> "Recent clips"
+    else -> null
+  }
 
   /** Any direction past the slop starts a drag; the row swipe is sideways only, the bubble goes anywhere. */
   fun isDrag(dxFinger: Float, dyFinger: Float, slop: Int) = abs(dxFinger) > slop || abs(dyFinger) > slop
