@@ -8,7 +8,7 @@ import { chunkSegments, splitText } from './chunk.ts';
 import { cleanExtraction, joinExtractions, normLabel } from './extraction.ts';
 import { composeMinutes, minutesFingerprint, minutesSegments, type Minutes, type MinutesChat, type MinutesOptions, type SavedMinutes } from './minutes.ts';
 import { hashText, joinNeighbours, pack, runParts, type PartStore } from './parts.ts';
-import { isProfileQuestion, LIFE_AREAS, normaliseCitations, wantsCvs, type AskContext } from './profile.ts';
+import { isProfileQuestion, LIFE_AREAS, normaliseCitations, plainAnswer, wantsCvs, type AskContext } from './profile.ts';
 import { KNOWLEDGE_STEPS } from './schema.ts';
 import { sourceLabel } from './sources.ts';
 import { AiError, BOUNDED_PAUSE, MAX_PAUSES, PAUSING, type AiErrorKind, type AiPort, type ContentPort, type Extraction, type Locator, type Segment } from './types.ts';
@@ -748,7 +748,7 @@ export class Knowledge {
     const lines = fitted.map((f) => f.line);
     if (!sources.length) return { text: 'Nothing in your library matches that yet.', citations: [] };
 
-    const text = normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about: profile ? ctx.about : undefined }));
+    const text = plainAnswer(normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about: profile ? ctx.about : undefined })));
     const cited: number[] = [];
     for (const m of text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
       for (const n of m[1].split(',').map(Number)) if (n >= 1 && n <= sources.length && !cited.includes(n)) cited.push(n);

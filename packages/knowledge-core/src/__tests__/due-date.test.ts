@@ -249,3 +249,23 @@ test('any text is read without an error, and a sure answer is one real time from
     if (got.sure) assert.ok(got.choices.length === 1 && got.choices[0] >= new Date(2026, 11, 27).getTime(), text);
   }
 });
+
+test('dates are read on the phone too, where matchAll gives its matches no named groups', () => {
+  // Hermes leaves .groups out of a matchAll match (exec has it), which crashed the page of every item with a date in it.
+  const real = String.prototype.matchAll;
+  const texts = ['Confirm the order tomorrow', 'Send the date tonight', 'in 3 days', 'Book him for 9 January at 3 pm', 'by 05/01/2027', 'on Friday at 11', 'by the 30th', '5 to 9 January', 'January 5 or 6'];
+  const said = new Date(2026, 11, 28, 12).getTime();
+  const here = texts.map((t) => readDue(t, said));
+  String.prototype.matchAll = function* (this: string, re: RegExp) {
+    for (const m of real.call(this, re)) {
+      delete m.groups;
+      yield m;
+    }
+  } as typeof real;
+  try {
+    assert.deepEqual(texts.map((t) => readDue(t, said)), here);
+  } finally {
+    String.prototype.matchAll = real;
+  }
+  assert.ok(here.every((r) => r.choices.length > 0));
+});

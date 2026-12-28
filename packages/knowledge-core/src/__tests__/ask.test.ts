@@ -45,6 +45,16 @@ test('Ask cites the matching page and pulls a linked idea from another item', as
   );
 });
 
+test('Ask shows plain text when the model marks words bold, and still cites', async () => {
+  const { kn, ai, add, drain } = await setup();
+  await add('Letter', [{ text: 'the plot is number 10 in street 3', locator: { page: 3 } }], 'pdf');
+  await drain();
+  ai.onAnswer = () => 'The plot is **number 10, street 3**[1]';
+  const answer = await kn.ask('which plot is ours');
+  assert.equal(answer.text, 'The plot is number 10, street 3[1]');
+  assert.equal(answer.citations.length, 1);
+});
+
 test('Ask with an empty library answers without calling the model', async () => {
   const { kn, ai } = await setup();
   const answer = await kn.ask('anything');

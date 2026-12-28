@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { answerMessages } from '../prompts.ts';
-import { isProfileQuestion, normaliseCitations, wantsCvs } from '../profile.ts';
+import { isProfileQuestion, normaliseCitations, plainAnswer, wantsCvs } from '../profile.ts';
 import { setup } from './helpers.ts';
 
 test('broad questions about the owner are profile questions; specific ones are not', () => {
@@ -73,4 +73,11 @@ test('a profile question over an empty library still answers without calling the
   const { kn, ai } = await setup();
   assert.deepEqual((await kn.ask('what do you know about me')).citations, []);
   assert.equal(ai.calls.answer, 0);
+});
+
+test('an answer loses the bold and heading marks a model adds, and keeps every star of its own', () => {
+  assert.equal(plainAnswer('The plot is **Plot No 10, Street No 3**[5]'), 'The plot is Plot No 10, Street No 3[5]');
+  assert.equal(plainAnswer('## Summary\n**One** and **two**.\n### More'), 'Summary\nOne and two.\nMore');
+  assert.equal(plainAnswer('Dial ***777#** for offers'), 'Dial *777# for offers');
+  for (const same of ['Dial *303*20# or *699*5*2#', '3 * 4 ** 2', '* milk\n* eggs', 'a ** b ** c', '#1 on the list', 'open **', '****']) assert.equal(plainAnswer(same), same);
 });
