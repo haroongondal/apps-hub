@@ -16,6 +16,8 @@ export interface Status {
   // Card expiry dates for sibling apps: off by default; expiryNames shows card names instead of "Card".
   expiryShare: boolean;
   expiryNames: boolean;
+  // The daily reminder for "Fix 5 today": off by default; blocked: on, but the phone shows no notifications from Strongroom.
+  fixReminder: 'off' | 'on' | 'blocked';
 }
 
 export interface Row {
@@ -296,6 +298,11 @@ export interface StrongroomVaultApi {
   passwordCheck(): Promise<HealthReport>;
   // The same check, with the five to fix today. The choice holds for the day, so fixing one never reshuffles the rest.
   fixToday(): Promise<FixToday>;
+  // One notification a day around the time fixToday was last called, never at night, and none on a day it was called or while nothing is left.
+  // It names no login and no count. Ask for POST_NOTIFICATIONS first: without it nothing shows (Status.fixReminder is then blocked).
+  setFixReminder(on: boolean): void;
+  // True once, within five minutes of a tap on that notification: open the list, but only when the vault is unlocked.
+  takeReminderTap(): boolean;
   // Not today: another login takes its place, and it can be chosen again tomorrow.
   skipFix(id: string): void;
   // Makes a password as generatePassword does and saves it in the login, keeping the old one as a login of its own and the new one once more on

@@ -49,8 +49,11 @@
   .annot.draw { left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
   .annot.draw polyline { pointer-events:stroke; }
   .annot.sel { outline:2px solid var(--c-accent) !important; }
+  /* a selected picture's corner: a finger-sized target around a small dot, centred on the corner */
+  .grip { position:absolute; width:calc(44px / var(--fit)); height:calc(44px / var(--fit)); transform:translate(-50%,-50%); display:grid; place-items:center; }
+  .grip::before { content:''; width:calc(16px / var(--fit)); height:calc(16px / var(--fit)); border-radius:50%; background:var(--c-accent); border:calc(2px / var(--fit)) solid var(--c-surface); }
   .annot.draw.sel polyline { filter:drop-shadow(0 0 2px var(--c-accent)); }
-  body[data-tool="draw"] .layer, body[data-tool="highlight"] .layer, body[data-tool="whiteout"] .layer, body[data-tool="blackout"] .layer, body[data-tool="image"] .layer { cursor:crosshair; }
+  body[data-tool="draw"] .layer, body[data-tool="highlight"] .layer, body[data-tool="whiteout"] .layer, body[data-tool="blackout"] .layer, body[data-tool="image"] .layer, body[data-tool="sign"] .layer { cursor:crosshair; }
   body[data-tool="edittext"] .layer { cursor:text; }
   .tbox { position:absolute; white-space:pre; color:transparent; outline:1px solid transparent; }
   body[data-tool="edittext"] .tbox:hover { outline-color:var(--c-accent); }
@@ -83,6 +86,16 @@
     z-index:40; max-width:80vw; padding:10px 16px; border-radius:var(--radius-control); background:var(--c-text); color:var(--c-bg);
     box-shadow:0 8px 24px -8px rgb(0 0 0 / .4); opacity:0; transition:opacity .18s ease, transform .18s ease; pointer-events:none; }
   #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  /* The signature field: under the toast, so what went wrong shows over it. White like the paper it stands for. */
+  #signWrap { position:fixed; inset:0; z-index:30; display:flex; align-items:flex-end; justify-content:center; background:rgb(0 0 0 / .45); }
+  #signWrap[hidden] { display:none; }
+  #signPad { width:min(640px, 100% - 24px); max-height:calc(100% - 24px); overflow-y:auto; margin-bottom:calc(12px + env(safe-area-inset-bottom)); padding:var(--space-lg);
+    display:flex; flex-direction:column; gap:var(--space-md); }
+  #signPad p { margin:0; }
+  #signField { width:100%; aspect-ratio:2; background:#fff; border:1px solid var(--c-line); border-radius:var(--radius-control); touch-action:none; }
+  #signPad > div { display:flex; gap:var(--space-sm); }
+  #signPad > div .ui-btn { flex:1; }
+  button[data-tool="sign"] { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   #sheetWrap { position:fixed; inset:0; z-index:60; display:flex; align-items:flex-end; justify-content:center; background:rgb(0 0 0 / .45); }
   #sheetWrap[hidden] { display:none; }
   #sheet { width:min(420px, 100% - 24px); margin-bottom:calc(12px + env(safe-area-inset-bottom)); padding:var(--space-lg); }
@@ -102,6 +115,7 @@
 </main></div></div>
 <div id="dock">
   <p id="toolHint" class="hint" role="status" hidden>Black out removes the text under the box when you save.</p>
+  <p id="signHint" class="hint" role="status" hidden>Tap the page where your signature goes. Hold Sign to change or delete it.</p>
   <nav class="strip" id="context" aria-label="Document">
     <label class="field" title="Colour"><span class="sr">Colour</span><input id="color" type="color" value="#000000"></label>
     <label class="field">Size <input id="size" class="ui-input" type="number" min="1" max="200" value="14"></label>
@@ -120,6 +134,7 @@
     <button class="ui-btn ui-btn--ghost" data-tool="whiteout">White-out</button>
     <button class="ui-btn ui-btn--ghost" data-tool="blackout">Black out</button>
     <button class="ui-btn ui-btn--ghost" data-tool="image">Image</button>
+    <button class="ui-btn ui-btn--ghost" data-tool="sign" title="Put your signature on the page. Hold to change or delete it">Sign</button>
     <span class="ui-sep"></span>
     <button class="ui-btn ui-btn--ghost ui-btn--icon" id="undo" title="Undo last add" aria-label="Undo last add">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
@@ -130,6 +145,15 @@
   </nav>
 </div>
 <div id="toast" role="status"></div>
+<div id="signWrap" hidden>
+  <div id="signPad" class="ui-sheet" role="dialog" aria-modal="true" aria-labelledby="signTitle">
+    <h2 id="signTitle" class="ui-heading">Draw your signature</h2>
+    <canvas id="signField" width="1200" height="600" role="img" aria-label="White field to draw your signature in with a finger"></canvas>
+    <p class="ui-muted">This is a picture of your signature, not a digital signature that proves who signed. It stays on this phone and opens only with your fingerprint.</p>
+    <div><button class="ui-btn" id="signPhoto">Use a photo</button><button class="ui-btn" id="signClear">Clear</button></div>
+    <div><button class="ui-btn ui-btn--lg" id="signCancel">Cancel</button><button class="ui-btn ui-btn--primary ui-btn--lg" id="signSave">Save signature</button></div>
+  </div>
+</div>
 <div id="sheetWrap" hidden>
   <div id="sheet" class="ui-sheet" role="dialog" aria-modal="true" aria-labelledby="sheetMsg">
     <p id="sheetMsg"></p>
@@ -146,6 +170,7 @@
 <script src="redact.js"></script>
 <script src="pages.js"></script>
 <script src="arabic-text.js"></script>
+<script src="sign.js"></script>
 <script src="core.js"></script>
 <script>
 // Mobile adapter: WKWebView implements no JS alert/confirm, so the page talks to
@@ -184,17 +209,23 @@ const b64 = b => {
   return btoa(s);
 };
 
+const signCommand = pdfEditorSign.pad(post, toast);
 const mobileAdapter = {
-  savePdf(bytes, name) { post({ type: 'save', name, base64: b64(bytes) }); },
+  savePdf(bytes, name, id) { post({ type: 'save', id, name, base64: b64(bytes) }); },
   pickPdf(append) { post({ type: 'pickPdf', append: !!append }); },
   pickImage(pageIndex, x, y) { post({ type: 'pickImage', pageIndex, x, y }); },
+  sign(pageIndex, x, y) { post({ type: 'sign', pageIndex, x, y }); },
+  command: signCommand,
   alert(message) { toast(message); },
   confirm(message) { return confirmSheet(message); },
   emitDocumentLoaded(info) { post({ type: 'documentLoaded', ...info }); },
   emitDocInfo(info) { post({ type: 'docInfo', ...info, thumb: info.thumb && info.thumb.split(',')[1] }); },
-  supports: { dragDrop: false, keyboard: false, fileInputs: false, openFailureShown: true },
+  supports: { dragDrop: false, keyboard: false, fileInputs: false, openFailureShown: true, resize: true, answersSave: true },
 };
 pdfEditorShell(mobileAdapter);
+const signTool = document.querySelector('button[data-tool="sign"]');
+signTool.addEventListener('click', () => post({ type: 'signTool', held: false }));
+pdfEditorSign.onHold(signTool, () => post({ type: 'signTool', held: true }));
 document.querySelector('#docopen').onclick = () => mobileAdapter.pickPdf(false);
 document.querySelector('#docadd').onclick = () => mobileAdapter.pickPdf(true);
 document.querySelector('#emptyOpen').onclick = () => mobileAdapter.pickPdf(false);

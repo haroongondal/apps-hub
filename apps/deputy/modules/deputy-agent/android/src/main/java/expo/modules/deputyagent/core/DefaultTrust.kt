@@ -4,6 +4,8 @@ package expo.modules.deputyagent.core
 object DefaultTrust {
   private val BLOCKED = setOf(
     "com.haroon.store", "com.haroon.strongroom",
+    // Its clips and saved texts, such as account numbers, must never leave the phone.
+    "com.haroon.clipboard",
     "com.android.packageinstaller", "com.google.android.packageinstaller", "com.miui.packageinstaller",
     "com.x8bit.bitwarden", "com.bitwarden.authenticator", "com.agilebits.onepassword", "com.lastpass.lpandroid",
     "com.dashlane", "proton.android.pass", "keepass2android.keepass2android", "com.kunzisoft.keepass.free",

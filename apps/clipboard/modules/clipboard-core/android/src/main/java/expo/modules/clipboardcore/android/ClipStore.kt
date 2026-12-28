@@ -14,6 +14,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import androidx.core.content.FileProvider
 import expo.modules.clipboardcore.core.BubblePlace
 import expo.modules.clipboardcore.core.CaptureGate
@@ -25,6 +26,7 @@ import expo.modules.clipboardcore.core.ClipSearch
 import expo.modules.clipboardcore.core.Expiry
 import expo.modules.clipboardcore.core.ImageClip
 import expo.modules.clipboardcore.core.ListedSpells
+import expo.modules.clipboardcore.core.SavedText
 import expo.modules.clipboardcore.core.SharedText
 import java.io.File
 import java.io.InputStream
@@ -59,10 +61,12 @@ data class Clip(
   val pinned: Boolean,
   /** An image clip's thumbnail as a file:// address inside this app, or null. */
   val thumb: String? = null,
+  /** The name of a saved text; null for a clip. */
+  val label: String? = null,
 ) {
   fun toMap() = mapOf(
     "id" to id, "at" to at, "kind" to kind, "text" to text, "mime" to mime,
-    "source" to source, "via" to via, "grabMs" to grabMs, "pinned" to pinned, "thumb" to thumb,
+    "source" to source, "via" to via, "grabMs" to grabMs, "pinned" to pinned, "thumb" to thumb, "label" to label,
   )
 }
 
@@ -173,7 +177,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   /** True when [tmp] holds the same picture as the newest clip: an app such as Chrome gives each copy a new address, so [CaptureGate] can't tell. */
   private fun isNewestImage(tmp: File): Boolean {
-    val id = readableDatabase.rawQuery("SELECT id, kind FROM clips ORDER BY at DESC, id DESC LIMIT 1", null).use { c ->
+    val id = readableDatabase.rawQuery(ClipSchema.NEWEST, null).use { c ->
       if (c.moveToFirst() && c.getString(1) == ClipKind.IMAGE.id) c.getLong(0) else null
     } ?: return false
     val newest = File(imageDir(), ImageClip.fileName(id))
@@ -249,7 +253,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
 
   private fun clipRow(c: Cursor): Clip {
     val clip = Clip(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
-      c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0)
+      c.getString(6), if (c.isNull(7)) null else c.getLong(7), c.getInt(8) != 0, label = c.getString(9))
     return if (clip.kind == ClipKind.IMAGE.id) clip.copy(thumb = thumbOf(clip.id)) else clip
   }
 
@@ -273,9 +277,9 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val db = writableDatabase
     return (if (prepared.text == null) {
       if (lastFingerprint != prepared.fingerprint) return null
-      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text IS NULL ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id))
+      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text IS NULL AND ${ClipSchema.HISTORY} ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id))
     } else {
-      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text = ? ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id, prepared.text))
+      db.rawQuery("SELECT id FROM clips WHERE kind = ? AND text = ? AND ${ClipSchema.HISTORY} ORDER BY at DESC, id DESC LIMIT 1", arrayOf(prepared.kind.id, prepared.text))
     }).use { c -> if (c.moveToFirst()) c.getLong(0) else null }
   }
 
@@ -299,12 +303,12 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     val db = writableDatabase
     prune(db)
     if (!kind.hidden) {
-      db.rawQuery("SELECT kind, text FROM clips ORDER BY at DESC, id DESC LIMIT 1", null).use { c ->
-        if (c.moveToFirst() && c.getString(0) == kind.id && c.getString(1) == text) return 0L
+      db.rawQuery(ClipSchema.NEWEST, null).use { c ->
+        if (c.moveToFirst() && c.getString(1) == kind.id && c.getString(2) == text) return 0L
       }
     }
     // addId and the sweep are both @Synchronized on the store, so the sweep never sees a row whose file is still coming.
-    val id = db.insert("clips", null, ContentValues().apply {
+    val row = ContentValues().apply {
       put("at", System.currentTimeMillis())
       put("kind", kind.id)
       put("text", text)
@@ -313,7 +317,9 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
       put("via", via)
       put("grab_ms", grabMs)
       if (afterInsert != null) put("has_file", 1)
-    })
+    }
+    // Not insert(): when it fails (a full disk) it writes the clip to the system log.
+    val id = runCatching { db.insertOrThrow("clips", null, row) }.getOrDefault(-1L)
     if (id <= 0L) {
       lastFingerprint = null
       return -1L
@@ -336,35 +342,32 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     deleteImageFiles(listOf(id))
   }
 
-  /** Deletes every clip, like [remove]. */
+  /** Deletes every clip, like [remove]. Saved texts stay; each goes only by its own [remove]. */
   @Synchronized
   fun clearAll() {
     lastFingerprint = null
-    writableDatabase.delete("clips", null, null)
+    writableDatabase.delete("clips", ClipSchema.HISTORY, null)
     imageDir().deleteRecursively()
     tmpDir().deleteRecursively()
     thumbDir().deleteRecursively()
   }
 
-  /** The bubble's list: the first [limit] text clips, pinned first, then newest. Reads only as many rows as it needs. */
+  /** The bubble's list: the first [limit] saved texts and text clips, in the order of [ClipSchema.ORDER]. Reads only as many rows as it needs. */
   @Synchronized
   fun recentText(limit: Int): List<Clip> {
     val db = writableDatabase
     prune(db)
-    return db.rawQuery("SELECT id, at, kind, text, mime, source, via, grab_ms, pinned FROM clips ORDER BY pinned DESC, at DESC, id DESC", null).use { c ->
+    return db.rawQuery("${ClipSchema.ROWS} ${ClipSchema.ORDER}", null).use { c ->
       BubblePlace.panelRows(generateSequence { if (c.moveToNext()) clipRow(c) else null }, { it.kind }, limit)
     }
   }
 
-  /** Pinned clips first, then newest first. Expired clips are deleted before reading. */
+  /** Saved texts first, then pinned clips, then newest first. Expired clips are deleted before reading. */
   @Synchronized
   fun recent(limit: Int): List<Clip> {
     val db = writableDatabase
     prune(db)
-    return db.rawQuery(
-      "SELECT id, at, kind, text, mime, source, via, grab_ms, pinned FROM clips ORDER BY pinned DESC, at DESC, id DESC LIMIT ?",
-      arrayOf(limit.toString()),
-    ).use { c ->
+    return db.rawQuery("${ClipSchema.ROWS} ${ClipSchema.ORDER} LIMIT ?", arrayOf(limit.toString())).use { c ->
       buildList {
         while (c.moveToNext()) {
           add(clipRow(c))
@@ -374,7 +377,7 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   }
 
   /**
-   * Text clips whose folded text holds every word of [query], pinned first then newest, one page. Matching is in Kotlin ([ClipSearch]),
+   * Saved texts (by name or text) and text clips whose folded text holds every word of [query], in the order of [recent], one page. Matching is in Kotlin ([ClipSearch]),
    * so Arabic and Urdu spellings meet; the table and its columns are unchanged. Expired clips are deleted before reading.
    */
   @Synchronized
@@ -386,12 +389,12 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     var skip = offset.coerceAtLeast(0)
     val max = ClipSearch.clampLimit(limit)
     return db.rawQuery(
-      "SELECT id, at, kind, text, mime, source, via, grab_ms, pinned FROM clips WHERE kind = 'text' AND text IS NOT NULL ORDER BY pinned DESC, at DESC, id DESC",
+      "${ClipSchema.ROWS} WHERE kind = 'text' AND text IS NOT NULL ${ClipSchema.ORDER}",
       null,
     ).use { c ->
       buildList {
         while (size < max && c.moveToNext()) {
-          if (!ClipSearch.matches(c.getString(3), words)) continue
+          if (!ClipSearch.matches(ClipSearch.searched(c.getString(9), c.getString(3)), words)) continue
           if (skip > 0) { skip--; continue }
           add(clipRow(c))
         }
@@ -402,22 +405,62 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
   @Synchronized
   fun setPinned(id: Long, pinned: Boolean) {
     val values = ContentValues().apply { Expiry.pinColumns(pinned, System.currentTimeMillis()).forEach { (k, v) -> put(k, v) } }
-    writableDatabase.update("clips", values, "id = ?", arrayOf(id.toString()))
+    // A saved text stays pinned until it is deleted.
+    writableDatabase.update("clips", values, "id = ? AND ${ClipSchema.HISTORY}", arrayOf(id.toString()))
+  }
+
+  /**
+   * Keeps [text] under [name] until the owner deletes it. [id] is the clip to name, which leaves the history, or the saved text to change; null
+   * for a new one, and one that went while its name was typed is saved as new. The owner typed or chose this text here, so neither the pause nor
+   * the never-save list is asked, and neither changes.
+   */
+  @Synchronized
+  fun saveText(id: Long?, name: String, text: String): SavedText {
+    val ready = SavedText.check(name, text)
+    if (ready != SavedText.SAVED) return ready
+    val now = System.currentTimeMillis()
+    val db = writableDatabase
+    val changed = db.compileStatement(ClipSchema.SAVE).use { s ->
+      s.bindString(1, name.trim())
+      s.bindString(2, text)
+      s.bindLong(3, now)
+      s.bindLong(4, id ?: 0L)
+      s.executeUpdateDelete()
+    }
+    if (changed > 0) {
+      // As after a delete: the next copy of this text is a new clip.
+      lastFingerprint = null
+      return SavedText.SAVED
+    }
+    // Throws when it cannot, as the update above does; the module answers "failed". insert() would write the text to the system log.
+    val added = db.insertOrThrow("clips", null, ContentValues().apply {
+      put("at", now)
+      put("kind", ClipKind.TEXT.id)
+      put("text", text)
+      put("via", "typed")
+      put("pinned", 1)
+      put("pinned_at", now)
+      put("label", name.trim())
+    })
+    return if (added > 0L) SavedText.SAVED else SavedText.FAILED
   }
 
   // Read-only: no prune here, so a share query never writes (the app deletes expired rows, a read does not).
   @Synchronized
-  fun pinnedRows(sinceId: Long): List<Array<Any?>> = ClipLinks.pinnedPage(sinceId) { since, limit ->
-    readableDatabase.rawQuery(
-      "SELECT id, kind, text, pinned, COALESCE(pinned_at, at), source FROM clips " +
-        "WHERE pinned = 1 AND kind = 'text' AND text IS NOT NULL AND id > ? ORDER BY id ASC LIMIT ?",
-      arrayOf(since.toString(), limit.toString()),
-    ).use { c ->
+  fun pinnedRows(sinceId: Long): List<Array<Any?>> = ClipLinks.pinnedPage(sinceId, savedTexts()) { since, limit ->
+    readableDatabase.rawQuery(ClipSchema.PINNED, arrayOf(since.toString(), limit.toString())).use { c ->
       buildList {
-        while (c.moveToNext()) add(ClipLinks.StoredPin(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) != 0, c.getLong(4), c.getString(5)))
+        while (c.moveToNext()) {
+          add(ClipLinks.StoredPin(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) != 0, c.getLong(4), c.getString(5), c.getString(6)))
+        }
       }
     }
   }
+
+  private fun savedTexts(): List<String> =
+    readableDatabase.rawQuery("SELECT text FROM clips WHERE label IS NOT NULL AND text IS NOT NULL", null).use { c ->
+      buildList { while (c.moveToNext()) add(c.getString(0)) }
+    }
 
   fun nexusReadsPinned(): Boolean = prefs.getBoolean(NEXUS_PINNED, false)
 
@@ -609,16 +652,24 @@ class ClipStore private constructor(context: Context) : SQLiteOpenHelper(context
     }
   }
 
-  /** The clip's text, moved to the top, or null when it has none to put back (hidden, image, file). */
+  /**
+   * The clip's text for [put], moved to the top, or null when it has none to put back (hidden, image, file). A saved text keeps its place, and is
+   * marked sensitive so the phone's copy preview and other keyboards' histories do not show or keep it.
+   */
   @Synchronized
-  fun reuse(id: Long): String? {
+  fun reuse(id: Long): ClipData? {
     val db = writableDatabase
-    val text = db.rawQuery("SELECT text FROM clips WHERE id = ? AND kind = 'text'", arrayOf(id.toString())).use { c ->
-      if (c.moveToFirst()) c.getString(0) else null
+    val (text, saved) = db.rawQuery("SELECT text, label IS NOT NULL FROM clips WHERE id = ? AND kind = 'text' AND text IS NOT NULL", arrayOf(id.toString())).use { c ->
+      if (c.moveToFirst()) c.getString(0) to (c.getInt(1) != 0) else null
     } ?: return null
+    val clip = ClipData.newPlainText("Clipboard", text)
+    if (saved) {
+      clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+      return clip
+    }
     db.update("clips", ContentValues().apply { put("at", System.currentTimeMillis()) }, "id = ?", arrayOf(id.toString()))
     lastFingerprint = text.hashCode()
-    return text
+    return clip
   }
 
   /**

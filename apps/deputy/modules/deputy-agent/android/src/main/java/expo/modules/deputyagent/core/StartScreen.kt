@@ -57,7 +57,7 @@ class StartScreen(private val aboutStart: Boolean) {
     const val OPENED = "Opened "
 
     // A bar at the top or bottom (a camera cut-out, a letterboxed app) still counts; half a split screen doesn't.
-    private fun fills(b: Bounds, view: Bounds) = b.left <= view.left && b.right >= view.right && (b.bottom - b.top) * 10 >= (view.bottom - view.top) * 9
+    fun fills(b: Bounds, view: Bounds) = b.left <= view.left && b.right >= view.right && (b.bottom - b.top) * 10 >= (view.bottom - view.top) * 9
 
     const val NOTE = "\nThis screen isn't shown to you, because Deputy didn't open it for this task. Open the app the task needs with open_app, open_link, " +
       "open_chat or open_settings, wait if it is still opening, or use a tool that needs no screen. If the app you opened should be here by now, its lock or a permission prompt " +

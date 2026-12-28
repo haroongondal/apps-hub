@@ -69,20 +69,21 @@ test('requestText says why a request failed: kind, HTTP status and whether the o
   const time = now - 10_000;
   assert.equal(
     requestText({ job: 'chat', service: 'groq', time, error: 'bad_request', code: 413 }, now),
-    'Chat with Groq failed: request rejected (HTTP 413). Used just now',
+    'Chat with Groq failed just now: request rejected (HTTP 413)',
   );
-  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'too_large', code: 413 }, now), 'Chat with Groq failed: request too long (HTTP 413). Used just now');
+  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'too_large', code: 413 }, now), 'Chat with Groq failed just now: request too long (HTTP 413)');
   assert.equal(
     requestText({ job: 'chat', service: 'gemini', time, error: 'server', code: 503, fellBack: true }, now),
-    'Chat with Gemini failed: service error (HTTP 503), other service tried too. Used just now',
+    'Chat with Gemini failed just now: service error (HTTP 503), other service tried too',
   );
   assert.equal(
     requestText({ job: 'embed', service: 'gemini', time, error: 'server', code: 200, detail: 'fields data, data 1 of 8 texts' }, now),
-    'Embeddings with Gemini failed: service error (HTTP 200), fields data, data 1 of 8 texts. Used just now',
+    'Embeddings with Gemini failed just now: service error (HTTP 200), fields data, data 1 of 8 texts',
   );
-  assert.equal(requestText({ job: 'embed', service: 'gemini', time, error: 'offline' }, now), 'Embeddings with Gemini failed: no connection. Used just now');
-  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'dropped' }, now), 'Chat with Groq failed: connection lost. Used just now');
-  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'something_new' }, now), 'Chat with Groq failed: unexpected error. Used just now');
+  assert.equal(requestText({ job: 'embed', service: 'gemini', time, error: 'offline' }, now), 'Embeddings with Gemini failed just now: no connection');
+  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'dropped' }, now), 'Chat with Groq failed just now: connection lost');
+  assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'something_new' }, now), 'Chat with Groq failed just now: unexpected error');
+  assert.equal(requestText({ job: 'chat', service: 'groq', time: now - 5 * 60_000, error: 'timeout' }, now), 'Chat with Groq failed 5 min ago: timed out');
 });
 
 test('keyHealthText names ok, limited with a clock time, refused and unknown', () => {

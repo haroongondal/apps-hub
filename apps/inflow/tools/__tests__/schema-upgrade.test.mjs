@@ -61,13 +61,13 @@ const V6_RENAME = /internal const val V6_RENAME = "([^"]+)"/.exec(migration)[1];
 const V6_CLEAR_IN = /internal val V6_CLEAR_IN = "([^"]+)\$\{Categories\.IN\.joinToString \{ "\?" \}\}\)"/.exec(migration)[1] + `${IN.map(() => '?').join(', ')})`;
 
 test('the reader sees every schema list and ensureSchema runs each once, in order, inside one transaction', () => {
-  assert.equal(VERSION, 13);
+  assert.equal(VERSION, 14);
   assert.equal(RENAMED.length, 3);
   for (let v = 1; v <= VERSION; v++) assert.ok(SCHEMA[v].length > 0, `SCHEMA_V${v}`);
   const body = migration.slice(migration.indexOf('fun upgrade('));
   const steps = [...body.matchAll(/if \(db\.version < (\d+)\)[^\n]*\n?\s*(?:\{\s*)?InflowSchema\.SCHEMA_V(\d+)\.forEach \{ db\.exec\(it\) \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
   assert.deepEqual(steps, Array.from({ length: VERSION }, (_, i) => [i + 1, i + 1]));
-  assert.ok(body.indexOf('db.version = SCHEMA_VERSION') > body.indexOf('SCHEMA_V13.forEach'));
+  assert.ok(body.indexOf('db.version = SCHEMA_VERSION') > body.indexOf('SCHEMA_V14.forEach'));
   assert.match(body, /if \(db\.version < 6\) \{\s*InflowSchema\.SCHEMA_V6\.forEach \{ db\.exec\(it\) \}\s*migrateCategories\(db\)/);
   // ensureSchema holds the one transaction around the whole upgrade.
   const ensure = store.slice(store.indexOf('private fun ensureSchema'));
@@ -149,6 +149,7 @@ const FILL = {
   11: ["INSERT INTO receipt_links(txn_id, nexus_item, linked_at) VALUES (1, 'r0000000000000rr', 1764500000000)"],
   12: [],
   13: [],
+  14: ["INSERT INTO person_rules(person, category, since) VALUES ('example person', 'Family', 1764500000000)", 'UPDATE txns SET asked = 1, by_rule = 1 WHERE id = 1'],
 };
 
 // The meta key the v12 step writes must be the one SearchRefold reads.
@@ -236,11 +237,14 @@ for (let from = 1; from <= VERSION; from++) {
     if (from >= 8) assert.equal(one(db, "SELECT state FROM suggestions WHERE dedupe_key = 'reply:5'").state, 'WAITING');
     if (from >= 10) assert.equal(one(db, 'SELECT note FROM journal').note, 'نیند اچھی آئی');
     if (from >= 11) assert.equal(one(db, 'SELECT nexus_item FROM receipt_links WHERE txn_id = 1').nexus_item, 'r0000000000000rr');
+    // v14: no payment was asked about or sorted by a remembered person before there was such a thing.
+    assert.deepEqual(rows(db, 'SELECT DISTINCT asked, by_rule FROM txns ORDER BY id'), from < 2 ? [] : from < 14 ? [{ asked: 0, by_rule: 0 }] : [{ asked: 1, by_rule: 1 }, { asked: 0, by_rule: 0 }]);
+    if (from >= 14) assert.equal(one(db, 'SELECT category FROM person_rules').category, 'Family');
     // v12: the saved search text waits to be folded again from the first item (SearchRefold, in the background); the text itself is unchanged here.
     assert.equal(one(db, `SELECT v FROM meta WHERE k = '${REFOLD_KEY}'`).v, '0');
     assert.equal(one(db, 'SELECT search FROM items WHERE id = 5').search, 'کھانا کھا لیا');
     // Tables a version did not have are there and empty.
-    for (const [v, table] of [[7, 'sender_promo'], [8, 'suggestions'], [9, 'health_daily'], [10, 'medicines'], [11, 'receipt_links']]) {
+    for (const [v, table] of [[7, 'sender_promo'], [8, 'suggestions'], [9, 'health_daily'], [10, 'medicines'], [11, 'receipt_links'], [14, 'person_rules']]) {
       if (from < v) assert.equal(one(db, `SELECT COUNT(*) AS n FROM ${table}`).n, 0, table);
     }
   });

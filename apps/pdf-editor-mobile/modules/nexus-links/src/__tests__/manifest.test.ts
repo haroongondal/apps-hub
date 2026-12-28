@@ -31,7 +31,16 @@ test('the provider is exported, signature-guarded for reads and writes, and gran
   assert.doesNotMatch(p, /grantUriPermissions/);
   assert.doesNotMatch(xml, /path-permission|grant-uri-permission/);
   assert.equal(xml.match(/<permission\b/g)?.length, 1);
-  assert.equal(xml.match(/<uses-permission\b/g)?.length, 1);
+  assert.deepEqual([...xml.matchAll(/<uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.haroon.permission.AUTOPILOT', 'android.permission.ACCESS_NETWORK_STATE']);
+  assert.equal(xml.match(/<uses-permission\b/g)?.length, 2);
+});
+
+test('the connection check has the permission it reads with in this module, and says when it could not check', () => {
+  const kt = (file: string) => fs.readFileSync(path.join(import.meta.dirname, '../../android/src/main/java/expo/modules/nexuslinks', file), 'utf8');
+  assert.match(xml, /<uses-permission android:name="android\.permission\.ACCESS_NETWORK_STATE" \/>/);
+  assert.match(kt('android/PhoneNetwork.kt'), /fun online\(context: Context\): Boolean\? = Connection\.check\(/);
+  assert.doesNotMatch(kt('NexusLinksModule.kt'), /PhoneNetwork\.online\(it\) \} \?: true/);
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, '../index.ts'), 'utf8'), /isOnline\(\): boolean \| null;/);
 });
 
 test('the audit fails when the provider loses its read permission or opens a path', () => {

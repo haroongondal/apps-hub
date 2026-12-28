@@ -10,7 +10,7 @@ import { smartActions } from '../smart.ts';
 const ROOT = path.join(import.meta.dirname, '..', '..', '..', '..');
 const cases = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'app-link-contract', 'fixtures', 'add-todo-extras.json'), 'utf8')) as Array<{ spec: unknown }>;
 const clip = (text: string, kind: Clip['kind'] = 'text'): Clip => ({
-  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null,
+  id: 1, at: 0, kind, text, mime: 'text/plain', source: null, via: 'app', grabMs: null, pinned: false, thumb: null, label: null,
 });
 
 test('ADD_TODO is the action the contract fixture describes', () => {
@@ -63,7 +63,7 @@ test('any plain text clip can be added to Inflow, with the first 200 characters 
 
 test('passwords, codes, sensitive clips, images, files and blank text never get Add to Inflow', () => {
   for (const kind of ['secret', 'code', 'image', 'file'] as const) assert.equal(clipTodo(clip('hello', kind)), null, kind);
-  assert.equal(clipTodo({ kind: 'text', text: null }), null);
+  assert.equal(clipTodo({ kind: 'text', text: null, label: null }), null);
   assert.equal(clipTodo(clip('   \n ')), null);
-  assert.equal(clipTodo({ kind: 'secret', text: null }), null);
+  assert.equal(clipTodo({ kind: 'secret', text: null, label: null }), null);
 });

@@ -60,11 +60,11 @@ const FAILURE_TEXT: Record<string, string> = {
 export function requestText(call: Pick<CallInfo, 'job' | 'service' | 'time' | 'error' | 'code' | 'fellBack' | 'detail'>, now: number): string {
   const job = JOBS.find((j) => j.key === call.job)?.label ?? 'Request';
   const service = SERVICE_LABEL[call.service] ?? call.service;
-  const when = lastUsedText(call.time, now);
-  if (!call.error) return `${job} with ${service}. ${when}`;
+  if (!call.error) return `${job} with ${service}. ${lastUsedText(call.time, now)}`;
+  const ago = lastUsedText(call.time, now).replace('Used ', '');
   const why = FAILURE_TEXT[call.error] ?? 'unexpected error';
   const status = call.code ? ` (HTTP ${call.code})` : '';
-  return `${job} with ${service} failed: ${why}${status}${call.fellBack ? ', other service tried too' : ''}${call.detail ? `, ${call.detail}` : ''}. ${when}`;
+  return `${job} with ${service} failed ${ago}: ${why}${status}${call.fellBack ? ', other service tried too' : ''}${call.detail ? `, ${call.detail}` : ''}`;
 }
 
 // Expo wraps a native failure as "Call to function ... rejected.\n→ Caused by: <message>".

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Group, Header, Notice, Row, Screen, Text } from '@apps-hub/ui';
-import Vault, { type FixToday, type Row as VaultRow } from 'strongroom-vault';
+import { Linking, PermissionsAndroid, Switch } from 'react-native';
+import { Button, Group, Header, Notice, Row, Screen, Text, useTheme } from '@apps-hub/ui';
+import Vault, { type FixToday, type Status, type Row as VaultRow } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
+import { reminderFooter, reminderProblem } from './fix-reminder.ts';
 import { fixProgress, fixReason, sections, summary } from './health.ts';
 import { BackButton } from './parts.tsx';
 
@@ -9,6 +11,8 @@ interface Props {
   // Whether the long list is open, as it was when a login was opened from it.
   all: boolean;
   onAll: (all: boolean) => void;
+  reminder: Status['fixReminder'];
+  onReminder: () => void;
   onBack: () => void;
   onOpen: (id: string) => void;
   // why is absent for a login that only has to be finished.
@@ -16,9 +20,11 @@ interface Props {
   onLocked: () => void;
 }
 
-export function PasswordCheckScreen({ all, onAll, onBack, onOpen, onFix, onLocked }: Props) {
+export function PasswordCheckScreen({ all, onAll, reminder, onReminder, onBack, onOpen, onFix, onLocked }: Props) {
+  const { c } = useTheme();
   const [result, setResult] = useState<{ fix: FixToday; rows: VaultRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -30,6 +36,22 @@ export function PasswordCheckScreen({ all, onAll, onBack, onOpen, onFix, onLocke
     };
   }, []);
 
+  const setReminder = async (on: boolean) => {
+    try {
+      if (on) {
+        const answer = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        if (answer !== PermissionsAndroid.RESULTS.GRANTED) return setRefused(true);
+      }
+      setRefused(false);
+      Vault.setFixReminder(on);
+      onReminder();
+    } catch (e) {
+      if (isLocked(e)) onLocked();
+      else setError(messageOf(e));
+    }
+  };
+
+  const problem = reminderProblem(reminder, refused);
   const fix = result?.fix;
   const waiting = result?.rows.flatMap((r) => result.fix.waiting.filter((w) => w.id === r.id).map((w) => ({ ...r, holds: w.holds }))) ?? [];
   const nameOf = (id: string) => result?.rows.find((r) => r.id === id)?.name || 'Untitled';
@@ -55,6 +77,28 @@ export function PasswordCheckScreen({ all, onAll, onBack, onOpen, onFix, onLocke
             <Row key={f.id} title={nameOf(f.id)} subtitle={fixReason(f)} onPress={() => onFix(f.id, fixReason(f))} accessibilityHint="Opens the steps to change it" />
           ))}
         </Group>
+      )}
+      {fix && (
+        <Group title="Daily reminder" footer={reminderFooter(reminder)}>
+          <Row
+            title="Remind me every day"
+            subtitle="One notification, around the time you last opened this list."
+            trailing={
+              <Switch
+                value={reminder !== 'off'}
+                onValueChange={setReminder}
+                accessibilityLabel="Remind me every day"
+                trackColor={{ false: c.line, true: c.accent }}
+                thumbColor={c.surface}
+              />
+            }
+          />
+        </Group>
+      )}
+      {problem && (
+        <Notice tone="warn" action={<Button label="Open App info" size="sm" onPress={() => void Linking.openSettings()} />}>
+          {problem}
+        </Notice>
       )}
       {flagged > 0 && <Button label={all ? 'Hide the full list' : `Show all ${flagged}`} variant="secondary" onPress={() => onAll(!all)} block />}
       {result &&

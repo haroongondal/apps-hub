@@ -62,4 +62,7 @@ export const aiReady = async (): Promise<boolean> => (await hubState()) === 'rea
 /** The owner went to fix something in AI hub or the Store: look again. */
 export const recheckHub = (): void => gate.forget();
 
-export const ai: NexusAi = hubAi({ hub, onState, onWorked: () => void oldKeys.worked().catch(warn), nonce: platformNonce(NexusLinks) });
+/** The phone is known to have no connection. An answer of null (the check failed) or none (iOS) is not that: a failed call is then AI hub's. */
+export const phoneOffline = (): boolean => NexusLinks?.isOnline() === false;
+
+export const ai: NexusAi = hubAi({ hub, onState, offline: phoneOffline, onWorked: () => void oldKeys.worked().catch(warn), nonce: platformNonce(NexusLinks) });

@@ -29,6 +29,9 @@ const flow = meetingFlow<Item>({
     if (!AudioChunks) throw new Error('Meeting recording works on Android only.');
     await AudioChunks.startMeeting(recording().uri);
   },
+  stopRecorder: async () => {
+    await AudioChunks?.stopMeeting();
+  },
   allowed: async () => {
     if (!(await AudioModule.requestRecordingPermissionsAsync()).granted) return false;
     await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS');
@@ -42,7 +45,7 @@ const flow = meetingFlow<Item>({
 
 export const meetingStatus = (): MeetingStatus | null => AudioChunks?.meetingStatus() ?? null;
 
-export function discardMeeting(): void {
+function discardMeeting(): void {
   if (dir().exists) dir().delete();
 }
 
@@ -64,3 +67,5 @@ export async function stopMeeting(): Promise<MeetingStatus> {
 export function saveMeeting(): Promise<Item> {
   return flow.save();
 }
+
+export const deleteMeeting = (): Promise<void> => flow.remove();

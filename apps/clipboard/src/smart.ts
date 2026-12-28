@@ -41,7 +41,8 @@ export function smartActions(clip: Clip): SmartAction[] {
 }
 
 export function recognise(clip: Clip): Found[] {
-  if (clip.kind !== 'text' || !clip.text) return [];
+  // A saved text goes to no other app (owner, 2026-12-27), and every action here opens one or copies a part of it as a new clip.
+  if (clip.kind !== 'text' || !clip.text || clip.label) return [];
   let rest = clip.text.slice(0, SCAN_LIMIT);
   const found: Found[] = [];
   const take = (hit: { found: Found; raw: string } | null) => {

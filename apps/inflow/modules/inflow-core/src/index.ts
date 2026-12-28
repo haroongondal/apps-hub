@@ -183,6 +183,17 @@ export interface PartyTotal {
   count: number;
 }
 
+// "What was this for?": a payment to a person from the last week that has no purpose yet. choices are the buttons in order, the category used last for them first.
+export interface MoneyQuestion {
+  txnId: number;
+  name: string;
+  account: string;
+  amount: number; // minor units
+  currency: string;
+  at: number;
+  choices: string[];
+}
+
 // Money out only; own transfers are left out.
 export interface CategoryTotal {
   category: string;
@@ -509,8 +520,24 @@ export interface InflowCoreApi {
   galleryBetween(fromMs: number, toMs: number): Array<{ uri: string; takenAt: number }>;
   attachReceipt(itemId: number, uri: string): void;
   categories(): { out: string[]; in: string[] };
-  // null = back to the AI's choice.
+  // null = back to the category of a remembered person, else to the AI's choice.
   setCategory(txnId: number, category: string | null): void;
+  // At most three, newest first; empty when there is nothing to ask. A payment that was answered or put away never comes back.
+  moneyQuestions(): MoneyQuestion[];
+  // The owner's answer: the payment's category, as setCategory. Returns how many older payments to that person a Yes sorts too.
+  answerMoneyQuestion(txnId: number, category: string): number;
+  // "Yes": this payment's category becomes its person's. Their next payments get it by themselves and are not sent to the AI for one; so do their
+  // older ones that nobody sorted (no category, or only the AI's "Sent to people"). One the owner sorted by hand is never changed.
+  // older is the number shown before the Yes. Null once saved; when it is no longer true nothing changes and the new number comes back to be shown.
+  rememberPerson(txnId: number, older: number): number | null;
+  // The category Inflow uses for every payment to the person shown under this name (any upper or lower case), or null.
+  personRule(name: string): string | null;
+  // The payments the rule sorted move to the new category; the ones the owner sorted by hand stay. Does nothing without a rule.
+  changePersonRule(name: string, category: string): void;
+  // The payments it sorted stay as they are; the next ones are asked about again.
+  stopPersonRule(name: string): void;
+  // "Not now".
+  putAwayMoneyQuestion(txnId: number): void;
   // Newest period first.
   listReports(): ReportRow[];
   getReport(id: number): { row: ReportRow; data: ReportData | null } | null;

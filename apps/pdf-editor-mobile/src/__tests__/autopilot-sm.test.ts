@@ -175,7 +175,7 @@ test('Autopilot flows across the link contracts under random items and taps', ()
           tap(LINK_RECEIPT, e, 'inflow');
         } else if (op === 6) {
           // Clipboard: Add to Inflow for a text clip or a recognised IBAN.
-          const e = r.chance(0.5) ? clipTodo({ kind: r.pick(['text', 'text', 'code', 'secret', 'image']), text: r.chance(0.9) ? t : null }) : ibanTodo(r.pick(['PK36 SCBL 0000 0011 2345 6702', 'GB82 WEST 1234 5698 7654 32']));
+          const e = r.chance(0.5) ? clipTodo({ kind: r.pick(['text', 'text', 'code', 'secret', 'image']), text: r.chance(0.9) ? t : null, label: null }) : ibanTodo(r.pick(['PK36 SCBL 0000 0011 2345 6702', 'GB82 WEST 1234 5698 7654 32']));
           log.push(`clip ${JSON.stringify(t.slice(0, 20))}`);
           if (e) received(ADD_TODO, e as unknown as Record<string, unknown>, where());
           tap(ADD_TODO, e as unknown as Record<string, unknown> | null, 'inflow');

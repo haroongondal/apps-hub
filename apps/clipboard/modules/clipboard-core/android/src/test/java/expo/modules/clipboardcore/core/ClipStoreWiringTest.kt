@@ -66,13 +66,68 @@ class ClipStoreWiringTest {
   }
 
   @Test fun theShareReadsOnlyPinnedTextRowsAndPagesThroughClipLinks() {
-    assertTrue(store.contains("fun pinnedRows(sinceId: Long): List<Array<Any?>> = ClipLinks.pinnedPage(sinceId) { since, limit ->"))
+    assertTrue(store.contains("fun pinnedRows(sinceId: Long): List<Array<Any?>> = ClipLinks.pinnedPage(sinceId, savedTexts()) { since, limit ->"))
+    assertTrue(store.contains("readableDatabase.rawQuery(ClipSchema.PINNED, arrayOf(since.toString(), limit.toString()))"))
     assertTrue(
-      store.contains(
-        "\"SELECT id, kind, text, pinned, COALESCE(pinned_at, at), source FROM clips \" +\n" +
-          "        \"WHERE pinned = 1 AND kind = 'text' AND text IS NOT NULL AND id > ? ORDER BY id ASC LIMIT ?\"",
-      ),
+      ClipSchema.PINNED.startsWith(
+        "SELECT id, kind, text, pinned, COALESCE(pinned_at, at), source, label FROM clips " +
+          "WHERE pinned = 1 AND kind = 'text' AND text IS NOT NULL AND label IS NULL ",
+      ) && ClipSchema.PINNED.endsWith(" AND id > ? ORDER BY id ASC LIMIT ?"),
     )
+  }
+
+  /** The rules themselves run on real SQLite in src/__tests__/saved-texts.test.ts. */
+  @Test fun aSavedTextIsNoPartOfTheHistoryAndGoesOnlyByItsOwnDelete() {
+    assertTrue("writableDatabase.delete(\"clips\", ClipSchema.HISTORY, null)" in code("fun clearAll() {", "\n  }"))
+    assertEquals("a repeat is judged by the newest clip", 2, Regex("rawQuery\\(ClipSchema.NEWEST, null\\)").findAll(store).count())
+    assertEquals("no other read picks the newest row", 0, Regex("FROM clips ORDER BY at DESC").findAll(store).count())
+    assertEquals("the lists share one order", 3, Regex("""\$\{ClipSchema\.ORDER\}""").findAll(store).count())
+    assertTrue("only a clip is unpinned", store.contains("update(\"clips\", values, \"id = ? AND ${'$'}{ClipSchema.HISTORY}\", arrayOf(id.toString()))"))
+    assertEquals("the menu's save and pin act on the clip, not on a saved text", 2, store.split("AND ${'$'}{ClipSchema.HISTORY} ORDER BY at DESC").size - 1)
+  }
+
+  @Test fun savingWithANameAsksTheRuleFirstAndTouchesNoCaptureRule() {
+    val save = code("fun saveText(", "\n  }")
+    assertTrue("$save", save.first { it.startsWith("val ") }.contains("SavedText.check(name, text)"))
+    assertTrue("$save", save.none { it.contains("prefs") || it.contains("settle") || it.contains("setPrimaryClip") })
+  }
+
+  @Test fun aPastedSavedTextKeepsItsPlaceAndIsMarkedSensitive() {
+    val reuse = code("fun reuse(", "\n  }")
+    val saved = reuse.indexOf("if (saved) {")
+    assertTrue("$reuse", saved >= 0)
+    assertTrue("$reuse", reuse[saved + 1].contains("EXTRA_IS_SENSITIVE, true"))
+    assertEquals("returns before the move to the top and the repeat mark", "return clip", reuse[saved + 2])
+    assertTrue("$reuse", reuse.indexOfFirst { it.contains("put(\"at\"") } > saved && reuse.indexOfFirst { it.contains("lastFingerprint") } > saved)
+  }
+
+  // The bubble's views need Android: these pin what the owner asked of a saved text's row (2026-12-27).
+  @Test fun theBubbleShowsASavedTextWholeUnderItsNameAndOnlyToScreenReaders() {
+    val bubble = File("src/main/java/expo/modules/clipboardcore/android/Bubble.kt").readText()
+    val row = bubble.substringAfter("private fun row(").substringBefore("private fun swipeable(")
+    val saved = row.substringAfter("if (clip.label != null) {").substringBefore("} else {")
+    assertTrue(saved, saved.contains("label(s, clip.label,") && saved.contains("label(s, clip.text ?: \"\","))
+    assertTrue("cut short, a wrong number is not noticed: $saved", !saved.contains("maxLines") && !saved.contains("ellipsize"))
+    assertTrue("another app's screen reading must not get it", row.contains("setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)"))
+    assertTrue(bubble.contains("BubblePlace.heading(i, saved)"))
+  }
+
+  // Deputy's screenshot goes to an AI, and a recording or a cast shows whatever is on the screen.
+  @Test fun theBubbleListIsKeptOutOfPicturesOfTheScreenWhileItHoldsASavedText() {
+    val bubble = File("src/main/java/expo/modules/clipboardcore/android/Bubble.kt").readText()
+    val show = bubble.substringAfter("private fun showPanel() {").substringBefore("\n  }\n")
+    val secure = show.indexOf("if (saved > 0) flags = flags or WindowManager.LayoutParams.FLAG_SECURE")
+    assertTrue(show, secure in 0 until show.indexOf("m.addView(root, lp)"))
+    // An open list never gains a row: every row is added before the window opens, and Undo closes the list and opens a new one.
+    assertEquals(1, bubble.split("list.addView(row(").size - 1)
+    assertTrue(show.indexOf("list.addView(row(") in 0 until secure)
+    assertEquals(1, bubble.split("panel = root").size - 1)
+  }
+
+  // SQLiteDatabase.insert writes the values to the system log when it fails, a full disk included.
+  @Test fun aFailedInsertNeverLogsTheClip() {
+    assertEquals(0, store.split(".insert(").size - 1)
+    assertEquals(2, store.split(".insertOrThrow(").size - 1)
   }
 
   @Test fun resumingEndsThePauseForGoodAndStillRefusesACopyMadeInIt() {

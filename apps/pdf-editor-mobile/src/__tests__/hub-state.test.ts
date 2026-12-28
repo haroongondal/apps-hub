@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { ERROR_KINDS } from 'ai-hub-client/src/contract.ts';
 
-import { HUB_COPY, hubGate, hubStateOf, READY_MS, WAITING_COPY, WAITING_LINE, type HubState } from '../nexus/hub-state.ts';
+import { BUSY_LINE, HUB_COPY, hubGate, hubStateOf, OFFLINE_COPY, OFFLINE_LINE, pauseOf, READY_MS, WAITING_COPY, WAITING_LINE, type HubState } from '../nexus/hub-state.ts';
 
 test('only the four kinds the owner can fix are hub states', () => {
   const found = Object.fromEntries(ERROR_KINDS.map((k) => [k, hubStateOf(k)]));
@@ -35,6 +35,29 @@ test('a hub that keeps not answering is named in plain words and points at AI hu
   assert.equal(WAITING_LINE, 'Waiting for AI hub to answer');
   assert.equal(WAITING_COPY.opens, 'ai-hub');
   assert.doesNotMatch(`${WAITING_COPY.title} ${WAITING_COPY.body}`, /error|kind|provider|HTTP/i);
+});
+
+test('with no connection Stream says that, that the items wait, and nothing about AI hub or its keys', () => {
+  assert.match(OFFLINE_COPY.title, /no connection/);
+  assert.match(OFFLINE_COPY.body, /items wait/i);
+  assert.doesNotMatch(`${OFFLINE_COPY.title} ${OFFLINE_COPY.body} ${OFFLINE_LINE}`, /AI hub|key|error|HTTP|provider/i);
+});
+
+test('one notice for the waiting items: the connection first, then AI hub, then a busy service', () => {
+  assert.equal(pauseOf([], true), null);
+  assert.equal(pauseOf([null, null], true), null);
+  assert.equal(pauseOf([OFFLINE_LINE, WAITING_LINE, BUSY_LINE], true), 'offline');
+  assert.equal(pauseOf([WAITING_LINE], true), 'offline', 'the connection went after AI hub failed to answer');
+  assert.equal(pauseOf([BUSY_LINE, WAITING_LINE], false), 'waiting');
+  assert.equal(pauseOf([BUSY_LINE], false), 'busy');
+  assert.equal(pauseOf(['Add a key in AI hub'], false), null);
+});
+
+// An item keeps the message of its last try until it is tried again, and it goes to the back of the queue for that.
+test('back online, the old "no connection" messages on waiting items show no notice and hide no other', () => {
+  assert.equal(pauseOf([OFFLINE_LINE, OFFLINE_LINE], false), null);
+  assert.equal(pauseOf([OFFLINE_LINE, WAITING_LINE], false), 'waiting', 'AI hub not answering is said, with its keys');
+  assert.equal(pauseOf([OFFLINE_LINE, BUSY_LINE], false), 'busy');
 });
 
 function gateWith(states: HubState[]) {

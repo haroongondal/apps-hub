@@ -39,6 +39,82 @@ class DeviceRulesTest {
     assertFalse(DeviceRules.isBlank(intArrayOf()))
   }
 
+  private val app = DeviceRules.Pane(app = true)
+  private val focusedOverlay = DeviceRules.Pane(active = true, overlay = true)
+  private val statusBar = DeviceRules.Pane()
+
+  @Test fun anOverlayWithTheFocusIsNotTheAppInFront() {
+    assertEquals("the app it lies on", 2, DeviceRules.front(listOf(focusedOverlay, statusBar, app, app)))
+    assertEquals("the open shade over the app", 1, DeviceRules.front(listOf(focusedOverlay, DeviceRules.Pane(full = true), app)))
+    assertNull("nothing under it that is an app", DeviceRules.front(listOf(focusedOverlay, statusBar)))
+  }
+
+  @Test fun anOverlayThatTakesTheFocusLeavesTheSameAppInFront() {
+    for ((windows, front) in listOf(listOf(app) to 0, listOf(statusBar, app, app) to 1, listOf(DeviceRules.Pane(full = true), app) to 0)) {
+      val before = listOf(DeviceRules.Pane(overlay = true)) + windows.mapIndexed { i, w -> w.copy(active = i == front) }
+      assertEquals("$windows", front + 1, DeviceRules.front(before))
+      assertEquals("$windows", front + 1, DeviceRules.front(listOf(focusedOverlay) + windows))
+    }
+    assertNull("no window has the focus", DeviceRules.front(listOf(app)))
+    assertNull(DeviceRules.front(emptyList()))
+  }
+
+  @Test fun theAppUnderAnOverlayIsTheTopOneByLayerNotByListOrder() =
+    assertEquals(1, DeviceRules.front(listOf(app.copy(layer = 1), app.copy(layer = 3), focusedOverlay.copy(layer = 9), app.copy(layer = 2))))
+
+  private val clipList = Bounds(30, 900, 970, 1400)
+
+  private val named = mutableListOf<Int>()
+
+  /** What a finger along `line` does, with the overlays' ids as their names; 9 is Deputy's own chip. */
+  private suspend fun touch(line: IntArray, vararg overlays: DeviceRules.Overlay) =
+    DeviceRules.touch(line, own = 9, { overlays.toList() }, { o -> "App ${o.id}".also { named += o.id } }) { "Done." }
+
+  @Test fun noFingerGoesDownOnAnotherAppsOverlay() = runTest {
+    val list = DeviceRules.Overlay(1, clipList, layer = 5)
+    val tap = intArrayOf(500, 1000, 500, 1000)
+    assertEquals(DeviceRules.inTheWay("App 1"), touch(tap, list))
+    assertEquals("a swipe that starts on it", DeviceRules.inTheWay("App 1"), touch(DeviceRules.line(screen, Direction.LEFT), list))
+    assertEquals("the one on top is named", DeviceRules.inTheWay("App 2"), touch(tap, list, list.copy(id = 2, layer = 6)))
+    assertEquals("beside it", "Done.", touch(intArrayOf(500, 1500, 500, 1500), list))
+    assertEquals("Deputy's own chip", "Done.", touch(tap, list.copy(id = 9)))
+    assertEquals("under Deputy's own chip", DeviceRules.inTheWay("App 1"), touch(tap, list, list.copy(id = 9, layer = 7)))
+    assertTrue("a refusal reads as a step that didn't run", DeviceRules.inTheWay(null).startsWith("not run: another app's"))
+  }
+
+  @Test fun aGestureThatOnlyPassesOrEndsOnAnOverlayGoesToTheAppItStartsOn() = runTest {
+    val card = DeviceRules.Overlay(1, Bounds(100, 0, 900, 450), layer = 5)
+    assertEquals("Done.", touch(DeviceRules.line(screen, Direction.UP), card))
+    assertEquals("Done.", touch(DeviceRules.line(screen, Direction.UP), card.copy(bounds = clipList)))
+  }
+
+  @Test fun anOverlayThatIsNotHitIsNeverAskedForItsName() = runTest {
+    touch(intArrayOf(500, 1500, 500, 1500), DeviceRules.Overlay(1, clipList, layer = 5))
+    assertEquals(emptyList<Int>(), named)
+    touch(intArrayOf(500, 1000, 500, 1000), DeviceRules.Overlay(1, clipList, layer = 5), DeviceRules.Overlay(2, Bounds(0, 0, 100, 100), layer = 6))
+    assertEquals(listOf(1), named)
+  }
+
+  @Test fun anOverlayIsPaintedOutWhereItWasBeforeAndAfterTheCapture() = runTest {
+    val bubble = Area("com.haroon.clipboard", Bounds(850, 1300, 950, 1400))
+    var overlays = listOf(bubble)
+    val painted = mutableListOf<Bounds>()
+    val shot = DeviceRules.picture({ overlays }, { "IMG".also { overlays = listOf(Area("com.haroon.clipboard", clipList)) } }) { _, b -> painted += b }
+    assertEquals("IMG", shot)
+    assertEquals(listOf(bubble.bounds, clipList), painted)
+    assertNull("no picture, nothing to paint", DeviceRules.picture<String>({ overlays }, { null }) { _, _ -> error("painted") })
+  }
+
+  @Test fun onlyBlockedAndUnnamedOverlaysAreOffLimits() {
+    val at = { pkg: String, y: Int -> Area(pkg, Bounds(0, y, 100, y + 50)) }
+    val clipboard = at("com.haroon.clipboard", 0)
+    val unnamed = at("", 100)
+    assertEquals(
+      listOf(clipboard, unnamed),
+      DeviceRules.offLimits(listOf(clipboard, unnamed, at("com.haroon.halo", 200), at("com.haroon.deputy", 300)), "com.haroon.deputy", TrustTable("com.haroon.deputy", emptyMap())::level),
+    )
+  }
+
   @Test fun theLiveNodeIsFoundByWhereItIsNotByWhatTheObservationShowed() {
     val raw = listOf(send.copy(depth = 2), send)
     assertEquals(1, DeviceRules.find(raw, send.copy(text = null, childText = "Send")))

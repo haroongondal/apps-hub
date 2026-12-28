@@ -31,6 +31,12 @@ export const deleteTxnConfirm = (): Confirm => ({
   confirmLabel: 'Delete',
 });
 
+export const stopRuleConfirm = (name: string, category: string): Confirm => ({
+  title: `Stop sorting payments to ${name}?`,
+  message: `Payments already in ${category} stay there. New ones are sorted like any other, and Inflow asks what they were for.`,
+  confirmLabel: 'Stop',
+});
+
 export const deleteTodoConfirm = (text: string): Confirm => ({ title: `Delete “${text}”?`, message: UNDONE, confirmLabel: 'Delete' });
 
 export const removeNameConfirm = (name: string, sender: string): Confirm => ({

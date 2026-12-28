@@ -3,7 +3,7 @@ import type { ItemKind } from '@apps-hub/library-core';
 import type { Tone } from '@apps-hub/ui';
 
 import { withoutBox } from './checklist.ts';
-import { HUB_COPY, WAITING_LINE, type HubState } from './hub-state.ts';
+import { HUB_COPY, OFFLINE_LINE, WAITING_LINE, type HubState } from './hub-state.ts';
 
 const MAX_TITLE = 80;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -42,6 +42,7 @@ export function jobLabel(
   ai: HubState,
   found: { ideas: number; links: number },
   keptOut = false,
+  offline = false,
 ): { label: string; tone: Tone } {
   if (keptOut) return { label: 'Not in Nexus', tone: 'neutral' };
   if (!job) return { label: 'Not processed yet', tone: 'neutral' };
@@ -54,7 +55,7 @@ export function jobLabel(
     return { label: `Couldn't process it: ${why}`, tone: 'danger' };
   }
   if (ai !== 'ready') return { label: HUB_COPY[ai].title, tone: 'warn' };
-  if (job.status === 'queued' && job.error) return { label: job.error, tone: 'warn' };
+  if (job.status === 'queued' && job.error && (offline || job.error !== OFFLINE_LINE)) return { label: job.error, tone: 'warn' };
   return { label: `${WORKING[job.stage as Exclude<Job['stage'], 'done'>](kind)}…`, tone: 'accent' };
 }
 
@@ -81,7 +82,8 @@ export const seekTo = (p: MinutesPoint): number => p.cites[0].startSec;
 // The queue's own messages promise a later retry; minutes, Ask and the CV maker run only on a tap, so they say what to do instead.
 export function actionError(err: unknown): string {
   if (err instanceof AiError && err.kind === 'rate') return 'AI hub is busy. Wait a minute, then try again.';
-  if (err instanceof AiError && (err.kind === 'offline' || err.kind === 'unanswered')) return 'AI hub did not answer. Check your connection, then try again.';
+  if (err instanceof AiError && err.kind === 'offline') return 'AI hub did not answer because this phone has no connection. Connect, then try again.';
+  if (err instanceof AiError && err.kind === 'unanswered') return 'AI hub did not answer. Check your connection, then try again.';
   if (err instanceof AiError && err.kind === 'timeout') return `${err.message} Wait a moment, then try again.`;
   const message = err instanceof Error ? err.message : String(err);
   return RETRY_PROMISE.test(message) ? `${message.replace(RETRY_PROMISE, '')} Wait a moment, then try again.` : message;

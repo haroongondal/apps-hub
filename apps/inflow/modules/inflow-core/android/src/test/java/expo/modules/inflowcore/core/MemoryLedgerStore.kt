@@ -53,12 +53,35 @@ class MemoryLedgerStore : LedgerStore {
   override fun undecided() = txns.values.filter { !it.ownSet && it.pairId == null }
 
   override fun setAiDetails(id: Long, category: String, label: String?) {
-    txns[id] = txns.getValue(id).let { it.copy(category = if (it.categorySet) it.category else category, label = label ?: it.label) }
+    txns[id] = txns.getValue(id).let { it.copy(category = if (it.categorySet) it.category else category, label = if (it.byRule) it.label else label ?: it.label) }
   }
 
-  override fun setCategory(id: Long, category: String?) {
-    txns[id] = txns.getValue(id).copy(category = category, categorySet = category != null)
+  override fun setCategory(id: Long, category: String?, byRule: Boolean) {
+    txns[id] = txns.getValue(id).copy(category = category, categorySet = category != null, byRule = byRule)
     if (category == null) tries.remove(id)
+  }
+
+  override fun setAsked(id: Long) {
+    txns[id] = txns.getValue(id).copy(asked = true)
+  }
+
+  override fun paidTo(person: String) = all().filter { !it.own && it.direction == Direction.OUT && MoneyTotals.partyKey(it) == MoneyTotals.fold(person) }
+
+  override fun namedUnder(counterparty: String) =
+    all().filter { !it.own && it.direction == Direction.OUT && it.label != null && it.counterparty != null && MoneyTotals.fold(it.counterparty!!) == MoneyTotals.fold(counterparty) }
+
+  override fun sortedByRule(person: String) = all().filter { it.byRule && MoneyTotals.partyKey(it) == MoneyTotals.fold(person) }
+
+  private val rules = LinkedHashMap<String, PersonRule>()
+
+  override fun rules() = rules.values.toList()
+
+  override fun putRule(rule: PersonRule) {
+    rules[rule.person] = rule
+  }
+
+  override fun removeRule(person: String) {
+    rules.remove(person)
   }
 
   override fun uncategorized(limit: Int) =
@@ -103,6 +126,8 @@ class MemoryLedgerStore : LedgerStore {
     txns.values.filter { it.id != excludeId }.flatMap { listOfNotNull(it.counterparty, it.label) }.toSet()
 
   override fun all() = txns.values.sortedWith(compareBy<Txn>({ it.at }, { it.id }))
+
+  override fun between(from: Long, to: Long) = all().filter { it.at in from until to }
 
   override fun moveSources(from: Long, to: Long) {
     val moved = sources.filterValues { it == from }.keys

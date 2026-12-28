@@ -221,4 +221,30 @@ class TxnCategorizeTest {
     assertNull(store.tries[a])
     assertNull(txn(a).category)
   }
+
+  // ---- a remembered person ("What was this for?")
+
+  private fun remember(name: String, category: String) = store.putRule(PersonRule(MoneyTotals.fold(name), category, t0 - 1))
+
+  @Test fun aPaymentToARememberedPersonNeverGoesToTheAi() {
+    val theirs = add(name = "EXAMPLE PERSON", at = t0 + 1)
+    val shop = add(name = "KFC")
+    remember("Example Person", "Family")
+    assertEquals(1, run())
+    assertEquals(listOf(listOf(shop)), sentIds)
+    assertEquals("Family", txn(theirs).category)
+    val next = add(name = "Example Person", at = t0 + 2)
+    assertEquals(0, run())
+    assertEquals("no request at all", 1, calls)
+    assertTrue(txn(next).byRule)
+  }
+
+  @Test fun aPersonTheAiNamesIsSortedByTheRuleAndNotByTheAi() {
+    val a = add(name = "EXMPL PRSN 0091")
+    remember("Example Person", "Family")
+    answer = { _ -> reply("""{"id":$a,"category":"Sent to people","name":"Example Person"}""") }
+    assertEquals(1, run())
+    assertEquals("Family", txn(a).category)
+    assertEquals("Example Person", txn(a).label)
+  }
 }

@@ -8,6 +8,7 @@ import expo.modules.inflowcore.core.MoneyTotals
 import expo.modules.inflowcore.android.LedgerSql.PUSH_SOURCE
 import expo.modules.inflowcore.core.Parsed
 import expo.modules.inflowcore.core.Payment
+import expo.modules.inflowcore.core.PersonRule
 import expo.modules.inflowcore.core.ReceiptLink
 import expo.modules.inflowcore.core.Txn
 import expo.modules.inflowcore.core.TxnSearch
@@ -70,14 +71,29 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   }
 
   override fun setAiDetails(id: Long, category: String, label: String?) {
-    run("UPDATE txns SET category = CASE WHEN category_set = 1 THEN category ELSE ? END, label = COALESCE(?, label) WHERE id = ?", category, label, id)
+    run(SET_AI_DETAILS, category, label, id)
   }
 
   // Clearing also resets the categoriser's tries, so the AI picks the category up again.
-  override fun setCategory(id: Long, category: String?) {
+  override fun setCategory(id: Long, category: String?, byRule: Boolean) {
     val set = if (category != null) 1L else 0L
-    run("UPDATE txns SET category = ?, category_set = ?, category_tries = CASE WHEN ? = 0 THEN 0 ELSE category_tries END WHERE id = ?", category, set, set, id)
+    run(SET_CATEGORY, category, set, if (byRule) 1L else 0L, set, id)
   }
+
+  override fun setAsked(id: Long) = run(SET_ASKED, id)
+
+  override fun paidTo(person: String): List<Txn> = txns(PAID_TO, person)
+
+  override fun namedUnder(counterparty: String): List<Txn> = txns(NAMED_UNDER, counterparty)
+
+  override fun sortedByRule(person: String): List<Txn> = txns(SORTED_BY_RULE, person)
+
+  override fun rules(): List<PersonRule> =
+    db.rawQuery(RULES).use { c -> buildList { while (c.moveToNext()) add(PersonRule(c.getString(0), c.getString(1), c.getLong(2))) } }
+
+  override fun putRule(rule: PersonRule) = run(PUT_RULE, rule.person, rule.category, rule.since)
+
+  override fun removeRule(person: String) = run(REMOVE_RULE, person)
 
   override fun uncategorized(limit: Int): List<Txn> =
     txns("t.category IS NULL AND t.category_set = 0 AND t.category_tries < 3 ORDER BY t.at DESC, t.id DESC LIMIT ?", limit.toLong())
@@ -147,8 +163,7 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
   /** Ask AI (R35, LedgerSql.askTxns): non-own transactions in the range, of any age, none with a source kept from the AI or a push source. */
   fun askTxns(from: Long, to: Long, limit: Int): List<Txn> = LedgerSql.askTxns(from, to, limit).let { txnsSql(it.sql, *it.array) }
 
-  /** Every transaction (own ones too) with `from <= at < to`, oldest first: what a report is made from. */
-  fun between(from: Long, to: Long): List<Txn> = txns("t.at >= ? AND t.at < ? ORDER BY t.at, t.id", from, to)
+  override fun between(from: Long, to: Long): List<Txn> = txns("t.at >= ? AND t.at < ? ORDER BY t.at, t.id", from, to)
 
   fun nexusDebits(sinceId: Long, from: Long, limit: Int): List<Txn> = LedgerSql.nexusDebits(sinceId, from, limit).let { txnsSql(it.sql, *it.array) }
 
@@ -256,7 +271,7 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
               c.getLong(0), Direction.valueOf(c.getString(1)), c.getLong(2), c.getString(3), c.getString(4), c.str(5), c.str(6), c.getLong(7),
               c.getInt(8) != 0, c.getInt(9) != 0, if (c.isNull(10)) null else c.getLong(10),
               c.str(11)?.split(',')?.map { Channel.valueOf(it) }?.toSet() ?: emptySet(),
-              c.str(12), c.str(13), c.getInt(14) != 0, c.getInt(15) != 0,
+              c.str(12), c.str(13), c.getInt(14) != 0, c.getInt(15) != 0, c.getInt(16) != 0, c.getInt(17) != 0,
             ),
           )
         }
@@ -293,5 +308,15 @@ class SqlLedgerStore(private val db: SQLiteDatabase) : LedgerStore {
     // The name a person or shop is shown under (MoneyTotals.partyKey is the same key): the AI's clean name, else the bank's text, matched by its lower() (shortcut: lower() folds ASCII only, which covers the names seen so far).
     const val PARTY_KEY_T = "lower(COALESCE(t.label, t.counterparty, ''))"
     const val PARTY_CLAUSE = "t.own = 0 AND $PARTY_KEY_T = lower(?)"
+    // "What was this for?" (WhatFor): the same row's payments, money out only.
+    const val PAID_TO = "$PARTY_CLAUSE AND t.direction = 'OUT' ORDER BY t.at, t.id"
+    const val SET_CATEGORY = "UPDATE txns SET category = ?, category_set = ?, by_rule = ?, category_tries = CASE WHEN ? = 0 THEN 0 ELSE category_tries END WHERE id = ?"
+    const val SET_AI_DETAILS = "UPDATE txns SET category = CASE WHEN category_set = 1 THEN category ELSE ? END, label = CASE WHEN by_rule = 1 THEN label ELSE COALESCE(?, label) END WHERE id = ?"
+    const val NAMED_UNDER = "t.own = 0 AND t.direction = 'OUT' AND t.label IS NOT NULL AND lower(t.counterparty) = lower(?) ORDER BY t.at, t.id"
+    const val SORTED_BY_RULE = "t.by_rule = 1 AND $PARTY_KEY_T = lower(?) ORDER BY t.at, t.id"
+    const val RULES = "SELECT person, category, since FROM person_rules"
+    const val PUT_RULE = "INSERT OR REPLACE INTO person_rules(person, category, since) VALUES (?, ?, ?)"
+    const val REMOVE_RULE = "DELETE FROM person_rules WHERE person = ?"
+    const val SET_ASKED = "UPDATE txns SET asked = 1 WHERE id = ?"
   }
 }

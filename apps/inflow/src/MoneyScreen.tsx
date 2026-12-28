@@ -3,7 +3,7 @@ import { FlatList, View } from 'react-native';
 import { Button, Empty, Field, Group, Header, Notice, Pill, RecordMenu, Row, Screen, Segmented, Text, space, useTheme } from '@apps-hub/ui';
 import { AiErrorNotice, HubIssueNotice } from './AiHubNotice.tsx';
 import { hubIssueOf } from './aiHub.ts';
-import InflowCore, { addCapturedListener, type MoneySummary, type PartyTotal, type Repeat, type ReportRow, type Status, type Txn } from 'inflow-core';
+import InflowCore, { addCapturedListener, type MoneyQuestion, type MoneySummary, type PartyTotal, type Repeat, type ReportRow, type Status, type Txn } from 'inflow-core';
 import { Bar } from './Bar.tsx';
 import { whenLabel } from './format.ts';
 import { duringPermissionPrompt } from './lockGrace.ts';
@@ -14,6 +14,7 @@ import { deleteTxnConfirm, txnName } from './records.ts';
 import { reportNote, reportTitle } from './report.ts';
 import { TxnEditSheet } from './TxnEditSheet.tsx';
 import { TxnSheet } from './TxnSheet.tsx';
+import { WhatForGroup } from './WhatForGroup.tsx';
 
 const PAGE = 50;
 const PARTIES_SHOWN = 10;
@@ -128,6 +129,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
   const [ym, setYm] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [summary, setSummary] = useState<MoneySummary | null>(null);
   const [repeats, setRepeats] = useState<Repeat[]>([]);
+  const [questions, setQuestions] = useState<MoneyQuestion[]>([]);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [more, setMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -164,11 +166,16 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
         if (reset) setSummary(InflowCore.money(range.from, range.to));
         setError(null);
         if (reset) {
-          // Repeats cover all history, not the month shown; a failure here only hides the group.
+          // Repeats cover all history and the questions the last week, not the month shown; a failure here only hides the group.
           try {
             setRepeats(InflowCore.repeats());
           } catch {
             setRepeats([]);
+          }
+          try {
+            setQuestions(InflowCore.moneyQuestions());
+          } catch {
+            setQuestions([]);
           }
         }
       } catch {
@@ -233,6 +240,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
           <Row title="Transactions" trailing={<Text variant="data">{String(o.count)}</Text>} />
         </Group>
       ))}
+      <WhatForGroup questions={questions} now={now} onChanged={() => load(true, null)} />
       {overviews.map(
         (o) =>
           o.categories.length > 0 && (

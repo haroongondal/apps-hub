@@ -224,5 +224,20 @@ object PlaceholderName {
     "transfer", "funds transfer", "fund transfer", "bank", "bank alfalah", "alfalah", "ubl",
   )
 
+  /** What the banks' own messages call an account, a customer or a way to pay, long and short (BankParser's rules and samples). */
+  private val GENERIC = setOf(
+    "mobile", "account", "acct", "ac", "wallet", "transfer", "payment", "fund", "funds", "customer", "user", "raast", "ibft", "ft", "p2p", "pos", "qr", "iban", "tx", "id",
+  )
+
   fun matches(name: String?): Boolean = name != null && name.trim().lowercase() in WORDS
+
+  /**
+   * True when nothing in [name] says who: every word is generic or a wallet's or bank's ("JAZZCASH MOBILE ACCOUNT", "Jazz Cash"), with or
+   * without a number beside them. One word of a real name is enough to make it false.
+   */
+  fun namesNobody(name: String): Boolean {
+    val words = AskMoney.words(name.replace("a/c", "ac", ignoreCase = true)).filter { it.any(Char::isLetter) }
+    val left = words.filterNot { it in GENERIC || it in WORDS || OwnTransfer.isBankWord(it) }
+    return words.isNotEmpty() && (left.isEmpty() || left.joinToString("").uppercase() in OwnTransfer.BANK_TAGS)
+  }
 }

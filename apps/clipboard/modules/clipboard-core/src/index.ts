@@ -17,7 +17,12 @@ export interface Clip {
   pinned: boolean;
   /** An image clip's thumbnail (a file:// address inside this app), or null. Images saved before Clipboard kept their bytes have none. */
   thumb: string | null;
+  /** The name of a saved text, or null for a clip. Saved texts are listed first, in the order they were saved, and stay until deleted. */
+  label: string | null;
 }
+
+/** What saving a text with a name did; anything but `saved` changed nothing. `code`: the text is only 4 to 8 digits, which is never kept. */
+export type SaveTextOutcome = 'saved' | 'no_name' | 'no_text' | 'too_long' | 'code' | 'failed';
 
 export interface ServiceState {
   enabled: boolean;
@@ -29,11 +34,13 @@ interface ClipboardCoreApi {
   openAccessibilitySettings(): void;
   captureNow(): void;
   recent(limit: number): Clip[];
-  /** Text clips that hold every word of `q` (Arabic and Urdu spellings folded), pinned first then newest. A blank `q` gives none. `limit` is capped at 200. */
+  /** Saved texts and text clips that hold every word of `q` in the name or the text (Arabic and Urdu spellings folded), saved texts first, then pinned, then newest. A blank `q` gives none. `limit` is capped at 200. */
   search(q: string, limit: number, offset: number): Clip[];
   copy(id: number): boolean;
   remove(id: number): void;
   setPinned(id: number, pinned: boolean): void;
+  /** Keeps a text under a name: a new one (`id` null), a clip (it leaves the history) or a saved text that is changed. */
+  saveText(id: number | null, name: string, text: string): SaveTextOutcome;
   /** How many days unpinned clips are kept: 7, 30, 90 or 365. */
   getRetentionDays(): number;
   setRetentionDays(days: number): void;
@@ -51,7 +58,7 @@ interface ClipboardCoreApi {
   setNeverSaveApp(pkg: string, on: boolean): void;
   /** Apps with a launcher icon, A to Z. Found with the launcher query, so no all-apps permission. */
   listLaunchableApps(): { pkg: string; label: string }[];
-  /** Deletes every saved clip. */
+  /** Deletes every clip; saved texts stay. */
   clearAll(): void;
   /** JSON `{ light, dark }` palettes for the bubble, which draws without React Native. */
   setPalettes(json: string): void;

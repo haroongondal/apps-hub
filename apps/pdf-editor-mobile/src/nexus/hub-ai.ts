@@ -25,7 +25,7 @@ import {
   type VisionRequest,
 } from 'ai-hub-client/src/contract.ts';
 
-import { BUSY_LINE, HUB_COPY, hubStateOf, WAITING_LINE, type HubState } from './hub-state.ts';
+import { BUSY_LINE, HUB_COPY, hubStateOf, OFFLINE_LINE, WAITING_LINE, type HubState } from './hub-state.ts';
 
 export interface Hub {
   chat(req: ChatRequest): Promise<ChatReply>;
@@ -67,7 +67,7 @@ const TOO_LONG = new AiError('too_long', 'This is too long or too big for the AI
 // What the owner sees. The hub's own wording and error kinds never reach a screen.
 const PLAIN: Partial<Record<ErrorKind, AiError>> = {
   busy: new AiError('rate', BUSY_LINE),
-  // The hub reports an offline phone and a failing service alike as provider-error. 'unanswered' pauses the queue without an attempt, but only for a few pauses per item (knowledge-core MAX_PAUSES): then it counts, so a request that never works ends as failed.
+  // The hub reports an offline phone and a failing service alike as provider-error; toAiError asks the phone which it was. 'unanswered' pauses the queue without an attempt, but only for a few pauses per item (knowledge-core MAX_PAUSES): then it counts, so a request that never works ends as failed.
   // A timeout is billed at the hub, so nothing sends it again by itself: not the queue, not minutes, not Ask (knowledge-core).
   timeout: new AiError('timeout', 'The AI service took too long.'),
   // The service may have done the work before the line went, so this counts as an attempt too.
@@ -78,11 +78,14 @@ const PLAIN: Partial<Record<ErrorKind, AiError>> = {
   invalid: new AiError('bad_request', "Nexus sent a request the AI service couldn't use."),
 };
 
+// 'offline' pauses the queue with no limit: the item waits for the connection and never fails because of it.
+const OFFLINE = new AiError('offline', OFFLINE_LINE);
+
 // An AI hub from before it had a kind for this reports it as provider-error, like a service that is away; only its opening words tell them apart.
 const REFUSED_SIZE = /^\w+ rejected the request \(HTTP 413\)/;
 
 // 'auth' pauses the queue without using up an attempt: the owner has to act, and retrying will not help.
-export function toAiError(e: unknown, onState?: (state: HubState) => void): AiError {
+export function toAiError(e: unknown, onState?: (state: HubState) => void, offline?: () => boolean): AiError {
   if (e instanceof AiError) return e;
   const { kind, message } = errorFrom(e);
   const state = hubStateOf(kind);
@@ -90,6 +93,7 @@ export function toAiError(e: unknown, onState?: (state: HubState) => void): AiEr
     onState?.(state);
     return new AiError('auth', HUB_COPY[state].title);
   }
+  if (kind === 'provider-error' && offline?.()) return OFFLINE;
   const plain = kind === 'provider-error' && REFUSED_SIZE.test(message) ? TOO_LONG : PLAIN[kind];
   return new AiError(plain?.kind ?? 'server', plain?.message ?? 'The AI service had a problem. Nexus tries again.');
 }
@@ -110,20 +114,22 @@ export interface HubAiOptions {
   hub: Hub;
   /** AI hub answered ('ready') or said what the owner has to do. */
   onState?: (state: HubState) => void;
+  /** True when the phone itself has no connection; left out, a failed call is always AI hub's. */
+  offline?: () => boolean;
   /** A chat or embed returned a real result: AI hub holds a key and works for Nexus. */
   onWorked?: () => void;
   /** Where each prompt's fence code comes from; crypto.getRandomValues when left out. */
   nonce?: NonceSource;
 }
 
-export function hubAi({ hub, onState, onWorked, nonce = cryptoNonce }: HubAiOptions): NexusAi {
+export function hubAi({ hub, onState, offline, onWorked, nonce = cryptoNonce }: HubAiOptions): NexusAi {
   async function run<T>(call: () => Promise<T>): Promise<T> {
     try {
       const out = await call();
       onState?.('ready');
       return out;
     } catch (e) {
-      throw toAiError(e, onState);
+      throw toAiError(e, onState, offline);
     }
   }
 

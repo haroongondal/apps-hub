@@ -16,9 +16,9 @@ import { openItem } from '../../src/library/open-item';
 import { acceptResult, nextRequestId } from '../../src/library/read-order';
 import { errorMessage } from '../../src/library/use-library';
 import { askContext, NAME_NUDGE } from '../../src/nexus/about-you';
-import { hubState } from '../../src/nexus/ai';
-import { BusyNotice, HubNotice, WaitingNotice } from '../../src/nexus/hub-notice';
-import { BUSY_LINE, WAITING_LINE, type HubState } from '../../src/nexus/hub-state';
+import { hubState, phoneOffline } from '../../src/nexus/ai';
+import { BusyNotice, HubNotice, OfflineNotice, WaitingNotice } from '../../src/nexus/hub-notice';
+import { pauseOf, type HubState } from '../../src/nexus/hub-state';
 import { addPhoto, addRecording, captureNote } from '../../src/nexus/capture';
 import { actionError, canRetry, citationLabel, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
@@ -51,6 +51,7 @@ interface Exchange {
 function useCards() {
   const [cards, setCards] = useState<Card[]>([]);
   const [ai, setAi] = useState<HubState>('ready');
+  const [offline, setOffline] = useState(false);
   const [meeting, setMeeting] = useState<MeetingState>('none');
   // Every queue change reloads, so loads overlap: only the newest may show, or a card's status could step back.
   const latest = useRef(0);
@@ -78,6 +79,7 @@ function useCards() {
       if (!acceptResult(latest.current, mine)) return;
       setCards(next);
       setAi(hub);
+      setOffline(phoneOffline());
     } catch (err) {
       console.warn('Stream did not load', err);
     }
@@ -94,13 +96,13 @@ function useCards() {
       nextRequestId(latest);
     };
   }, [load]);
-  return { cards, ai, meeting, load };
+  return { cards, ai, offline, meeting, load };
 }
 
-function CaptureCard({ card, ai }: { card: Card; ai: HubState }) {
+function CaptureCard({ card, ai, offline }: { card: Card; ai: HubState; offline: boolean }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
-  const status = jobLabel(card.job, card.item.kind, ai, card.found, card.keptOut);
+  const status = jobLabel(card.job, card.item.kind, ai, card.found, card.keptOut, offline);
   const retry = async () => {
     const kn = await openKnowledge();
     await kn.retry(card.item.id);
@@ -158,7 +160,7 @@ function ExchangeView({ x, onRetry }: { x: Exchange; onRetry: () => void }) {
 
 export default function StreamScreen() {
   const { c } = useTheme();
-  const { cards, ai, meeting, load } = useCards();
+  const { cards, ai, offline, meeting, load } = useCards();
   const [mode, setMode] = useState<'capture' | 'ask'>('capture');
   const [text, setText] = useState('');
   // Read by the focus effect below, which is created once: it must see what is in the box now, not on the first render.
@@ -315,6 +317,8 @@ export default function StreamScreen() {
     />
   );
   const scanAction = addActions.find((a) => a.key === 'scan');
+  const waiting = cards.flatMap((card) => (card.job?.status === 'queued' ? [card.job.error] : []));
+  const pause = ai === 'ready' && waiting.length > 0 ? pauseOf(waiting, offline) : null;
 
   return (
     <Screen>
@@ -322,7 +326,7 @@ export default function StreamScreen() {
       <FlatList<Card | Exchange>
         data={mode === 'capture' ? cards : thread}
         keyExtractor={(row) => ('item' in row ? row.item.id : String(row.id))}
-        renderItem={({ item: row }) => ('item' in row ? <CaptureCard card={row} ai={ai} /> : <ExchangeView x={row} onRetry={() => runAsk(row.id, row.question)} />)}
+        renderItem={({ item: row }) => ('item' in row ? <CaptureCard card={row} ai={ai} offline={offline} /> : <ExchangeView x={row} onRetry={() => runAsk(row.id, row.question)} />)}
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
         ListEmptyComponent={empty}
         keyboardShouldPersistTaps="handled"
@@ -331,8 +335,9 @@ export default function StreamScreen() {
           <View style={{ gap: space.lg, paddingBottom: space.lg }}>
             <Header title="Stream" trailing={<IconButton icon="settings-outline" label="AI settings" onPress={() => router.push('/settings')} />} />
             <HubNotice state={ai} />
-            {ai === 'ready' && cards.some((card) => card.job?.status === 'queued' && card.job.error === WAITING_LINE) ? <WaitingNotice /> : null}
-            {ai === 'ready' && cards.some((card) => card.job?.status === 'queued' && card.job.error === BUSY_LINE) && !cards.some((card) => card.job?.status === 'queued' && card.job.error === WAITING_LINE) ? <BusyNotice /> : null}
+            {pause === 'offline' ? <OfflineNotice /> : null}
+            {pause === 'waiting' ? <WaitingNotice /> : null}
+            {pause === 'busy' ? <BusyNotice /> : null}
             {meeting === 'recording' ? (
               <Notice tone="danger" title="Recording a meeting" action={<Button label="Open" size="sm" onPress={() => router.push('/meeting')} />}>
                 It keeps recording until you stop it.

@@ -2,20 +2,31 @@ import type { RefObject } from 'react';
 import type WebView from 'react-native-webview';
 
 // The frozen bridge schema between the Expo shell and packages/pdf-editor-engine/mobile.html.
-// Web -> Native: ready / documentLoaded / docInfo / pickPdf / pickImage / save / changed
-// Native -> Web: open / image / toast / goto-page / mode (delivered through window.__editorCommand)
+// Web -> Native: ready / documentLoaded / docInfo / pickPdf / pickImage / signTool / signPad / sign / signaturePhoto / saveSignature / save / changed
+// Native -> Web: open / saved / image / signature / signature-pad / signature-photo / signature-saved / signature-close / toast / goto-page / mode (delivered through window.__editorCommand)
 export type PageEvent =
   | { type: 'ready' }
   | { type: 'documentLoaded'; ok: boolean; name?: string; pages?: number; error?: string }
   | { type: 'docInfo'; pages: number; text: string[]; thumb?: string } // thumb: base64 JPEG of page 1, 320 px wide
   | { type: 'pickPdf'; append: boolean }
   | { type: 'pickImage'; pageIndex: number; x: number; y: number }
-  | { type: 'save'; name: string; base64: string }
+  | { type: 'signTool'; held: boolean } // Sign was tapped, or held down to change or delete the signature
+  | { type: 'signPad'; open: boolean } // the drawing field opened or closed
+  | { type: 'sign'; pageIndex: number; x: number; y: number } // where the signature goes; answered by 'signature' or a toast
+  | { type: 'signaturePhoto' } // take it from paper; answered by 'signature-photo', a toast, or nothing when the camera was left
+  | { type: 'saveSignature'; base64: string } // a see-through PNG from the drawing field
+  | { type: 'save'; id: number; name: string; base64: string } // answered by 'saved' once the file is written
   | { type: 'changed'; changed: boolean }; // the answer to ASK_CHANGED
 
 export type WebCommand =
   | { type: 'open'; name: string; base64: string; append: boolean }
+  | { type: 'saved'; id: number } // the edits in that save are safe; a failed write sends a toast or an alert and never this
   | { type: 'image'; ok: boolean; base64?: string; pageIndex: number; x: number; y: number }
+  | { type: 'signature'; base64: string; pageIndex: number; x: number; y: number } // only after the fingerprint
+  | { type: 'signature-pad' } // opens an empty drawing field
+  | { type: 'signature-photo'; base64: string } // a JPEG on white paper, put on the drawing field to be looked at
+  | { type: 'signature-saved' } // closes it
+  | { type: 'signature-close' } // so does Android Back, without saving
   | { type: 'toast'; message: string }
   | { type: 'goto-page'; page: number } // 1-based; sent after documentLoaded, the page clamps it too
   | { type: 'mode'; read: boolean }; // read hides every editing tool; the page starts in it when its address ends in #read

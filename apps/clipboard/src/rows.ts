@@ -4,6 +4,7 @@ const HIDDEN: Record<string, string> = { secret: 'Password · hidden', code: 'Co
 
 export function clipTitle(clip: Clip): string {
   if (HIDDEN[clip.kind]) return HIDDEN[clip.kind];
+  if (clip.label) return clip.label;
   if (clip.kind === 'image') return 'Image';
   if (clip.kind === 'file') return `File · ${clip.mime ?? 'unknown type'}`;
   return clip.text ?? '';
@@ -18,6 +19,7 @@ function ago(at: number, now: number): string {
 }
 
 export function clipSubtitle(clip: Clip, now: number): string {
+  if (clip.label) return `Saved text · ${clip.text}`;
   const parts = [ago(clip.at, now)];
   if (clip.pinned) parts.unshift('Pinned');
   if (clip.source) parts.push(clip.source);

@@ -119,6 +119,7 @@ object VaultHolder {
         app = ctx
         vault = it
         if (s.isOn) SyncJobService.schedule(ctx)
+        FixReminders.check(ctx) // a restart or a killed app drops its job
       }
     }
   }
@@ -215,6 +216,24 @@ object VaultHolder {
       }
     }
     ExpiryShare.refresh(context) { v.all() }
+    refreshReminder(context, v)
+  }
+
+  // On a thread of its own: it checks every password, and a screen may be waiting for the change that led here.
+  private fun refreshReminder(context: Context, v: Vault) {
+    if (!FixReminders.enabled(context)) return
+    thread(name = "strongroom-fix-reminder") {
+      try {
+        FixReminders.refresh(context) { v.contents().let { Fixes.nothingLeft(it, PasswordHealth.check(it.offered, CommonPasswords.set)) } }
+      } catch (e: Exception) {
+        // locked meanwhile: the next unlock looks again
+      }
+    }
+  }
+
+  internal fun setFixReminder(context: Context, on: Boolean) {
+    FixReminders.set(context, on)
+    refreshReminder(context, get(context))
   }
 
   /** Password check with the five to fix on [date]. */

@@ -55,6 +55,13 @@ class ClipSearchTest {
     assertFalse(ClipSearch.matches("a_b", ClipSearch.terms("a%b")))
   }
 
+  @Test fun `a saved text is found by its name, by its text and by a word of each`() {
+    val searched = ClipSearch.searched("Bank account", "XX00 TEST 0000")
+    for (q in listOf("bank", "test", "0000 bank")) assertTrue(q, ClipSearch.matches(searched, ClipSearch.terms(q)))
+    assertFalse(ClipSearch.matches(searched, ClipSearch.terms("bank home")))
+    assertEquals("a clip", ClipSearch.searched(null, "a clip"))
+  }
+
   private data class Row(val id: Int, val text: String?)
 
   @Test fun `500 clips with Urdu and Arabic variants page in order`() {

@@ -26,6 +26,7 @@ import expo.modules.strongroomvault.android.BiometricKey
 import expo.modules.strongroomvault.android.EntryInput
 import expo.modules.strongroomvault.android.AppHealth
 import expo.modules.strongroomvault.android.ExpiryShare
+import expo.modules.strongroomvault.android.FixReminders
 import expo.modules.strongroomvault.android.KeepAliveService
 import expo.modules.strongroomvault.android.MODE_MIGRATION
 import expo.modules.strongroomvault.android.MODE_TOTP
@@ -147,6 +148,7 @@ class StrongroomVaultModule : Module() {
       "smsFillEnabled" to VaultHolder.prefs(context).getBoolean(VaultHolder.SMS_FILL, false),
       "expiryShare" to ExpiryShare.enabled(context),
       "expiryNames" to ExpiryShare.names(context),
+      "fixReminder" to FixReminders.state(context),
     )
 
   private fun rowsOf(v: Vault) = v.rows().map { mapOf("id" to it.id, "type" to it.type, "name" to it.name, "subtitle" to it.subtitle) }
@@ -695,8 +697,18 @@ class StrongroomVaultModule : Module() {
 
     AsyncFunction("fixToday") Coroutine { ->
       vault()
-      withContext(Dispatchers.Default) { guard { VaultHolder.fixToday(context, LocalDate.now().toString()).let { (report, plan) -> plan.toMap(report) } } }
+      withContext(Dispatchers.Default) { guard { VaultHolder.fixToday(context, LocalDate.now().toString()).let { (report, plan) -> plan.toMap(report) } }.also { FixReminders.opened(context) } }
     }
+
+    Function("setFixReminder") { on: Boolean ->
+      guard {
+        vault()
+        VaultHolder.setFixReminder(context, on)
+      }
+    }
+
+    // Not vault(): it says only whether the notification was tapped.
+    Function("takeReminderTap") { FixReminders.tap.take() }
 
     Function("skipFix") { id: String ->
       guard {

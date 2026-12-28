@@ -18,7 +18,7 @@ interface SchemaDb {
  * the transaction, so a failure at any step leaves the file at its old version with nothing changed, and the next open runs them all again.
  */
 object InflowMigration {
-  const val SCHEMA_VERSION = 13
+  const val SCHEMA_VERSION = 14
 
   // Runs after SCHEMA_V6, in its transaction: the old names become the new ones (money out), and a money-in txn holding a name that is not a money-in category is cleared to be categorised again.
   internal const val V6_RENAME = "UPDATE txns SET category = ? WHERE category = ? AND direction = 'OUT'"
@@ -44,6 +44,7 @@ object InflowMigration {
     if (db.version < 11) InflowSchema.SCHEMA_V11.forEach { db.exec(it) }
     if (db.version < 12) InflowSchema.SCHEMA_V12.forEach { db.exec(it) }
     if (db.version < 13) InflowSchema.SCHEMA_V13.forEach { db.exec(it) }
+    if (db.version < 14) InflowSchema.SCHEMA_V14.forEach { db.exec(it) }
     db.version = SCHEMA_VERSION
   }
 

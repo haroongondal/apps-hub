@@ -12,6 +12,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.nexuslinks.android.DueDialog
 import expo.modules.nexuslinks.android.LinkReader
 import expo.modules.nexuslinks.android.NexusWidget
+import expo.modules.nexuslinks.android.PhoneNetwork
 import expo.modules.nexuslinks.applink.AppLinkTarget
 import expo.modules.nexuslinks.core.Links
 import expo.modules.nexuslinks.core.Nonce
@@ -32,6 +33,8 @@ class NexusLinksModule : Module() {
 
     // Synchronous and cheap: the code in each AI prompt's fences. Nexus uses it on Android before any global crypto.getRandomValues, which could be a polyfill.
     Function("randomHex") { bytes: Int -> Nonce.hex(secure, bytes) }
+
+    Function("isOnline") { appContext.reactContext?.let { PhoneNetwork.online(it) } }
 
     // files/widget.json changed: redraws the home-screen widget, if one is placed.
     Function("refreshWidget") { appContext.reactContext?.let { HomeWidgets.refresh(it, NexusWidget::class.java) } }

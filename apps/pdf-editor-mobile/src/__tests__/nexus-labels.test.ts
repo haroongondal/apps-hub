@@ -80,6 +80,13 @@ test('a minutes line says who, when it is due and where it was said, and seeks t
   assert.equal(seekTo({ text: 'x', cites }), 62);
 });
 
+test('a waiting item says "Waiting for a connection" only while the phone has none', () => {
+  const waiting = job({ error: 'Waiting for a connection' });
+  assert.deepEqual(jobLabel(waiting, 'note', 'ready', none, false, true), { label: 'Waiting for a connection', tone: 'warn' });
+  assert.equal(jobLabel(waiting, 'note', 'ready', none, false, false).tone, 'accent', 'back online it is simply next in line');
+  assert.equal(jobLabel(job({ error: 'Waiting for AI hub to answer' }), 'note', 'ready', none, false, false).label, 'Waiting for AI hub to answer');
+});
+
 test('a minutes failure says what happened and how to fix it', () => {
   assert.match(actionError(new AiError('rate', 'AI hub is busy. Nexus tries again in a moment.')), /wait a minute, then try again/i);
   assert.equal(actionError(new AiError('auth', 'Add a key in AI hub')), 'Add a key in AI hub');
@@ -88,6 +95,8 @@ test('a minutes failure says what happened and how to fix it', () => {
   assert.equal(actionError(new AiError('bad_reply', 'AI hub sent the wrong number of embeddings. Nexus tries again.')), 'AI hub sent the wrong number of embeddings. Wait a moment, then try again.');
   assert.equal(actionError(new AiError('bad_reply', 'Nexus could not get readable minutes from the AI service after 3 tries. Try again later.')), 'Nexus could not get readable minutes from the AI service after 3 tries. Try again later.');
   assert.match(actionError(new AiError('offline', 'x')), /did not answer.*try again/i);
+  assert.match(actionError(new AiError('offline', 'x')), /no connection/);
+  assert.doesNotMatch(actionError(new AiError('unanswered', 'x')), /no connection/);
   assert.equal(jobLabel(job({ status: 'failed', error: 'The AI service took too long. Nexus tries again.' }), 'note', 'ready', none).label, "Couldn't process it: The AI service took too long.");
   assert.match(jobLabel(job({ status: 'failed', error: 'Waiting for AI hub to answer' }), 'note', 'ready', none).label, /AI hub never answered/);
   assert.equal(jobLabel(job({ error: 'Waiting for AI hub to answer' }), 'note', 'ready', none).label, 'Waiting for AI hub to answer');

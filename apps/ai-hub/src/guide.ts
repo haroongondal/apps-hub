@@ -50,9 +50,16 @@ export function modelsSummary(choices: Record<JobKey, ModelChoice>): string {
 
 const DAY_MS = 86_400_000;
 
-/** The newest failed request, for the top of the screen (the log is newest first). After a day it is only in Recent requests. */
+// A key failure is about the service, not the caller; any other is over once the same app's same job works.
+function worksAgain(failed: CallInfo, later: CallInfo): boolean {
+  if (later.error) return false;
+  if (failed.error === 'auth') return later.service === failed.service;
+  return later.packageName === failed.packageName && later.job === failed.job;
+}
+
+/** The newest failed request not since made good, for the top of the screen (the log is newest first). After a day it is only in Recent requests. */
 export function newestFailure(calls: readonly CallInfo[], now: number): CallInfo | null {
-  const call = calls.find((c) => c.error);
+  const call = calls.find((c, i) => c.error && !calls.slice(0, i).some((later) => worksAgain(c, later)));
   return call && now - call.time < DAY_MS ? call : null;
 }
 

@@ -1,13 +1,13 @@
 package expo.modules.clipboardcore.android
 
 import android.app.KeyguardManager
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -204,8 +204,11 @@ object Bubble {
     val clips = ClipStore.get(s).recentText(PANEL_LIMIT)
     if (clips.isEmpty()) list.addView(label(s, "Nothing to paste yet. Copy something first.", 15f, c["muted"]).apply { setPadding(px(16), px(12), px(16), px(12)) })
     val now = System.currentTimeMillis()
+    val saved = clips.count { it.label != null }
     clips.forEachIndexed { i, clip ->
-      if (i > 0) list.addView(View(s).apply { setBackgroundColor(c["line"] ?: Color.LTGRAY) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+      val heading = BubblePlace.heading(i, saved)
+      if (heading != null) list.addView(label(s, heading, 13f, c["muted"]).apply { isAccessibilityHeading = true; setPadding(px(16), px(12), px(16), px(4)) })
+      else if (i > 0) list.addView(View(s).apply { setBackgroundColor(c["line"] ?: Color.LTGRAY) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
       list.addView(row(s, c, clip, now, px))
     }
     val maxHeight = minOf(px(360), m.currentWindowMetrics.bounds.height() - above - px(96))
@@ -243,6 +246,8 @@ object Bubble {
     }
     val lp = overlay(m.currentWindowMetrics.bounds.width() - px(24), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
       flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+      // Out of screenshots, recordings and casts: Deputy's screenshot goes to an AI. An open list never gains a row, so this holds until it closes.
+      if (saved > 0) flags = flags or WindowManager.LayoutParams.FLAG_SECURE
       x = px(12)
       y = above + px(8)
     }
@@ -268,11 +273,17 @@ object Bubble {
       minimumHeight = px(48)
       setPadding(px(16), px(10), px(16), px(10))
       setBackgroundColor(c["surface"] ?: Color.WHITE)
-      addView(label(s, clip.text ?: "", 16f, c["text"]).apply {
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-      })
-      addView(label(s, Swipe.ago(clip.at, now), 13f, c["muted"]))
+      if (clip.label != null) {
+        addView(label(s, clip.label, 16f, c["text"]))
+        // Whole, however long: the owner must see that it is the right number or address before the tap.
+        addView(label(s, clip.text ?: "", 13f, c["muted"]))
+      } else {
+        addView(label(s, clip.text ?: "", 16f, c["text"]).apply {
+          maxLines = 2
+          ellipsize = TextUtils.TruncateAt.END
+        })
+        addView(label(s, Swipe.ago(clip.at, now), 13f, c["muted"]))
+      }
     }
     val under = LinearLayout(s).apply {
       gravity = Gravity.CENTER_VERTICAL
@@ -285,7 +296,11 @@ object Bubble {
       addView(under, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
       addView(content)
     }
-    content.contentDescription = clip.text
+    content.contentDescription = listOfNotNull(clip.label, clip.text).joinToString(", ")
+    // Only real screen readers get a saved text from here, not an app that reads the screen through accessibility, such as Deputy.
+    if (clip.label != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      wrapper.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+    }
     content.setOnClickListener { paste(clip) }
     content.accessibilityDelegate = object : View.AccessibilityDelegate() {
       override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
@@ -367,11 +382,13 @@ object Bubble {
 
   private fun paste(clip: Clip) {
     val s = service ?: return
-    val text = ClipStore.get(s).reuse(clip.id) ?: return
-    ClipStore.get(s).put(s.getSystemService(ClipboardManager::class.java), ClipData.newPlainText("Clipboard", text))
+    val data = ClipStore.get(s).reuse(clip.id) ?: return
+    ClipStore.get(s).put(s.getSystemService(ClipboardManager::class.java), data)
     closePanel()
     val pasted = s.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true
-    if (!pasted) Toast.makeText(s, "Copied. Paste it from the keyboard's suggestion.", Toast.LENGTH_SHORT).show()
+    // A saved text is marked sensitive, so a keyboard may leave it out of its suggestion.
+    val how = if (clip.label != null) "Long-press the field, then tap Paste." else "Paste it from the keyboard's suggestion."
+    if (!pasted) Toast.makeText(s, "Copied. $how", Toast.LENGTH_SHORT).show()
   }
 
   private fun colors(s: Context): Map<String, Int> {

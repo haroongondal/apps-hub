@@ -1,6 +1,6 @@
 # Inflow: "What was this for?"
 
-Not approved, not built. Addition 1 of the 2026-12-27 review. Size: S.
+Approved 2026-12-27, built 2026-12-28 (`core/WhatFor.kt`, `src/WhatForGroup.tsx`, `src/CategorySheet.tsx`). Addition 1 of the 2026-12-27 review. Size: S.
 
 ## What it is for
 
@@ -25,12 +25,16 @@ Not approved, not built. Addition 1 of the 2026-12-27 review. Size: S.
 
 ## Data kept, and where
 
-One new table in the encrypted ledger (`InflowSchema`, next version): person key, category, date. One mark per payment put away. "Stop" removes
-the rule. Never in the CSV export or in a share to another app.
+One new table in the encrypted ledger (`InflowSchema` v14, `person_rules`): person key, category, date. Two marks per payment: `asked` (answered or
+put away) and `by_rule` (sorted by the person's rule). "Stop" removes the rule. The table is never in the CSV export or in a share to another app;
+an answered payment's category is, like every category chosen by hand.
 
 ## What leaves the phone
 
-Nothing new. Payments to a remembered person no longer go to the AI for a category.
+No new kind of data and no new place, but the answers do travel: an answered or remembered category goes out like one chosen by hand. With the
+person's name it is in the payment rows Ask AI sends for a question and in the list of largest payments in a report request, and it is in the CSV.
+The list of remembered people never leaves. Payments made to a remembered person since the Yes no longer go to the AI for a category; the bank's
+own message about them still does, as before.
 
 ## What could go wrong
 
@@ -48,8 +52,21 @@ on the phone.
 
 Free-text notes, tags, several categories for one payment, rules by amount, and shops (the AI already sorts those).
 
-## Questions for the owner
+## The owner's answers (2026-12-27) and what was built from them
 
-1. Ask only on the Money screen (suggested), or also with a notification after a payment? That one would have to hide the name and amount.
-2. When you say Yes, should older payments to that person get the category too? Suggested: only the ones nobody has sorted.
-3. Is this list of buttons right, or do you want words of your own, such as "Committee"?
+1. Only on the Money screen, no notification.
+2. A Yes also sorts older payments to that person, but only those nobody has sorted. Built as: no category, or only the AI's "Sent to people". A
+   purpose the AI gave (Rent) and a category chosen by hand stay.
+3. The buttons as proposed.
+
+- **Undo.** Change moves the payments the rule sorted, the answered one included, to the new category. Stop leaves them where they are. A
+  payment sorted by hand moves with neither. One payment alone is changed on its own sheet, where "Always: Family" is the way back.
+- **Who counts as a person.** Only payments the AI called "Sent to people" are asked about. With the AI off, or before its next run, Inflow cannot
+  tell a person from a shop and asks nothing; a remembered person's payments are sorted all the same.
+- **The bank's spelling.** A new payment has only the bank's name for the person. It is theirs when every named payment under that bank name is
+  one person and that spelling holds every word of their clean name; it then takes that name, because the AI is no longer asked for one. "MOBILE
+  ACCOUNT", or a name the bank cut short, goes to the AI as before. A name of only wallet, bank or generic words ("JAZZCASH MOBILE ACCOUNT") is nobody's: not asked about, no rule.
+- **The number told is the number moved.** Yes says how many older payments it sorts. If that changed meanwhile, nothing moves and the new number is
+  shown. A payment from before the Yes that the AI names later is not moved by the rule; it can be asked about.
+- **After a forced rollback.** A build from before v14 does not know `by_rule`, so a category chosen by hand there keeps an old mark and a later
+  Change can move it. Left as it is.

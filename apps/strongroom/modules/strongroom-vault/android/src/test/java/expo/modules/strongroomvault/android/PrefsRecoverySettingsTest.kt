@@ -49,7 +49,7 @@ class PrefsRecoverySettingsTest {
   }
 }
 
-private class MemoryPrefs : SharedPreferences {
+internal class MemoryPrefs : SharedPreferences {
   val data = mutableMapOf<String, Any?>()
   var committed = false
 

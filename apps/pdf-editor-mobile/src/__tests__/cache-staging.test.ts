@@ -9,7 +9,8 @@ import { join, relative } from 'node:path';
 
 const root = join(import.meta.dirname, '..', '..');
 const ALLOWED = new Map([
-  ['src/library/paths.ts', /new Directory\(Paths\.cache, 'export'\)/],
+  // ImagePicker: Expo's own folder for camera and gallery copies, named only so the sweep can clear what was left in it
+  ['src/library/paths.ts', /new Directory\(Paths\.cache, '(export|ImagePicker)'\)/],
   ['src/nexus/content.ts', /new File\(Paths\.cache, `transcribe-\$\{itemId\}-\$\{i\}\.m4a`\)/],
 ]);
 
@@ -33,6 +34,17 @@ test('nothing but the export folder and transcription pieces is written to the c
     });
   }
   assert.deepEqual(found, []);
+});
+
+// The camera writes its photo (a signature on paper, an ID) into the picker's folder; a Nexus killed with the camera open never
+// deletes it. Cleared while the app's code loads, before any screen can open the camera, so a photo just taken is never touched.
+test('every start removes all camera and gallery copies, whatever their age, before any screen is there', () => {
+  const sweep = readFileSync(join(root, 'src', 'library', 'sweep.ts'), 'utf8');
+  assert.match(sweep, /export function sweepPicked\(\): void \{\s*try \{\s*const picked = pickedDir\(\);\s*if \(picked\.exists\) picked\.delete\(\);\s*\} catch/);
+  const layout = readFileSync(join(root, 'app', '_layout.tsx'), 'utf8');
+  const at = layout.search(/^sweepPicked\(\);/m);
+  assert.ok(at > 0 && at < layout.indexOf('export default function RootLayout'), 'at the top level, once, not in a render or an effect that can run again');
+  assert.equal(layout.match(/sweepPicked\(\)/g)?.length, 1);
 });
 
 test('the start-up sweep removes the export folder', () => {

@@ -5,7 +5,7 @@ import { meetingFlow, type MeetingPorts } from '../nexus/meeting-flow.ts';
 import type { MeetingState } from '../nexus/meeting-session.ts';
 
 // Seeded state-machine test of a meeting: start, sound, a call taking the mic, stop (which saves), the "Save the meeting
-// you were recording?" offer with Save and Delete, a kill of the app at any await (mid-start, mid-save), and the home tab
+// you were recording?" offer with Save and Delete, Delete while recording, a kill of the app at any await (mid-start, mid-save), and the home tab
 // checking the state at the same time. After every step: nothing is saved without the owner, one recording makes at most
 // one item, and sound the owner did not delete is never lost. A session read may also fail just after a row was saved: the
 // save that made the row must still resolve (the next check clears the folder).
@@ -97,6 +97,12 @@ function world(seed: number) {
       recorded.set(epoch, 0);
       trace.push(`recorder on (recording ${epoch})`);
     },
+    stopRecorder: async () => {
+      await pause(g);
+      recorder = false;
+      trace.push('recorder off');
+      await pause(g);
+    },
     allowed: async () => int(12) !== 0,
     itemSaved: async (id) => {
       await pause(g);
@@ -144,9 +150,19 @@ function world(seed: number) {
     }
   };
 
+  const ownerDeletes = async (name: string) => {
+    const gone = audioEpoch;
+    const before = items.size;
+    if (gone !== null) deleted.add(gone);
+    lastState = null;
+    trace.push(name);
+    await flow.remove();
+    if (recorder || folder || items.size !== before) fail(`after "${name}": recorder ${recorder}, folder ${folder}, ${items.size - before} new items`);
+  };
+
   const step = async () => {
     const wait = int(3) !== 0;
-    switch (int(11)) {
+    switch (int(12)) {
       case 0:
       case 1:
         if (recorder && folder) {
@@ -182,11 +198,11 @@ function world(seed: number) {
         break;
       case 7: // Delete on the offer, after the confirmation
         if (lastState === 'unsaved' && !recorder && pending.length === 0) {
-          if (audioEpoch !== null) deleted.add(audioEpoch);
-          trace.push('delete');
-          flow.discard();
-          lastState = null;
+          await ownerDeletes('delete');
         }
+        break;
+      case 11: // Delete recording on the meeting screen, after the confirmation
+        if (lastState === 'recording' && recorder && pending.length === 0) await ownerDeletes('delete recording');
         break;
       case 8: // killed: the recorder stops with what it wrote, the app starts again
         if (int(2) === 0) {

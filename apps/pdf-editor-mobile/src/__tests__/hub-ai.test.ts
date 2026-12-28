@@ -97,6 +97,20 @@ test('a hub service that did not answer pauses the queue (bounded); a timeout is
   assert.ok(!PAUSING.includes(new AiError('bad_reply', 'x').kind));
 });
 
+test('a failed call on a phone with no connection says so, and the item waits without a limit', async () => {
+  const lost = new AiHubError('provider-error', "AI hub couldn't reach Groq.");
+  const err = toAiError(lost, undefined, () => true);
+  assert.deepEqual([err.kind, err.message], ['offline', 'Waiting for a connection']);
+  assert.ok(PAUSING.includes(err.kind) && !BOUNDED_PAUSE.includes(err.kind), 'being offline never uses up a try');
+  assert.equal(toAiError(lost, undefined, () => false).message, 'Waiting for AI hub to answer');
+  // Only the hub's own "no answer" is about the connection; what the owner has to do in AI hub stays the message.
+  assert.equal(toAiError(new AiHubError('no-key', 'x'), undefined, () => true).message, 'Add a key in AI hub');
+  assert.equal(toAiError(new AiHubError('timeout', 'x'), undefined, () => true).kind, 'timeout');
+
+  const ai = hubAi({ hub: fakeHub({ chat: fail('provider-error') }).hub, offline: () => true });
+  await assert.rejects(ai.answer('q', ['a']), (e: unknown) => e instanceof AiError && e.kind === 'offline');
+});
+
 test('a text the service refuses for its size is called too long, not a connection problem', () => {
   const err = toAiError(new AiHubError('provider-error', 'Groq rejected the request (HTTP 413): {"error":{"message":"Request too large for model"}}'));
   assert.equal(err.kind, 'too_long');

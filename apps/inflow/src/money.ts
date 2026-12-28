@@ -93,6 +93,14 @@ export function repeatNext(next: string, thisYear: number): string {
   return `Next likely ${d} ${SHORT_MONTHS[m - 1]}${y === thisYear ? '' : ` ${y}`}`;
 }
 
+// "What was this for?": what a Yes will do, said before the tap. older = the payments to them it sorts too.
+export function rememberNote(category: string, older: number): string {
+  const also = older === 0 ? '' : `, and ${older === 1 ? '1 older one' : `${older} older ones`} nobody has sorted`;
+  return `Yes puts the next payments to them in ${category}${also}. You can change or stop it on their page.`;
+}
+
+export const RULE_NOTE = 'Inflow puts every new payment to them in this category. Change also moves the ones it sorted before. The ones you sorted yourself stay.';
+
 // P4: the same words as MoneyCsv.WARNING on the native side.
 export const EXPORT_WARNING = 'This file is plain text. Anyone who opens it can see your payments and balances.';
 export const EXPORT_FAILED = "Inflow couldn't save the file. Try again, or pick another folder.";

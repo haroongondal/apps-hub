@@ -4,9 +4,9 @@ import { AppState } from 'react-native';
 import { newId } from '../library/ids';
 import { openLibrary } from '../library/open-library';
 
-import { ai, aiReady, recheckHub } from './ai';
+import { ai, aiReady, phoneOffline, recheckHub } from './ai';
 import { content } from './content';
-import { retryDelay } from './retry-delay';
+import { retryTimer } from './retry-delay';
 import { workerPool } from './worker-pool';
 
 const WORKERS = 3;
@@ -36,26 +36,25 @@ export const emit = () => listeners.forEach((l) => l());
 
 // Each loop stops on idle, on a pause (AI hub needs the owner or is not answering, rate limit) and when the app leaves the foreground; the first pause stops them all.
 // A pause stops the kick, so without this a rate limit would wait for the owner to reopen the app; one timer, longer each time, reset by a job that ran.
-let pauses = 0;
-let retry: ReturnType<typeof setTimeout> | null = null;
-const retryLater = () => {
-  if (retry) return;
-  retry = setTimeout(() => {
-    retry = null;
-    if (AppState.currentState === 'active') void kick();
-  }, retryDelay(++pauses));
-};
+const retry = retryTimer({
+  retry: () => {
+    emit(); // Stream drops the "no connection" notice now, not when the first item is done
+    void kick();
+  },
+  offline: phoneOffline,
+  active: () => AppState.currentState === 'active',
+});
 const poolFor = (kn: Knowledge) =>
   workerPool({
     size: WORKERS,
     runNext: () => kn.runNext(),
     active: () => AppState.currentState === 'active',
     onTick: () => {
-      pauses = 0;
+      retry.worked();
       emit();
     },
     onIdle: emit,
-    onPause: retryLater,
+    onPause: retry.later,
   });
 let pool: ReturnType<typeof workerPool> | null = null;
 const running = () => pool?.running() ?? 0;

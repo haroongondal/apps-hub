@@ -72,6 +72,21 @@ class AgentLoopStartTest {
     assertFalse(model.seen[0], model.seen[0].contains("blocked") || model.seen[0].contains("Vault"))
   }
 
+  @Test fun aCopyInAnotherAppNeitherPressesBackNorEndsTheRun() = runTest {
+    // Clipboard's 1 px window has the focus after a copy (CaptureService.withFocus), over the app that Deputy works in.
+    val windows = listOf(
+      DeviceRules.Pane(active = true, overlay = true) to page("com.vault", "Clipboard", "PK00 SAVED TEXT"),
+      DeviceRules.Pane(app = true) to shop,
+    )
+    val device = PagePhone({ windows[DeviceRules.front(windows.map { it.first })!!].second })
+    val model = Turns(finish("x"))
+    assertEquals(RunStatus.DONE, loop(device, model, showStart = true).run("what is on this screen").status)
+    assertTrue(device.performed.toString(), device.performed.isEmpty())
+    assertEquals("the picture is still taken", 1, device.shots)
+    assertTrue(model.seen[0].contains("Orders"))
+    assertFalse(model.seen[0].contains("SAVED TEXT"))
+  }
+
   @Test fun aTaskAboutTheOpenScreenShowsItAsBefore() = runTest {
     val model = Turns(finish("x"))
     loop(PagePhone({ before }), model, showStart = true).run("what is on this screen")

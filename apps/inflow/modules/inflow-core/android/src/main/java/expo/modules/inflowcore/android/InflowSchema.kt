@@ -6,7 +6,7 @@ package expo.modules.inflowcore.android
  */
 object InflowSchema {
   /** Every schema list, in the order ensureSchema runs them on a new file (the v6 category rename has nothing to do on an empty one). */
-  val ALL_SCHEMA get() = listOf(SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13).flatten()
+  val ALL_SCHEMA get() = listOf(SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14).flatten()
 
   internal val SCHEMA_V1 = listOf(
     "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, pkg TEXT NOT NULL, app_label TEXT NOT NULL, " +
@@ -138,5 +138,14 @@ object InflowSchema {
   internal val SCHEMA_V13 = listOf(
     "UPDATE items SET posted_at = CASE WHEN posted_at / 1000 <= captured_at + 86400000 THEN posted_at / 1000 ELSE captured_at END " +
       "WHERE posted_at > captured_at + 86400000",
+  )
+
+  // Not idempotent, like the others. "What was this for?" on Money (WhatFor). person_rules: the category the owner asked Inflow to keep using for one
+  // person (MoneyTotals.partyKey), and since when. txns.asked: answered or put away, never asked again. txns.by_rule: the category came from person_rules.
+  // Who the owner pays, and for what: only SqlLedgerStore reads the table, so it is in no export, share, widget or AI request (WhatForSqlTest).
+  internal val SCHEMA_V14 = listOf(
+    "CREATE TABLE person_rules(person TEXT PRIMARY KEY, category TEXT NOT NULL, since INTEGER NOT NULL)",
+    "ALTER TABLE txns ADD COLUMN asked INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE txns ADD COLUMN by_rule INTEGER NOT NULL DEFAULT 0",
   )
 }

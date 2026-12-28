@@ -1,6 +1,10 @@
-# Nexus: saved signature (design, not built)
+# Nexus: saved signature (built 2026-12-28)
 
-Date: 2026-12-27. Status: for the owner's approval. Addition 7 of the app review. Replaces signing in CamScanner and Adobe. Size: S.
+Date: 2026-12-27. Status: approved and built; the owner chose the fingerprint every time and no flattening. Not checked on the phone yet.
+Where the code differs: the picture is stored encrypted by expo-secure-store (already installed; no new dependency and no Kotlin), not as a PNG
+file; the drawing field is its own small canvas (`sign.js`), because the Draw tool needs a loaded PDF page; pictures could be moved but not resized,
+so a corner to pull was added; `RP.upright` covers the page's own turn only, so a page turned in the editor turns the signature back itself.
+Addition 7 of the app review. Replaces signing in CamScanner and Adobe. Size: S.
 
 ## What the person sees and does
 

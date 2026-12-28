@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import type { MoneySummary, Txn } from 'inflow-core';
-import { EXPORT_RANGES, EXPORT_WARNING, aboutAmount, exportMessage, formatAmount, monthLabel, monthOverview, monthRange, ordinal, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from '../money.ts';
+import { EXPORT_RANGES, EXPORT_WARNING, RULE_NOTE, aboutAmount, exportMessage, formatAmount, monthLabel, monthOverview, monthRange, ordinal, partySubtitle, partyTitle, rememberNote, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from '../money.ts';
 
 test('formatAmount groups thousands and keeps two decimals from integers', () => {
   assert.equal(formatAmount(150000, 'PKR'), 'PKR 1,500.00');
@@ -117,6 +117,37 @@ test('repeatLine and repeatNext word a likely repeat', () => {
   assert.equal(repeatLine({ cadence: 'weekly', day: 1, amount: 150000, currency: 'PKR' }), 'Usually on Mondays, about Rs 1,500');
   assert.equal(repeatNext('2026-12-12', 2026), 'Next likely 12 Dec');
   assert.equal(repeatNext('2027-01-05', 2026), 'Next likely 5 Jan 2027');
+});
+
+test('the question after an answer says what a Yes does before it is tapped', () => {
+  assert.equal(rememberNote('Family', 0), 'Yes puts the next payments to them in Family. You can change or stop it on their page.');
+  assert.equal(rememberNote('Family', 1), 'Yes puts the next payments to them in Family, and 1 older one nobody has sorted. You can change or stop it on their page.');
+  assert.match(rememberNote('Rent', 4), /in Rent, and 4 older ones nobody has sorted\./);
+});
+
+test('the person\'s page and a payment\'s own sheet show what is remembered, with a way back', () => {
+  const party = readFileSync(`${import.meta.dirname}/../PartyScreen.tsx`, 'utf8');
+  assert.match(party, /`Always: \$\{rule\}`/);
+  for (const call of ['personRule', 'changePersonRule', 'stopPersonRule']) assert.ok(party.includes(`InflowCore.${call}(`), call);
+  // On the sheet the first choice is the remembered category, not "Let the AI choose", because the AI is not asked about them.
+  assert.match(readFileSync(`${import.meta.dirname}/../TxnSheet.tsx`, 'utf8'), /rule !== null \? `Always: \$\{rule\}` : 'Let the AI choose'/);
+  assert.match(RULE_NOTE, /Change also moves the ones it sorted before\. The ones you sorted yourself stay\.$/);
+});
+
+test('"What was this for?" is asked on the Money screen and nowhere else', () => {
+  const root = `${import.meta.dirname}/../`;
+  const users = readdirSync(root).filter((f) => f.endsWith('.tsx') && /InflowCore\.moneyQuestions/.test(readFileSync(root + f, 'utf8')));
+  assert.deepEqual(users, ['MoneyScreen.tsx']);
+  assert.match(readFileSync(`${root}MoneyScreen.tsx`, 'utf8'), /const overview = \([\s\S]*<WhatForGroup [\s\S]*const header = \(/);
+  // Native has no notification, widget or share for it: only the module and the ledger's own code know WhatFor.
+  const kt = `${root}../modules/inflow-core/android/src/main/java/expo/modules/inflowcore/`;
+  const files = readdirSync(kt, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.kt') && /\bWhatFor\(/.test(readFileSync(kt + f, 'utf8')));
+  assert.deepEqual(files.sort(), ['InflowCoreModule.kt', 'core/Ledger.kt', 'core/TxnCategorize.kt', 'core/WhatFor.kt']);
+});
+
+test('a Yes sends the number it showed, and shows the new one when that changed', () => {
+  const group = readFileSync(`${import.meta.dirname}/../WhatForGroup.tsx`, 'utf8');
+  assert.match(group, /const older = InflowCore\.rememberPerson\(r\.q\.txnId, r\.older\);\s*if \(older !== null\) setRemember\(\{ \.\.\.r, older \}\);/);
 });
 
 test('the export warning matches the native copy and the ranges cover the four choices', () => {

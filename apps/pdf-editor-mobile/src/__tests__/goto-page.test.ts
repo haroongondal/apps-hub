@@ -43,11 +43,13 @@ test('no citation page means nothing to do', () => {
 
 test('the engine handles every command the shell can send', () => {
   const bridge = readFileSync(join(import.meta.dirname, '../editor/bridge.ts'), 'utf8');
-  const engine = readFileSync(join(import.meta.dirname, '../../../../packages/pdf-editor-engine/core.js'), 'utf8');
+  const file = (name: string) => readFileSync(join(import.meta.dirname, '../../../../packages/pdf-editor-engine', name), 'utf8');
+  const engine = file('core.js') + file('sign.js'); // core.js passes the drawing field's commands on
+  assert.match(file('core.js'), /else A\.command\?\.\(type, payload\);/);
   const commands = bridge.slice(bridge.indexOf('export type WebCommand'), bridge.indexOf('export function parseMessage'));
   const types = [...commands.matchAll(/type: '([a-z-]+)'/g)].map((m) => m[1]);
   assert.ok(types.includes('goto-page'), String(types));
-  for (const t of types) assert.ok(engine.includes(`type === '${t}'`), `core.js handles ${t}`);
+  for (const t of types) assert.ok(engine.includes(`type === '${t}'`), `the engine handles ${t}`);
 });
 
 // Phone check 2026-12-17: Leave asked about unsaved changes after scrolling only.
@@ -66,6 +68,35 @@ test('Back leaves at once when the page reports no change, and asks when it repo
   const editor = readFileSync(join(import.meta.dirname, '../../app/editor.tsx'), 'utf8');
   assert.match(editor, /leaveAsk\.current = setTimeout\(\(\) => \{ leaveAsk\.current = null; confirmLeave\(\); \}, LEAVE_ASK_MS\);\s*webRef\.current\?\.injectJavaScript\(ASK_CHANGED\);/);
   assert.match(editor, /case 'changed':\s*if \(!leaveAsk\.current\) break;\s*clearTimeout\(leaveAsk\.current\);\s*leaveAsk\.current = null;\s*if \(msg\.changed\) confirmLeave\(\);\s*else router\.back\(\);/);
+});
+
+test('Android Back while editing goes the way of the arrow, and closes an open signature sheet first', async () => {
+  const { backPress } = await import('../editor/back.ts');
+  const press = (field: boolean, reading: boolean) => {
+    let left = 0;
+    const used = backPress({ closeField: () => field, reading: () => reading, leave: () => left++ });
+    return { used, left };
+  };
+  assert.deepEqual(press(false, false), { used: true, left: 1 }, 'the screen stays until the arrow\'s question is settled');
+  assert.deepEqual(press(true, false), { used: true, left: 0 }, 'only the sheet closes');
+  assert.deepEqual(press(false, true), { used: false, left: 0 }, 'only reading: Android closes the screen at once, as before');
+  const editor = readFileSync(join(import.meta.dirname, '../../app/editor.tsx'), 'utf8');
+  assert.match(editor, /addEventListener\('hardwareBackPress', \(\) => backPress\(\{ closeField: onBack, reading: \(\) => reading\.current, leave \}\)\)/);
+  assert.match(editor, /onPress=\{leave\}\s*accessibilityRole="button"\s*accessibilityLabel="Back"/, 'the arrow calls the same leave');
+  assert.equal(editor.match(/confirmLeave = /g)?.length, 1, 'one question');
+});
+
+test('the app says a PDF was saved only after its writes worked, so a failed one still counts as unsaved', () => {
+  const editor = readFileSync(join(import.meta.dirname, '../../app/editor.tsx'), 'utf8');
+  const save = editor.slice(editor.indexOf("case 'save':"), editor.indexOf('const leave = '));
+  const at = (what: string) => {
+    assert.equal(save.split(what).length, 2, what);
+    return save.indexOf(what);
+  };
+  const said = at("if (!copyError) injectCommand(webRef, { type: 'saved', id: msg.id });");
+  assert.ok(said > at('await FileSystem.writeAsStringAsync(') && said > at('await saveEditedCopy('), 'after both writes');
+  assert.ok(said < at('await Sharing.shareAsync('), 'the file is kept whether or not it is shared');
+  assert.ok(said < at("'Save failed: '"), 'a write that threw never gets here');
 });
 
 test('a PDF from the library opens to read, a scan sent to the editor opens to edit', () => {

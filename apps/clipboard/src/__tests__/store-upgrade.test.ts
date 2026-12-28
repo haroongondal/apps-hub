@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-// clips.db from version 1 (the first Clipboard release) through 2 (pinned_at) to 3 (has_file), with filled rows.
+// clips.db from version 1 (the first Clipboard release) through 2 (pinned_at) and 3 (has_file) to 4 (label), with filled rows.
 // ClipStore is an Android SQLiteOpenHelper whose onCreate and onUpgrade run ClipSchema's SQL, so this reads the
 // statements from ClipSchema.kt and runs them through SQLite in Node. SQLiteOpenHelper runs onUpgrade inside one
 // transaction with the version bump.
@@ -24,7 +24,8 @@ const STEPS3 = adds(block(3)).filter((sql) => !sql.includes('${'));
 // The has_file mark for clips whose image file is on the phone, with the ids the Kotlin side would join in.
 const FILED = /add\("(UPDATE clips SET has_file.*)"\)/.exec(block(3))?.[1] ?? '';
 const filedSql = (ids: number[]) => FILED.replace(/\$\{filed\.joinToString\(","\)\}/, ids.join(','));
-const STEPS = [...STEPS2, ...STEPS3];
+const STEPS4 = adds(block(4));
+const STEPS = [...STEPS2, ...STEPS3, ...STEPS4];
 const CREATE = [...src.slice(src.indexOf('const val CREATE'), src.indexOf('/**', src.indexOf('const val CREATE'))).matchAll(/"([^"]+)"/g)].map((m) => m[1]).join('');
 
 function v1(): DatabaseSync {
@@ -47,6 +48,7 @@ function onUpgrade(db: DatabaseSync, from: number, filed: number[] = []) {
       for (const sql of STEPS3) db.exec(sql);
       if (filed.length) db.exec(filedSql(filed));
     }
+    if (from < 4) for (const sql of STEPS4) db.exec(sql);
     db.exec(`PRAGMA user_version = ${VERSION}`);
     db.exec('COMMIT');
   } catch (e) {
@@ -57,13 +59,14 @@ function onUpgrade(db: DatabaseSync, from: number, filed: number[] = []) {
 
 const rows = (db: DatabaseSync, sql: string) => db.prepare(sql).all().map((r) => ({ ...(r as Record<string, unknown>) }));
 
-test('the reader finds the version, the v2 and v3 steps, and ClipStore uses them', () => {
-  assert.equal(VERSION, 3);
+test('the reader finds the version, the v2, v3 and v4 steps, and ClipStore uses them', () => {
+  assert.equal(VERSION, 4);
   assert.match(store, /SQLiteOpenHelper\(context, "clips\.db", null, ClipSchema\.VERSION\)/);
   assert.match(store, /db\.execSQL\(ClipSchema\.CREATE\)/);
   assert.match(store, /ClipSchema\.upgrade\(oldVersion, /);
   assert.equal(STEPS2.length, 2);
   assert.equal(STEPS3.length, 1);
+  assert.deepEqual(STEPS4, ['ALTER TABLE clips ADD COLUMN label TEXT']);
   assert.match(FILED, /^UPDATE clips SET has_file = 1 WHERE kind = 'image' AND id IN/);
 });
 
@@ -124,9 +127,10 @@ test('random version 1 stores upgrade with every clip kept, and a stop at any st
     const after = rows(clean, 'SELECT * FROM clips ORDER BY id');
     assert.equal(after.length, before.length, `seed ${seed}`);
     after.forEach((a, i) => {
-      const { pinned_at: pinnedAt, has_file: hasFile, ...rest } = a;
+      const { pinned_at: pinnedAt, has_file: hasFile, label, ...rest } = a;
       assert.deepEqual(rest, before[i], `seed ${seed}: clip ${a.id} changed`);
       assert.equal(hasFile, 0, `seed ${seed}: clip ${a.id} has_file`);
+      assert.equal(label, null, `seed ${seed}: clip ${a.id} became a saved text`);
       assert.equal(pinnedAt, a.pinned === 1 ? a.at : null, `seed ${seed}: clip ${a.id} pinned_at`);
     });
     // Stopped after k statements (inside the transaction): nothing changes; the next open ends as the whole one did.
@@ -146,6 +150,7 @@ test('random version 1 stores upgrade with every clip kept, and a stop at any st
 test('version 2 to 3: only image clips whose file is on the phone are marked as having one', () => {
   const db = v1();
   onUpgrade(db, 1); // to the current version first, then back to a version 2 shape
+  db.exec('ALTER TABLE clips DROP COLUMN label');
   db.exec('ALTER TABLE clips DROP COLUMN has_file');
   db.exec('PRAGMA user_version = 2');
   db.exec("INSERT INTO clips (id, at, kind, text, via, pinned) VALUES (7, 1763903000000, 'image', NULL, 'a11y', 0)");
@@ -153,5 +158,19 @@ test('version 2 to 3: only image clips whose file is on the phone are marked as 
   assert.deepEqual(rows(db, 'SELECT id, has_file FROM clips ORDER BY id'), [
     { id: 1, has_file: 0 }, { id: 2, has_file: 0 }, { id: 3, has_file: 0 }, { id: 5, has_file: 1 }, { id: 7, has_file: 0 },
   ]);
-  assert.deepEqual(rows(db, 'PRAGMA user_version'), [{ user_version: 3 }]);
+  assert.deepEqual(rows(db, 'PRAGMA user_version'), [{ user_version: 4 }]);
+});
+
+// The table on the phone today (Clipboard 13 and 14).
+test('version 3 to 4: every clip and pin stays as it was, and none becomes a saved text', () => {
+  const db = v1();
+  onUpgrade(db, 1);
+  db.exec('ALTER TABLE clips DROP COLUMN label');
+  db.exec('PRAGMA user_version = 3');
+  db.exec('UPDATE clips SET has_file = 1 WHERE id = 5');
+  const before = rows(db, 'SELECT * FROM clips ORDER BY id');
+  assert.equal(before.length, 4);
+  onUpgrade(db, 3);
+  assert.deepEqual(rows(db, 'SELECT * FROM clips ORDER BY id'), before.map((r) => ({ ...r, label: null })));
+  assert.deepEqual(rows(db, 'PRAGMA user_version'), [{ user_version: 4 }]);
 });

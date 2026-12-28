@@ -48,15 +48,15 @@ function pagesPdf(texts: string[], { annots = {} as Record<number, string[]>, pa
 }
 
 // A 2 by 1 PNG: left pixel red, right pixel blue, so a test can tell which way it was drawn.
-function png() {
+const png = () => pngOf(2, 1, 2, Buffer.from([0, 255, 0, 0, 0, 0, 255]));
+function pngOf(width: number, height: number, colourType: number, raw: Buffer) {
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
     const body = Buffer.concat([L(type), data]);
     const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body));
     return Buffer.concat([len, body, crc]);
   };
-  const ihdr = Buffer.from([0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
-  const raw = Buffer.from([0, 255, 0, 0, 0, 0, 255]);
+  const ihdr = Buffer.from([0, 0, 0, width, 0, 0, 0, height, 8, colourType, 0, 0, 0]);
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 const PNG_URL = 'data:image/png;base64,' + png().toString('base64');
@@ -240,6 +240,72 @@ test('a signature picture and a text box land upright where the owner put them, 
     const lib = await PDFLib.PDFDocument.load(turned);
     assert.equal(lib.getPage(0).getRotation().angle, (rotate + 90) % 360);
   }
+});
+
+// Where a corner of the signature as drawn (from the bottom left, 0 to 1) is in the turned-back picture that is saved.
+function inPicture(rot: number, w: number, h: number, [u, v]: number[]) {
+  const t = RP.turnedBack(rot, w, h), [a, b, c, d, e, f] = t.matrix, x = u * w, y = (1 - v) * h;
+  return [(a * x + c * y + e) / t.width, 1 - (b * x + d * y + f) / t.height];
+}
+
+test('turning the picture back fills its canvas exactly, sides swapped on a page on its side', () => {
+  for (const rot of [0, 90, 180, 270]) {
+    const t = RP.turnedBack(rot, 901, 300);
+    assert.deepEqual([t.width, t.height], rot % 180 ? [300, 901] : [901, 300]);
+    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(p => inPicture(rot, 901, 300, p).map(n => Math.round(n * 1e6) / 1e6 + 0).join());
+    assert.deepEqual([...corners].sort(), ['0,0', '0,1', '1,0', '1,1'], `turned ${rot}`);
+  }
+  assert.match(read('./core.js'), /t = RP\.turnedBack\(rot, img\.naturalWidth, img\.naturalHeight\);[\s\S]{0,200}g\.setTransform\(\.\.\.t\.matrix\);\s*g\.drawImage\(img, 0, 0\);/);
+});
+
+test('a signature lands on the tap, upright and in its own shape, on straight, scanned-sideways and turned pages', async () => {
+  for (const rotate of [0, 90, 180, 270]) for (const rot of [0, 90, 180, 270]) {
+    const src = pagesPdf(['Letter'], { page: { 0: `/Rotate ${rotate}` } });
+    const doc = await open(src);
+    const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
+    doc.destroy();
+    const box = RP.signatureBox(vp, rot, 300, 400, 900, 300);
+    assert.ok(Math.abs(box.x + box.w / 2 - 300) < 0.01 && Math.abs(box.y + box.h / 2 - 400) < 0.01, 'centred on the tap');
+    const [[bl, br, tl]] = await imageCorners(await save([src], [{ src: 0, index: 0, rot, annots: [{ type: 'image', ...box, data: PNG_URL }] }]));
+    const at = (p: number[]) => { const [u, v] = inPicture(rot, 900, 300, p); return [0, 1].map(i => bl[i] + u * (br[i] - bl[i]) + v * (tl[i] - bl[i])); };
+    const [left, right, top] = [at([0, 0]), at([1, 0]), at([0, 1])], name = `/Rotate ${rotate}, turned ${rot}`;
+    assert.ok(right[0] > left[0] && Math.abs(right[1] - left[1]) <= 1, `${name}: reads left to right`);
+    assert.ok(top[1] < left[1] && Math.abs(top[0] - left[0]) <= 1, `${name}: the right way up`);
+    assert.ok(Math.abs((right[0] - left[0]) / (left[1] - top[1]) - 3) < 0.1, `${name}: three times as wide as high`);
+  }
+});
+
+test('a signature tapped at the edge stays whole on the page, and a tall one is not blown up', () => {
+  const vp = { width: 600, height: 800 };
+  for (const rot of [0, 90, 180, 270]) for (const [x, y] of [[0, 0], [600, 0], [0, 800], [600, 800]]) for (const [w, h] of [[900, 300], [200, 400]]) {
+    const b = RP.signatureBox(vp, rot, x, y, w, h);
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= 600.01 && b.y + b.h <= 800.01 && b.w > 20 && b.h > 20, JSON.stringify([rot, x, y, w, h, b]));
+    assert.ok(Math.max(b.w, b.h) <= 240, 'about a third of the page at most');
+  }
+});
+
+test('the corner of a picture makes it bigger or smaller in its own shape, never upside down or lost', () => {
+  const a = { x: 100, y: 200, w: 120, h: 40 };
+  assert.deepEqual(RP.resized(a, 340, 230), { w: 240, h: 80 });
+  assert.deepEqual(RP.resized(a, 130, 220), { w: 60, h: 20 });
+  for (const [x, y] of [[100, 200], [-500, -500], [0, 210]]) {
+    const r = RP.resized(a, x, y);
+    assert.ok(Math.min(r.w, r.h) >= 8 && Math.abs(r.w / r.h - 3) < 1e-9, JSON.stringify([x, y, r]));
+  }
+});
+
+// Paper see-through: the saved file keeps the picture's transparency (an /SMask), so the letter shows between the strokes.
+test('a signature keeps its see-through paper in the saved file', async () => {
+  const doc = await PDFLib.PDFDocument.create();
+  const px = Buffer.from([0, 0, 0, 0, 255, 0, 0, 0, 0]); // one row: a solid black pixel, a clear one
+  const rgba = 'data:image/png;base64,' + pngOf(2, 1, 6, px).toString('base64');
+  doc.addPage([200, 200]).drawImage(await RP.pngEmbedder(doc)(rgba), { x: 0, y: 0, width: 20, height: 10 });
+  const lib = await PDFLib.PDFDocument.load(await doc.save());
+  const N = PDFLib.PDFName.of;
+  const masks = [...lib.context.enumerateIndirectObjects()].filter(([, o]: any) => o instanceof PDFLib.PDFRawStream && o.dict.get(N('SMask')));
+  assert.equal(masks.length, 1);
+  const mask = lib.context.lookup((masks[0][1] as any).dict.get(N('SMask')));
+  assert.deepEqual([...PDFLib.decodePDFRawStream(mask).decode()], [255, 0]);
 });
 
 test('core.js draws pictures, Arabic text pictures and text boxes through upright', () => {
@@ -546,6 +612,32 @@ test('docKey changes with every edit a save would write, and not with anything e
   // core.js takes the key when a file opens (not on a merge) and after a save, and the phone reads __editorChanged.
   const core = read('./core.js');
   assert.match(core, /if \(!append\) markClean\(\);/);
-  assert.match(core, /A\.savePdf\(await buildPdf\(\), `\$\{fileName\}-edited\.pdf`\);\s*markClean\(\);/);
+  // the phone answers once it has written the file; the desktop's download has no answer, so there the save itself counts, as ever
+  assert.match(core, /const id = A\.supports\.answersSave \? marks\.saving\(keyNow\(\)\) : 0;[^\n]*\n\s*A\.savePdf\(await buildPdf\(\), `\$\{fileName\}-edited\.pdf`, id\);\s*if \(!id\) markClean\(\);/);
+  assert.match(core, /type === 'saved'\) \{\s*marks\.written\(payload\.id\);/);
+  assert.match(read('./mobile.html'), /savePdf\(bytes, name, id\) \{ post\(\{ type: 'save', id, name,/);
+  assert.match(read('./mobile.html'), /answersSave: true/);
+  assert.doesNotMatch(read('./desktop.html'), /answersSave/);
   assert.match(core, /window\.__editorChanged = \(\) =>/);
+});
+
+test('edits count as saved only when the app says their file was written, and only the edits that were in it', () => {
+  const marks = RP.saveMarks();
+  assert.equal(marks.clean(), null, 'nothing opened yet');
+  marks.opened('as opened');
+  const first = marks.saving('signed');
+  assert.ok(first, 'a real id, so the desktop\'s 0 stays apart');
+  assert.equal(marks.clean(), 'as opened', 'still being written, or the write failed: Leave asks');
+  const second = marks.saving('signed twice');
+  assert.notEqual(second, first);
+  marks.written(first);
+  assert.equal(marks.clean(), 'signed', 'the second save is not written yet');
+  marks.written(second);
+  assert.equal(marks.clean(), 'signed twice');
+  marks.written(99);
+  assert.equal(marks.clean(), 'signed twice');
+  const late = marks.saving('more');
+  marks.opened('another file');
+  marks.written(late);
+  assert.equal(marks.clean(), 'another file', 'a late answer says nothing about a file opened since');
 });

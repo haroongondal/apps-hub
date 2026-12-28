@@ -49,6 +49,8 @@ class TxnCategorize(
   /** Txns categorised. Stops at the cap, at an API error (nothing counted: the txns wait for the next run) or after `maxBatches`. */
   fun run(maxBatches: Int = 5): Int {
     val provider = provider() ?: return 0
+    val whatFor = WhatFor(store)
+    atomic { whatFor.sortWaiting() }
     val triedHere = mutableSetOf<Long>()   // a txn is sent once per run, so a bad reply never loops
     var done = 0
     repeat(maxBatches) {
@@ -65,7 +67,10 @@ class TxnCategorize(
       spend(reply)
       val results = Prompt.parse(reply.text, batch)
       atomic {
-        results.forEach { (id, r) -> store.setAiDetails(id, r.first, r.second) }
+        results.forEach { (id, r) ->
+          store.setAiDetails(id, r.first, r.second)
+          whatFor.sort(id)   // the clean name can show it is a remembered person
+        }
         store.categoryTried(ids - results.keys)
       }
       triedHere += ids
