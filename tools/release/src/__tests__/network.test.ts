@@ -51,7 +51,11 @@ const HOSTS: Record<string, Record<string, string>> = {
   },
   'apps/halo': {},
   'apps/inflow': { 'generativelanguage.googleapis.com': 'the old default AI address, only compared, never reached (AI goes through AI hub)' },
-  'apps/netlens': { '239.255.255.250': 'SSDP multicast on the LAN' },
+  'apps/netlens': {
+    '239.255.255.250': 'SSDP multicast on the LAN',
+    '1.1.1.1': 'the automatic connection checks, a TCP connect to port 53 every 15 minutes, off until the owner switches them on',
+    '8.8.8.8': 'the automatic connection checks, a TCP connect to port 53 every 15 minutes, off until the owner switches them on',
+  },
   'apps/open_tunnel_vpn': {
     'checkip.amazonaws.com': 'the public address check, only on a tap',
     '1.1.1.1': 'a DNS server inside the tunnel',

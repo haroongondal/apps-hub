@@ -1165,7 +1165,7 @@ Network. `tools/release/src/__tests__/network.test.ts` reads every app's and pac
 it does not list with a reason, or when a listed host is gone, so this list and the code stay equal. Hosts intended beyond the
 AI and sync ones named above: Design Editor's model downloads (huggingface.co, github.com and the owner's Store Worker, each file
 checked by SHA-256); TunnelWall's public address check (checkip.amazonaws.com, on a tap) and the DNS servers inside the tunnel
-(1.1.1.1 and 9.9.9.9, 149.112.112.112 on iOS); HomeNet's connectivity check (TCP to 1.1.1.1 and 8.8.8.8, port 53, on a tap).
+(1.1.1.1 and 9.9.9.9, 149.112.112.112 on iOS); HomeNet's connectivity check (TCP to 1.1.1.1 and 8.8.8.8, port 53, on a tap, and about every 15 minutes in the background while its automatic checks are on; off by default).
 Redirects are off in the OkHttp transports of AI hub and Deputy (a 3xx is an error reply, so a prompt is never re-sent to another
 host). The Store sends "Store" as its User-Agent (not the phone model) and follows no redirects, in the update check and the APK
 download. Timeouts: the Store's manifest and sign calls and Design Editor's Freesound search stop after 20 s (React Native's fetch
