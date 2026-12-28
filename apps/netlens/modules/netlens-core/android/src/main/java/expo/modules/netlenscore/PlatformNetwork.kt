@@ -73,7 +73,7 @@ object PlatformNetwork {
   fun lanNetwork(cm: ConnectivityManager): Network? = lanOnly(cm) ?: cm.activeNetwork
 
   @Suppress("DEPRECATION") // allNetworks: a one-shot lookup; a NetworkCallback would need lifecycle plumbing
-  private fun lanOnly(cm: ConnectivityManager): Network? =
+  fun lanOnly(cm: ConnectivityManager): Network? =
     pickLan(cm.activeNetwork, cm.allNetworks.asList()) { n ->
       cm.getNetworkCapabilities(n)?.let {
         !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&

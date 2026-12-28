@@ -126,46 +126,52 @@ export function isDnsSlow(
   return dnsResolveMs !== null && dnsResolveMs > thresholds.dnsResolveMs;
 }
 
-/** Which SPEC §5 conditions fire for the given input (helps UI/debug output). */
+// Whole numbers, except when rounding would hide that the limit was passed.
+function short(value: number, limit: number): string {
+  return Math.round(value) > limit ? String(Math.round(value)) : (Math.ceil(value * 10) / 10).toFixed(1);
+}
+
+/** Which SPEC §5 conditions fire for the given input, in words for the person. */
 export function triggeredChecks(
   input: DiagnosticInput,
   thresholds: DiagnosticThresholds,
 ): string[] {
   const reasons: string[] = [];
+  const { gatewayAvgRttMs, gatewayJitterMs, packetLossPct, wanAvgRttMs, dnsResolveMs } = thresholds;
   if (input.gateway && isGatewayDegraded(input.gateway, thresholds)) {
     const g = input.gateway;
-    if (g.avgRttMs !== null && g.avgRttMs > thresholds.gatewayAvgRttMs) {
+    if (g.avgRttMs !== null && g.avgRttMs > gatewayAvgRttMs) {
       reasons.push(
-        `Gateway avg RTT ${g.avgRttMs.toFixed(1)}ms > ${thresholds.gatewayAvgRttMs}ms`,
+        `Your router takes ${short(g.avgRttMs, gatewayAvgRttMs)} ms to reply on average; ${gatewayAvgRttMs} is the limit`,
       );
     }
-    if (g.jitterMs !== null && g.jitterMs > thresholds.gatewayJitterMs) {
+    if (g.jitterMs !== null && g.jitterMs > gatewayJitterMs) {
       reasons.push(
-        `Gateway jitter ${g.jitterMs.toFixed(1)}ms > ${thresholds.gatewayJitterMs}ms`,
+        `Replies from your router arrive unevenly (${short(g.jitterMs, gatewayJitterMs)} ms apart; ${gatewayJitterMs} is the limit)`,
       );
     }
     if (isLossy(g, thresholds)) {
       reasons.push(
-        `Gateway packet loss ${g.packetLossPct.toFixed(1)}% > ${thresholds.packetLossPct}%`,
+        `${short(g.packetLossPct, packetLossPct)}% of messages to your router got no reply; ${packetLossPct}% is the limit`,
       );
     }
   }
   if (isWanDegraded(input.wan, thresholds)) {
     const summary = summarizeWan(input.wan);
-    if (summary.avgRttMs !== null && summary.avgRttMs > thresholds.wanAvgRttMs) {
+    if (summary.avgRttMs !== null && summary.avgRttMs > wanAvgRttMs) {
       reasons.push(
-        `WAN best-path avg RTT ${summary.avgRttMs.toFixed(1)}ms > ${thresholds.wanAvgRttMs}ms`,
+        `Even the faster internet server takes ${short(summary.avgRttMs, wanAvgRttMs)} ms to reply; ${wanAvgRttMs} is the limit`,
       );
     }
     if (isLossy(summary, thresholds)) {
       reasons.push(
-        `WAN worst-path packet loss ${summary.packetLossPct.toFixed(1)}% > ${thresholds.packetLossPct}%`,
+        `${short(summary.packetLossPct, packetLossPct)}% of messages to one internet server got no reply; ${packetLossPct}% is the limit`,
       );
     }
   }
   if (isDnsSlow(input.dnsResolveMs, thresholds)) {
     reasons.push(
-      `DNS resolve ${(input.dnsResolveMs as number).toFixed(1)}ms > ${thresholds.dnsResolveMs}ms`,
+      `Looking up a website address takes ${short(input.dnsResolveMs as number, dnsResolveMs)} ms; ${dnsResolveMs} is the limit`,
     );
   }
   return reasons;
@@ -205,22 +211,22 @@ export const DIAGNOSTIC_ADVICE: Readonly<
   HEALTHY: {
     title: 'Your connection looks healthy',
     advice:
-      'The Wi-Fi link to your router, the internet path and DNS lookups are all fast and stable. If a particular app or website still feels slow, the bottleneck is on that service itself, not your network.',
+      'Your Wi-Fi, your internet and website address lookups are all fast and steady. If one app or website still feels slow, the problem is with that service, not your network.',
   },
   LOCAL_WIFI_CONGESTION: {
-    title: 'The Wi-Fi link to your router is the bottleneck',
+    title: 'The Wi-Fi to your router is slowing you down',
     advice:
-      'Latency, jitter or drops happen between this device and your router, while the wider internet is fine. Move closer to the router, try the 5 GHz band, restart the router, or pause other devices that are streaming or downloading.',
+      'Replies between this device and your router are slow, uneven or missing. Move closer to the router, try the 5 GHz band, restart the router, or pause other devices that are streaming or downloading.',
   },
   ISP_WAN_DEGRADATION: {
-    title: 'Your router is fast, but the internet path is slow',
+    title: 'Your router is fine, but the internet beyond it is slow',
     advice:
-      'The device-to-router hop is healthy while the path to the wider internet is slow or lossy. Restart your modem and router first; if these numbers stay bad, report a slow line to your internet provider and share this measurement.',
+      'Your router replies quickly, but internet servers are slow or miss some messages. Restart your modem and router first; if these numbers stay bad, report a slow line to your internet provider and share this measurement.',
   },
   SLOW_DNS_SERVER: {
-    title: 'Website addresses resolve slowly (DNS)',
+    title: 'Looking up website addresses is slow (DNS)',
     advice:
-      'The internet path itself is fine, but name lookups take too long, so pages and apps hang before content loads. Switching your DNS server to 1.1.1.1 or 8.8.8.8 in the router or device settings usually fixes this.',
+      'Your internet is fine, but finding a website’s address takes too long, so pages and apps pause before they load. Switching your DNS server to 1.1.1.1 or 8.8.8.8 in the router or device settings usually fixes this.',
   },
 });
 

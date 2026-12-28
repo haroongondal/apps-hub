@@ -69,6 +69,27 @@ export function isPrivateIpv4(ip: string): boolean {
   );
 }
 
+// An SSDP SERVER header ("Linux/4.9, UPnP/1.0, Chromecast/1.56") rather than a name.
+const SERVER_TEXT = /UPnP(\/| SDK| devices)|miniupnpd|^[\w.-]+\/\d/i;
+// shortcut: only known products are picked out of a server string, add a line when another one shows up.
+const PRODUCTS: readonly [RegExp, string][] = [
+  [/\bChromecast\b/i, 'Chromecast'],
+  [/\bRoku\b/i, 'Roku'],
+  [/\bSonos\b/i, 'Sonos'],
+  [/\bwebOSTV\b/i, 'LG TV'],
+  [/\bIpBridge\b/i, 'Hue bridge'],
+  [/\bPlayStation\b/i, 'PlayStation'],
+  [/\bXbox\b/i, 'Xbox'],
+  [/\bKodi\b/i, 'Kodi'],
+  [/\bPlex\b/i, 'Plex'],
+];
+
+/** vendorOrModel as a name a person can read, or null. The stored text stays raw for the details sheet. */
+export function modelName(raw: string | null): string | null {
+  if (raw === null || !SERVER_TEXT.test(raw)) return raw;
+  return PRODUCTS.find(([pattern]) => pattern.test(raw))?.[1] ?? null;
+}
+
 export function displayNameFor(device: StoredDevice): string {
   // An IP-literal hostname has no useful first label ("192" of 192.168.1.5).
   const hostLabel =
@@ -81,7 +102,7 @@ export function displayNameFor(device: StoredDevice): string {
     device.friendlyName ||
     device.netbiosName ||
     hostLabel ||
-    device.vendorOrModel ||
+    modelName(device.vendorOrModel) ||
     device.lastIp
   );
 }

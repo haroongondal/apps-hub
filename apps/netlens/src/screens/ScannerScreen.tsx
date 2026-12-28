@@ -37,6 +37,7 @@ import {
   webUrlFor,
   isLikelyPhone,
   listNameFor,
+  modelName,
   networkLabel,
   parseMac,
   splitOldDevices,
@@ -543,9 +544,9 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
                     <Text variant="data" tone="muted" numberOfLines={1}>
                       {item.openPortsCsv ? `${item.lastIp}:${item.openPortsCsv}` : item.lastIp}
                     </Text>
-                    {item.vendorOrModel !== null && item.customName !== null ? (
+                    {modelName(item.vendorOrModel) !== null && item.customName !== null ? (
                       <Text variant="meta" tone="muted" numberOfLines={1}>
-                        {item.vendorOrModel}
+                        {modelName(item.vendorOrModel)}
                       </Text>
                     ) : null}
                     {!item.seenThisScan && !unchecked ? (

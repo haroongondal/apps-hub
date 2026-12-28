@@ -36,14 +36,21 @@ export default function App() {
     setActiveTab(tab);
   };
 
-  // The new-device notification opens netlens://devices.
+  // The new-device notification opens netlens://devices, a connection problem opens netlens://checks.
   useEffect(() => {
-    const sub = Linking.addEventListener('url', ({ url }) => {
+    const open = (url: string): void => {
       if (url.startsWith('netlens://devices')) {
         setDevicesFilter('all');
         setActiveTab('scanner');
+      } else if (url.startsWith('netlens://checks')) {
+        setActiveTab('diagnostics');
       }
+    };
+    // A tap that starts HomeNet sends no 'url' event.
+    void Linking.getInitialURL().then((url) => {
+      if (url !== null) open(url);
     });
+    const sub = Linking.addEventListener('url', ({ url }) => open(url));
     return () => sub.remove();
   }, []);
 

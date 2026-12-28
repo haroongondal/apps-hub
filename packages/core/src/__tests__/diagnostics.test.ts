@@ -1,3 +1,4 @@
+import { VERDICT_LABEL } from '../connection-log.ts';
 /**
  * DiagnosticAnalyzer suite (node --test) — SPEC §5 thresholds / decision
  * order, exercised at exact boundary values:
@@ -283,17 +284,27 @@ test('diagnose() bundles verdict with plain-English advice for all four outcomes
   }
 });
 
-test('triggeredChecks() emits human-readable trigger lines', () => {
-  const reasons = triggeredChecks(
-    input({ gateway: hop(85, 18.2, 4) }),
-    T,
-  );
-  assert.deepEqual(reasons, [
-    'Gateway avg RTT 85.0ms > 30ms',
-    'Gateway jitter 18.2ms > 15ms',
-    'Gateway packet loss 4.0% > 2%',
+test('triggeredChecks() says each trigger in plain words with short numbers', () => {
+  assert.deepEqual(triggeredChecks(input({ gateway: hop(85.4, 16.8, 10) }), T), [
+    'Your router takes 85 ms to reply on average; 30 is the limit',
+    'Replies from your router arrive unevenly (17 ms apart; 15 is the limit)',
+    '10% of messages to your router got no reply; 2% is the limit',
+  ]);
+  assert.deepEqual(triggeredChecks(input({ wan: [hop(150.2, 1, 10)], dnsResolveMs: 200.4 }), T), [
+    'Even the faster internet server takes 150 ms to reply; 120 is the limit',
+    '10% of messages to one internet server got no reply; 2% is the limit',
+    'Looking up a website address takes 200 ms; 150 is the limit',
+  ]);
+  // A number just over its limit never rounds down to the limit itself.
+  assert.deepEqual(triggeredChecks(input({ gateway: hop(30.04, 1, 0) }), T), [
+    'Your router takes 30.1 ms to reply on average; 30 is the limit',
   ]);
   assert.equal(triggeredChecks(input({ gateway: hop(3, 1, 0) }), T).length, 0);
+});
+
+test('no verdict text uses engineering words', () => {
+  const texts = [...Object.values(DIAGNOSTIC_ADVICE).flatMap((a) => [a.title, a.advice]), ...Object.values(VERDICT_LABEL)];
+  for (const text of texts) assert.doesNotMatch(text, /bottleneck|latency|jitter|lossy|\bhop\b|resolv|RTT/i);
 });
 
 /** Metrics of one hop that lost `lost` of the probes the engine really sends. */

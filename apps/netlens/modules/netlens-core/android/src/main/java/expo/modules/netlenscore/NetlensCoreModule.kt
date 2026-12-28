@@ -390,6 +390,15 @@ class NetlensCoreModule : Module() {
       }
     }
 
+    /** The automatic connection checks (LinkWatch). */
+    AsyncFunction("getLinkWatch") { promise: Promise ->
+      linkWatchCall(promise) { ctx -> LinkWatch.load(ctx) }
+    }
+
+    AsyncFunction("setLinkWatch") { on: Boolean, promise: Promise ->
+      linkWatchCall(promise) { ctx -> LinkWatch.set(ctx, on) }
+    }
+
     /**
      * Opens Deputy's PROPOSE_TASK draft from the current screen. startActivityForResult is what lets Deputy
      * check who is asking (AppLinkActivityCaller); nothing runs until the owner starts the draft in Deputy.
@@ -502,6 +511,21 @@ class NetlensCoreModule : Module() {
         promise.resolve(HomeWatchStore.status(work(context), HomeWatchStore.lastCheckAt(context)))
       } catch (error: Exception) {
         promise.reject("HOME_WATCH_FAILED", error.message, error)
+      }
+    }
+  }
+
+  private fun linkWatchCall(promise: Promise, work: (Context) -> LinkRules.State) {
+    val context = resolvedContext()?.applicationContext
+    if (context == null) {
+      promise.reject(ERR_NO_CONTEXT, "React context unavailable", null)
+      return
+    }
+    moduleScope.launch(Dispatchers.IO) {
+      try {
+        promise.resolve(LinkWatch.status(work(context)))
+      } catch (error: Exception) {
+        promise.reject("LINK_WATCH_FAILED", error.message, error)
       }
     }
   }

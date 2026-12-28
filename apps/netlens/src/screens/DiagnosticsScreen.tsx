@@ -47,6 +47,7 @@ import {
 import { createNetLensNativeBinding } from 'netlens-core';
 
 import { DeputyRestartCard } from '../components/DeputyRestartCard';
+import { LinkWatchCard } from '../components/LinkWatchCard';
 import { useNetworkScan } from '../scan/ScanProvider';
 
 type Phase = 'idle' | 'running' | 'done' | 'error';
@@ -224,7 +225,7 @@ export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter
       {output === null && !running && note === null ? (
         <Empty
           title="Check where your connection slows down"
-          body="HomeNet times your router, two internet servers and a DNS lookup, then tells you which one is the bottleneck."
+          body="HomeNet times your router, two internet servers and a DNS lookup, then tells you which one is slowing you down."
         />
       ) : null}
 
@@ -360,10 +361,12 @@ export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter
         </>
       ) : null}
 
+      <LinkWatchCard />
+
       {shownLog.length > 0 ? (
         <Group
           title="Recent checks"
-          footer="Kept on this phone only. Checks are grouped by router address, so usual can include another Wi-Fi with the same router address. HomeNet keeps your last 100 manual checks and shows 20. Nothing runs in the background."
+          footer="Kept on this phone only. Checks are grouped by router address, so usual can include another Wi-Fi with the same router address. HomeNet keeps your last 100 manual checks and shows 20."
         >
           {shownLog.map((entry) => {
             const usual = usualBefore(log, entry);
