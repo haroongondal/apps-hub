@@ -85,8 +85,8 @@ export function usualBefore(runs: readonly ConnectionRun[], run: ConnectionRun):
 export const VERDICT_LABEL: Readonly<Record<DiagnosticVerdict, string>> = {
   HEALTHY: 'Everything looks healthy',
   LOCAL_WIFI_CONGESTION: 'Slow between the phone and the router (Wi-Fi or router)',
-  ISP_WAN_DEGRADATION: 'Slow or lossy between the router and the internet (provider)',
-  SLOW_DNS_SERVER: 'Slow DNS lookups',
+  ISP_WAN_DEGRADATION: 'Slow or dropping between the router and the internet (provider)',
+  SLOW_DNS_SERVER: 'Slow website address lookups (DNS)',
 };
 
 function ms(value: number | null): string {

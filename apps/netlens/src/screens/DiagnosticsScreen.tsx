@@ -224,7 +224,7 @@ export default function DiagnosticsScreen({ onRestartRouter }: { onRestartRouter
       {output === null && !running && note === null ? (
         <Empty
           title="Check where your connection slows down"
-          body="HomeNet times your router, two internet servers and a DNS lookup, then tells you which one is the bottleneck."
+          body="HomeNet times your router, two internet servers and a DNS lookup, then tells you which one is slowing you down."
         />
       ) : null}
 
