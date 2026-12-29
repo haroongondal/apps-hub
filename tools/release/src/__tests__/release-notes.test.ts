@@ -25,10 +25,13 @@ const ALL_NOTES: Record<string, string> = {
   ...Object.fromEntries(Object.entries(OTHER_APPS).map(([id, app]) => [id, app.name])),
 };
 
-test(`every Store app has a ${VERSION} note and its app.json says ${VERSION}`, () => {
+// app.json starts a version line and `nextVersionName` counts on from the last release, so it is at or past the first noted version.
+test(`every Store app has a ${VERSION} note and its app.json has a version from ${VERSION} on`, () => {
   for (const [id, app] of Object.entries(APPS)) {
     assert.ok(existsSync(notePath(id)), `missing docs/release-notes/${VERSION}/${id}.md`);
-    assert.equal(readJson(`${app.dir}/app.json`).expo.version, VERSION, `${app.dir}/app.json`);
+    const version: string = readJson(`${app.dir}/app.json`).expo.version;
+    assert.match(version, /^\d+\.\d+\.\d+$/, `${app.dir}/app.json`);
+    assert.ok(version.localeCompare(VERSION, 'en', { numeric: true }) >= 0, `${app.dir}/app.json says ${version}`);
   }
 });
 

@@ -109,6 +109,21 @@ export function nextVersionCode(manifest: StoreManifest, appId: string): number 
   return current + 1;
 }
 
+/** The version a person sees: every release gets a higher one. app.json starts a new line (2.1.0), each later release adds one to the last number. */
+export function nextVersionName(manifest: StoreManifest, appId: string, appVersion: string): string {
+  const parts = (version: string): [number, number, number] => {
+    const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+    if (!m) throw new Error(`${appId}: version "${version}" must be three numbers, like 2.1.0`);
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  };
+  const wanted = parts(appVersion);
+  const published = manifest.apps.find((a) => a.id === appId)?.android?.versionName;
+  if (published === undefined) return appVersion;
+  const last = parts(published);
+  const ahead = wanted[0] - last[0] || wanted[1] - last[1] || wanted[2] - last[2];
+  return ahead > 0 ? appVersion : `${last[0]}.${last[1]}.${last[2] + 1}`;
+}
+
 export function upsertAndroidRelease(
   manifest: StoreManifest,
   app: { id: string; name: string; changelog: string; description?: string },

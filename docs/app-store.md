@@ -106,7 +106,9 @@ fails when a Store app has no note. CI's own release still uses the commit subje
 
 For each app, the CLI:
 1. Reads the live manifest and sets `versionCode` to the published value + 1. The same number is used for
-   every platform, and `versionName` comes from the app's `app.json`. The numbers are passed to Gradle as
+   every platform. `versionName`, the version a person sees, rises with every release too: the last published one with
+   1 added to its last number, or the version in `app.json` when that is higher (set it to start a new line, like 2.1.0
+   for new features). Nothing in git changes for a normal release. The numbers are passed to Gradle as
    `-PappsHubVersionCode/-PappsHubVersionName`, so nothing in git changes.
 2. Runs `./gradlew :app:assembleRelease`.
 3. Uses `apksigner` to check that the **only** signer is the pinned cert, and `aapt2` to check the package name and
@@ -153,7 +155,7 @@ changelog with `[branch build <short sha>]`. CI is not affected: it builds a pus
   system server may override that for a non-debuggable app (`isDowngradePermitted` in AOSP
   [`PackageManagerServiceUtils.java`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java)),
   so neither `adb install -d` nor the Store can go back. The old commit is rebuilt with `versionCode` = published + 1;
-  its `versionName` stays the old one. The changelog defaults to `Rollback to <versionName> (<short sha>)`.
+  its `versionName` rises as well, so the Store never shows a lower one. The changelog defaults to `Rollback to <versionName> (<short sha>)`.
 - **Which commit.** Every release now records the full git sha it was built from in the manifest
   (`android.commit`; optional, releases made before this have none). The Store does not show it. A rollback build also records
   `android.rolledBackFrom` (`versionCode`, `versionName` and `commit` of the release it replaced; optional, so old

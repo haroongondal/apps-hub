@@ -10,6 +10,7 @@ import {
   AndroidReleaseSchema,
   emptyManifest,
   nextVersionCode,
+  nextVersionName,
   upsertAndroidRelease,
   type AndroidRelease,
   type StoreManifest,
@@ -31,6 +32,19 @@ test('nextVersionCode starts above the in-repo default and increments', () => {
   const m = emptyManifest();
   assert.equal(nextVersionCode(m, 'netlens'), 2);
   assert.equal(nextVersionCode(upsertAndroidRelease(m, app, release(2)), 'netlens'), 3);
+});
+
+test('every release gets a higher version name; app.json only starts a new line', () => {
+  const m = emptyManifest();
+  const out = (versionName: string) => upsertAndroidRelease(m, app, { ...release(2), versionName });
+  assert.equal(nextVersionName(m, 'netlens', '2.0.0'), '2.0.0', 'the first release');
+  assert.equal(nextVersionName(out('2.0.0'), 'netlens', '2.0.0'), '2.0.1');
+  assert.equal(nextVersionName(out('2.0.9'), 'netlens', '2.0.0'), '2.0.10');
+  assert.equal(nextVersionName(out('2.0.7'), 'netlens', '2.1.0'), '2.1.0', 'app.json is ahead');
+  assert.equal(nextVersionName(out('2.1.0'), 'netlens', '2.1.0'), '2.1.1');
+  assert.equal(nextVersionName(out('2.1.3'), 'netlens', '2.0.0'), '2.1.4', 'an old commit built again');
+  assert.equal(nextVersionName(out('2.10.0'), 'netlens', '2.9.0'), '2.10.1', 'numbers, not text');
+  assert.throws(() => nextVersionName(out('2.0.0'), 'netlens', 'two'), /version "two"/);
 });
 
 test('upsert replaces the existing entry and keeps other apps', () => {
