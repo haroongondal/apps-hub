@@ -489,7 +489,8 @@ class Policy(
    permissions → Deny (rule 4).
 2. **Blocked:** target package trust is `blocked` → Deny. Blocked by default
    (`DefaultTrust.BLOCKED`): Strongroom, Clipboard (its saved texts must not leave
-   the phone, 2026-12-28), the Store, other password managers and authenticators,
+   the phone, 2026-12-28), AI hub (it holds the AI keys, and Jarvis's card shows what
+   the owner asked, 2026-12-29), the Store, other password managers and authenticators,
    and the package installers. A level the owner set on the Apps screen wins over
    the default for any app but Deputy.
 3. **Allowed apps:** `allowedApps` is set and the package isn't in it → Deny
@@ -516,6 +517,12 @@ class Policy(
        progress bar that only shows a value is no slider (`DeviceRules.adjusts`);
      - a tap on a button whose name has no letter: a tick, a plus, an icon glyph, a key
        of the app's own keypad;
+     - a tap on a trade button with a short or glued name (2026-12-29;
+       `VerbMatcher.isTrade`): "B", "S", "B 120.50", "Long", "Go short", "Place",
+       "BUYSELL", "PLACEORDER". "Long-term holdings" and "Class B shares" still open. It
+       holds in every read-only app, because a bank the defaults miss is only known as
+       one; the cost is a button named just "S", or "Sellers", in an app that is not
+       about money;
      - a sideways swipe that starts on any element of the app (the loop looks up what is
        under the finger) or a sideways scroll without a list, since a finger drawn over
        a row can cancel or sell it. A list's own sideways scroll is allowed and never

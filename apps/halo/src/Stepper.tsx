@@ -1,6 +1,6 @@
 import React from 'react';
-import { Switch, View } from 'react-native';
-import { Button, Row, Text, space, useTheme } from '@apps-hub/ui';
+import { View } from 'react-native';
+import { Button, Row, Text, space, Switch } from '@apps-hub/ui';
 import { stepValue } from './step.ts';
 
 export interface StepperProps {
@@ -33,8 +33,7 @@ export function Stepper({ label, value, min, max, step, show = String, onChange 
 }
 
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  const { c } = useTheme();
-  return <Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ false: c.line, true: c.accent }} thumbColor={value ? c.surface : c.muted} />;
+  return <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />;
 }
 
 export function SwitchRow({ title, subtitle, value, onChange }: { title: string; subtitle?: string; value: boolean; onChange: (v: boolean) => void }) {

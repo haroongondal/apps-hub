@@ -61,13 +61,13 @@ const V6_RENAME = /internal const val V6_RENAME = "([^"]+)"/.exec(migration)[1];
 const V6_CLEAR_IN = /internal val V6_CLEAR_IN = "([^"]+)\$\{Categories\.IN\.joinToString \{ "\?" \}\}\)"/.exec(migration)[1] + `${IN.map(() => '?').join(', ')})`;
 
 test('the reader sees every schema list and ensureSchema runs each once, in order, inside one transaction', () => {
-  assert.equal(VERSION, 14);
+  assert.equal(VERSION, 16);
   assert.equal(RENAMED.length, 3);
   for (let v = 1; v <= VERSION; v++) assert.ok(SCHEMA[v].length > 0, `SCHEMA_V${v}`);
   const body = migration.slice(migration.indexOf('fun upgrade('));
   const steps = [...body.matchAll(/if \(db\.version < (\d+)\)[^\n]*\n?\s*(?:\{\s*)?InflowSchema\.SCHEMA_V(\d+)\.forEach \{ db\.exec\(it\) \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
   assert.deepEqual(steps, Array.from({ length: VERSION }, (_, i) => [i + 1, i + 1]));
-  assert.ok(body.indexOf('db.version = SCHEMA_VERSION') > body.indexOf('SCHEMA_V14.forEach'));
+  assert.ok(body.indexOf('db.version = SCHEMA_VERSION') > body.indexOf('SCHEMA_V16.forEach'));
   assert.match(body, /if \(db\.version < 6\) \{\s*InflowSchema\.SCHEMA_V6\.forEach \{ db\.exec\(it\) \}\s*migrateCategories\(db\)/);
   // ensureSchema holds the one transaction around the whole upgrade.
   const ensure = store.slice(store.indexOf('private fun ensureSchema'));
@@ -150,6 +150,17 @@ const FILL = {
   12: [],
   13: [],
   14: ["INSERT INTO person_rules(person, category, since) VALUES ('example person', 'Family', 1764500000000)", 'UPDATE txns SET asked = 1, by_rule = 1 WHERE id = 1'],
+  15: [
+    "INSERT INTO category_rules(kind, pattern, direction, category, since) VALUES ('name', 'example person', 'OUT', 'Family', 1764500000000), ('words', 'example fuel', 'OUT', 'Fuel', 1764600000000)",
+    "UPDATE txns SET category_set = 1, by_rule = 1, rule_words = 'example fuel' WHERE id = 1",
+  ],
+  16: [
+    "INSERT INTO stock_senders(sender_key, since) VALUES ('com.google.android.gm:example broker', 1764700000000)",
+    "INSERT INTO stock_events(item_id, kind, name, quantity, price, amount_minor, currency) VALUES (3, 'BUY', 'EXTX', '1500', '12.435', NULL, 'PKR')",
+    "INSERT INTO stock_reads(item_id, tries, done, unsure) VALUES (3, 0, 1, 0)",
+    "INSERT INTO stock_moved(txn_id, sender_key) VALUES (2, 'com.google.android.gm:example broker')",
+    "INSERT INTO stock_held(item_id, direction, own, amount_minor, currency, account, counterparty, category) VALUES (3, 'OUT', 0, 50000, 'PKR', NULL, 'Example Shop', 'Shopping')",
+  ],
 };
 
 // The meta key the v12 step writes must be the one SearchRefold reads.
@@ -239,12 +250,16 @@ for (let from = 1; from <= VERSION; from++) {
     if (from >= 11) assert.equal(one(db, 'SELECT nexus_item FROM receipt_links WHERE txn_id = 1').nexus_item, 'r0000000000000rr');
     // v14: no payment was asked about or sorted by a remembered person before there was such a thing.
     assert.deepEqual(rows(db, 'SELECT DISTINCT asked, by_rule FROM txns ORDER BY id'), from < 2 ? [] : from < 14 ? [{ asked: 0, by_rule: 0 }] : [{ asked: 1, by_rule: 1 }, { asked: 0, by_rule: 0 }]);
-    if (from >= 14) assert.equal(one(db, 'SELECT category FROM person_rules').category, 'Family');
+    // v15: the remembered person is a rule for payments to that name, and stays in the old table, which an older build put back on the file reads.
+    if (from >= 14) assert.deepEqual(one(db, "SELECT pattern, direction, category, since FROM category_rules WHERE kind = 'name'"), { pattern: 'example person', direction: 'OUT', category: 'Family', since: 1764500000000 });
+    assert.equal(one(db, 'SELECT COUNT(*) AS n FROM category_rules').n, from < 14 ? 0 : from === 14 ? 1 : 2);
+    assert.equal(one(db, 'SELECT COUNT(*) AS n FROM person_rules').n, from < 14 ? 0 : 1);
+    if (from >= 2) assert.equal(one(db, 'SELECT rule_words FROM txns WHERE id = 1').rule_words, from < 15 ? null : 'example fuel');
     // v12: the saved search text waits to be folded again from the first item (SearchRefold, in the background); the text itself is unchanged here.
     assert.equal(one(db, `SELECT v FROM meta WHERE k = '${REFOLD_KEY}'`).v, '0');
     assert.equal(one(db, 'SELECT search FROM items WHERE id = 5').search, 'کھانا کھا لیا');
     // Tables a version did not have are there and empty.
-    for (const [v, table] of [[7, 'sender_promo'], [8, 'suggestions'], [9, 'health_daily'], [10, 'medicines'], [11, 'receipt_links'], [14, 'person_rules']]) {
+    for (const [v, table] of [[7, 'sender_promo'], [8, 'suggestions'], [9, 'health_daily'], [10, 'medicines'], [11, 'receipt_links'], [14, 'person_rules'], [14, 'category_rules'], [16, 'stock_senders'], [16, 'stock_events'], [16, 'stock_reads'], [16, 'stock_moved'], [16, 'stock_held']]) {
       if (from < v) assert.equal(one(db, `SELECT COUNT(*) AS n FROM ${table}`).n, 0, table);
     }
   });

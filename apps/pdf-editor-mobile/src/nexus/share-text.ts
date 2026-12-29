@@ -1,4 +1,4 @@
-import { locatorLabel, type Answer, type Minutes, type Segment } from '@apps-hub/knowledge-core';
+import { locatorLabel, plainAnswer, type Answer, type Minutes, type Segment } from '@apps-hub/knowledge-core';
 
 import { NAME_NUDGE } from './about-you.ts';
 import { clockTime, missingLine } from './labels.ts';
@@ -28,7 +28,7 @@ export function transcriptText(title: string, segments: Segment[]): string {
 
 /** The question, the answer without Nexus's own name nudge, and the titles of the sources it cited. */
 export function answerText(question: string, answer: Answer): string {
-  const text = answer.text.split(NAME_NUDGE).join('').trim();
+  const text = plainAnswer(answer.text.split(NAME_NUDGE).join('')).trim();
   const out = [question.trim(), '', text];
   if (answer.citations.length) {
     out.push('', 'Sources', ...answer.citations.map((c) => `[${c.n}] ${c.origin ?? c.title}${c.locator ? `, ${locatorLabel(c.locator)}` : ''}`));

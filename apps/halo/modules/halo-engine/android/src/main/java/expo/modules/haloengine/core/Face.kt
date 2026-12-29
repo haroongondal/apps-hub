@@ -20,6 +20,8 @@ class FaceInput(
   var right: Float,
   var bottom: Float,
   var options: FaceOptions,
+  /** Today, in days since 1970: for faces that show the moon, a month or a weekday. */
+  var epochDay: Long = 0L,
 )
 
 /** A new face is one class in core/faces/ plus one line in Faces.all (FacesTest loops it); draw only inside the bounds, FaceView adds the burn-in shift. Angles below: 0 = 12 o'clock, clockwise. */
@@ -27,8 +29,13 @@ interface Face {
   val id: String
   val name: String
   val supportsSeconds: Boolean
+  /** Drawn to the screen's edges (a design placed by the person), not inside the margin that keeps a face clear of the corners. */
+  val fullBleed: Boolean get() = false
   fun draw(input: FaceInput, out: DrawList)
 }
+
+/** How long a drawn face stays right: a minute, or a second for a face that shows seconds and is asked to. */
+fun Face.tickMs(options: FaceOptions): Long = if (options.seconds && supportsSeconds) 1_000L else 60_000L
 
 // Text box per px of text size, from the bundled Atkinson fonts: widest digit 0.66 em (mono 0.63), digit height 0.68 em.
 const val TEXT_ADVANCE = 0.66f
@@ -52,9 +59,13 @@ val FaceInput.scale: Float get() = when (options.size) { "s" -> 0.72f; "l" -> 1.
 
 val FaceInput.centreX: Float get() = (left + right) / 2f
 
-fun FaceInput.infoLine(): String {
+/** The smallest date line that still reads at 2% brightness; the faces whose line follows a small clock would go under it. */
+val FaceInput.infoPx: Float get() = 0.05f * min(right - left, bottom - top)
+
+/** `date` = false leaves the date out, for a face that shows it in its own way. */
+fun FaceInput.infoLine(date: Boolean = true): String {
   val b = StringBuilder()
-  if (options.date) b.append(dateText)
+  if (date && options.date) b.append(dateText)
   // A negative level is unknown (BatteryManager could not read it): no percent rather than a false 0%.
   if (options.battery && batteryPct >= 0) {
     if (b.isNotEmpty()) b.append(" · ")

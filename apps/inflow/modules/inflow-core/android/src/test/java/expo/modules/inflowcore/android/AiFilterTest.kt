@@ -56,10 +56,15 @@ class AiFilterTest {
     val ask = sql.substringAfter("fun askItems(").substringBefore("\n  }\n")
     assertTrue(ask.contains("NEVER_SEND_FILTER"))
     assertFalse(ask.contains("queueFilter"))
-    assertTrue(sql.substringAfter("object LedgerSql").substringAfter("val ASK_TXNS_WHERE").contains("NEVER_SEND_FILTER"))
+    assertTrue(sql.substringAfter("object LedgerSql").substringAfter("val ASK_TXN = ").substringBefore("\n  val ").contains("NOT (\${ItemSql.NEVER_SEND_FILTER})"))
+    // What an earlier answer was made from is looked at again through the same two filters.
+    val again = Regex("""fun sendableCount\([\s\S]*?\n\n""").findAll(sql).map { it.value }.toList()
+    assertEquals(2, again.size)
+    assertTrue(again[0].contains("AND \$NEVER_SEND_FILTER\"") && again[1].contains("AND \$ASK_TXN\""))
+    assertTrue(sql.contains("val ASK_TXNS_WHERE = \"\$ASK_TXN AND t.at BETWEEN"))
     // The stores run these builders, not their own copies of the text.
     val store = File(dir, "android/SqlItemStore.kt").readText()
-    for (b in listOf("queuePrune(since, picked)", "queued(since, picked, limit, fastOnly)", "queuedCount(enabledSince(), ", "autopilotItem(id, now, ", "askItems(from, to, pkgs, since, limit, words, sender)", "nexusAskItems(sinceId, enabledSince(), limit)", "nexusAskIds(sinceId, enabledSince(), limit)", "billPayee(itemId)", "keepNeverSent(where)", "otpSweepCandidates()", "otpStatedCandidates()")) assertTrue(b, store.contains("ItemSql.$b"))
+    for (b in listOf("queuePrune(since, picked)", "queued(since, picked, limit, fastOnly)", "queuedCount(enabledSince(), ", "autopilotItem(id, now, ", "askItems(from, to, pkgs, since, limit, words, sender)", "nexusAskItems(sinceId, enabledSince(), limit)", "nexusAskIds(sinceId, enabledSince(), limit)", "billPayee(itemId)", "sendableCount(s.items, enabledSince() ?: Long.MAX_VALUE)", "keepNeverSent(where)", "otpSweepCandidates()", "otpStatedCandidates()")) assertTrue(b, store.contains("ItemSql.$b"))
     val ledger = File(dir, "android/SqlLedgerStore.kt").readText()
     assertTrue(ledger.contains("LedgerSql.askTxns(from, to, limit)") && ledger.contains("LedgerSql.nexusDebits(sinceId, from, limit)"))
   }

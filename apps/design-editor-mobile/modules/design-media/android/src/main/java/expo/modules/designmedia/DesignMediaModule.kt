@@ -67,6 +67,7 @@ class DesignMediaModule : Module() {
       MediaJobService.listener = { name, body -> sendEvent(name, body) }
       SongPreview.listener = { name, body -> sendEvent(name, body) }
       appContext.reactContext?.let(Heartbeat::touch)
+      appContext.reactContext?.let(Handoffs::dropFaceFile) // left when the app was closed before Halo answered
     }
 
     OnDestroy {
@@ -74,6 +75,7 @@ class DesignMediaModule : Module() {
       SongPreview.stop()
       SongPreview.listener = null
       Handoffs.dropDeputy()
+      Handoffs.dropFace()
       VideoPicker.drop()
     }
 
@@ -96,6 +98,7 @@ class DesignMediaModule : Module() {
       CleanupTrash.onResult(context, result.requestCode, result.resultCode)
       VideoPicker.onResult(context, result.requestCode, result.data)
       Handoffs.onDeputyResult(result.requestCode, result.resultCode == Activity.RESULT_OK, result.data?.getStringExtra("code"))
+      Handoffs.onFaceResult(context, result.requestCode, result.resultCode == Activity.RESULT_OK, result.data?.getStringExtra("code"))
     }
 
     OnActivityEntersForeground {
@@ -215,6 +218,9 @@ class DesignMediaModule : Module() {
 
     AsyncFunction("sendToNexus") { uris: List<String> -> Handoffs.sendToNexus(appContext.currentActivity, context, uris) }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("sendFaceToHalo") { text: String, promise: Promise ->
+      Handoffs.sendFace(appContext.currentActivity, context, text, promise)
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("openApp") { target: String -> Handoffs.openApp(appContext.currentActivity, context, target) }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("cleanupGroups") { options: Map<String, Any?>? -> CleanupTool.groups(context, options) }.runOnQueue(readScope)

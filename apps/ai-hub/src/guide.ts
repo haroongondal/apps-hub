@@ -44,7 +44,7 @@ export function modelsSummary(choices: Record<JobKey, ModelChoice>): string {
   const one = (job: JobKey) => SERVICE_LABEL[choices[job].service];
   return (
     `Chat: ${SERVICE_LABEL[chat]} (${SERVICE_LABEL[other]} when ${SERVICE_LABEL[chat]} is busy or has no key). ` +
-    `Images: ${one('vision')}. Embeddings: ${one('embed')}. Transcription: ${one('transcribe')}.`
+    `Images: ${one('vision')}. Search: ${one('embed')}. Transcription: ${one('transcribe')}.`
   );
 }
 

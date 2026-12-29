@@ -5,20 +5,25 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
 import expo.modules.haloengine.core.ColorSource
 import expo.modules.haloengine.core.DrawList
+import expo.modules.haloengine.core.FaceFile
 import expo.modules.haloengine.core.FaceInput
 import expo.modules.haloengine.core.FaceOptions
 import expo.modules.haloengine.core.Faces
 import expo.modules.haloengine.core.PatternSample
+import expo.modules.haloengine.core.ReadyThemes
 import expo.modules.haloengine.core.Patterns
 import expo.modules.haloengine.core.SettingsColors
 import expo.modules.haloengine.core.Theme
 import expo.modules.haloengine.core.Themes
 import java.io.File
+import java.nio.ByteBuffer
+import java.time.LocalDate
 import java.util.Calendar
 import kotlin.math.ceil
 
@@ -26,6 +31,7 @@ import kotlin.math.ceil
 object FacePreview {
   private const val MAX = 2000
   private const val GLOW_SCALE = 12f
+  private val SAMPLE_DAY = LocalDate.of(2026, 11, 18).toEpochDay() // the "Wed 18 Nov" every preview shows
 
   fun render(ctx: Context, themeId: String, w: Int, h: Int): String {
     require(Themes.validId(themeId)) { "Invalid theme id" }
@@ -36,7 +42,25 @@ object FacePreview {
     // An unknown id draws the first theme (the always-on screen picks its theme with Themes.resolve).
     val base = settings.themes.firstOrNull { it.id == themeId } ?: settings.themes.first()
     val theme = Themes.usable(base, faceIds, Backgrounds.exists(ctx, base.id))
-    return png(ctx, "preview", themeId, width, height) { draw(ctx, theme, it, width, height) }
+    return png(ctx, "preview", themeId, width, height) { draw(ctx, theme, it, width, height, if (theme.photo) photo(Backgrounds.file(ctx, theme.id), width, height) else null) }
+  }
+
+  /** A theme of the gallery, which is not in the settings. One picture per theme and width, so the small and the large one do not replace each other. */
+  fun renderReady(ctx: Context, id: String, w: Int, h: Int): String {
+    val theme = requireNotNull(ReadyThemes.all.firstOrNull { it.id == id }) { "Unknown theme" }
+    val width = w.coerceIn(16, MAX)
+    val height = h.coerceIn(16, MAX)
+    return png(ctx, "ready-$width", id, width, height) { draw(ctx, theme, it, width, height, null) }
+  }
+
+  /** A face another app sent, before it is stored; throws when its picture is none Android can read. */
+  fun renderNew(ctx: Context, face: FaceFile.Face, w: Int, h: Int): Bitmap {
+    val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(face.picture))) { decoder, info, _ ->
+      val (pw, ph) = Themes.fit(info.size.width, info.size.height, maxOf(w, h))
+      decoder.setTargetSize(pw, ph)
+      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { draw(ctx, FaceFile.theme("new", face), Canvas(it), w, h, picture) }
   }
 
   /** Draws one picture into cacheDir/<folder>; one file per id. */
@@ -66,7 +90,7 @@ object FacePreview {
       id = "thumb", name = "thumb", face = face.id, faceOptions = faceOptions(options),
       colours = SettingsColors(ColorSource.PALETTE, palette(colours)),
     )
-    return png(ctx, "thumbs", face.id, width, height) { draw(ctx, theme, it, width, height) }
+    return png(ctx, "thumbs", face.id, width, height) { draw(ctx, theme, it, width, height, null) }
   }
 
   private fun palette(colours: List<String>) = colours.filter { HEX.matches(it) }.take(4).ifEmpty { listOf("#FFFFFF") }
@@ -79,20 +103,27 @@ object FacePreview {
     val id = Patterns.create(patternId).id
     val list = DrawList()
     PatternSample.draw(id, palette(colours).map { Color.parseColor(it) }.toIntArray(), list)
-    val painter = OpPainter(ctx)
     return png(ctx, "styles", id, width, height) { canvas ->
       canvas.drawColor(Color.BLACK)
-      val sx = width / PatternSample.WIDTH
-      val sy = height / PatternSample.HEIGHT
-      // The edges blur their glow on the GPU, which a picture has not got: drawn small and stretched, it blurs as well.
-      val glow = Bitmap.createBitmap(ceil(width / GLOW_SCALE).toInt(), ceil(height / GLOW_SCALE).toInt(), Bitmap.Config.ARGB_8888)
-      val small = Canvas(glow).apply { scale(sx / GLOW_SCALE, sy / GLOW_SCALE) }
-      for (i in 0 until list.opCount) if (list.glow[i] >= 0.5f) painter.draw(small, null, list, i, 1f)
-      canvas.drawBitmap(glow, null, RectF(0f, 0f, glow.width * GLOW_SCALE, glow.height * GLOW_SCALE), Paint(Paint.FILTER_BITMAP_FLAG))
-      glow.recycle()
-      canvas.scale(sx, sy)
-      for (i in 0 until list.opCount) painter.draw(canvas, null, list, i, 1f)
+      lights(ctx, canvas, list, width, height, PatternSample.HEIGHT)
     }
+  }
+
+  /** A PatternSample frame, `sampleHeight` high, over the whole picture. */
+  private fun lights(ctx: Context, canvas: Canvas, list: DrawList, width: Int, height: Int, sampleHeight: Float) {
+    val painter = OpPainter(ctx)
+    val sx = width / PatternSample.WIDTH
+    val sy = height / sampleHeight
+    // The edges blur their glow on the GPU, which a picture has not got: drawn small and stretched, it blurs as well.
+    val glow = Bitmap.createBitmap(ceil(width / GLOW_SCALE).toInt(), ceil(height / GLOW_SCALE).toInt(), Bitmap.Config.ARGB_8888)
+    val small = Canvas(glow).apply { scale(sx / GLOW_SCALE, sy / GLOW_SCALE) }
+    for (i in 0 until list.opCount) if (list.glow[i] >= 0.5f) painter.draw(small, null, list, i, 1f)
+    canvas.drawBitmap(glow, null, RectF(0f, 0f, glow.width * GLOW_SCALE, glow.height * GLOW_SCALE), Paint(Paint.FILTER_BITMAP_FLAG))
+    glow.recycle()
+    canvas.save()
+    canvas.scale(sx, sy)
+    for (i in 0 until list.opCount) painter.draw(canvas, null, list, i, 1f)
+    canvas.restore()
   }
 
   private fun faceOptions(m: Map<String, Any?>): FaceOptions {
@@ -105,9 +136,17 @@ object FacePreview {
     )
   }
 
-  private fun draw(ctx: Context, theme: Theme, canvas: Canvas, w: Int, h: Int) {
+  /** `picture` is recycled here. */
+  private fun draw(ctx: Context, theme: Theme, canvas: Canvas, w: Int, h: Int, picture: Bitmap?) {
     canvas.drawColor(Color.BLACK)
-    if (theme.photo) photo(Backgrounds.file(ctx, theme.id), w, h)?.let { p ->
+    // The same share of the picture that the real screen gives to the drift, so a preview is cut where the screen cuts.
+    val drift = 12 * ctx.resources.displayMetrics.run { density * w / minOf(widthPixels, heightPixels) }
+    val face = Faces.of(theme, drift)
+    picture?.let { p ->
+      if (face.fullBleed) {
+        canvas.drawBitmap(p, null, theme.design!!.frame(w, h, drift), Paint(Paint.FILTER_BITMAP_FLAG))
+        return@let p.recycle()
+      }
       val k = maxOf(w / p.width.toFloat(), h / p.height.toFloat()) // centre crop
       val dx = (w - p.width * k) / 2f
       val dy = (h - p.height * k) / 2f
@@ -117,16 +156,22 @@ object FacePreview {
       canvas.drawBitmap(p, 0f, 0f, null)
       canvas.restore()
       p.recycle()
-      canvas.drawColor(Color.argb((theme.dim.coerceIn(0.0, 1.0) * 255).toInt(), 0, 0, 0))
+    }
+    if (picture != null) canvas.drawColor(Color.argb((theme.dim.coerceIn(0.0, 1.0) * 255).toInt(), 0, 0, 0))
+    val colours = colours(ctx, theme)
+    if (theme.edge.on) {
+      // Drawn thicker than on the screen, where they are 1% of the width: in a small picture that would be under a pixel.
+      val high = PatternSample.WIDTH * h / w
+      lights(ctx, canvas, DrawList().also { PatternSample.draw(theme.edge.pattern, colours, it, high, thicknessPx = 6f, music = false) }, w, h, high)
     }
     val now = Calendar.getInstance()
-    val pad = minOf(w, h) * 0.06f
+    val pad = if (face.fullBleed) 0f else minOf(w, h) * 0.06f
     val input = FaceInput(
       now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), now.get(Calendar.SECOND), "Wed 18 Nov", 87, false,
-      if (theme.faceOptions.alarm) "07:30" else null, colours(ctx, theme), pad, pad, w - pad, h - pad, theme.faceOptions,
+      if (theme.faceOptions.alarm) "07:30" else null, colours, pad, pad, w - pad, h - pad, theme.faceOptions, SAMPLE_DAY,
     )
     val list = DrawList()
-    Faces.create(theme.face).draw(input, list)
+    face.draw(input, list)
     val painter = OpPainter(ctx)
     for (i in 0 until list.opCount) painter.draw(canvas, null, list, i, 1f)
   }

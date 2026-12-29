@@ -16,7 +16,6 @@ class OpPainter(private val ctx: Context) {
   private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
   private val type = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { style = Paint.Style.FILL }
   private val line = Path()
-  private val fonts by lazy(LazyThreadSafetyMode.NONE) { Fonts.get(ctx) }
 
   fun draw(canvas: Canvas, glowCanvas: Canvas?, list: DrawList, i: Int, alpha: Float) {
     val kind = list.kind[i]
@@ -35,7 +34,12 @@ class OpPainter(private val ctx: Context) {
       }
       DrawList.TEXT -> {
         type.textSize = list.size[i]
-        type.typeface = fonts[list.font[i]]
+        type.typeface = Fonts.get(ctx, list.font[i])
+        if (list.fit[i] > 0f) {
+          // Measured with zeros for digits: a clock that shrank for 20:08 and not for 11:11 would change size all day.
+          val wide = type.measureText(list.text[i].orEmpty().replace(DIGIT, "0"))
+          if (wide > list.fit[i]) type.textSize *= list.fit[i] / wide
+        }
         type.textAlign = ALIGNS[list.align[i]]
       }
     }
@@ -53,17 +57,15 @@ class OpPainter(private val ctx: Context) {
   }
 
   private companion object {
+    val DIGIT = Regex("[0-9]")
     val ALIGNS = arrayOf(Paint.Align.LEFT, Paint.Align.CENTER, Paint.Align.RIGHT)
   }
 }
 
-/** The bundled Atkinson Hyperlegible fonts (OFL, from packages/ui/fonts), loaded once per process; index = DrawList font. */
+/** The bundled fonts (OFL, from packages/ui/fonts and packages/design-editor-engine/vendor/fonts), each loaded once, when first drawn; index = DrawList font. */
 object Fonts {
-  private var cache: Array<Typeface>? = null
+  private val cache = arrayOfNulls<Typeface>(DrawList.FONT_FILES.size)
 
-  fun get(ctx: Context): Array<Typeface> = cache ?: arrayOf(
-    "AtkinsonHyperlegibleNext_400Regular.ttf",
-    "AtkinsonHyperlegibleNext_600SemiBold.ttf",
-    "AtkinsonHyperlegibleMono_400Regular.ttf",
-  ).map { Typeface.createFromAsset(ctx.applicationContext.assets, "fonts/$it") }.toTypedArray().also { cache = it }
+  fun get(ctx: Context, font: Int = DrawList.REGULAR): Typeface =
+    cache[font] ?: Typeface.createFromAsset(ctx.applicationContext.assets, "fonts/${DrawList.FONT_FILES[font]}").also { cache[font] = it }
 }

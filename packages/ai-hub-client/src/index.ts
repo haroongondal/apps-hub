@@ -25,6 +25,8 @@ interface AiHubClientApi {
   hubVersion(): Promise<number>;
   submit(requestJson: string, attachmentPath: string | null): Promise<string>;
   cancel(requestId: string): Promise<void>;
+  jarvisReady(): Promise<boolean>;
+  openJarvis(): Promise<boolean>;
 }
 
 const native = requireNativeModule<AiHubClientApi>('AiHubClient');
@@ -79,4 +81,21 @@ export const aiHub = {
   async cancel(requestId: string): Promise<void> {
     await native.cancel(requestId);
   },
+};
+
+const yes = async (ask: () => Promise<boolean>): Promise<boolean> => {
+  try {
+    return (await ask()) === true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * For `JarvisButton` in @apps-hub/ui. `ready` is false while AI hub is missing, too old or has no Groq key. `open` puts Jarvis's card over this app.
+ * Neither takes an argument, so nothing of this app can go along.
+ */
+export const jarvisLink = {
+  ready: (): Promise<boolean> => yes(() => native.jarvisReady()),
+  open: (): Promise<boolean> => yes(() => native.openJarvis()),
 };

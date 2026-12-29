@@ -117,7 +117,7 @@ These seven job types are the owner's choice and become the eval set
   - Three levels: **blocked** (Deputy won't open it or send its screens),
     **read-only** (navigate and read; no typing, no state-changing taps),
     **standard** (gate applies to irreversible steps).
-  - Defaults: password managers, authenticators, Clipboard, the Store, Deputy itself
+  - Defaults: password managers, authenticators, Clipboard, AI hub, the Store, Deputy itself
     and the system package installer are blocked; known banking, payment and investment
     apps are read-only; everything else is standard.
   - Promoting a read-only financial app to standard needs a typed confirmation.

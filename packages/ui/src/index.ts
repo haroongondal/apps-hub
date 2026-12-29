@@ -4,4 +4,7 @@ export * from './components.tsx';
 export * from './script.ts';
 export * from './undo.ts';
 export * from './undo-bar.tsx';
+export * from './jarvis-button.tsx';
 export * from './a11y.ts';
+export * from './markdown.ts';
+export * from './markdown.tsx';

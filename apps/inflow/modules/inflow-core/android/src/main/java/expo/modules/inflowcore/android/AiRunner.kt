@@ -9,13 +9,16 @@ import expo.modules.inflowcore.core.AiRunResult
 import expo.modules.inflowcore.core.AUTOPILOT_META
 import expo.modules.inflowcore.core.AutopilotSettings
 import expo.modules.inflowcore.core.Ask
+import expo.modules.inflowcore.core.AskChat
 import expo.modules.inflowcore.core.AskReply
 import expo.modules.inflowcore.core.AskRun
+import expo.modules.inflowcore.core.AskTurn
 import expo.modules.inflowcore.core.FastPath
 import expo.modules.inflowcore.core.HealthForAsk
 import expo.modules.inflowcore.core.Period
 import expo.modules.inflowcore.core.ReportRun
 import expo.modules.inflowcore.core.ReportSchedule
+import expo.modules.inflowcore.core.StockRun
 import expo.modules.inflowcore.core.TextCut
 import expo.modules.inflowcore.core.TxnCategorize
 import expo.modules.inflowcore.core.suggestionHook
@@ -148,12 +151,30 @@ object AiRunner {
       Log.w(TAG, "categorise failed: ${e.javaClass.simpleName}")
       0
     }
+    val stocks = readStocks(store, ctx)
     runReports(ctx, store, cfg)
     store.setMeta(AiMeta.LAST_RUN_AT, System.currentTimeMillis().toString())
     if (result.error != null) store.setMeta(AiMeta.ERROR, result.error) else store.deleteMeta(AiMeta.ERROR)
-    if (result.saved + categorised > 0) StoreHolder.captured(ctx, result.saved + categorised)
+    if (result.saved + categorised + stocks > 0) StoreHolder.captured(ctx, result.saved + categorised + stocks)
     if (result.saved > 0) TodoAlarm.rearm(ctx)   // a to-do read from a message may have a date
     return result
+  }
+
+  /** Money > Stocks: the waiting messages of the marked senders. A failure here never hides the item run's result. */
+  private fun readStocks(store: SqlItemStore, ctx: Context): Int = try {
+    val cfg = AiConfig(store)
+    if (!cfg.on()) 0 else StockRun(SqlStockStore(store), { cfg.provider(ctx) }, cfg::spend, cfg::capReached, atomic = { block -> store.inTransaction { block() } }).run()
+  } catch (e: Exception) {
+    Log.w(TAG, "stocks failed: ${e.javaClass.simpleName}")
+    0
+  }
+
+  /** The owner just marked a sender: its saved messages are read now, not at the next run. Never waits. */
+  fun readStocksSoon(ctx: Context) {
+    executor.execute {
+      val n = StoreHolder.get(ctx).getOrNull()?.let { readStocks(it, ctx) } ?: 0
+      if (n > 0) StoreHolder.captured(ctx, n)
+    }
   }
 
   private fun reportRun(ctx: Context, store: SqlItemStore, cfg: AiConfig) = ReportRun(
@@ -198,34 +219,41 @@ object AiRunner {
       }
     }).get()
 
-  /** R29: a planning call, then an answering call over what the plan picked, both through AI hub. Only what the queue may send goes out; nothing is stored. */
-  fun ask(ctx: Context, question: String): Map<String, Any?> {
-    fun reply(r: AskReply) = mapOf("answer" to r.answer, "error" to r.error, "from" to r.from, "to" to r.to, "items" to r.items, "txns" to r.txns)
+  /** Ask AI's chat. In memory only (AskChat). */
+  val chat = AskChat()
+
+  /** Asks the next question of the chat and puts the answer in it. Nothing comes back from here: Inflow may be locked by the time it ends. */
+  fun ask(ctx: Context, question: String) {
     val q = TextCut.take(question.trim(), 1_000)
-    if (q.isEmpty()) return reply(AskReply(null, "Type a question first."))
-    val store = StoreHolder.get(ctx).getOrNull() ?: return reply(AskReply(null, FAILED))
+    if (q.isEmpty()) return
+    val (id, earlier) = chat.ask(q) ?: return
+    val reply = try {
+      answer(ctx, q, earlier)
+    } catch (e: Exception) {
+      Log.w(TAG, "ask failed: ${e.javaClass.simpleName}")
+      AskReply(null, "Inflow couldn't answer that. Try again.")
+    }
+    chat.settle(id, reply)
+  }
+
+  /** R29: a planning call, then an answering call over what the plan picked, both through AI hub. Only what the queue may send goes out; nothing is stored. */
+  private fun answer(ctx: Context, question: String, earlier: List<AskTurn>): AskReply {
+    val store = StoreHolder.get(ctx).getOrNull() ?: return AskReply(null, FAILED)
     val cfg = AiConfig(store)
-    val ai = cfg.provider(ctx, foreground = true) ?: return reply(AskReply(null, AI_OFF))
+    val ai = cfg.provider(ctx, foreground = true) ?: return AskReply(null, AI_OFF)
     val zone = ZoneId.systemDefault()
     // Health goes to the hub only when the owner turned "Include health in Ask AI" on; with it off HealthForAsk.context is null and no health text exists.
     val healthOn = HealthForAsk.on(store.meta(HealthForAsk.META))
     // R44: only SMS and email apps are offered to the plan, so WhatsApp and the rest never even appear in a request.
     val eligible = StoreHolder.smsPackages(ctx) + AiChannels.PKGS
-    return try {
-      reply(
-        AskRun(
-          ai, cfg::spend, cfg::capReached,
-          { val blocks = cfg.blocks(); store.allAppSettings().filter { it.record && it.pkg in eligible && "app:${it.pkg}" !in blocks }.map { it.pkg to it.label } },
-          { plan, pkgs -> store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS, Ask.wordTerms(plan), Ask.senderTerms(plan)) },
-          { plan -> SqlLedgerStore(store.db).askTxns(plan.from, plan.to, Ask.MAX_TXNS) },
-          { from, to -> SqlLedgerStore(store.db).between(from, to + 1) },
-          { from, to -> HealthForAsk.context(healthOn, SqlHealthStore(store.db), SqlMedicineStore(store), from, to, System.currentTimeMillis(), zone) },
-          System::currentTimeMillis, zone,
-        ).run(q),
-      )
-    } catch (e: Exception) {
-      Log.w(TAG, "ask failed: ${e.javaClass.simpleName}")
-      reply(AskReply(null, "Inflow couldn't answer that. Try again."))
-    }
+    return AskRun(
+      ai, cfg::spend, cfg::capReached,
+      { val blocks = cfg.blocks(); store.allAppSettings().filter { it.record && it.pkg in eligible && "app:${it.pkg}" !in blocks }.map { it.pkg to it.label } },
+      { plan, pkgs -> store.askItems(plan.from, plan.to, pkgs, store.enabledSince() ?: Long.MAX_VALUE, Ask.MAX_ITEMS, Ask.wordTerms(plan), Ask.senderTerms(plan)) },
+      { plan -> SqlLedgerStore(store.db).askTxns(plan.from, plan.to, Ask.MAX_TXNS) },
+      { from, to -> SqlLedgerStore(store.db).between(from, to + 1) },
+      { from, to -> HealthForAsk.context(healthOn, SqlHealthStore(store.db), SqlMedicineStore(store), from, to, System.currentTimeMillis(), zone) },
+      System::currentTimeMillis, zone, store::sendable,
+    ).run(question, earlier)
   }
 }

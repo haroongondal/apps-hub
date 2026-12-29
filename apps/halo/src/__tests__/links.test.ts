@@ -53,11 +53,14 @@ test('the provider serves the halo health share on its authority, read and write
   assert.match(provider, new RegExp(`android:writePermission="${LINK_PERMISSION}"`));
   const rows = kotlin('core/HaloHealth.kt');
   assert.match(rows, new RegExp(`const val AUTHORITY = "${health.authority}"`));
-  assert.match(rows, /arrayOf\(APP_ID, if \(accessibility\) 1 else 0, if \(listener\) 1 else 0, "none", lastSeenAt\)/);
+  assert.match(rows, /arrayOf\(APP_ID, accessibility\?\.let \{ if \(it\) 1 else 0 \}, if \(listener\) 1 else 0, "none", lastSeenAt\)/);
   for (const row of [
     { app_id: 'halo', accessibility: 1, listener: 0, ai_source: 'none', last_seen_at: 1764000000000 },
     { app_id: 'halo', accessibility: 0, listener: 1, ai_source: 'none', last_seen_at: null },
+    { app_id: 'halo', accessibility: null, listener: 1, ai_source: 'none', last_seen_at: null },
   ]) assertRowShape(health, row);
+  // The Store asks; asking must not change what Halo remembers about the Notch.
+  assert.match(kotlin('android/HaloLinkProvider.kt'), /HaloHealth\.row\(runCatching \{ NotchWatch\.reported\(c\) \}\.getOrNull\(\), listener\(c\)/);
 });
 
 test('every link switch is off by default and a document without links gives all off', () => {

@@ -84,7 +84,7 @@ test('segments reach the 48 dp touch target; the sheet backdrop is a button', ()
   assert.equal(slopFor(60), 0);
   assert.equal(40 + 2 * slopFor(40), touch);
   assert.match(body('Segmented'), /hitSlop=\{\{ top: slopFor\(40\), bottom: slopFor\(40\) \}\}/);
-  assert.match(body('Sheet'), /<Pressable onPress=\{onClose\} accessibilityRole="button" accessibilityLabel="Close"/);
+  assert.match(body('Sheet'), /<Pressable onPress=\{\(\) => onClose\(\)\} accessibilityRole="button" accessibilityLabel="Close"/);
 });
 
 test('back and forward icons flip in a right-to-left layout; others do not', () => {
@@ -141,4 +141,11 @@ test('Row stacks a wide trailing control below the title at large text, for a pl
   assert.match(row, /\{apart \|\| stack \? null : trailing\}\s+<\/View>\s+\{stack && !apart \? trailing : null\}\s+\{children\}/);
   assert.match(row, /apart && !stack && \{ flex: 1, paddingEnd: space\.md \}/);
   assert.match(row, /if \(stack\) \{\s+return \(\s+<View>\s+\{button\}\s+<View style=\{\{ paddingHorizontal: space\.lg, paddingBottom: space\.md \+ 2 \}\}>\{trailing\}<\/View>/);
+});
+
+test('no shared part hands the tap event on: a native function passed as the handler throws on an argument it does not take', () => {
+  const bar = fs.readFileSync(new URL('../undo-bar.tsx', import.meta.url), 'utf8');
+  for (const [name, code] of [['components.tsx', src], ['undo-bar.tsx', bar]] as const) {
+    assert.deepEqual(code.match(/on(?:Press|LongPress|RequestClose)=\{on[A-Z]\w*\}/g) ?? [], [], name);
+  }
 });

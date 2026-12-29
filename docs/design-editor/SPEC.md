@@ -766,6 +766,15 @@ type WebCommand =
   The app reads and deletes only copies it handed out, and deletes any left when the editor
   closes. App side: `src/editor/image-pick.ts` (`image-chooser.test.ts`).
 
+**As built (2026-12-29, always-on faces for Halo):**
+
+- One message was added: `sendFace` `{ reqId, text }`, the face file of `packages/app-link-contract` (README, "ADD_FACE and the
+  face file"). It replies `added`, `cancelled`, `missing` (no Halo), `old` (a Halo without `ADD_FACE`), `refused` or `failed`; the
+  page says each in words. The menu id `startFace` puts the four live parts on an empty page.
+- `Handoffs.sendFace` checks Halo with `AppLinkTarget`, then writes `cache/halo-face.json` and grants Halo a read of that one file
+  through expo-file-system's existing `FileSystemFileProvider`. The file is deleted when Halo answers.
+- All of it is phone only: `packages/design-editor-engine/live-parts.js` is loaded by `mobile.html`, never by the Mac page.
+
 ## 15. Build, release and Store
 
 - `apps/design-editor-mobile/app.json`: name "Design Editor", slug `design-editor`, `android.package`

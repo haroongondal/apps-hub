@@ -220,3 +220,37 @@ Cause of "off for two and a half hours": `HaloService.onStartCommand` always ret
   since Android 12 Back only moves the app to the background, and Android asks apps not to finish the screen there (behaviour changes, "Root launcher
   activities are no longer finished on Back press"), so freeing on Back would mean a full reload at every reopen. Nothing measured on the phone yet.
 - **Style pictures:** `core/PatternSample.kt` plus `FacePreview.renderStyle`, drawn into the cache folder; no picture files in the app.
+
+## Faces made in Design Editor (2026-12-29, branch bl/aod)
+- A theme with face `design` has `Theme.design` (`core/FaceDesign.kt`, `settings.ts`): up to eight live parts (time, date, battery, icons) as page fractions. Its picture is
+  the theme's photo file, so Delete with Undo, backup and restore need nothing of their own. Without the picture the parts stay; without `design` it draws Big digits.
+- `FaceView` draws the picture and `core/faces/DesignFace.kt` the text under one burn-in shift, full screen; the icon row sits at its part and moves along. Not in
+  `Faces.all`, so the face grid never offers it.
+- It arrives through `AddFaceActivity` (`com.haroon.halo.action.ADD_FACE`; format in `packages/app-link-contract/README.md`). Nothing is saved before Add or Add and use.
+- Theme photos drift with the clock now, drawn a little larger so no edge shows (`BurnIn.cover`).
+- Not seen on the phone yet. Release Halo before Design Editor.
+
+## Owner's list of 2026-12-29 (branch bl/halo), not on the phone yet
+- **Themes:** each row on the Screen tab has a three-dot menu with Edit and Delete. Undo for 5 s; the theme, its time slots and `bg/<id>.jpg` go only
+  after that. Leaving Halo during those seconds keeps the theme until Halo is open again (nothing is half deleted). `update()` also takes a function of
+  the newest settings, for a change that ends later than its tap.
+- **The Notch goes off by itself.** Seen on the phone: `LockScreenClean` (reason 10, any sub-reason) and `OneKeyClean` (reason 13) close Halo, and the last
+  writer of `enabled_accessibility_services` was Xiaomi's Screenshot app while Halo was alive. Which one drops the Notch is not proven. Halo never writes that list.
+  `NotchSwitch` (rule) and `NotchWatch` (glue) in notch-island: the setting is watched while Halo runs and looked at on every start; off for 5 s after it was
+  on gives one notice and a notice on Home ("Turn on", "Keep it off"). The probe log says when the list changed, how many others left or joined, and
+  Halo's newest end. The health row is null for a Notch left off, 0 only for one that went off: **Halo must reach the phone before the new Store**, because
+  Halo 16 sends 0 for both.
+- **Comeback:** neither clean-up counts as closed by the person any more.
+- **Battery page, phase 1** of `docs/superpowers/specs/2026-12-27-battery-manager-design.md`. Rules `core/Battery.kt`, receiver `BatteryWatch` in `HaloService` (runs with the
+  lights off, no timer, no wake lock), `battery.db` (charges 90 days, one line of totals a day for two years), sums and words `src/battery.ts`. Off until switched
+  on. Single level readings are not stored: the totals are added up as they come. Battery settings are not in the settings file; an import keeps the phone's.
+  `DUMP` and `BATTERY_STATS` are declared for "Check battery access" only.
+
+## Ready-made themes (2026-12-29, branch bl/aod), not on the phone yet
+- `core/ReadyThemes.kt` holds 20 themes in four groups. "Add theme" on the Screen tab opens them (`GalleryScreen.tsx`); adding one copies it into the person's list with its own
+  id and a free name (`addReady`), so everything else treats it as any other theme. `STARTER_THEMES` is unchanged: it is read only when no theme is stored.
+- Six faces are new: moon, book page, tall lines, handwritten, month, radio dial. The moon is counted from the date alone (`moonPhase`, at most about 14 hours off) and
+  drawn as seen north of the equator. No shipped font has Eastern Arabic digits, so there is no such face.
+- `ReadyThemesTest` paints every ready-made theme, and every face at its largest, with the real fonts (`Raster`, Java2D by reflection) and measures: under 15% lit, nothing
+  off the screen while it drifts, no two alike. A new face or theme is covered by being in the list.
+- Theme pictures in the app show the edge lights now, thicker than on the real screen.

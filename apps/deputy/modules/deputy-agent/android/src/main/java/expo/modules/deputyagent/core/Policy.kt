@@ -87,7 +87,7 @@ class Policy(
     if (tap && target?.label != null && !named(target)) {
       return Verdict.Deny("That button has no name in words, only a symbol or a number, so Deputy can't tell what it does, and $LOOK_ONLY")
     }
-    val safeTap = tap && target?.label != null &&
+    val safeTap = tap && target?.label != null && !VerbMatcher.isTrade(target) &&
       (around.plain && VerbMatcher.isPage(target) || VerbMatcher.match(target) == null && VerbMatcher.matchChange(target) == null)
     return if (!modelFlag && (looks || safeTap)) Verdict.Allow
     else Verdict.Deny(LOOK_ONLY.replaceFirstChar(Char::uppercase))

@@ -1,3 +1,5 @@
+import type { EarlierTurn } from './chat.ts';
+
 /** Written by the owner, so unlike source text it is trusted and never fenced as data. */
 export interface AboutYou {
   name?: string;
@@ -11,8 +13,10 @@ export interface ExtraSource {
 }
 
 export interface AskContext {
-  about?: AboutYou;
+  about?: Pick<AboutYou, 'name'>;
   extras?: ExtraSource[];
+  /** The chat so far, oldest first. */
+  earlier?: readonly EarlierTurn[];
 }
 
 export interface LifeArea {
@@ -45,5 +49,5 @@ export const wantsCvs = (q: string): boolean => PROFILE.test(q) || CV_NAMES.test
 // Some chat models cite as 【2†source】 whatever the prompt says; the app and the citation parser only know [2].
 export const normaliseCitations = (text: string): string => text.replace(/【\s*(\d+)[^】]*】/g, '[$1]');
 
-// The prompt asks for plain text, but some replies still mark words **bold** or start a line with ##. Single stars stay: notes hold codes like *777#.
+// An answer as plain words, for Share, Copy and what is sent again with a later question. Single stars stay: notes hold codes like *777#.
 export const plainAnswer = (text: string): string => text.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '');

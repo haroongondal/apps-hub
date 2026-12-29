@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Dimensions, View } from 'react-native';
 
 import {
   clearAutosave,
@@ -17,7 +17,7 @@ import {
   type SavedDesign,
 } from '../../src/editor/files';
 import { RenameSheet } from '../../src/editor/RenameSheet';
-import { PAGE_SIZES, blankDesign } from '../../src/editor/pageSizes';
+import { PAGE_SIZES, blankDesign, blankFace, screenPage } from '../../src/editor/pageSizes';
 import { plainError } from '../../src/media/errors';
 
 const message = (e: unknown) => plainError(e, 'That didn\'t work. Try again.');
@@ -89,6 +89,20 @@ export default function DesignsHome() {
         // a blank start must not inherit the previous session's autosave slot
         await writeAutosave({ filePath: null, dirty: false, doc: blankDesign(w, h) });
         router.push({ pathname: '/editor', params: { name: 'Untitled' } });
+      } catch (e) {
+        setError(message(e));
+      }
+    })();
+  }
+
+  // A black page the size of this screen; the editor puts the time, date, battery and icons on it (live-parts.js).
+  function newFace() {
+    void (async () => {
+      setError(null);
+      try {
+        const { width, height, scale } = Dimensions.get('screen');
+        await writeAutosave({ filePath: null, dirty: false, doc: blankFace(...screenPage(width, height, scale)) });
+        router.push({ pathname: '/editor', params: { name: 'Untitled', face: '1' } });
       } catch (e) {
         setError(message(e));
       }
@@ -170,6 +184,7 @@ export default function DesignsHome() {
 
       <Group>
         <Button label="New design" block onPress={() => setChoosing(true)} />
+        <Button label="Make an always-on face" variant="secondary" block accessibilityHint="Starts a clock face for Halo's always-on screen" onPress={newFace} />
         <Button label="Open a design file" variant="secondary" block onPress={openFile} />
       </Group>
 

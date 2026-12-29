@@ -9,6 +9,7 @@ import expo.modules.haloengine.core.blockTop
 import expo.modules.haloengine.core.centreX
 import expo.modules.haloengine.core.fitSize
 import expo.modules.haloengine.core.infoLine
+import expo.modules.haloengine.core.infoPx
 import expo.modules.haloengine.core.lineHeight
 import expo.modules.haloengine.core.main
 import expo.modules.haloengine.core.scale
@@ -34,7 +35,7 @@ class Typewriter : Face {
     val want = min(right - left, bottom - top) * 0.15f * scale
     var t = min(want, (right - left) * (1f - 2 * SIDE) / (cols * MONO_ADVANCE)) // the side margin, so L is stopped by it and not by the edge
     val info = infoLine()
-    var s = if (info.isEmpty()) 0f else fitSize(info, t * 0.22f)
+    var s = if (info.isEmpty()) 0f else fitSize(info, max(t * 0.22f, infoPx))
     var total = lineHeight(t) + if (s > 0f) 0.3f * t + lineHeight(s) else 0f
     val k = min(1f, (bottom - top) / total)
     t *= k; s *= k; total *= k
@@ -53,6 +54,6 @@ class Typewriter : Face {
       box[0] = a; box[1] = c; box[2] = b; box[3] = c; box[4] = b; box[5] = d; box[6] = a; box[7] = d
       out.polyline(box, 4, withAlpha(accent, alpha), max(2f, t * 0.025f), 0f, true)
     }
-    if (s > 0f) out.text(centreX, base + t * (0.24f + 0.3f) + TEXT_ASCENT * s, s, info, withAlpha(main, 0.6f), DrawList.MONO, DrawList.CENTRE)
+    if (s > 0f) out.text(centreX, base + t * (0.24f + 0.3f) + TEXT_ASCENT * s, s, info, withAlpha(main, 0.75f), DrawList.MONO, DrawList.CENTRE)
   }
 }

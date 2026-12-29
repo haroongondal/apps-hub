@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View, type ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Header, Notice, Screen, TabBar, ThemeProvider, space, useTheme } from '@apps-hub/ui';
+import { Button, Header, JarvisButton, Notice, Screen, TabBar, ThemeProvider, space, useTheme } from '@apps-hub/ui';
+import { jarvisLink } from 'ai-hub-client';
 import DeputyAgent, { type Draft, type QuickDraft } from 'deputy-agent';
 import { AppsScreen } from './src/AppsScreen';
 import { Drafts } from './src/Drafts';
@@ -142,7 +143,7 @@ function Home() {
       <View style={{ flex: 1 }}>
         {tab === 'tasks' && (
           <Screen scroll scrollRef={tasksScroller}>
-            <Header title="Deputy" subtitle="Tell Deputy a task, and it works your phone's apps to do it." />
+            <Header title="Deputy" subtitle="Tell Deputy a task, and it works your phone's apps to do it." trailing={<JarvisButton jarvis={jarvisLink} />} />
             {!state.accessibilityEnabled ? (
               <Notice tone="danger" title="Deputy is off" action={openSetup}>
                 Turn on the Deputy accessibility service. Without it Deputy cannot read or tap other apps.

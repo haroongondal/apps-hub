@@ -105,9 +105,12 @@ test('A2: a stopped Halo offers Restart Halo, which only starts it (no stop befo
 
 test('A3: each Home row says what its screen holds now', () => {
   const d = DEFAULT_SETTINGS;
-  assert.deepEqual(rowHints(d), { edges: 'Fitted to your screen by itself', rules: 'Hidden during full screen, calls and battery saver', links: 'All off' });
+  assert.deepEqual(rowHints(d), { edges: 'Fitted to your screen by itself', rules: 'Hidden during full screen, calls and battery saver', links: 'All off', battery: 'Off' });
   const r = rowHints({ ...d, edges: { ...d.edges, auto: false }, rules: { ...d.rules, apps: ['a', 'b', 'c'], fullscreen: false, calls: false, batterySaver: false }, links: { ...d.links, briefing: true, bubble: true } });
-  assert.deepEqual(r, { edges: 'Corners set by you', rules: 'Hidden in 3 apps', links: '2 links on' });
+  assert.deepEqual(r, { edges: 'Corners set by you', rules: 'Hidden in 3 apps', links: '2 links on', battery: 'Off' });
+  const on = { ...d.battery, enabled: true, unplugAt: 85 };
+  assert.equal(rowHints({ ...d, battery: on }).battery, 'Unplug alarm at 85%');
+  assert.equal(rowHints({ ...d, battery: { ...on, unplugOn: false } }).battery, 'On');
   assert.equal(rowHints({ ...d, rules: { ...d.rules, fullscreen: false, calls: false, batterySaver: false } }).rules, 'Never hidden');
   assert.equal(rowHints({ ...d, rules: { ...d.rules, calls: false, batterySaver: false, apps: ['x'] } }).rules, 'Hidden during full screen, hidden in 1 app');
 });

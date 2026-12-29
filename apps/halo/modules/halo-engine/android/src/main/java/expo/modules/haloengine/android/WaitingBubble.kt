@@ -35,7 +35,7 @@ class WaitingBubble(private val ctx: Context, colour: Int) {
     gravity = Gravity.CENTER
     textSize = 16f
     setTextColor(Color.BLACK)
-    typeface = Fonts.get(ctx)[0]
+    typeface = Fonts.get(ctx)
     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour) }
     setOnTouchListener(Drag())
     setOnClickListener { open() }

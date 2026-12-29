@@ -15,6 +15,14 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Android gives these two only from a computer (adb), never by a prompt. Used by "Check battery access" in Diagnostics and nothing else;
+         Halo has no internet permission, so what they open cannot leave the phone. -->
+    <uses-permission
+        android:name="android.permission.DUMP"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.BATTERY_STATS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Same definition in every app that takes part in the links, so install order doesn't matter. -->
     <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature" />
     <uses-permission android:name="com.haroon.permission.AUTOPILOT" />
@@ -63,6 +71,19 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+        <!-- ADD_FACE: Design Editor hands over a face made there. Same-key apps only (signature permission, then the calling package is checked in code);
+             it shows the face first and adds it as a theme only when the owner taps Add. -->
+        <activity
+            android:name="expo.modules.haloengine.android.AddFaceActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:exported="true"
+            android:permission="com.haroon.permission.AUTOPILOT"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            <intent-filter>
+                <action android:name="com.haroon.halo.action.ADD_FACE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <!-- Only same-key apps may send the data-free "something changed" ping; Halo then re-reads the shares. -->
         <receiver
             android:name="expo.modules.haloengine.android.ChangedReceiver"

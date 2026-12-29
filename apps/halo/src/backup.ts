@@ -2,6 +2,7 @@
 
 const ERRORS: Record<string, string> = {
   SAVE_FAILED: 'Halo could not save the file. Try again, or pick another folder.',
+  BACKUP_TOO_BIG: "Nothing was saved: with all your theme photos the file would be too big to load again. Remove a photo or delete a theme you don't need, then save again.",
   TOO_BIG: 'That file is too big to be a Halo settings file.',
   NOT_HALO_FILE: 'That is not a Halo settings file. Pick a file Halo saved.',
   READ_FAILED: 'Halo could not read that file. Try again.',

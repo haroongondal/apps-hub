@@ -16,6 +16,8 @@ import type WebView from 'react-native-webview';
 //   data: prefix) and the press point in that JPEG's pixels (null when outside it); the app
 //   reads it with text-ocr, copies the line under the point (or all text) and replies
 //   { text, box: [left, top, right, bottom] | null, scope: 'line' | 'all' }.
+// - sendFace: an always-on face for Halo (live-parts.js), as the JSON file of packages/app-link-contract's ADD_FACE. Replies
+//   'added' | 'cancelled' | 'missing' | 'old' | 'refused' | 'failed'; the page says it in words.
 // Web -> Native
 export type PageEvent =
   | { type: 'ready' }
@@ -49,6 +51,7 @@ export type PageEvent =
   | { type: 'visionCancel'; reqId: string; id: string }
   | { type: 'aiRequest'; reqId: string; body: unknown }
   | { type: 'aiOpen'; reqId: string; target: string }
+  | { type: 'sendFace'; reqId: string; text: string }
   | { type: 'recognizeText'; reqId: string; base64: string; x: number | null; y: number | null };
 // Native -> Web
 export type WebCommand =

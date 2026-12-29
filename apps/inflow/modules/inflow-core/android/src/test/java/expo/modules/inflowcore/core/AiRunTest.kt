@@ -487,6 +487,37 @@ class AiRunTest {
     assertEquals(1, ledgerStore.txns.size)
   }
 
+  // The owner marked the sender as writing about their stocks: a trade is no spending, but the message keeps its summary.
+  @Test fun aMessageFromAStockSenderMakesNoTransaction() {
+    keyAdded()
+    val id = store.insert(capture(gmail, "PKR 500 bought").copy(sender = "Example Broker", senderKey = "gmail:example broker"), "s", null)!!
+    store.stockSenders += "gmail:example broker"
+    store.enqueueAi(id, clock)
+    answer = surprise
+    runner(channelOf = { Channel.EMAIL }).run()
+    assertTrue(ledgerStore.txns.isEmpty())
+    assertEquals(1, store.aiResults.size)
+    // Kept aside, so a sender marked by mistake loses nothing: Stop counts it as this run would have.
+    val kept = store.heldMoney.getValue(id)
+    assertEquals(50_000L to "Daraz", kept.amountMinor to kept.counterparty)
+    val counted = ledger.onAi(id, kept, Channel.EMAIL, clock)!!
+    ledgerStore.get(counted)!!.let { assertEquals(listOf(50_000L, "Shopping", "Daraz", true), listOf(it.amountMinor, it.category, it.label, it.byAi)) }
+  }
+
+  @Test fun aSenderMarkedOrStoppedWhileTheAiWorksIsJudgedWhenItsAnswerIsSaved() {
+    keyAdded()
+    fun message(n: Int) = store.insert(capture(gmail, "PKR 500 bought $n").copy(sender = "Example Broker", senderKey = "gmail:example broker", hash = "stock$n"), "s", null)!!.also { store.enqueueAi(it, clock) }
+    val marked = message(1)
+    answer = { ids -> store.stockSenders += "gmail:example broker"; surprise(ids) }
+    runner(channelOf = { Channel.EMAIL }).run()
+    assertEquals(setOf(marked), store.heldMoney.keys)
+    message(2)
+    answer = { ids -> store.stockSenders.clear(); surprise(ids) }
+    runner(channelOf = { Channel.EMAIL }).run()
+    assertEquals(setOf(marked), store.heldMoney.keys)
+    assertEquals(1, ledgerStore.txns.size)
+  }
+
   @Test fun aRunWhoseProviderThrowsMakesNoSuggestion() {
     keyAdded()
     pickedChatItem()

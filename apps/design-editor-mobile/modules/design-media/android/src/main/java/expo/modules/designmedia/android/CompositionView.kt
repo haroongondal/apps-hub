@@ -113,8 +113,13 @@ class CompositionView(context: Context, appContext: AppContext) : ExpoView(conte
     val (w, h) = fitInside(width, height, shape.first, shape.second)
     val left = (width - w) / 2
     val top = (height - h) / 2
+    // Media3 1.11.1 keeps drawing through the old EGL surface when only the size changes, and a paused player draws one frame:
+    // that one came out cut off at the old width. Taking the surface away first makes it start a new one at the new size.
+    val resized = w != surface.width || h != surface.height
+    if (resized) player.clearVideoSurfaceView(surface)
     surface.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     surface.layout(left, top, left + w, top + h)
+    if (resized) player.setVideoSurfaceView(surface)
   }
 
   companion object {

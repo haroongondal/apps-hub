@@ -179,6 +179,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
 **When it cannot work.** A start from a service, a broadcast receiver, a notification's `PendingIntent` or a plain `startActivity` has no calling package, so the check refuses it. That is why every "Do with Deputy" or "Add to Inflow" button lives in an app screen, never in a notification, and why an action can never be started by a Deputy run (Deputy works from a service). Never use `getReferrer()` instead: the caller sets it.
 
+## OPEN_JARVIS
+
+**`com.haroon.aihub.action.OPEN_JARVIS`** opens Jarvis's card in AI hub over the app whose Jarvis button was tapped. It has no extras and no result, and it is the one action that does something before a tap on its own screen: the card starts to listen. Apps never name it themselves: they use `jarvisLink` in `packages/ai-hub-client`, and AI hub takes it from Inflow, Deputy and Nexus only.
+
 ## PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE and LINK_RECEIPT
 
 All five are declared in `src/links.ts` with `defineAction`, so all are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.
@@ -240,6 +244,33 @@ Results (`LINK_RECEIPT_RESULTS`): `{ status: 'done', code: 'linked' }` or `{ sta
 Extras cases: `fixtures/propose-task-extras.json`, `fixtures/add-todo-extras.json`, `fixtures/add-todos-extras.json`, `fixtures/add-medicine-extras.json` and `fixtures/link-receipt-extras.json`, in the shape of `extras-cases.json` (valid, at the limit, too long, wrong type, missing required, unknown key). `links.test.ts` runs them against the live specs and checks each row's `spec` equals the action's extras; Deputy's and Inflow's Kotlin tests run the same files through `AppLinkGuard.validateExtras`.
 
 **Cross-app flows** (`fixtures/flows/*.json`): one file per flow holds what crosses each hop (extras or share rows) and the inputs that make it. Each side runs its real code against the same file: the sender's test builds the payload and must equal it, the receiver's test reads it and checks the privacy rule at that hop. `FlowFixturesTest.kt` in Inflow, Deputy, Halo, Clipboard, HomeNet, TunnelWall and nexus-links (JVM), `src/__tests__/flows.test.ts` here and in Nexus, and the share tests in autopilot-contract, core, open-tunnel-core and nexus-links (TypeScript). Change a file only together with the code on both sides.
+
+## ADD_FACE and the face file
+
+**`com.haroon.halo.action.ADD_FACE`** opens Halo with a preview of a face made in Design Editor; it becomes a theme of the always-on screen only when the owner taps Add. It has no extras. The face is one file: Design Editor puts its `content://` address in the intent's `ClipData` with `FLAG_GRANT_READ_URI_PERMISSION`, so Halo can read that one file and nothing else. Halo refuses an address of its own app, reads at most `fileBytes`, and decodes and stores the picture again, so only a real picture is kept.
+
+Results (`ADD_FACE_RESULTS`): `added` (done), `cancelled` (cancelled) or `refused` (failed: Halo could not read the file or use the face).
+
+The file is JSON. `fixtures/face-file.json` holds a made-up `example` and the `limits`; Design Editor's writer and Halo's reader both test against it.
+
+| Field | Value |
+|---|---|
+| `kind`, `version` | `"halo-face"` and `1`. A reader refuses any other kind or version |
+| `name` | The design's name, at most `nameChars`. Shown to the owner, so a reader cleans it like any outside text |
+| `page` | `w` and `h` of the design in px, each 1 to `pageSide`. Only their ratio matters: the picture and the parts are placed together |
+| `picture` | base64 PNG or JPEG of the page without the live parts, at most `pictureBytes` decoded |
+| `parts` | 1 to `parts` live parts. Halo draws them above the picture |
+
+Each part has `kind` (`time`, `date`, `battery` or `icons`; a reader skips a kind it doesn't know) and four fractions:
+
+- `x`, `w`: of the page width. `w` is the room for the text: longer text is drawn smaller, never on two lines.
+- `y`: of the page height. `size`: of the page **width**, so it stays right on another screen shape.
+- `time`, `date`, `battery`: `x` is the left edge, middle or right edge (by `align`), `y` the baseline and `size` the text size (em). They also carry `align`, `font`, `weight` and `colour` (`#RRGGBB`, already dimmed by the part's opacity). A font outside `limits.fonts` is written as the first one.
+- `icons`: `x` and `y` are the middle of the row and `size` is the height of one icon. No other fields.
+
+Halo moves the face by up to 12 dp against burn-in and draws the page about 6% larger than the screen, so that no edge of the picture ever shows. What lies within 24 dp of the page's edge can be cut off.
+
+Not carried, because Halo can't draw it: rotation, italics, outlines, letter spacing. Design Editor doesn't offer them on a live part.
 
 ## CHANGED ping
 

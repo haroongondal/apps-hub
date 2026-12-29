@@ -147,6 +147,13 @@ export function clockLabel(hour24: number, minute: number, clock: '12' | '24'): 
   return `${hour24 % 12 || 12}:${m}`;
 }
 
+// The same form as dateText in Format.kt, which the pill draws.
+export function dateLabel(d: Date): string {
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return `${day} ${d.getDate()} ${month}`;
+}
+
 // 'system' follows the phone's own 12/24-hour setting.
 export function resolveClock(clock: Clock): '12' | '24' {
   if (clock !== 'system') return clock;

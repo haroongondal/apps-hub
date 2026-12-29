@@ -7,4 +7,13 @@ export const PAGE_SIZES: readonly [name: string, width: number, height: number][
 ];
 
 // A blank design at a chosen size, in the shape the page restores from its autosave slot.
-export const blankDesign = (w: number, h: number) => JSON.stringify({ W: w, H: h, pages: [{ objects: [], background: '#ffffff' }] });
+const blank = (w: number, h: number, background: string) => JSON.stringify({ W: w, H: h, pages: [{ objects: [], background }] });
+export const blankDesign = (w: number, h: number) => blank(w, h, '#ffffff');
+// An always-on face starts black: what is black is dark on the locked screen.
+export const blankFace = (w: number, h: number) => blank(w, h, '#000000');
+
+// The phone's own screen in pixels, upright: the page of an always-on face, so Halo shows it one to one.
+export const screenPage = (width: number, height: number, ratio: number): [w: number, h: number] => {
+  const [a, b] = [Math.round(width * ratio), Math.round(height * ratio)];
+  return [Math.min(a, b), Math.max(a, b)];
+};

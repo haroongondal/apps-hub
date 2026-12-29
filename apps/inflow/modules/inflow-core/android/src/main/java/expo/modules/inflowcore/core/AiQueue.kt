@@ -31,6 +31,8 @@ interface AiStore {
   fun save(results: List<AiResult>, now: Long)
   /** First failure: tries = 1; second: removed from the queue. */
   fun failed(itemIds: List<Long>)
+  /** True when the owner marked the item's sender as writing about their stocks: the money is kept aside (SqlStockStore.unmark counts it), not for the ledger now. */
+  fun hold(itemId: Long, money: AiMoney): Boolean
   fun spentToday(day: String): Double
   fun addSpend(day: String, usd: Double)
 }
@@ -81,7 +83,8 @@ class AiRun(
       atomic {
         results.forEach { r ->
           val input = batch.first { b -> b.itemId == r.itemId }
-          if (!input.pickedOnly) r.money?.let { ledger.onAi(r.itemId, it, channelOf(r.itemId), input.at) }   // R16: a picked chat's money never reaches the ledger
+          // R16: a picked chat's money never reaches the ledger. Nor does what a stock sender's message says of trades, while the owner has it marked.
+          if (!input.pickedOnly) r.money?.let { if (!store.hold(r.itemId, it)) ledger.onAi(r.itemId, it, channelOf(r.itemId), input.at) }
         }
         store.save(results, t)
         // A bad row must never fail the save; the call sits inside the transaction so a suggestion and its result stand or fall together.

@@ -6,7 +6,7 @@ package expo.modules.inflowcore.android
  */
 object InflowSchema {
   /** Every schema list, in the order ensureSchema runs them on a new file (the v6 category rename has nothing to do on an empty one). */
-  val ALL_SCHEMA get() = listOf(SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14).flatten()
+  val ALL_SCHEMA get() = listOf(SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16).flatten()
 
   internal val SCHEMA_V1 = listOf(
     "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, pkg TEXT NOT NULL, app_label TEXT NOT NULL, " +
@@ -147,5 +147,30 @@ object InflowSchema {
     "CREATE TABLE person_rules(person TEXT PRIMARY KEY, category TEXT NOT NULL, since INTEGER NOT NULL)",
     "ALTER TABLE txns ADD COLUMN asked INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE txns ADD COLUMN by_rule INTEGER NOT NULL DEFAULT 0",
+  )
+
+  // Not idempotent, like the others. category_rules: "always this category" for a name (kind 'name', pattern MoneyTotals.partyKey) or for words in
+  // the message (kind 'words', pattern WhatFor.phrase), money out and in apart. person_rules is copied into it and kept in step
+  // (SqlLedgerStore.putRuleSql), because a build from before v15 put back on this file reads it for every new payment. txns.rule_words: the words of the rule that sorted the payment.
+  // As private as person_rules was: only SqlLedgerStore reads it (WhatForSqlTest).
+  internal val SCHEMA_V15 = listOf(
+    "CREATE TABLE category_rules(kind TEXT NOT NULL, pattern TEXT NOT NULL, direction TEXT NOT NULL, category TEXT NOT NULL, since INTEGER NOT NULL, PRIMARY KEY(kind, pattern, direction))",
+    "INSERT INTO category_rules(kind, pattern, direction, category, since) SELECT 'name', person, 'OUT', category, since FROM person_rules",
+    "ALTER TABLE txns ADD COLUMN rule_words TEXT",
+  )
+
+  // Not idempotent, like the others. Money > Stocks. stock_senders: the senders the owner said write about their stocks. stock_events: what their messages
+  // say was traded or paid, quantity and price as plain decimals. stock_reads: which messages were read (done), failed (tries) or held something not sure
+  // enough to save (unsure). stock_moved: the AI's payments that left the totals when the owner marked the sender, so they can go back.
+  // stock_held: what the AI read as money in their messages since (AiMoney), out of the ledger; it is counted when the owner stops.
+  // No foreign keys, like txn_sources: an item's rows go with it (SqlItemStore.forgetAi), a payment's with it (SqlLedgerStore.deleteTxn).
+  // In no export, report, share, widget or Ask request (StockSqlTest).
+  internal val SCHEMA_V16 = listOf(
+    "CREATE TABLE stock_senders(sender_key TEXT PRIMARY KEY, since INTEGER NOT NULL)",
+    "CREATE TABLE stock_events(id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT, quantity TEXT, price TEXT, amount_minor INTEGER, currency TEXT NOT NULL)",
+    "CREATE INDEX stock_events_item ON stock_events(item_id)",
+    "CREATE TABLE stock_reads(item_id INTEGER PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, unsure INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE stock_moved(txn_id INTEGER PRIMARY KEY, sender_key TEXT NOT NULL)",
+    "CREATE TABLE stock_held(item_id INTEGER PRIMARY KEY, direction TEXT NOT NULL, own INTEGER NOT NULL, amount_minor INTEGER NOT NULL, currency TEXT NOT NULL, account TEXT, counterparty TEXT, category TEXT NOT NULL)",
   )
 }

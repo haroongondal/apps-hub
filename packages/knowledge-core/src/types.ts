@@ -1,5 +1,6 @@
 import type { Item } from '@apps-hub/library-core';
 
+import type { Fact } from './facts.ts';
 import type { AnswerOptions } from './prompts.ts';
 
 export type Locator = { page: number } | { startSec: number; endSec: number } | null;
@@ -17,12 +18,14 @@ export interface Extraction {
   concepts: { label: string; aliases: string[] }[];
   atoms: { text: string; segment: number; concepts: string[]; task?: true }[];
   relations: { from: string; to: string; type: ConceptRelation; weight: number; evidence: string }[];
+  /** Personal facts the document states; left out when there are none. */
+  facts?: Fact[];
 }
 
 export interface AiPort {
   embed(texts: string[]): Promise<Float32Array[]>;
   /** The reply is untrusted: the pipeline runs it through `cleanExtraction`. */
-  extract(segments: string[]): Promise<unknown>;
+  extract(segments: string[], factsOnly?: boolean): Promise<unknown>;
   answer(question: string, sources: string[], opts?: AnswerOptions): Promise<string>;
 }
 

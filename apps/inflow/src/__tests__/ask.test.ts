@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { addAsked, ASK_EXAMPLES, MAX_ASKED, settleAsked, TURN_ON_AI } from '../ask.ts';
+import { ASK_EXAMPLES, CHAT_NOTE, isWaiting, newChatConfirm, TURN_ON_AI } from '../ask.ts';
 import { AI_OFF_ASK } from '../aiHub.ts';
+import { addressToOpen, linkLabel, parseMarkdown } from '../../../../packages/ui/src/markdown.ts';
+
+const read = (f: string) => readFileSync(join(import.meta.dirname, '..', f), 'utf8');
 
 test('Ask AI offers four example questions and a way to turn AI on', () => {
   assert.equal(ASK_EXAMPLES.length, 4);
@@ -10,63 +15,64 @@ test('Ask AI offers four example questions and a way to turn AI on', () => {
   assert.equal(AI_OFF_ASK, 'AI is off, so Ask AI cannot answer. Turn it on in Settings, under Use AI.');
 });
 
-test('earlier questions and answers stay on screen; a new one goes on top', () => {
-  let s = addAsked([], 'What bills are due this week?', 1);
-  s = settleAsked(s, 1, { answer: 'K-Electric on Friday.', basis: 'From 12 messages.' });
-  s = addAsked(s, 'Who messaged me?', 2);
-  assert.deepEqual(s.map((a) => a.question), ['Who messaged me?', 'What bills are due this week?']);
-  assert.equal(s[1].answer, 'K-Electric on Friday.');
-  assert.equal(s[0].answer, null);
-  s = settleAsked(s, 2, { error: 'The AI took too long to answer. Try again.' });
-  assert.equal(s[0].error, 'The AI took too long to answer. Try again.');
-  assert.equal(s[1].error, null, 'only the question asked is touched');
-  for (let i = 3; i < 40; i++) s = addAsked(s, `q${i}`, i);
-  assert.equal(s.length, MAX_ASKED);
-  assert.equal(s[0].question, 'q39');
+test('a question waits until it has an answer or an error', () => {
+  const t = { id: 1, question: 'Q', answer: null, error: null, from: 0, to: 0, items: 0, txns: 0 };
+  assert.equal(isWaiting(t), true);
+  assert.equal(isWaiting({ ...t, answer: 'A' }), false);
+  assert.equal(isWaiting({ ...t, error: 'E' }), false);
 });
 
-// W25 review 1: ids restarted from the list on every mount, so after a lock Q2 got Q1's id and Q1's late answer landed under Q2.
-test('an answer to a question asked before a lock never shows after unlock, and ids never repeat', async () => {
-  const { createAskSessions, endAskSession, nextAskId, sessionSetter } = await import('../ask.ts');
-  const sessions = createAskSessions();
-  let list: ReturnType<typeof addAsked> = [];
-  const setAsked = (f: (a: typeof list) => typeof list) => {
-    list = f(list);
-  };
-  // Q1 asked, its call still running.
-  const id1 = nextAskId(sessions);
-  const settle1 = sessionSetter(sessions, setAsked);
-  setAsked((a) => addAsked(a, 'Q1', id1));
-  // Inflow locks: App ends the session and clears the list. The screen remounts after unlock.
-  endAskSession(sessions);
-  list = [];
-  const id2 = nextAskId(sessions);
-  const settle2 = sessionSetter(sessions, setAsked);
-  setAsked((a) => addAsked(a, 'Q2', id2));
-  assert.notEqual(id2, id1);
-  // Q1's call returns now: dropped.
-  settle1((a) => settleAsked(a, id1, { answer: 'Q1 answer', basis: 'b' }));
-  assert.deepEqual(list.map((a) => [a.question, a.answer]), [['Q2', null]]);
-  // Q2 fails: no stale answer stays under it.
-  settle2((a) => settleAsked(a, id2, { error: 'The AI took too long to answer. Try again.' }));
-  assert.equal(list[0].answer, null);
-  assert.equal(list[0].error, 'The AI took too long to answer. Try again.');
+test('the note under the chat says it is not saved, when it goes, and what is sent again', () => {
+  assert.match(CHAT_NOTE, /not saved/);
+  assert.match(CHAT_NOTE, /start a new chat or close Inflow/);
+  assert.match(CHAT_NOTE, /earlier questions and answers go to the AI again/);
+  assert.match(CHAT_NOTE, /Totals Inflow adds up itself stay on the phone/);
 });
 
-test('an error replaces an earlier answer for the same question', () => {
-  let s = settleAsked(addAsked([], 'Q', 7), 7, { answer: 'old', basis: 'b' });
-  s = settleAsked(s, 7, { error: 'failed' });
-  assert.deepEqual([s[0].answer, s[0].basis, s[0].error], [null, null, 'failed']);
+test('New chat says what goes before it goes', () => {
+  assert.deepEqual(newChatConfirm(1), { title: 'Start a new chat?', message: 'Inflow forgets the question in this one and its answer. This can’t be undone.', confirmLabel: 'New chat' });
+  assert.match(newChatConfirm(4).message, /^Inflow forgets the 4 questions in this one and their answers\./);
+  assert.match(read('AskScreen.tsx'), /confirmAction\(\{ title: c\.title, message: c\.message, confirmLabel: c\.confirmLabel, onConfirm: startNew \}\)/);
 });
 
-test('the question counter lives in Root and is never derived from the shown list', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const screen = fs.readFileSync(path.join(import.meta.dirname, '../AskScreen.tsx'), 'utf8');
-  const app = fs.readFileSync(path.join(import.meta.dirname, '../../App.tsx'), 'utf8');
-  assert.doesNotMatch(screen, /asked\.reduce/);
-  assert.match(screen, /const id = nextAskId\(sessions\);/);
-  assert.doesNotMatch(screen.slice(screen.indexOf('InflowCore.ask(q)')), /setAsked\(/, 'answers go through the session setter only');
-  assert.match(app, /const askSessions = useRef\(createAskSessions\(\)\)\.current;/);
-  assert.match(app, /endAskSession\(askSessions\);\n\s+setAsked\(\[\]\);/);
+// The owner's rule of 2026-12-29: the chat outlives a lock, in the native side's memory only (AskChatTest.kt), and while Inflow is locked no turn can be read from here.
+test('no turn of the chat is kept outside the Ask screen, which a lock takes away', () => {
+  const app = read('../App.tsx');
+  assert.doesNotMatch(app, /setAsked|AskTurn|\baskChat\(/);
+  assert.match(app, /<AskScreen onTurnOnAi=/);
+  const holders = readdirSync(join(import.meta.dirname, '..')).filter((f) => /\.tsx?$/.test(f) && /InflowCore\.askChat\(/.test(read(f)));
+  assert.deepEqual(holders, ['AskScreen.tsx']);
+  assert.doesNotMatch(read('AskScreen.tsx') + read('ask.ts'), /^(?:let|var|const) \w+(?:: [^=]+)? = (?:\[\]|new |\{\})/m, 'nothing at module level outlives the screen');
+  // The answer is read from the chat, never from the call that asked.
+  assert.match(read('AskScreen.tsx'), /InflowCore\.ask\(q\)\s*\.catch\(\(\) => setError\(ASK_FAILED\)\)\s*\.finally\(/);
+});
+
+// A message can carry a link that lies about where it goes, and an answer can repeat it: it is read, never tapped.
+test('no link in an Ask answer can be opened, and each one shows its address', () => {
+  const screen = read('AskScreen.tsx');
+  assert.equal(screen.match(/<Markdown /g)?.length, 1, 'one place draws an answer');
+  assert.match(screen, /return <Markdown text=\{text\} \/>;/);
+  assert.doesNotMatch(screen, /openable|Linking/);
+  const answer = 'See [your bank](https://bank.example/login), https://pay.example/a?b=1 and **[this](http://other.example)**.\n\n| Site |\n|---|\n| [shop](https://shop.example) |\n\n- ![photo](https://pic.example/x.png)';
+  const spans = parseMarkdown(answer).flatMap((b) => ('spans' in b ? b.spans : b.kind === 'table' ? [...b.head, ...b.rows.flat()].flat() : []));
+  const links = spans.filter((s) => s.link !== undefined);
+  assert.equal(links.length, 5);
+  for (const s of links) {
+    assert.equal(addressToOpen(s), null, s.link);
+    assert.ok(linkLabel(s).includes(s.link!), s.link);
+  }
+});
+
+test('every lock closes the chat before the lock screen shows, and so does a fresh start', () => {
+  const app = read('../App.tsx');
+  assert.match(app, /const lock = useCallback\(\(\) => \{\s*try \{\s*InflowCore\.lockAskChat\(\);/);
+  assert.match(app, /useEffect\(lock, \[lock\]\);/);
+  assert.equal(app.match(/setLocked\(true\)/g)?.length, 1, 'only lock() locks');
+  assert.equal(app.match(/\block\(\);/g)?.length, 2, 'on the way out, and on coming back too late');
+});
+
+test('the chat reads from top to bottom with the question box under it', () => {
+  const screen = read('AskScreen.tsx');
+  assert.ok(screen.indexOf('turns.map(') > 0 && screen.indexOf('turns.map(') < screen.indexOf('label="Your question"'));
+  assert.match(screen, /turns\.length > 0 && <Button label="New chat"/);
 });

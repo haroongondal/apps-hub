@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { openKnowledge } from '../nexus/worker';
 
 import { openLibrary } from './open-library';
+import { onRemoved, removalsDone } from './remove-items';
 
 export interface LibraryQuery {
   folderId: string | null;
@@ -76,6 +77,7 @@ export function useLibraryData(q: LibraryQuery) {
   const reload = useCallback(async () => {
     const run = ++latest.current;
     try {
+      await removalsDone();
       const lib = await openLibrary();
       const kind = q.kind ?? undefined;
       const tagId = q.tagId ?? undefined;
@@ -126,6 +128,8 @@ export function useLibraryData(q: LibraryQuery) {
       void reload();
     }, [reload]),
   );
+
+  useEffect(() => onRemoved(() => void reload()), [reload]);
 
   return { ...data, reload };
 }

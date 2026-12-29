@@ -25,9 +25,10 @@ test('a destructive confirmation names what goes and says what stays', () => {
   assert.equal(records.deleteTodoConfirm('Pay rent').title, 'Delete “Pay rent”?');
 });
 
-test('stopping a remembered person says what happens to the payments already sorted', () => {
-  const c = records.stopRuleConfirm('Example Person', 'Family');
-  assert.equal(c.title, 'Stop sorting payments to Example Person?');
+test('stopping a rule says which one and what happens to the payments already sorted', () => {
+  const c = records.deleteRuleConfirm({ kind: 'name', name: 'Example Person', direction: 'out', category: 'Family' });
+  assert.equal(c.title, 'Stop this rule for payments to Example Person?');
+  assert.equal(records.deleteRuleConfirm({ kind: 'words', name: 'example fuel', direction: 'in', category: 'Refund' }).title, 'Stop this rule for money in with “example fuel”?');
   assert.match(c.message, /already in Family stay there/);
   assert.equal(c.confirmLabel, 'Stop');
 });
@@ -36,7 +37,7 @@ test('every confirmation is sentence case with a confirm label and no emoji', ()
   const all = [
     records.deleteItemConfirm(), records.deleteConversationConfirm('Ali'), records.deleteTxnConfirm(), records.deleteTodoConfirm('x'),
     records.removeNameConfirm('Ali', 's'), records.keepBlockConfirm('Bank'), records.removeGmailSenderConfirm('s'),
-    records.disconnectGmailConfirm(null), records.stopRuleConfirm('Example Person', 'Family'),
+    records.disconnectGmailConfirm(null), records.deleteRuleConfirm({ kind: 'name', name: 'Example Person', direction: 'out', category: 'Family' }),
   ];
   for (const c of all) {
     assert.ok(c.confirmLabel.length > 0 && c.title.length > 0 && c.message.length > 0);

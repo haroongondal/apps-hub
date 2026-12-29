@@ -1,4 +1,4 @@
-import type { ExportRange, MoneySummary, Repeat, Txn } from 'inflow-core';
+import type { CategoryRule, ExportRange, MoneySummary, Repeat, RuleReach, Txn } from 'inflow-core';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -46,13 +46,17 @@ export interface MonthOverview {
   net: number;
   count: number;
   categories: { category: string; total: number; count: number; share: number }[];
+  // Money out nobody has sorted yet; null when there is none.
+  unsorted: { total: number; count: number; share: number } | null;
 }
+
+export const NOT_SORTED = 'Not sorted yet';
 
 // One entry per currency, biggest first. Category share is a percent of that currency's money out.
 export function monthOverview(s: MoneySummary): MonthOverview[] {
   const byCurrency = new Map<string, MonthOverview>();
   for (const a of s.accounts) {
-    const o = byCurrency.get(a.currency) ?? { currency: a.currency, moneyIn: 0, moneyOut: 0, net: 0, count: 0, categories: [] };
+    const o = byCurrency.get(a.currency) ?? { currency: a.currency, moneyIn: 0, moneyOut: 0, net: 0, count: 0, categories: [], unsorted: null };
     o.moneyIn += a.moneyIn;
     o.moneyOut += a.moneyOut;
     o.count += a.count;
@@ -60,9 +64,10 @@ export function monthOverview(s: MoneySummary): MonthOverview[] {
   }
   for (const o of byCurrency.values()) {
     o.net = o.moneyIn - o.moneyOut;
-    o.categories = s.categories
-      .filter((c) => c.currency === o.currency)
-      .map((c) => ({ category: c.category, total: c.total, count: c.count, share: o.moneyOut > 0 ? (c.total / o.moneyOut) * 100 : 0 }));
+    const share = (total: number) => (o.moneyOut > 0 ? (total / o.moneyOut) * 100 : 0);
+    o.categories = s.categories.filter((c) => c.currency === o.currency).map((c) => ({ category: c.category, total: c.total, count: c.count, share: share(c.total) }));
+    const waiting = s.unsorted.find((u) => u.currency === o.currency);
+    if (waiting) o.unsorted = { total: waiting.total, count: waiting.count, share: share(waiting.total) };
   }
   return [...byCurrency.values()].sort((x, y) => y.moneyIn + y.moneyOut - (x.moneyIn + x.moneyOut));
 }
@@ -99,7 +104,27 @@ export function rememberNote(category: string, older: number): string {
   return `Yes puts the next payments to them in ${category}${also}. You can change or stop it on their page.`;
 }
 
-export const RULE_NOTE = 'Inflow puts every new payment to them in this category. Change also moves the ones it sorted before. The ones you sorted yourself stay.';
+export const RULE_NOTE = 'New payments go to the category by themselves. Before older ones move, Inflow says how many. The ones you sorted yourself stay.';
+
+// "Always this category": what a rule is about, and what saving it does, said before the tap.
+export function ruleWhat(r: Pick<CategoryRule, 'kind' | 'name' | 'direction'>): string {
+  if (r.kind === 'words') return `${r.direction === 'in' ? 'Money in' : 'Payments'} with “${r.name}”`;
+  return `${r.direction === 'in' ? 'Money from' : 'Payments to'} ${r.name}`;
+}
+
+export const sortedLine = (n: number): string => (n === 0 ? 'nothing sorted yet' : `${n} sorted`);
+
+export function reachLine({ found, moves }: RuleReach, category: string): string {
+  const next = `New ones go to ${category} by themselves.`;
+  if (found === 0) return `No payment so far. ${next}`;
+  const so = `In ${found} ${found === 1 ? 'payment' : 'payments'} so far`;
+  if (moves === 0) return `${so}, and ${found === 1 ? 'it stays where it is' : 'they stay where they are'}. ${next}`;
+  return `${so}. ${moves} of them would move to ${category} and lose the category they have now. The ones you sorted yourself stay.`;
+}
+
+export const moveOlderLabel = (moves: number): string => `Move ${moves} older ${moves === 1 ? 'payment' : 'payments'} too`;
+
+export const RULE_CHANGED = 'More payments came in meanwhile, so nothing was saved. Check the new number and tap again.';
 
 // P4: the same words as MoneyCsv.WARNING on the native side.
 export const EXPORT_WARNING = 'This file is plain text. Anyone who opens it can see your payments and balances.';

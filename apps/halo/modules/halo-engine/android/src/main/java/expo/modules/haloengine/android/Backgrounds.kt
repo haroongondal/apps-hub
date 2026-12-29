@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.MediaStore
-import expo.modules.haloengine.core.SettingsCodec
 import expo.modules.haloengine.core.Themes
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import java.io.File
@@ -18,9 +17,10 @@ class PickBackgroundContract : AppContextActivityResultContract<String, Uri?> {
   override fun parseResult(input: String, resultCode: Int, intent: Intent?): Uri? = if (resultCode == android.app.Activity.RESULT_OK) intent?.data else null
 }
 
-/** Theme photos: filesDir/bg/<id>.jpg, a copy scaled to at most 1440 px on the long side. Deleting a theme must call delete(id). */
+/** Theme photos: filesDir/bg/<id>.jpg, a copy scaled to at most 1440 px on the long side; the picture of a designed face keeps the size of the screen. Deleting a theme must call delete(id). */
 object Backgrounds {
   private const val MAX_PX = 1440
+  private const val DESIGN_PX = 3200
 
   /** Throws for an id that is not `[a-z0-9-]{1,40}`, before any path is built. */
   fun file(ctx: Context, id: String): File {
@@ -31,29 +31,42 @@ object Backgrounds {
   fun exists(ctx: Context, id: String): Boolean = Themes.validId(id) && file(ctx, id).isFile
 
   /** Decodes straight to the target size (never a full-size bitmap), applies EXIF rotation, writes through a temp file. */
-  fun save(ctx: Context, id: String, src: Uri) = store(ctx, id, ImageDecoder.createSource(ctx.contentResolver, src))
+  fun save(ctx: Context, id: String, src: Uri) {
+    file(ctx, id) // refuses a bad id before any work
+    val made = prepare(ctx, ImageDecoder.createSource(ctx.contentResolver, src), designed = false)
+    try {
+      check(place(ctx, made, id)) { "Could not store the photo" }
+    } finally {
+      made.delete()
+    }
+  }
 
-  /** A photo from a settings file: decoded and re-encoded the same way, so only a real image ever lands in bg/. */
-  fun saveBytes(ctx: Context, id: String, bytes: ByteArray) = store(ctx, id, ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+  /**
+   * The slow half for a photo from a settings file or the picture of a designed face: decoded and re-encoded, so only a real image ever lands in bg/. The
+   * file belongs to no theme until place() moves it there; the caller deletes it when it is not used.
+   */
+  fun prepare(ctx: Context, bytes: ByteArray, designed: Boolean): File = prepare(ctx, ImageDecoder.createSource(ByteBuffer.wrap(bytes)), designed)
 
-  private fun store(ctx: Context, id: String, source: ImageDecoder.Source) {
-    val dest = file(ctx, id)
-    dest.parentFile!!.mkdirs()
-    val tmp = File(dest.parentFile, "$id.jpg.tmp")
+  /** The quick half: makes a prepared file the photo of theme `id`. */
+  fun place(ctx: Context, made: File, id: String): Boolean = file(ctx, id).let { it.parentFile!!.mkdirs(); made.renameTo(it) }
+
+  private fun prepare(ctx: Context, source: ImageDecoder.Source, designed: Boolean): File {
+    val tmp = File.createTempFile("bg-", ".jpg", ctx.cacheDir)
     try {
       val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-        val (w, h) = Themes.fit(info.size.width, info.size.height, MAX_PX)
+        val (w, h) = Themes.fit(info.size.width, info.size.height, if (designed) DESIGN_PX else MAX_PX)
         decoder.setTargetSize(w, h)
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
       }
       try {
-        tmp.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.JPEG, 88, it)) { "JPEG encode failed" } }
+        tmp.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.JPEG, if (designed) 95 else 88, it)) { "JPEG encode failed" } }
       } finally {
         bmp.recycle()
       }
-      check(tmp.renameTo(dest)) { "Could not store the photo" }
-    } finally {
+      return tmp
+    } catch (e: Throwable) {
       tmp.delete()
+      throw e
     }
   }
 
@@ -62,10 +75,7 @@ object Backgrounds {
   }
 
   /** Sets `photo` on the stored theme; false when no theme has that id. */
-  fun setPhoto(ctx: Context, id: String, on: Boolean): Boolean {
-    val s = SettingsStore.load(ctx)
-    if (s.themes.none { it.id == id }) return false
-    SettingsStore.write(ctx, SettingsCodec.encode(s.copy(themes = s.themes.map { if (it.id == id) it.copy(photo = on) else it })))
-    return true
-  }
+  fun setPhoto(ctx: Context, id: String, on: Boolean): Boolean = SettingsStore.change(ctx) { s ->
+    if (s.themes.none { it.id == id }) null else s.copy(themes = s.themes.map { if (it.id == id) it.copy(photo = on) else it })
+  } != null
 }

@@ -11,6 +11,7 @@ class HaloListener : NotificationListenerService() {
 
   override fun onListenerConnected() {
     ProbeLog.log(this, "listener", "onListenerConnected serviceRunning=${HaloService.running}")
+    Comebacks.lookAtNotch(this, "listener")
     notch.connected(ComponentName(this, HaloListener::class.java))
     NotifyFlash.attach(this)
     runCatching { NotifyFlash.restore(this, activeNotifications ?: emptyArray(), currentRanking) }

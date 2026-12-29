@@ -3,8 +3,8 @@
  * closed (LinkWatch.kt); this card only reads what they saved.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, PermissionsAndroid, Platform, Switch, View } from 'react-native';
-import { Button, Group, Notice, Row, Text, space, useTheme } from '@apps-hub/ui';
+import { AppState, PermissionsAndroid, Platform, View } from 'react-native';
+import { Button, Group, Notice, Row, Text, space, useTheme, Switch } from '@apps-hub/ui';
 import { CHECKS_AUTOSTART_STEPS, linkDay, linkSampleDetail, linkSampleTitle, type LinkSample, type LinkWatchStatus } from '@apps-hub/core';
 import { createLinkWatchBinding } from 'netlens-core';
 
@@ -122,8 +122,6 @@ export function LinkWatchCard() {
               onValueChange={(on) => void change(on)}
               disabled={saving}
               accessibilityLabel="Check my connection every 15 minutes"
-              trackColor={{ false: c.line, true: c.accent }}
-              ios_backgroundColor={c.line}
             />
           }
         />

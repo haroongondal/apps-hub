@@ -62,7 +62,9 @@ test('every app that names a sibling authority in its code is a listed reader of
 
 test('the starters of each action and of the ping are exactly the apps whose code names it', () => {
   for (const a of ACTION_LINKS) {
-    const named = Object.keys(APPS).filter((id) => id !== a.target && code(id).includes(a.key));
+    // Jarvis's button goes through ai-hub-client's jarvisLink, which names the action for every app.
+    const starts = (id: string) => (a.name === 'OPEN_JARVIS' ? /\bjarvisLink\b/.test(code(id)) : code(id).includes(a.key));
+    const named = Object.keys(APPS).filter((id) => id !== a.target && starts(id));
     assert.deepEqual(named.sort(), [...a.starters].sort(), a.key);
     assert.ok(code(a.target).includes(a.key), `${a.target} never names ${a.key}`);
   }

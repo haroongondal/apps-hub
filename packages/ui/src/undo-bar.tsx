@@ -32,7 +32,7 @@ export function UndoBar({ message = 'Deleted.', undoLabel = 'Undo', onUndo }: { 
         {message}
       </Text>
       <Pressable
-        onPress={onUndo}
+        onPress={() => onUndo()}
         accessibilityRole="button"
         accessibilityLabel={undoLabel}
         style={{ minHeight: touch, minWidth: touch, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' }}

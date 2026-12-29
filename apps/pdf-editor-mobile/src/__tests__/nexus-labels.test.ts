@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { AiError, type Job } from '@apps-hub/knowledge-core';
 
-import { canRetry, captureTitle, citationLabel, clockTime, jobLabel, minutesDetail, actionError, missingLine, noteTitle, seekTo, sourceText } from '../nexus/labels.ts';
+import { canRetry, captureTitle, citationLabel, clockTime, jobLabel, memoryDetail, minutesDetail, actionError, missingLine, noteTitle, seekTo, sourceText } from '../nexus/labels.ts';
 
 const job = (over: Partial<Job>): Job => ({ itemId: 'x', stage: 'text', status: 'queued', attempts: 0, error: null, updatedAt: 0, ...over });
 const none = { ideas: 0, links: 0 };
@@ -114,4 +114,11 @@ test('a citation names a source item by where it came from and any other item by
 test('a source item shows its text without the label line it was saved with', () => {
   assert.equal(sourceText('From Inflow message, 3 Nov, from Bank\n\nYour card ending 1234 was used.'), 'Your card ending 1234 was used.');
   assert.equal(sourceText('Deputy finished it.\n\nFrom the notes'), 'Deputy finished it.\n\nFrom the notes');
+});
+
+test('a memory says where it came from, who changed it and whether it is about health', () => {
+  const source = { itemId: 'a', title: 'Clinic letter', kind: 'pdf' as const, locator: { page: 2 } };
+  assert.equal(memoryDetail({ own: false, health: true, source }), 'From Clinic letter, p. 2 · Health');
+  assert.equal(memoryDetail({ own: true, health: false, source: { ...source, locator: null } }), 'Changed by you, from Clinic letter');
+  assert.equal(memoryDetail({ own: true, health: false, source: null }), undefined);
 });

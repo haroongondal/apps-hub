@@ -1,0 +1,61 @@
+[
+  {
+    "name": "the four parts are kept",
+    "input": { "w": 1080, "h": 2400, "parts": [
+      { "kind": "time", "x": 0.5, "y": 0.3, "w": 0.9, "size": 0.24, "align": "center", "font": "Jost", "weight": 700, "colour": "#FFFFFF" },
+      { "kind": "date", "x": 0.1, "y": 0.36, "w": 0.8, "size": 0.055, "align": "left", "font": "Dancing Script", "weight": 400, "colour": "#646668" },
+      { "kind": "battery", "x": 0.9, "y": 0.41, "w": 0.4, "size": 0.05, "align": "right", "font": "Playfair Display", "weight": 400, "colour": "#F2C94C" },
+      { "kind": "icons", "x": 0.5, "y": 0.62, "w": 0.7, "size": 0.075 }
+    ] },
+    "expected": { "w": 1080, "h": 2400, "parts": [
+      { "kind": "time", "x": 0.5, "y": 0.3, "w": 0.9, "size": 0.24, "align": "center", "font": "Jost", "weight": 700, "colour": "#FFFFFF" },
+      { "kind": "date", "x": 0.1, "y": 0.36, "w": 0.8, "size": 0.055, "align": "left", "font": "Dancing Script", "weight": 400, "colour": "#646668" },
+      { "kind": "battery", "x": 0.9, "y": 0.41, "w": 0.4, "size": 0.05, "align": "right", "font": "Playfair Display", "weight": 400, "colour": "#F2C94C" },
+      { "kind": "icons", "x": 0.5, "y": 0.62, "w": 0.7, "size": 0.075 }
+    ] }
+  },
+  {
+    "name": "numbers clamp, odd words fall back, unknown fields drop",
+    "input": { "w": 1080.4, "h": 2400, "extra": 1, "parts": [
+      { "kind": "time", "x": -3, "y": 7, "w": 0, "size": 0, "align": "middle", "font": "Comic Sans", "weight": 900, "colour": "red", "angle": 45 },
+      { "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 9, "font": "Jost" },
+      { "kind": "date", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.05, "colour": "#abcdef" }
+    ] },
+    "expected": { "w": 1080, "h": 2400, "parts": [
+      { "kind": "time", "x": 0, "y": 1, "w": 0.02, "size": 0.01, "align": "center", "font": "Atkinson Hyperlegible Next", "weight": 400, "colour": "#FFFFFF" },
+      { "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 1 },
+      { "kind": "date", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.05, "align": "center", "font": "Atkinson Hyperlegible Next", "weight": 400, "colour": "#ABCDEF" }
+    ] }
+  },
+  {
+    "name": "a part of an unknown kind or without a number is left out",
+    "input": { "w": 100, "h": 200, "parts": [
+      { "kind": "weather", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "time", "x": "0.5", "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "time", "y": 0.5, "w": 0.5, "size": 0.1 },
+      5, null,
+      { "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.1 }
+    ] },
+    "expected": { "w": 100, "h": 200, "parts": [{ "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.1 }] }
+  },
+  {
+    "name": "at most eight parts",
+    "input": { "w": 100, "h": 200, "parts": [
+      { "kind": "icons", "x": 0.1, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.2, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "icons", "x": 0.3, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.4, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.6, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "icons", "x": 0.7, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.8, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "icons", "x": 0.9, "y": 0.5, "w": 0.5, "size": 0.1 }
+    ] },
+    "expected": { "w": 100, "h": 200, "parts": [
+      { "kind": "icons", "x": 0.1, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.2, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "icons", "x": 0.3, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.4, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.6, "y": 0.5, "w": 0.5, "size": 0.1 },
+      { "kind": "icons", "x": 0.7, "y": 0.5, "w": 0.5, "size": 0.1 }, { "kind": "icons", "x": 0.8, "y": 0.5, "w": 0.5, "size": 0.1 }
+    ] }
+  },
+  { "name": "no usable part means no design", "input": { "w": 100, "h": 200, "parts": [] }, "expected": null },
+  { "name": "a page without a size means no design", "input": { "w": 0, "h": 200, "parts": [{ "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.1 }] }, "expected": null },
+  { "name": "a page too big to draw means no design", "input": { "w": 100, "h": 8001, "parts": [{ "kind": "icons", "x": 0.5, "y": 0.5, "w": 0.5, "size": 0.1 }] }, "expected": null },
+  { "name": "a design of the wrong type means no design", "input": "time", "expected": null }
+]

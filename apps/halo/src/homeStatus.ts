@@ -22,7 +22,7 @@ export function statusLine(s: Pick<Status, 'running' | 'audio' | 'playingApp'>, 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** A3: what each Home row's screen holds now, in one line, from the settings only. */
-export function rowHints(s: Pick<Settings, 'edges' | 'rules' | 'links'>): { edges: string; rules: string; links: string } {
+export function rowHints(s: Pick<Settings, 'edges' | 'rules' | 'links' | 'battery'>): { edges: string; rules: string; links: string; battery: string } {
   const edges = s.edges.auto ? 'Fitted to your screen by itself' : 'Corners set by you';
   const r = s.rules;
   const when = [r.fullscreen && 'full screen', r.calls && 'calls', r.batterySaver && 'battery saver', r.landscape && 'landscape', r.pocket && 'in a pocket'].filter(
@@ -34,7 +34,8 @@ export function rowHints(s: Pick<Settings, 'edges' | 'rules' | 'links'>): { edge
   const l = s.links;
   const on = [l.shieldPulse, l.waitingPulse, l.waitingAod, l.bubble, l.briefing].filter(Boolean).length;
   const links = on === 0 ? 'All off' : `${plural(on, 'link', 'links')} on`;
-  return { edges, rules, links };
+  const battery = !s.battery.enabled ? 'Off' : s.battery.unplugOn ? `Unplug alarm at ${s.battery.unplugAt}%` : 'On';
+  return { edges, rules, links, battery };
 }
 
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);

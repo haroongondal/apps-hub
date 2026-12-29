@@ -74,3 +74,8 @@ test('an answer carries its question and its sources\' titles, never the name nu
   assert.ok(!text.includes('secret page text') && !text.includes('message body'), 'only titles of the sources, not their text');
   assert.equal(answerText('q', { text: 'Nothing in your library matches that yet.', citations: [] }), 'q\n\nNothing in your library matches that yet.');
 });
+
+test('Share and Copy carry the words of a formatted answer without its bold and heading marks', () => {
+  const answer: Answer = { text: '## Bills\n- **Gas**: 3 Jan [1]\n- Dial *777#', citations: [] };
+  assert.equal(answerText('Which bills?', answer), 'Which bills?\n\nBills\n- Gas: 3 Jan [1]\n- Dial *777#');
+});

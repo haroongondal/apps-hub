@@ -3,14 +3,14 @@ package expo.modules.inflowcore.core
 /** Whether an AI's answer names only amounts that were in what Inflow sent it: one it added up, rounded or put in another currency is never shown. */
 object AmountCheck {
   private const val CODES = "PKR|INR|USD|EUR|GBP|AED|SAR|QAR|OMR|KWD|BHD|CAD|AUD|CNY|JPY|CHF|MYR|SGD|THB"
-  private const val MARK = "[₹₨$€£]|(?i:rs\\.?|rupees?|dollars?|euros?|pounds?|dirhams?|riyals?)|(?:$CODES)|روپ\\p{L}*"
+  private const val MARK = "(?:US|HK|A|C|S)\\$|[₹₨$€£]|(?i:rs\\.?|dhs?\\.?|rupees?|dollars?|euros?|pounds?|dirhams?|riyals?)|(?:$CODES)|روپ\\p{L}*"
   private const val NUMBER = "\\d[\\d,]*(?:\\.\\d+)?"
   // A mark between two numbers belongs to the second one ("in 2026, PKR 500", an account "1111" before the next line's "USD 20").
   private val TOKEN = Regex("(?<!\\p{L})($MARK)[ \\t]*($NUMBER)|($NUMBER)(?:[ \\t]*($MARK|/-|%|(?i:percent))(?!\\p{L})(?!\\s*\\d))?")
-  private val MARKS = Regex("(?<!\\p{L})(?:$MARK)(?!\\p{L})")
+  private val MARKS = Regex("(?<!\\p{L})(?:$MARK)(?!\\p{L})", RegexOption.IGNORE_CASE)
   private val SCALED = Regex("\\d\\s*k\\b|\\b(hundred|thousand|lakh|lac|million|crore|billion)s?\\b|ہزار|لاکھ|کروڑ", RegexOption.IGNORE_CASE)
 
-  private const val MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?"
+  const val MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?"
   private val DATE_BEFORE = Regex("(?:(?<!\\p{L})$MONTH\\s+|\\d[-/:])$", RegexOption.IGNORE_CASE)
   private val DATE_AFTER = Regex("^(?:(?:st|nd|rd|th)\\b|(?:st|nd|rd|th)?(?:\\s+of)?[\\s-]*$MONTH(?!\\p{L})|[-/:]\\d|\\s*[ap]\\.?m\\b)", RegexOption.IGNORE_CASE)
 
@@ -34,12 +34,12 @@ object AmountCheck {
    * payments, where every number must be in [facts] and only days, times and years pass; else only what is written like money is checked.
    */
   fun passes(answer: String, facts: String, money: Boolean = false): Boolean {
-    val said = Digits.ascii(answer)
+    val said = Digits.ascii(asRead(answer))
     val source = Digits.ascii(facts)
     if (SCALED.findAll(said).any { !source.contains(it.value, ignoreCase = true) }) return false
     if (money && COUNT_IN_WORDS.containsMatchIn(said)) return false
     val known = numbers(source).filter { !it.date }
-    val currencies = MARKS.findAll(source).map { currency(it.value) }.toSet() + "PKR"
+    val currencies = currencies(facts) + "PKR"
     return numbers(said).all { n ->
       if (money && COUNT_AFTER.containsMatchIn(n.after)) return@all false
       // Too many decimals to be money: only as it was sent.
@@ -49,6 +49,14 @@ object AmountCheck {
         n.date || n.listed || UNIT.containsMatchIn(n.after) || (!money && !likeMoney(n))
     }
   }
+
+  /** The currencies a text names, by a code, a word or a sign. */
+  fun currencies(text: String): Set<String> = MARKS.findAll(Digits.ascii(text)).map { currency(it.value) }.toSet()
+
+  private val MARKDOWN = Regex("[*_`~\\\\]")
+
+  /** The answer without its markdown: "**3** payments" is a count like any other, and a sign in one table cell belongs to the number in the next. */
+  private fun asRead(answer: String): String = answer.replace(MARKDOWN, "").replace('|', ' ')
 
   private fun numbers(text: String): List<Said> = TOKEN.findAll(text).map { m ->
     val number = m.groups[2] ?: m.groups[3]!!
@@ -70,10 +78,14 @@ object AmountCheck {
   private fun currency(mark: String): String = when (val m = mark.lowercase().trimEnd('.')) {
     "₨", "rs", "rupee", "rupees", "/-" -> "PKR"
     "₹" -> "INR"
-    "$", "dollar", "dollars" -> "USD"
+    "$", "us$", "dollar", "dollars" -> "USD"
+    "hk$" -> "HKD"
+    "a$" -> "AUD"
+    "c$" -> "CAD"
+    "s$" -> "SGD"
     "€", "euro", "euros" -> "EUR"
     "£", "pound", "pounds" -> "GBP"
-    "dirham", "dirhams" -> "AED"
+    "dh", "dhs", "dirham", "dirhams" -> "AED"
     "riyal", "riyals" -> "SAR"
     "%", "percent" -> PERCENT
     else -> if (m.startsWith("روپ")) "PKR" else m.uppercase()

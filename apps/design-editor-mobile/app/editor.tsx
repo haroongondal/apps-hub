@@ -35,7 +35,7 @@ const mirrorId = () => Date.now().toString(36) + Math.random().toString(36).slic
 const picking = { current: false };
 
 export default function EditorScreen() {
-  const params = useLocalSearchParams<{ name?: string; shared?: string }>();
+  const params = useLocalSearchParams<{ name?: string; shared?: string; face?: string }>();
   const { c } = useTheme();
   const [assetUri, setAssetUri] = useState<string | null>(null);
   const [assetError, setAssetError] = useState<string | null>(null);
@@ -47,6 +47,7 @@ export default function EditorScreen() {
   // (openDesign), once the page has booted (its first docState), so unsaved changes still get the page's question.
   const shared = useRef<{ uri: string; name: string; asked: boolean } | null>(null);
   const booted = useRef(false);
+  const startFace = useRef(params.face === '1');
   const handled = useRef<string | null>(null);
   const docState = useRef({ title: params.name ?? 'Design Editor', dirty: false, filePath: null as string | null });
   const visionRef = useRef<VisionHost | null>(null);
@@ -182,6 +183,10 @@ export default function EditorScreen() {
           case 'aiOpen':
             injectCommand(webRef, replyOk(msg.reqId, typeof msg.target === 'string' ? await DesignMedia.openApp(msg.target) : 'refused'));
             break;
+          case 'sendFace': {
+            injectCommand(webRef, replyOk(msg.reqId, await DesignMedia.sendFaceToHalo(msg.text)));
+            break;
+          }
           case 'recognizeText': {
             const r = await TextOcr.recognizeBase64(msg.base64);
             const line = typeof msg.x === 'number' && typeof msg.y === 'number' ? pickLine(r.lines, msg.x, msg.y) : null;
@@ -201,6 +206,7 @@ export default function EditorScreen() {
             if (!booted.current) {
               booted.current = true;
               if (shared.current) askShared(shared, webRef);
+              else if (startFace.current) injectCommand(webRef, { type: 'menu', cmd: 'startFace' });
             }
             break;
           }

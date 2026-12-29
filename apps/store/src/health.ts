@@ -7,7 +7,10 @@ export type State = 'on' | 'off' | 'not-sure' | 'unknown';
 interface Services {
   accessibility?: string;
   listener?: string;
-  /** Set when accessibility only serves an extra the owner may leave off; the name is what Android lists it as. */
+  /**
+   * Set when accessibility only serves an extra the owner may leave off; the name is what Android lists it as. The app then reports
+   * null while it is left off, and 0 only when it was on and went off.
+   */
   optional?: string;
 }
 
@@ -97,7 +100,11 @@ export interface Line {
 
 const WORDS: Record<State, string> = { on: 'on', off: 'off', 'not-sure': 'not sure', unknown: 'unknown' };
 
-function serviceLine(kind: Fix, state: State, name: string, optional?: string): Line {
+function serviceLine(kind: Fix, state: State, name: string, optional?: string, wentOff = false): Line {
+  if (optional && state === 'off' && wentOff) {
+    const todo = `It was on before. Open accessibility settings, then Downloaded apps, tap ${optional}, and turn it on. If you want it off, open ${name} and tap Keep it off.`;
+    return { label: `${optional}: turned off`, tone: 'warn', todo, fix: kind };
+  }
   if (optional && state === 'off') {
     const todo = `Only if you want the ${optional}: open accessibility settings, tap ${optional}, and turn it on.`;
     return { label: `${optional}: off`, tone: 'neutral', todo, fix: kind };
@@ -124,7 +131,7 @@ export function appHealth(app: HealthApp, name: string, settings: { accessibilit
   const lines: Line[] = [];
   const a11y = reconcile(accessibilitySeen(settings.accessibility, app), report?.accessibility);
   const listener = reconcile(listenerSeen(settings.listeners, app), report?.listener);
-  if (a11y) lines.push(serviceLine('accessibility', a11y, name, SERVICES[app.id]?.optional));
+  if (a11y) lines.push(serviceLine('accessibility', a11y, name, SERVICES[app.id]?.optional, report?.accessibility === 0));
   if (listener) lines.push(serviceLine('listener', listener, name));
   const ai = report && parseAiSource(report.ai_source);
   lines.push(ai ? { label: AI_WORDS[ai], tone: 'neutral' } : { label: 'Not reported', tone: 'neutral' });

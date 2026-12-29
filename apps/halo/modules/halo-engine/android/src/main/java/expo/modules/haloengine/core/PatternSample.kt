@@ -1,6 +1,6 @@
 package expo.modules.haloengine.core
 
-/** One still frame of a light style for its picture: the same Pattern the edges run, on a small screen after three seconds of made-up music. */
+/** One still frame of a light style for its picture or for a theme's: the same Pattern the edges run, on a small screen after three seconds of made-up music. */
 object PatternSample {
   const val WIDTH = 300f
   const val HEIGHT = 400f
@@ -11,11 +11,25 @@ object PatternSample {
   private const val FRAMES = 23 * BEAT_EVERY + 4
   private const val SEED = 0x4A10
 
-  fun draw(id: String, colours: IntArray, out: DrawList) {
+  /**
+   * WIDTH wide and `height` high; thicknessPx is the line's width on that scale. Without `music` it is the always-on screen after so many seconds:
+   * quieter, and nothing that only a beat brings.
+   */
+  fun draw(id: String, colours: IntArray, out: DrawList, height: Float = HEIGHT, thicknessPx: Float = PatternParams().thicknessPx, music: Boolean = true, seconds: Int = 5) {
     val pattern = Patterns.create(id)
     val sound = SpectrumFrame(FloatArray(32), 0f, false)
-    val path = EdgePath(WIDTH, HEIGHT, FloatArray(4) { CORNER }, FloatArray(4))
-    val input = FrameInput(path, sound, 0L, 16L, PatternParams(), colours)
+    val path = EdgePath(WIDTH, height, FloatArray(4) { CORNER }, FloatArray(4))
+    val input = FrameInput(path, sound, 0L, 16L, PatternParams(thicknessPx = thicknessPx), colours)
+    if (!music) {
+      input.dtMs = AodScreen.EDGE_FRAME_MS
+      for (i in 1..seconds * 1000L / input.dtMs) {
+        input.timeMs = i * input.dtMs
+        RandomMotion.alwaysOn(sound, input.timeMs)
+        out.clear()
+        pattern.draw(input, out)
+      }
+      return
+    }
     for (i in 1..FRAMES) {
       input.timeMs = i * 16L
       RandomMotion.fill(sound.bands, input.timeMs, SEED)

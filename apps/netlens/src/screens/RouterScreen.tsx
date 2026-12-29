@@ -5,7 +5,7 @@
  * here talks to the network directly. States: finding, no-wifi, no-upnp, ready.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Switch, View, type ScrollView } from 'react-native';
+import { Linking, Platform, View, type ScrollView } from 'react-native';
 import {
   Button,
   Empty,
@@ -21,6 +21,7 @@ import {
   Text,
   space,
   useTheme,
+  Switch,
 } from '@apps-hub/ui';
 
 import {
@@ -226,8 +227,6 @@ function GuestWifiCard() {
               value={form.open}
               onValueChange={(open) => update({ open })}
               accessibilityLabel="No password"
-              trackColor={{ false: c.line, true: c.accent }}
-              ios_backgroundColor={c.line}
             />
           }
         />

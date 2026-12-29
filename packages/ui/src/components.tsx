@@ -12,6 +12,7 @@ import {
   RefreshControl,
   ScrollView,
   StatusBar,
+  Switch as RNSwitch,
   Text as RNText,
   TextInput,
   View,
@@ -28,7 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fieldAccessibilityHint, hasControl, maxFontScaleFor, slopFor, stacksTrailing } from './a11y.ts';
 import { hasArabicScript, lineHeightFor, textOfChildren } from './script.ts';
 import { useTheme } from './theme.tsx';
-import { fonts, radius, space, touch, type, type Palette, type Tone, type TypeVariant } from './tokens.ts';
+import { fonts, radius, space, switchColors, touch, type, type Palette, type Tone, type TypeVariant } from './tokens.ts';
 
 type TextTone = 'text' | 'muted' | 'faint' | 'accent' | 'onAccent' | 'ok' | 'warn' | 'danger';
 
@@ -176,7 +177,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'md', busy,
   const height = size === 'sm' ? 36 : touch;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPress()}
       disabled={off}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
@@ -357,7 +358,7 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
   if (!onPress) return <View style={pad}>{body}</View>;
   const button = (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPress()}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
@@ -382,6 +383,32 @@ export function Row({ title, subtitle, mono, leading, trailing, onPress, accessi
       {button}
       <View style={{ paddingEnd: space.lg }}>{trailing}</View>
     </View>
+  );
+}
+
+export interface SwitchProps {
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  disabled?: boolean;
+}
+
+/** The only switch: never draw one from react-native with your own colours. */
+export function Switch({ value, disabled, ...rest }: SwitchProps) {
+  const { c } = useTheme();
+  const { trackColor, thumbColor } = switchColors(c);
+  return (
+    <RNSwitch
+      {...rest}
+      value={value}
+      disabled={disabled}
+      trackColor={trackColor}
+      thumbColor={value ? thumbColor.true : thumbColor.false}
+      ios_backgroundColor={trackColor.false}
+      // Fixed colours hide Android's own greying, so dim it here.
+      style={disabled ? { opacity: 0.5 } : undefined}
+    />
   );
 }
 
@@ -621,9 +648,9 @@ export function Sheet({ visible, onClose, title, doneLabel = 'Done', onDone, chi
     };
   }, [visible]);
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => onClose()} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#00000099' }} />
+        <Pressable onPress={() => onClose()} accessibilityRole="button" accessibilityLabel="Close" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#00000099' }} />
         <View
           accessibilityViewIsModal
           style={{

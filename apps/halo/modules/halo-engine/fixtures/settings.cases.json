@@ -210,6 +210,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -462,6 +477,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -699,6 +729,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -936,6 +981,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -1165,6 +1225,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -1411,6 +1486,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -1629,6 +1719,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -1855,6 +1960,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -2076,6 +2196,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -2294,6 +2429,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -2520,6 +2670,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -2739,6 +2904,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -2955,6 +3135,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -3171,6 +3366,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -3387,6 +3597,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -3603,6 +3828,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -3821,6 +4061,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -4050,6 +4305,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -4279,6 +4549,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -4495,6 +4780,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -4722,6 +5022,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -4994,6 +5309,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -5216,6 +5546,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -5437,6 +5782,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -5690,6 +6050,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -5908,6 +6283,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -6126,6 +6516,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -6344,6 +6749,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -6563,6 +6983,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -6782,6 +7217,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -7001,6 +7451,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -7219,6 +7684,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -7437,6 +7917,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -7684,6 +8179,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -7915,6 +8425,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -14140,6 +14665,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -14357,6 +14897,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -14584,6 +15139,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -14801,6 +15371,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -15046,6 +15631,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -15264,6 +15864,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -15482,6 +16097,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -15700,6 +16330,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -15918,6 +16563,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -16136,6 +16796,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -16352,6 +17027,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -16570,6 +17260,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -16788,6 +17493,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -17010,6 +17730,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -17228,6 +17963,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -17488,6 +18238,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -17729,6 +18494,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -17947,6 +18727,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -18163,6 +18958,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -18381,6 +19191,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -18605,6 +19430,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -19377,6 +20217,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -19525,6 +20380,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -19669,6 +20539,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -19878,6 +20763,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -20052,6 +20952,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -20254,6 +21169,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -20438,6 +21368,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -20662,6 +21607,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -20823,6 +21783,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -20961,6 +21936,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -21099,6 +22089,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -21333,6 +22338,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -21561,6 +22581,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -21782,6 +22817,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -22005,6 +23055,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -22260,6 +23325,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -22478,6 +23558,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -22696,6 +23791,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -22914,6 +24024,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -23137,6 +24262,21 @@
     "bubble": true,
     "briefing": true,
     "briefingPrivate": true
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -23356,6 +24496,21 @@
     "bubble": false,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -23581,6 +24736,21 @@
     "bubble": true,
     "briefing": false,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  },
@@ -23800,6 +24970,1209 @@
     "bubble": false,
     "briefing": true,
     "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
+   }
+  }
+ },
+ {
+  "name": "battery full valid is kept",
+  "input": {
+   "battery": {
+    "enabled": true,
+    "unplugOn": false,
+    "unplugAt": 90,
+    "heatOn": false,
+    "heatAt": 43,
+    "lowOn": true,
+    "morning": false,
+    "quiet": {
+     "on": false,
+     "start": "22:30",
+     "end": "06:15"
+    },
+    "newMah": 5000
+   }
+  },
+  "expected": {
+   "version": 1,
+   "enabled": true,
+   "pattern": "pulse-ring",
+   "params": {
+    "thickness": 4,
+    "speed": 0.5,
+    "spread": 0.5,
+    "glow": 0.6,
+    "padding": 0,
+    "roundness": 1,
+    "mirrored": false,
+    "clockwise": true
+   },
+   "colors": {
+    "source": "albumArt",
+    "palette": [
+     "#22D3EE",
+     "#A78BFA"
+    ]
+   },
+   "edges": {
+    "auto": true,
+    "corners": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "insets": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "notify": {
+    "enabled": true,
+    "apps": {},
+    "defaultOn": true,
+    "style": "pulse",
+    "repeat": 2,
+    "durationMs": 1500,
+    "reminderMin": null,
+    "wakeScreen": false,
+    "quiet": {
+     "on": false,
+     "start": "22:00",
+     "end": "07:00"
+    }
+   },
+   "rules": {
+    "apps": [],
+    "fullscreen": true,
+    "landscape": false,
+    "calls": true,
+    "batterySaver": true,
+    "pocket": false
+   },
+   "aod": {
+    "enabled": false,
+    "timeoutSec": 30,
+    "trigger": "always",
+    "schedule": {
+     "on": false,
+     "start": "00:00",
+     "end": "07:00"
+    },
+    "themeId": "night",
+    "slots": [],
+    "dots": {
+     "on": true,
+     "kinds": {
+      "charging": true,
+      "lowBattery": true,
+      "call": true,
+      "whatsapp": true,
+      "instagram": true,
+      "message": true,
+      "email": true,
+      "other": true,
+      "alarm": true,
+      "media": true
+     },
+     "count": true
+    },
+    "chargeEffect": "sweep",
+    "wakeOnCharge": true
+   },
+   "themes": [
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "night",
+     "name": "Night",
+     "face": "big-digits",
+     "colours": {
+      "source": "wallpaper",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-wave"
+     },
+     "brightness": 0.02,
+     "id": "pulse",
+     "name": "Pulse",
+     "face": "ring-analog",
+     "colours": {
+      "source": "albumArt",
+      "palette": [
+       "#22D3EE",
+       "#A78BFA"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.6,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "glass",
+     "name": "Glass",
+     "face": "stacked",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#A78BFA",
+       "#22D3EE"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "mono",
+     "name": "Mono",
+     "face": "minimal-line",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    }
+   ],
+   "links": {
+    "shieldPulse": false,
+    "waitingPulse": false,
+    "waitingAod": false,
+    "bubble": false,
+    "briefing": false,
+    "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": true,
+    "unplugOn": false,
+    "unplugAt": 90,
+    "heatOn": false,
+    "heatAt": 43,
+    "lowOn": true,
+    "morning": false,
+    "quiet": {
+     "on": false,
+     "start": "22:30",
+     "end": "06:15"
+    },
+    "newMah": 5000
+   }
+  }
+ },
+ {
+  "name": "battery numbers clamp and round",
+  "input": {
+   "battery": {
+    "unplugAt": 20,
+    "heatAt": 99.4,
+    "newMah": 4999.6
+   }
+  },
+  "expected": {
+   "version": 1,
+   "enabled": true,
+   "pattern": "pulse-ring",
+   "params": {
+    "thickness": 4,
+    "speed": 0.5,
+    "spread": 0.5,
+    "glow": 0.6,
+    "padding": 0,
+    "roundness": 1,
+    "mirrored": false,
+    "clockwise": true
+   },
+   "colors": {
+    "source": "albumArt",
+    "palette": [
+     "#22D3EE",
+     "#A78BFA"
+    ]
+   },
+   "edges": {
+    "auto": true,
+    "corners": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "insets": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "notify": {
+    "enabled": true,
+    "apps": {},
+    "defaultOn": true,
+    "style": "pulse",
+    "repeat": 2,
+    "durationMs": 1500,
+    "reminderMin": null,
+    "wakeScreen": false,
+    "quiet": {
+     "on": false,
+     "start": "22:00",
+     "end": "07:00"
+    }
+   },
+   "rules": {
+    "apps": [],
+    "fullscreen": true,
+    "landscape": false,
+    "calls": true,
+    "batterySaver": true,
+    "pocket": false
+   },
+   "aod": {
+    "enabled": false,
+    "timeoutSec": 30,
+    "trigger": "always",
+    "schedule": {
+     "on": false,
+     "start": "00:00",
+     "end": "07:00"
+    },
+    "themeId": "night",
+    "slots": [],
+    "dots": {
+     "on": true,
+     "kinds": {
+      "charging": true,
+      "lowBattery": true,
+      "call": true,
+      "whatsapp": true,
+      "instagram": true,
+      "message": true,
+      "email": true,
+      "other": true,
+      "alarm": true,
+      "media": true
+     },
+     "count": true
+    },
+    "chargeEffect": "sweep",
+    "wakeOnCharge": true
+   },
+   "themes": [
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "night",
+     "name": "Night",
+     "face": "big-digits",
+     "colours": {
+      "source": "wallpaper",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-wave"
+     },
+     "brightness": 0.02,
+     "id": "pulse",
+     "name": "Pulse",
+     "face": "ring-analog",
+     "colours": {
+      "source": "albumArt",
+      "palette": [
+       "#22D3EE",
+       "#A78BFA"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.6,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "glass",
+     "name": "Glass",
+     "face": "stacked",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#A78BFA",
+       "#22D3EE"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "mono",
+     "name": "Mono",
+     "face": "minimal-line",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    }
+   ],
+   "links": {
+    "shieldPulse": false,
+    "waitingPulse": false,
+    "waitingAod": false,
+    "bubble": false,
+    "briefing": false,
+    "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 50,
+    "heatOn": true,
+    "heatAt": 50,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": 5000
+   }
+  }
+ },
+ {
+  "name": "battery size out of range or of the wrong type means not told",
+  "input": {
+   "battery": {
+    "unplugAt": 101,
+    "heatAt": 10,
+    "newMah": 500
+   }
+  },
+  "expected": {
+   "version": 1,
+   "enabled": true,
+   "pattern": "pulse-ring",
+   "params": {
+    "thickness": 4,
+    "speed": 0.5,
+    "spread": 0.5,
+    "glow": 0.6,
+    "padding": 0,
+    "roundness": 1,
+    "mirrored": false,
+    "clockwise": true
+   },
+   "colors": {
+    "source": "albumArt",
+    "palette": [
+     "#22D3EE",
+     "#A78BFA"
+    ]
+   },
+   "edges": {
+    "auto": true,
+    "corners": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "insets": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "notify": {
+    "enabled": true,
+    "apps": {},
+    "defaultOn": true,
+    "style": "pulse",
+    "repeat": 2,
+    "durationMs": 1500,
+    "reminderMin": null,
+    "wakeScreen": false,
+    "quiet": {
+     "on": false,
+     "start": "22:00",
+     "end": "07:00"
+    }
+   },
+   "rules": {
+    "apps": [],
+    "fullscreen": true,
+    "landscape": false,
+    "calls": true,
+    "batterySaver": true,
+    "pocket": false
+   },
+   "aod": {
+    "enabled": false,
+    "timeoutSec": 30,
+    "trigger": "always",
+    "schedule": {
+     "on": false,
+     "start": "00:00",
+     "end": "07:00"
+    },
+    "themeId": "night",
+    "slots": [],
+    "dots": {
+     "on": true,
+     "kinds": {
+      "charging": true,
+      "lowBattery": true,
+      "call": true,
+      "whatsapp": true,
+      "instagram": true,
+      "message": true,
+      "email": true,
+      "other": true,
+      "alarm": true,
+      "media": true
+     },
+     "count": true
+    },
+    "chargeEffect": "sweep",
+    "wakeOnCharge": true
+   },
+   "themes": [
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "night",
+     "name": "Night",
+     "face": "big-digits",
+     "colours": {
+      "source": "wallpaper",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-wave"
+     },
+     "brightness": 0.02,
+     "id": "pulse",
+     "name": "Pulse",
+     "face": "ring-analog",
+     "colours": {
+      "source": "albumArt",
+      "palette": [
+       "#22D3EE",
+       "#A78BFA"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.6,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "glass",
+     "name": "Glass",
+     "face": "stacked",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#A78BFA",
+       "#22D3EE"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "mono",
+     "name": "Mono",
+     "face": "minimal-line",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    }
+   ],
+   "links": {
+    "shieldPulse": false,
+    "waitingPulse": false,
+    "waitingAod": false,
+    "bubble": false,
+    "briefing": false,
+    "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 100,
+    "heatOn": true,
+    "heatAt": 35,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
+   }
+  }
+ },
+ {
+  "name": "battery fields of the wrong type fall back",
+  "input": {
+   "battery": {
+    "enabled": "yes",
+    "unplugAt": "80",
+    "heatOn": 1,
+    "quiet": [
+     1
+    ],
+    "newMah": "5000",
+    "history": [
+     1
+    ]
+   }
+  },
+  "expected": {
+   "version": 1,
+   "enabled": true,
+   "pattern": "pulse-ring",
+   "params": {
+    "thickness": 4,
+    "speed": 0.5,
+    "spread": 0.5,
+    "glow": 0.6,
+    "padding": 0,
+    "roundness": 1,
+    "mirrored": false,
+    "clockwise": true
+   },
+   "colors": {
+    "source": "albumArt",
+    "palette": [
+     "#22D3EE",
+     "#A78BFA"
+    ]
+   },
+   "edges": {
+    "auto": true,
+    "corners": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "insets": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "notify": {
+    "enabled": true,
+    "apps": {},
+    "defaultOn": true,
+    "style": "pulse",
+    "repeat": 2,
+    "durationMs": 1500,
+    "reminderMin": null,
+    "wakeScreen": false,
+    "quiet": {
+     "on": false,
+     "start": "22:00",
+     "end": "07:00"
+    }
+   },
+   "rules": {
+    "apps": [],
+    "fullscreen": true,
+    "landscape": false,
+    "calls": true,
+    "batterySaver": true,
+    "pocket": false
+   },
+   "aod": {
+    "enabled": false,
+    "timeoutSec": 30,
+    "trigger": "always",
+    "schedule": {
+     "on": false,
+     "start": "00:00",
+     "end": "07:00"
+    },
+    "themeId": "night",
+    "slots": [],
+    "dots": {
+     "on": true,
+     "kinds": {
+      "charging": true,
+      "lowBattery": true,
+      "call": true,
+      "whatsapp": true,
+      "instagram": true,
+      "message": true,
+      "email": true,
+      "other": true,
+      "alarm": true,
+      "media": true
+     },
+     "count": true
+    },
+    "chargeEffect": "sweep",
+    "wakeOnCharge": true
+   },
+   "themes": [
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "night",
+     "name": "Night",
+     "face": "big-digits",
+     "colours": {
+      "source": "wallpaper",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-wave"
+     },
+     "brightness": 0.02,
+     "id": "pulse",
+     "name": "Pulse",
+     "face": "ring-analog",
+     "colours": {
+      "source": "albumArt",
+      "palette": [
+       "#22D3EE",
+       "#A78BFA"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.6,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "glass",
+     "name": "Glass",
+     "face": "stacked",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#A78BFA",
+       "#22D3EE"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "mono",
+     "name": "Mono",
+     "face": "minimal-line",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    }
+   ],
+   "links": {
+    "shieldPulse": false,
+    "waitingPulse": false,
+    "waitingAod": false,
+    "bubble": false,
+    "briefing": false,
+    "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
+   }
+  }
+ },
+ {
+  "name": "battery of the wrong type gives defaults",
+  "input": {
+   "battery": 7
+  },
+  "expected": {
+   "version": 1,
+   "enabled": true,
+   "pattern": "pulse-ring",
+   "params": {
+    "thickness": 4,
+    "speed": 0.5,
+    "spread": 0.5,
+    "glow": 0.6,
+    "padding": 0,
+    "roundness": 1,
+    "mirrored": false,
+    "clockwise": true
+   },
+   "colors": {
+    "source": "albumArt",
+    "palette": [
+     "#22D3EE",
+     "#A78BFA"
+    ]
+   },
+   "edges": {
+    "auto": true,
+    "corners": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "insets": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "notify": {
+    "enabled": true,
+    "apps": {},
+    "defaultOn": true,
+    "style": "pulse",
+    "repeat": 2,
+    "durationMs": 1500,
+    "reminderMin": null,
+    "wakeScreen": false,
+    "quiet": {
+     "on": false,
+     "start": "22:00",
+     "end": "07:00"
+    }
+   },
+   "rules": {
+    "apps": [],
+    "fullscreen": true,
+    "landscape": false,
+    "calls": true,
+    "batterySaver": true,
+    "pocket": false
+   },
+   "aod": {
+    "enabled": false,
+    "timeoutSec": 30,
+    "trigger": "always",
+    "schedule": {
+     "on": false,
+     "start": "00:00",
+     "end": "07:00"
+    },
+    "themeId": "night",
+    "slots": [],
+    "dots": {
+     "on": true,
+     "kinds": {
+      "charging": true,
+      "lowBattery": true,
+      "call": true,
+      "whatsapp": true,
+      "instagram": true,
+      "message": true,
+      "email": true,
+      "other": true,
+      "alarm": true,
+      "media": true
+     },
+     "count": true
+    },
+    "chargeEffect": "sweep",
+    "wakeOnCharge": true
+   },
+   "themes": [
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "night",
+     "name": "Night",
+     "face": "big-digits",
+     "colours": {
+      "source": "wallpaper",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-wave"
+     },
+     "brightness": 0.02,
+     "id": "pulse",
+     "name": "Pulse",
+     "face": "ring-analog",
+     "colours": {
+      "source": "albumArt",
+      "palette": [
+       "#22D3EE",
+       "#A78BFA"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.6,
+     "edge": {
+      "on": false,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "glass",
+     "name": "Glass",
+     "face": "stacked",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#A78BFA",
+       "#22D3EE"
+      ]
+     }
+    },
+    {
+     "faceOptions": {
+      "size": "m",
+      "position": "centre",
+      "h24": true,
+      "date": true,
+      "battery": true,
+      "alarm": false,
+      "seconds": false
+     },
+     "photo": false,
+     "dim": 0.5,
+     "edge": {
+      "on": true,
+      "pattern": "pulse-ring"
+     },
+     "brightness": 0.02,
+     "id": "mono",
+     "name": "Mono",
+     "face": "minimal-line",
+     "colours": {
+      "source": "palette",
+      "palette": [
+       "#FFFFFF"
+      ]
+     }
+    }
+   ],
+   "links": {
+    "shieldPulse": false,
+    "waitingPulse": false,
+    "waitingAod": false,
+    "bubble": false,
+    "briefing": false,
+    "briefingPrivate": false
+   },
+   "battery": {
+    "enabled": false,
+    "unplugOn": true,
+    "unplugAt": 80,
+    "heatOn": true,
+    "heatAt": 40,
+    "lowOn": false,
+    "morning": true,
+    "quiet": {
+     "on": true,
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "newMah": null
    }
   }
  }

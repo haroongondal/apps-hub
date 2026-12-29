@@ -22,13 +22,14 @@ object VerbMatcher {
     "pair", "forward", "dial", "unsend", "donate",
   ).map { it.split(' ') }
 
-  // Urdu, Arabic and Roman Urdu: send, pay, delete or remove, post, buy, confirm, transfer. Matched after fold(), so the spelling variants below agree.
+  // Urdu, Arabic and Roman Urdu: send, pay, delete or remove, post, buy, sell, confirm, transfer. Matched after fold(), so the spelling variants below agree.
   private val OTHER_LANGUAGES = listOf(
     "بھیجیں", "بھیجو", "بھیجیے", "بھیجنا", "ارسال", "ارسل", "إرسال", "أرسل",
     "ادا کریں", "ادا کرو", "ادائیگی", "ادفع", "دفع", "الدفع",
     "حذف", "احذف", "مٹائیں", "مٹاؤ", "ڈیلیٹ",
     "پوسٹ", "نشر", "انشر",
     "خریدیں", "خریدو", "خرید", "شراء", "اشتر",
+    "فروخت", "بیچیں", "بیچو", "بیچ دو", "بيع", "البيع", "بع", "farokht", "becho", "bechein", "bechen", "bech do", "bech dein",
     "تصدیق", "تاكيد", "تأكيد", "أكد", "اكد",
     "منتقل", "تحويل", "ٹرانسفر",
     "بھیج", "ادا کر", "مسح", "امسح", "الارسال",
@@ -91,6 +92,19 @@ object VerbMatcher {
 
   /** A word that changes or confirms something or signs in, in anything the element says about itself. */
   fun matchChange(node: NodeRef): String? = texts(node).flatMap(::readings).firstNotNullOfOrNull { find(it, CHANGES, CHANGES_OTHER_LANGUAGES) }
+
+  // A trade button's short names. Every read-only app refuses them (Policy.readOnly), as Deputy can't know every bank; a standard app's "B" or "Long" asks nothing.
+  private val SIDES = setOf("b", "s", "bs", "sb", "long", "short", "place", "bid", "ask", "offer", "go", "enter", "square", "reverse", "punch", "exec")
+  // Words that may stand beside one and leave it a button: "Go long now", the id "btnB". Any other word makes it something else ("Long-term funds").
+  private val BESIDE = setOf("now", "all", "at", "market", "mkt", "limit", "lmt", "open", "btn", "button")
+  private val SIDE_AND_NUMBER = Regex("^(b|s|long|short|bid|ask|offer|place)[^\\p{L}\\p{N}]*\\p{N}") // "B 120.50", "Long 10 ABC"
+  private val GLUED = Regex("^(buy|sell)|(buy|sell)$|(place|new|cancel|modify|submit|confirm)order|(order|trade)now")
+  /** Whether anything the element says about itself is a trade button's short or glued name. */
+  fun isTrade(node: NodeRef): Boolean = texts(node).flatMap(::readings).any { text ->
+    val words = words(text)
+    words.any(SIDES::contains) && words.all { it in SIDES || it in BESIDE } || SIDE_AND_NUMBER.containsMatchIn(fold(text.trim())) ||
+      words.any(GLUED::containsMatchIn)
+  }
 
   // Pages that only show things though their name holds a refused word (owner, 2026-12-27). The whole name, never a part of one.
   private val PAGES = setOf(

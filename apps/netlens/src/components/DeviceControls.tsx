@@ -3,8 +3,8 @@
  * Nothing here runs on its own except state reads; every change waits for a tap.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Switch, View } from 'react-native';
-import { Button, Group, Notice, Readout, Row, space, useTheme } from '@apps-hub/ui';
+import { View } from 'react-native';
+import { Button, Group, Notice, Readout, Row, space, Switch } from '@apps-hub/ui';
 import {
   dlnaGetMute,
   dlnaGetVolume,
@@ -106,7 +106,6 @@ function RokuRemote({ binding, iface, ip }: Target) {
 }
 
 function DlnaRemote({ binding, iface, rendering, transport }: Target & { rendering: SoapService | null; transport: SoapService | null }) {
-  const { c } = useTheme();
   const [volume, setVolume] = useState<number | null>(null);
   const [muted, setMuted] = useState<boolean | null>(null);
   const readState = useCallback(async (): Promise<void> => {
@@ -160,8 +159,6 @@ function DlnaRemote({ binding, iface, rendering, transport }: Target & { renderi
                 return ok;
               })}
               accessibilityLabel="Mute"
-              trackColor={{ false: c.line, true: c.accent }}
-              ios_backgroundColor={c.line}
             />
           }
         />
@@ -172,7 +169,6 @@ function DlnaRemote({ binding, iface, rendering, transport }: Target & { renderi
 }
 
 function PlugControl({ binding, iface, ip, control }: Target & { control: Extract<DetectedControl, { kind: 'shelly' | 'tasmota' }> }) {
-  const { c } = useTheme();
   const [power, setPower] = useState<boolean | null>(null);
   const locked = control.kind === 'tasmota' && control.locked;
   const readState = useCallback(async (): Promise<void> => {
@@ -201,8 +197,6 @@ function PlugControl({ binding, iface, ip, control }: Target & { control: Extrac
               return after !== null;
             })}
             accessibilityLabel="Power"
-            trackColor={{ false: c.line, true: c.accent }}
-            ios_backgroundColor={c.line}
           />
         }
       />
@@ -212,7 +206,6 @@ function PlugControl({ binding, iface, ip, control }: Target & { control: Extrac
 }
 
 function WledControl({ binding, iface, ip }: Target) {
-  const { c } = useTheme();
   const [state, setState] = useState<WledState | null>(null);
   const readState = useCallback(async (): Promise<void> => {
     setState(await wledGet(binding, iface, ip));
@@ -235,8 +228,6 @@ function WledControl({ binding, iface, ip }: Target) {
             disabled={busy || state === null}
             onValueChange={(on) => change({ on })}
             accessibilityLabel="Power"
-            trackColor={{ false: c.line, true: c.accent }}
-            ios_backgroundColor={c.line}
           />
         }
       />

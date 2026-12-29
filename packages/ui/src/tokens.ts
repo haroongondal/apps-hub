@@ -96,6 +96,17 @@ export function palette(brand: BrandKey, scheme: Scheme): Palette {
   };
 }
 
+/** `fg` at `a` over the opaque `bg`, as one opaque colour. */
+function mix(fg: string, bg: string, a: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+  return '#' + [1, 3, 5].map((i) => Math.round(ch(fg, i) * a + ch(bg, i) * (1 - a)).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+/** The one switch's colours. Android's knob is larger than the track and hangs onto the card, so it is never the card's colour. */
+export function switchColors(p: Palette) {
+  return { trackColor: { false: p.line, true: mix(p.accent, p.surface, 0.3) }, thumbColor: { false: p.muted, true: p.accent } };
+}
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
 
 export const radius = { control: 10, group: 16, sheet: 24, pill: 999 } as const;

@@ -78,14 +78,15 @@ export function askTerms(question: string): string[] {
 
 // For matching inside one chunk: the index's fold, then accents and Arabic marks off, so both sides compare the same way.
 const fold = (s: string) => normalizeForSearch(s).toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '');
+export const words = (text: string): string[] => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** How many of the terms start a word in the text (the index matches each term as a prefix). */
 export function termHits(terms: readonly string[], text: string): number {
-  const words = fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const has = words(text);
   let n = 0;
   for (const t of terms) {
     const f = fold(t);
-    if (f && words.some((w) => w.startsWith(f))) n++;
+    if (f && has.some((w) => w.startsWith(f))) n++;
   }
   return n;
 }

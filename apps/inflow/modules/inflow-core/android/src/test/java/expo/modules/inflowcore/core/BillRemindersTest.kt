@@ -29,6 +29,19 @@ class BillRemindersTest {
     assertEquals(two, BillReminders.remove(two, 99))
   }
 
+  // Run closes a bill, so its reminder is what tells "reminded, not paid" from "paid", also on the due day after it rang.
+  @Test fun aBillStaysRemindedAfterItsReminderRang() {
+    val set = BillReminders.format(listOf(BillReminder(4, now + hour), BillReminder(5, now)))
+    assertEquals(setOf(4L, 5L), BillReminders.reminded(set, null))
+    val rung = BillReminders.rung(null, BillReminder(5, now))
+    assertEquals(setOf(4L, 5L), BillReminders.reminded(BillReminders.format(listOf(BillReminder(4, now + hour))), rung))
+    assertEquals(emptySet<Long>(), BillReminders.reminded(null, null))
+    assertEquals(setOf(5L, 6L), BillReminders.reminded(null, BillReminders.rung(rung, BillReminder(6, now + hour))))
+    var many: String? = null
+    for (i in 1L..60L) many = BillReminders.rung(many, BillReminder(i, now + i))
+    assertEquals((11L..60L).toSet(), BillReminders.reminded(null, many))
+  }
+
   @Test fun theListIsBounded() {
     var list = emptyList<BillReminder>()
     for (i in 1..(BillReminders.MAX + 10)) list = BillReminders.add(list, BillReminder(i.toLong(), now + i * hour))

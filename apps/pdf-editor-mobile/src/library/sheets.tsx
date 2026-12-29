@@ -1,5 +1,5 @@
 import { LibraryError, type Item, type Tag } from '@apps-hub/library-core';
-import { Button, confirmAction, Field, Group, Notice, RecordMenu, Row, Sheet, useTheme } from '@apps-hub/ui';
+import { Button, confirmAction, Field, Group, Notice, RecordMenu, Row, Sheet, useTheme, space } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 
@@ -43,12 +43,15 @@ export function NameSheet({
   title,
   label,
   initial = '',
+  multiline,
   onSubmit,
   onClose,
 }: {
   title: string;
   label: string;
   initial?: string;
+  /** For a sentence or more: the whole text stays in view and Return starts a new line. */
+  multiline?: boolean;
   onSubmit: (name: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -70,7 +73,16 @@ export function NameSheet({
 
   return (
     <Sheet visible title={title} doneLabel="Save" onClose={onClose} onDone={submit}>
-      <Field label={label} value={value} onChangeText={setValue} error={error} autoFocus returnKeyType="done" onSubmitEditing={submit} />
+      <Field
+        label={label}
+        value={value}
+        onChangeText={setValue}
+        error={error}
+        autoFocus
+        {...(multiline
+          ? { multiline, textAlignVertical: 'top' as const, style: { minHeight: 120, paddingVertical: space.md } }
+          : { returnKeyType: 'done' as const, onSubmitEditing: submit })}
+      />
     </Sheet>
   );
 }

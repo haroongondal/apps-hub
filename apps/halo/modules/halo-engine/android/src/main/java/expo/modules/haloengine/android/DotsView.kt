@@ -19,6 +19,7 @@ import expo.modules.haloengine.core.DotLayout
 import expo.modules.haloengine.core.DotMetrics
 import expo.modules.haloengine.core.DotRow
 import expo.modules.haloengine.core.DotShape
+import expo.modules.haloengine.core.DrawList
 
 /** The always-on status dots, top right. Draws only when the row changes; a ripple is the one short animation. */
 class DotsView(ctx: Context) : View(ctx) {
@@ -34,7 +35,7 @@ class DotsView(ctx: Context) : View(ctx) {
   private val flap = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * dp; color = Color.BLACK }
   private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
-    typeface = Fonts.get(ctx)[2]
+    typeface = Fonts.get(ctx, DrawList.MONO)
   }
   private val path = Path()
   private val rect = RectF()

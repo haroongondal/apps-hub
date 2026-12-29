@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { brands, hsl, palette, type BrandKey, type Scheme } from '../tokens.ts';
+import { brands, hsl, palette, switchColors, type BrandKey, type Scheme } from '../tokens.ts';
 
 function luminance(hex: string): number {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -53,6 +53,21 @@ for (const brand of Object.keys(brands) as BrandKey[]) {
       }
       // Neutral tone: muted text on raised.
       assert.ok(contrast(p.muted, p.raised) >= 4.5, `muted on raised: ${contrast(p.muted, p.raised).toFixed(2)}`);
+    });
+  }
+}
+
+// Android draws the knob larger than the track, so it sits on the track and on whatever is behind: it needs 3:1 (WCAG non-text) against both.
+for (const brand of Object.keys(brands) as BrandKey[]) {
+  for (const scheme of ['light', 'dark'] as Scheme[]) {
+    test(`${brand}/${scheme}: a switch knob stands out on its track and on the card, on and off`, () => {
+      const p = palette(brand, scheme);
+      const { trackColor, thumbColor } = switchColors(p);
+      for (const state of ['false', 'true'] as const) {
+        for (const bg of [trackColor[state], p.bg, p.surface, p.raised]) {
+          assert.ok(contrast(thumbColor[state], bg) >= 3, `${state === 'true' ? 'on' : 'off'} knob ${thumbColor[state]} on ${bg}: ${contrast(thumbColor[state], bg).toFixed(2)}`);
+        }
+      }
     });
   }
 }

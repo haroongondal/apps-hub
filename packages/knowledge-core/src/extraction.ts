@@ -1,5 +1,6 @@
 import { normalizeForSearch } from '@apps-hub/library-core';
 
+import { cleanFacts, factKey, type Fact } from './facts.ts';
 import { AiError, RELATIONS, type ConceptRelation, type Extraction } from './types.ts';
 
 /** The key concepts are matched on: "React-Native", "react native" and "REACT NATIVE" agree. */
@@ -56,14 +57,17 @@ export function cleanExtraction(raw: unknown, segmentCount: number): Extraction 
     })
     .filter((r) => RELATIONS.includes(r.type) && isKnown(r.from) && isKnown(r.to) && conceptOf.get(normLabel(r.from)) !== conceptOf.get(normLabel(r.to)));
 
-  return { concepts, atoms, relations };
+  const facts = cleanFacts(field(raw, 'facts'), segmentCount);
+  return { concepts, atoms, relations, ...(facts.length ? { facts } : {}) };
 }
 
 /** The parts of one document as one: a concept or an idea two parts both name counts once, and every atom points at the whole document's segment. */
 export function joinExtractions(parts: readonly Extraction[]): Extraction {
   const concepts = new Map<string, Extraction['concepts'][number]>();
   const atoms = new Map<string, Extraction['atoms'][number]>();
+  const facts = new Map<string, Fact>();
   for (const p of parts) {
+    for (const f of p.facts ?? []) if (!facts.has(factKey(f))) facts.set(factKey(f), f);
     for (const c of p.concepts) {
       const seen = concepts.get(normLabel(c.label));
       if (seen) seen.aliases = [...new Set([...seen.aliases, ...c.aliases])];
@@ -71,5 +75,5 @@ export function joinExtractions(parts: readonly Extraction[]): Extraction {
     }
     for (const a of p.atoms) if (!atoms.has(normLabel(a.text))) atoms.set(normLabel(a.text), a);
   }
-  return { concepts: [...concepts.values()], atoms: [...atoms.values()], relations: parts.flatMap((p) => p.relations) };
+  return { concepts: [...concepts.values()], atoms: [...atoms.values()], relations: parts.flatMap((p) => p.relations), ...(facts.size ? { facts: [...facts.values()] } : {}) };
 }

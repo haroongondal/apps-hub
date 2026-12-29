@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Text, View, type ViewStyle } from 'react-native';
 import { Group, Segmented, space } from '@apps-hub/ui';
-import { SWATCHES, availableSamples, clockLabel, earPlan, pillHex, resolveClock, resolveSample, type NotchSettings, type PreviewSample } from './settings';
+import { SWATCHES, availableSamples, clockLabel, dateLabel, earPlan, pillHex, resolveClock, resolveSample, type NotchSettings, type PreviewSample } from './settings';
 
 // Same numbers as the native pill: closed width max(hole + 16, 32% of the screen), height hole + 4,
 // expanded card 11 in from each side, 84 high (160 for music), content inset 20.
@@ -140,7 +140,7 @@ export function Preview({ value }: { value: NotchSettings }) {
     content = (
       <>
         {earsRow}
-        {ears.dateLine && <Text style={{ color: SOFT, fontSize: 12, textAlign: 'center' }}>Thu 19 Nov</Text>}
+        {ears.dateLine && <Text style={{ color: SOFT, fontSize: 12, textAlign: 'center' }}>{dateLabel(now)}</Text>}
       </>
     );
   }

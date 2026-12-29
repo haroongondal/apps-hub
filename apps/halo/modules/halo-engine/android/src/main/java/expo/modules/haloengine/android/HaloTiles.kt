@@ -10,12 +10,11 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import expo.modules.haloengine.core.QuickTile
 import expo.modules.haloengine.core.QuickTiles
-import expo.modules.haloengine.core.SettingsCodec
 import expo.modules.haloengine.core.TileMode
 import expo.modules.haloengine.core.TileTap
 
 /**
- * A Quick Settings tile that flips one of Halo's own switches through SettingsStore.write, the same path the app
+ * A Quick Settings tile that flips one of Halo's own switches through SettingsStore.change, the same path the app
  * uses, so the service reacts exactly as it does to the app. The decisions are in core/QuickTiles.kt.
  * Exported only to the system: the manifest guards it with BIND_QUICK_SETTINGS_TILE.
  */
@@ -48,10 +47,14 @@ abstract class HaloTile(private val tile: QuickTile) : TileService() {
 
   override fun onClick() {
     super.onClick()
-    when (val tap = QuickTiles.tap(tile, SettingsStore.load(this), overlayAllowed(), running())) {
+    lateinit var tap: TileTap
+    SettingsStore.change(this, "tile") { now ->
+      tap = QuickTiles.tap(tile, now, overlayAllowed(), running())
+      (tap as? TileTap.Write)?.settings
+    }
+    when (val t = tap) {
       is TileTap.Write -> {
-        ProbeLog.log(this, "tile", "${tile.name.lowercase()} tap on=${QuickTiles.isOn(tile, tap.settings)}")
-        SettingsStore.write(this, SettingsCodec.encode(tap.settings), "tile")
+        ProbeLog.log(this, "tile", "${tile.name.lowercase()} tap on=${QuickTiles.isOn(tile, t.settings)}")
         show()
       }
       TileTap.Start -> Comebacks.startByPerson(this, "tile")

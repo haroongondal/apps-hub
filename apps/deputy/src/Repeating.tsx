@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
-import { Button, Group, Header, Notice, Pill, RecordMenu, Row, Screen, Sheet, Text, editDeleteActions, space, useTheme, type Tone } from '@apps-hub/ui';
+import { View } from 'react-native';
+import { Button, Group, Header, Notice, Pill, RecordMenu, Row, Screen, Sheet, Text, editDeleteActions, space, type Tone, Switch } from '@apps-hub/ui';
 import DeputyAgent, { type RunSummary, type Schedule, type ScheduleOutcome, type ServiceState } from 'deputy-agent';
 import { RunSheet } from './History';
 import { describeWhen } from './repeat';
@@ -18,7 +18,6 @@ const OUTCOME: Record<ScheduleOutcome, { label: string; tone: Tone }> = {
 const when = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function Repeating({ state }: { state: ServiceState }) {
-  const { c } = useTheme();
   const [list, setList] = useState<Schedule[]>(() => DeputyAgent.listSchedules());
   const [editing, setEditing] = useState<Schedule | 'new' | null>(null);
   const [open, setOpen] = useState<Schedule | null>(null);
@@ -75,8 +74,6 @@ export function Repeating({ state }: { state: ServiceState }) {
                   value={s.enabled}
                   onValueChange={(v) => toggle(s, v)}
                   accessibilityLabel={`Repeat ${s.name}`}
-                  trackColor={{ false: c.line, true: c.accent }}
-                  thumbColor={s.enabled ? c.surface : c.muted}
                 />
                 <RecordMenu
                   title={s.name}

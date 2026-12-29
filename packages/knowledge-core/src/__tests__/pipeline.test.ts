@@ -242,7 +242,7 @@ test('ideas come back in extraction order with their locators', async () => {
     { text: 'b', locator: { page: 2 } },
   ]);
   await drain();
-  assert.deepEqual(await kn.ideas(item.id), [
+  assert.deepEqual((await kn.ideas(item.id)).map(({ text, locator }) => ({ text, locator })), [
     { text: 'First', locator: { page: 2 } },
     { text: 'Second', locator: { page: 1 } },
   ]);

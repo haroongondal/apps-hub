@@ -13,7 +13,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Inflow's archive upgraded from every older version (0 to 13) with random rows in every table that version had, through the real
+ * Inflow's archive upgraded from every older version (0 to 15) with random rows in every table that version had, through the real
  * InflowMigration (the SQL lists plus the v5 WhatsApp repair and the v6 category step) on SQLite (JDBC; SQLCipher is SQLite plus
  * encryption and is out of scope). Each case also fails the upgrade after a random number of statements, as a kill or a full disk
  * would, and checks that the file is exactly as it was and that the next open ends where an uninterrupted one does.
@@ -66,7 +66,8 @@ class InflowMigrationPropertyTest {
   private val schemas = listOf(
     InflowSchema.SCHEMA_V1, InflowSchema.SCHEMA_V2, InflowSchema.SCHEMA_V3, InflowSchema.SCHEMA_V4, InflowSchema.SCHEMA_V5, InflowSchema.SCHEMA_V6,
     InflowSchema.SCHEMA_V7, InflowSchema.SCHEMA_V8, InflowSchema.SCHEMA_V9, InflowSchema.SCHEMA_V10, InflowSchema.SCHEMA_V11, InflowSchema.SCHEMA_V12,
-    InflowSchema.SCHEMA_V13, InflowSchema.SCHEMA_V14,
+    InflowSchema.SCHEMA_V13, InflowSchema.SCHEMA_V14, InflowSchema.SCHEMA_V15,
+    InflowSchema.SCHEMA_V16,
   )
 
   private fun tables(c: Connection): List<String> = c.createStatement().use { st ->
@@ -120,7 +121,7 @@ class InflowMigrationPropertyTest {
       n == "posted_at" || n == "captured_at" -> 1_764_000_000_000L + r.int(4) * 60_000L
       n == "item_id" || n == "txn_id" || n == "medicine_id" -> 1L + r.int(30)
       n == "id" -> 1L + r.int(60)
-      n in setOf("record", "deleted_by_sender", "own", "own_set", "by_ai", "done", "partial", "active", "fast", "category_set", "promo", "asked", "by_rule") -> r.int(2).toLong()
+      n in setOf("record", "deleted_by_sender", "own", "own_set", "by_ai", "done", "partial", "active", "fast", "category_set", "promo", "asked", "by_rule", "unsure") -> r.int(2).toLong()
       col.type.startsWith("INTEGER") -> r.next() % 2_000_000_000_000L
       col.type.startsWith("REAL") -> r.int(10_000) / 100.0
       else -> r.pick(texts) + r.int(1000)
@@ -235,13 +236,21 @@ class InflowMigrationPropertyTest {
             if (from < 6 && "category" in keep) exp["category"] = expectCategory(o["direction"], o["category"])
             if (exp["category"] != o["category"]) renamedSeen++
             assertEquals("$why: txn ${o["id"]}", exp, proj(n))
-            for ((k, d) in mapOf("category" to null, "label" to null, "by_ai" to 0L, "category_set" to 0L, "category_tries" to 0L, "asked" to 0L, "by_rule" to 0L)) if (k !in keep) assertEquals("$why: txn $k", d, n[k])
+            for ((k, d) in mapOf("category" to null, "label" to null, "by_ai" to 0L, "category_set" to 0L, "category_tries" to 0L, "asked" to 0L, "by_rule" to 0L, "rule_words" to null)) if (k !in keep) assertEquals("$why: txn $k", d, n[k])
           }
         }
         "meta" -> {
           val exp = old.associate { it["k"] to it["v"] }.toMutableMap()
           if (from < 12) exp["searchRefoldCursor"] = "0"
           assertEquals("$why: meta", exp, now.associate { it["k"] to it["v"] })
+        }
+        // v15: every remembered person is a rule for payments to that name, and stays in the old table for an older build.
+        "person_rules" -> {
+          assertEquals("$why: person_rules", old.map { proj(it).toSortedMap().toString() }.sorted(), now.map { proj(it).toSortedMap().toString() }.sorted())
+          if (from < 15) assertEquals(
+            "$why: category_rules", old.map { listOf("name", it["person"], "OUT", it["category"], it["since"]).toString() }.sorted(),
+            after.getValue("category_rules").map { listOf(it["kind"], it["pattern"], it["direction"], it["category"], it["since"]).toString() }.sorted(),
+          )
         }
         else -> {
           val gone = if (t in setOf("ai_results", "ai_queue", "todos")) old.filter { it["item_id"] in deleted } else emptyList()

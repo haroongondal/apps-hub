@@ -16,6 +16,7 @@ function shell() {
       postMessage(m) {
         const msg = JSON.parse(m);
         posts.push(msg);
+        if (msg.type === 'sendFace') setTimeout(() => window.__editorCommand('reply', { reqId: msg.reqId, ok: true, value: 'added' }));
         if (msg.type === 'saveFile') setTimeout(() => window.__editorCommand('reply', { reqId: msg.reqId, ok: true, value: `Pictures/Design Editor/${msg.name}` }));
       },
     },
@@ -23,7 +24,7 @@ function shell() {
   const document = { body: { classList: { toggle() {} } }, querySelector: () => toastEl, querySelectorAll: () => [] };
   const context = vm.createContext({ window, document, btoa, atob, setTimeout, clearTimeout, Promise, Uint8Array, Blob, Map, Error, String, JSON });
   vm.runInContext(fs.readFileSync(new URL('../shell-mobile.js', import.meta.url), 'utf8'), context);
-  return { native: window.native, saves: () => posts.filter(p => p.type === 'saveFile'), toasts };
+  return { native: window.native, posts, saves: () => posts.filter(p => p.type === 'saveFile'), toasts };
 }
 
 const png = n => Uint8Array.from([137, 80, 78, 71, n]);
@@ -54,4 +55,10 @@ test('a design still crosses as text', async () => {
   const s = shell();
   await s.native.saveFile({ name: 'Poster.json', ext: 'json', data: '{"W":1}' });
   assert.deepEqual(s.saves().map(m => [m.base64, m.text]), [[null, '{"W":1}']]);
+});
+
+test('a face for Halo crosses as text and comes back with what happened to it', async () => {
+  const s = shell();
+  assert.equal(await s.native.sendFace('{"kind":"halo-face"}'), 'added');
+  assert.deepEqual(s.posts.filter(p => p.type === 'sendFace').map(p => p.text), ['{"kind":"halo-face"}']);
 });

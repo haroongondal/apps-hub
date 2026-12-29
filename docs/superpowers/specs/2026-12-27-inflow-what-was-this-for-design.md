@@ -2,6 +2,9 @@
 
 Approved 2026-12-27, built 2026-12-28 (`core/WhatFor.kt`, `src/WhatForGroup.tsx`, `src/CategorySheet.tsx`). Addition 1 of the 2026-12-27 review. Size: S.
 
+Since 2026-12-29 a remembered person is one kind of "category rule" (`category_rules`, v15), which also covers shops, money in and words; Change on
+the person's page now says how many older payments move, the AI's own included, and asks. See the entry of that day in `docs/handoffs/inflow.md`.
+
 ## What it is for
 
 "Sent to people" is one big number that explains nothing. The owner knows what each payment was for on the day, and later forgets.

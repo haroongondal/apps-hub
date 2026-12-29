@@ -230,6 +230,34 @@ class ItemSqlTest {
     assertEquals(listOf(1L), askTxns(0, 650))
   }
 
+  // An earlier answer of the chat goes to the AI again only while every message and payment it was made from may still go.
+  @Test fun whatAnAnswerWasMadeFromIsCheckedAgainWithTheSameFilters() {
+    fun items(ids: Set<Long>, since: Long = 0) = ItemSql.sendableCount(ids, since).let { db.ids(it.sql, *it.array).single() }
+    fun txns(ids: Set<Long>) = LedgerSql.sendableCount(ids).let { db.ids(it.sql, *it.array).single() }
+    item(1); item(2, senderKey = "num:2"); item(3)
+    txn(1, 100); source(1, 1)
+    txn(2, 200); source(2, 2)
+    txn(3, 300); source(3, 3)
+    assertEquals(3L to 3L, items(setOf(1, 2, 3)) to txns(setOf(1, 2, 3)))
+    assertEquals("nothing used is nothing kept back", 0L to 0L, items(emptySet()) to txns(emptySet()))
+    db.exec("INSERT INTO ai_blocks VALUES ('sender:num:2')")
+    assertEquals(2L to 2L, items(setOf(1, 2, 3)) to txns(setOf(1, 2, 3)))
+    db.exec("UPDATE items SET otp_expires_at = 99999999 WHERE id = 3")
+    assertEquals(1L to 1L, items(setOf(1, 2, 3)) to txns(setOf(1, 2, 3)))
+    db.exec("UPDATE txns SET own = 1 WHERE id = 1")
+    db.exec("DELETE FROM items WHERE id = 1")
+    assertEquals(0L to 0L, items(setOf(1)) to txns(setOf(1)))
+    // A payment is followed by the messages it was read from: its own id comes back once the newest one is deleted.
+    db.exec("DELETE FROM ai_blocks")
+    assertEquals(1L, txns(setOf(2)))
+    db.exec("DELETE FROM txn_sources WHERE txn_id = 3"); db.exec("DELETE FROM txns WHERE id = 3")
+    item(9); txn(3, 900); source(3, 9)
+    assertEquals("another payment under the same id is not the one the answer was made from", 0L, txns(setOf(3)))
+    assertEquals(1L, txns(setOf(9)))
+    item(4, at = 50)
+    assertEquals(0L, items(setOf(4), since = 60))
+  }
+
   @Test fun deletingAKeptOutSourceLeavesATombstoneSoItsTransactionStaysOutOfAskAi() {
     item(1, senderKey = "num:1")
     db.exec("INSERT INTO ai_blocks VALUES ('sender:num:1')")

@@ -11,13 +11,17 @@ import androidx.core.app.NotificationManagerCompat
 import expo.modules.inflowcore.applink.AppLinkCaller
 import expo.modules.inflowcore.core.AppHealth
 import expo.modules.inflowcore.core.AutopilotAccess
+import expo.modules.inflowcore.core.BillReminders
 import expo.modules.inflowcore.core.Briefing
 import expo.modules.inflowcore.core.BriefingShare
 import expo.modules.inflowcore.core.BriefingSnapshot
+import expo.modules.inflowcore.core.JarvisShares
+import expo.modules.inflowcore.core.LooksPaid
 import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.Suggestion
 import expo.modules.inflowcore.core.SuggestionMoves
 import expo.modules.inflowcore.core.SuggestionState
+import java.time.ZoneId
 
 /**
  * What Deputy (and later Halo) may ask Inflow, guarded by the signature permission AUTOPILOT for read and write (see the manifest);
@@ -30,6 +34,8 @@ import expo.modules.inflowcore.core.SuggestionState
  *  - `health` (query, one row for the Store: listener on or off, where the AI keys come from, the last heartbeat; no personal data, so no switch guards it, but the caller check still does).
  *  - `briefing` (query, up to 20 lines of today's briefing, built in Inflow from structured data: see Briefing): rows only for Halo and only while 'Show my morning briefing in Halo' is on, otherwise an empty cursor. They come from the snapshot
  *    BriefingRefresh keeps; the query never runs a reader, and starts at most one background rebuild when the snapshot is older than 10 minutes. The lines that come from the health-in-briefing switch are dropped while that switch is off.
+ *  - `money_total/<from>/<to>`, `coming_up/<from>/<to>` (query, AI hub alone, for Jarvis, behind 'Let Jarvis read my totals and dates': see JarvisShares). They answer while Inflow is locked too: AI hub asks for
+ *    the fingerprint before it reads. One 'off' row while the switch is off; an empty cursor only when Inflow can't answer.
  *  - `ask_items/<sinceId>`, `ask_ids/<sinceId>`, `debits/<sinceId>` (query, Nexus alone, each behind its own switch: see NexusShares); anything else gets an empty cursor.
  *
  * The projection, selection and sort arguments are ignored: the columns are fixed.
@@ -91,9 +97,28 @@ class AutopilotProvider : ContentProvider() {
         if (since != null) runCatching { SqlLedgerStore(store!!.db).nexusDebits(since, NexusShares.debitsFrom(now), NexusShares.PAGE).mapNotNull { NexusShares.debitRow(it, now) } }
           .getOrDefault(emptyList()).forEach { c.addRow(it) }
       }
+      MONEY_TOTAL -> MatrixCursor(JarvisShares.MONEY_COLUMNS).also { c ->
+        jarvisRows(uri, store, JarvisShares.MONEY_OFF) { s, from, to -> SqlLedgerStore(s.db).jarvisMoney(from, to) }.forEach { c.addRow(it) }
+      }
+      COMING_UP -> MatrixCursor(JarvisShares.COMING_COLUMNS).also { c ->
+        jarvisRows(uri, store, JarvisShares.COMING_OFF) { s, from, to ->
+          val now = System.currentTimeMillis()
+          val reminded = BillReminders.reminded(s.meta(BillReminders.META), s.meta(BillReminders.RUNG_META))
+          val due = JarvisShares.stillDue(fresh(s).list(JarvisShares.COMING_STATES, Int.MAX_VALUE), reminded, now)
+          val paid = JarvisShares.mayBePaid(due, SqlLedgerStore(s.db)::between, s.meta(LooksPaid.META))
+          JarvisShares.comingRows(due, paid, s.jarvisTodos(from, to, now), from, to, ZoneId.systemDefault())
+        }.forEach { c.addRow(it) }
+      }
       else -> throw IllegalArgumentException("Unknown uri")
     }
   }
+
+  // Runs on the binder thread before any hop, so the calling uid is the reader's own. All rows or none: a failure half way is an empty answer, which Jarvis reads as "did not answer".
+  private fun jarvisRows(uri: Uri, store: SqlItemStore?, off: Array<Any?>, rows: (SqlItemStore, Long, Long) -> List<Array<Any?>>): List<Array<Any?>> = runCatching {
+    if (store == null || !JarvisShares.callerIsAiHub(context?.packageManager?.getPackagesForUid(Binder.getCallingUid()))) return emptyList()
+    val (from, to) = JarvisShares.range(uri.pathSegments.drop(1)) ?: return emptyList()
+    if (Briefing.on(store.meta(JarvisShares.META))) rows(store, from, to) else listOf(off)
+  }.getOrDefault(emptyList())
 
   // Runs on the binder thread before any hop, so the calling uid is the reader's own; any failure serves nothing.
   private fun nexusSince(uri: Uri, store: SqlItemStore?, switchMeta: String): Long? = runCatching {
@@ -126,6 +151,8 @@ class AutopilotProvider : ContentProvider() {
     ASK_ITEMS -> "vnd.android.cursor.dir/vnd.com.haroon.inflow.ask_item"
     ASK_IDS -> "vnd.android.cursor.dir/vnd.com.haroon.inflow.ask_id"
     DEBITS -> "vnd.android.cursor.dir/vnd.com.haroon.inflow.debit"
+    MONEY_TOTAL -> "vnd.android.cursor.dir/vnd.com.haroon.inflow.money_total"
+    COMING_UP -> "vnd.android.cursor.dir/vnd.com.haroon.inflow.coming_up"
     else -> null
   }
 
@@ -153,6 +180,8 @@ class AutopilotProvider : ContentProvider() {
     const val ASK_ITEMS = 6
     const val ASK_IDS = 7
     const val DEBITS = 8
+    const val MONEY_TOTAL = 9
+    const val COMING_UP = 10
     const val LIST_LIMIT = 200
     // Equal to ROW_KEYS in packages/autopilot-contract/src/index.ts.
     val ROW_COLUMNS = arrayOf("id", "kind", "title", "item_id", "due_at", "state", "created_at", "expires_at")
@@ -173,6 +202,8 @@ class AutopilotProvider : ContentProvider() {
         addURI(AUTHORITY, "${NexusShares.ASK_ITEMS_PATH}/*", ASK_ITEMS)
         addURI(AUTHORITY, "${NexusShares.ASK_IDS_PATH}/*", ASK_IDS)
         addURI(AUTHORITY, "${NexusShares.DEBITS_PATH}/*", DEBITS)
+        addURI(AUTHORITY, "${JarvisShares.MONEY_PATH}/*/*", MONEY_TOTAL)
+        addURI(AUTHORITY, "${JarvisShares.COMING_PATH}/*/*", COMING_UP)
       }
     }
   }

@@ -89,6 +89,9 @@ export interface DesignMediaModule {
   // Hand-offs: each opens a screen in the other app, where the owner decides. Deputy's answer is one of handed_over, cancelled, not_installed, refused, busy.
   proposeDeputyTask(task: string, apps: string[]): Promise<'handed_over' | 'cancelled' | 'not_installed' | 'refused' | 'busy'>;
   sendToNexus(uris: string[]): Promise<'sent' | 'not_installed'>; // 1 to 10 gallery photos, read-only grants, Nexus asks before it adds them
+  // An always-on face for Halo: `text` is the face file (app-link-contract README, ADD_FACE). Halo shows it and adds it only on the owner's tap.
+  // 'missing': Halo is not on this phone; 'old': it is, but cannot take a face yet; 'refused': not the owner's Halo, or it could not use the file.
+  sendFaceToHalo(text: string): Promise<'added' | 'cancelled' | 'missing' | 'old' | 'refused' | 'failed'>;
   // Design with AI's two buttons: opens the Store or AI hub's own screen, nothing is sent. target is 'store' or 'aihub'; any other word is refused.
   // 'refused' also covers an app on the phone that is not signed with the owner's key.
   openApp(target: string): Promise<'opened' | 'not_installed' | 'refused'>;

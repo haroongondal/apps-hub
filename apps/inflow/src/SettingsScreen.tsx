@@ -60,6 +60,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
   const [widgetPrivate, setWidgetPrivate] = useState(true);
   const [nexusAsk, setNexusAsk] = useState(false);
   const [nexusDebits, setNexusDebits] = useState(false);
+  const [jarvisReads, setJarvisReads] = useState(false);
   const [sub, setSub] = useState<'autopilot' | 'suggestions' | null>(null);
   const { run, notice } = useSetupAction(refreshStatus);
 
@@ -77,6 +78,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
       setWidgetPrivate(InflowCore.widgetPrivate());
       setNexusAsk(InflowCore.nexusAsk());
       setNexusDebits(InflowCore.nexusDebits());
+      setJarvisReads(InflowCore.jarvisReads());
       setError(null);
     } catch {
       setError(LOAD_ERROR);
@@ -200,6 +202,11 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
             </Row>
             <Row title="Let Nexus match my receipts" subtitle="Nexus can see the money you spent in the last 60 days to match receipts. Nothing leaves the phone.">
               <Segmented accessibilityLabel="Let Nexus match my receipts" options={RECORD_OPTIONS} value={nexusDebits ? 'on' : 'off'} onChange={(k) => change(() => InflowCore.setNexusDebits(k === 'on'))} />
+            </Row>
+          </Group>
+          <Group title="Jarvis in AI hub">
+            <Row title="Let Jarvis read my totals and dates" subtitle="When you ask Jarvis, it reads your money totals, bills, meetings and dated to-dos here, after your fingerprint. None of it goes to an AI.">
+              <Segmented accessibilityLabel="Let Jarvis read my totals and dates" options={RECORD_OPTIONS} value={jarvisReads ? 'on' : 'off'} onChange={(k) => change(() => InflowCore.setJarvisReads(k === 'on'))} />
             </Row>
           </Group>
         </>

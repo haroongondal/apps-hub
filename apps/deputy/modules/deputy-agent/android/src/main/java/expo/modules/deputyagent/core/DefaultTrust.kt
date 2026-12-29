@@ -6,6 +6,8 @@ object DefaultTrust {
     "com.haroon.store", "com.haroon.strongroom",
     // Its clips and saved texts, such as account numbers, must never leave the phone.
     "com.haroon.clipboard",
+    // It holds the AI keys, and Jarvis's card shows what the owner asked.
+    "com.haroon.aihub",
     "com.android.packageinstaller", "com.google.android.packageinstaller", "com.miui.packageinstaller",
     "com.x8bit.bitwarden", "com.bitwarden.authenticator", "com.agilebits.onepassword", "com.lastpass.lpandroid",
     "com.dashlane", "proton.android.pass", "keepass2android.keepass2android", "com.kunzisoft.keepass.free",

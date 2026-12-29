@@ -29,13 +29,36 @@ class FacesF2Test {
     assertEquals("quarter past three", wordTime(3, 15))
     assertEquals("half past three", wordTime(3, 30))
     assertEquals("quarter to four", wordTime(3, 45))
-    assertEquals("five to four", wordTime(3, 59))
+    assertEquals("five to four", wordTime(3, 57))
+    assertEquals("four o'clock", wordTime(3, 58))
     assertEquals("twelve o'clock", wordTime(12, 0))
     assertEquals("twelve o'clock", wordTime(0, 0))
     assertEquals("twenty-five to one", wordTime(0, 35))
     assertEquals("quarter to twelve", wordTime(23, 45))
     assertEquals("quarter to twelve", wordTime(11, 45))
-    assertEquals("twelve o'clock", wordTime(12, 4))
+    assertEquals("five past twelve", wordTime(12, 4))
+  }
+
+  // To the nearest five minutes, as people say it: never more than two and a half minutes off, over the hour, noon and midnight.
+  @Test
+  fun wordsAreNeverBehindTheClock() {
+    for (m in 8..12) assertEquals("10:$m", "ten past ten", wordTime(10, m))
+    assertEquals("five past ten", wordTime(10, 7))
+    assertEquals("quarter past ten", wordTime(10, 13))
+    assertEquals("five to eleven", wordTime(10, 57))
+    assertEquals("eleven o'clock", wordTime(10, 58))
+    assertEquals("eleven o'clock", wordTime(11, 2))
+    assertEquals("five to twelve", wordTime(23, 57))
+    assertEquals("twelve o'clock", wordTime(23, 58))
+    assertEquals("twelve o'clock", wordTime(0, 2))
+    assertEquals("one o'clock", wordTime(12, 58))
+    assertEquals("half past eleven", wordTime(23, 32))
+    assertEquals("twenty-five to twelve", wordTime(23, 33))
+    // Every minute of the day against the words of the nearest mark itself.
+    for (t in 0 until 1440) {
+      val mark = Math.floorMod(Math.round(t / 5f) * 5, 1440)
+      assertEquals("${t / 60}:${t % 60}", wordTime(mark / 60, mark % 60), wordTime(t / 60, t % 60))
+    }
   }
 
   @Test

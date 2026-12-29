@@ -29,13 +29,22 @@ export function aidlMethods(src: string): string[] {
 }
 
 const JS_CALLS = ['apiVersion', 'keys', 'addKey', 'removeKey', 'clearKeys', 'testKey', 'models', 'setModel', 'apps', 'setAppEnabled', 'removeApp', 'calls', 'clearCalls'];
+// Jarvis's own module: none of its calls takes or gives a key.
+const JARVIS_CALLS = ['ask', 'phoneFacts', 'listen', 'handOver', 'openApp', 'openCard', 'closeCard', 'isLocked', 'isAssistant', 'openAssistantSettings', 'addTile', 'getLanguage', 'setLanguage', 'unlock', 'readInflow', 'openedFrom'];
 // A name that could hand a key out is refused even if someone adds it to the list above by mistake.
 const KEY_OUT = /export|reveal|show|copy|get(Key|Secret)|raw|plain|secret|decrypt|unseal/i;
 
-test('the Kotlin module declares exactly the thirteen calls the app uses, none of which hands out a key', () => {
+test('the Kotlin modules declare exactly the calls the app uses, none of which hands out a key', () => {
   const calls = nativeCalls(files(ANDROID, '.kt').map((f) => fs.readFileSync(f, 'utf8')));
-  assert.deepEqual([...calls].sort(), [...JS_CALLS].sort());
+  assert.deepEqual([...calls].sort(), [...JS_CALLS, ...JARVIS_CALLS].sort());
   for (const c of calls) assert.doesNotMatch(c, KEY_OUT, c);
+});
+
+test('Jarvis has no word about Strongroom: no tool, no way to open it, no way to find it', () => {
+  const jarvis = path.join(import.meta.dirname, '../jarvis');
+  const kotlin = files(ANDROID, '.kt').filter((f) => /Jarvis|OwnHub|Inflow|Fingerprint|CardTurn/.test(path.basename(f)));
+  assert.equal(kotlin.length, 8);
+  for (const f of [...fs.readdirSync(jarvis).map((n) => path.join(jarvis, n)), ...kotlin]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /strongroom/i, f);
 });
 
 test('the bound service and its callback have exactly their four and two methods', () => {

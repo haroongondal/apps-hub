@@ -38,6 +38,7 @@ import expo.modules.haloengine.core.ColorSource
 import expo.modules.haloengine.core.DotKind
 import expo.modules.haloengine.core.DotKinds
 import expo.modules.haloengine.core.DotSystemState
+import expo.modules.haloengine.core.FaceDesign
 import expo.modules.haloengine.core.FlashDecision
 import expo.modules.haloengine.core.LinkSurfaces
 import expo.modules.haloengine.core.Patterns
@@ -68,8 +69,7 @@ class AodContent(
   private val source = object : EdgeView.Source {
     override fun animate(nowMs: Long) = theme.edge.on
     override fun spectrum(nowMs: Long): SpectrumFrame {
-      RandomMotion.fill(frame.bands, nowMs, SEED)
-      frame.level = frame.bands.average().toFloat()
+      RandomMotion.alwaysOn(frame, nowMs)
       return frame
     }
   }
@@ -81,6 +81,12 @@ class AodContent(
   private val face = FaceView(ctx)
   private val dots = DotsView(ctx).apply { if (!settings.aod.dots.on) visibility = GONE }
   private val icons = LinearLayout(ctx).apply { gravity = Gravity.CENTER }
+  // A face made in Design Editor: it fills the screen, and the icon row goes where the person put it (nowhere without that part).
+  private val design = theme.design?.takeIf { theme.face == FaceDesign.FACE }
+  private val iconPart = design?.parts?.firstOrNull { it.kind == "icons" }
+  private var iconPx = 28 * dp
+  private var iconX = 0f
+  private var iconY = 0f
   private val art = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true }
   private val title = text(16f, 0xEEFFFFFF.toInt())
   private val artist = text(13f, 0x99FFFFFF.toInt())
@@ -135,6 +141,9 @@ class AodContent(
       BurnIn.offset(now, 12 * dp, shift)
       lower.translationX = shift[0]
       lower.translationY = shift[1]
+      photo.translationX = shift[0]
+      photo.translationY = shift[1]
+      moveIcons()
       dots.translationX = shift[0] / 2
       dots.translationY = shift[1] / 2
       if (power.refreshAlarm()) showDots()
@@ -164,22 +173,30 @@ class AodContent(
     card.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
     art.background = GradientDrawable().apply { cornerRadius = 10 * dp; setColor(0x33FFFFFF) }
     lower.addView(linksBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (16 * dp).toInt() })
-    lower.addView(icons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    if (design == null) lower.addView(icons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     lower.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (16 * dp).toInt() })
-    val column = LinearLayout(ctx).apply {
-      orientation = LinearLayout.VERTICAL
-      addView(face, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-      addView(lower, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    if (design == null) {
+      val column = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(face, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(lower, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+      }
+      content.addView(photo, match)
+      content.addView(dim, LayoutParams(match))
+      content.addView(edge, LayoutParams(match))
+      content.addView(column, LayoutParams(match))
+    } else {
+      // The face draws the picture too, so the edge lights go above it.
+      content.addView(face, match)
+      content.addView(edge, LayoutParams(match))
+      if (iconPart != null) content.addView(icons, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+      content.addView(lower, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
     }
-    content.addView(photo, match)
-    content.addView(dim, LayoutParams(match))
-    content.addView(edge, LayoutParams(match))
-    content.addView(column, LayoutParams(match))
     content.addView(dots, LayoutParams(match))
     addView(content, LayoutParams(match))
     edge.apply(settings, Patterns.create(theme.edge.pattern), palette)
     edge.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (theme.edge.on && !pocket) edge.kick() }
-    face.apply(theme.face, theme.faceOptions, palette)
+    face.apply(theme, palette)
     card.contentDescription = "Music. Tap to play or pause, swipe left for the next track, right for the previous."
   }
 
@@ -202,6 +219,27 @@ class AodContent(
     burnIn.run()
     deriveColours()
     if (theme.photo) loadPhoto()
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+    super.onSizeChanged(w, h, ow, oh)
+    val k = BurnIn.cover(w.toFloat(), h.toFloat(), 12 * dp)
+    photo.scaleX = k
+    photo.scaleY = k
+    val p = iconPart ?: return
+    val at = design!!.place(w.toFloat(), h.toFloat(), 12 * dp)
+    iconPx = (p.size * design.w).toFloat() * at.scale
+    iconX = at.left + (p.x * design.w).toFloat() * at.scale - w / 2f
+    iconY = at.top + (p.y * design.h).toFloat() * at.scale - iconPx * FaceDesign.CELL.toFloat() / 2f
+    moveIcons()
+    post { showIcons() } // not in the middle of the layout that brought this size
+  }
+
+  /** The icon row of a design drifts with its picture; in every other face it is part of `lower`. */
+  private fun moveIcons() {
+    if (iconPart == null) return
+    icons.translationX = iconX + shift[0]
+    icons.translationY = iconY + shift[1]
   }
 
   override fun onDetachedFromWindow() {
@@ -302,11 +340,12 @@ class AodContent(
   private fun showIcons() {
     icons.removeAllViews()
     val pm = context.packageManager
-    for (ic in NotifyFlash.icons()) {
+    val cellPx = (iconPx * FaceDesign.CELL).toInt()
+    for (ic in NotifyFlash.icons().take(if (iconPart != null) design!!.iconsThatFit(iconPart) else Int.MAX_VALUE)) {
       val drawable = runCatching { pm.getApplicationIcon(ic.pkg) }.getOrNull() ?: continue
       val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(ic.pkg, PackageManager.ApplicationInfoFlags.of(0))) }.getOrDefault(ic.pkg)
       val cell = FrameLayout(context).apply { contentDescription = "$label, ${ic.count} notification${if (ic.count == 1) "" else "s"}" }
-      cell.addView(ImageView(context).apply { setImageDrawable(drawable) }, LayoutParams((28 * dp).toInt(), (28 * dp).toInt(), Gravity.CENTER))
+      cell.addView(ImageView(context).apply { setImageDrawable(drawable) }, LayoutParams(iconPx.toInt(), iconPx.toInt(), Gravity.CENTER))
       if (ic.count > 1) {
         cell.addView(
           text(10f, Color.BLACK).apply {
@@ -318,7 +357,7 @@ class AodContent(
           LayoutParams(LayoutParams.WRAP_CONTENT, (16 * dp).toInt(), Gravity.TOP or Gravity.END),
         )
       }
-      icons.addView(cell, LinearLayout.LayoutParams((38 * dp).toInt(), (38 * dp).toInt()).apply { marginStart = (4 * dp).toInt(); marginEnd = (4 * dp).toInt() })
+      icons.addView(cell, LinearLayout.LayoutParams(cellPx, cellPx).apply { if (iconPart == null) { marginStart = (4 * dp).toInt(); marginEnd = (4 * dp).toInt() } })
     }
   }
 
@@ -351,7 +390,7 @@ class AodContent(
         } ?: palette
         main.post {
           if (gen != colourGen) return@post
-          face.apply(theme.face, theme.faceOptions, out)
+          face.apply(theme, out)
           edge.setColors(out)
         }
       }
@@ -365,6 +404,7 @@ class AodContent(
         val bmp = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull() ?: return@execute
         main.post {
           if (!isAttachedToWindow) return@post
+          if (design != null) return@post face.setPicture(bmp, theme.dim)
           photo.setImageBitmap(bmp)
           photo.visibility = VISIBLE
           dim.visibility = VISIBLE
@@ -376,14 +416,13 @@ class AodContent(
   private fun text(sp: Float, colour: Int) = TextView(context).apply {
     textSize = sp
     setTextColor(colour)
-    typeface = Fonts.get(context)[0]
+    typeface = Fonts.get(context)
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
   }
 
   companion object {
     private const val BANDS = 32
-    private const val SEED = 0x40D
     // ':' is not allowed in a package name, so this flash never shares an app's slot.
     private val CHARGE_SWEEP = FlashDecision("halo:charging", DotKind.CHARGING.colour, "sweep", 1, 1_800L)
     private val ART_KEYS = listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)

@@ -49,10 +49,23 @@ class AmountCheckTest {
     )) assertEquals(answer, ok, AmountCheck.passes(answer, facts, money = true))
   }
 
+  // The stars, bars and quotes of a formatted answer are not on the screen, so they must not hide a count or part a sign from its number.
+  @Test fun aFormattedAnswerIsCheckedAsItReads() {
+    val facts = "PKR 3.00 fee at Example Shop, PKR 230.00 Corner Cafe, USD 20.00 Streaming Example"
+    for (three in listOf("**3** payments", "__3__ payments", "*3* payments", "`3` payments", "3 **payments**", "| 3 | payments |", "\\3 payments", "~~3~~ payments", "**3 payments**"))
+      assertEquals(three, false, AmountCheck.passes("You made $three.", facts, money = true))
+    for ((answer, ok) in listOf(
+      "USD **230**" to false, "**USD** 230" to false, "| USD | 230 |" to false, "`\$`230" to false,
+      "PKR **230**" to true, "| Shop | Amount |\n|---|---:|\n| Corner Cafe | PKR 230.00 |" to true, "- **Corner Cafe**: PKR 230.00\n- Streaming Example: **USD 20**" to true,
+      "**1.** Corner Cafe, PKR 230\n**2.** Streaming Example, USD 20" to true,
+    )) assertEquals(answer, ok, AmountCheck.passes(answer, facts, money = true))
+  }
+
   @Test fun aCurrencyMustBeTheDatasOwnWrittenAsASignAWordOrACode() {
     val facts = "PKR 230.00 Corner Cafe USD 20.00 Streaming Example. Bill 14380"
     for ((answer, ok) in listOf(
       "PKR 230" to true, "Rs. 230" to true, "230 rupees" to true, "USD 20" to true, "\$20" to true, "20 dollars" to true, "PKR 14,380" to true,
+      "US$ 20" to true, "20 US$" to true, "US$ 230" to false, "A$ 20" to false,
       "USD 230" to false, "INR 230" to false, "₹230" to false, "\$230" to false, "230 dollars" to false, "PKR 20" to false, "EUR 230" to false, "AED 14,380" to false,
     )) assertEquals(answer, ok, AmountCheck.passes(answer, facts))
   }

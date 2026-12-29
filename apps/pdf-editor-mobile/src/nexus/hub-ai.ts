@@ -154,9 +154,9 @@ export function hubAi({ hub, onState, offline, onWorked, nonce = cryptoNonce }: 
         return reply.vectors.map(unit);
       }),
 
-    extract: (segments) =>
+    extract: (segments, factsOnly) =>
       run(async () => {
-        const text = await chat(extractMessages(segments, nonce), 'background');
+        const text = await chat(extractMessages(segments, nonce, factsOnly), 'background');
         try {
           return JSON.parse(jsonPart(text)) as unknown;
         } catch {

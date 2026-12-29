@@ -7,6 +7,11 @@
     <item name="alertDialogTheme">@style/AppAlertDialog</item>
     <item name="android:alertDialogTheme">@style/AppAlertDialog</item>
   </style>
+  <style name="Theme.Jarvis" parent="AppTheme">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+  </style>
   <style name="AppAlertDialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
     <item name="buttonBarButtonStyle">@style/AppAlertButton</item>
     <item name="android:buttonBarButtonStyle">@style/AppAlertButton</item>

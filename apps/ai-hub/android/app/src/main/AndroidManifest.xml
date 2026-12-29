@@ -4,6 +4,9 @@
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>
   <uses-permission android:name="android.permission.VIBRATE" tools:node="remove"/>
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
+  <!-- Same definition in every app that takes part in the links, so install order doesn't matter. -->
+  <permission android:name="com.haroon.permission.AUTOPILOT" android:protectionLevel="signature"/>
+  <uses-permission android:name="com.haroon.permission.AUTOPILOT"/>
   <queries>
     <intent>
       <action android:name="android.intent.action.VIEW"/>
@@ -20,6 +23,31 @@
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
     </activity>
+    <!-- Jarvis's card over the app in front. Not exported: only the tile, the app shortcut (Android starts it as AI hub) and AI hub's own row open it, because it listens and sends by itself. -->
+    <activity android:name=".JarvisActivity" android:exported="false" android:label="Jarvis" android:theme="@style/Theme.Jarvis" android:launchMode="singleTask" android:taskAffinity="com.haroon.aihub.jarvis" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" android:windowSoftInputMode="adjustResize"/>
+    <!-- The same card for the assist gesture. ACTION_ASSIST lets the owner choose AI hub as the phone's assistant; with an activity, not a voice interaction service, Android sends no screen text
+         and no picture, at most the front app's name and what that app offers, and this one reads none of it. Any app may start it, so it never sends by itself: the owner taps Ask. -->
+    <activity android:name=".JarvisAssistActivity" android:exported="true" android:label="Jarvis" android:theme="@style/Theme.Jarvis" android:launchMode="singleTask" android:taskAffinity="com.haroon.aihub.jarvis.assist" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.ASSIST"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity>
+    <!-- The Jarvis button in Inflow, Deputy and Nexus. Only apps signed with the same key can start it, and it checks who asks. It opens JarvisActivity and finishes. Off until AI hub has a Groq key
+         (JarvisButton.kt), and the other apps hide their button while it is off. No launchMode: with any other, Android drops who asked. -->
+    <activity android:name=".JarvisLinkActivity" android:enabled="false" android:exported="true" android:permission="com.haroon.permission.AUTOPILOT" android:label="Jarvis" android:theme="@style/Theme.Jarvis">
+      <intent-filter>
+        <action android:name="com.haroon.aihub.action.OPEN_JARVIS"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity>
+    <!-- The Quick Settings tile. Only the system can bind it; it opens the card once the phone is unlocked. -->
+    <service android:name=".JarvisTileService" android:exported="true" android:icon="@drawable/jarvis_tile" android:label="Jarvis" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE"/>
+      </intent-filter>
+    </service>
   </application>
 </manifest>

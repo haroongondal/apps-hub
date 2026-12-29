@@ -63,12 +63,12 @@ object AskMoney {
     return AskTotal(direction, categories, text("name"), by)
   }
 
-  /** The answer in Inflow's own words, and how many transactions it counts. [ledger] is every transaction of the plan's dates, as the Money tab reads them. */
-  fun answer(question: String, plan: AskPlan, ledger: List<Txn>, now: Long, zone: ZoneId): Pair<String, Int> {
+  /** The answer in Inflow's own words, and how many transactions it counts. [ledger] is every transaction of the plan's dates, as the Money tab reads them; [earlier] the owner's questions before this one. */
+  fun answer(question: String, plan: AskPlan, ledger: List<Txn>, now: Long, zone: ZoneId, earlier: List<String> = emptyList()): Pair<String, Int> {
     val total = plan.total ?: return CANT to 0
-    // The person or shop must be in the question's own words: a name the AI came up with is not what was asked.
+    // The person or shop must be in the owner's own words, in this question or an earlier one ("how much did I send him?"): a name the AI came up with is not what was asked.
     val asked = total.name
-    if (asked != null && (words(asked).isEmpty() || !isNamed(question, asked))) return CANT to 0
+    if (asked != null && (words(asked).isEmpty() || (earlier + question).none { isNamed(it, asked) })) return CANT to 0
     // The question is narrower than any total Inflow has ("on snacks"): the whole month is not the answer.
     if (asked == null && total.categories.isEmpty() && (plan.words != null || plan.sender != null)) return CANT to 0
     val (own, rest) = ledger.partition { it.own }

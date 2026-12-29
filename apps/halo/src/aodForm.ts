@@ -1,5 +1,6 @@
-import type { Aod, Theme } from 'halo-engine';
+import type { Aod, FaceInfo, Settings, Theme } from 'halo-engine';
 import { parseTime } from './notifyForm.ts';
+import { DESIGN_FACE } from './settings.ts';
 
 export type Slot = Aod['slots'][number];
 
@@ -39,9 +40,35 @@ export function nextThemeId(themes: readonly Theme[]): string | null {
 export function newTheme(themes: readonly Theme[], base: Theme): Theme | null {
   const id = nextThemeId(themes);
   if (!id) return null;
-  const copy: Theme = JSON.parse(JSON.stringify(base));
-  return { ...copy, id, name: `Theme ${id.slice('theme-'.length)}`, photo: false };
+  const { design, ...copy }: Theme = JSON.parse(JSON.stringify(base));
+  // A designed face is its picture plus the parts placed on it; a copy has no picture, so it starts as a plain clock.
+  const plain = design ? { face: 'big-digits', dim: 0.5 } : {};
+  return { ...copy, ...plain, id, name: `Theme ${id.slice('theme-'.length)}`, photo: false };
 }
+
+/** The change that adds a copy of a ready-made theme to the list as it is by then, with its own id and a free name; nothing at 20 themes. */
+export const addReady = (ready: Theme, use: boolean) => (latest: Pick<Settings, 'themes' | 'aod'>): { themes?: Theme[]; aod?: Partial<Aod> } => {
+  const id = nextThemeId(latest.themes);
+  if (!id) return {};
+  const taken = new Set(latest.themes.map((t) => t.name));
+  let name = ready.name;
+  for (let n = 2; taken.has(name); n += 1) name = `${ready.name} (${n})`;
+  const copy: Theme = JSON.parse(JSON.stringify(ready));
+  return { themes: [...latest.themes, { ...copy, id, name }], ...(use && { aod: { themeId: id } }) };
+};
+
+/** Why a theme put in use now would not be seen yet; null when nothing is in the way. */
+export function whyNotShown(aod: Aod): string | null {
+  if (!aod.enabled) return 'The always-on screen is off. Turn it on at the top of the Screen page.';
+  return aod.slots.length > 0 ? 'Your time slots still choose the theme. Pick this one in a slot to see it.' : null;
+}
+
+/** A face sent from Design Editor: its places, fonts and colours come from the design. */
+export const isDesigned = (theme: Theme): boolean => theme.face === DESIGN_FACE && theme.design !== undefined;
+
+/** The face line under a theme's name; an unknown face shows as Big digits, as the always-on screen draws it. */
+export const faceName = (theme: Theme, faces: readonly Pick<FaceInfo, 'id' | 'name'>[]): string =>
+  isDesigned(theme) ? 'Made in Design Editor' : (faces.find((f) => f.id === theme.face)?.name ?? 'Big digits');
 
 /** The themes and always-on settings without theme `id`; null for the last theme or an unknown id. */
 export function removeTheme(themes: readonly Theme[], aod: Aod, id: string): { themes: Theme[]; aod: Aod } | null {
@@ -49,4 +76,15 @@ export function removeTheme(themes: readonly Theme[], aod: Aod, id: string): { t
   if (rest.length === 0 || rest.length === themes.length) return null;
   const themeId = aod.themeId === id || !rest.some((t) => t.id === aod.themeId) ? rest[0].id : aod.themeId;
   return { themes: rest, aod: { ...aod, themeId, slots: aod.slots.filter((s) => s.themeId !== id) } };
+}
+
+/** The change that deletes theme `id` from the settings as they are by then; nothing when it is the last one or already gone. */
+export const dropTheme = (id: string) => (latest: Pick<Settings, 'themes' | 'aod'>): { themes?: Theme[]; aod?: Aod } => removeTheme(latest.themes, latest.aod, id) ?? {};
+
+/** What goes with the theme, for the Undo bar. */
+export function deletedLine(theme: Theme, slots: readonly Slot[]): string {
+  const n = slots.filter((s) => s.themeId === theme.id).length;
+  const times = n === 1 ? 'its time slot' : `${theme.photo ? '' : 'its '}${n} time slots`;
+  const also = [theme.photo && 'its photo', n > 0 && times].filter(Boolean);
+  return also.length === 0 ? `${theme.name} deleted.` : `${theme.name} deleted, with ${also.join(' and ')}.`;
 }

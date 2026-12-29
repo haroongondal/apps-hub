@@ -3,6 +3,7 @@ package expo.modules.aihubcore
 import android.content.pm.PackageManager
 import expo.modules.aihubcore.android.Heartbeat
 import expo.modules.aihubcore.android.HubStore
+import expo.modules.aihubcore.android.JarvisButton
 import expo.modules.aihubcore.android.KeyVault
 import expo.modules.aihubcore.android.OkHttpTransport
 import expo.modules.aihubcore.core.ApiVersion
@@ -51,9 +52,13 @@ class AiHubCoreModule : Module() {
 
     AsyncFunction("keys") { keys() }
     AsyncFunction("addKey") { key: String -> addKey(key) }
-    AsyncFunction("removeKey") { index: Int -> vault.remove(index) }
+    AsyncFunction("removeKey") { index: Int ->
+      vault.remove(index)
+      JarvisButton.sync(context)
+    }
     AsyncFunction("clearKeys") {
       vault.clear()
+      JarvisButton.sync(context)
       store.put("key_health", KeyHealth().toJson())
     }
     AsyncFunction("testKey") { index: Int -> testKey(index) }
@@ -110,6 +115,7 @@ class AiHubCoreModule : Module() {
     val value = key.trim()
     if (serviceOf(value) == null) throw IllegalArgumentException(BAD_KEY)
     vault.add(value)
+    JarvisButton.sync(context)
   }
 
   private fun models(): Map<String, Map<String, String>> = Settings.models(store.get("models")).entries.associate { (job, c) ->

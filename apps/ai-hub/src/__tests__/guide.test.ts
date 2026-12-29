@@ -65,8 +65,8 @@ test('AI3: the summary says which service does each job, and the fallback for ch
     embed: { service: 'gemini', model: 'e' },
     transcribe: { service: 'groq', model: 't' },
   });
-  assert.equal(modelsSummary(choices('groq')), 'Chat: Groq (Gemini when Groq is busy or has no key). Images: Gemini. Embeddings: Gemini. Transcription: Groq.');
-  assert.equal(modelsSummary(choices('gemini')), 'Chat: Gemini (Groq when Gemini is busy or has no key). Images: Gemini. Embeddings: Gemini. Transcription: Groq.');
+  assert.equal(modelsSummary(choices('groq')), 'Chat: Groq (Gemini when Groq is busy or has no key). Images: Gemini. Search: Gemini. Transcription: Groq.');
+  assert.equal(modelsSummary(choices('gemini')), 'Chat: Gemini (Groq when Gemini is busy or has no key). Images: Gemini. Search: Gemini. Transcription: Groq.');
   assert.match(src('ModelsGroup.tsx'), /\{choices && <Text tone="muted">\{modelsSummary\(choices\)\}<\/Text>\}/);
 });
 

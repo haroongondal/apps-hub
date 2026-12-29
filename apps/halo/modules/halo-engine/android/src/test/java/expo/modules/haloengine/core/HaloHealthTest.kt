@@ -24,6 +24,7 @@ class HaloHealthTest {
     assertArrayEquals(arrayOf<Any?>("halo", 1, 0, "none", 5L), HaloHealth.row(accessibility = true, listener = false, lastSeenAt = 5L))
     assertArrayEquals(arrayOf<Any?>("halo", 0, 1, "none", null), HaloHealth.row(accessibility = false, listener = true, lastSeenAt = null))
     assertEquals(HaloHealth.COLUMNS.size, HaloHealth.row(true, true, null).size)
+    assertArrayEquals("the Notch is off by choice", arrayOf<Any?>("halo", null, 1, "none", 5L), HaloHealth.row(accessibility = null, listener = true, lastSeenAt = 5L))
   }
 
   @Test fun aQueryNeverWritesTheHeartbeat() {

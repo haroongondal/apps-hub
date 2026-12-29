@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, PermissionsAndroid, Share } from 'react-native';
 import { Button, Group, Header, Notice, Row, Screen, Text } from '@apps-hub/ui';
-import HaloEngine, { type PermissionKind, type Status } from 'halo-engine';
+import HaloEngine, { type BatteryAccess, type PermissionKind, type Status } from 'halo-engine';
+import { accessLine } from './battery.ts';
 import { BackButton } from './Stepper.tsx';
 
 const AUDIO_COPY: Record<Status['audio'], string> = {
   ok: 'Sound is reaching Halo.',
   blocked: 'Another app is holding the audio effect. Close it and start again.',
-  idle: 'No sound has reached Halo yet. Play something.',
+  idle: 'No sound right now. Play something to check.',
 };
 
 const SYSTEM_ROWS: { kind: PermissionKind; title: string; key: 'overlayAllowed' | 'listenerAllowed'; hint: string }[] = [
@@ -46,6 +47,21 @@ export default function DiagnosticsScreen({ onBack }: { onBack: () => void }) {
     refresh();
   };
 
+  const [access, setAccess] = useState<BatteryAccess[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const checkAccess = async () => {
+    setChecking(true);
+    setCheckFailed(false);
+    try {
+      setAccess(await HaloEngine.checkBatteryAccess());
+    } catch {
+      setCheckFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const lines = log.split('\n');
   const tail = lines.slice(-40).join('\n');
 
@@ -70,11 +86,16 @@ export default function DiagnosticsScreen({ onBack }: { onBack: () => void }) {
             onPress={() => HaloEngine.openPermission(r.kind)}
           />
         ))}
-        <Row title="Battery use" subtitle="Choose no restrictions so Halo keeps running." onPress={() => HaloEngine.openPermission('battery')} />
+        <Row
+          title="Battery use"
+          subtitle="Choose no restrictions so Halo keeps running."
+          trailing={<Text tone="muted">{status.batteryUnrestricted ? 'No restrictions' : 'Limited'}</Text>}
+          onPress={() => HaloEngine.openPermission('battery')}
+        />
         <Row title="App settings" subtitle="Open Halo's page in system settings." onPress={() => HaloEngine.openPermission('appDetails')} />
       </Group>
       <Group title="Lights">
-        <Row title={status.running ? 'Halo is running' : 'Halo is stopped'} subtitle={AUDIO_COPY[status.audio]} />
+        <Row title={status.running ? 'Halo is running' : 'Halo is stopped'} subtitle={status.running ? AUDIO_COPY[status.audio] : 'Halo listens only while it is running.'} />
         {status.frameP95Ms != null && (
           <Row
             title="Draw time"
@@ -89,6 +110,13 @@ export default function DiagnosticsScreen({ onBack }: { onBack: () => void }) {
       {!status.running && !lightsOn && (
         <Notice title="Turn on the lights first">Switch on Edge lights on the home screen, then come back here to start Halo.</Notice>
       )}
+      <Group title="Battery access" footer="For a later list of what uses the battery. It needs three permissions that only a computer can give; the battery page works without them.">
+        {access?.map(accessLine).map((l) => (
+          <Row key={l.title} title={l.title} subtitle={l.detail} />
+        ))}
+        {checkFailed && <Row title="The check did not finish" subtitle="Try again." />}
+        <Row title={<Button label="Check battery access" variant="secondary" block busy={checking} onPress={checkAccess} />} />
+      </Group>
       <Group title="Probe log">
         <Row title={<Text variant="data" selectable>{tail || 'The log is empty.'}</Text>} />
         <Row title={<Button label="Refresh" variant="secondary" block onPress={refresh} />} />

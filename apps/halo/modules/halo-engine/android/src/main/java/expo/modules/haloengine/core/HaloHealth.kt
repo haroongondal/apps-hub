@@ -8,6 +8,7 @@ object HaloHealth {
   internal val COLUMNS = arrayOf("app_id", "accessibility", "listener", "ai_source", "last_seen_at")
   internal const val MAX_ROWS = 1
 
-  fun row(accessibility: Boolean, listener: Boolean, lastSeenAt: Long?): Array<Any?> =
-    arrayOf(APP_ID, if (accessibility) 1 else 0, if (listener) 1 else 0, "none", lastSeenAt)
+  /** accessibility is the Notch's switch: null when it is off because the person leaves it off, 0 when it was on before and is off now. */
+  fun row(accessibility: Boolean?, listener: Boolean, lastSeenAt: Long?): Array<Any?> =
+    arrayOf(APP_ID, accessibility?.let { if (it) 1 else 0 }, if (listener) 1 else 0, "none", lastSeenAt)
 }

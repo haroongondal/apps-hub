@@ -41,6 +41,7 @@ import expo.modules.inflowcore.android.MoneyCsvFile
 import expo.modules.inflowcore.android.ReportNotifier
 import expo.modules.inflowcore.android.SqlHealthStore
 import expo.modules.inflowcore.android.SqlReportStore
+import expo.modules.inflowcore.android.SqlStockStore
 import expo.modules.inflowcore.android.SqlMediaIndex
 import expo.modules.inflowcore.android.SmsImporter
 import expo.modules.inflowcore.android.SqlItemStore
@@ -60,7 +61,10 @@ import expo.modules.inflowcore.core.AutopilotSettings
 import expo.modules.inflowcore.core.AutopilotSettingsInput
 import expo.modules.inflowcore.core.Briefing
 import expo.modules.inflowcore.core.Categories
+import expo.modules.inflowcore.core.CategoryRule
 import expo.modules.inflowcore.core.Digest
+import expo.modules.inflowcore.core.Direction
+import expo.modules.inflowcore.core.JarvisShares
 import expo.modules.inflowcore.core.NexusShares
 import expo.modules.inflowcore.core.OpenPlaceInbox
 import expo.modules.inflowcore.core.DoctorPayload
@@ -78,9 +82,11 @@ import expo.modules.inflowcore.core.Medicines
 import expo.modules.inflowcore.core.ProposeReply
 import expo.modules.inflowcore.core.ProposeToDeputy
 import expo.modules.inflowcore.core.MoneyCsv
+import expo.modules.inflowcore.core.MoneyTotals
 import expo.modules.inflowcore.core.RawMedia
 import expo.modules.inflowcore.core.Recurring
 import expo.modules.inflowcore.core.Retention
+import expo.modules.inflowcore.core.RuleReach
 import expo.modules.inflowcore.core.SuggestionKind
 import expo.modules.inflowcore.core.SuggestionMoves
 import expo.modules.inflowcore.core.SuggestionState
@@ -113,6 +119,12 @@ class InflowCoreModule : Module() {
   private fun checkCategory(ledger: SqlLedgerStore, txnId: Long, category: String?) {
     val txn = ledger.get(txnId) ?: throw CodedException("TXN_MISSING", "That transaction is gone.", null)
     if (category != null && category !in Categories.forDirection(txn.direction)) throw CodedException("BAD_CATEGORY", "That category doesn't fit this transaction.", null)
+  }
+
+  private fun ruleOf(kind: String, text: String, direction: String, category: String): CategoryRule? {
+    val words = kind == "words"
+    val match = if (words) WhatFor.phrase(text) else MoneyTotals.fold(text)
+    return match?.let { CategoryRule(it, category, System.currentTimeMillis(), if (direction == "in") Direction.IN else Direction.OUT, words) }
   }
 
   private fun clearOpened(olderThanMs: Long = 0L) = MediaStore.clearOpened(File(context.cacheDir, "open"), olderThanMs)
@@ -202,6 +214,11 @@ class InflowCoreModule : Module() {
       InflowWidget.refresh(context)   // whatever the owner changed in Inflow just now
     }
 
+    // Closing Inflow ends Ask AI's chat. The process can live on for the notification listener, so it is cleared here.
+    OnActivityDestroys {
+      AiRunner.chat.screenGone(comesBack = appContext.currentActivity?.isChangingConfigurations == true)
+    }
+
     Function("getStatus") { ->
       val ctx = context
       val holder = StoreHolder.get(ctx)
@@ -234,6 +251,7 @@ class InflowCoreModule : Module() {
     AsyncFunction("authenticate") Coroutine { ->
       val activity = appContext.currentActivity as? FragmentActivity
       val (ok, message) = if (activity == null) false to Lock.FAILED else Lock.authenticate(activity)
+      if (ok) AiRunner.chat.unlocked()
       mapOf("ok" to ok, "message" to message)
     }
 
@@ -300,6 +318,11 @@ class InflowCoreModule : Module() {
       SqlLedgerStore(store().db).listPartyTxns(name, own, before, limit, beforeId)
     }
 
+    // The payments behind a "Where it went" row; category null = not sorted yet.
+    Function("listCategoryTxns") { category: String?, currency: String, from: Long, to: Long, before: Long?, limit: Int, beforeId: Long? ->
+      SqlLedgerStore(store().db).listCategoryTxns(category, currency, from, to, before, limit, beforeId)
+    }
+
     // F18: payees the owner paid at a regular interval, worked out on the phone from the ledger; the next date is only a guess.
     Function("repeats") { ->
       val now = System.currentTimeMillis()
@@ -320,7 +343,7 @@ class InflowCoreModule : Module() {
       mapOf("out" to Categories.OUT, "in" to Categories.IN)
     }
 
-    // null = back to the category of a remembered person, else to the AI's choice.
+    // null = back to the category of a rule that fits it, else to the AI's choice.
     Function("setCategory") { txnId: Long, category: String? ->
       val store = store()
       val ledger = SqlLedgerStore(store.db)
@@ -356,20 +379,68 @@ class InflowCoreModule : Module() {
       store.inTransaction { WhatFor(SqlLedgerStore(store.db)).remember(txnId, older, System.currentTimeMillis()) }
     }
 
-    // The person's page: "Always: Family" with Change and Stop. [name] is the name the page shows.
-    Function("personRule") { name: String ->
-      WhatFor(SqlLedgerStore(store().db)).rule(name)?.category
+    // "Always this category" (WhatFor): for a name (text is the name as shown) or for words in the message. As private as the questions above.
+    Function("categoryRules") { ->
+      val ledger = SqlLedgerStore(store().db)
+      ledger.rules().map { r ->
+        mapOf(
+          "kind" to if (r.words) "words" else "name", "pattern" to r.match, "direction" to r.direction.name.lowercase(), "category" to r.category,
+          "name" to if (r.words) r.match else MoneyTotals.partyName(ledger.paidTo(r.match, r.direction).ifEmpty { ledger.sortedByRule(r) }) ?: r.match,
+          "sorted" to ledger.sortedByRule(r).size,
+        )
+      }
     }
 
-    Function("changePersonRule") { name: String, category: String ->
-      if (category !in Categories.OUT) throw CodedException("BAD_CATEGORY", "That category doesn't fit payments.", null)
-      val store = store()
-      store.inTransaction { WhatFor(SqlLedgerStore(store.db)).change(name, category) }
+    // Null for a name that can be anybody's ("Mobile account"): it can have no rule.
+    Function("nameRules") { name: String ->
+      if (!WhatFor.somebody(MoneyTotals.fold(name))) null
+      else WhatFor(SqlLedgerStore(store().db)).let { mapOf("out" to it.rule(name, Direction.OUT)?.category, "in" to it.rule(name, Direction.IN)?.category) }
     }
 
-    Function("stopPersonRule") { name: String ->
+    // The category of the rule this payment goes to when the owner takes their own pick back.
+    Function("ruleOn") { txnId: Long ->
+      WhatFor(SqlLedgerStore(store().db)).ruleOn(txnId)?.category
+    }
+
+    Function("ruleReach") { kind: String, text: String, direction: String, category: String ->
+      val whatFor = WhatFor(SqlLedgerStore(store().db))
+      val rule = ruleOf(kind, text, direction, category)
+      val error = if (rule == null) WhatFor.TOO_SHORT else whatFor.problem(rule)
+      val reach = if (rule == null || error != null) RuleReach(0, 0) else whatFor.reach(rule)
+      mapOf("error" to error, "found" to reach.found, "moves" to reach.moves)
+    }
+
+    // older null = "Only from now on". Null once saved; else how many would move now, because the number told is no longer true, and nothing changed.
+    Function("saveRule") { kind: String, text: String, direction: String, category: String, older: Int? ->
       val store = store()
-      store.inTransaction { WhatFor(SqlLedgerStore(store.db)).stop(name) }
+      val whatFor = WhatFor(SqlLedgerStore(store.db))
+      val rule = ruleOf(kind, text, direction, category)?.takeIf { whatFor.problem(it) == null } ?: throw CodedException("BAD_RULE", "That rule can't be saved.", null)
+      store.inTransaction { whatFor.save(rule, older) }
+    }
+
+    Function("deleteRule") { kind: String, pattern: String, direction: String ->
+      val store = store()
+      ruleOf(kind, pattern, direction, "")?.let { rule -> store.inTransaction { WhatFor(SqlLedgerStore(store.db)).stop(rule) } }
+    }
+
+    // Money > Stocks (Stocks.kt): only shown here, never shared or exported.
+    Function("stockSender") { itemId: Long ->
+      SqlStockStore(store()).sender(itemId)
+    }
+
+    // takeOut: how many of the AI's payments to take out of the totals, as shown; null leaves them. Null once saved, else the number now and nothing changed.
+    Function("markStockSender") { key: String, takeOut: Int? ->
+      SqlStockStore(store()).mark(key, takeOut, System.currentTimeMillis()).also { if (it == null) AiRunner.readStocksSoon(context) }
+    }
+
+    Function("unmarkStockSender") { key: String ->
+      val store = store()
+      val ledger = StoreHolder.ledger(store)
+      SqlStockStore(store).unmark(key) { ledger.onAi(it.itemId, it.money, it.channel, it.at, late = true) }
+    }
+
+    Function("stocks") { from: Long, to: Long ->
+      SqlStockStore(store()).month(from, to)
     }
 
     Function("putAwayMoneyQuestion") { txnId: Long ->
@@ -770,8 +841,28 @@ class InflowCoreModule : Module() {
       store().pickableChats()
     }
 
+    // The answer goes into the chat, never back from the call: Inflow may be locked by the time it ends.
     AsyncFunction("ask") Coroutine { question: String ->
       withContext(Dispatchers.IO) { AiRunner.ask(context, question) }
+      Unit
+    }
+
+    // Ask AI's chat, oldest first; empty while Inflow is locked, until authenticate succeeds again.
+    Function("askChat") { ->
+      AiRunner.chat.shown().map { t ->
+        mapOf(
+          "id" to t.id, "question" to t.question, "answer" to t.reply?.answer, "error" to t.reply?.error, "from" to (t.reply?.from ?: 0L), "to" to (t.reply?.to ?: 0L),
+          "items" to (t.reply?.items ?: 0), "txns" to (t.reply?.txns ?: 0),
+        )
+      }
+    }
+
+    Function("lockAskChat") { ->
+      AiRunner.chat.locked()
+    }
+
+    Function("newAskChat") { ->
+      AiRunner.chat.clear()
     }
 
     AsyncFunction("healthStatus") Coroutine { ->
@@ -957,6 +1048,14 @@ class InflowCoreModule : Module() {
 
     Function("setNexusDebits") { on: Boolean ->
       if (on) store().setMeta(NexusShares.DEBITS_META, "1") else store().deleteMeta(NexusShares.DEBITS_META)
+    }
+
+    Function("jarvisReads") { ->
+      Briefing.on(store().meta(JarvisShares.META))
+    }
+
+    Function("setJarvisReads") { on: Boolean ->
+      if (on) store().setMeta(JarvisShares.META, "1") else store().deleteMeta(JarvisShares.META)
     }
   }
 }

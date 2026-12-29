@@ -1,9 +1,11 @@
-import React from 'react';
-import { PermissionsAndroid } from 'react-native';
-import { Button, Group, Header, Pill, Row, Screen } from '@apps-hub/ui';
+import React, { useEffect, useState } from 'react';
+import { PermissionsAndroid, View } from 'react-native';
+import { Button, Group, Header, Notice, Pill, Row, Screen, Sheet, Text, space } from '@apps-hub/ui';
 import HaloEngine, { type Settings } from 'halo-engine';
+import NotchIsland from 'notch-island';
 import { rowHints, statusLine, switchOn } from './homeStatus.ts';
-import { ready, setupRows, type SetupRow } from './setup.ts';
+import { WENT_OFF } from './island/status.ts';
+import { KEEP_RUNNING, ready, setupRows, type SetupRow } from './setup.ts';
 import { SwitchRow } from './Stepper.tsx';
 import { useHalo } from './useHalo.ts';
 import type { UpdateSettings } from './useSettings.ts';
@@ -13,8 +15,17 @@ const RUNTIME = {
   notifications: PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
 } as const;
 
-export default function HomeScreen({ settings, update, onOpen }: { settings: Settings; update: UpdateSettings; onOpen: (to: 'edges' | 'diagnostics' | 'rules' | 'links' | 'backup') => void }) {
+export default function HomeScreen({ settings, update, onOpen }: { settings: Settings; update: UpdateSettings; onOpen: (to: 'edges' | 'diagnostics' | 'rules' | 'links' | 'backup' | 'battery') => void }) {
   const { status, starting, refresh, settle, turn } = useHalo();
+  const [keepRunning, setKeepRunning] = useState(false);
+  // Read again with every status, so it goes away when the person comes back from the settings.
+  const wentOff = NotchIsland.wentOff();
+  // The phone can take the Notch out of its list for a moment and put it back; Halo waits 5 seconds before it believes it.
+  useEffect(() => {
+    if (!wentOff) return;
+    const t = setTimeout(refresh, 6_000);
+    return () => clearTimeout(t);
+  }, [wentOff, refresh]);
 
   const fix = async (key: SetupRow['key']) => {
     if (key === 'audio' || key === 'notifications') {
@@ -46,6 +57,28 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
         subtitle={line.text}
         trailing={line.restart ? <Button label="Restart Halo" size="sm" onPress={restart} accessibilityHint="Starts Halo again" /> : undefined}
       />
+      {wentOff && (
+        <Notice
+          tone="warn"
+          title={WENT_OFF.title}
+          action={
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+              <Button label="Turn on" size="sm" onPress={() => NotchIsland.openAccessibilitySettings()} accessibilityHint="Opens the accessibility settings" />
+              <Button
+                label="Keep it off"
+                variant="secondary"
+                size="sm"
+                onPress={() => {
+                  NotchIsland.keepOff();
+                  refresh();
+                }}
+              />
+            </View>
+          }
+        >
+          {WENT_OFF.body}
+        </Notice>
+      )}
       <Group>
         <SwitchRow title="Edge lights" subtitle="Light up the screen edges to the music." value={switchOn(settings.enabled, status.running, starting)} onChange={(enabled) => turn(enabled, settings.enabled, () => update({ enabled }))} />
       </Group>
@@ -58,14 +91,25 @@ export default function HomeScreen({ settings, update, onOpen }: { settings: Set
             onPress={() => fix(r.key)}
           />
         ))}
+        <Row title="Keep Halo running" subtitle="Three phone settings that help. Halo cannot check them." onPress={() => setKeepRunning(true)} />
       </Group>
       <Group>
+        <Row title="Battery" subtitle={`${hints.battery}. Level, heat, charging history and the size of your battery.`} onPress={() => onOpen('battery')} />
         <Row title="Screen edges" subtitle={`${hints.edges}. Fit the lights to the corners of your screen.`} onPress={() => onOpen('edges')} />
         <Row title="When to hide the lights" subtitle={`${hints.rules}.`} onPress={() => onOpen('rules')} />
         <Row title="Your other apps" subtitle={`${hints.links}. Pulses and always-on rows from TunnelWall, HomeNet, Inflow and Deputy.`} onPress={() => onOpen('links')} />
         <Row title="Settings file" subtitle="Save your settings and themes, or load them on another phone." onPress={() => onOpen('backup')} />
         <Row title="Diagnostics" subtitle="Setup check and the event log." onPress={() => onOpen('diagnostics')} />
       </Group>
+      <Sheet visible={keepRunning} onClose={() => setKeepRunning(false)} title="Keep Halo running">
+        <Text tone="muted">These are the names on Xiaomi phones. Other phones may not have them.</Text>
+        <Group>
+          {KEEP_RUNNING.map((k) => (
+            <Row key={k.title} title={k.title} subtitle={k.steps} />
+          ))}
+        </Group>
+        <Button label="Open app settings" variant="secondary" block onPress={() => HaloEngine.openPermission('appDetails')} />
+      </Sheet>
     </Screen>
   );
 }

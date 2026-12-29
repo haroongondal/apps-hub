@@ -17,6 +17,8 @@ import expo.modules.haloengine.core.Comeback
 import expo.modules.haloengine.core.ComebackStep
 import expo.modules.haloengine.core.ProcessEnd
 import expo.modules.haloengine.core.RunState
+import expo.modules.notchisland.android.NotchWatch
+import java.time.Instant
 
 /** Brings Halo back after Android closed it, or says once that it stopped. The decision is in core/Comeback.kt. */
 object Comebacks {
@@ -67,6 +69,7 @@ object Comebacks {
     val s = load(ctx).copy(startedAt = System.currentTimeMillis(), told = false)
     save(ctx, s)
     ctx.getSystemService(NotificationManager::class.java).cancel(NOTICE_ID)
+    lookAtNotch(ctx, "service")
     // A preview can run a stopped Halo; that must not leave a check behind.
     if (!s.stopped && SettingsStore.serviceWanted(ctx)) scheduleCheck(ctx)
   }
@@ -88,10 +91,20 @@ object Comebacks {
     return step
   }
 
-  // "User requested" is Stop in "Active apps", Force stop and some app cleaners. On Android 13 an app update has the same reason, so there it costs one tap.
+  private fun exits(ctx: Context) = ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 0)
+
+  // "User requested" is Stop in "Active apps", Force stop and the phone's clean-up at lock. On Android 13 an app update has the same reason, so there it costs one tap.
   private fun ends(ctx: Context): List<ProcessEnd> =
-    ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 0)
-      .map { ProcessEnd(it.timestamp, it.reason == ApplicationExitInfo.REASON_USER_REQUESTED) }
+    exits(ctx).map { ProcessEnd(it.timestamp, Comeback.closeWasByPerson(it.reason == ApplicationExitInfo.REASON_USER_REQUESTED, it.description)) }
+
+  /** Looks whether the Notch's switch went off. The log line carries Halo's newest end, the one clue to what else happened. */
+  fun lookAtNotch(ctx: Context, path: String) {
+    NotchWatch.log = { app, line ->
+      val e = exits(app).firstOrNull()
+      ProbeLog.log(app, "notch", "$line, last end=${e?.let { "reason ${it.reason} ${Comeback.cleanUp(it.description) ?: ""} ${Instant.ofEpochMilli(it.timestamp)}" } ?: "none"}")
+    }
+    NotchWatch.look(ctx, path)
+  }
 
   /** One quiet notification per stop, with one button. */
   fun tell(ctx: Context) {
@@ -108,7 +121,7 @@ object Comebacks {
       Notification.Builder(ctx, CHANNEL)
         .setSmallIcon(icon)
         .setContentTitle("Halo has stopped")
-        .setContentText("The edge lights and always-on screen stay off until you turn it on.")
+        .setContentText("The edge lights, always-on screen and battery alarms stay off until you turn it on.")
         .setContentIntent(open)
         .setAutoCancel(true)
         .addAction(Notification.Action.Builder(icon, "Turn on", turnOn).build())
@@ -129,6 +142,7 @@ object Comebacks {
 /** Every 15 minutes: is Halo still running? The next run of the service schedules it again after it cancelled itself. */
 class ComebackJob : JobService() {
   override fun onStartJob(params: JobParameters): Boolean {
+    Comebacks.lookAtNotch(this, "check")
     if (HaloService.running) return false
     val step = Comebacks.comeBack(this, "check")
     if (step == ComebackStep.OFF || step == ComebackStep.TELL) Comebacks.cancelCheck(this)

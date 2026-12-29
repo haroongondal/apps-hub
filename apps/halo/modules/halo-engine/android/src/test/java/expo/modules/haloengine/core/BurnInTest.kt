@@ -30,6 +30,16 @@ class BurnInTest {
   }
 
   @Test
+  fun aDriftingPhotoNeverShowsItsEdge() {
+    for ((w, h) in listOf(1080f to 2400f, 2400f to 1080f, 1440f to 3200f)) {
+      val k = BurnIn.cover(w, h, maxPx)
+      for (side in listOf(w, h)) assertTrue("$side", side * (k - 1f) / 2f >= maxPx - 0.01f)
+      assertTrue("no more than needed: $k", k < 1.1f)
+    }
+    assertTrue(BurnIn.cover(0f, 0f, maxPx) == 1f) // before the first layout
+  }
+
+  @Test
   fun smooth() {
     val a = FloatArray(2)
     val b = FloatArray(2)

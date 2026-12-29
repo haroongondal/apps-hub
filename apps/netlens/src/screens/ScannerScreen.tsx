@@ -4,7 +4,7 @@
  * owns the filter, the device sheet and its ping, port and control checks.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, FlatList, Linking, Switch, View } from 'react-native';
+import { AccessibilityInfo, FlatList, Linking, View } from 'react-native';
 import {
   Button,
   Dot,
@@ -27,6 +27,7 @@ import {
   space,
   useTheme,
   type RecordAction,
+  Switch,
 } from '@apps-hub/ui';
 
 import {
@@ -641,8 +642,6 @@ export default function ScannerScreen({ startFilter = 'all', filterSeq = 0 }: { 
                     value={trustDraft}
                     onValueChange={setTrustDraft}
                     accessibilityLabel="Trusted device"
-                    trackColor={{ false: c.line, true: c.accent }}
-                    ios_backgroundColor={c.line}
                   />
                 }
               />

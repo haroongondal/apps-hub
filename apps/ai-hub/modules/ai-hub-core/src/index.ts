@@ -113,3 +113,33 @@ export const setAppEnabled = (packageName: string, enabled: boolean): Promise<vo
 export const removeApp = (packageName: string): Promise<void> => native.removeApp(packageName);
 export const calls = (): Promise<CallInfo[]> => native.calls();
 export const clearCalls = (): Promise<void> => native.clearCalls();
+
+interface JarvisApi {
+  /** One chat request through the hub's own service, Groq only (JarvisRequest.kt refuses the rest). Rejects with the hub's error kind as `code`. */
+  ask(requestJson: string): Promise<string>;
+  phoneFacts(): { alarmAt: number | null; alarmApp: string | null; battery: number | null; charging: boolean; freeBytes: number | null; totalBytes: number | null };
+  // `card` is the number the card was opened with: a card that was closed or replaced can't act any more.
+  /** The phone's speech window. `code` is its result code; null when a newer window or card took its place. */
+  listen(card: number, tag: string, prompt: string): Promise<{ code: number; text: string | null } | null>;
+  handOver(card: number, action: string, extras: Record<string, unknown>): Promise<string>;
+  /** The fingerprint or screen lock, once for each card. A null message: the owner closed the prompt. */
+  unlock(card: number): Promise<{ ok: boolean; message: string | null }>;
+  /** One of Inflow's two lists for Jarvis between two times. `locked` without the fingerprint: then nothing was read. */
+  readInflow(card: number, share: 'money_total' | 'coming_up', from: number, to: number): Promise<{ status: 'rows'; columns: string[]; rows: unknown[][] } | { status: 'no_answer' | 'not_installed' | 'locked' }>;
+  openApp(app: 'inflow' | 'nexus'): boolean;
+  openCard(): boolean;
+  closeCard(card: number): void;
+  /** The app whose Jarvis button opened this card; null for every other way in. */
+  openedFrom(card: number): 'inflow' | 'deputy' | 'nexus' | null;
+  /** Whether the lock screen is up. `listen` then answers null without opening anything. */
+  isLocked(): boolean;
+  isAssistant(): boolean;
+  openAssistantSettings(): boolean;
+  addTile(): Promise<'added' | 'not_added' | 'unsupported'>;
+  getLanguage(): string | null;
+  setLanguage(id: string): void;
+  /** An open card was opened again: which of the two entries, and its new number. */
+  addListener(event: 'onRestart', listener: (e: { own: boolean; card: number }) => void): { remove(): void };
+}
+
+export const jarvis = requireNativeModule<JarvisApi>('Jarvis');

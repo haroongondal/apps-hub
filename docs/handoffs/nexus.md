@@ -82,6 +82,19 @@ Merged as #128 (c92f08e0) and released as Nexus 1.4.0, build 30; a follow-up (pl
 - Meeting page: "Delete recording" asks first, stops the recorder and its service, then removes the folder (`meetingFlow.remove`). No item, no job. A failed delete says so and offers it again. Found on the way: a meeting started while the last one was being saved, or while a state check was reading, could lose a recording; start now waits for the save and the check reads the session again before it clears anything.
 - Sign: `src/editor/signature-store.ts` (rules, tested with a fake), `signature.ts` (expo-secure-store, key service `nexus_signature`, `requireAuthentication`), `sign.ts` (the flow), `signature-photo.ts` (camera and `PdfScan`), `packages/pdf-editor-engine/sign.js` (the field). One marker file `signature_saved` says only that there is one. New fingerprints on the phone void the key: the signature is dropped and drawn again. A phone with no fingerprint set up cannot save one. The signed copy is a new "(edited)" item; the original is never written. Android Back closes the drawing field (`signPad`, `signature-close`). Every start clears the picker's folder (`sweepPicked`), so a paper photo does not outlive a killed app. With no field open, Back while editing asks about unsaved edits the way the arrow does (`backPress`).
 
+## Markdown, one chat, memories, facts, questions (2026-12-29, branch bl/nexus-memory; not phone-checked)
+- Answers: `packages/ui/src/markdown.ts` (parser) and `markdown.tsx`. No list of addresses, no tappable link. Ask passes `Answer.links`: addresses that stand word for word in sent text no AI wrote
+  (`knowledge-core/src/links.ts`; an unknown kind counts as AI-written). Pictures never load.
+- Chat: `chat.ts`, tables `kn_turns` and `kn_turn_items`, screen `src/nexus/ask-chat.tsx`. Kept until New chat (owner, 2026-12-29). Six earlier turns at most, fenced, inside the 12,000 characters of
+  `budget.ts`. A follow-up is searched a second time together with the question before it, in the same embedding call. `used` carries what every earlier turn sent with it was made from, so deleting or keeping
+  out an item, switching off a source, or changing a memory takes every answer that may repeat it. The passages are not stored.
+- What Nexus knows: `memory.ts`, `app/memory.tsx`. The About you box became one memory a line (schema step 12). Matching is done on the phone (`matches`, small word groups in English, Roman Urdu, Urdu).
+  Health memories go only with a question that has a health word. The owner's lines go in the system text; found ones are numbered, fenced sources.
+- Facts: `facts.ts`. A closed list of kinds in the same request that finds ideas; short notes get a request of their own, unless `holdsSecret`. "I" is the owner only in their own notes; a name has to match About you.
+  Numbers of 6 digits or more and addresses are dropped. Deleting or changing one leaves hashes in `kn_memory_blocks`. `kn_jobs.facts`: 1 read, 2 waiting for facts alone, NULL not read (the button counts these).
+- Questions: `questions.ts`. Part of a name, two answers to something that never changes, a document against the owner's line, a person in three notes. Five at most; answered and skipped ones keep only a hash.
+- Known limits: a health memory without a health word needs the switch on its Edit sheet; "newer" means added later, so an old CV added today replaces the employer; the AI may still get a fact wrong.
+
 ## Session log
 
 

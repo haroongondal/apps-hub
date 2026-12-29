@@ -77,7 +77,7 @@ const NOTES_FENCE = 'NOTES';
 const SHAPE = `Reply with one JSON object with exactly these keys:
 - "summary": a short summary of what was discussed, at most 5 sentences.
 - "decisions": what was decided. Each is {"text", "cite"}: "text" one sentence; "cite" the line numbers where it was said.
-- "actions": the action items. Each is {"text", "owner", "due", "cite"}: "text" what is to be done; "owner" the person who will do it only if the words name them, else null; "due" when it is due in the words said (like "by Friday") only if said, else null; "cite" the line numbers where it was said.
+- "actions": the action items. Each is {"text", "owner", "due", "cite"}: "text" what is to be done; "owner" the person who will do it only if the words name them, else null; "due" when it is due in the words said (like "by Friday") only if said, else null; "cite" the line numbers where it was said. A question left open until a day or meeting that was named (like "we decide that on Friday") is an action too, with that day as its "due", also when it is listed as a decision.
 Every decision and action needs at least one line number. Use [] for a list with nothing in it. Write in the transcript's language.`;
 
 const mapPrompt = (f: Fence) => `You write meeting minutes from a transcript.
