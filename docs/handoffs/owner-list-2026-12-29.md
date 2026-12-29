@@ -153,18 +153,18 @@ Xiaomi's Screenshot app adds itself to the accessibility list for every screensh
 (`closeAccessibility`). It is not the cause. What remains: a forced stop by HyperOS's clean-up after locking, after which Android drops the service; proven for Clipboard on 23 December, likely for Halo. The owner has now
 switched that clean-up off. Halo's new watch says it at once if it happens again.
 
-## Current state and exact next step (22:20)
+## Current state and exact next step (23:20)
 
-| Lane | State |
-|---|---|
-| nexus | merged, reviewed |
-| halo | merged, reviewed |
-| aod | merged (d3515e1b2), reviewed; 20 themes, six new faces; the sheet `bl-run/aod-themes.png` went to the owner twice, the second is the true one |
-| inflow | merged at 314d2ed51; a last fix round runs (names typed by hand on Stop, US$, a deleted payment, `tools/release/src/schemas.ts` to 16). Merge again |
-| jarvis | releases 1 and 2 built; three review fixes and the button in Inflow and Deputy in work; then Nexus's button and `ask_nexus` after bl/nexus-memory. Not merged |
-| nexus-memory | built (steps 11 to 14); eight privacy findings and two name-match gaps in fixing; a data and screens review runs. Not merged |
-| strongroom | Android and most of the extension done; a shown password must never become a username (in fixing); final report and security review open. Not merged |
+- **Batch one merged:** haroongondal/apps-hub#173, main 3ce463329 ([skip ci]). Releases run from `apps-hub-wt/bl-release` with `bl-run/release.sh` (log `bl-run/logs/release.txt`): halo, deputy, ai-hub,
+  inflow, store, clipboard, netlens. Then update each app through the Store with `up-run/phone-tools/lead/upd.py NAME PACKAGE VERSION` and test.
+- Phone: claimed, unlocked by the owner at 23:07, `helpers.sh` keeps it awake. Never lock it. The Notch stayed on through a lock at 22:57, after the owner switched the clean-up off.
+- **nexus-memory** (bl/nexus-memory): a fresh agent does ten last fixes (five from the data re-check, A to E from the privacy re-check). Then both reviewers look at those commits only; then merge.
+- **jarvis** (bl/jarvis): works on Nexus's Jarvis button and `ask_nexus`; that branch holds bl/nexus-memory already. After its report: review, then merge with Nexus. Release Nexus before the next AI hub.
+- **strongroom** (bl/strongroom): saving while auto-locked, then seven review findings (four important; number 4, a page that moves the menu under the pointer, is in the released extension too). Then a re-check,
+  merge, release of the phone app. The extension needs the owner's Chrome Web Store sign-in: `node tools/webstore/get-refresh-token.mjs`.
+- **Design Editor** waits for up3/design-photos of the other session (its review found sharp small photos offered as blurry; one more round).
+- Waiting for the owner: fingerprint checks (Inflow, Jarvis's private answers, Nexus, Strongroom), about 5 minutes; whether 6,000 characters of a stock message may go to the AI (told, no objection so far).
+- Later: a dated reading of the broker app (page names are in the private notes; tap page names only, never a share's row), mixed answers in Jarvis, a way to mark a reminded bill as paid in Inflow.
 
-Next: collect the reports, re-check the fixes, merge, then in a quiet moment run every test of the merged branch, the Hermes run and the Android builds of all changed apps; write one phone plan (the "Needs the phone" lists are
-in this file and in the agents' reports, copied below when they arrive); `coord claim` the phone; then ask the owner for the go to push one squashed commit, merge and release in the order above.
-Gates that single lanes forgot: `tools/release` tests (hosts, permissions, schemas) belong to every lane.
+Next: batch two = Nexus, Strongroom, then Design Editor and AI hub again, the same way: merge into bl/base, all tests, phone engine (`bl-run/hall.sh`, then `ht-compare.sh`), Android runs, one squashed commit, private-details check,
+pull request, [skip ci], `release.sh`.

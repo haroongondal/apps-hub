@@ -6,6 +6,7 @@ import {
   upsertAndroidRelease,
   type AndroidRelease,
   type StoreManifest,
+  nextVersionName,
 } from '@apps-hub/store-manifest';
 import { APPS } from './apps.ts';
 import { applyAppsHubGradle, assembleRelease, inspectApk, sha256File, type ApkInfo } from './android.ts';
@@ -81,7 +82,7 @@ export async function releaseAndroid(o: ReleaseAndroidOptions): Promise<StoreMan
   const gradle = readFileSync(gradleFile, 'utf8');
   const wired = applyAppsHubGradle(gradle);
   if (wired !== gradle) writeFileSync(gradleFile, wired);
-  const versionName: string = JSON.parse(readFileSync(join(appDir, 'app.json'), 'utf8')).expo.version;
+  const versionName = nextVersionName(await o.fetchManifest(), id, JSON.parse(readFileSync(join(appDir, 'app.json'), 'utf8')).expo.version);
   console.log(`\n▶ ${id}: building ${versionName} (${versionCode})`);
 
   const apk = build.assembleRelease(appDir, versionCode, versionName);
