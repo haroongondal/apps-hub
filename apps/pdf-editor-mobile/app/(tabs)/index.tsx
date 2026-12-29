@@ -8,7 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { NexusLinks } from 'nexus-links';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
+import { Alert, AppState, FlatList, Pressable, TextInput, View } from 'react-native';
 
 import { addActions } from '../../src/library/add-actions';
 import { addPdf } from '../../src/library/files';
@@ -359,7 +359,6 @@ export default function StreamScreen() {
 
   return (
     <Screen>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <FlatList<Card | ChatTurn | LostTurns>
         {...follow}
         // In a chat the switch back to Capture stays in reach, however far down it is.
@@ -519,7 +518,6 @@ export default function StreamScreen() {
         ) : null}
         {recording.isRecording ? null : <IconButton icon="arrow-up-circle" label={mode === 'capture' ? 'Save the note' : 'Ask'} onPress={send} />}
       </View>
-      </KeyboardAvoidingView>
     </Screen>
   );
 }

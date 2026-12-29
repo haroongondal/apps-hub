@@ -62,7 +62,6 @@ export default function ReviewScreen() {
     params.failed ? `Couldn't import ${params.failed} of ${params.total ?? params.failed} photos. The rest are below.` : null,
   );
   const scroller = useRef<ScrollView>(null);
-  const [keyboard, setKeyboard] = useState(0);
   const tried = useRef(new Set<string>());
   const counter = useRef(0);
 
@@ -95,20 +94,11 @@ export default function ReviewScreen() {
 
   useEffect(() => cleanPreviews, []);
 
+  // Brings Save into view with the title; Screen keeps both above the keyboard.
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates.height));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
+    const show = Keyboard.addListener('keyboardDidShow', () => setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60));
+    return () => show.remove();
   }, []);
-
-  useEffect(() => {
-    if (keyboard === 0) return;
-    const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
-    return () => clearTimeout(t);
-  }, [keyboard]);
 
   const file = page?.file;
   useEffect(() => {
@@ -218,7 +208,7 @@ export default function ReviewScreen() {
   const dim = dims[page.file];
 
   return (
-    <Screen scroll scrollRef={scroller} style={keyboard > 0 ? { paddingBottom: keyboard + space.xl } : undefined}>
+    <Screen scroll scrollRef={scroller}>
       <Header
         title="Review"
         subtitle={plural(pages.length, card ? 'photo' : 'page')}

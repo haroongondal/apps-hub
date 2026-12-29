@@ -23,7 +23,10 @@ import kotlinx.serialization.json.put
 data class AskPlan(
   val from: Long, val to: Long, val pkgs: List<String>, val money: Boolean, val words: String? = null, val sender: String? = null,
   val sum: Boolean = false, val total: AskTotal? = null,
-)
+) {
+  /** The end to name to the owner: [now] when the dates run past it, since nothing later is in the answer. */
+  fun shownTo(now: Long): Long = if (now in from..to) now else to
+}
 
 /** [id] 0 = unknown, which no saved message has, so an answer made from one is never sent again. */
 data class AskItem(val app: String, val sender: String?, val at: Long, val summary: String?, val text: String, val id: Long = 0)

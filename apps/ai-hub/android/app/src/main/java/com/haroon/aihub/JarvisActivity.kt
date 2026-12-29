@@ -8,8 +8,6 @@ import android.view.WindowManager
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
-import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
-import com.facebook.react.defaults.DefaultReactActivityDelegate
 
 import expo.modules.ReactActivityDelegateWrapper
 import expo.modules.aihubcore.JarvisCard
@@ -54,13 +52,18 @@ open class JarvisActivity : ReactActivity() {
     if (!JarvisCard.waiting && !isChangingConfigurations) finishAndRemoveTask()
   }
 
+  // Two screens side by side are both resumed: the one the person touches is the one in front.
+  override fun onTopResumedActivityChanged(isTop: Boolean) {
+    if (isTop) HubDelegate.front.resumed(this)
+  }
+
   override fun getMainComponentName(): String = "jarvis"
 
   override fun createReactActivityDelegate(): ReactActivityDelegate =
     ReactActivityDelegateWrapper(
       this,
       BuildConfig.IS_NEW_ARCHITECTURE_ENABLED,
-      object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+      object : HubDelegate(this@JarvisActivity, mainComponentName) {
         override fun getLaunchOptions() = Bundle().apply {
           putBoolean("own", own)
           putInt("card", JarvisCard.turn.number)

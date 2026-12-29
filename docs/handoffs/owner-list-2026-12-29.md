@@ -138,6 +138,12 @@ Still open: will the owner sign in to the broker app once so the real page names
 - Batch two: `pnpm test`, `pnpm typecheck` (`logs/b2-*.log`), then `android-b2.sh` (Nexus, AI hub). Notes and pull request text are ready: `notes/pdf-editor.txt`, `notes/ai-hub.txt`, `pr3.md`.
 - The photo fix runs in the session "Photo fix on up3/design-photos"; it was asked to send its cleared head to this one.
 
+- 03:20: batch two merged as fe7c6136f (haroongondal/apps-hub#175): 5,549 TypeScript tests, types, the phone's engine (one new failure is a time limit on 32 KB of unclosed `**`, slower still in the released code), Android tests and builds of both apps, GitHub's run.
+  Release of Nexus 2.1.0 (47), then AI hub 2.1.1 (14), started: `logs/release.txt`.
+- The phone came back; Store 31 and Clipboard 16 were already on it. An agent checks Jarvis there. Phone list for Nexus: `briefs/phone-nexus.md`.
+- Strongroom's private-window gap fixed (4dee3a000), all gates pass, dry-run merge clean. Waits for the security re-check only.
+- New lane broker (branch `bl/broker` in `bl-jarvis`, brief `briefs/broker.md`): exact taps in the broker app, one dated reading made by code, shown by Jarvis behind a switch that is off, and the fingerprint.
+
 ## Merge plan
 
 Into `bl/base`, in this order: bl/nexus, bl/nexus-memory, up3/nexus-minutes; bl/halo, bl/aod; bl/inflow, then Jarvis release 2 on top; bl/jarvis; bl/strongroom. From the other session, not pushed, from
