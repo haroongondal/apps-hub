@@ -183,6 +183,16 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
 **`com.haroon.aihub.action.OPEN_JARVIS`** opens Jarvis's card in AI hub over the app whose Jarvis button was tapped. It has no extras and no result, and it is the one action that does something before a tap on its own screen: the card starts to listen. Apps never name it themselves: they use `jarvisLink` in `packages/ai-hub-client`, and AI hub takes it from Inflow, Deputy and Nexus only.
 
+## ASK_NEXUS
+
+**`com.haroon.pdfeditor.action.ASK_NEXUS`** opens Nexus with a question in its Ask box. Nothing is asked until the owner taps Ask, and words already typed there stay. Nexus takes it from AI hub (Jarvis) alone, although every sibling holds the permission.
+
+| Extra | Type | Limit |
+|---|---|---|
+| `question` | string, required | 300, the owner's own sentence |
+
+Result (`ASK_NEXUS_RESULTS`): `{ status: 'done', code: 'handed_over' }` when the question is in Nexus (not asked).
+
 ## PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE and LINK_RECEIPT
 
 All five are declared in `src/links.ts` with `defineAction`, so all are `screen: true` activities behind `com.haroon.permission.AUTOPILOT`, pass `auditManifest` (no `Theme.NoDisplay`) and run `AppLinkActivityCaller.allowed` first. Extra keys are camelCase (`dueAt`, not `due_at`): `defineAction` refuses `_` in a key.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  ADD_FACE, ADD_FACE_RESULTS, ADD_MEDICINE, ADD_MEDICINE_RESULTS, ADD_TODO, ADD_TODO_RESULTS, ADD_TODOS, ADD_TODOS_RESULTS, CHANGED_PING, LINK_PERMISSION, LINK_RECEIPT, LINK_RECEIPT_RESULTS, NEXUS_ITEM_ID, OPEN_JARVIS, PROPOSE_TASK, PROPOSE_TASK_RESULTS,
+  ASK_NEXUS, ASK_NEXUS_RESULTS, ADD_FACE, ADD_FACE_RESULTS, ADD_MEDICINE, ADD_MEDICINE_RESULTS, ADD_TODO, ADD_TODO_RESULTS, ADD_TODOS, ADD_TODOS_RESULTS, CHANGED_PING, LINK_PERMISSION, LINK_RECEIPT, LINK_RECEIPT_RESULTS, NEXUS_ITEM_ID, OPEN_JARVIS, PROPOSE_TASK, PROPOSE_TASK_RESULTS,
   auditManifest, validateExtras, validateResult,
 } from '../index.ts';
 import type { Action, ExtraSpec } from '../index.ts';
@@ -28,7 +28,7 @@ test('action names', () => {
   assert.equal(LINK_RECEIPT.screen, true);
 });
 
-const tables: [string, Action<Record<string, ExtraSpec>>][] = [['propose-task-extras.json', PROPOSE_TASK], ['add-todo-extras.json', ADD_TODO], ['add-todos-extras.json', ADD_TODOS], ['add-medicine-extras.json', ADD_MEDICINE], ['link-receipt-extras.json', LINK_RECEIPT]];
+const tables: [string, Action<Record<string, ExtraSpec>>][] = [['propose-task-extras.json', PROPOSE_TASK], ['add-todo-extras.json', ADD_TODO], ['add-todos-extras.json', ADD_TODOS], ['add-medicine-extras.json', ADD_MEDICINE], ['link-receipt-extras.json', LINK_RECEIPT], ['ask-nexus-extras.json', ASK_NEXUS]];
 for (const [file, action] of tables) {
   const cases = read(file);
 
@@ -107,6 +107,14 @@ test('the example face file keeps the limits written next to it', () => {
   assert.equal(Buffer.from(example.picture, 'base64').subarray(1, 4).toString(), 'PNG');
 });
 
+test("ASK_NEXUS carries the owner's own sentence and nothing else", () => {
+  assert.equal(ASK_NEXUS.name, 'com.haroon.pdfeditor.action.ASK_NEXUS');
+  assert.equal(ASK_NEXUS.screen, true);
+  assert.deepEqual(ASK_NEXUS.extras, { question: { type: 'string', max: 300, required: true } });
+  assert.deepEqual(ASK_NEXUS_RESULTS, { handed_over: { status: 'done', code: 'handed_over' } });
+  for (const r of Object.values(ASK_NEXUS_RESULTS)) assert.deepEqual(validateResult(r), { ok: true, result: r });
+});
+
 test('NEXUS_ITEM_ID is the library item id shape', () => {
   assert.ok(NEXUS_ITEM_ID.test('0lq3x9k2a7b4c8d1'));
   for (const bad of ['0lq3x9k2a7b4c8d', '0lq3x9k2a7b4c8d1a', '0LQ3X9K2A7B4C8D1', '../../etc/passwd1', '0lq3x9k2a7b4c8/1', '']) assert.ok(!NEXUS_ITEM_ID.test(bad), bad);
@@ -119,7 +127,7 @@ const activity = (action: string, attrs: string) =>
   `<activity android:name=".Link" android:exported="true" ${attrs}><intent-filter><action android:name="${action}" /></intent-filter></activity>`;
 
 test('every action follows the manifest rules: permission, and a screen (no NoDisplay)', () => {
-  for (const { name } of [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT, ADD_FACE, OPEN_JARVIS]) {
+  for (const { name } of [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT, ADD_FACE, OPEN_JARVIS, ASK_NEXUS]) {
     assert.deepEqual(auditManifest(manifest(activity(name, `android:permission="${P}" android:theme="@style/Theme.App"`))), [], name);
     assert.equal(auditManifest(manifest(activity(name, `android:theme="@style/Theme.App"`))).length, 1, name);
     assert.match(auditManifest(manifest(activity(name, `android:permission="${P}" android:theme="@android:style/Theme.NoDisplay"`))).join(), /must show a screen/, name);

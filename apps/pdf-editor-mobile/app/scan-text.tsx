@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, View } from 'react-native';
 import TextOcr, { allText, OCR_LANGUAGES, type OcrLanguage } from 'text-ocr';
 
+import { useUnsaved } from '../src/library/use-unsaved';
 import { loadOcrLanguage, saveOcrLanguage } from '../src/scan/ocr-language';
 
 type State =
@@ -18,6 +19,7 @@ type State =
 // A quick text grab: nothing is saved, and the photo is deleted once it has been read.
 export default function ScanTextScreen() {
   const [state, setState] = useState<State>({ type: 'idle' });
+  useUnsaved(state.type === 'done' && !!state.text, 'Leave this text?', 'The scanned text is not saved, and its photo is already deleted. The text will be lost.');
   const [copied, setCopied] = useState(false);
   const [lang, setLang] = useState<OcrLanguage>(loadOcrLanguage);
   const langRef = useRef(lang); // scan() is memoised once, so it reads the choice from here

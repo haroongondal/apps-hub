@@ -1,6 +1,6 @@
 import { normalizeForSearch } from '@apps-hub/library-core';
 
-import { cleanFacts, factKey, type Fact } from './facts.ts';
+import { cleanFacts, factKey, raiseHealth, type Fact } from './facts.ts';
 import { AiError, RELATIONS, type ConceptRelation, type Extraction } from './types.ts';
 
 /** The key concepts are matched on: "React-Native", "react native" and "REACT NATIVE" agree. */
@@ -67,7 +67,11 @@ export function joinExtractions(parts: readonly Extraction[]): Extraction {
   const atoms = new Map<string, Extraction['atoms'][number]>();
   const facts = new Map<string, Fact>();
   for (const p of parts) {
-    for (const f of p.facts ?? []) if (!facts.has(factKey(f))) facts.set(factKey(f), f);
+    for (const f of p.facts ?? []) {
+      const seen = facts.get(factKey(f));
+      if (!seen) facts.set(factKey(f), { ...f });
+      else if (raiseHealth(seen.health, f.health)) seen.health = true;
+    }
     for (const c of p.concepts) {
       const seen = concepts.get(normLabel(c.label));
       if (seen) seen.aliases = [...new Set([...seen.aliases, ...c.aliases])];

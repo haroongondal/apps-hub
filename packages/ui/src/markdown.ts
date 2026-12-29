@@ -116,11 +116,17 @@ function headingText(s: string): string {
   return end > 0 && end < t.length && /\s/.test(t[end - 1]) ? t.slice(0, end).trimEnd() : t; // "## Title ##", but not "About C#"
 }
 
+// Every cell is a view with its own text: a table of 200 by 200 froze a phone for seconds, each time the answer was shown. Beyond this a table
+// stays the text it came as. The cells of one answer are counted together.
+export const MAX_COLUMNS = 20;
+export const MAX_CELLS = 600;
+
 export function parseMarkdown(text: string): Block[] {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const out: Block[] = [];
   let para: string[] = [];
   let indents: number[] = [];
+  let cellsLeft = MAX_CELLS;
   const flush = () => {
     if (para.length) out.push({ kind: 'text', spans: parseInline(para.join('\n')) });
     para = [];
@@ -153,14 +159,20 @@ export function parseMarkdown(text: string): Block[] {
     }
     if (isTable(line, lines[i + 1])) {
       const head = cellsOf(line);
-      const rows: Span[][][] = [];
-      for (i += 2; i < lines.length && lines[i].includes('|') && !FENCE.test(lines[i]); i++) {
-        const cells = cellsOf(lines[i]);
-        const fitted = head.map((_, n) => (n === head.length - 1 ? cells.slice(n).join(' | ') : (cells[n] ?? '')));
-        rows.push(fitted.map((c) => parseInline(c)));
+      let end = i + 2;
+      while (end < lines.length && lines[end].includes('|') && !FENCE.test(lines[end])) end++;
+      const cells = head.length * (end - i - 1);
+      if (head.length > MAX_COLUMNS || cells > cellsLeft) {
+        para.push(...lines.slice(i, end));
+      } else {
+        cellsLeft -= cells;
+        const rows = lines.slice(i + 2, end).map((row) => {
+          const own = cellsOf(row);
+          return head.map((_, n) => parseInline(n === head.length - 1 ? own.slice(n).join(' | ') : (own[n] ?? '')));
+        });
+        add({ kind: 'table', head: head.map((c) => parseInline(c)), rows });
       }
-      i--;
-      add({ kind: 'table', head: head.map((c) => parseInline(c)), rows });
+      i = end - 1;
       continue;
     }
     const indent = /^[ \t]*/.exec(line)![0].replace(/\t/g, '    ').length;

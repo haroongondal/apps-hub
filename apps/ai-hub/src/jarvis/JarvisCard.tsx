@@ -114,7 +114,7 @@ function Card({ own, card }: { own: boolean; card: number }) {
   const takeOffer = (offer: NonNullable<Answer['offer']>) => {
     if (offer === 'deputy') void work(() => toDeputy(text, port));
     else if (offer === from || jarvis.openApp(offer)) close();
-    else setAnswer({ lines: [`${offer === 'inflow' ? 'Inflow' : 'Nexus'} isn't installed. Get it from the Store.`], tone: 'danger' });
+    else setAnswer({ lines: ["Inflow isn't installed. Get it from the Store."], tone: 'danger' });
   };
 
   return (

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image as RNImage, Keyboard, Pressable, ScrollView, View } from 'react-native';
 
 import { errorMessage } from '../../src/library/use-library';
+import { useUnsaved } from '../../src/library/use-unsaved';
 import { IconButton } from '../../src/library/icon-button';
 import { previewName, sheetChoice } from '../../src/scan/capture-rules';
 import { CropEditor } from '../../src/scan/crop-editor';
@@ -49,7 +50,9 @@ export default function ReviewScreen() {
   const latest = useRef(initial);
   const [sel, setSel] = useState(0);
   const [view, setView] = useState<'crop' | 'preview'>('crop');
-  const [title, setTitle] = useState(() => defaultTitle(initial?.mode ?? 'document', Date.now()));
+  const [firstTitle] = useState(() => defaultTitle(initial?.mode ?? 'document', Date.now()));
+  const [title, setTitle] = useState(firstTitle);
+  useUnsaved(title !== firstTitle, 'Leave this scan?', 'The scanned pages stay on this phone, in Library. The title you typed will be lost.');
   const [dims, setDims] = useState<Record<string, { w: number; h: number }>>({});
   const [preview, setPreview] = useState<{ uri: string; w: number; h: number } | null>(null);
   const [previewing, setPreviewing] = useState(false);

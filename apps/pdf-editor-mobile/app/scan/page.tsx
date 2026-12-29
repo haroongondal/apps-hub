@@ -8,6 +8,7 @@ import { ActivityIndicator, Alert, Image as RNImage, View } from 'react-native';
 import { IconButton } from '../../src/library/icon-button';
 import { itemFile } from '../../src/library/paths';
 import { errorMessage } from '../../src/library/use-library';
+import { useUnsaved } from '../../src/library/use-unsaved';
 import { CropEditor } from '../../src/scan/crop-editor';
 import { saveImages, savedMessage, shareImages } from '../../src/scan/export';
 import { FilterPicker } from '../../src/scan/filter-picker';
@@ -30,6 +31,7 @@ export default function PageScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useUnsaved(draft !== null, 'Leave this page?', 'The scan is saved. Your changes to this page are not and will be lost.');
 
   const index = pages.findIndex((p) => p.pageId === pageId);
   const page: ScanPage | undefined = pages[index];

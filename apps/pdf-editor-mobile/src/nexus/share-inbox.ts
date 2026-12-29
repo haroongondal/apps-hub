@@ -43,6 +43,6 @@ export const inboxDeps = (id: string): IntakeDeps<Item> => ({
   addPdf: (file, title) => addPdf(inboxFile(id, file).uri, null, title),
   addImage: (file, title) => addSharedPhoto(inboxFile(id, file), title),
   addAudio: (file, ext, title) => addSharedAudio(inboxFile(id, file), ext, title),
-  addNote: (text) => addNote(text),
+  addNote: (text) => addNote(text, 'shared'),
   discard: () => discardInbox(id),
 });

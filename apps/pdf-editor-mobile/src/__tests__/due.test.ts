@@ -114,10 +114,10 @@ test('a note whose day is not known never has a sure date but one with its year'
 test('only what was typed or recorded in Nexus has a known day; shared text, imports without a date and older items have none', () => {
   const read = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', file), 'utf8');
   const capture = read('src/nexus/capture.ts');
-  assert.match(capture, /addNote\(text, Date\.now\(\)\)/);
+  assert.match(capture, /addNote\(text, 'me', Date\.now\(\)\)/);
   assert.match(capture, /addSharedAudio[\s\S]{0,160}setWritten\(id, null\)/);
-  assert.match(read('src/nexus/share-inbox.ts'), /addNote\(text\)/);
-  assert.match(read('src/nexus/import-settings.tsx'), /addNote\(text, parsed\.written\?\.get\(text\) \?\? null\)/);
+  assert.match(read('src/nexus/share-inbox.ts'), /addNote\(text, 'shared'\)/);
+  assert.match(read('src/nexus/import-settings.tsx'), /addNote\(text, null, parsed\.written\?\.get\(text\) \?\? null\)/);
   assert.doesNotMatch(read('app/item.tsx'), /noteDates\([^)]*createdAt/);
 });
 

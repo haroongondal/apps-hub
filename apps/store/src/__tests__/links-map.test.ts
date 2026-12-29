@@ -92,6 +92,7 @@ test('viewLink says who, which switches, and what is not installed', () => {
   const todo = viewLink(ACTION_LINKS.find((a) => a.name === 'ADD_TODO')!, installed);
   assert.match(todo.switchLines[0]!, /^Asks you first/);
   assert.match(viewLink(ACTION_LINKS.find((a) => a.name === 'CHANGED')!, installed).switchLines[0]!, /^No screen/);
+  assert.match(viewLink(ACTION_LINKS.find((a) => a.name === 'ASK_NEXUS')!, installed).switchLines[0]!, /^Asks you first: Nexus/);
   // Jarvis starts to listen on that one tap, so the usual "does nothing until you tap" would be untrue.
   assert.deepEqual(viewLink(ACTION_LINKS.find((a) => a.name === 'OPEN_JARVIS')!, installed).switchLines, ['Starts to listen as soon as it opens. No text or screen of the app you were in goes with it']);
 });

@@ -61,5 +61,5 @@ export function signing({ store, send, photo, menu }: SignPorts) {
     return true;
   };
 
-  return { onSign, onBack };
+  return { onSign, onBack, isDrawing: () => drawing };
 }

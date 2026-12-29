@@ -256,6 +256,6 @@ class JarvisModule : Module() {
     val LOCKED = mapOf<String, Any?>("status" to "locked")
     const val RESTART = "onRestart"
     const val LANGUAGE = "jarvis_language"
-    val APPS = mapOf("inflow" to SiblingPackages.INFLOW, "nexus" to SiblingPackages.NEXUS)
+    val APPS = mapOf("inflow" to SiblingPackages.INFLOW)
   }
 }

@@ -12,7 +12,7 @@ import { ActivityIndicator, Alert, BackHandler, I18nManager, Pressable, StyleShe
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
-import { backPress } from '../src/editor/back';
+import { backPress, leaveAsker } from '../src/editor/back';
 import { ASK_CHANGED, injectCommand, openFailedText, parseMessage } from '../src/editor/bridge';
 import { pageParam, pendingPage } from '../src/editor/goto-page';
 import { signing } from '../src/editor/sign';
@@ -20,8 +20,10 @@ import { signature } from '../src/editor/signature';
 import { signaturePhoto } from '../src/editor/signature-photo';
 import { dirSize, exportPdf, writeBase64Atomic } from '../src/library/files';
 import { newId } from '../src/library/ids';
+import { holdOpen } from '../src/library/leave';
 import { openLibrary } from '../src/library/open-library';
 import { exportDir, itemDir, itemFile } from '../src/library/paths';
+import { askLeave } from '../src/library/use-unsaved';
 import { indexPdfItem, type DocInfo } from '../src/nexus/index-pdf';
 
 // Survives hot reloads: on the ready handshake after a reload the editor is
@@ -56,11 +58,7 @@ async function saveEditedCopy(sourceId: string, base64: string, info: DocInfo | 
 }
 
 const LEAVE_ASK_MS = 800;
-const confirmLeave = () =>
-  Alert.alert('Leave editor?', 'Unsaved changes will be lost.', [
-    { text: 'Stay', style: 'cancel' },
-    { text: 'Leave', style: 'destructive', onPress: () => router.back() },
-  ]);
+const confirmLeave = () => askLeave('Leave editor?', 'Unsaved changes will be lost.');
 
 const signatureMenu = (change: () => void, remove: () => void) =>
   Alert.alert('Your signature', 'It stays on this phone and opens only with your fingerprint.', [
@@ -85,9 +83,9 @@ export default function EditorScreen() {
   const reading = useRef(!editing);
   const [startHash] = useState(editing ? '' : '#read'); // never changes: a new address would load the page again
   const webRef = useRef<WebView>(null);
-  // Set while Back waits for the page's 'changed' answer (see leave).
-  const leaveAsk = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (leaveAsk.current) clearTimeout(leaveAsk.current); }, []);
+  // Asks the page first: with nothing changed the editor just closes (scrolling is not a change).
+  const [asker] = useState(() => leaveAsker({ askPage: () => webRef.current?.injectJavaScript(ASK_CHANGED), confirm: confirmLeave, waitMs: LEAVE_ASK_MS }));
+  const leaving = useRef(false);
   const picking = useRef(false);
   // Which library item the editor holds; opening another PDF in it, or merging one, breaks that link.
   const activeItem = useRef<string | null>(params.itemId ?? null);
@@ -95,7 +93,7 @@ export default function EditorScreen() {
   const lastInfo = useRef<DocInfo | null>(null);
   const sharingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const goto = useRef(pendingPage(pageParam(params.page)));
-  const [{ onSign, onBack }] = useState(() => signing({ store: signature, send: (cmd) => injectCommand(webRef, cmd), photo: signaturePhoto, menu: signatureMenu }));
+  const [{ onSign, onBack, isDrawing }] = useState(() => signing({ store: signature, send: (cmd) => injectCommand(webRef, cmd), photo: signaturePhoto, menu: signatureMenu }));
 
   useEffect(() => {
     if (params.uri && params.name) lastDoc = { uri: params.uri, name: params.name, append: false };
@@ -132,11 +130,7 @@ export default function EditorScreen() {
     if (!msg) return;
     switch (msg.type) {
       case 'changed':
-        if (!leaveAsk.current) break;
-        clearTimeout(leaveAsk.current);
-        leaveAsk.current = null;
-        if (msg.changed) confirmLeave();
-        else router.back();
+        asker.changed(msg.changed);
         break;
       case 'ready':
         injectCommand(webRef, { type: 'mode', read: reading.current }); // the page may have been loaded again while editing
@@ -241,15 +235,21 @@ export default function EditorScreen() {
         })();
         break;
     }
-  }, [reopenDoc, onSign]);
+  }, [reopenDoc, onSign, asker]);
 
-  // Back asks the page first: with nothing changed it just leaves (scrolling is not a change). No answer within
-  // LEAVE_ASK_MS (the page still loading or busy) asks the owner anyway.
   const leave = useCallback(() => {
-    if (leaveAsk.current) return;
-    leaveAsk.current = setTimeout(() => { leaveAsk.current = null; confirmLeave(); }, LEAVE_ASK_MS);
-    webRef.current?.injectJavaScript(ASK_CHANGED);
-  }, []);
+    if (leaving.current) return;
+    leaving.current = true;
+    void asker.mayLeave().then((yes) => {
+      if (yes && leaving.current) router.back();
+      leaving.current = false;
+    });
+  }, [asker]);
+  // Closed while the page was asked: nothing is asked any more, and Back is not pressed a second time.
+  useEffect(() => () => { leaving.current = false; asker.changed(false); }, [asker]);
+
+  // A link from outside asks the same. A signature on the drawing field is not in the PDF yet, so the page would not count it.
+  useEffect(() => holdOpen(async () => (isDrawing() ? confirmLeave() : reading.current || asker.mayLeave())), [asker, isDrawing]);
 
   useFocusEffect(
     useCallback(() => {

@@ -7,10 +7,11 @@ import { dayStart } from './say.ts';
 
 export const ADD_TODO = 'com.haroon.inflow.action.ADD_TODO';
 export const PROPOSE_TASK = 'com.haroon.deputy.action.PROPOSE_TASK';
-export const HANDOFFS = [ADD_TODO, PROPOSE_TASK] as const;
+export const ASK_NEXUS = 'com.haroon.pdfeditor.action.ASK_NEXUS';
+export const HANDOFFS = [ADD_TODO, PROPOSE_TASK, ASK_NEXUS] as const;
 export type HandOff = (typeof HANDOFFS)[number];
 
-/** What Deputy takes as a task (PROPOSE_TASK); a longer sentence is refused before it is sent anywhere. */
+/** What Deputy takes as a task (PROPOSE_TASK) and Nexus as a question (ASK_NEXUS); a longer sentence is refused before it is sent anywhere. */
 export const MAX_SENTENCE = 300;
 const MAX_TITLE = 200;
 const MAX_DAYS = 731;
@@ -53,11 +54,12 @@ export const TOOLS = [
     },
     ['title'],
   ),
+  tool('ask_nexus', "A question about the owner's own notes, documents, scans, recordings or CV: what one of them says, or which one says it.", {}),
   tool('ask_deputy', 'The owner wants something done in an app: send or write a message, call, open, play, order, book, search, set an alarm or a timer, change a setting, add a calendar event.', {}),
   tool(
     'something_else',
     'Anything the other tools do not cover, every other question included.',
-    { app: text('inflow for one payment, one person or shop, their messages or health; nexus for their notes, documents, recordings or CV; none for anything else', ['inflow', 'nexus', 'none']) },
+    { app: text('inflow for one payment, one person or shop, their messages or health; none for anything else', ['inflow', 'none']) },
     ['app'],
   ),
 ];
@@ -92,8 +94,9 @@ export type Pick =
   | { tool: 'money_total'; ask: MoneyAsk }
   | { tool: 'coming_up'; ask: Period }
   | { tool: 'add_todo'; title: string; dueAt: number | null }
+  | { tool: 'ask_nexus' }
   | { tool: 'ask_deputy' }
-  | { tool: 'something_else'; app: 'inflow' | 'nexus' | null }
+  | { tool: 'something_else'; app: 'inflow' | null }
   | { tool: 'unclear'; why: string };
 
 const NOT_UNDERSTOOD: Pick = { tool: 'unclear', why: "Jarvis couldn't work out what you meant. Try other words." };
@@ -134,10 +137,11 @@ export function pickFrom(replyJson: string, sentence: string, now: number): Pick
       const dueAt = dueFrom(args, sentence, now);
       return dueAt === undefined ? WHICH_TIME : { tool: 'add_todo', title: titleFrom(sentence, args.title), dueAt };
     }
+    case 'ask_nexus':
     case 'ask_deputy':
-      return { tool: 'ask_deputy' };
+      return { tool: call.name };
     case 'something_else':
-      return { tool: 'something_else', app: args.app === 'inflow' || args.app === 'nexus' ? args.app : null };
+      return { tool: 'something_else', app: args.app === 'inflow' ? args.app : null };
     default:
       return NOT_UNDERSTOOD;
   }

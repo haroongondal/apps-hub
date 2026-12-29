@@ -3,7 +3,8 @@
 // (ShortcutLinks in modules/audio-chunks) to MainActivity without CLEAR_TASK, so a recording in progress survives.
 // Nothing records or saves until the owner taps.
 
-export type ShortcutCapture = 'note' | 'voice' | 'ask';
+/** `jarvis`: a question from Jarvis waits in memory (NexusLinks.takeQuestion). */
+export type ShortcutCapture = 'note' | 'voice' | 'ask' | 'jarvis';
 
 export interface LauncherShortcut {
   id: string;
@@ -21,8 +22,11 @@ export const LAUNCHER_SHORTCUTS: readonly LauncherShortcut[] = [
 /** The home-screen widget's buttons beyond the three shortcuts, through the same ShortcutActivity. */
 export const WIDGET_LINKS: readonly string[] = ['pdfeditor://scan/capture', 'pdfeditor://?capture=ask'];
 
-/** The `capture` link parameter the Stream screen acts on: only the three exact values; anything else is ignored. */
+/** Opened by AskNexusActivity in modules/nexus-links. It holds no question: any app may open a link. */
+export const JARVIS_LINK = 'pdfeditor://?capture=jarvis';
+
+/** The `capture` link parameter the Stream screen acts on: only the four exact values; anything else is ignored. */
 export function shortcutCapture(value: string | string[] | undefined): ShortcutCapture | null {
   const v = Array.isArray(value) ? value[0] : value;
-  return v === 'note' || v === 'voice' || v === 'ask' ? v : null;
+  return v === 'note' || v === 'voice' || v === 'ask' || v === 'jarvis' ? v : null;
 }

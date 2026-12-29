@@ -1,4 +1,4 @@
-import { isHealthText, Memories, Questions, type Memory, type Question, type Reply } from '@apps-hub/knowledge-core';
+import { isHealthText, MAX_OPEN, Memories, Questions, type Memory, type Question, type Reply } from '@apps-hub/knowledge-core';
 import { Button, Field, Group, Header, Notice, RecordMenu, Row, Screen, Sheet, space, Switch, Text, UndoBar, useDeferredDelete } from '@apps-hub/ui';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -8,7 +8,8 @@ import { IconButton } from '../src/library/icon-button';
 import { acceptResult, nextRequestId } from '../src/library/read-order';
 import { flushOnLeave, removalsDone, trackRemoval } from '../src/library/remove-items';
 import { errorMessage } from '../src/library/use-library';
-import { MEMORY_LEAVES, readForFacts } from '../src/nexus/consent-copy';
+import { useUnsaved } from '../src/library/use-unsaved';
+import { heldNotes, MEMORY_LEAVES, readForFacts } from '../src/nexus/consent-copy';
 import { memoryDetail } from '../src/nexus/labels';
 import { openCitation } from '../src/nexus/open-citation';
 import { kick, onQueueChange, openKnowledge } from '../src/nexus/worker';
@@ -19,9 +20,10 @@ const asking = async () => new Questions(await openKnowledge());
 
 function EditMemory({ memory, onClose, onSaved }: { memory: Memory; onClose: () => void; onSaved: () => void }) {
   const [text, setText] = useState(memory.text);
-  // null: the words decide, until the owner touches the switch.
-  const [health, setHealth] = useState<boolean | null>(memory.health === isHealthText(memory.text) ? null : memory.health);
+  // null: the words decide, until the owner or a reading has set it.
+  const [health, setHealth] = useState<boolean | null>(memory.marked);
   const [error, setError] = useState<string | null>(null);
+  useUnsaved(text !== memory.text || health !== memory.marked, 'Leave this memory?', 'Your changes to it are not saved and will be lost.');
   const save = async () => {
     try {
       await (await memories()).edit(memory.id, text, health);
@@ -44,8 +46,9 @@ function EditMemory({ memory, onClose, onSaved }: { memory: Memory; onClose: () 
 
 function QuestionCard({ question, more, onReply, onSkip, onStop }: { question: Question; more: number; onReply: (reply: Reply) => void; onSkip: () => void; onStop: () => void }) {
   const [text, setText] = useState('');
+  useUnsaved(!!text.trim(), 'Leave this page?', 'What you typed is not saved and will be lost.');
   return (
-    <Group title="Nexus is not sure" footer={more ? `${more} more after this one.` : undefined}>
+    <Group title="Nexus is not sure" footer={more ? (more < MAX_OPEN - 1 ? `${more} more after this one.` : 'More after this one.') : undefined}>
       <View style={{ padding: space.lg, gap: space.md }}>
         <Text>{question.text}</Text>
         {question.options.map((o) => (
@@ -66,38 +69,79 @@ function QuestionCard({ question, more, onReply, onSkip, onStop }: { question: Q
   );
 }
 
-/** Items from before Nexus looked for facts are read only when the owner says so, with the number of requests told first. */
+/** Items are read for facts only when the owner says so, with the number of requests told first, and they can stop it at any time. */
 function OlderItems() {
-  const [left, setLeft] = useState({ items: 0, requests: 0 });
-  const [started, setStarted] = useState(0);
-  const count = useCallback(() => {
-    openKnowledge()
-      .then((kn) => kn.factsLeft())
-      .then(setLeft)
-      .catch((err) => console.warn('Could not count the items', err));
+  const [left, setLeft] = useState<{ items: number; requests: number; held?: number }>({ items: 0, requests: 0 });
+  const [waiting, setWaiting] = useState(0);
+  const count = useCallback(async () => {
+    try {
+      const kn = await openKnowledge();
+      const n = await kn.factsWaiting();
+      setWaiting(n);
+      if (n === 0) setLeft(await kn.factsLeft());
+    } catch (err) {
+      console.warn('Could not count the items', err);
+    }
   }, []);
-  useFocusEffect(count);
+  useFocusEffect(
+    useCallback(() => {
+      void count();
+    }, [count]),
+  );
+  const busy = waiting > 0;
+  useEffect(() => (busy ? onQueueChange(() => void count()) : undefined), [busy, count]); // counting what is left reads every waiting text, so not on each step of the queue
+  const act = (title: string, work: () => Promise<unknown>) =>
+    void work()
+      .catch((err) => Alert.alert(title, errorMessage(err)))
+      .finally(() => void count());
   const start = async () => {
-    setStarted(await (await openKnowledge()).readForFacts());
-    count();
+    await (await openKnowledge()).readForFacts();
     await kick();
   };
+  const stop = async () => (await openKnowledge()).stopFacts();
   const ask = () =>
-    Alert.alert('Look for facts in older items?', readForFacts(left.items, left.requests), [
+    Alert.alert('Look for facts in these items?', readForFacts(left.items, left.requests), [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Look for facts', onPress: () => void start().catch((err) => Alert.alert('Could not start', errorMessage(err))) },
+      { text: 'Look for facts', onPress: () => act('Could not start', start) },
     ]);
-  if (!left.items && !started) return null;
+  if (!left.items && !left.held && !waiting) return null;
   return (
-    <Group title="Older items">
+    <Group title="Items not read for facts">
       <View style={{ padding: space.lg, gap: space.md }}>
-        {started ? <Text tone="muted">{`${started === 1 ? 'One item is' : `${started} items are`} waiting to be read. New facts show up here.`}</Text> : null}
-        {left.items ? (
+        {waiting ? (
           <>
-            <Text tone="muted">{`${left.items === 1 ? 'One item was' : `${left.items} items were`} added before Nexus looked for facts. Reading ${left.items === 1 ? 'it' : 'them'} takes about ${left.requests === 1 ? 'one request' : `${left.requests} requests`}.`}</Text>
+            <Text tone="muted">{`${waiting === 1 ? 'One item is' : `${waiting} items are`} waiting to be read. New facts show up here, and it goes on whenever Nexus is open.`}</Text>
+            <Button label="Stop" variant="secondary" onPress={() => act('Could not stop', stop)} accessibilityHint="Sends no more of them. What was found stays." />
+          </>
+        ) : left.items ? (
+          <>
+            <Text tone="muted">{`${left.items === 1 ? 'One item was' : `${left.items} items were`} not read for facts yet. Reading ${left.items === 1 ? 'it' : 'them'} takes about ${left.requests === 1 ? 'one request' : `${left.requests} requests`}.`}</Text>
             <Button label="Look for facts" variant="secondary" onPress={ask} accessibilityHint="Asks first, then sends their text to the AI" />
           </>
         ) : null}
+        {!waiting && left.held ? <Text tone="muted">{heldNotes(left.held)}</Text> : null}
+      </View>
+    </Group>
+  );
+}
+
+function AddMemory({ onAdded }: { onAdded: () => void }) {
+  const [draft, setDraft] = useState('');
+  useUnsaved(!!draft.trim(), 'Leave this page?', 'What you typed is not saved and will be lost.');
+  const add = async () => {
+    try {
+      await (await memories()).add(draft);
+      setDraft('');
+      onAdded();
+    } catch (err) {
+      Alert.alert('Could not save it', errorMessage(err));
+    }
+  };
+  return (
+    <Group title="Tell Nexus something">
+      <View style={{ padding: space.lg, gap: space.md }}>
+        <Field label="One thing at a time" value={draft} onChangeText={setDraft} multiline maxLength={MAX} placeholder="My sister is Sara" />
+        <Button label="Add" variant="secondary" disabled={!draft.trim()} onPress={() => void add()} />
       </View>
     </Group>
   );
@@ -108,7 +152,6 @@ export default function MemoryScreen() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [on, setOn] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<Memory | null>(null);
   // Kept hidden from the moment the delete starts, so a line does not flash back while it runs.
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
@@ -157,18 +200,10 @@ export default function MemoryScreen() {
   const settle = (work: (q: Questions) => Promise<void>) =>
     void asking()
       .then((q) => trackRemoval(work(q)))
+      .then(kick) // an answer may send its item to be read again
       .catch((err) => Alert.alert('Could not save your answer', errorMessage(err)))
       .finally(() => void load());
 
-  const add = async () => {
-    try {
-      await (await memories()).add(draft);
-      setDraft('');
-      await load();
-    } catch (err) {
-      Alert.alert('Could not save it', errorMessage(err));
-    }
-  };
   const shown = (list ?? []).filter((m) => m.id !== removal.pending && !deleted.has(m.id)).reverse();
   const groups = [
     ['You told Nexus', shown.filter((m) => m.own)],
@@ -183,12 +218,7 @@ export default function MemoryScreen() {
         <Text tone="muted">{MEMORY_LEAVES}</Text>
         {error ? <Notice tone="danger" action={<Button label="Try again" size="sm" variant="secondary" onPress={() => void load()} />}>{`Could not read what Nexus knows. ${error}`}</Notice> : null}
         {questions.length ? <QuestionCard key={questions[0].key} question={questions[0]} more={questions.length - 1} onReply={(r) => settle((q) => q.answer(questions[0].key, r))} onSkip={() => settle((q) => q.skip(questions[0].key))} onStop={() => settle((q) => q.setOn(false))} /> : null}
-        <Group title="Tell Nexus something">
-          <View style={{ padding: space.lg, gap: space.md }}>
-            <Field label="One thing at a time" value={draft} onChangeText={setDraft} multiline maxLength={MAX} placeholder="My sister is Sara" />
-            <Button label="Add" variant="secondary" disabled={!draft.trim()} onPress={() => void add()} />
-          </View>
-        </Group>
+        <AddMemory onAdded={() => void load()} />
         {groups.map(([title, lines]) =>
           lines.length ? (
             <Group key={title} title={title}>
@@ -217,11 +247,11 @@ export default function MemoryScreen() {
         {list && !shown.length && !error ? (
           <Text tone="muted">Nothing yet. Add what your answers should take into account, such as family names or where you work.</Text>
         ) : null}
-        <OlderItems />
+        <OlderItems key={on ? 'on' : 'off'} />{/* what can be read changes with the switch, so it counts again */}
         <Group>
           <Row
             title="Ask me when something is unclear"
-            subtitle="At most five questions wait on this page"
+            subtitle="This page shows five at a time at most"
             trailing={<Switch value={on} onValueChange={(v) => settle((q) => q.setOn(v))} accessibilityLabel="Ask me when something is unclear" />}
           />
         </Group>

@@ -127,6 +127,20 @@ export const ADD_FACE_RESULTS = {
   refused: { status: 'failed', code: 'refused' },
 } as const satisfies Record<string, ActionResult>;
 
+// A question about notes or documents that the owner put to Jarvis: their own sentence, never what the AI made of it. Nexus takes it from AI hub alone.
+export const ASK_NEXUS = defineAction({
+  app: 'pdfeditor',
+  name: 'ASK_NEXUS',
+  screen: true,
+  extras: { question: { type: 'string', max: 300, required: true } },
+  description: 'Opens Nexus with the question in its Ask box; nothing is asked until the owner taps Ask, and words already typed there stay',
+});
+
+/** `handed_over`: the question is in Nexus, not asked. */
+export const ASK_NEXUS_RESULTS = {
+  handed_over: { status: 'done', code: 'handed_over' },
+} as const satisfies Record<string, ActionResult>;
+
 // Data-free on purpose: no extras ever, so receivers re-read the shares, which keep their own guard.
 export const CHANGED_PING = Object.freeze({
   action: 'com.haroon.autopilot.CHANGED',

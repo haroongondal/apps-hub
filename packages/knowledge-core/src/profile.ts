@@ -17,6 +17,8 @@ export interface AskContext {
   extras?: ExtraSource[];
   /** The chat so far, oldest first. */
   earlier?: readonly EarlierTurn[];
+  /** The owner tapped "Include it": earlier turns about health go along with a question that is not about health. */
+  withHealth?: boolean;
 }
 
 export interface LifeArea {

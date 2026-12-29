@@ -202,10 +202,10 @@ CREATE TABLE kn_question_items (
   PRIMARY KEY (key, item_id)
 ) WITHOUT ROWID;
 CREATE INDEX kn_question_items_item ON kn_question_items (item_id);
--- A waiting question holds words of its items, so it goes with any of them.
+-- A waiting question holds words of its items, so it goes with the last of them.
 CREATE TRIGGER kn_question_source_gone AFTER DELETE ON kn_question_items
 BEGIN
-  DELETE FROM kn_questions WHERE key = old.key AND body IS NOT NULL;
+  DELETE FROM kn_questions WHERE key = old.key AND body IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kn_question_items WHERE key = old.key);
 END;
 -- Who the owner's notes and recordings name without saying who they are to the owner.
 CREATE TABLE kn_people (
@@ -213,5 +213,13 @@ CREATE TABLE kn_people (
   item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   PRIMARY KEY (norm, item_id)
 ) WITHOUT ROWID;
+CREATE INDEX kn_people_item ON kn_people (item_id);
+`,
+  `
+-- Whose words a note holds: 'me' typed in Nexus, 'shared' sent from another app. No row: nobody knows, so the note gives no facts and Nexus asks.
+CREATE TABLE kn_note_authors (
+  item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  author  TEXT NOT NULL CHECK (author IN ('me', 'shared'))
+);
 `,
 ];

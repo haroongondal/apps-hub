@@ -17,6 +17,7 @@ import expo.modules.nexuslinks.applink.AppLinkTarget
 import expo.modules.nexuslinks.core.Links
 import expo.modules.nexuslinks.core.Nonce
 import expo.modules.nexuslinks.core.Opens
+import expo.modules.nexuslinks.core.QuestionInbox
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -33,6 +34,9 @@ class NexusLinksModule : Module() {
 
     // Synchronous and cheap: the code in each AI prompt's fences. Nexus uses it on Android before any global crypto.getRandomValues, which could be a polyfill.
     Function("randomHex") { bytes: Int -> Nonce.hex(secure, bytes) }
+
+    // The question Jarvis handed over (AskNexusActivity), once.
+    Function("takeQuestion") { QuestionInbox.take() }
 
     Function("isOnline") { appContext.reactContext?.let { PhoneNetwork.online(it) } }
 

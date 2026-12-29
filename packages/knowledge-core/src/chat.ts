@@ -49,7 +49,7 @@ export interface ChatTurn extends EarlierTurn {
 }
 
 export interface ChatDeps {
-  ask(question: string, earlier: readonly ChatTurn[]): Promise<{ reply: AskReply; note?: string | null }>;
+  ask(question: string, earlier: readonly ChatTurn[], withHealth: boolean): Promise<{ reply: AskReply; note?: string | null }>;
   explain(err: unknown): string;
   changed(): void;
 }
@@ -115,21 +115,25 @@ export class Chat {
     return true;
   }
 
-  async retry(id: number): Promise<boolean> {
+  /** `withHealth`: also send the earlier turns about health that this question leaves out by itself. */
+  async retry(id: number, withHealth = false): Promise<boolean> {
     if (this.waitingFor !== null) return false;
-    await this.run(id);
+    await this.run(id, withHealth);
     return true;
   }
 
-  private async run(id: number): Promise<void> {
+  private async run(id: number, withHealth = false): Promise<void> {
     this.waitingFor = id;
     try {
-      await this.db.run('UPDATE kn_turns SET error = NULL WHERE id = ?', [id]);
+      await this.db.transaction(async (tx) => {
+        await tx.run('DELETE FROM kn_turn_items WHERE turn_id = ?', [id]); // before the next line: this marks the turn as gone (schema.ts)
+        await tx.run('UPDATE kn_turns SET answer = NULL, note = NULL, error = NULL WHERE id = ?', [id]);
+      });
       this.deps.changed();
       const turns = await this.turns();
       const turn = turns.find((t) => t.id === id);
       if (!turn) return;
-      const { reply, note } = await this.deps.ask(turn.question, turns.filter((t) => t.id < id));
+      const { reply, note } = await this.deps.ask(turn.question, turns.filter((t) => t.id < id), withHealth);
       await this.save(id, reply, note ?? null);
     } catch (err) {
       await this.db.run('UPDATE kn_turns SET answer = NULL, note = NULL, error = ? WHERE id = ?', [this.deps.explain(err), id]);
@@ -143,7 +147,6 @@ export class Chat {
   private async save(id: number, reply: AskReply, note: string | null): Promise<void> {
     const items = reply.used.filter(isItem);
     await this.db.transaction(async (tx) => {
-      await tx.run('DELETE FROM kn_turn_items WHERE turn_id = ?', [id]);
       // Something it used was deleted, changed or kept out while the answer was on its way.
       let gone = (await tx.first('SELECT error FROM kn_turns WHERE id = ?', [id]))?.error === GONE;
       for (const used of reply.used) {
