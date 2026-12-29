@@ -93,7 +93,7 @@ export async function setup(o: { wrap?: (port: SqlPort) => SqlPort; minIdeaChars
   };
   const kn = await Knowledge.open(lib, { ai, content, embedTag: 'test-model', minIdeaChars: o.minIdeaChars, ...deps });
   const add = async (title: string, segments: Segment[] | string, kind: Item['kind'] = 'note') => {
-    const item = await lib.createItem({ kind, title });
+    const item = await lib.createItem({ kind, title }, kind === 'note' ? (tx, id) => kn.setNoteAuthor(id, 'me', tx) : undefined);
     texts.set(item.id, typeof segments === 'string' ? [{ text: segments, locator: null }] : segments);
     await kn.enqueue(item.id);
     return item;

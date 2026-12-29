@@ -1,8 +1,8 @@
-// One sentence from start to end, with the phone behind a port so that tests run it. Jarvis changes nothing itself: a to-do or a task ends
-// on Inflow's or Deputy's own screen, where the owner taps.
+// One sentence from start to end, with the phone behind a port so that tests run it. Jarvis changes nothing itself: a to-do, a question or a
+// task ends on Inflow's, Nexus's or Deputy's own screen, where the owner taps.
 import { plainError } from '../format.ts';
 import type { InflowReply } from './inflow.ts';
-import { ADD_TODO, MAX_SENTENCE, PROPOSE_TASK, pickFrom, requestJson, type HandOff } from './pick.ts';
+import { ADD_TODO, ASK_NEXUS, MAX_SENTENCE, PROPOSE_TASK, pickFrom, requestJson, type HandOff } from './pick.ts';
 import { comingAnswer, moneyAnswer, type MoneyAsk } from './private.ts';
 import { FACT_NAMES, factLines, whenText, type PhoneFacts } from './say.ts';
 
@@ -26,7 +26,7 @@ export interface Answer {
   understood?: string;
   tone?: 'danger';
   /** An app that can help, as a button. Nothing is opened before the owner taps it. */
-  offer?: 'deputy' | 'inflow' | 'nexus';
+  offer?: 'deputy' | 'inflow';
   /** The total this answers, so that its month and category can be changed with a tap. */
   money?: MoneyAsk;
   /** Nothing is left to say. */
@@ -36,7 +36,7 @@ export interface Answer {
 /** The words on the button for an `offer`. Over that very app it only goes back. */
 export function offerLabel(offer: NonNullable<Answer['offer']>, from: Port['from']): string {
   if (offer === 'deputy') return 'Open Deputy with this';
-  return `${offer === from ? 'Back to' : 'Open'} ${offer === 'inflow' ? 'Inflow' : 'Nexus'}`;
+  return from === offer ? 'Back to Inflow' : 'Open Inflow';
 }
 
 const bad = (line: string): Answer => ({ lines: [line], tone: 'danger' });
@@ -61,11 +61,15 @@ export async function ask(sentence: string, port: Port, now: number): Promise<An
         if (outcome === 'added') return { lines: ['Added to your to-dos in Inflow.'], understood, close: port.from === 'inflow' };
         return { ...notDone('Inflow', outcome, 'Nothing was added.'), understood };
       }
+      case 'ask_nexus': {
+        const outcome = await port.handOver(ASK_NEXUS, { question: said });
+        return outcome === 'handed_over' ? { lines: ['The question is in Nexus. Tap Ask there.'], close: true } : notDone('Nexus', outcome, 'Nothing was asked.');
+      }
       case 'ask_deputy':
         return await toDeputy(said, port);
       case 'something_else':
-        if (pick.app) return { lines: [`${pick.app === 'inflow' ? 'Inflow' : 'Nexus'} can answer that. Ask it there.`], offer: pick.app };
-        return { lines: ["Jarvis can't answer that. It can add up your payments, say what is coming up, tell you about this phone, add a to-do, or hand what you said to Deputy."], offer: 'deputy' };
+        if (pick.app) return { lines: ['Inflow can answer that. Ask it there.'], offer: pick.app };
+        return { lines: ["Jarvis can't answer that. It can add up your payments, say what is coming up, tell you about this phone, add a to-do, put a question to Nexus, or hand what you said to Deputy."], offer: 'deputy' };
       case 'unclear':
         return bad(pick.why);
     }

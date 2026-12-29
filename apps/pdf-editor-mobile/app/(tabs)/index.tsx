@@ -1,11 +1,12 @@
 import { foldGone, type ChatTurn, type Job, type LostTurns } from '@apps-hub/knowledge-core';
 import type { Item } from '@apps-hub/library-core';
-import { Button, Empty, Header, Notice, Pill, Progress, radius, Screen, Segmented, space, Text, UndoBar, useDeferredDelete, useTheme } from '@apps-hub/ui';
+import { Button, Empty, Header, JarvisButton, Notice, Pill, Progress, radius, Screen, Segmented, space, Text, UndoBar, useDeferredDelete, useTheme } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { NexusLinks } from 'nexus-links';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 
@@ -19,6 +20,7 @@ import { removeStored } from '../../src/library/remove-stored';
 import { errorMessage } from '../../src/library/use-library';
 import { hubState, phoneOffline } from '../../src/nexus/ai';
 import { ChatFooter, LostTurnsView, TurnView, useAskChat, useFollow } from '../../src/nexus/ask-chat';
+import { jarvisLink } from '../../src/nexus/hub-binding';
 import { BusyNotice, HubNotice, OfflineNotice, WaitingNotice } from '../../src/nexus/hub-notice';
 import { pauseOf, type HubState } from '../../src/nexus/hub-state';
 import { addPhoto, addRecording, captureNote } from '../../src/nexus/capture';
@@ -26,7 +28,7 @@ import { canRetry, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
 import type { MeetingState } from '../../src/nexus/meeting-session';
 import { shortcutCapture } from '../../src/nexus/shortcuts';
-import { askExamples, fillIfBlank, runCaught, takeAskWords } from '../../src/nexus/stream-ux';
+import { askExamples, bringQuestion, fillIfBlank, runCaught, takeAskWords, takeBeside, type Beside, type Box } from '../../src/nexus/stream-ux';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
 
@@ -156,9 +158,6 @@ export default function StreamScreen() {
   const { cards, ai, offline, meeting, load } = useCards();
   const [mode, setMode] = useState<'capture' | 'ask'>('capture');
   const [text, setText] = useState('');
-  // Read by the focus effect below, which is created once: it must see what is in the box now, not on the first render.
-  const textRef = useRef(text);
-  textRef.current = text;
   const [busy, setBusy] = useState(false);
   const chat = useAskChat(mode === 'ask');
   const follow = useFollow<Card | ChatTurn | LostTurns>(mode === 'ask', chat.waiting);
@@ -167,6 +166,20 @@ export default function StreamScreen() {
   const wideBox = mode === 'capture' && !recording.isRecording;
   const input = useRef<TextInput>(null);
   const [offerVoice, setOfferVoice] = useState(false);
+  const [beside, setBeside] = useState<readonly Beside[]>([]);
+  // Read by the focus effect below, which is created once: it must see what is in the box now, not on the first render.
+  const box = useRef<Box>({ text, mode, beside });
+  box.current = { text, mode, beside };
+  const show = (next: Box) => {
+    box.current = next;
+    setText(next.text);
+    setMode(next.mode);
+    setBeside(next.beside);
+  };
+  const takeJarvisQuestion = () => {
+    const question = NexusLinks?.takeQuestion();
+    if (question) show(bringQuestion(box.current, question));
+  };
   const capture = shortcutCapture(useLocalSearchParams<{ capture?: string }>().capture);
 
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
@@ -200,12 +213,16 @@ export default function StreamScreen() {
   useEffect(() => flushOnLeave(AppState, () => flush.current()), []);
 
   // A launcher shortcut only opens this screen: New note puts the cursor in the note box, and Voice note offers
-  // Start recording. The widget's Ask puts it in the question box. Nothing records, saves or asks until the owner taps. The link parameter is cleared so a later tap of
+  // Start recording. The widget's Ask puts it in the question box. Jarvis's question waits in memory and goes into the box, or beside it while
+  // something is typed there. Nothing records, saves or asks until the owner taps. The link parameter is cleared so a later tap of
   // the same shortcut acts again.
   useEffect(() => {
     if (!capture) return;
-    setMode(capture === 'ask' ? 'ask' : 'capture');
-    setOfferVoice(capture === 'voice');
+    if (capture === 'jarvis') takeJarvisQuestion();
+    else {
+      setMode(capture === 'ask' ? 'ask' : 'capture');
+      setOfferVoice(capture === 'voice');
+    }
     if (capture !== 'voice') setTimeout(() => input.current?.focus(), 300);
     router.setParams({ capture: undefined });
   }, [capture]);
@@ -216,11 +233,13 @@ export default function StreamScreen() {
   useFocusEffect(
     useCallback(() => {
       const words = takeAskWords();
-      const next = fillIfBlank(textRef.current, words);
-      if (next === null) return;
-      setMode('ask');
-      setText(next);
-      setTimeout(() => input.current?.focus(), 300);
+      const next = fillIfBlank(box.current.text, words);
+      if (next !== null) {
+        show({ ...box.current, text: next, mode: 'ask' });
+        setTimeout(() => input.current?.focus(), 300);
+      }
+      // The owner stayed on another screen when Jarvis's link came: its question waited for this.
+      takeJarvisQuestion();
     }, []),
   );
 
@@ -360,7 +379,7 @@ export default function StreamScreen() {
           ) : 'lost' in row ? (
             <LostTurnsView lost={row.lost} />
           ) : (
-            <TurnView turn={row} onRetry={() => chat.retry(row.id)} />
+            <TurnView turn={row} onRetry={chat.retry} />
           )
         }
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
@@ -375,6 +394,7 @@ export default function StreamScreen() {
               trailing={
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   {mode === 'capture' && shown.length && selected === null ? <Button label="Select" size="sm" variant="ghost" onPress={() => setSelected(new Set())} /> : null}
+                  {jarvisLink && !recording.isRecording && meeting !== 'recording' ? <JarvisButton jarvis={jarvisLink} /> : null}
                   <IconButton icon="settings-outline" label="AI settings" onPress={() => router.push('/settings')} />
                 </View>
               }
@@ -409,6 +429,25 @@ export default function StreamScreen() {
                 Recording starts when you tap Start recording. Tap the stop button to save it.
               </Notice>
             ) : null}
+            {beside.map((b, i) => (
+              <Notice
+                key={`${b.mode} ${b.words}`}
+                title={b.jarvis ? 'A question from Jarvis' : 'Kept from the box'}
+                action={
+                  <View style={{ flexDirection: 'row', gap: space.sm }}>
+                    <Button
+                      label={b.jarvis ? 'Use it' : 'Put it back'}
+                      size="sm"
+                      onPress={() => show(takeBeside({ text, mode, beside }, i))}
+                      accessibilityHint="Puts it in the box. What is in the box now is kept here. Nothing is sent."
+                    />
+                    {b.jarvis ? <Button label="Not now" size="sm" variant="ghost" onPress={() => setBeside(beside.filter((x) => x !== b))} accessibilityHint="Removes this question" /> : null}
+                  </View>
+                }
+              >
+                {b.words}
+              </Notice>
+            ))}
             <Segmented<'capture' | 'ask'>
               accessibilityLabel="Mode"
               options={[

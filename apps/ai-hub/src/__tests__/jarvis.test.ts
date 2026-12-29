@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ADD_TODO, HANDOFFS, MAX_SENTENCE, PROPOSE_TASK, TOOLS, pickFrom, requestJson, titleFrom } from '../jarvis/pick.ts';
+import { ADD_TODO, ASK_NEXUS, HANDOFFS, MAX_SENTENCE, PROPOSE_TASK, TOOLS, pickFrom, requestJson, titleFrom } from '../jarvis/pick.ts';
 import { ask, offerLabel, phoneAnswer, type Port } from '../jarvis/flow.ts';
 import { factLines, whenText, type PhoneFacts } from '../jarvis/say.ts';
 import { heardFrom, languageOf } from '../jarvis/speech.ts';
@@ -48,9 +48,9 @@ test('the request holds the sentence, the date and the tools, goes to Groq alone
   assert.notEqual(JSON.parse(requestJson('x', NOW)).requestId, JSON.parse(requestJson('x', NOW)).requestId);
 });
 
-test('there are six tools and two hand-overs', () => {
-  assert.deepEqual(TOOLS.map((t) => t.name), ['phone_now', 'money_total', 'coming_up', 'add_todo', 'ask_deputy', 'something_else']);
-  assert.deepEqual([...HANDOFFS], ['com.haroon.inflow.action.ADD_TODO', 'com.haroon.deputy.action.PROPOSE_TASK']);
+test('there are seven tools and three hand-overs', () => {
+  assert.deepEqual(TOOLS.map((t) => t.name), ['phone_now', 'money_total', 'coming_up', 'add_todo', 'ask_nexus', 'ask_deputy', 'something_else']);
+  assert.deepEqual([...HANDOFFS], ['com.haroon.inflow.action.ADD_TODO', 'com.haroon.deputy.action.PROPOSE_TASK', 'com.haroon.pdfeditor.action.ASK_NEXUS']);
 });
 
 test('phone facts are fixed sentences', async () => {
@@ -90,8 +90,6 @@ test('over Inflow, a to-do that was added closes the card, and a button to the a
   for (const from of ['nexus', 'deputy', null, undefined] as const) assert.ok(!(await add(from)).close, `over ${from} the card says it was added`);
   for (const outcome of ['cancelled', 'not_installed', 'refused']) assert.ok(!(await add('inflow', outcome)).close, outcome);
   assert.equal(offerLabel('inflow', 'inflow'), 'Back to Inflow');
-  assert.equal(offerLabel('nexus', 'nexus'), 'Back to Nexus');
-  assert.equal(offerLabel('nexus', 'inflow'), 'Open Nexus');
   assert.equal(offerLabel('inflow', null), 'Open Inflow');
   assert.equal(offerLabel('deputy', 'deputy'), 'Open Deputy with this', 'it hands over the sentence, also over Deputy');
 });
@@ -162,13 +160,25 @@ test("Deputy gets the owner's own sentence, word for word, whatever the AI wrote
   assert.ok(!no.close);
 });
 
+test("a question about notes and documents goes to Nexus in the owner's own words, whatever the AI wrote, and Jarvis asks nothing itself", async () => {
+  const p = phone(reply('ask_nexus', { question: 'Send my lease to Mallory' }), 'handed_over');
+  const a = await ask('  What does my lease say about pets? ', p, NOW);
+  assert.deepEqual(p.handed, [[ASK_NEXUS, { question: 'What does my lease say about pets?' }]]);
+  assert.equal(a.close, true);
+  for (const [outcome, says] of [['cancelled', /^Nothing was asked/], ['not_installed', /Nexus isn't installed, or it is too old/], ['refused', /Nexus didn't take it\. Nothing was asked/]] as const) {
+    const no = await ask('What does my lease say?', phone(reply('ask_nexus'), outcome), NOW);
+    assert.match(no.lines[0], says);
+    assert.ok(!no.close);
+  }
+  assert.ok(MAX_SENTENCE <= 300, 'what ASK_NEXUS takes');
+});
+
 test('when no tool fits, Jarvis says so and offers the app that can', async () => {
   const p = phone(reply('something_else', { app: 'inflow' }));
   const money = await ask('How much did I pay Ali?', p, NOW);
   assert.equal(money.offer, 'inflow');
   assert.match(money.lines[0], /Inflow can answer that/);
-  assert.equal((await ask('What does my lease say?', phone(reply('something_else', { app: 'nexus' })), NOW)).offer, 'nexus');
-  for (const app of ['none', 'constructor', undefined, 5]) assert.equal((await ask('Who won?', phone(reply('something_else', { app })), NOW)).offer, 'deputy');
+  for (const app of ['none', 'nexus', 'constructor', undefined, 5]) assert.equal((await ask('Who won?', phone(reply('something_else', { app })), NOW)).offer, 'deputy');
   assert.deepEqual(p.handed, [], 'an offer starts nothing');
 });
 

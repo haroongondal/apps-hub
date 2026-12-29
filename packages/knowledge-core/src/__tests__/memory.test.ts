@@ -3,8 +3,9 @@ import { test } from 'node:test';
 
 import { Library, migrate, serialPort } from '@apps-hub/library-core';
 
+import { asksHealth, isHealthText } from '../health.ts';
 import { Knowledge } from '../knowledge.ts';
-import { isHealthText, MAX_MEMORY_CHARS, Memories, matches } from '../memory.ts';
+import { MAX_MEMORY_CHARS, Memories, matches } from '../memory.ts';
 import { KNOWLEDGE_STEPS } from '../schema.ts';
 import { nodeRawSql, setup } from './helpers.ts';
 
@@ -91,9 +92,28 @@ test('a health memory goes only with a question about health', async () => {
   assert.equal(await told('what about Sara'), 'Sara has diabetes.');
 });
 
-test('health words are known in English, Roman Urdu and Urdu', () => {
-  for (const s of ['my blood pressure', 'dawai kab leni hai', 'ڈاکٹر کی دوا', 'diabetes', 'Allergies?', 'the lab report', 'sehat kaisi hai']) assert.ok(isHealthText(s), s);
-  for (const s of ['pay the bill', 'where is my doctorate', 'pilot training', 'the illustration', 'sugarcane field report']) assert.ok(!isHealthText(s), s);
+test('a memory about health is known by many words, in English, Roman Urdu and Urdu', () => {
+  for (const t of ['my blood pressure', 'dawai kab leni hai', 'ڈاکٹر کی دوا', 'diabetes', 'Allergies?', 'the lab report', 'sehat kaisi hai', 'I have epilepsy', 'HIV positive', 'Sara takes metformin', 'on Amoxicillin 500', 'takes losartan', 'مجھے دمہ ہے', 'کینسر کا علاج', 'بلڈ پریشر زیادہ ہے', 'tabiyat kharab', 'tabiat theek nahi', 'had a miscarriage', 'uses a wheelchair', 'sees a therapist', 'شوگر ہے', 'thyroid', 'migraines', 'ہیپاٹائٹس', 'daway leni hai', 'dawae khatam', 'dawao ka dabba', 'dawaiyan', 'دوا', 'دوائیں', 'دوائیوں', 'I take antidepressants', 'on an anti-depressant', 'abbu ko dil ka daura hua', 'dil ka dora', 'ابو کو دل کا دورہ پڑا', 'دل کے دورے', 'had a heart attack', 'a stroke in May', 'faalij hua tha', 'falij', 'فالج', 'depression', 'anxiety', 'ڈپریشن']) assert.ok(isHealthText(t), t);
+  for (const t of ['pay the bill', 'where is my doctorate', 'pilot training', 'the illustration', 'sugarcane field report', 'Dawat at Ali on Friday', 'dawat-e-walima', 'dawaton ka mausam', 'دعوت جمعہ کو ہے', 'disable the alarm', 'I live in Lahore', 'My sister is Sara', 'Karachi ka daura', 'لاہور کا دورہ', 'dil ka haal']) assert.ok(!isHealthText(t), t);
+});
+
+test('a question counts as one about health only by a clear word, whole', () => {
+  for (const q of ['is Sara ill', 'which medicine am I allergic to', 'what is my blood group', 'dawai kab leni hai', 'meri tabiyat', 'امی کی دوا کون سی ہے', 'when is my next doctor visit', 'what illnesses do I have', 'do I have diabetes']) assert.ok(asksHealth(q), q);
+  for (const q of ['how do I disable the alarm', 'dawat kab hai', 'which tablet did I buy', 'where is the sugar', 'what is the weight of the parcel', 'operation hours of the depot', 'how is the engine heart', "I'll be late when", 'where is my doctorate']) assert.ok(!asksHealth(q), q);
+});
+
+test('every health memory goes only with a question about health in general; another takes only those it matches', async () => {
+  const { told } = await known('I am allergic to penicillin', 'Sara has epilepsy', 'I take metformin', 'Sara lives in Multan', 'Our car is blue');
+  const all = ['I am allergic to penicillin', 'Sara has epilepsy', 'I take metformin'];
+  const sent = async (q: string) => {
+    const notes = await told(q);
+    return all.filter((m) => notes.includes(m));
+  };
+  for (const q of ['what illnesses do I have', 'what is my health like', 'my current health conditions', 'meri sehat', 'any medical problems']) assert.deepEqual((await sent(q)).sort(), [...all].sort(), q);
+  for (const q of ['how do I disable the alarm', 'dawat kab hai', 'which tablet did I buy', 'is my neighbour ill', 'what did the doctor say about the rent', 'what do you know about me']) assert.deepEqual(await sent(q), [], q);
+  assert.deepEqual(await sent('is Sara ill'), ['Sara has epilepsy']);
+  assert.deepEqual(await sent('which medicines am I on'), ['I take metformin']);
+  assert.deepEqual(await sent('what am I allergic to'), ['I am allergic to penicillin']);
 });
 
 test('matching compares whole words, their endings and close family words', () => {
@@ -146,4 +166,26 @@ test('a memory alone can answer, also with an empty library, and one health ques
   const calls = ai.calls.answer;
   assert.match((await kn.ask('when does the depot open')).text, /Nothing in your library/);
   assert.equal(ai.calls.answer, calls);
+});
+
+test('saving the edit sheet with the same words changes only the health switch: a document’s text never becomes the owner’s word', async () => {
+  const { kn, ai, add, drain, db } = await setup();
+  await db.run("INSERT INTO kn_meta (key, value) VALUES ('about:name', 'Sam Reed')");
+  ai.onExtract = () => ({ concepts: [], atoms: [], relations: [], facts: [{ who: 'Sam Reed', kind: 'employer', value: 'Acme', segment: 0 }] });
+  const cv = await add('CV', 'cv text', 'pdf');
+  await drain();
+  const memories = new Memories(kn);
+  const [m] = await memories.list();
+  for (const same of [m.text, `  ${m.text}. `, m.text.toUpperCase()]) await memories.edit(m.id, same, true);
+  const [after] = await memories.list();
+  assert.deepEqual([after.own, after.health, after.source?.itemId], [false, true, cv.id]);
+  const blood = await memories.add('My blood group is B+');
+  await memories.edit(blood.id, 'My blood group is B-', null);
+  assert.ok((await memories.list()).some((x) => x.text === 'My blood group is B-'), 'a sign is a change');
+  await memories.remove(blood.id);
+  await kn.enqueue(cv.id);
+  await drain();
+  assert.equal((await memories.list()).length, 1, 'and it is not taken for a wrong one either');
+  await kn.exclude(cv.id);
+  assert.deepEqual(await memories.list(), []);
 });

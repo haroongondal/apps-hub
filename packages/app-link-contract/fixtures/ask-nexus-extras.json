@@ -1,0 +1,9 @@
+[
+  {"name":"a question","spec":{"question":{"type":"string","max":300,"required":true}},"raw":{"question":"What does my lease say about pets?"},"ok":true},
+  {"name":"300 characters","spec":{"question":{"type":"string","max":300,"required":true}},"raw":{"question":{"repeat":"a","n":300}},"ok":true},
+  {"name":"one over 300","spec":{"question":{"type":"string","max":300,"required":true}},"raw":{"question":{"repeat":"a","n":301}},"ok":false,"reason":"too long"},
+  {"name":"no question","spec":{"question":{"type":"string","max":300,"required":true}},"raw":{},"ok":false,"reason":"missing extra"},
+  {"name":"a number as the question","spec":{"question":{"type":"string","max":300,"required":true}},"raw":{"question":7},"ok":false,"reason":"text"},
+  {"name":"a NUL character","spec":{"question":{"type":"string","max":300,"required":true}},"raw":{"question":"a\u0000b"},"ok":false,"reason":"NUL"},
+  {"name":"an extra that asks it to send by itself","spec":{"question":{"type":"string","max":300,"required":true}},"raw":{"question":"x","send":true},"ok":false,"reason":"unknown extra"}
+]

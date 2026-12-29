@@ -15,6 +15,7 @@ const CHAT_TEXTS = {
   RECEIPT_START: copy.RECEIPT_START,
   SCAN_SEARCHABLE: copy.SCAN_SEARCHABLE,
   CV_NEW_HINT: copy.CV_NEW_HINT,
+  IMPORT_LEAVES: copy.IMPORT_LEAVES,
   CV_IMPORT_NOTE: copy.CV_IMPORT_NOTE,
   CV_CHANGE_FOOTER: copy.CV_CHANGE_FOOTER,
 };
@@ -47,8 +48,8 @@ test('the scan consent says the page pictures go to Gemini through AI hub', () =
 });
 
 test('the settings text says a follow-up sends the chat before it, and where the chat is kept', () => {
-  assert.match(copy.SETTINGS_LEAVES, /Your question goes to Gemini first, to find what it is about; a follow-up goes with the question before it\./);
-  assert.match(copy.SETTINGS_LEAVES, /With a follow-up question it also sends the last questions and answers of that chat, up to six\./);
+  assert.match(copy.SETTINGS_LEAVES, /Your question goes to Gemini first, to find what it is about; a follow-up may go with the question before it\./);
+  assert.match(copy.SETTINGS_LEAVES, /With a follow-up question it also sends the last questions and answers of that chat, up to six; those about health only when the question is about health too, or when you tap Include it\./);
   assert.match(copy.SETTINGS_LEAVES, /The chat stays on this phone until you tap New chat\./);
 });
 
@@ -58,8 +59,18 @@ test('both texts say that matching memories go with any question, and health one
 });
 
 test('the texts say which items facts are found in, and how many requests reading the older ones takes', () => {
-  assert.match(copy.SETTINGS_LEAVES, /To find ideas and facts about you, .*A note too short for ideas is sent for facts too, unless it holds a password or a code\./);
-  assert.match(copy.MEMORY_LEAVES, /never in messages from other apps/);
+  assert.match(copy.SETTINGS_LEAVES, /To find ideas and facts about you, .*A note too short for ideas is sent for facts too, unless it holds a password or a code, or was shared from another app\./);
+  assert.match(copy.MEMORY_LEAVES, /never in messages from your other apps or in notes shared from them\./);
   assert.match(copy.readForFacts(12, 30), /the text of 12 items .* in about 30 requests\./);
   assert.match(copy.readForFacts(1, 1), /the text of one item .* in one request\./);
+});
+
+test('notes that are left out while questions are off are counted, with the reason', () => {
+  assert.match(copy.heldNotes(1), /^One note is left out and not sent .* who wrote it, .* is off\.$/);
+  assert.match(copy.heldNotes(3), /^3 notes are left out and not sent .* who wrote them, .* is off\.$/);
+});
+
+test('the texts say imported notes are read by the AI, and that the owner is asked before anything is kept', () => {
+  for (const text of [copy.SETTINGS_LEAVES, copy.MEMORY_LEAVES]) assert.match(text, /The AI also reads notes you imported for facts, and Nexus asks whether you wrote them before it keeps any\./);
+  assert.match(copy.IMPORT_LEAVES, /to find ideas and facts about you\. Nexus asks whether you wrote a note before it keeps a fact from it\./);
 });

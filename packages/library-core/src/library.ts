@@ -224,6 +224,7 @@ export class Library {
 
   // items
 
+  /** `also` is part of the same write: when it fails there is no item either. */
   async createItem(input: {
     id?: string;
     kind: ItemKind;
@@ -232,7 +233,7 @@ export class Library {
     pageCount?: number | null;
     sizeBytes?: number;
     body?: string;
-  }): Promise<Item> {
+  }, also?: (tx: SqlPort, id: string) => Promise<unknown>): Promise<Item> {
     const title = cleanName(input.title, MAX_TITLE, 'Title');
     const id = input.id ?? this.deps.newId();
     if (!ITEM_ID.test(id)) throw new LibraryError('invalid_name', `Item id "${id}" is not a 16-character base-36 id`);
@@ -251,6 +252,7 @@ export class Library {
         normalizeForSearch(title),
         body,
       ]);
+      await also?.(tx, id);
       return (await itemIn(tx, id))!;
     });
   }

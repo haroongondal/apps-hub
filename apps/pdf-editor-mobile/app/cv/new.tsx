@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { IconButton } from '../../src/library/icon-button';
+import { useUnsaved } from '../../src/library/use-unsaved';
 import { actionError } from '../../src/nexus/labels';
 import { generateBody } from '../../src/cv/generate';
 import { describeImport, type Imported } from '../../src/cv/import.ts';
@@ -27,6 +28,7 @@ export default function NewCvScreen() {
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
 
   const hub = useHubState();
+  useUnsaved(!!(profile.trim() || role.trim()), 'Leave this CV?', 'What you wrote here is not saved and will be lost.');
 
   const fill = (imported: Imported) => {
     setProfile((current) => (current.trim() ? `${current.trim()}\n\n${imported.text}` : imported.text));

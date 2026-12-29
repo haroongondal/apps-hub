@@ -17,6 +17,18 @@
         android:name="android.appwidget.provider"
         android:resource="@xml/nexus_widget" />
     </receiver>
+    <!-- A question from Jarvis in AI hub (startActivityForResult only). It opens Stream with the question in the box; nothing is asked without the owner's tap. -->
+    <activity
+      android:name="expo.modules.nexuslinks.android.AskNexusActivity"
+      android:exported="true"
+      android:label="Ask Nexus"
+      android:permission="com.haroon.permission.AUTOPILOT"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight">
+      <intent-filter>
+        <action android:name="com.haroon.pdfeditor.action.ASK_NEXUS" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
     <!-- Read-only shares (health, today) for signed sibling apps; the code checks the caller again. -->
     <provider
       android:name="expo.modules.nexuslinks.android.NexusLinkProvider"

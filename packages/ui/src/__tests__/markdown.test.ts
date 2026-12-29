@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { addressToOpen, columnWidths, linkLabel, parseInline, parseMarkdown, readsRightToLeft, rowLabel, type Block } from '../markdown.ts';
+import { addressToOpen, columnWidths, linkLabel, MAX_CELLS, MAX_COLUMNS, parseInline, parseMarkdown, readsRightToLeft, rowLabel, type Block } from '../markdown.ts';
 
 const plain = (blocks: Block[]) =>
   blocks
@@ -86,6 +86,22 @@ test('a table keeps every cell, also from uneven rows, and names each value for 
   // Without the dashed line, or with another number of columns, it is only text with bars.
   assert.deepEqual(parseMarkdown('a | b\nc | d').map((b) => b.kind), ['text']);
   assert.deepEqual(parseMarkdown('a | b\n---').map((b) => b.kind), ['text', 'rule']);
+});
+
+test('a table too big to draw quickly is shown as its own text, and many small ones do not add up to one', () => {
+  const table = (columns: number, rows: number) => {
+    const line = (x: string) => `|${Array.from({ length: columns }, () => x).join('|')}|`;
+    return [line('h'), line('---'), ...Array.from({ length: rows }, () => line('c'))].join('\n');
+  };
+  const cells = (blocks: Block[]) => blocks.reduce((n, b) => n + (b.kind === 'table' ? b.head.length * (b.rows.length + 1) : 0), 0);
+  assert.deepEqual(parseMarkdown(table(MAX_COLUMNS, 3)).map((b) => b.kind), ['table']);
+  for (const [c, r] of [[MAX_COLUMNS + 1, 1], [200, 200], [4, 1000]] as const) {
+    const src = table(c, r);
+    assert.deepEqual(parseMarkdown(`before\n${src}\n\nafter`), [{ kind: 'text', spans: [{ text: `before\n${src}` }] }, { kind: 'text', spans: [{ text: 'after' }] }], `${c} by ${r}`);
+  }
+  const many = parseMarkdown(Array.from({ length: 300 }, () => table(4, 3)).join('\n\n'));
+  assert.equal(many.length, 300);
+  assert.ok(cells(many) <= MAX_CELLS && cells(many) > MAX_CELLS - 20, `${cells(many)}`);
 });
 
 test('a link carries its real address, and only a plain web address can be opened', () => {

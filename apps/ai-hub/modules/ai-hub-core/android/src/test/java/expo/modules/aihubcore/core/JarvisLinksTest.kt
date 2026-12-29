@@ -9,9 +9,10 @@ import org.junit.Test
 class JarvisLinksTest {
   private val todo = "com.haroon.inflow.action.ADD_TODO"
   private val task = "com.haroon.deputy.action.PROPOSE_TASK"
+  private val question = "com.haroon.pdfeditor.action.ASK_NEXUS"
 
-  @Test fun onlyInflowAndDeputyCanBeStarted() {
-    assertEquals(mapOf(todo to "com.haroon.inflow", task to "com.haroon.deputy"), JarvisLinks.TARGETS.mapValues { it.value.pkg })
+  @Test fun onlyInflowDeputyAndNexusCanBeStarted() {
+    assertEquals(mapOf(todo to "com.haroon.inflow", task to "com.haroon.deputy", question to "com.haroon.pdfeditor"), JarvisLinks.TARGETS.mapValues { it.value.pkg })
     for (a in listOf("com.haroon.strongroom.action.OPEN", "com.haroon.inflow.action.ADD_MEDICINE", "android.intent.action.CALL", "")) assertNull(a, JarvisLinks.plan(a, mapOf("title" to "x")))
   }
 
@@ -29,6 +30,9 @@ class JarvisLinksTest {
   @Test fun extrasTheOtherAppWouldRefuseAreNotSent() {
     for (raw in listOf(emptyMap(), mapOf("title" to "x".repeat(201)), mapOf("title" to 5), mapOf("title" to "x", "extra" to "y"), mapOf("title" to "x", "dueAt" to 1.5))) assertNull("$raw", JarvisLinks.plan(todo, raw))
     assertNull(JarvisLinks.plan(task, mapOf("task" to "x".repeat(301))))
+    assertNull(JarvisLinks.plan(question, mapOf("question" to "x".repeat(301))))
+    assertNull("nothing but the sentence", JarvisLinks.plan(question, mapOf("question" to "x", "send" to true)))
+    assertEquals(mapOf("question" to "What does my lease say?"), JarvisLinks.plan(question, mapOf("question" to "What does my lease say?"))!!.extras)
   }
 
   @Test fun onlyAnOkResultCountsAsDone() {

@@ -4,10 +4,9 @@ PUBLIC repository: no serials, addresses, names, emails, amounts or other owner 
 
 ## Resume prompt
 
-(2026-12-29) You are the lead of the owner's 15-item list in `/Users/outsentia/Documents/apps-hub`. Read
-`/Users/outsentia/Documents/apps-hub-wt/bl-base/docs/handoffs/owner-list-2026-12-29.md` completely first (branch `bl/base`), then `apps-hub-wt/bl-run/rules.md`.
-Trust "Verified facts" and do not redo that work. Keep the session log and current state up to date, and hand off again before the context is full.
-Load `cd-engineering-tools:parallel-agents-coord` before you dispatch agents. Then continue from "Exact next step".
+(2026-12-29) You are the lead of the owner's list of 2026-12-29 in `/Users/outsentia/Documents/apps-hub`. Read `/Users/outsentia/Documents/apps-hub-wt/bl-base/docs/handoffs/owner-list-2026-12-29.md` completely first (branch `bl/base`), then
+`/Users/outsentia/Documents/apps-hub-wt/bl-run/rules.md`. Trust the verified facts and do not redo that work. Follow the same contract: keep the session log and current state up to date, and hand off again before the context is full.
+Load `cd-engineering-tools:parallel-agents-coord` before you dispatch agents. The owner's go for releases (section "Owner's go") still holds for the apps it names. Then continue from "Current state and exact next step".
 
 ## Goal: the owner's words, by lane
 
@@ -134,6 +133,11 @@ Still open: will the owner sign in to the broker app once so the real page names
   AI hub's screen; a newer Store misreads Halo 16; Design Editor's face needs the new Halo.
 - Links rule in Nexus tightened: only addresses in text the AI did not write can be opened (fix running).
 
+- 2026-12-30, 02:50, new chat took over. Clipboard and HomeNet are published too: batch one is complete in the Store. The phone is not visible to adb on this Mac since then, so Store 31 and Clipboard 16 are not installed yet.
+- Strongroom: all seven review findings were already committed (1 f40dd4e18, 2 9741a39da, 3 489080517, 4 9fe6995d3, 5 c1467a741, 6 8b9f35bc4, 7 8a6ce5ee8). Running: the private-window gap (one agent) and the security re-check of 4c1701e7c..9741a39da (one reviewer).
+- Batch two: `pnpm test`, `pnpm typecheck` (`logs/b2-*.log`), then `android-b2.sh` (Nexus, AI hub). Notes and pull request text are ready: `notes/pdf-editor.txt`, `notes/ai-hub.txt`, `pr3.md`.
+- The photo fix runs in the session "Photo fix on up3/design-photos"; it was asked to send its cleared head to this one.
+
 ## Merge plan
 
 Into `bl/base`, in this order: bl/nexus, bl/nexus-memory, up3/nexus-minutes; bl/halo, bl/aod; bl/inflow, then Jarvis release 2 on top; bl/jarvis; bl/strongroom. From the other session, not pushed, from
@@ -153,18 +157,28 @@ Xiaomi's Screenshot app adds itself to the accessibility list for every screensh
 (`closeAccessibility`). It is not the cause. What remains: a forced stop by HyperOS's clean-up after locking, after which Android drops the service; proven for Clipboard on 23 December, likely for Halo. The owner has now
 switched that clean-up off. Halo's new watch says it at once if it happens again.
 
-## Current state and exact next step (23:20)
+## Current state and exact next step (2026-12-29, 23:55; stopped at the owner's word, session limit)
 
-- **Batch one merged:** haroongondal/apps-hub#173, main 3ce463329 ([skip ci]). Releases run from `apps-hub-wt/bl-release` with `bl-run/release.sh` (log `bl-run/logs/release.txt`): halo, deputy, ai-hub,
-  inflow, store, clipboard, netlens. Then update each app through the Store with `up-run/phone-tools/lead/upd.py NAME PACKAGE VERSION` and test.
-- Phone: claimed, unlocked by the owner at 23:07, `helpers.sh` keeps it awake. Never lock it. The Notch stayed on through a lock at 22:57, after the owner switched the clean-up off.
-- **nexus-memory** (bl/nexus-memory): a fresh agent does ten last fixes (five from the data re-check, A to E from the privacy re-check). Then both reviewers look at those commits only; then merge.
-- **jarvis** (bl/jarvis): works on Nexus's Jarvis button and `ask_nexus`; that branch holds bl/nexus-memory already. After its report: review, then merge with Nexus. Release Nexus before the next AI hub.
-- **strongroom** (bl/strongroom): saving while auto-locked, then seven review findings (four important; number 4, a page that moves the menu under the pointer, is in the released extension too). Then a re-check,
-  merge, release of the phone app. The extension needs the owner's Chrome Web Store sign-in: `node tools/webstore/get-refresh-token.mjs`.
-- **Design Editor** waits for up3/design-photos of the other session (its review found sharp small photos offered as blurry; one more round).
-- Waiting for the owner: fingerprint checks (Inflow, Jarvis's private answers, Nexus, Strongroom), about 5 minutes; whether 6,000 characters of a stock message may go to the AI (told, no objection so far).
-- Later: a dated reading of the broker app (page names are in the private notes; tap page names only, never a share's row), mixed answers in Jarvis, a way to mark a reminded bill as paid in Inflow.
+**Released from main b3614977c** (haroongondal/apps-hub#173 and #174, both [skip ci]): Halo 2.1.0 (18), Deputy 2.1.0 (26), AI hub 2.1.0 (13), Inflow 2.1.0 (31). Store 2.0.1 (31) is out too; Clipboard and HomeNet 2.0.1 were still running:
+read `bl-run/logs/release.txt` first; what is missing: `bl-run/release.sh clipboard netlens` (waits longer per address now; the line was slow). Every release raises the version name by itself (owner's rule).
 
-Next: batch two = Nexus, Strongroom, then Design Editor and AI hub again, the same way: merge into bl/base, all tests, phone engine (`bl-run/hall.sh`, then `ht-compare.sh`), Android runs, one squashed commit, private-details check,
-pull request, [skip ci], `release.sh`.
+**On the phone:** Halo, Deputy, AI hub and Inflow at 2.1.0. Still to install: Store 31 and Clipboard 16, with `bl-run/upd-idle.sh NAME PACKAGE VERSION` (waits until nobody touches the phone; Play Protect
+"Scan app" is the documented way). Phone released in coord, helper stopped. Tested: Halo's gallery, add, delete and Undo, battery page; Deputy opens, AI hub is Blocked; all three
+accessibility services stayed on through the updates. Not tested: Jarvis (tile, button, assistant), everything in Inflow, battery alarm, designed faces.
+
+**Needs the owner's fingerprint:** Inflow (upgrade kept rules and totals; category total equals its row; chat through a lock; stock sender), then Jarvis "How much did I send this month?" (Inflow, Settings, Your other apps, switch on
+first), the "use PIN" way, later Nexus and Strongroom.
+
+**Batch two, merged into bl/base but not tested there:** all of Nexus (memories, one chat, Jarvis button, ask_nexus; both reviewers and the link reviewer said ready; last fix 209ee91b8 is tested by its author only). Next: all tests,
+`bl-run/hall.sh` and `ht-compare.sh`, Android runs of pdf-editor-mobile and ai-hub, private-details check, one squashed commit, pull request, [skip ci], release `pdf-editor` BEFORE `ai-hub`.
+
+**Strongroom** (bl/strongroom): the agent was stopped in the middle of its work on the seven review findings and the private-window finding (a waiting sign-up from an incognito window must not be offered in a normal one). Its tree is
+clean at 9741a39da; the private-window finding is not started. Compare `git log 4c1701e7c..` with the seven findings. Then a security re-check of everything after 4c1701e7c. Finding 4 (a page moves the menu under the pointer) is also in the released extension: most urgent.
+The extension needs the owner's Chrome Web Store sign-in: `node tools/webstore/get-refresh-token.mjs`.
+
+**Design Editor** waits for a cleared head of up3/design-photos (now 5565532b3, third review open; that session handed off to a new chat, see `apps-hub-wt/up-base/docs/handoffs/app-upgrade.md`). up3/release-fresh-js needs the
+owner's yes, and after #174 a rebase and tests.
+
+**Small findings:** Halo's theme previews show the real time with a sample date (18 November); a gallery row with two themes draws them wider; in Inflow nothing marks a reminded bill as paid.
+
+**Later:** dated reading of the broker app (private notes: `bl-run/private/broker-app-pages.md`; page names only, never a share's row), mixed answers in Jarvis, battery phases 2 to 4.

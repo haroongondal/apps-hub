@@ -9,6 +9,7 @@ import { itemFile } from '../library/paths';
 import { errorMessage } from '../library/use-library';
 
 import { addNote } from './capture';
+import { IMPORT_LEAVES } from './consent-copy';
 import { importLine, newNotes, parseNotesFile } from './import-notes';
 
 const PAGE = 100;
@@ -35,7 +36,7 @@ async function importNotes(): Promise<string | null> {
     const parsed = parseNotesFile(await picked.text());
     if (!parsed.ok) return parsed.reason;
     const { add, skipped } = newNotes(parsed.texts, await existingNotes());
-    for (const text of add) await addNote(text, parsed.written?.get(text) ?? null);
+    for (const text of add) await addNote(text, null, parsed.written?.get(text) ?? null);
     return importLine(add.length, skipped, parsed.dropped);
   } finally {
     picked.delete();
@@ -57,7 +58,7 @@ export function ImportNotes() {
   };
 
   const start = () =>
-    Alert.alert('Import notes?', 'Each note is added to Nexus like a note you typed, and Nexus then sends its text to AI hub to make it searchable. Notes already here are skipped.', [
+    Alert.alert('Import notes?', IMPORT_LEAVES, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Choose a file', onPress: run },
     ]);

@@ -66,8 +66,9 @@ test('Back leaves at once when the page reports no change, and asks when it repo
   assert.deepEqual(run(() => true), { type: 'changed', changed: true });
   assert.deepEqual(run(undefined), { type: 'changed', changed: true }, 'a page without the check counts as changed');
   const editor = readFileSync(join(import.meta.dirname, '../../app/editor.tsx'), 'utf8');
-  assert.match(editor, /leaveAsk\.current = setTimeout\(\(\) => \{ leaveAsk\.current = null; confirmLeave\(\); \}, LEAVE_ASK_MS\);\s*webRef\.current\?\.injectJavaScript\(ASK_CHANGED\);/);
-  assert.match(editor, /case 'changed':\s*if \(!leaveAsk\.current\) break;\s*clearTimeout\(leaveAsk\.current\);\s*leaveAsk\.current = null;\s*if \(msg\.changed\) confirmLeave\(\);\s*else router\.back\(\);/);
+  // leave.test.ts drives leaveAsker itself.
+  assert.match(editor, /leaveAsker\(\{ askPage: \(\) => webRef\.current\?\.injectJavaScript\(ASK_CHANGED\), confirm: confirmLeave, waitMs: LEAVE_ASK_MS \}\)/);
+  assert.match(editor, /case 'changed':\s*asker\.changed\(msg\.changed\);\s*break;/);
 });
 
 test('Android Back while editing goes the way of the arrow, and closes an open signature sheet first', async () => {

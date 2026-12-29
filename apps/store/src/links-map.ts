@@ -184,11 +184,15 @@ export const ACTION_LINKS: readonly ActionLink[] = [
   },
   {
     kind: 'action', key: 'com.haroon.aihub.action.OPEN_JARVIS', name: 'OPEN_JARVIS', title: 'Open Jarvis over the app you are in, with its Jarvis button',
-    target: 'ai-hub', starters: ['inflow', 'deputy'], asksFirst: false, note: 'Starts to listen as soon as it opens. No text or screen of the app you were in goes with it',
+    target: 'ai-hub', starters: ['inflow', 'deputy', 'pdf-editor'], asksFirst: false, note: 'Starts to listen as soon as it opens. No text or screen of the app you were in goes with it',
   },
   {
     kind: 'action', key: 'com.haroon.halo.action.ADD_FACE', name: 'ADD_FACE', title: "Add a face you designed to Halo's always-on screen",
     target: 'halo', starters: ['design-editor'], asksFirst: true,
+  },
+  {
+    kind: 'action', key: 'com.haroon.pdfeditor.action.ASK_NEXUS', name: 'ASK_NEXUS', title: 'Put the question you asked Jarvis in Nexus',
+    target: 'pdf-editor', starters: ['ai-hub'], asksFirst: true,
   },
   {
     kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again when something it may read changes. No information goes with it',

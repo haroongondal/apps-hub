@@ -68,6 +68,34 @@ export function fillIfBlank(current: string, words: string | null | undefined): 
   return current.trim() ? null : words;
 }
 
+type Mode = 'capture' | 'ask';
+/** Words kept beside the box, with the mode they belong to. `jarvis`: a question from Jarvis; else what was in the box when the owner took other words. */
+export interface Beside {
+  words: string;
+  mode: Mode;
+  jarvis: boolean;
+}
+export interface Box {
+  text: string;
+  mode: Mode;
+  beside: readonly Beside[];
+}
+
+/** A question from Jarvis goes into the box only while it is blank, else beside it, in place of one that still waits there. */
+export function bringQuestion(box: Box, question: string): Box {
+  const beside = box.beside.filter((b) => !b.jarvis && b.words.trim() !== question);
+  if (box.text.trim() && box.text.trim() !== question) return { ...box, beside: [...beside, { words: question, mode: 'ask', jarvis: true }] };
+  return { text: question, mode: 'ask', beside };
+}
+
+/** The owner takes words from beside the box. What was in the box waits there instead, so nothing typed is lost. */
+export function takeBeside(box: Box, at: number): Box {
+  const taken = box.beside[at];
+  if (!taken) return box;
+  const rest = box.beside.filter((b) => b !== taken && b.words !== box.text);
+  return { text: taken.words, mode: taken.mode, beside: box.text.trim() ? [...rest, { words: box.text, mode: box.mode, jarvis: false }] : rest };
+}
+
 // Wave 28: run a button's action so that both a synchronous throw and a rejected promise reach onError.
 // `Promise.resolve(run())` misses a synchronous throw, because run() throws before Promise.resolve is reached.
 export function runCaught(run: () => unknown, onError: (err: unknown) => void): Promise<void> {

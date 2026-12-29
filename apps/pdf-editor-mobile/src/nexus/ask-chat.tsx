@@ -1,7 +1,7 @@
 import { Chat, isProfileQuestion, Questions, type Answer, type ChatTurn, type Knowledge } from '@apps-hub/knowledge-core';
 import { Button, confirmAction, Markdown, Notice, space, Text } from '@apps-hub/ui';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, View, type FlatList } from 'react-native';
 
 import { listCvs } from '../cv/store';
@@ -20,16 +20,16 @@ import { onQueueChange, openKnowledge } from './worker';
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((l) => l());
 
-async function ask(kn: Knowledge, question: string, earlier: readonly ChatTurn[]) {
+async function ask(kn: Knowledge, question: string, earlier: readonly ChatTurn[], withHealth: boolean) {
   const ctx = await askContext(kn.lib.db, listCvs);
-  const reply = await askOnceMore(() => kn.ask(question, { ...ctx, earlier }));
+  const reply = await askOnceMore(() => kn.ask(question, { ...ctx, earlier, withHealth }));
   return { reply, note: isProfileQuestion(question) && !ctx.about?.name ? NAME_NUDGE : null };
 }
 
 let opening: Promise<Chat> | null = null;
 function openChat(): Promise<Chat> {
   if (!opening) {
-    opening = openKnowledge().then((kn) => new Chat(kn, { ask: (question, earlier) => ask(kn, question, earlier), explain: actionError, changed }));
+    opening = openKnowledge().then((kn) => new Chat(kn, { ask: (question, earlier, withHealth) => ask(kn, question, earlier, withHealth), explain: actionError, changed }));
     opening.catch(() => {
       opening = null;
     });
@@ -73,16 +73,14 @@ export function useAskChat(active: boolean) {
       nextRequestId(latest);
     };
   }, [load]);
-  const run = (title: string, work: (chat: Chat) => Promise<unknown>) => void openChat().then(work).catch((err) => Alert.alert(title, errorMessage(err)));
-  return {
-    turns,
-    questions,
-    waiting: turns.some((t) => t.waiting),
-    ask: (question: string) => openChat().then((chat) => chat.ask(question)),
-    retry: (id: number) => run('Could not ask again', (chat) => chat.retry(id)),
-    clear: () => run('Could not start a new chat', (chat) => trackRemoval(chat.clear())),
-  };
+  return { turns, questions, waiting: turns.some((t) => t.waiting), ask: askChat, retry, clear };
 }
+
+const run = (title: string, work: (chat: Chat) => Promise<unknown>) => void openChat().then(work).catch((err) => Alert.alert(title, errorMessage(err)));
+// Outside the hook, so they are the same functions every time and typing redraws no answer (TurnView).
+const askChat = (question: string) => openChat().then((chat) => chat.ask(question));
+const retry = (id: number, withHealth?: boolean) => run('Could not ask again', (chat) => chat.retry(id, withHealth));
+const clear = () => run('Could not start a new chat', (chat) => trackRemoval(chat.clear()));
 
 /** Keeps the newest question in view until its answer comes: the answer then starts where the owner is looking, however long it is. */
 export function useFollow<T>(active: boolean, waiting: boolean) {
@@ -113,13 +111,13 @@ export function LostTurnsView({ lost }: { lost: number }) {
   return <Text tone="muted">{`${lost} answers in a row used something you deleted, changed or took out of Nexus, or followed one that did, so they are gone.`}</Text>;
 }
 
-export function TurnView({ turn, onRetry }: { turn: ChatTurn; onRetry: () => void }) {
+export const TurnView = memo(function TurnView({ turn, onRetry }: { turn: ChatTurn; onRetry: (id: number, withHealth?: boolean) => void }) {
   const open = (c: Answer['citations'][number]) => openCitation(c).catch((err) => Alert.alert('Could not open it', errorMessage(err)));
   return (
     <View style={{ gap: space.sm }}>
       <Text variant="bodyStrong">{turn.question}</Text>
       {turn.error ? (
-        <Notice tone="danger" action={<Button label="Try again" size="sm" variant="secondary" onPress={onRetry} />}>
+        <Notice tone="danger" action={<Button label="Try again" size="sm" variant="secondary" onPress={() => onRetry(turn.id)} />}>
           {turn.error}
         </Notice>
       ) : null}
@@ -130,13 +128,21 @@ export function TurnView({ turn, onRetry }: { turn: ChatTurn; onRetry: () => voi
       ) : null}
       {turn.answer ? <Markdown text={turn.answer.text} openable={turn.answer.links} /> : null}
       {turn.note ? <Text tone="muted">{turn.note}</Text> : null}
+      {turn.answer?.leftOut ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
+          <Text variant="meta" tone="muted">
+            Sent without the health part of this chat.
+          </Text>
+          <Button label="Include it" size="sm" variant="ghost" onPress={() => onRetry(turn.id, true)} accessibilityHint="Asks again and sends the health part of this chat too" />
+        </View>
+      ) : null}
       {turn.answer?.citations.map((c) => (
         <Button key={c.n} label={citationLabel(c)} size="sm" variant="ghost" onPress={() => void open(c)} accessibilityHint="Opens the source" />
       ))}
       {turn.answer ? <TextActions title="Answer" text={() => answerText(turn.question, turn.answer as Answer)} /> : null}
     </View>
   );
-}
+});
 
 /** Under the newest answer. `started`: there is a chat to continue or to clear. `questions`: how many wait for the owner. */
 export function ChatFooter({ started, questions, onClear }: { started: boolean; questions: number; onClear: () => void }) {

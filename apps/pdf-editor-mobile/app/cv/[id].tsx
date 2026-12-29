@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import { IconButton } from '../../src/library/icon-button';
 import { errorMessage } from '../../src/library/use-library';
+import { useUnsaved } from '../../src/library/use-unsaved';
 import { editBody } from '../../src/cv/generate';
 import type { Cv, TemplateId } from '../../src/cv/model';
 import { deleteCv, exportCv, loadCv, saveCv } from '../../src/cv/store';
@@ -21,6 +22,7 @@ export default function CvEditorScreen() {
   const [busy, setBusy] = useState<'ai' | 'export' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  useUnsaved(!!instruction.trim(), 'Leave this CV?', 'The CV is saved. The change you asked for is not made yet and will be lost.');
 
   useEffect(() => {
     void loadCv(id).then((found) => setCv(found ?? null));

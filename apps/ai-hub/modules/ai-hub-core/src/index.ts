@@ -126,7 +126,7 @@ interface JarvisApi {
   unlock(card: number): Promise<{ ok: boolean; message: string | null }>;
   /** One of Inflow's two lists for Jarvis between two times. `locked` without the fingerprint: then nothing was read. */
   readInflow(card: number, share: 'money_total' | 'coming_up', from: number, to: number): Promise<{ status: 'rows'; columns: string[]; rows: unknown[][] } | { status: 'no_answer' | 'not_installed' | 'locked' }>;
-  openApp(app: 'inflow' | 'nexus'): boolean;
+  openApp(app: 'inflow'): boolean;
   openCard(): boolean;
   closeCard(card: number): void;
   /** The app whose Jarvis button opened this card; null for every other way in. */

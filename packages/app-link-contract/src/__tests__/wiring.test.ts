@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { ADD_FACE, ADD_MEDICINE, ADD_TODO, ADD_TODOS, auditManifest, CHANGED_PING, HEALTH_AUTHORITIES, LINK_PERMISSION, LINK_RECEIPT, OPEN_JARVIS, PROPOSE_TASK, SIBLING_PACKAGES } from '../index.ts';
+import { ASK_NEXUS, ADD_FACE, ADD_MEDICINE, ADD_TODO, ADD_TODOS, auditManifest, CHANGED_PING, HEALTH_AUTHORITIES, LINK_PERMISSION, LINK_RECEIPT, OPEN_JARVIS, PROPOSE_TASK, SIBLING_PACKAGES } from '../index.ts';
 import type { Action, ExtraSpec } from '../index.ts';
 
 const repo = path.resolve(import.meta.dirname, '../../../..');
@@ -27,7 +27,7 @@ const APPS: Record<string, string> = {
   store: 'store',
 };
 const PACKAGES: Record<string, string> = { ...SIBLING_PACKAGES, store: 'com.haroon.store' };
-const ACTIONS: Action<Record<string, ExtraSpec>>[] = [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT, ADD_FACE, OPEN_JARVIS];
+const ACTIONS: Action<Record<string, ExtraSpec>>[] = [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT, ADD_FACE, OPEN_JARVIS, ASK_NEXUS];
 const SKIP = new Set(['node_modules', 'build', '.gradle', '.cxx', 'ios', '__tests__', 'test', 'androidTest', '.expo', 'dist']);
 
 function walk(dir: string, keep: (name: string) => boolean, out: string[] = []): string[] {
@@ -112,9 +112,9 @@ function reaches(id: string): { reads: Set<string>; starts: Set<string> } {
 test('the scan finds the links it should (guards the source walk itself)', () => {
   assert.deepEqual([...reaches('halo').reads].sort(), ['deputy', 'inflow', 'netlens', 'open-tunnel']);
   assert.deepEqual([...reaches('pdf-editor').reads].sort(), ['clipboard', 'deputy', 'inflow']);
-  assert.deepEqual([...reaches('pdf-editor').starts].sort(), ['deputy', 'inflow']);
+  assert.deepEqual([...reaches('pdf-editor').starts].sort(), ['ai-hub', 'deputy', 'inflow']);
   assert.deepEqual([...reaches('ai-hub').reads], ['inflow'], 'Jarvis reads Inflow and no other app');
-  assert.deepEqual([...reaches('ai-hub').starts].sort(), ['deputy', 'inflow']);
+  assert.deepEqual([...reaches('ai-hub').starts].sort(), ['deputy', 'inflow', 'pdf-editor']);
   assert.deepEqual([...reaches('inflow').reads].sort(), ['deputy', 'netlens', 'open-tunnel', 'pdf-editor', 'strongroom']);
   assert.ok(manifests('inflow').some((f) => f.includes('ai-hub-client')), 'the app manifests include a linked workspace package');
 });
@@ -300,7 +300,7 @@ test('every Kotlin copy of an action extras spec, sender or receiver, equals the
     'pdf-editor com.haroon.inflow.action.ADD_TODO', 'inflow com.haroon.inflow.action.ADD_TODO', 'pdf-editor com.haroon.inflow.action.ADD_TODOS', 'inflow com.haroon.inflow.action.ADD_TODOS',
     'pdf-editor com.haroon.inflow.action.ADD_MEDICINE',
     'inflow com.haroon.inflow.action.ADD_MEDICINE', 'pdf-editor com.haroon.inflow.action.LINK_RECEIPT', 'inflow com.haroon.inflow.action.LINK_RECEIPT',
-    'ai-hub com.haroon.deputy.action.PROPOSE_TASK', 'ai-hub com.haroon.inflow.action.ADD_TODO']) {
+    'ai-hub com.haroon.deputy.action.PROPOSE_TASK', 'ai-hub com.haroon.inflow.action.ADD_TODO', 'ai-hub com.haroon.pdfeditor.action.ASK_NEXUS', 'pdf-editor com.haroon.pdfeditor.action.ASK_NEXUS']) {
     assert.ok(seen.includes(s), `no spec found for ${s}`);
   }
 });
@@ -333,9 +333,9 @@ test('every app that reads a share asks AppLinkTarget.trustedProvider, and every
   assert.match(kotlin('store').map(read).join('\n'), /AppLinkTarget\.trustedProvider\(/);
 });
 
-test('the Jarvis button is in Inflow and Deputy alone, one shared part opened one shared way, and never in Strongroom', () => {
+test('the Jarvis button is in Inflow, Deputy and Nexus alone, one shared part opened one shared way, and never in Strongroom', () => {
   const manifestText = (id: string) => manifests(id).map((f) => uncomment(read(f))).join('\n');
-  assert.deepEqual(Object.keys(APPS).filter(usesJarvisLink).sort(), ['deputy', 'inflow']);
+  assert.deepEqual(Object.keys(APPS).filter(usesJarvisLink).sort(), ['deputy', 'inflow', 'pdf-editor']);
   for (const id of Object.keys(APPS)) {
     assert.equal((code(id).match(/<JarvisButton jarvis=\{jarvisLink\} \/>/g) ?? []).length, usesJarvisLink(id) ? 1 : 0, `${id}: one button`);
     if (id !== 'ai-hub') assert.ok(!code(id).includes(OPEN_JARVIS.name) && !manifestText(id).includes(OPEN_JARVIS.name), `${id} opens Jarvis past ai-hub-client`);

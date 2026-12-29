@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { LAUNCHER_SHORTCUTS, shortcutCapture, WIDGET_LINKS } from '../nexus/shortcuts.ts';
+import { JARVIS_LINK, LAUNCHER_SHORTCUTS, shortcutCapture, WIDGET_LINKS } from '../nexus/shortcuts.ts';
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8');
 const MAIN = '../../android/app/src/main/';
@@ -11,10 +11,11 @@ const xml = read(`${MAIN}res/xml/shortcuts.xml`);
 const shortcuts = [...xml.matchAll(/<shortcut\b([\s\S]*?)<\/shortcut>/g)].map((m) => m[1]);
 const attr = (block: string, name: string) => block.match(new RegExp(`android:${name}="([^"]*)"`))?.[1];
 
-test('only the two exact capture values act; anything else is ignored', () => {
+test('only the four exact capture values act; anything else is ignored', () => {
   assert.equal(shortcutCapture('note'), 'note');
   assert.equal(shortcutCapture('voice'), 'voice');
   assert.equal(shortcutCapture('ask'), 'ask');
+  assert.equal(shortcutCapture('jarvis'), 'jarvis');
   assert.equal(shortcutCapture(['voice', 'note']), 'voice');
   for (const v of [undefined, '', 'Voice', 'record', 'voice ', 'meeting', []]) assert.equal(shortcutCapture(v), null, String(v));
 });
@@ -109,4 +110,30 @@ test('every widget button carries a link the trampoline forwards, and Scan and A
   const provider = read('../../modules/nexus-links/android/src/main/java/expo/modules/nexuslinks/android/NexusWidget.kt');
   assert.match(provider, /setClassName\(context, SHORTCUT_ACTIVITY\)/);
   assert.match(provider, /SHORTCUT_ACTIVITY = "expo\.modules\.audiochunks\.android\.ShortcutActivity"/);
+});
+
+// ASK_NEXUS (packages/app-link-contract): Jarvis in AI hub hands over a question.
+const LINKS = '../../modules/nexus-links/android/src/main/';
+
+test("Jarvis's way in: AI hub alone, checked twice, its one extra checked, and the question waits in memory, never in the link", () => {
+  const manifest = read(`${LINKS}AndroidManifest.xml`);
+  const tag = manifest.match(/<activity\s+android:name="expo\.modules\.nexuslinks\.android\.AskNexusActivity"[\s\S]*?<\/activity>/)?.[0] ?? '';
+  assert.match(tag, /android:exported="true"/);
+  assert.match(tag, /android:permission="com\.haroon\.permission\.AUTOPILOT"/);
+  assert.doesNotMatch(tag, /launchMode|<data\b|BROWSABLE/);
+  const code = (f: string) => read(`${LINKS}java/expo/modules/nexuslinks/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const activity = code('android/AskNexusActivity.kt');
+  const at = (s: string) => {
+    assert.ok(activity.includes(s), s);
+    return activity.indexOf(s);
+  };
+  assert.ok(at('if (!AppLinkActivityCaller.allowed(this)) return') < at('if (callingPackage != SiblingPackages.AI_HUB) return'));
+  assert.ok(at('if (callingPackage != SiblingPackages.AI_HUB) return') < at('AskNexus.question('));
+  assert.ok(at('AskNexus.question(') < at('QuestionInbox.put(question)'));
+  assert.ok(at('QuestionInbox.put(question)') < at('startActivity('));
+  assert.match(activity, /Intent\(Intent\.ACTION_VIEW, Uri\.parse\(AskNexus\.OPENS\)\)\s*\.setClassName\(this, "\$packageName\.MainActivity"\)/);
+  assert.doesNotMatch(activity, /putExtra\("question"|CLEAR_TASK/);
+  assert.equal(code('core/AskNexus.kt').match(/const val OPENS = "([^"]*)"/)?.[1], JARVIS_LINK);
+  assert.equal(shortcutCapture(new URLSearchParams(JARVIS_LINK.split('?')[1]).get('capture') ?? undefined), 'jarvis');
+  assert.match(code('NexusLinksModule.kt'), /Function\("takeQuestion"\) \{ QuestionInbox\.take\(\) \}/);
 });

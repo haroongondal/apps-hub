@@ -35,6 +35,12 @@ object JarvisLinks {
         "ref" to ExtraSpec(ExtraType.LONG),
       ),
     ),
+    "com.haroon.pdfeditor.action.ASK_NEXUS" to Target(
+      SiblingPackages.NEXUS,
+      mapOf(
+        "question" to ExtraSpec(ExtraType.STRING, max = 300, required = true),
+      ),
+    ),
   )
 
   data class Start(val pkg: String, val extras: Map<String, Any>)

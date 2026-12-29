@@ -44,6 +44,8 @@ export interface NexusLinksModule {
   randomHex(bytes: number): string;
   /** Whether the phone itself has a connection (a VPN alone does not count). Null: it could not be checked, which is not a yes. */
   isOnline(): boolean | null;
+  /** The question Jarvis handed over, once; null when none waits. */
+  takeQuestion(): string | null;
   /** Redraws the home-screen widget from files/widget.json, if one is placed. */
   refreshWidget(): void;
 }

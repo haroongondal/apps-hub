@@ -59,7 +59,7 @@ export function eligibleSql(f: Pick<AskFilters, 'scopes' | 'since' | 'until'>): 
 // Question words that would match nearly every item. English, Roman Urdu and Urdu; small on purpose.
 const STOP = new Set(
   [
-    'a an and any are about as at be by can did do does for from give had has have how i if in is it its me much many my of on or show so tell that the there this to was were what when where which who whom why will with you your',
+    'a am an and any are about as at be by can did do does for from give had has have how i if in is it its me much many my of on or show so tell that the there this to was were what when where which who whom why will with you your',
     'aur bhi hai hain ho ka ke ki kia kis kitna kitne kitni ko kya kab kahan kaun koi kuch mein main mera mere meri meray ne nahi par pe se tha thi tum wala wali ya batao bataen',
     'اور بھی ہے ہیں کا کے کی کیا کب کہاں کون کو کتنا کتنی کتنے میں میرا میری میرے نے نہیں پر سے تھا تھی یا',
   ]
@@ -70,11 +70,10 @@ const STOP = new Set(
 export const MAX_TERMS = 8;
 
 /** The words of the question worth looking up, folded like the Library index; at most MAX_TERMS. */
-export function askTerms(question: string): string[] {
-  return searchTokens(question)
-    .filter((t) => !STOP.has(t) && [...t].length >= 2)
-    .slice(0, MAX_TERMS);
-}
+export const askTerms = (question: string): string[] => searchTokens(question).filter(counts).slice(0, MAX_TERMS);
+const counts = (t: string) => !STOP.has(t) && [...t].length >= 2;
+/** All of them, in the form `words` gives. */
+export const contentWords = (question: string): string[] => searchTokens(question).filter(counts).flatMap(words);
 
 // For matching inside one chunk: the index's fold, then accents and Arabic marks off, so both sides compare the same way.
 const fold = (s: string) => normalizeForSearch(s).toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '');

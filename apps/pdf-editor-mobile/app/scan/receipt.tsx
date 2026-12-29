@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { IconButton } from '../../src/library/icon-button';
 import { itemFile } from '../../src/library/paths';
+import { useUnsaved } from '../../src/library/use-unsaved';
 import { readDebits, startLink } from '../../src/links/readers';
 import { ai, aiReady, hubState } from '../../src/nexus/ai';
 import { RECEIPT_START } from '../../src/nexus/consent-copy';
@@ -31,6 +32,8 @@ export default function ReceiptScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [phase, setPhase] = useState<Phase>({ kind: 'start' });
   const [fields, setFields] = useState<Fields>({ amount: '', date: '', merchant: '', warrantyEnd: '' });
+  const [edited, setEdited] = useState(false);
+  useUnsaved(edited && phase.kind === 'ready', 'Leave this receipt?', 'The scan is saved. What you corrected here is not and will be lost.');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState<'match' | 'remind' | 'link' | null>(null);
   const [reminded, setReminded] = useState<string | null>(null);
@@ -70,6 +73,7 @@ export default function ReceiptScreen() {
       if (result.kind !== 'ready') return setPhase(result);
       const { amountMinor, date, merchant, warrantyEnd } = result.receipt;
       setFields({ amount: amountText(amountMinor), date, merchant, warrantyEnd: warrantyEnd ?? '' });
+      setEdited(false);
       setPhase({ kind: 'ready' });
     } catch (err) {
       const failure = readFailure(err);
@@ -79,6 +83,7 @@ export default function ReceiptScreen() {
   };
 
   const edit = (key: keyof Fields) => (value: string) => {
+    setEdited(true);
     setFields((f) => ({ ...f, [key]: value }));
     setOutcome(null);
     setReminded(null);

@@ -1,4 +1,4 @@
-import type { Item } from '@apps-hub/library-core';
+import type { Item, SqlPort } from '@apps-hub/library-core';
 import { AudioChunks } from 'audio-chunks';
 import { File } from 'expo-file-system';
 import { PdfScan } from 'pdf-scan';
@@ -13,7 +13,7 @@ import { dueAfterEdit, sameDay } from './due';
 import { captureTitle, noteTitle } from './labels';
 import type { AudioExt } from './share-intake';
 import { refreshTodayShare } from './today-share';
-import { enqueue } from './worker';
+import { enqueue, openKnowledge } from './worker';
 
 // Files first, row second: a crash in between leaves a directory the start-up sweep removes.
 async function addItem(
@@ -23,6 +23,7 @@ async function addItem(
   body?: string,
   saved?: () => void,
   id = newId(),
+  also?: (tx: SqlPort, id: string) => Promise<unknown>,
 ): Promise<Item> {
   const lib = await openLibrary();
   const dir = itemDir(id);
@@ -30,7 +31,7 @@ async function addItem(
   let item: Item;
   try {
     await write(id);
-    item = await lib.createItem({ id, kind, title, sizeBytes: dirSize(id), body });
+    item = await lib.createItem({ id, kind, title, sizeBytes: dirSize(id), body }, also);
   } catch (error) {
     dir.delete();
     throw error;
@@ -40,9 +41,14 @@ async function addItem(
   return item;
 }
 
-/** `written`: the day the words are from, when that is known. */
-export const addNote = (text: string, written: number | null = null) =>
-  addItem(
+/**
+ * `by`: 'me' only for a note typed here, 'shared' for a text another app sent, whose "I" is somebody else. Saved in the same write as the
+ * note; left out (an import), or when Nexus could not open, nobody knows, and it asks before it learns anything from the note.
+ * `written`: the day the words are from, when that is known.
+ */
+export async function addNote(text: string, by: 'me' | 'shared' | null, written: number | null = null): Promise<Item> {
+  const kn = by && (await openKnowledge().catch((err) => void console.warn('Who wrote the note is not kept', err)));
+  return addItem(
     'note',
     noteTitle(text),
     (id) => {
@@ -50,11 +56,15 @@ export const addNote = (text: string, written: number | null = null) =>
       if (written !== null) setWritten(id, written);
     },
     text,
+    undefined,
+    undefined,
+    kn && by ? (tx, id) => kn.setNoteAuthor(id, by, tx) : undefined,
   );
+}
 
 /** A thought typed just now: a deadline in it ("by Friday") becomes its due date. Shared and imported text is older than today, so it never does. */
 export async function captureNote(text: string): Promise<Item> {
-  const item = await addNote(text, Date.now());
+  const item = await addNote(text, 'me', Date.now());
   await followDeadline(item.id, '', text, true);
   return item;
 }

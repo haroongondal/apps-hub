@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -338,4 +340,12 @@ test('control characters other than tab, line feed and carriage return are remov
   const e = one({ text: `a${bad.join('')}b\tc\nd` }) as { kind: string; text: string };
   assert.equal(e.kind, 'note');
   assert.equal(e.text, 'ab\tc\nd');
+});
+
+test('only a note typed in Nexus is marked as the owner’s own words, in the write that makes it', () => {
+  const read = (file: string) => readFileSync(path.join(import.meta.dirname, '../nexus', file), 'utf8');
+  assert.match(read('share-inbox.ts'), /addNote: \(text\) => addNote\(text, 'shared'\)/);
+  assert.match(read('capture.ts'), /addNote\(text, 'me', Date\.now\(\)\)/);
+  assert.match(read('import-settings.tsx'), /addNote\(text, null, parsed/);
+  assert.match(read('capture.ts'), /sizeBytes: dirSize\(id\), body \}, also\);/);
 });
