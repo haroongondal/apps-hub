@@ -134,6 +134,16 @@ class AskChatTest {
     assertTrue(user(0).contains("\"categories\":[\"Health\"]"))
   }
 
+  // The plan for "this month" runs to its last day; the answer says "1 to 27 December", so the line under it must too.
+  @Test fun theDatesUnderAnAnswerEndTodayWhenThePlanRunsPastIt() {
+    fun plan(from: String, to: String, money: Boolean) = """{"from":"$from","to":"$to","apps":[],"money":$money${if (money) ""","total":{"direction":"out","categories":[],"name":null,"by":"none"}""" else ""}}"""
+    for (money in listOf(true, false)) {
+      assertEquals(now, ask("How much did I spend?", emptyList(), plan("2026-12-01", "2026-12-31", money)).to)
+      assertEquals("days already over stay as they are", at("2026-12-11T00:00") - 1, ask("How much did I spend?", emptyList(), plan("2026-12-01", "2026-12-10", money)).to)
+      assertEquals("so do days still to come", at("2027-02-01T00:00") - 1, ask("How much did I spend?", emptyList(), plan("2027-01-01", "2027-01-31", money)).to)
+    }
+  }
+
   // Privacy rule 2: what an answer was made from may have been kept back or deleted since.
   @Test fun anAnswerGoesAgainOnlyWhileEverythingItWasMadeFromMayStillBeSent() {
     val first = ask("When is dinner?", emptyList())

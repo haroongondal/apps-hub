@@ -140,7 +140,7 @@ object AskMoney {
   /** "1 to 27 December 2026": the days covered, up to today when the dates run past it. */
   private fun dates(plan: AskPlan, now: Long, zone: ZoneId): String {
     val first = date(plan.from, zone)
-    val last = date(if (now in plan.from..plan.to) now else plan.to, zone)
+    val last = date(plan.shownTo(now), zone)
     return when {
       first == last -> DAY.format(first)
       first.year == last.year && first.month == last.month -> "${first.dayOfMonth} to ${DAY.format(last)}"

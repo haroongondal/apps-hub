@@ -47,7 +47,7 @@ class AskRun(
     // A sum is worked out and worded here, from the Money tab's own numbers. The AI only said which one, and never sees the result.
     if (plan.money && (plan.sum || AskMoney.asksForSum(question))) {
       val (answer, counted) = AskMoney.answer(question, plan, ledger(plan.from, plan.to), t, zone, turns.map { it.question })
-      return AskReply(answer, null, plan.from, plan.to, 0, counted, searched)
+      return AskReply(answer, null, plan.from, plan.shownTo(t), 0, counted, searched)
     }
     if (capReached()) return AskReply(null, AiRun.CAP_REACHED)
     // A package the plan made up is not an app of ours; if none is left, the whole range is searched.
@@ -70,6 +70,6 @@ class AskRun(
     val own = AskSources(sentItems.map { it.id }.toSet(), sentTxns.flatMap { it.items }.toSet(), h != null, checked = plan.money)
     // A payment with no message behind it could not be followed, so an answer made with one is never sent again.
     val sources = if (passed && sentTxns.all { it.items.isNotEmpty() }) own.with(earlier.sources).with(searched.sources) else null
-    return AskReply(if (passed) text else Ask.UNCHECKED, null, plan.from, plan.to, sentItems.size, sentTxns.size, searched, sources)
+    return AskReply(if (passed) text else Ask.UNCHECKED, null, plan.from, plan.shownTo(t), sentItems.size, sentTxns.size, searched, sources)
   }
 }

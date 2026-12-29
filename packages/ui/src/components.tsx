@@ -17,6 +17,8 @@ import {
   TextInput,
   View,
   type AccessibilityState,
+  type KeyboardMetrics,
+  type LayoutChangeEvent,
   type StyleProp,
   type TextInputProps,
   type TextProps as RNTextProps,
@@ -27,6 +29,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fieldAccessibilityHint, hasControl, maxFontScaleFor, slopFor, stacksTrailing } from './a11y.ts';
+import { keyboardLift } from './keyboard.ts';
 import { hasArabicScript, lineHeightFor, textOfChildren } from './script.ts';
 import { useTheme } from './theme.tsx';
 import { fonts, radius, space, switchColors, touch, type, type Palette, type Tone, type TypeVariant } from './tokens.ts';
@@ -83,6 +86,29 @@ export function useAnnounce(message: string | null | undefined) {
   }, [message]);
 }
 
+/** Where the keyboard is while it is open, else null. */
+function useKeyboard(active = true): KeyboardMetrics | null {
+  const [keyboard, setKeyboard] = useState<KeyboardMetrics | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      Keyboard.scheduleLayoutAnimation(e); // iOS: moves along with the keyboard
+      setKeyboard(e.endCoordinates);
+    });
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => {
+      Keyboard.scheduleLayoutAnimation(e);
+      setKeyboard(null);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      setKeyboard(null);
+    };
+  }, [active]);
+  return keyboard;
+}
+
 export interface ScreenProps {
   children: ReactNode;
   scroll?: boolean;
@@ -92,13 +118,20 @@ export interface ScreenProps {
   scrollRef?: Ref<ScrollView>;
 }
 
+/** Ends at the top of the keyboard while it is open, so a bar at the bottom and the field being typed in stay in view. */
 export function Screen({ children, scroll, refreshing, onRefresh, style, scrollRef }: ScreenProps) {
   const { c, scheme } = useTheme();
   const insets = useSafeAreaInsets();
+  // Edge-to-edge Android doesn't shrink the window for the keyboard, whatever adjustResize says. Not React Native's KeyboardAvoidingView:
+  // when the keyboard closes on Android it leaves a gap as high as the system bars on a screen without a tab bar.
+  const keyboard = useKeyboard();
+  const [bottom, setBottom] = useState(0);
+  const onLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => setBottom(layout.y + layout.height);
+  const paddingBottom = keyboardLift(bottom, keyboard?.screenY);
   const bar = <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />;
   if (scroll) {
     return (
-      <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <View onLayout={onLayout} style={{ flex: 1, backgroundColor: c.bg, paddingBottom }}>
         {bar}
         <ScrollView
           ref={scrollRef}
@@ -116,7 +149,7 @@ export function Screen({ children, scroll, refreshing, onRefresh, style, scrollR
     );
   }
   return (
-    <View style={[{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }, style]}>
+    <View onLayout={onLayout} style={[{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top, paddingBottom }, style]}>
       {bar}
       {children}
     </View>
@@ -497,9 +530,11 @@ export interface TabBarProps<K extends string> {
   onChange: (key: K) => void;
 }
 
+/** Hidden while the keyboard is open: where the phone does shrink the window, it would float above the keyboard. */
 export function TabBar<K extends string>({ tabs, value, onChange }: TabBarProps<K>) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  if (useKeyboard()) return null;
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingBottom: insets.bottom }}>
       {tabs.map((t) => {
@@ -634,19 +669,8 @@ export interface SheetProps {
 export function Sheet({ visible, onClose, title, doneLabel = 'Done', onDone, children }: SheetProps) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const [keyboard, setKeyboard] = useState(0);
   // A Modal is its own window, so the activity's keyboard resize doesn't reach it: lift the sheet by hand.
-  useEffect(() => {
-    if (!visible) return;
-    const ios = Platform.OS === 'ios';
-    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setKeyboard(e.endCoordinates.height));
-    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(0));
-    return () => {
-      show.remove();
-      hide.remove();
-      setKeyboard(0);
-    };
-  }, [visible]);
+  const keyboard = useKeyboard(visible)?.height ?? 0;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => onClose()} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
