@@ -15,6 +15,7 @@ import com.facebook.react.defaults.DefaultReactNativeHost
 
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ReactNativeHostWrapper
+import expo.modules.aihubcore.android.JarvisButton
 
 class MainApplication : Application(), ReactApplication {
 
@@ -47,6 +48,7 @@ class MainApplication : Application(), ReactApplication {
     }
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
+    JarvisButton.sync(this)
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

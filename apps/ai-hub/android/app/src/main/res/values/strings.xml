@@ -1,3 +1,5 @@
 <resources>
   <string name="app_name">AI hub</string>
+  <string name="jarvis">Jarvis</string>
+  <string name="jarvis_long">Ask Jarvis</string>
 </resources>

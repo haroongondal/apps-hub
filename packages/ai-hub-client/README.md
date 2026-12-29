@@ -60,6 +60,15 @@ try {
 
 Native code can use the Kotlin `AiHubClient` directly (`expo.modules.aihubclient.AiHubClient`): `submit(requestJson, attachmentFile)` is a suspend function that returns the hub's reply JSON or throws `AiHubException(kind, message)`. Cancelling the coroutine cancels the request at the hub. It binds the hub for each call and unbinds after, so an idle app does not keep the hub running.
 
+## The Jarvis button
+
+`jarvisLink` is what `JarvisButton` in `@apps-hub/ui` needs: `<Header title="…" trailing={<JarvisButton jarvis={jarvisLink} />} />`, on the app's first screen.
+
+- `ready()` asks Android one question, whether AI hub has its screen for `com.haroon.aihub.action.OPEN_JARVIS`. AI hub is not started or bound for it. The answer is no while AI hub is missing, too old or has no Groq key, because AI hub switches that screen off then.
+- `open()` starts that screen over the app, after the same check: one screen, exported, behind `com.haroon.permission.AUTOPILOT`, in a package signed like this app.
+- Neither takes an argument and the start has no extras, so no text, item or name of the app goes along. AI hub sees which app asked, keeps that in memory for "Back to Inflow", and sends it nowhere.
+- The app's manifest must hold `com.haroon.permission.AUTOPILOT`, and AI hub's `JarvisLinks.BUTTONS` must list the app. Never Strongroom (`wiring.test.ts` in app-link-contract).
+
 ## Limits (checked before anything is sent)
 
 | Limit | Value |

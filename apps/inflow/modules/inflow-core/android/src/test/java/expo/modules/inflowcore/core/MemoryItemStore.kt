@@ -156,6 +156,16 @@ class MemoryItemStore : ItemStore, AiStore, BackfillStore, AutopilotItems {
 
   override fun enabledSince(): Long? = meta[AiMeta.SINCE]?.toLongOrNull()
 
+  /** stock_senders: the sender keys the owner marked. */
+  val stockSenders = mutableSetOf<String?>()
+  val heldMoney = linkedMapOf<Long, AiMoney>()
+
+  override fun hold(itemId: Long, money: AiMoney): Boolean {
+    if (items.values.firstOrNull { it.id == itemId }?.capture?.senderKey !in stockSenders) return false
+    heldMoney[itemId] = money
+    return true
+  }
+
   // Mirrors SqlItemStore.queued: the same conditions, evaluated now.
   override fun queued(limit: Int, fastOnly: Boolean): List<AiInput> {
     val since = enabledSince() ?: return emptyList()

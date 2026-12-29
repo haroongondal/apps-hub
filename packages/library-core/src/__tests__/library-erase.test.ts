@@ -76,3 +76,43 @@ test('one source item deleted, and a source item rewritten, keep no old words in
     done();
   }
 });
+
+test('a read that is open at the time does not fail the delete, and the words still leave the disk', async () => {
+  const { lib, raw, onDisk, done } = await openFileLibrary();
+  try {
+    const item = await lib.createItem({ kind: 'note', title: 'Passport', body: `number ${SECRET}` });
+    let reading = true;
+    const exec = raw.exec.bind(raw);
+    // What SQLite answers to a checkpoint while a statement of the same connection is still being read.
+    raw.exec = (sql) => {
+      if (reading && sql.includes('wal_checkpoint')) throw new Error('database table is locked');
+      return exec(sql);
+    };
+    await lib.deleteItem(item.id);
+    assert.deepEqual(await lib.allIds(), new Set());
+    assert.match(onDisk(), new RegExp(SECRET)); // not yet: the read is still open
+    reading = false;
+    for (let i = 0; i < 100 && onDisk().includes(SECRET); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.doesNotMatch(onDisk(), new RegExp(SECRET));
+  } finally {
+    done();
+  }
+});
+
+test('words a delete could not clear before the app closed leave the disk at the next start', async () => {
+  const { lib, raw, onDisk, done } = await openFileLibrary();
+  try {
+    const item = await lib.createItem({ kind: 'note', title: 'Passport', body: `number ${SECRET}` });
+    const exec = raw.exec.bind(raw);
+    raw.exec = (sql) => {
+      if (sql.includes('wal_checkpoint')) throw new Error('database table is locked');
+      return exec(sql);
+    };
+    await lib.deleteItem(item.id);
+    // The first Library never gets through, as if the app was closed; the next start has its own, working connection.
+    await Library.open(serialPort({ ...raw, exec }), { now: () => 1, newId: () => 'x' });
+    assert.doesNotMatch(onDisk(), new RegExp(SECRET));
+  } finally {
+    done();
+  }
+});

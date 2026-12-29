@@ -37,6 +37,15 @@ class HubTrustTest {
     assertEquals(Kinds.NOT_ALLOWED, kind(services = listOf(real, real.copy(name = "expo.modules.aihubcore.android.Other"))))
   }
 
+  @Test fun theJarvisButtonShowsOnlyForAiHubsOwnGuardedScreen() {
+    val screen = HubService("com.haroon.aihub", "com.haroon.aihub.JarvisLinkActivity", "com.haroon.permission.AUTOPILOT", true)
+    assertEquals(screen, HubTrust.jarvisScreen(sameSigner = true, listOf(screen)))
+    assertNull("missing, too old, or no Groq key", HubTrust.jarvisScreen(true, emptyList()))
+    assertNull("another signer", HubTrust.jarvisScreen(false, listOf(screen)))
+    for (bad in listOf(screen.copy(permission = null), screen.copy(permission = HubTrust.PERMISSION), screen.copy(exported = false), screen.copy(pkg = "com.evil.aihub"))) assertNull("$bad", HubTrust.jarvisScreen(true, listOf(bad)))
+    assertNull("two answer", HubTrust.jarvisScreen(true, listOf(screen, screen.copy(name = "x.Other"))))
+  }
+
   @Test fun theConnectedComponentMustBeTheResolvedOneAndSignedLikeUs() {
     assertTrue(HubTrust.connectedIsTrusted(real, real.pkg, real.name, sameSigner = true))
     assertFalse(HubTrust.connectedIsTrusted(real, real.pkg, real.name, sameSigner = false))

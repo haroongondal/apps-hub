@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appLine, clockText, formatCount, jobCountsText, keyHealthText, keysUnreadable, periodText, lastUsedText, plainError, requestText, servicesFor, tokensText, usageText } from '../format.ts';
+import { appLine, clockText, formatCount, jobCountsText, keyHealthText, keysUnreadable, periodText, lastUsedText, plainError, recentRows, requestText, servicesFor, tokensText, usageText } from '../format.ts';
 
 test('formatCount shortens thousands and millions', () => {
   assert.equal(formatCount(0), '0');
@@ -78,9 +78,9 @@ test('requestText says why a request failed: kind, HTTP status and whether the o
   );
   assert.equal(
     requestText({ job: 'embed', service: 'gemini', time, error: 'server', code: 200, detail: 'fields data, data 1 of 8 texts' }, now),
-    'Embeddings with Gemini failed just now: service error (HTTP 200), fields data, data 1 of 8 texts',
+    'Search with Gemini failed just now: service error (HTTP 200), fields data, data 1 of 8 texts',
   );
-  assert.equal(requestText({ job: 'embed', service: 'gemini', time, error: 'offline' }, now), 'Embeddings with Gemini failed just now: no connection');
+  assert.equal(requestText({ job: 'embed', service: 'gemini', time, error: 'offline' }, now), 'Search with Gemini failed just now: no connection');
   assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'dropped' }, now), 'Chat with Groq failed just now: connection lost');
   assert.equal(requestText({ job: 'chat', service: 'groq', time, error: 'something_new' }, now), 'Chat with Groq failed just now: unexpected error');
   assert.equal(requestText({ job: 'chat', service: 'groq', time: now - 5 * 60_000, error: 'timeout' }, now), 'Chat with Groq failed 5 min ago: timed out');
@@ -111,7 +111,7 @@ test('jobCountsText and periodText count by job in plain words', () => {
   assert.equal(periodText({ ...base, byJob: {} }), 'No calls');
   assert.equal(
     periodText({ ...base, calls: 3, byJob: { embed: { ...base, calls: 2, texts: 40 }, chat: { ...base, calls: 1, inputTokens: 5, outputTokens: 1 } } }),
-    'Chat 1 call, 5 in, 1 out. Embeddings 2 calls, 40 texts',
+    'Chat 1 call, 5 in, 1 out. Search 2 calls, 40 texts',
   );
 });
 
@@ -127,4 +127,14 @@ test('an app row counts requests in plain words; tokens have their own text for 
   assert.doesNotMatch(appLine(used, now), /token/);
   assert.equal(appLine({ ...used, calls: 0, lastUsed: 0, today: base, last30: base }, now), 'No requests yet.');
   assert.equal(tokensText(used), '12 calls, 3.4k tokens in, 1.2k out.\nToday: Chat 1 call, 5 in, 1 out.\nLast 30 days: Chat 9 calls, 50 in, 10 out.');
+});
+
+test('recent requests show the five newest; See all shows the rest and Show fewer closes them', () => {
+  const list = [1, 2, 3, 4, 5, 6, 7];
+  assert.deepEqual(recentRows([], false), { first: [], rest: [], toggle: null });
+  assert.deepEqual(recentRows(list.slice(0, 5), false), { first: [1, 2, 3, 4, 5], rest: [], toggle: null });
+  // Left open while the list shrank: nothing to toggle.
+  assert.deepEqual(recentRows([1], true), { first: [1], rest: [], toggle: null });
+  assert.deepEqual(recentRows(list, false), { first: [1, 2, 3, 4, 5], rest: [], toggle: { title: 'See all 7', subtitle: '2 more not shown' } });
+  assert.deepEqual(recentRows(list, true), { first: [1, 2, 3, 4, 5], rest: [6, 7], toggle: { title: 'Show fewer' } });
 });

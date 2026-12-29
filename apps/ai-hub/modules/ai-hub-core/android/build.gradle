@@ -21,6 +21,10 @@ android {
 }
 
 dependencies {
+  // Jarvis asks for the fingerprint before a private answer; the version Inflow and Strongroom have. Apache-2.0.
+  implementation("androidx.biometric:biometric:1.1.0")
+  // The version react-android already puts in the app, so the prompt adds no new artifact to the APK.
+  implementation("androidx.appcompat:appcompat:1.7.0")
   // Pinned to the OkHttp React Native 0.81.5 already ships, so the APK keeps one copy.
   implementation("com.squareup.okhttp3:okhttp:4.9.2")
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")

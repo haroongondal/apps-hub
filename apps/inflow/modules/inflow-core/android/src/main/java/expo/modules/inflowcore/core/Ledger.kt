@@ -13,8 +13,13 @@ data class Txn(
   val category: String? = null, val label: String? = null, val byAi: Boolean = false,   // set from an AI result; the numbers above never come from it for a pattern txn
   val categorySet: Boolean = false,   // the owner chose `category`; no AI path changes it again
   val asked: Boolean = false,   // "What was this for?" was answered or put away, so it never asks about this one again
-  val byRule: Boolean = false,   // `category` came from the person's PersonRule (categorySet is true too); a hand choice clears it
+  val byRule: Boolean = false,   // `category` came from a CategoryRule (categorySet is true too); a hand choice clears it
+  val ruleWords: String? = null,   // the words of the rule that did; null = the name's rule
+  val items: Set<Long> = emptySet(),   // the messages it was read from
 )
+
+/** Money the AI read in a stock sender's message, kept out of the ledger until the owner stops (SqlStockStore). */
+data class HeldMoney(val itemId: Long, val money: AiMoney, val channel: Channel, val at: Long)
 
 interface LedgerStore {
   fun near(direction: Direction, amountMinor: Long, currency: String, from: Long, to: Long): List<Txn>
@@ -37,22 +42,26 @@ interface LedgerStore {
   /** Every distinct account string of known transactions, for Accounts.resolve. */
   fun accounts(): List<String>
   fun setCounterpartyIfNull(id: Long, counterparty: String)
-  /** A null label keeps the label already there. A category the owner set stays; the label still updates, except on a remembered person's payment (byRule), which stays under their name. */
+  /** A null label keeps the label already there. A category the owner set stays; the label still updates, except on a payment the rule for its name sorted, which stays under that name. */
   fun setAiDetails(id: Long, category: String, label: String?)
-  /** The owner's choice (categorySet = true), by hand or [byRule]; null clears all three, so the AI fills the category again. */
-  fun setCategory(id: Long, category: String?, byRule: Boolean = false)
+  /** The owner's choice (categorySet = true), by hand or [byRule] ([ruleWords] when it was a rule for words); null clears them all, so the AI fills the category again. */
+  fun setCategory(id: Long, category: String?, byRule: Boolean = false, ruleWords: String? = null)
   /** The owner answered or put away "What was this for?" for this payment. */
   fun setAsked(id: Long)
-  /** Money out to one row of the Money tab's people and shops ([person] is MoneyTotals.partyKey), own transfers left out, oldest first. */
-  fun paidTo(person: String): List<Txn>
-  /** Money out that has a clean name and that the bank calls [counterparty] (any case of A to Z), own transfers left out, oldest first. */
-  fun namedUnder(counterparty: String): List<Txn>
-  /** The payments the rule of [person] sorted, those marked as an own transfer since then too. */
-  fun sortedByRule(person: String): List<Txn>
-  fun rules(): List<PersonRule>
-  /** Replaces the person's rule, if there was one. */
-  fun putRule(rule: PersonRule)
-  fun removeRule(person: String)
+  /** Money out to (or in from) one row of the Money tab's people and shops ([person] is MoneyTotals.partyKey), own transfers left out, oldest first. */
+  fun paidTo(person: String, direction: Direction = Direction.OUT): List<Txn>
+  /** The payments that way that have a clean name and that the bank calls [counterparty] (any case of A to Z), own transfers left out, oldest first. */
+  fun namedUnder(counterparty: String, direction: Direction): List<Txn>
+  /** The payments this rule sorted, those marked as an own transfer since then too. */
+  fun sortedByRule(rule: CategoryRule): List<Txn>
+  /** The transactions with a source message that has every one of these LIKE [terms] (SearchText.likeTerms) in its search text. */
+  fun saying(terms: List<String>): Set<Long>
+  /** The search text of each source message; a deleted message has none. */
+  fun sourceTexts(txnId: Long): List<String>
+  fun rules(): List<CategoryRule>
+  /** Replaces the rule for the same name or words and direction, if there was one. */
+  fun putRule(rule: CategoryRule)
+  fun removeRule(rule: CategoryRule)
   /** Transactions with no category, not owner-set and tried fewer than 3 times, newest first. */
   fun uncategorized(limit: Int): List<Txn>
   /** The categoriser sent these and did not categorise them: one more try each. */
@@ -60,6 +69,9 @@ interface LedgerStore {
   fun sourceCount(txnId: Long): Int
   /** Removes the transaction, its source rows and its receipt link. */
   fun deleteTxn(id: Long)
+  /** The readings kept aside for the same money going the same way. */
+  fun heldLike(t: Txn): List<HeldMoney>
+  fun dropHeld(itemId: Long)
   /** The Nexus receipt linked to this transaction (LINK_RECEIPT), or null. */
   fun receiptLink(txnId: Long): ReceiptLink?
   /** Replaces the receipt link of link.txnId. */
@@ -264,7 +276,7 @@ class Ledger(
       val target = store.get(id) ?: return id
       if (r.category != null) {
         if (target.category == null) store.setAiDetails(id, r.category, r.label)
-        if (r.categorySet && !(r.byRule && target.categorySet)) store.setCategory(id, r.category, r.byRule)   // the owner's choice wins over a category the target already has
+        if (r.categorySet && !(r.byRule && target.categorySet)) store.setCategory(id, r.category, r.byRule, r.ruleWords)   // the owner's choice wins over a category the target already has
       }
       if (r.asked) store.setAsked(id)
       if (r.own && !target.own && !target.ownSet) store.setOwn(id, true, false, target.pairId)
@@ -315,25 +327,21 @@ class Ledger(
    * R28. An item that already made a transaction only gives it a category and a clean name: pattern numbers stand.
    * Otherwise the AI's transaction goes through Dedup like a pattern source, flagged byAi. It never un-owns a transaction, never
    * touches one the owner decided, and never pairs (a message cannot pair itself with real money by asking).
+   * [late]: a reading kept aside for a while (a stock sender the owner stopped). On a payment that is there it only fills what is empty.
    */
-  fun onAi(itemId: Long, money: AiMoney, channel: Channel, at: Long): Long? {
+  fun onAi(itemId: Long, money: AiMoney, channel: Channel, at: Long, late: Boolean = false): Long? {
     if (store.sourceBlocked(itemId)) return null
     val existing = store.txnOfItem(itemId)
     if (existing != null) {
-      details(existing, money)
+      details(existing, money, late)
       return existing
     }
-    // The prompt lists the known accounts; an account the model made up must not become a new one.
-    val known = store.accounts()
-    val account = known.firstOrNull { it.equals(money.account, ignoreCase = true) } ?: OTHER_ACCOUNT
-    val p = Parsed(money.direction, money.amountMinor, money.currency, account, money.counterparty, null)
-    val w = Dedup.MERGE_WINDOW_MS
-    val hit = Dedup.match(p, channel, at, store.near(p.direction, p.amountMinor, p.currency, at - w, at + w), null)
-      ?: Dedup.lateWindow(setOf(channel), at).let { r -> Dedup.aiMatch(p, channel, at, store.near(p.direction, p.amountMinor, p.currency, r.first, r.last)) }
+    val p = parsed(money)
+    val hit = sameAs(p, channel, at)
     if (hit != null) {
       store.addSource(hit, itemId, channel, null, at)
       money.counterparty?.let { store.setCounterpartyIfNull(hit, it) }
-      details(hit, money)
+      details(hit, money, late)
       return hit
     }
     val id = store.add(p, at, money.own || OwnTransfer.nameMatches(money.counterparty, ownerName()), byAi = true)
@@ -344,8 +352,22 @@ class Ledger(
     return id
   }
 
-  private fun details(txnId: Long, money: AiMoney) {
-    store.setAiDetails(txnId, money.category, money.counterparty)
+  // The prompt lists the known accounts; an account the model made up must not become a new one.
+  private fun parsed(money: AiMoney): Parsed {
+    val account = store.accounts().firstOrNull { it.equals(money.account, ignoreCase = true) } ?: OTHER_ACCOUNT
+    return Parsed(money.direction, money.amountMinor, money.currency, account, money.counterparty, null)
+  }
+
+  /** The payment that is there already for what the AI read in this message. */
+  private fun sameAs(p: Parsed, channel: Channel, at: Long): Long? {
+    val w = Dedup.MERGE_WINDOW_MS
+    return Dedup.match(p, channel, at, store.near(p.direction, p.amountMinor, p.currency, at - w, at + w), null)
+      ?: Dedup.lateWindow(setOf(channel), at).let { r -> Dedup.aiMatch(p, channel, at, store.near(p.direction, p.amountMinor, p.currency, r.first, r.last)) }
+  }
+
+  private fun details(txnId: Long, money: AiMoney, late: Boolean) {
+    val before = store.get(txnId)?.takeIf { late }
+    store.setAiDetails(txnId, before?.category ?: money.category, money.counterparty.takeIf { before?.label == null })
     val t = store.get(txnId) ?: return
     if (money.own && !t.own && !t.ownSet) store.setOwn(txnId, true, false, t.pairId)
     whatFor.sort(txnId)
@@ -395,7 +417,7 @@ class Ledger(
     t.counterparty?.let { store.setCounterpartyIfNull(into.id, it) }
     if (t.category != null) {
       if (into.category == null) store.setAiDetails(into.id, t.category, t.label?.takeUnless(PlaceholderName::matches))
-      if (t.categorySet && (!into.categorySet || (into.byRule && !t.byRule))) store.setCategory(into.id, t.category, t.byRule)
+      if (t.categorySet && (!into.categorySet || (into.byRule && !t.byRule))) store.setCategory(into.id, t.category, t.byRule, t.ruleWords)
     }
     if (t.asked) store.setAsked(into.id)
     if (into.byAi && !t.byAi) store.clearByAi(into.id)
@@ -412,12 +434,14 @@ class Ledger(
   }
 
   /**
-   * The owner deleted a transaction. Its sources are blocked first (no backfill or AI result brings it back). The other side of an
+   * The owner deleted a transaction. Its sources are blocked first (no backfill or AI result brings it back), and a reading of it kept aside from a
+   * stock sender's message is forgotten, or Stop would bring it back. The other side of an
    * own-transfer pair stays an own transfer but is unpaired and counts as hand-decided, so a name change cannot flip it.
    */
   fun deleteByOwner(txnId: Long): Boolean {
     val txn = store.get(txnId) ?: return false
     txn.pairId?.let(store::paired)?.filter { it.id != txnId }?.forEach { store.setOwn(it.id, it.own, true, null) }
+    store.heldLike(txn).filter { store.txnOfItem(it.itemId) == txnId || sameAs(parsed(it.money), it.channel, it.at) == txnId }.forEach { store.dropHeld(it.itemId) }
     store.blockSources(txnId)
     store.deleteTxn(txnId)
     return true

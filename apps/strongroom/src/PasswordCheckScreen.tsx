@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, PermissionsAndroid, Switch } from 'react-native';
-import { Button, Group, Header, Notice, Row, Screen, Text, useTheme } from '@apps-hub/ui';
+import { Linking, PermissionsAndroid } from 'react-native';
+import { Button, Group, Header, Notice, Row, Screen, Text, Switch } from '@apps-hub/ui';
 import Vault, { type FixToday, type Status, type Row as VaultRow } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
 import { reminderFooter, reminderProblem } from './fix-reminder.ts';
@@ -21,7 +21,6 @@ interface Props {
 }
 
 export function PasswordCheckScreen({ all, onAll, reminder, onReminder, onBack, onOpen, onFix, onLocked }: Props) {
-  const { c } = useTheme();
   const [result, setResult] = useState<{ fix: FixToday; rows: VaultRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
@@ -88,8 +87,6 @@ export function PasswordCheckScreen({ all, onAll, reminder, onReminder, onBack, 
                 value={reminder !== 'off'}
                 onValueChange={setReminder}
                 accessibilityLabel="Remind me every day"
-                trackColor={{ false: c.line, true: c.accent }}
-                thumbColor={c.surface}
               />
             }
           />

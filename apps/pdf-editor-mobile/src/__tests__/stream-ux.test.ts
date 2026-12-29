@@ -9,6 +9,7 @@ import { ADD_TODO, PROPOSE_TASK, validateExtras } from '../../../../packages/app
 import { DEPUTY_TASK } from '../nexus/action-links.ts';
 import { askExamples, askOnceMore, fillIfBlank, handAskWords, ideaLinks, runCaught, takeAskWords, type ExampleSource } from '../nexus/stream-ux.ts';
 
+const askChat = readFileSync(path.join(import.meta.dirname, '../nexus/ask-chat.tsx'), 'utf8');
 const app = (file: string) => readFileSync(path.join(import.meta.dirname, '../../app', file), 'utf8');
 const item = (kind: ExampleSource['kind'], title: string, extra: Partial<ExampleSource> = {}): ExampleSource => ({ kind, title, ready: true, keptOut: false, ...extra });
 
@@ -54,7 +55,7 @@ test('Stream takes the words in memory only: no link parameter can fill the ques
   assert.doesNotMatch(stream, /useLocalSearchParams<\{[^}]*\bask\b/);
   // Filling the box never asks: the Ask path is still only send() from the button.
   const receiver = stream.slice(stream.indexOf('const words = takeAskWords()'), stream.indexOf('const words = takeAskWords()') + 300);
-  assert.doesNotMatch(receiver, /runAsk|send\(/);
+  assert.doesNotMatch(receiver, /chat\.|send\(/);
   const library = app('(tabs)/library.tsx');
   assert.match(library, /label="Ask Nexus instead"/);
   assert.match(library, /handAskWords\(query\)/);
@@ -66,7 +67,7 @@ test('Stream shows the example chips only in Ask mode, and they only fill the bo
   assert.match(stream, /mode === 'ask' && examples\.length/);
   assert.match(stream, /onPress=\{\(\) => fill\(q\)\}/);
   const fill = stream.slice(stream.indexOf('const fill ='), stream.indexOf('const empty ='));
-  assert.doesNotMatch(fill, /runAsk|send\(/);
+  assert.doesNotMatch(fill, /chat\.|send\(/);
 });
 
 test('the Stream composer has Scan a document, which starts the same scan as Library > Add', () => {
@@ -190,8 +191,45 @@ test('the phone\'s connection is read each time a screen loads its data, never i
   }
 });
 
-test('CV is not a main tab; Library > Add opens the list at the same address', () => {
-  assert.doesNotMatch(app('(tabs)/_layout.tsx'), /cv/i);
-  assert.match(readFileSync(path.join(import.meta.dirname, '../library/add-actions.ts'), 'utf8'), /label: 'Your CVs'[^\n]*router\.push\('\/cv'\)/);
-  assert.match(app('cv/index.tsx'), /listCvs/);
+test('CV is a main tab, and Library > Add has no second way in', () => {
+  const layout = app('(tabs)/_layout.tsx');
+  assert.match(layout, /\{ key: 'cv', label: 'CV' \}/);
+  assert.match(layout, /<Tabs\.Screen name="cv" \/>/);
+  assert.match(app('(tabs)/cv.tsx'), /listCvs/);
+  assert.doesNotMatch(app('_layout.tsx'), /cv\/index/);
+  assert.doesNotMatch(readFileSync(path.join(import.meta.dirname, '../library/add-actions.ts'), 'utf8'), /Your CVs/);
+});
+
+// Text inside a document can tell the AI to write an address that carries private facts; one tap would send them.
+test('an answer opens only addresses that stood in its sources', () => {
+  assert.match(askChat, /<Markdown text=\{turn\.answer\.text\} openable=\{turn\.answer\.links\} \/>/);
+  assert.equal([askChat, app('(tabs)/index.tsx')].join('').match(/<Markdown/g)?.length, 1);
+});
+
+test('deleting an idea that indexing has just replaced says so', () => {
+  assert.match(app('item.tsx'), /if \(!\(await kn\.deleteIdea\(idea\)\)\) throw new Error\(IDEAS_CHANGED\);/);
+});
+
+test('Ask Nexus is one chat: earlier turns go along, it is emptied only after a question, and a wait blocks a second one', () => {
+  assert.match(askChat, /kn\.ask\(question, \{ \.\.\.ctx, earlier \}\)/);
+  assert.match(askChat, /confirmAction\(\{\s*title: 'Start a new chat\?',\s*message: 'The questions and answers here are deleted from this phone\. Your library stays as it is\.',/);
+  assert.match(askChat, /await removalsDone\(\);/, 'an item being deleted takes its answers along before the chat is read');
+  const stream = app('(tabs)/index.tsx');
+  const send = stream.slice(stream.indexOf('const send ='), stream.indexOf('const toggleRecording ='));
+  const wait = send.indexOf('if (chat.waiting) return;');
+  assert.ok(wait > 0 && wait < send.indexOf('chat.ask(value)') && !/mode === 'ask'[^;]*setText/.test(send.slice(0, wait)), 'the typed question stays in the box while an answer is on its way');
+  assert.match(app('cv/[id].tsx'), /forgetCv\(cv\.id\)/);
+});
+
+test('questions wait on What Nexus knows and as one quiet line in Ask: no pop-up and no notification', () => {
+  const page = app('memory.tsx');
+  assert.match(page, /questions\.length \? <QuestionCard key=\{questions\[0\]\.key\}/, 'one at a time');
+  for (const label of ['Skip', 'Stop asking']) assert.ok(page.includes(`label="${label}"`), label);
+  assert.match(askChat, /questions === 1 \? 'Nexus has a question for you' : `Nexus has \$\{questions\} questions for you`/);
+  for (const src of [askChat, page]) assert.doesNotMatch(src, /[Nn]otifications?\b.*schedule|Alert\.alert\([^)]*question/i);
+});
+
+test('many answers that went with a deleted item read as one line instead of a gap', () => {
+  assert.match(app('(tabs)/index.tsx'), /foldGone\(chat\.turns\)/);
+  assert.match(askChat, /\$\{lost\} answers in a row used something you deleted, changed or took out of Nexus, or followed one that did, so they are gone\./);
 });

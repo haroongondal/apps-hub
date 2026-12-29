@@ -1,0 +1,75 @@
+{
+  "limits": {
+    "parts": 8,
+    "nameChars": 40,
+    "pageSide": 8000,
+    "pictureBytes": 8388608,
+    "fileBytes": 12582912,
+    "minSize": 0.01,
+    "minWidth": 0.02,
+    "fonts": [
+      "Atkinson Hyperlegible Next",
+      "Jost",
+      "Playfair Display",
+      "Dancing Script"
+    ],
+    "weights": [400, 700],
+    "aligns": [
+      "left",
+      "center",
+      "right"
+    ]
+  },
+  "example": {
+    "kind": "halo-face",
+    "version": 1,
+    "name": "Made-up face",
+    "page": {
+      "w": 1080,
+      "h": 2400
+    },
+    "parts": [
+      {
+        "kind": "time",
+        "x": 0.5,
+        "y": 0.3,
+        "w": 0.9,
+        "size": 0.24,
+        "align": "center",
+        "font": "Jost",
+        "weight": 700,
+        "colour": "#FFFFFF"
+      },
+      {
+        "kind": "date",
+        "x": 0.1,
+        "y": 0.36,
+        "w": 0.8,
+        "size": 0.055,
+        "align": "left",
+        "font": "Atkinson Hyperlegible Next",
+        "weight": 400,
+        "colour": "#646668"
+      },
+      {
+        "kind": "battery",
+        "x": 0.9,
+        "y": 0.41,
+        "w": 0.4,
+        "size": 0.05,
+        "align": "right",
+        "font": "Playfair Display",
+        "weight": 400,
+        "colour": "#F2C94C"
+      },
+      {
+        "kind": "icons",
+        "x": 0.5,
+        "y": 0.62,
+        "w": 0.7,
+        "size": 0.075
+      }
+    ],
+    "picture": "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAUCAIAAADQu4ACAAAAD0lEQVR4nGNgGAWjgHgAAAIwAAH5iO1AAAAAAElFTkSuQmCC"
+  }
+}

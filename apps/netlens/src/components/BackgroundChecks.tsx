@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { Linking, Switch, View } from 'react-native';
-import { Button, Group, Notice, Row, Segmented, Text, space, useTheme } from '@apps-hub/ui';
+import { Linking, View } from 'react-native';
+import { Button, Group, Notice, Row, Segmented, Text, space, Switch } from '@apps-hub/ui';
 import { CHECKS_AUTOSTART_STEPS, NEW_DEVICE_HOURS, isCheckStale, lastCheckText, type HomeWatchSettings } from '@apps-hub/core';
 
 import { useNetworkScan } from '../scan/ScanProvider';
 
 function SwitchRow({ title, subtitle, value, onChange, disabled }: { title: string; subtitle: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  const { c } = useTheme();
   return (
     <Row
       title={title}
@@ -17,8 +16,6 @@ function SwitchRow({ title, subtitle, value, onChange, disabled }: { title: stri
           onValueChange={onChange}
           disabled={disabled}
           accessibilityLabel={title}
-          trackColor={{ false: c.line, true: c.accent }}
-          ios_backgroundColor={c.line}
         />
       }
     />

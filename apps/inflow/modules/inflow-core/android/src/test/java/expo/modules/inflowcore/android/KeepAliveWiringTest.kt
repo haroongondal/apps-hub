@@ -58,5 +58,7 @@ class KeepAliveWiringTest {
     assertTrue(a.contains("Intent(ctx, SuggestionReminderReceiver::class.java)"))
     assertTrue("a gone suggestion is not armed", a.substringAfter("fun rearmNow").contains("suggestions.get(r.id)?.let"))
     assertEquals(1, Regex("setAndAllowWhileIdle").findAll(a).count())
+    val rang = a.substringAfter("fun forget(").substringBefore("fun rearm(")
+    assertTrue("Jarvis still knows the bill was reminded, not paid", rang.contains("store.setMeta(BillReminders.RUNG_META, BillReminders.rung(store.meta(BillReminders.RUNG_META), it))"))
   }
 }

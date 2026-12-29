@@ -21,19 +21,21 @@ export const SCHEMAS: Record<string, SchemaSource[]> = {
   'pdf-editor': [
     { kind: 'steps', db: 'library.db track library', file: 'packages/library-core/src/schema.ts', name: 'LIBRARY_STEPS', version: 9 },
     { kind: 'steps', db: 'library.db track scan', file: 'packages/scan-core/src/schema.ts', name: 'SCAN_STEPS', version: 1 },
-    { kind: 'steps', db: 'library.db track knowledge', file: 'packages/knowledge-core/src/schema.ts', name: 'KNOWLEDGE_STEPS', version: 9 },
+    { kind: 'steps', db: 'library.db track knowledge', file: 'packages/knowledge-core/src/schema.ts', name: 'KNOWLEDGE_STEPS', version: 14 },
     { kind: 'unversioned', db: 'library.db (expo-sqlite)', file: 'apps/pdf-editor-mobile/src/library/open-library.ts', why: 'opens the file; its versions are the three tracks above' },
   ],
   'design-editor': [],
   store: [],
   deputy: [],
-  halo: [],
+  halo: [
+    { kind: 'const', db: 'battery.db', file: 'apps/halo/modules/halo-engine/android/src/main/java/expo/modules/haloengine/android/BatteryStore.kt', pattern: /"battery\.db", null, (\d+)\)/g, version: 1 },
+  ],
   'ai-hub': [],
   strongroom: [
     { kind: 'const', db: 'strongroom.db', file: 'apps/strongroom/modules/strongroom-vault/android/src/main/java/expo/modules/strongroomvault/android/SqliteRecordStore.kt', pattern: /const val VERSION = (\d+)/g, version: 2 },
   ],
   inflow: [
-    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/InflowMigration.kt', pattern: /const val SCHEMA_VERSION = (\d+)/g, version: 14,
+    { kind: 'const', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/InflowMigration.kt', pattern: /const val SCHEMA_VERSION = (\d+)/g, version: 16,
       // Builds before the upgrade moved into InflowMigration kept the constant in SqlItemStore.
       formerly: [{ file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', pattern: /private const val SCHEMA_VERSION = (\d+)/g }] },
     { kind: 'unversioned', db: 'Inflow archive (SQLCipher)', file: 'apps/inflow/modules/inflow-core/android/src/main/java/expo/modules/inflowcore/android/SqlItemStore.kt', why: 'opens the file; its version is InflowMigration.SCHEMA_VERSION above' },

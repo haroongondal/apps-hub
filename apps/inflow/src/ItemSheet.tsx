@@ -6,6 +6,8 @@ import { importanceLabel, kindLabel } from './ai.ts';
 import { exactTime } from './format.ts';
 import { mediaKindLabel, sizeLabel } from './media.ts';
 import { SAVE_ERROR } from './messages.ts';
+import { stopStocksConfirm } from './stocks.ts';
+import { StockSenderSheet, type StockTarget } from './StockSenderSheet.tsx';
 import { SCAM_CHIP, deleteItemConfirm, keepBlockConfirm, scamWarning } from './records.ts';
 
 const OPEN_ERROR = 'This file could not be opened.';
@@ -103,6 +105,39 @@ export function ItemSheet({
       setPromo(null);
     }
   }, [promoKey, itemId]);
+  const [stock, setStock] = useState<StockTarget['sender'] | null>(null);
+  const [marking, setMarking] = useState<StockTarget | null>(null);
+  const readStock = () => {
+    try {
+      setStock(itemId === null ? null : InflowCore.stockSender(itemId));
+    } catch {
+      setStock(null);
+    }
+  };
+  useEffect(() => {
+    setMarking(null);
+    readStock();
+  }, [itemId]);
+  const askStock = () => {
+    if (stock === null || itemId === null) return;
+    const name = who ?? 'this sender';
+    if (!stock.marked) return setMarking({ itemId, name, sender: stock });
+    const c = stopStocksConfirm(name, stock.entries, stock.taken, stock.held);
+    confirmAction({
+      title: c.title,
+      message: c.message,
+      confirmLabel: c.confirmLabel,
+      onConfirm: () => {
+        try {
+          InflowCore.unmarkStockSender(stock.key);
+          setError(null);
+        } catch {
+          setError(SAVE_ERROR);
+        }
+        readStock();
+      },
+    });
+  };
   const togglePromo = () => {
     if (promoKey === null || promo === null) return;
     try {
@@ -148,6 +183,7 @@ export function ItemSheet({
     });
   };
   return (
+    <>
     <Sheet visible={item !== null} onClose={onClose} title={item?.title ?? item?.appLabel ?? 'Notification'}>
       {item && (
         <>
@@ -183,11 +219,21 @@ export function ItemSheet({
           {item.senderKey !== null && <Button label="Rename sender" variant="secondary" onPress={() => onRename(item)} block />}
           {error !== null && <Notice tone="danger">{error}</Notice>}
           {promo !== null && <Button label={promo ? 'Keep in my list' : 'Move to Promotions'} variant="secondary" onPress={togglePromo} block />}
+          {stock !== null && <Button label={stock.marked ? 'Stop reading this sender for stocks' : 'This sender writes about my stocks'} variant="secondary" onPress={askStock} block />}
           {senderKey !== null && <Button label={kept ? 'Send this sender to AI again' : "Don't send this sender to AI"} variant="secondary" onPress={askToggleKept} block />}
           {who !== null && <Button label="Show everything from this sender" variant="secondary" onPress={() => onShowSender(who)} block />}
           <Button label="Delete message" variant="danger" onPress={askDelete} block />
         </>
       )}
     </Sheet>
+    <StockSenderSheet
+      target={marking}
+      onClose={() => setMarking(null)}
+      onSaved={() => {
+        setMarking(null);
+        readStock();
+      }}
+    />
+    </>
   );
 }

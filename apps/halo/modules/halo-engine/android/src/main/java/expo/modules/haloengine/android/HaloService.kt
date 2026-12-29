@@ -56,6 +56,7 @@ class HaloService : Service() {
   private var media: MediaWatch? = null
   private var rules: RuleInputs? = null
   private var hidden = false
+  private val battery by lazy { BatteryWatch(this) }
   private var screenOff: BroadcastReceiver? = null
   private var chargeRead: SensorEventListener? = null
   private var chargeLock: PowerManager.WakeLock? = null
@@ -140,6 +141,7 @@ class HaloService : Service() {
     // A settings screen can preview a stopped Halo; when it closes, Stop counts again.
     val stopped = Comebacks.stopped(this)
     syncScreenOff(s.aod.enabled && !stopped)
+    battery.sync(s.battery.enabled && !stopped)
     if ((!s.enabled || stopped) && !preview) {
       lightsOff()
       ProbeLog.log(this, "service", "lights disabled")
@@ -464,6 +466,7 @@ class HaloService : Service() {
     onFlash = null
     onAodShowing = null
     unregisterScreenOff()
+    battery.stop()
     lightsOff()
     Links.stop()
     worker.shutdownNow()

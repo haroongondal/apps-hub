@@ -1,4 +1,4 @@
-import { AiError, locatorLabel, type Job, type Minutes, type MinutesAction, type MinutesPoint, type Source } from '@apps-hub/knowledge-core';
+import { AiError, locatorLabel, type Job, type Memory, type Minutes, type MinutesAction, type MinutesPoint, type Source } from '@apps-hub/knowledge-core';
 import type { ItemKind } from '@apps-hub/library-core';
 import type { Tone } from '@apps-hub/ui';
 
@@ -94,3 +94,10 @@ export const citationLabel = (c: Source & { n: number }) => `${c.n} · ${c.origi
 
 // A source item's saved text opens with its own label line ("From Inflow message, 3 Nov, from Bank", blank line); the screen shows the label separately.
 export const sourceText = (saved: string): string => saved.replace(/^From [^\n]*\n\n/, '');
+
+/** The line under a memory: where it came from, and whether it waits for a question about health. */
+export function memoryDetail(m: Pick<Memory, 'own' | 'health' | 'source'>): string | undefined {
+  const from = m.source && `from ${m.source.title}${m.source.locator ? `, ${locatorLabel(m.source.locator)}` : ''}`;
+  const parts = [from && (m.own ? `Changed by you, ${from}` : `F${from.slice(1)}`), m.health && 'Health'].filter(Boolean);
+  return parts.length ? parts.join(' · ') : undefined;
+}

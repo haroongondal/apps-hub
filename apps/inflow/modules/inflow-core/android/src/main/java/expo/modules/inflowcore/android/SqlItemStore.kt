@@ -10,6 +10,7 @@ import expo.modules.inflowcore.core.AutopilotItem
 import expo.modules.inflowcore.core.AutopilotItems
 import expo.modules.inflowcore.core.AiInput
 import expo.modules.inflowcore.core.AiMeta
+import expo.modules.inflowcore.core.AiMoney
 import expo.modules.inflowcore.core.AiResult
 import expo.modules.inflowcore.core.AiStore
 import expo.modules.inflowcore.core.AppRow
@@ -17,6 +18,7 @@ import expo.modules.inflowcore.core.AppRows
 import expo.modules.inflowcore.core.AppSetting
 import expo.modules.inflowcore.core.AppStat
 import expo.modules.inflowcore.core.AskItem
+import expo.modules.inflowcore.core.AskSources
 import expo.modules.inflowcore.core.AutopilotSettings
 import expo.modules.inflowcore.core.Channel
 import expo.modules.inflowcore.core.Capture
@@ -27,6 +29,7 @@ import expo.modules.inflowcore.core.ItemStore
 import expo.modules.inflowcore.core.NexusAskItem
 import expo.modules.inflowcore.core.KEY_LOST_MESSAGE
 import expo.modules.inflowcore.core.OpenPlan
+import expo.modules.inflowcore.core.JarvisTodo
 import expo.modules.inflowcore.core.OpenTodo
 import expo.modules.inflowcore.core.ScamCheck
 import expo.modules.inflowcore.core.SearchText
@@ -179,6 +182,10 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     Unit
   }
 
+  override fun hold(itemId: Long, money: AiMoney): Boolean = run(
+    StockSql.HOLD, itemId, money.direction.name, if (money.own) 1L else 0L, money.amountMinor, money.currency, money.account, money.counterparty, money.category, itemId,
+  ) > 0
+
   override fun spentToday(day: String): Double =
     query("SELECT usd FROM ai_spend WHERE day = ?", day).use { if (it.moveToFirst()) it.getDouble(0) else 0.0 }
 
@@ -201,7 +208,13 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
   /** Ask AI (ItemSql.askItems): the newest `limit` items in the range that pass the never-send filter and were posted after the first key. */
   fun askItems(from: Long, to: Long, pkgs: List<String>, since: Long, limit: Int, words: List<String> = emptyList(), sender: List<String> = emptyList()): List<AskItem> {
     val q = ItemSql.askItems(from, to, pkgs, since, limit, words, sender)
-    return query(q.sql, *q.array).use { c -> buildList { while (c.moveToNext()) add(AskItem(c.getString(0), c.str(1), c.getLong(2), c.str(3), c.getString(4))) } }
+    return query(q.sql, *q.array).use { c -> buildList { while (c.moveToNext()) add(AskItem(c.getString(0), c.str(1), c.getLong(2), c.str(3), c.getString(4), c.getLong(5))) } }
+  }
+
+  /** Every message and payment an earlier answer was made from may still be sent (the two sendableCounts). */
+  fun sendable(s: AskSources): Boolean {
+    fun all(q: Bound, n: Int) = query(q.sql, *q.array).use { it.moveToFirst() && it.getInt(0) == n }
+    return all(ItemSql.sendableCount(s.items, enabledSince() ?: Long.MAX_VALUE), s.items.size) && all(LedgerSql.sendableCount(s.payments), s.payments.size)
   }
 
   // Like Ask AI: nothing saved before the first AI key, and nothing at all before there is one.
@@ -278,6 +291,10 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
       from, to, now,
     ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
+  fun jarvisTodos(from: Long, to: Long, now: Long): List<JarvisTodo> = jarvisTodosSql(from, to, now).let { q ->
+    query(q.sql, *q.array).use { c -> buildList { while (c.moveToNext()) add(JarvisTodo(c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3))) } }
+  }
+
   fun addTodo(text: String, dueAt: Long?) {
     run("INSERT INTO todos(item_id, text, due_at) VALUES ($MANUAL_TODO, ?, ?)", text, dueAt)
   }
@@ -346,9 +363,9 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     run(ItemSql.keepNeverSent(where), System.currentTimeMillis(), *args)
   }
 
-  // The AI result, queue entry and to-dos go with their item.
+  // The AI result, queue entry, to-dos and what was read about stocks go with their item.
   private fun forgetAi(where: String, vararg args: Any?) {
-    for (table in listOf("ai_results", "ai_queue", "todos")) run("DELETE FROM $table WHERE item_id IN (SELECT id FROM items WHERE $where)", *args)
+    for (table in listOf("ai_results", "ai_queue", "todos", "stock_events", "stock_reads", "stock_held")) run("DELETE FROM $table WHERE item_id IN (SELECT id FROM items WHERE $where)", *args)
   }
 
   // The media rows go with their items now; their files are deleted once the outermost transaction has committed (see transaction()).
@@ -645,6 +662,13 @@ class SqlItemStore private constructor(internal val db: SQLiteDatabase, private 
     private const val MANUAL_TODO = 0
     private const val OPEN_TODOS_MAX = 50
     private const val VISIBLE_I = "(i.otp_expires_at IS NULL OR i.otp_expires_at > ?)"
+
+    /** Jarvis's coming up: every open to-do due in [from, to), listed like the to-do list; the last column is the message it was made from, or $MANUAL_TODO. */
+    internal fun jarvisTodosSql(from: Long, to: Long, now: Long) = Bound(
+      "SELECT t.id, t.text, t.due_at, t.item_id FROM todos t LEFT JOIN items i ON i.id = t.item_id " +
+        "WHERE t.done = 0 AND t.due_at >= ? AND t.due_at < ? AND (t.item_id = $MANUAL_TODO OR (i.id IS NOT NULL AND $VISIBLE_I)) ORDER BY t.due_at, t.id",
+      listOf(from, to, now),
+    )
     private const val VISIBLE_J = "(j.otp_expires_at IS NULL OR j.otp_expires_at > ?)"
     private const val VISIBLE_T = "(t.otp_expires_at IS NULL OR t.otp_expires_at > ?)"
 

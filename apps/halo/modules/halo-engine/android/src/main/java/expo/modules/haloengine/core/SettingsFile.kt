@@ -17,7 +17,7 @@ class ImportPlan(val settings: Settings, val photos: Map<String, ByteArray>, val
 /**
  * Export and import of Halo's settings and themes, through files the owner picks in the system file picker.
  * The settings go through SettingsCodec both ways, so a hand-edited or hostile file can only give valid settings.
- * Link switches never travel: the file holds them off, and an import keeps the phone's own.
+ * Link switches and the battery page never travel: the file holds their defaults, and an import keeps the phone's own.
  */
 object SettingsFile {
   const val KIND = "halo-settings"
@@ -26,7 +26,7 @@ object SettingsFile {
   const val MAX_PHOTO_BYTES = 8 * 1024 * 1024
   /** 20 themes, each with a full-size photo in base64, plus the settings. */
   const val MAX_FILE_BYTES = 32 * 1024 * 1024
-  private const val MAX_THEMES = 20
+  const val MAX_THEMES = 20
   private const val MAX_NAME = 40
   private val ID = Regex("^[a-z0-9-]{1,40}$")
 
@@ -35,7 +35,7 @@ object SettingsFile {
   /** Photos are given for themes whose photo file exists; a theme with photo=true and no bytes is saved without one. */
   fun encode(s: Settings, photos: Map<String, ByteArray>, exportedAt: Long): String {
     val themes = s.themes.map { it.copy(photo = it.photo && photos[it.id] != null) }
-    val doc = Json.parseToJsonElement(SettingsCodec.encode(s.copy(themes = themes, links = SettingsLinks()))) as JsonObject
+    val doc = Json.parseToJsonElement(SettingsCodec.encode(s.copy(themes = themes, links = SettingsLinks(), battery = SettingsBattery()))) as JsonObject
     return buildJsonObject {
       put("kind", KIND)
       put("version", VERSION)
@@ -45,6 +45,12 @@ object SettingsFile {
         themes.filter { it.photo }.forEach { t -> put(t.id, Base64.getEncoder().encodeToString(photos.getValue(t.id))) }
       })
     }.toString()
+  }
+
+  /** The file as bytes, or null when an import could not read it back: a backup that will not load is lost data. */
+  fun bytes(s: Settings, photos: Map<String, ByteArray>, exportedAt: Long, max: Int = MAX_FILE_BYTES): ByteArray? {
+    if (photos.values.sumOf { (it.size + 2L) / 3 * 4 } > max) return null // before building a text that large
+    return encode(s, photos, exportedAt).toByteArray(Charsets.UTF_8).takeIf { it.size <= max }
   }
 
   /** Null when this is not a Halo settings file (or one from a newer Halo). Never throws. */
@@ -62,7 +68,7 @@ object SettingsFile {
       photo(text)?.let { photos[t.id] = it }
     }
     val themes = decoded.themes.map { it.copy(name = themeName(it.name) ?: it.id, photo = it.photo && photos.containsKey(it.id)) }
-    return SettingsFileData(decoded.copy(themes = themes, links = SettingsLinks()), photos)
+    return SettingsFileData(decoded.copy(themes = themes, links = SettingsLinks(), battery = SettingsBattery()), photos)
   }
 
   private val BREAKS = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}\\s]+")
@@ -82,7 +88,7 @@ object SettingsFile {
   }
 
   /**
-   * The file's settings replace the phone's, except the link switches, which stay as they are on the phone. Themes are added,
+   * The file's settings replace the phone's, except the link switches and the battery page, which stay as they are on the phone. Themes are added,
    * never replaced: a theme the phone already has (same look whatever its name, no photo) is not added again, so importing a
    * file twice adds nothing the second time; a name already used gets
    * " (2)", " (3)"…; an id already used gets a new one; past 20 themes the rest are left out. The always-on theme and time
@@ -120,7 +126,7 @@ object SettingsFile {
       themeId = idMap[f.themeId]?.takeIf { it in ids } ?: current.aod.themeId,
       slots = f.slots.mapNotNull { s -> idMap[s.themeId]?.takeIf { it in ids }?.let { s.copy(themeId = it) } },
     )
-    val next = file.settings.copy(aod = aod, themes = themes, links = current.links)
+    val next = file.settings.copy(aod = aod, themes = themes, links = current.links, battery = current.battery)
     return ImportPlan(next, photos, changes(current, next) + added + skipped)
   }
 
@@ -141,7 +147,7 @@ object SettingsFile {
     if (a.aod.copy(enabled = true) != b.aod.copy(enabled = true)) add("Always-on screen settings change.")
   }
 
-  private fun uniqueId(id: String, taken: Set<String>): String {
+  internal fun uniqueId(id: String, taken: Set<String>): String {
     if (id !in taken && ID.matches(id)) return id
     for (n in 2..999) {
       val suffix = "-$n"
@@ -153,7 +159,7 @@ object SettingsFile {
     return "theme-x$n"
   }
 
-  private fun uniqueName(name: String, taken: Set<String>): String {
+  internal fun uniqueName(name: String, taken: Set<String>): String {
     if (name !in taken) return name
     var n = 2
     while (true) {

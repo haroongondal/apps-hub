@@ -122,7 +122,12 @@ class LooksPaidTest {
     val notYet = module.substringAfter("Function(\"notYetPaid\")").substringBefore("Function(")
     assertTrue(notYet, notYet.contains("LooksPaid.notYet(s.meta(LooksPaid.META), suggestionId, txnId, bills)?.let { s.setMeta(LooksPaid.META, it) }"))
     val users = java.io.File("src/main/java/expo/modules/inflowcore").walk().filter { it.isFile && it.extension == "kt" && it.readText().contains("LooksPaid.") }.map { it.name }.toSet()
-    assertEquals(setOf("InflowCoreModule.kt"), users)
+    // The other two only read it for Jarvis's list ("may be paid"): neither may close a bill there.
+    assertEquals(setOf("InflowCoreModule.kt", "JarvisShares.kt", "AutopilotProvider.kt"), users)
+    val jarvis = java.io.File("src/main/java/expo/modules/inflowcore/core/JarvisShares.kt").readText()
+    val coming = java.io.File("src/main/java/expo/modules/inflowcore/android/AutopilotProvider.kt").readText().substringAfter("COMING_UP -> MatrixCursor(").substringBefore("else -> throw")
+    assertTrue(coming, coming.contains("LooksPaid.META"))
+    for (text in listOf(jarvis, coming)) assertFalse(text, text.contains("SuggestionMoves") || text.contains("setState") || text.contains("setMeta"))
     assertFalse(java.io.File("src/main/java/expo/modules/inflowcore/core/LooksPaid.kt").readText().let { it.contains("setState") || it.contains("SuggestionMoves") })
   }
 }

@@ -39,3 +39,13 @@ test('settings: NaN and Infinity fall back to the defaults instead of clamping o
   assert.equal(s.themes[0].dim, 0.5);
   assert.equal(s.themes[0].brightness, 0.02);
 });
+
+// The face made in Design Editor: FaceDesignTest.kt runs the same cases.
+const designs: { name: string; input: unknown; expected: unknown }[] = JSON.parse(readFileSync(join(import.meta.dirname, '../../modules/halo-engine/fixtures/face-design.cases.json'), 'utf8'));
+for (const c of designs) {
+  test(`face design: ${c.name}`, () => {
+    const [t] = normalize({ themes: [{ id: 'x', face: 'design', design: c.input }] }).themes;
+    assert.deepEqual(t.design ?? null, c.expected);
+    assert.equal('design' in t, c.expected !== null, 'a theme without a design has no such field');
+  });
+}

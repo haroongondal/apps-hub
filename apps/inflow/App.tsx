@@ -4,7 +4,7 @@ import { Button, Header, Notice, Screen, TabBar, ThemeProvider } from '@apps-hub
 import InflowCore, { type ItemFilter, type PartyTotal, type ReportRow, type Status } from 'inflow-core';
 import { AppsScreen } from './src/AppsScreen.tsx';
 import { AskScreen } from './src/AskScreen.tsx';
-import { createAskSessions, endAskSession, type Asked } from './src/ask.ts';
+import { CategoryScreen } from './src/CategoryScreen.tsx';
 import { ContactsScreen } from './src/ContactsScreen.tsx';
 import { DoctorScreen } from './src/DoctorScreen.tsx';
 import { HealthScreen } from './src/HealthScreen.tsx';
@@ -20,8 +20,10 @@ import { PartyScreen } from './src/PartyScreen.tsx';
 import { reportTitle } from './src/report.ts';
 import { ReportScreen } from './src/ReportScreen.tsx';
 import { LOAD_ERROR } from './src/messages.ts';
+import { RulesScreen } from './src/RulesScreen.tsx';
 import { SettingsScreen } from './src/SettingsScreen.tsx';
 import { SetupScreen } from './src/SetupScreen.tsx';
+import { StocksScreen } from './src/StocksScreen.tsx';
 import { TodosScreen } from './src/TodosScreen.tsx';
 import { VitalsScreen } from './src/VitalsScreen.tsx';
 import { setupComplete, setupRows } from './src/setup.ts';
@@ -38,6 +40,9 @@ type Route =
   | { kind: 'journal' }
   | { kind: 'doctor' }
   | { kind: 'party'; name: string | null; own: boolean; title: string }
+  | { kind: 'category'; category: string | null; currency: string; year: number; month: number }
+  | { kind: 'rules' }
+  | { kind: 'stocks' }
   | { kind: 'report'; id: number; title: string };
 
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
@@ -74,14 +79,22 @@ function Root() {
   const [addingAt, setAddingAt] = useState(0);
   const [searching, setSearching] = useState(false);
   const searchShown = useCallback(() => setSearching(false), []);
-  const [asked, setAsked] = useState<Asked[]>([]);
-  // Never reset: ids keep counting across locks, and a lock ends the session so pre-lock answers are dropped.
-  const askSessions = useRef(createAskSessions()).current;
+  const [moneyMonth, setMoneyMonth] = useState<{ year: number; month: number } | null>(null);
   const [settingsAt, setSettingsAt] = useState<'ai' | null>(null);
 
   const lockedRef = useRef(true);
   lockedRef.current = locked;
 
+  // Ask AI's chat stays in the native side's memory through a lock; from here on it gives none of it until the fingerprint.
+  const lock = useCallback(() => {
+    try {
+      InflowCore.lockAskChat();
+    } catch {
+      // Nothing was open.
+    }
+    setLocked(true);
+  }, []);
+  useEffect(lock, [lock]);
   const refresh = useCallback(() => setStatus(readStatus()), []);
   // A tapped report notification or widget waits in the native module; it is read only while unlocked, so a locked phone keeps it until the fingerprint.
   const openTapped = useCallback(() => {
@@ -99,6 +112,7 @@ function Root() {
       setStack(place === 'medicines' ? [{ kind: 'medicines' }] : []);
       setTodosOpen(place === 'todos' || place === 'add-todo');
       setAddingAt(place === 'add-todo' ? Date.now() : 0);
+      setMoneyMonth(null);
       setTab(place === 'money' ? 'money' : 'home');
       setSearching(place === 'search');
     } catch {
@@ -113,24 +127,19 @@ function Root() {
       const decision = appStateDecision(s, Date.now());
       if (s === 'background') {
         if (decision !== 'lock') return;
-        setLocked(true);
+        lock();
         setStack([]);
         setTodosOpen(false);
+        setMoneyMonth(null);
         setTab('home');
       } else if (s === 'active') {
-        if (decision === 'lock') setLocked(true);
+        if (decision === 'lock') lock();
         refresh();
         if (decision !== 'lock' && !lockedRef.current) openTapped();
       }
     });
     return () => sub.remove();
-  }, [refresh, openTapped]);
-  // Ask AI's answers are kept only while Inflow is unlocked.
-  useEffect(() => {
-    if (!locked) return;
-    endAskSession(askSessions);
-    setAsked([]);
-  }, [locked, askSessions]);
+  }, [lock, refresh, openTapped]);
   useEffect(() => {
     if (status && !complete) setInSetup(true);
   }, [status, complete]);
@@ -193,6 +202,9 @@ function Root() {
   if (top?.kind === 'doctor') return <DoctorScreen key={stack.length} onBack={back} />;
   if (top?.kind === 'report') return <ReportScreen key={stack.length} id={top.id} title={top.title} onBack={back} />;
   if (top?.kind === 'party') return <PartyScreen key={stack.length} title={top.title} name={top.name} own={top.own} onBack={back} />;
+  if (top?.kind === 'stocks') return <StocksScreen key={stack.length} onBack={back} onOpen={open} />;
+  if (top?.kind === 'rules') return <RulesScreen key={stack.length} onBack={back} />;
+  if (top?.kind === 'category') return <CategoryScreen key={stack.length} category={top.category} currency={top.currency} year={top.year} month={top.month} onBack={back} />;
 
   // Going on to another screen ends the widget's Add to-do, so coming back does not open its sheet again.
   if (todosOpen) return <TodosScreen key={addingAt} adding={addingAt > 0} onBack={() => setTodosOpen(false)} onOpen={(f, t) => { setAddingAt(0); open(f, t); }} />;
@@ -203,14 +215,14 @@ function Root() {
         {tab === 'home' ? (
           <HomeScreen status={status} refreshStatus={refresh} onOpen={open} onOpenContacts={openContacts} onOpenMoney={() => setTab('money')} onOpenApps={() => push({ kind: 'apps' })} onOpenTodos={() => { setAddingAt(0); setTodosOpen(true); }} onOpenHealth={() => push({ kind: 'health' })} onOpenMedicines={() => push({ kind: 'medicines' })} searching={searching} onSearching={searchShown} />
         ) : tab === 'money' ? (
-          <MoneyScreen status={status} onOpenParty={openParty} onOpenReport={openReport} />
+          <MoneyScreen status={status} month={moneyMonth} onMonth={setMoneyMonth} onOpenParty={openParty} onOpenCategory={(category, currency, ym) => push({ kind: 'category', category, currency, ...ym })} onOpenRules={() => push({ kind: 'rules' })} onOpenStocks={() => push({ kind: 'stocks' })} onOpenReport={openReport} />
         ) : tab === 'ask' ? (
-          <AskScreen asked={asked} setAsked={setAsked} sessions={askSessions} onTurnOnAi={() => { setSettingsAt('ai'); setTab('settings'); }} />
+          <AskScreen onTurnOnAi={() => { setSettingsAt('ai'); setTab('settings'); }} />
         ) : (
           <SettingsScreen status={status} refreshStatus={refresh} at={settingsAt} onAt={() => setSettingsAt(null)} />
         )}
       </View>
-      <TabBar tabs={TABS} value={tab} onChange={(t) => { setSettingsAt(null); setTab(t); }} />
+      <TabBar tabs={TABS} value={tab} onChange={(t) => { setSettingsAt(null); setMoneyMonth(null); setTab(t); }} />
     </>
   );
 }

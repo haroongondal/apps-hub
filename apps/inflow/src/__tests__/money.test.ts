@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import type { MoneySummary, Txn } from 'inflow-core';
-import { EXPORT_RANGES, EXPORT_WARNING, RULE_NOTE, aboutAmount, exportMessage, formatAmount, monthLabel, monthOverview, monthRange, ordinal, partySubtitle, partyTitle, rememberNote, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from '../money.ts';
+import { EXPORT_RANGES, EXPORT_WARNING, NOT_SORTED, RULE_NOTE, aboutAmount, moveOlderLabel, reachLine, exportMessage, formatAmount, monthLabel, monthOverview, monthRange, ordinal, partySubtitle, partyTitle, rememberNote, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from '../money.ts';
 
 test('formatAmount groups thousands and keeps two decimals from integers', () => {
   assert.equal(formatAmount(150000, 'PKR'), 'PKR 1,500.00');
@@ -38,7 +38,7 @@ test('monthLabel and shiftMonth', () => {
   assert.deepEqual(shiftMonth(2026, 5, 7), { year: 2027, month: 0 });
 });
 
-const txn = (id: number, at: number): Txn => ({ id, direction: 'out', amount: 100, currency: 'PKR', account: 'UBL 8765', counterparty: null, txId: null, at, own: false, paired: false, itemIds: [], category: null, categorySet: false, label: null, byAi: false });
+const txn = (id: number, at: number): Txn => ({ id, direction: 'out', amount: 100, currency: 'PKR', account: 'UBL 8765', counterparty: null, txId: null, at, own: false, paired: false, itemIds: [], category: null, categorySet: false, byRule: false, label: null, byAi: false });
 
 test('withinMonth drops rows after the month and stops at the first row before it', () => {
   const { from, to } = monthRange(2026, 10);
@@ -68,12 +68,12 @@ test('partySubtitle leaves out a side with no money', () => {
 
 const acct = (account: string, currency: string, moneyIn: number, moneyOut: number, count: number) => ({ account, currency, moneyIn, moneyOut, count });
 const cat = (category: string, currency: string, total: number, count: number) => ({ category, currency, total, count });
-const summary = (accounts: MoneySummary['accounts'], categories: MoneySummary['categories'] = []): MoneySummary => ({ accounts, categories, parties: [] });
+const summary = (accounts: MoneySummary['accounts'], categories: MoneySummary['categories'] = [], unsorted: MoneySummary['unsorted'] = []): MoneySummary => ({ accounts, categories, parties: [], unsorted });
 
 test('monthOverview sums the accounts of one currency', () => {
   const [o, ...rest] = monthOverview(summary([acct('A', 'PKR', 1000, 400, 3), acct('B', 'PKR', 500, 100, 2)]));
   assert.equal(rest.length, 0);
-  assert.deepEqual({ ...o, categories: [] }, { currency: 'PKR', moneyIn: 1500, moneyOut: 500, net: 1000, count: 5, categories: [] });
+  assert.deepEqual({ ...o, categories: [] }, { currency: 'PKR', moneyIn: 1500, moneyOut: 500, net: 1000, count: 5, categories: [], unsorted: null });
 });
 
 test('monthOverview gives each category its percent of money out', () => {
@@ -91,6 +91,28 @@ test('monthOverview orders currencies by size and keeps categories apart', () =>
   const out = monthOverview(summary([acct('A', 'USD', 10, 5, 1), acct('B', 'PKR', 5000, 3000, 4)], [cat('Food', 'USD', 5, 1), cat('Food', 'PKR', 3000, 2)]));
   assert.deepEqual(out.map((o) => o.currency), ['PKR', 'USD']);
   assert.deepEqual(out.map((o) => o.categories.map((c) => c.total)), [[3000], [5]]);
+});
+
+test('payments nobody has sorted yet are a row of their own, so "Where it went" adds up to money out', () => {
+  const [pkr, usd] = monthOverview(summary([acct('A', 'PKR', 0, 1000, 5), acct('B', 'USD', 0, 50, 1)], [cat('Food', 'PKR', 750, 4), cat('Food', 'USD', 50, 1)], [{ currency: 'PKR', total: 250, count: 1 }]));
+  assert.deepEqual(pkr.unsorted, { total: 250, count: 1, share: 25 });
+  assert.equal(pkr.categories.reduce((n, c) => n + c.total, pkr.unsorted!.total), pkr.moneyOut);
+  assert.equal(usd.unsorted, null);
+});
+
+test('a tap on a "Where it went" row opens its payments for the month on screen, with the row\'s own total', () => {
+  const read = (f: string) => readFileSync(`${import.meta.dirname}/../${f}`, 'utf8');
+  const money = read('MoneyScreen.tsx');
+  assert.match(money, /onPress=\{\(\) => onOpenCategory\(cat\.category, o\.currency, ym\)\}/);
+  assert.match(money, /title=\{NOT_SORTED\}[\s\S]{0,300}onPress=\{\(\) => onOpenCategory\(null, o\.currency, ym\)\}/);
+  assert.match(read('../App.tsx'), /top\?\.kind === 'category'\) return <CategoryScreen /);
+  const screen = read('CategoryScreen.tsx');
+  assert.match(screen, /InflowCore\.listCategoryTxns\(category, currency, from, to, /);
+  assert.match(screen, /InflowCore\.money\(from, to\)/);
+  assert.equal(NOT_SORTED, 'Not sorted yet');
+  // Coming back shows the month it was opened from, not this month again.
+  assert.match(read('../App.tsx'), /<MoneyScreen [^\n]*month=\{moneyMonth\} onMonth=\{setMoneyMonth\}/);
+  assert.match(money, /placeholder="Name, category, account or amount"/);
 });
 
 test('monthOverview is empty without accounts', () => {
@@ -125,13 +147,34 @@ test('the question after an answer says what a Yes does before it is tapped', ()
   assert.match(rememberNote('Rent', 4), /in Rent, and 4 older ones nobody has sorted\./);
 });
 
-test('the person\'s page and a payment\'s own sheet show what is remembered, with a way back', () => {
-  const party = readFileSync(`${import.meta.dirname}/../PartyScreen.tsx`, 'utf8');
-  assert.match(party, /`Always: \$\{rule\}`/);
-  for (const call of ['personRule', 'changePersonRule', 'stopPersonRule']) assert.ok(party.includes(`InflowCore.${call}(`), call);
-  // On the sheet the first choice is the remembered category, not "Let the AI choose", because the AI is not asked about them.
-  assert.match(readFileSync(`${import.meta.dirname}/../TxnSheet.tsx`, 'utf8'), /rule !== null \? `Always: \$\{rule\}` : 'Let the AI choose'/);
-  assert.match(RULE_NOTE, /Change also moves the ones it sorted before\. The ones you sorted yourself stay\.$/);
+test('a rule says what it will move before it is saved, and the button that moves nothing comes first', () => {
+  assert.equal(reachLine({ found: 0, moves: 0 }, 'Fuel'), 'No payment so far. New ones go to Fuel by themselves.');
+  assert.equal(reachLine({ found: 1, moves: 0 }, 'Fuel'), 'In 1 payment so far, and it stays where it is. New ones go to Fuel by themselves.');
+  assert.equal(reachLine({ found: 9, moves: 0 }, 'Fuel'), 'In 9 payments so far, and they stay where they are. New ones go to Fuel by themselves.');
+  assert.equal(reachLine({ found: 14, moves: 12 }, 'Fuel'), 'In 14 payments so far. 12 of them would move to Fuel and lose the category they have now. The ones you sorted yourself stay.');
+  assert.equal(moveOlderLabel(1), 'Move 1 older payment too');
+  assert.equal(moveOlderLabel(12), 'Move 12 older payments too');
+  const sheet = readFileSync(`${import.meta.dirname}/../RuleSheet.tsx`, 'utf8');
+  assert.match(sheet, /<Button label=\{reach\.moves === 0 \? 'Save' : 'Only from now on'\} onPress=\{\(\) => save\(null\)\}[^\n]*\n\s*\{reach\.moves > 0 && <Button label=\{moveOlderLabel\(reach\.moves\)\} variant="secondary" onPress=\{\(\) => save\(reach\.moves\)\}/);
+  // The number shown is the number sent, and a new one is shown again instead of moving anything.
+  assert.match(sheet, /const moves = InflowCore\.saveRule\(draft\.kind, text, direction, category, older\);\s*if \(moves !== null\) \{\s*setChanged\(true\);/);
+});
+
+test('one payment, a name and words can each be put in a category, from the payment, the page of the name and the rules page', () => {
+  const read = (f: string) => readFileSync(`${import.meta.dirname}/../${f}`, 'utf8');
+  const txn = read('TxnSheet.tsx');
+  assert.match(txn, /kind: 'name', text: name, direction: txn\.direction, category/);
+  assert.match(txn, /kind: 'words', text: '', direction: txn\.direction, category/);
+  // On the sheet the first choice is the rule's category, not "Let the AI choose", because the AI is not asked about it.
+  assert.match(txn, /rule !== null \? `Always: \$\{rule\}` : 'Let the AI choose'/);
+  const party = read('PartyScreen.tsx');
+  assert.match(party, /InflowCore\.nameRules\(name\)/);
+  assert.match(party, /`Always: \$\{r\.category\}`/);
+  for (const s of [party, read('RulesScreen.tsx')]) for (const part of ['<RuleSheet', 'deleteRuleConfirm(', 'InflowCore.deleteRule(']) assert.ok(s.includes(part), part);
+  assert.match(read('RulesScreen.tsx'), /InflowCore\.categoryRules\(\)/);
+  assert.match(read('MoneyScreen.tsx'), /<Button label="Category rules" [^\n]*onPress=\{onOpenRules\}/);
+  assert.match(read('../App.tsx'), /top\?\.kind === 'rules'\) return <RulesScreen /);
+  assert.match(RULE_NOTE, /The ones you sorted yourself stay\.$/);
 });
 
 test('"What was this for?" is asked on the Money screen and nowhere else', () => {

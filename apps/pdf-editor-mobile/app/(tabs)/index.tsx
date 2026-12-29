@@ -1,33 +1,32 @@
-import { isProfileQuestion, type Answer, type Job } from '@apps-hub/knowledge-core';
+import { foldGone, type ChatTurn, type Job, type LostTurns } from '@apps-hub/knowledge-core';
 import type { Item } from '@apps-hub/library-core';
-import { Button, Empty, Header, Notice, Pill, Progress, radius, Screen, Segmented, space, Text, useTheme } from '@apps-hub/ui';
+import { Button, Empty, Header, Notice, Pill, Progress, radius, Screen, Segmented, space, Text, UndoBar, useDeferredDelete, useTheme } from '@apps-hub/ui';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
+import { Alert, AppState, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 
-import { listCvs } from '../../src/cv/store';
 import { addActions } from '../../src/library/add-actions';
 import { addPdf } from '../../src/library/files';
 import { IconButton } from '../../src/library/icon-button';
 import { openItem } from '../../src/library/open-item';
 import { acceptResult, nextRequestId } from '../../src/library/read-order';
+import { flushOnLeave, removalsDone } from '../../src/library/remove-items';
+import { removeStored } from '../../src/library/remove-stored';
 import { errorMessage } from '../../src/library/use-library';
-import { askContext, NAME_NUDGE } from '../../src/nexus/about-you';
 import { hubState, phoneOffline } from '../../src/nexus/ai';
+import { ChatFooter, LostTurnsView, TurnView, useAskChat, useFollow } from '../../src/nexus/ask-chat';
 import { BusyNotice, HubNotice, OfflineNotice, WaitingNotice } from '../../src/nexus/hub-notice';
 import { pauseOf, type HubState } from '../../src/nexus/hub-state';
 import { addPhoto, addRecording, captureNote } from '../../src/nexus/capture';
-import { actionError, canRetry, citationLabel, jobLabel } from '../../src/nexus/labels';
+import { canRetry, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
 import type { MeetingState } from '../../src/nexus/meeting-session';
-import { openCitation } from '../../src/nexus/open-citation';
-import { answerText } from '../../src/nexus/share-text';
 import { shortcutCapture } from '../../src/nexus/shortcuts';
-import { askExamples, askOnceMore, fillIfBlank, runCaught, takeAskWords } from '../../src/nexus/stream-ux';
-import { TextActions } from '../../src/nexus/text-actions';
+import { askExamples, fillIfBlank, runCaught, takeAskWords } from '../../src/nexus/stream-ux';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
 
@@ -40,12 +39,6 @@ interface Card {
   found: { ideas: number; links: number };
   ideas: string[];
   keptOut: boolean;
-}
-interface Exchange {
-  id: number;
-  question: string;
-  answer: Answer | null;
-  error: string | null;
 }
 
 function useCards() {
@@ -61,6 +54,7 @@ function useCards() {
       .then(setMeeting)
       .catch((err) => console.warn('Could not check the meeting recording', err));
     try {
+      await removalsDone();
       const kn = await openKnowledge();
       const items = await kn.lib.list({ everywhere: true, limit: RECENT, ownOnly: true }); // source items live in Library and Ask (R12)
       const keptOut = await kn.excludedIds();
@@ -99,7 +93,17 @@ function useCards() {
   return { cards, ai, offline, meeting, load };
 }
 
-function CaptureCard({ card, ai, offline }: { card: Card; ai: HubState; offline: boolean }) {
+interface CardProps {
+  card: Card;
+  ai: HubState;
+  offline: boolean;
+  /** null: not selecting. */
+  selected: boolean | null;
+  onSelect: () => void;
+  onDelete: () => void;
+}
+
+function CaptureCard({ card, ai, offline, selected, onSelect, onDelete }: CardProps) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const status = jobLabel(card.job, card.item.kind, ai, card.found, card.keptOut, offline);
@@ -110,51 +114,40 @@ function CaptureCard({ card, ai, offline }: { card: Card; ai: HubState; offline:
   };
   return (
     <Pressable
-      onPress={() => setOpen(!open)}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityHint="Shows the ideas Nexus found"
+      onPress={selected === null ? () => setOpen(!open) : onSelect}
+      onLongPress={onSelect}
+      accessibilityRole={selected === null ? 'button' : 'checkbox'}
+      accessibilityState={selected === null ? { expanded: open } : { checked: selected }}
+      accessibilityHint={selected === null ? 'Shows the ideas Nexus found. Hold to select several.' : 'Selects it for deleting'}
       style={{ backgroundColor: c.surface, borderRadius: radius.group, padding: space.lg, gap: space.sm, borderWidth: 1, borderColor: c.line }}
     >
-      <Text variant="bodyStrong" numberOfLines={2}>
-        {card.item.title}
-      </Text>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {selected === null ? null : <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={24} color={selected ? c.accent : c.muted} />}
+        <Text variant="bodyStrong" numberOfLines={2} style={{ flex: 1 }}>
+          {card.item.title}
+        </Text>
+      </View>
       <View style={{ flexDirection: 'row' }}>
         <Pill label={status.label} tone={status.tone} />
       </View>
-      {open ? (
+      {open && selected === null ? (
         <View style={{ gap: space.sm }}>
           {card.ideas.slice(0, 5).map((idea, i) => (
             <Text key={i} variant="meta">
               {`• ${idea}`}
             </Text>
           ))}
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             <Button label="Open" size="sm" variant="secondary" onPress={() => void openItem(card.item)} />
             {canRetry(card.job) ? <Button label="Try again" size="sm" variant="secondary" onPress={() => void retry()} /> : null}
+            {card.item.kind === 'pdf' || card.item.kind === 'scan' ? (
+              <Button label="Ideas and links" size="sm" variant="secondary" onPress={() => router.push({ pathname: '/item', params: { id: card.item.id } })} />
+            ) : null}
+            <Button label="Delete" size="sm" variant="danger" onPress={onDelete} accessibilityHint="Removes it from Stream and Library" />
           </View>
         </View>
       ) : null}
     </Pressable>
-  );
-}
-
-function ExchangeView({ x, onRetry }: { x: Exchange; onRetry: () => void }) {
-  const open = (c: Answer['citations'][number]) => openCitation(c).catch((err) => Alert.alert('Could not open it', errorMessage(err)));
-  return (
-    <View style={{ gap: space.sm }}>
-      <Text variant="bodyStrong">{x.question}</Text>
-      {x.error ? (
-        <Notice tone="danger" action={<Button label="Try again" size="sm" variant="secondary" onPress={onRetry} />}>
-          {x.error}
-        </Notice>
-      ) : null}
-      {x.answer ? <Text selectable>{x.answer.text}</Text> : x.error ? null : <Text tone="muted">Thinking…</Text>}
-      {x.answer?.citations.map((c) => (
-        <Button key={c.n} label={citationLabel(c)} size="sm" variant="ghost" onPress={() => void open(c)} accessibilityHint="Opens the source" />
-      ))}
-      {x.answer ? <TextActions title="Answer" text={() => answerText(x.question, x.answer as Answer)} /> : null}
-    </View>
   );
 }
 
@@ -167,13 +160,44 @@ export default function StreamScreen() {
   const textRef = useRef(text);
   textRef.current = text;
   const [busy, setBusy] = useState(false);
-  const [thread, setThread] = useState<Exchange[]>([]);
+  const chat = useAskChat(mode === 'ask');
+  const follow = useFollow<Card | ChatTurn | LostTurns>(mode === 'ask', chat.waiting);
   const recorder = useAudioRecorder(VOICE);
   const recording = useAudioRecorderState(recorder);
   const wideBox = mode === 'capture' && !recording.isRecording;
   const input = useRef<TextInput>(null);
   const [offerVoice, setOfferVoice] = useState(false);
   const capture = shortcutCapture(useLocalSearchParams<{ capture?: string }>().capture);
+
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
+  // Kept hidden from the moment the delete starts, so a card does not flash back while it runs.
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
+  const removal = useDeferredDelete<string[]>((ids) => {
+    setDeleted((was) => new Set([...was, ...ids]));
+    removeStored(ids)
+      .catch((err) => {
+        setDeleted((was) => new Set([...was].filter((id) => !ids.includes(id))));
+        Alert.alert('Could not delete', errorMessage(err));
+      })
+      .finally(() => void load());
+  });
+  const shown = cards.filter((card) => !deleted.has(card.item.id) && !removal.pending?.includes(card.item.id));
+  const chosen = shown.filter((card) => selected?.has(card.item.id)).map((card) => card.item.id);
+  const toggle = (id: string) =>
+    setSelected((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const remove = (ids: string[]) => {
+    setSelected(null);
+    removal.remove(ids);
+  };
+  // Leaving Stream ends the Undo time, so Library never lists something already deleted here.
+  const flush = useRef(removal.flush);
+  flush.current = removal.flush;
+  useFocusEffect(useCallback(() => () => flush.current(), []));
+  useEffect(() => flushOnLeave(AppState, () => flush.current()), []);
 
   // A launcher shortcut only opens this screen: New note puts the cursor in the note box, and Voice note offers
   // Start recording. The widget's Ask puts it in the question box. Nothing records, saves or asks until the owner taps. The link parameter is cleared so a later tap of
@@ -215,8 +239,8 @@ export default function StreamScreen() {
   const send = () => {
     const value = text.trim();
     if (!value) return;
-    setText('');
     if (mode === 'capture') {
+      setText('');
       return void guard('Could not save the note', () =>
         captureNote(value).catch((err) => {
           setText(value); // keep the thought so it can be saved again
@@ -224,22 +248,16 @@ export default function StreamScreen() {
         }),
       );
     }
-    const id = Date.now();
-    setThread((t) => [{ id, question: value, answer: null, error: null }, ...t]);
-    runAsk(id, value);
-  };
-
-  const runAsk = (id: number, value: string) => {
-    const settle = (patch: Partial<Exchange>) => setThread((t) => t.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-    settle({ answer: null, error: null });
-    openKnowledge()
-      .then(async (kn) => {
-        const ctx = await askContext(kn.lib.db, listCvs);
-        const answer = await askOnceMore(() => kn.ask(value, ctx));
-        return isProfileQuestion(value) && !ctx.about?.name ? { ...answer, text: `${answer.text}\n\n${NAME_NUDGE}` } : answer;
-      })
-      .then((answer) => settle({ answer }))
-      .catch((err) => settle({ error: actionError(err) }));
+    if (chat.waiting) return; // the question stays in the box until the last one has its answer
+    setText('');
+    const back = () => setText((now) => fillIfBlank(now, value) ?? now); // not asked after all: the question goes back, unless something new is typed
+    chat.ask(value).then(
+      (asked) => asked || back(),
+      (err) => {
+        back();
+        Alert.alert('Could not ask', errorMessage(err));
+      },
+    );
   };
 
   const toggleRecording = async () => {
@@ -289,7 +307,7 @@ export default function StreamScreen() {
 
   const seconds = Math.floor(recording.durationMillis / 1000);
   // Built on the phone from the owner's own newest items; a chip only fills the question box.
-  const examples = askExamples(cards.map((card) => ({ kind: card.item.kind, title: card.item.title, ready: card.job?.status === 'done', keptOut: card.keptOut })));
+  const examples = askExamples(shown.map((card) => ({ kind: card.item.kind, title: card.item.title, ready: card.job?.status === 'done', keptOut: card.keptOut })));
   const fill = (question: string) => {
     const next = fillIfBlank(text, question); // a typed question is never replaced by a chip
     if (next !== null) setText(next);
@@ -323,17 +341,44 @@ export default function StreamScreen() {
   return (
     <Screen>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-      <FlatList<Card | Exchange>
-        data={mode === 'capture' ? cards : thread}
+      <FlatList<Card | ChatTurn | LostTurns>
+        {...follow}
+        // In a chat the switch back to Capture stays in reach, however far down it is.
+        stickyHeaderIndices={mode === 'ask' ? [0] : undefined}
+        data={mode === 'capture' ? shown : foldGone(chat.turns)}
         keyExtractor={(row) => ('item' in row ? row.item.id : String(row.id))}
-        renderItem={({ item: row }) => ('item' in row ? <CaptureCard card={row} ai={ai} offline={offline} /> : <ExchangeView x={row} onRetry={() => runAsk(row.id, row.question)} />)}
+        renderItem={({ item: row }) =>
+          'item' in row ? (
+            <CaptureCard
+              card={row}
+              ai={ai}
+              offline={offline}
+              selected={selected === null ? null : selected.has(row.item.id)}
+              onSelect={() => toggle(row.item.id)}
+              onDelete={() => remove([row.item.id])}
+            />
+          ) : 'lost' in row ? (
+            <LostTurnsView lost={row.lost} />
+          ) : (
+            <TurnView turn={row} onRetry={() => chat.retry(row.id)} />
+          )
+        }
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
         ListEmptyComponent={empty}
+        ListFooterComponent={mode === 'ask' ? <ChatFooter started={chat.turns.length > 0} questions={chat.questions} onClear={chat.clear} /> : null}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg }}
         ListHeaderComponent={
-          <View style={{ gap: space.lg, paddingBottom: space.lg }}>
-            <Header title="Stream" trailing={<IconButton icon="settings-outline" label="AI settings" onPress={() => router.push('/settings')} />} />
+          <View style={{ gap: space.lg, paddingBottom: space.lg, backgroundColor: c.bg }}>
+            <Header
+              title="Stream"
+              trailing={
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  {mode === 'capture' && shown.length && selected === null ? <Button label="Select" size="sm" variant="ghost" onPress={() => setSelected(new Set())} /> : null}
+                  <IconButton icon="settings-outline" label="AI settings" onPress={() => router.push('/settings')} />
+                </View>
+              }
+            />
             <HubNotice state={ai} />
             {pause === 'offline' ? <OfflineNotice /> : null}
             {pause === 'waiting' ? <WaitingNotice /> : null}
@@ -371,12 +416,27 @@ export default function StreamScreen() {
                 { key: 'ask', label: 'Ask Nexus' },
               ]}
               value={mode}
-              onChange={setMode}
+              onChange={(next) => {
+                setSelected(null);
+                setMode(next);
+              }}
             />
           </View>
         }
       />
-      {busy ? <Progress value={null} /> : null}
+      {busy || (mode === 'ask' && chat.waiting) ? <Progress value={null} /> : null}
+      {removal.pending ? (
+        <View style={{ padding: space.sm }}>
+          <UndoBar message={removal.pending.length === 1 ? 'Deleted from Stream and Library.' : `Deleted ${removal.pending.length} items from Stream and Library.`} onUndo={() => void removal.undo()} />
+        </View>
+      ) : null}
+      {mode === 'capture' && selected !== null ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, padding: space.sm }}>
+          <Text variant="meta" style={{ flexGrow: 1 }} accessibilityLiveRegion="polite">{`${chosen.length} selected`}</Text>
+          <Button label="Cancel" size="sm" variant="ghost" onPress={() => setSelected(null)} />
+          <Button label="Delete" size="sm" variant="danger" disabled={chosen.length === 0} onPress={() => remove(chosen)} accessibilityHint="Removes the selected items from Stream and Library" />
+        </View>
+      ) : null}
       {/* Capture's five buttons and Save go on a line under a full-width box: beside it they squeezed it to a word a line */}
       <View style={{ flexDirection: 'row', flexWrap: wideBox ? 'wrap' : 'nowrap', justifyContent: wideBox ? 'space-between' : 'flex-start', alignItems: 'flex-end', gap: space.xs, padding: space.sm, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.surface }}>
         {recording.isRecording ? (

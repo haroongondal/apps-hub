@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Status } from 'halo-engine/src/index.ts';
 import { DEFAULT_SETTINGS } from 'halo-engine/src/settings.ts';
-import { ready, setupRows } from '../setup.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { KEEP_RUNNING, ready, setupRows } from '../setup.ts';
 
 const none: Status = {
   running: false,
@@ -45,4 +47,14 @@ test('usage row only when the app hide list has apps, and it never blocks ready'
   assert.equal(ready(rows), true);
   assert.equal(setupRows({ ...granted, usageAllowed: true }, withApps)[5].done, true);
   assert.match(rows[5].label, /^[A-Z][a-z ]+$/);
+});
+
+test('"Keep Halo running" names the three phone settings and their taps, and never says they are done', () => {
+  const steps = KEEP_RUNNING.map((k) => `${k.title}: ${k.steps}`).join('\n');
+  assert.equal(KEEP_RUNNING.length, 3);
+  assert.match(steps, /turn on Autostart/);
+  assert.match(steps, /No restrictions/);
+  assert.match(steps, /Clear cache when device is locked[^\n]*Never/);
+  const home = readFileSync(join(import.meta.dirname, '../HomeScreen.tsx'), 'utf8');
+  assert.match(home, /title="Keep Halo running" subtitle="[^"]*Halo cannot check them\./);
 });

@@ -113,7 +113,7 @@ object ItemSql {
   /**
    * Ask AI: the newest `limit` items in the range that pass the never-send filter and were posted after the first key. `pkgs` empty = every app.
    * [words] and [sender] are LIKE patterns (Ask.wordTerms, Ask.senderTerms), each ANDed on, so they only narrow; they apply before the limit.
-   * Columns: app label, name, posted_at, summary, text.
+   * Columns: app label, name, posted_at, summary, text, id.
    */
   fun askItems(from: Long, to: Long, pkgs: List<String>, since: Long, limit: Int, words: List<String> = emptyList(), sender: List<String> = emptyList()): Bound {
     val where = StringBuilder("i.posted_at BETWEEN ? AND ? AND i.posted_at >= ? AND $NEVER_SEND_FILTER")
@@ -132,12 +132,16 @@ object ItemSql {
     }
     args += limit.toLong()
     return Bound(
-      "SELECT i.app_label, COALESCE(n.name, i.sender), i.posted_at, r.summary, COALESCE(i.email_text, i.text) " +
+      "SELECT i.app_label, COALESCE(n.name, i.sender), i.posted_at, r.summary, COALESCE(i.email_text, i.text), i.id " +
         "FROM items i LEFT JOIN sender_names n ON n.sender_key = i.sender_key LEFT JOIN ai_results r ON r.item_id = i.id " +
         "WHERE $where ORDER BY i.posted_at DESC, i.id DESC LIMIT ?",
       args,
     )
   }
+
+  /** How many of these messages Ask AI may still send: askItems' own filter, so one that is gone, a code or kept back since does not count. */
+  fun sendableCount(ids: Set<Long>, since: Long) =
+    Bound("SELECT COUNT(*) FROM items i WHERE i.id IN (${ids.joinToString(",") { "?" }}) AND i.posted_at >= ? AND $NEVER_SEND_FILTER", ids.toList() + since)
 
   // Like Ask AI: nothing saved before the first AI key, and nothing at all before there is one (`since` null).
   fun nexusAskItems(sinceId: Long, since: Long?, limit: Int): Bound? = since?.let { Bound(NEXUS_ASK_ITEMS_SQL, listOf(sinceId, it, limit.toLong())) }
@@ -169,10 +173,11 @@ object ItemSql {
 
 /** The ledger's SQL that decides what may leave Inflow (Ask AI's transactions, Nexus's debits), with its bind order. Pure text, like ItemSql. */
 object LedgerSql {
-  // Columns: id, direction, amount, currency, account, counterparty, tx id, at, own, own set, pair id, channels, category, label, by AI, category set, asked, by rule.
+  // Columns: id, direction, amount, currency, account, counterparty, tx id, at, own, own set, pair id, channels, category, label, by AI, category set, asked, by rule, the rule's words, source items.
   fun txns(where: String) =
     "SELECT t.id, t.direction, t.amount_minor, t.currency, t.account, t.counterparty, t.tx_id, t.at, t.own, t.own_set, t.pair_id, " +
-      "(SELECT group_concat(channel) FROM txn_sources s WHERE s.txn_id = t.id), t.category, t.label, t.by_ai, t.category_set, t.asked, t.by_rule FROM txns t WHERE $where"
+      "(SELECT group_concat(channel) FROM txn_sources s WHERE s.txn_id = t.id), t.category, t.label, t.by_ai, t.category_set, t.asked, t.by_rule, t.rule_words, " +
+      "(SELECT group_concat(item_id) FROM txn_sources s WHERE s.txn_id = t.id) FROM txns t WHERE $where"
 
   // The channel column is a comma list; ',NOTIFICATION,' is a source that was a bare push (WhatsApp, a bank app), whatever became of its item.
   const val PUSH_SOURCE = "instr(',' || p.channel || ',', ',NOTIFICATION,') > 0"
@@ -183,12 +188,19 @@ object LedgerSql {
    * stored channel, which outlives a deleted item: a transaction with a push (NOTIFICATION) source is never sent, even once that item is gone.
    * This is about ledger rows and totals only: the bank's own SMS or email about such a payment is a message like any other and may go (askItems).
    */
-  val ASK_TXNS_WHERE = "t.own = 0 AND t.at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM txn_sources s JOIN items i ON i.id = s.item_id " +
+  private val ASK_TXN = "t.own = 0 AND NOT EXISTS (SELECT 1 FROM txn_sources s JOIN items i ON i.id = s.item_id " +
     "WHERE s.txn_id = t.id AND NOT (${ItemSql.NEVER_SEND_FILTER})) AND NOT EXISTS (SELECT 1 FROM txn_sources p WHERE p.txn_id = t.id AND $PUSH_SOURCE) " +
-    "AND NOT EXISTS (SELECT 1 FROM txn_sources k JOIN tombstones n ON n.hash = '${ItemSql.NEVER_SENT_PREFIX}' || k.item_id WHERE k.txn_id = t.id) " +
-    "ORDER BY t.at DESC, t.id DESC LIMIT ?"
+    "AND NOT EXISTS (SELECT 1 FROM txn_sources k JOIN tombstones n ON n.hash = '${ItemSql.NEVER_SENT_PREFIX}' || k.item_id WHERE k.txn_id = t.id)"
+  val ASK_TXNS_WHERE = "$ASK_TXN AND t.at BETWEEN ? AND ? ORDER BY t.at DESC, t.id DESC LIMIT ?"
+
+  /** Jarvis's flag: which payments of the range Ask AI may send, by the same rule. */
+  fun sendableIds(from: Long, to: Long) = Bound("SELECT t.id FROM txns t WHERE $ASK_TXN AND t.at >= ? AND t.at < ?", listOf(from, to))
 
   fun askTxns(from: Long, to: Long, limit: Int) = Bound(txns(ASK_TXNS_WHERE), listOf(from, to, limit.toLong()))
+
+  /** How many of these messages are still behind a transaction Ask AI may send. By message, because a deleted transaction's id can come back. */
+  fun sendableCount(items: Set<Long>) =
+    Bound("SELECT COUNT(*) FROM txn_sources b JOIN txns t ON t.id = b.txn_id WHERE b.item_id IN (${items.joinToString(",") { "?" }}) AND $ASK_TXN", items.toList())
 
   // Nexus's debits: money out, own transfers left out, since a time; only the newest MAX_DEBITS by id can ever be paged through.
   val NEXUS_DEBITS_WHERE = "t.id > ? AND t.id IN (SELECT id FROM txns WHERE direction = 'OUT' AND own = 0 AND at >= ? ORDER BY id DESC LIMIT ${NexusShares.MAX_DEBITS}) ORDER BY t.id LIMIT ?"

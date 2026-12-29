@@ -26,7 +26,7 @@ class FacesTest {
         for (h24 in listOf(true, false)) for (options in extras(FaceOptions(size = size, position = position, h24 = h24)))
           for ((hour, minute, second) in times) for (colours in colourSets) {
             val input = FaceInput(hour, minute, second, "Wed 18 Nov", 87, hour % 2 == 0, "07:30", colours,
-              72f, 72f, w - 72f, h - 72f, options)
+              72f, 72f, w - 72f, h - 72f, options, epochDay = 20_775) // Wed 18 Nov 2026
             out.clear()
             face.draw(input, out)
             val where = "${face.id} ${w.toInt()}x${h.toInt()} $options $hour:$minute:$second"
@@ -46,7 +46,8 @@ class FacesTest {
                     texts++
                     val text = out.text[i]!!
                     assertTrue("$where op $i empty text", text.isNotEmpty())
-                    val tw = text.length * TEXT_ADVANCE * size
+                    // A text with a room of its own is measured and made to fit by the painter.
+                    val tw = (text.length * TEXT_ADVANCE * size).let { if (out.fit[i] > 0f) minOf(it, out.fit[i]) else it }
                     val left = x - tw * out.align[i] / 2f
                     assertBox("$where '$text'", i, left, y - TEXT_ASCENT * size, left + tw, y + TEXT_DESCENT * size, input)
                   }
@@ -69,9 +70,10 @@ class FacesTest {
   fun registry() {
     val ids = Faces.all.map { it().id }
     assertEquals("ids unique", ids.size, ids.toSet().size)
-    assertEquals("15 faces", 15, ids.size)
+    assertEquals("21 faces", 21, ids.size)
     assertTrue(ids.containsAll(listOf("big-digits", "ring-analog", "stacked", "minimal-line", "word-clock", "binary-dots", "split-flap",
-      "orbit", "big-hour", "dual-time", "arc-progress", "vertical", "typewriter", "neon-outline", "calendar-strip")))
+      "orbit", "big-hour", "dual-time", "arc-progress", "vertical", "typewriter", "neon-outline", "calendar-strip",
+      "moon", "book-page", "tall-lines", "handwritten", "month", "radio-dial")))
     ids.forEach { assertTrue("id format $it", Regex("^[a-z0-9-]{1,40}$").matches(it)) }
     Faces.all.forEach { assertTrue("name of ${it().id}", it().name.isNotBlank()) }
     assertEquals("big-digits", Faces.create("no-such-face").id)

@@ -9,16 +9,18 @@ import HomeScreen from './src/HomeScreen.tsx';
 import LightsScreen from './src/LightsScreen.tsx';
 import NotificationsScreen from './src/NotificationsScreen.tsx';
 import AodScreen from './src/AodScreen.tsx';
+import GalleryScreen from './src/GalleryScreen.tsx';
 import AppPicker from './src/AppPicker.tsx';
 import RulesScreen from './src/RulesScreen.tsx';
 import ThemeScreen from './src/ThemeScreen.tsx';
 import IslandScreen from './src/IslandScreen.tsx';
 import LinksScreen from './src/LinksScreen.tsx';
 import BackupScreen from './src/BackupScreen.tsx';
+import BatteryScreen from './src/BatteryScreen.tsx';
 import { useSettings } from './src/useSettings.ts';
 
 type Tab = 'home' | 'lights' | 'notch' | 'notifications' | 'aod';
-type Route = 'tabs' | 'edges' | 'diagnostics' | 'rules' | 'appPicker' | 'colours' | 'theme' | 'links' | 'backup';
+type Route = 'tabs' | 'edges' | 'diagnostics' | 'rules' | 'appPicker' | 'colours' | 'theme' | 'links' | 'backup' | 'battery' | 'gallery';
 
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
   { key: 'home', label: 'Home' },
@@ -44,9 +46,19 @@ function Main() {
   const [active, setActive] = useState(AppState.currentState !== 'background');
 
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'));
+    // A tapped battery alarm opens Halo on its battery page.
+    const openAsked = () => HaloEngine.takePage() === 'battery' && setRoute('battery');
+    openAsked();
+    const sub = AppState.addEventListener('change', (s) => {
+      setActive(s === 'active');
+      if (s === 'active') openAsked();
+    });
     return () => sub.remove();
   }, []);
+  const openTheme = (id: string) => {
+    setThemeId(id);
+    setRoute('theme');
+  };
   // The app picker opens from the rules screen, so Back returns there.
   const back = () => setRoute(route === 'appPicker' ? 'rules' : 'tabs');
   useEffect(() => {
@@ -70,8 +82,10 @@ function Main() {
   if (route === 'appPicker') return <AppPicker settings={settings} update={update} onBack={back} />;
   if (route === 'colours') return <ColoursScreen settings={settings} update={update} onBack={back} />;
   if (route === 'theme') return <ThemeScreen key={themeId} settings={settings} update={update} themeId={themeId} onBack={back} />;
+  if (route === 'gallery') return <GalleryScreen settings={settings} update={update} onBack={back} onOpenTheme={openTheme} />;
   if (route === 'diagnostics') return <DiagnosticsScreen onBack={back} />;
   if (route === 'links') return <LinksScreen settings={settings} update={update} onBack={back} />;
+  if (route === 'battery') return <BatteryScreen settings={settings} update={update} onBack={back} />;
   if (route === 'backup') return <BackupScreen sync={sync} onBack={back} />;
 
   return (
@@ -85,10 +99,8 @@ function Main() {
           <AodScreen
             settings={settings}
             update={update}
-            onOpenTheme={(id) => {
-              setThemeId(id);
-              setRoute('theme');
-            }}
+            onOpenTheme={openTheme}
+            onAddTheme={() => setRoute('gallery')}
           />
         )}
       </View>

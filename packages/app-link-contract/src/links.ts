@@ -102,6 +102,31 @@ export const LINK_RECEIPT_RESULTS = {
 /** The shape Inflow accepts for `nexusItem` (library-core's ITEM_ID). */
 export const NEXUS_ITEM_ID = /^[0-9a-z]{16}$/;
 
+// The Jarvis button in Inflow, Deputy and Nexus. No extras, ever: nothing of the open app goes along. Senders use `jarvisLink` in ai-hub-client.
+export const OPEN_JARVIS = defineAction({
+  app: 'aihub',
+  name: 'OPEN_JARVIS',
+  screen: true,
+  extras: {},
+  description: "Opens Jarvis's card over the app; it starts to listen, and what it adds or hands over is still confirmed on the other app's own screen",
+});
+
+// A design made in Design Editor becomes a theme of Halo's always-on screen, only on the owner's tap in Halo. No extras: the face is one
+// file (README, "ADD_FACE and the face file") in the intent's ClipData, readable through the one-time grant that goes with it.
+export const ADD_FACE = defineAction({
+  app: 'halo',
+  name: 'ADD_FACE',
+  screen: true,
+  extras: {},
+  description: 'Opens Halo with a preview of a face for the always-on screen; it is saved only when the owner taps Add',
+});
+
+export const ADD_FACE_RESULTS = {
+  added: { status: 'done', code: 'added' },
+  cancelled: { status: 'cancelled', code: 'cancelled' },
+  refused: { status: 'failed', code: 'refused' },
+} as const satisfies Record<string, ActionResult>;
+
 // Data-free on purpose: no extras ever, so receivers re-read the shares, which keep their own guard.
 export const CHANGED_PING = Object.freeze({
   action: 'com.haroon.autopilot.CHANGED',

@@ -53,11 +53,11 @@ class MemoryLedgerStore : LedgerStore {
   override fun undecided() = txns.values.filter { !it.ownSet && it.pairId == null }
 
   override fun setAiDetails(id: Long, category: String, label: String?) {
-    txns[id] = txns.getValue(id).let { it.copy(category = if (it.categorySet) it.category else category, label = if (it.byRule) it.label else label ?: it.label) }
+    txns[id] = txns.getValue(id).let { it.copy(category = if (it.categorySet) it.category else category, label = if (it.byRule && it.ruleWords == null) it.label else label ?: it.label) }
   }
 
-  override fun setCategory(id: Long, category: String?, byRule: Boolean) {
-    txns[id] = txns.getValue(id).copy(category = category, categorySet = category != null, byRule = byRule)
+  override fun setCategory(id: Long, category: String?, byRule: Boolean, ruleWords: String?) {
+    txns[id] = txns.getValue(id).copy(category = category, categorySet = category != null, byRule = byRule, ruleWords = ruleWords)
     if (category == null) tries.remove(id)
   }
 
@@ -65,23 +65,31 @@ class MemoryLedgerStore : LedgerStore {
     txns[id] = txns.getValue(id).copy(asked = true)
   }
 
-  override fun paidTo(person: String) = all().filter { !it.own && it.direction == Direction.OUT && MoneyTotals.partyKey(it) == MoneyTotals.fold(person) }
+  override fun paidTo(person: String, direction: Direction) = all().filter { !it.own && it.direction == direction && MoneyTotals.partyKey(it) == MoneyTotals.fold(person) }
 
-  override fun namedUnder(counterparty: String) =
-    all().filter { !it.own && it.direction == Direction.OUT && it.label != null && it.counterparty != null && MoneyTotals.fold(it.counterparty!!) == MoneyTotals.fold(counterparty) }
+  override fun namedUnder(counterparty: String, direction: Direction) =
+    all().filter { !it.own && it.direction == direction && it.label != null && it.counterparty != null && MoneyTotals.fold(it.counterparty!!) == MoneyTotals.fold(counterparty) }
 
-  override fun sortedByRule(person: String) = all().filter { it.byRule && MoneyTotals.partyKey(it) == MoneyTotals.fold(person) }
+  override fun sortedByRule(rule: CategoryRule) =
+    all().filter { it.byRule && it.direction == rule.direction && if (rule.words) it.ruleWords == rule.match else it.ruleWords == null && MoneyTotals.partyKey(it) == MoneyTotals.fold(rule.match) }
 
-  private val rules = LinkedHashMap<String, PersonRule>()
+  /** items.search of the source messages; one that is not here was deleted. */
+  val texts = HashMap<Long, String>()
+
+  override fun saying(terms: List<String>) = sources.filterKeys { i -> texts[i]?.let { t -> terms.all { term -> t.contains(term.trim('%')) } } == true }.values.toSet()
+
+  override fun sourceTexts(txnId: Long) = sources.filterValues { it == txnId }.keys.mapNotNull { texts[it] }
+
+  private val rules = LinkedHashMap<Triple<Boolean, String, Direction>, CategoryRule>()
 
   override fun rules() = rules.values.toList()
 
-  override fun putRule(rule: PersonRule) {
-    rules[rule.person] = rule
+  override fun putRule(rule: CategoryRule) {
+    rules[Triple(rule.words, rule.match, rule.direction)] = rule
   }
 
-  override fun removeRule(person: String) {
-    rules.remove(person)
+  override fun removeRule(rule: CategoryRule) {
+    rules.remove(Triple(rule.words, rule.match, rule.direction))
   }
 
   override fun uncategorized(limit: Int) =
@@ -105,6 +113,15 @@ class MemoryLedgerStore : LedgerStore {
 
   override fun putReceiptLink(link: ReceiptLink) {
     receiptLinks[link.txnId] = link
+  }
+
+  /** stock_held. */
+  val held = mutableListOf<HeldMoney>()
+
+  override fun heldLike(t: Txn) = held.filter { it.money.direction == t.direction && it.money.amountMinor == t.amountMinor && it.money.currency == t.currency }
+
+  override fun dropHeld(itemId: Long) {
+    held.removeAll { it.itemId == itemId }
   }
 
   val blocked = mutableSetOf<Long>()   // items whose transaction the owner deleted

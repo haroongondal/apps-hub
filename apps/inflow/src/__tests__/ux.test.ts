@@ -94,7 +94,9 @@ test('I6: empty lists say what to do next and have a button for it', () => {
   assert.equal(EMPTY.suggestions.action, 'Choose what Inflow suggests');
   assert.match(src('TodosScreen.tsx'), /action=\{<Button label=\{EMPTY\.todos\.action\} onPress=\{\(\) => setEditing\('new'\)\}/);
   assert.match(src('SettingsScreen.tsx'), /onOpenAutopilot=\{\(\) => setSub\('autopilot'\)\}/);
-  assert.match(src('PartyScreen.tsx'), /EMPTY\.party\.action/);
+  assert.match(src('PartyScreen.tsx'), /empty=\{EMPTY\.party\}/);
+  assert.match(src('CategoryScreen.tsx'), /empty=\{EMPTY\.category\}/);
+  assert.match(src('TxnsScreen.tsx'), /<Empty title=\{empty\.title\} body=\{empty\.body\} action=\{<Button label=\{empty\.action\}/);
 });
 
 // Wave 27 cross-app pass (ux-audit section 3): an error that can be repeated safely gets a Try again on its notice, and

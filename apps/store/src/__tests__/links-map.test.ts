@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import * as contract from '@apps-hub/app-link-contract';
 import * as autopilot from '../../../../packages/autopilot-contract/src/index.ts';
 import * as inflowShares from '../../../../packages/autopilot-contract/src/inflow-shares.ts';
+import * as jarvisShares from '../../../../packages/autopilot-contract/src/jarvis-shares.ts';
 import { ANDROID_PACKAGES } from '@apps-hub/store-manifest';
 import { ACTION_LINKS, ALL_LINKS, APP_NAMES, SHARE_LINKS, appName, installedApps, shareKey, switchApps, viewLink } from '../links-map.ts';
 
@@ -22,7 +23,7 @@ function declared() {
     const s = contract.appHealthShare(id as contract.HealthAppId);
     shares.add(shareKey(s.authority, s.path));
   }
-  for (const mod of [contract, autopilot, inflowShares] as Record<string, unknown>[]) {
+  for (const mod of [contract, autopilot, inflowShares, jarvisShares] as Record<string, unknown>[]) {
     for (const v of Object.values(mod)) {
       if (isShare(v)) shares.add(shareKey(v.authority, v.path));
       else if (isAction(v)) actions.add(v.name);
@@ -74,7 +75,7 @@ test('no duplicate keys, every app id and package is known, and every shared-on-
     for (const id of ids) assert.ok(Object.hasOwn(APP_NAMES, id) && Object.hasOwn(ANDROID_PACKAGES, id), id);
     if (l.kind === 'share' && l.path !== 'health') assert.ok(l.switches.length > 0 || l.switches.every((x) => x.app !== l.provider) && l.note, l.path);
   }
-  for (const a of ACTION_LINKS) assert.equal(a.asksFirst, a.name !== 'CHANGED');
+  for (const a of ACTION_LINKS) assert.equal(a.asksFirst, !['CHANGED', 'OPEN_JARVIS'].includes(a.name));
 });
 
 test('viewLink says who, which switches, and what is not installed', () => {
@@ -91,6 +92,8 @@ test('viewLink says who, which switches, and what is not installed', () => {
   const todo = viewLink(ACTION_LINKS.find((a) => a.name === 'ADD_TODO')!, installed);
   assert.match(todo.switchLines[0]!, /^Asks you first/);
   assert.match(viewLink(ACTION_LINKS.find((a) => a.name === 'CHANGED')!, installed).switchLines[0]!, /^No screen/);
+  // Jarvis starts to listen on that one tap, so the usual "does nothing until you tap" would be untrue.
+  assert.deepEqual(viewLink(ACTION_LINKS.find((a) => a.name === 'OPEN_JARVIS')!, installed).switchLines, ['Starts to listen as soon as it opens. No text or screen of the app you were in goes with it']);
 });
 
 // The other direction: what each app's own code reads. A reader the table leaves out makes the "What your apps share"
@@ -177,6 +180,7 @@ test("each row names every switch of the sharing app's own, and says when there 
   assert.deepEqual(own(row('suggestions')), []);
   assert.deepEqual(own(row('items')), []);
   assert.deepEqual(own(row('briefing')), ['Show my morning briefing in Halo']);
+  for (const path of ['money_total', 'coming_up']) assert.deepEqual(own(row(path)), ['Let Jarvis read my totals and dates'], path);
   assert.deepEqual(own(row('who_is_home')), ['Tell me who is home', 'Share with my other Haroon apps']);
   assert.deepEqual(own(row('new_devices')), ['Tell me when a new device joins', 'Share with my other Haroon apps']);
   assert.deepEqual(own(row('home_now')), ['Share with my other Haroon apps', "Tell my other apps when I'm on my home Wi-Fi"]);

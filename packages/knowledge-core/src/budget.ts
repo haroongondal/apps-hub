@@ -1,13 +1,15 @@
 /**
- * How many characters of source text one Ask may send. Inflow's Ask had to stay under about 12,000 characters
+ * How many characters one Ask may send: the sources, the question, the earlier turns and what the owner wrote about themselves. Inflow's Ask had to stay under about 12,000 characters
  * for Groq to accept the request (HTTP 413 above it), and AI hub may send this chat to Groq.
  */
 export const ASK_SOURCE_CHARS = 12_000;
+/** However long the question is, the sources keep this much room. */
+export const MIN_SOURCE_CHARS = 4_000;
 /** A CV is cut down to this many characters before any of the owner's own items is left out. */
 export const CV_FLOOR = 1_500;
 
-/** Left out first to last: graph ideas, then messages read from other apps, then the CVs are cut, then the owner's own items, then whole CVs. */
-export type SourceTier = 'atom' | 'message' | 'cv' | 'own';
+/** 'memory' is never left out: memory.ts keeps it small. Left out first to last: earlier turns of the chat, oldest first, then graph ideas, then messages read from other apps, then the CVs are cut, then the owner's own items, then whole CVs. */
+export type SourceTier = 'memory' | 'turn' | 'atom' | 'message' | 'cv' | 'own';
 
 export interface Budgeted {
   line: string;
@@ -24,7 +26,7 @@ export interface Fitted {
 }
 
 // Never leave half of a surrogate pair at the end of a cut line.
-const cut = (s: string, n: number) => {
+export const cut = (s: string, n: number) => {
   const out = s.slice(0, Math.max(0, n));
   const last = out.charCodeAt(out.length - 1);
   return last >= 0xd800 && last <= 0xdbff ? out.slice(0, -1) : out;
@@ -50,6 +52,7 @@ export function fitSources(list: readonly Budgeted[], budget: number = ASK_SOURC
   };
   const cvs = list.map((s, i) => (s.tier === 'cv' ? i : -1)).filter((i) => i >= 0).reverse();
 
+  drop('turn');
   drop('atom');
   drop('message');
   for (const i of cvs) {

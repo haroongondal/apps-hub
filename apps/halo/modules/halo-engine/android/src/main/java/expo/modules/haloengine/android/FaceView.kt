@@ -2,17 +2,24 @@ package expo.modules.haloengine.android
 
 import android.app.AlarmManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.BatteryManager
 import android.text.format.DateFormat
 import android.view.View
 import expo.modules.haloengine.core.BurnIn
 import expo.modules.haloengine.core.DrawList
 import expo.modules.haloengine.core.Face
+import expo.modules.haloengine.core.FaceDesign
 import expo.modules.haloengine.core.FaceInput
 import expo.modules.haloengine.core.FaceOptions
 import expo.modules.haloengine.core.Faces
+import expo.modules.haloengine.core.Theme
+import expo.modules.haloengine.core.tickMs
 import expo.modules.haloengine.core.timeText
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -30,12 +37,23 @@ class FaceView(ctx: Context) : View(ctx) {
   private val battery = ctx.getSystemService(BatteryManager::class.java)
   private val alarms = ctx.getSystemService(AlarmManager::class.java)
   private val tick = Runnable { update() }
+  private var design: FaceDesign? = null
+  private var picture: Bitmap? = null
+  private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-  fun apply(faceId: String, options: FaceOptions, colours: IntArray) {
-    face = Faces.create(faceId)
-    input.options = options
+  fun apply(theme: Theme, colours: IntArray) {
+    face = Faces.of(theme, maxShiftPx)
+    design = theme.design
+    input.options = theme.faceOptions
     input.colours = colours
     update()
+  }
+
+  /** The picture of a designed face, drawn here and not in a view of its own so that it always moves with the parts on it. dim: 0 as made, 0.9 nearly black. */
+  fun setPicture(bmp: Bitmap, dim: Double) {
+    picture = bmp
+    picturePaint.alpha = ((1 - dim) * 255).toInt()
+    invalidate()
   }
 
   override fun onAttachedToWindow() {
@@ -62,6 +80,7 @@ class FaceView(ctx: Context) : View(ctx) {
     input.hour = now.get(Calendar.HOUR_OF_DAY)
     input.minute = now.get(Calendar.MINUTE)
     input.second = now.get(Calendar.SECOND)
+    input.epochDay = LocalDate.of(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH)).toEpochDay()
     input.dateText = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), now).toString()
     // Integer.MIN_VALUE (or anything outside 0..100) means the level is unknown; -1 leaves the percent out.
     input.batteryPct = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } ?: -1
@@ -71,7 +90,7 @@ class FaceView(ctx: Context) : View(ctx) {
       timeText(alarm.get(Calendar.HOUR_OF_DAY), alarm.get(Calendar.MINUTE), o.h24)
     } else null
     // Twice the burn-in reach keeps shifted content clear of rounded corners and the cutout.
-    val inset = 2 * maxShiftPx
+    val inset = if (face.fullBleed) 0f else 2 * maxShiftPx
     input.left = paddingLeft + inset
     input.top = paddingTop + inset
     input.right = width - paddingRight - inset
@@ -79,7 +98,7 @@ class FaceView(ctx: Context) : View(ctx) {
     list.clear()
     face.draw(input, list)
     invalidate()
-    val period = if (o.seconds && face.supportsSeconds) 1_000L else 60_000L
+    val period = face.tickMs(o)
     postDelayed(tick, period - ms % period)
   }
 
@@ -87,7 +106,12 @@ class FaceView(ctx: Context) : View(ctx) {
     BurnIn.offset(System.currentTimeMillis(), maxShiftPx, shift)
     canvas.save()
     canvas.translate(shift[0], shift[1])
+    picture?.let { p -> design?.let { canvas.drawBitmap(p, null, it.frame(width, height, maxShiftPx), picturePaint) } }
     for (i in 0 until list.opCount) painter.draw(canvas, null, list, i, 1f)
     canvas.restore()
   }
 }
+
+/** Where the picture of a designed face goes on a screen of w x h px; its parts are placed by the same FacePlace. */
+internal fun FaceDesign.frame(screenW: Int, screenH: Int, drift: Float): RectF =
+  place(screenW.toFloat(), screenH.toFloat(), drift).let { RectF(it.left, it.top, it.left + w * it.scale, it.top + h * it.scale) }

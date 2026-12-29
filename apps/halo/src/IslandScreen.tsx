@@ -39,7 +39,7 @@ export default function IslandScreen() {
       <Header title="Notch" subtitle="A pill around your camera. Tap it to expand." />
       {status === 'off' && (
         <Notice tone="warn" title="Notch is off" action={open}>
-          Turn on Notch in Accessibility settings, under Installed apps. Android needs this to let the pill take taps at the top of the screen. Notch does not read your screen.
+          Turn on Notch in Accessibility settings, under Downloaded apps. Android needs this to let the pill take taps at the top of the screen. Notch does not read your screen.
         </Notice>
       )}
       {status === 'stopped' && (

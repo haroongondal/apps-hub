@@ -1,9 +1,11 @@
 package expo.modules.aihubclient
 
+import android.content.ActivityNotFoundException
 import expo.modules.aihubclient.core.AiHubException
 import expo.modules.aihubclient.core.HubLimits
 import expo.modules.aihubclient.core.Kinds
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -56,6 +58,22 @@ class AiHubClientModule : Module() {
     AsyncFunction("cancel") { requestId: String ->
       synchronized(running) { running[requestId] }?.cancel()
     }
+
+    AsyncFunction("jarvisReady") { JarvisLink.intent(requireNotNull(appContext.reactContext) { "React context unavailable" }) != null }
+
+    AsyncFunction("openJarvis") {
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      val intent = JarvisLink.intent(activity) ?: return@AsyncFunction false
+      try {
+        // For a result, though none comes: only then can AI hub see which app asks.
+        activity.startActivityForResult(intent, JarvisLink.REQUEST_CODE)
+        true
+      } catch (_: ActivityNotFoundException) {
+        false
+      } catch (_: SecurityException) {
+        false
+      }
+    }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
       moduleScope.cancel()

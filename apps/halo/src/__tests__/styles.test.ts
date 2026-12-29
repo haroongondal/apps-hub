@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { PatternInfo } from '../../modules/halo-engine/src/index.ts';
+import { space } from '@apps-hub/ui/tokens';
 import { drawOrder, styleGroups } from '../styles.ts';
 
 const read = (rel: string) => readFileSync(join(import.meta.dirname, rel), 'utf8');
@@ -40,4 +41,13 @@ test('L3: the pictures come from Halo\'s own drawing code through one native cal
   assert.match(engine, /renderStyle: async \(patternId, colours, width, height\) =>/);
   assert.match(read('../../modules/halo-engine/android/src/main/java/expo/modules/haloengine/HaloEngineModule.kt'), /AsyncFunction\("renderStyle"\)/);
   assert.match(read('../StylePicker.tsx'), /for \(const id of order\)/);
+});
+
+test('clock faces sit three to a row on a small phone, and a lone last one does not grow across the card', () => {
+  const row = 360 - 2 * space.lg - 2 * space.md; // the card's inside on a 360 dp wide phone
+  const cell = /width: '(\d+)%'(?:, flexGrow: 1, maxWidth: '(\d+)%')?, gap: space\.xs/.exec(read('../FacePicker.tsx'));
+  assert.ok(cell);
+  assert.ok((3 * Number(cell[1]) * row) / 100 + 2 * space.md <= row, 'three fit');
+  assert.ok((4 * Number(cell[1]) * row) / 100 + 3 * space.md > row, 'a fourth does not');
+  assert.ok(Number(cell[2]) <= 34, 'one alone keeps its size');
 });

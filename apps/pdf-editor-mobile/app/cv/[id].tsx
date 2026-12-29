@@ -8,6 +8,7 @@ import { errorMessage } from '../../src/library/use-library';
 import { editBody } from '../../src/cv/generate';
 import type { Cv, TemplateId } from '../../src/cv/model';
 import { deleteCv, exportCv, loadCv, saveCv } from '../../src/cv/store';
+import { forgetCv } from '../../src/nexus/ask-chat';
 import { TEMPLATE_LIST, TEMPLATES } from '../../src/cv/templates';
 import { ai } from '../../src/nexus/ai';
 import { CV_CHANGE_FOOTER } from '../../src/nexus/consent-copy';
@@ -78,6 +79,7 @@ export default function CvEditorScreen() {
       message: 'The CV is removed from this phone. Share the PDF first if you still need it.',
       onConfirm: () => {
         deleteCv(cv.id);
+        forgetCv(cv.id).catch((err) => console.warn('Could not remove the answers that used this CV', err));
         router.back();
       },
     });

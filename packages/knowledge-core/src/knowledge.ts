@@ -3,12 +3,16 @@ import { ftsAnyQuery, migrate, type Item, type ItemKind, type Library, type Row,
 import { parseAskFilters } from './ask-filters.ts';
 import { askTerms, Best, eligibleSql, fuse, termHits } from './ask-search.ts';
 
-import { fitSources, type Budgeted } from './budget.ts';
+import { ASK_SOURCE_CHARS, cut, fitSources, MIN_SOURCE_CHARS, type Budgeted } from './budget.ts';
+import { MAX_QUESTION, memoryKey, recentTalk, saidLine } from './chat.ts';
 import { chunkSegments, splitText } from './chunk.ts';
 import { cleanExtraction, joinExtractions, normLabel } from './extraction.ts';
+import { holdsSecret, type Fact } from './facts.ts';
+import { addressesIn, writtenByPeople, type SentText } from './links.ts';
+import { asSentences, memoriesFor, saveFacts } from './memory.ts';
 import { composeMinutes, minutesFingerprint, minutesSegments, type Minutes, type MinutesChat, type MinutesOptions, type SavedMinutes } from './minutes.ts';
 import { hashText, joinNeighbours, pack, runParts, type PartStore } from './parts.ts';
-import { isProfileQuestion, LIFE_AREAS, normaliseCitations, plainAnswer, wantsCvs, type AskContext } from './profile.ts';
+import { isProfileQuestion, LIFE_AREAS, normaliseCitations, wantsCvs, type AboutYou, type AskContext } from './profile.ts';
 import { KNOWLEDGE_STEPS } from './schema.ts';
 import { sourceLabel } from './sources.ts';
 import { AiError, BOUNDED_PAUSE, MAX_PAUSES, PAUSING, type AiErrorKind, type AiPort, type ContentPort, type Extraction, type Locator, type Segment } from './types.ts';
@@ -25,6 +29,13 @@ export interface Job {
   updatedAt: number;
 }
 export type RunResult = 'idle' | 'ran' | 'paused';
+export interface Idea {
+  id: string;
+  text: string;
+  locator: Locator;
+  /** Something to do, or an older idea nobody has sorted yet. */
+  task?: true;
+}
 
 export interface Source {
   itemId: string;
@@ -38,6 +49,12 @@ export interface Source {
 export interface Answer {
   text: string;
   citations: (Source & { n: number })[];
+  /** The web addresses that stood word for word in the sources sent, in words no AI wrote. Only these may be opened from the answer: the AI could write private facts into any other. */
+  links?: string[];
+}
+export interface AskReply extends Answer {
+  /** What the answer was made from: the items it cites or took an address from (everything it was given when it cites none), the memories it was given, and all of that for each earlier turn sent with it. */
+  used: string[];
 }
 
 export interface KnowledgeDeps {
@@ -57,6 +74,9 @@ export const STUCK_MS = 120_000;
 export const MAX_ATTEMPTS = 3;
 export const MERGE_AT = 0.88;
 const ASK_CHUNKS = 8;
+// A follow-up ("and when does it expire?") is searched a second time together with the question before it, which adds up to this many.
+const FOLLOW_UP_CHUNKS = 6;
+const CITED_CHUNKS = 2;
 const ASK_ATOMS = 6;
 // Ask reads stored vectors this many chunks at a time, so a large library is never in memory at once.
 const ASK_PAGE = 512;
@@ -75,6 +95,7 @@ const EMBED_BATCH = 64;
 const EXTRACT_PART_CHARS = 9_500;
 // shortcut: only the first ~24k characters of a PDF or note feed the graph (Ask still searches every chunk); a recording is read whole. Raise it when long PDFs need full graphs.
 const EXTRACT_CHARS = 24_000;
+const FACTS_ALONE = 2; // kn_jobs.facts
 const KEPT_OUT = 'This item is kept out of Nexus, so Nexus does not send its transcript anywhere.';
 const HAD_MINUTES = 'Part of the recording could not be read, so the minutes you had are kept. Try again later.';
 const GONE = 'This item is no longer in your library.';
@@ -89,6 +110,14 @@ const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 const srcId = (itemId: string) => `src:${itemId}`;
 const chunkKey = (r: Row) => `${r.item_id as string}\u0000${r.seq as number}`;
 type Scope = { where: string; params: SqlValue[] };
+type Hit = { item: Row; score: number };
+type Piece = { segment: number; text: string };
+/** The best of each list in turn, each chunk once: a follow-up needs what the chat is about as much as its own words. */
+function inTurns(lists: readonly Hit[][], k: number): Hit[] {
+  const out = new Map<string, Row>();
+  for (let i = 0; i < Math.max(...lists.map((l) => l.length)); i++) for (const l of lists) if (l[i] && !out.has(chunkKey(l[i].item))) out.set(chunkKey(l[i].item), l[i].item);
+  return [...out.values()].slice(0, k).map((item, i) => ({ item, score: 1 / (i + 1) }));
+}
 // The probe vectors are kept per embedding model and size (the tag names both), so a profile question embeds only itself.
 const probeKey = (embedTag: string) => `probes:${embedTag}`;
 
@@ -108,14 +137,17 @@ function stretchLabel(from: Locator, to: Locator): string {
   return !a || !b ? 'part of it' : a === b ? a : `${a} to ${b}`;
 }
 
-const toJob = (r: Row): Job => ({
-  itemId: r.item_id as string,
-  stage: r.stage as JobStage,
-  status: r.status as JobStatus,
-  attempts: r.attempts as number,
-  error: r.error as string | null,
-  updatedAt: r.updated_at as number,
-});
+const toJob = (r: Row): Job => {
+  const alone = r.facts === FACTS_ALONE; // finished long ago: only its facts are still to be read, which its page does not show
+  return {
+    itemId: r.item_id as string,
+    stage: alone ? 'done' : (r.stage as JobStage),
+    status: alone ? 'done' : (r.status as JobStatus),
+    attempts: r.attempts as number,
+    error: alone ? null : (r.error as string | null),
+    updatedAt: r.updated_at as number,
+  };
+};
 
 const WALK = (starts: number) => `
 WITH RECURSIVE walk(id, depth, path) AS (
@@ -127,11 +159,13 @@ WITH RECURSIVE walk(id, depth, path) AS (
   WHERE w.depth < ? AND instr(w.path, '/' || (CASE WHEN e.from_id = w.id THEN e.to_id ELSE e.from_id END) || '/') = 0
 )`;
 
-// Other items that mention topics this one mentions, with how many they share. Parameters: the item twice, then the least number.
+// Other items that mention topics this one mentions, with how many they share, leaving out links the owner removed. Parameters: sharing(itemId).
 const SHARING = `
 SELECT item_id, COUNT(DISTINCT to_id) AS score FROM kn_edges
 WHERE rel = 'MENTIONS' AND item_id <> ? AND to_id IN (SELECT to_id FROM kn_edges WHERE item_id = ? AND rel = 'MENTIONS')
+  AND NOT EXISTS (SELECT 1 FROM kn_unlinked u WHERE (u.a_id = ? AND u.b_id = kn_edges.item_id) OR (u.b_id = ? AND u.a_id = kn_edges.item_id))
 GROUP BY item_id HAVING COUNT(DISTINCT to_id) >= ?`;
+const sharing = (itemId: string): SqlValue[] => [itemId, itemId, itemId, itemId, SHARED_TOPICS];
 
 interface Concept {
   id: string;
@@ -145,7 +179,7 @@ interface Concept {
 export class Knowledge {
   readonly lib: Library;
   private readonly db: SqlPort;
-  private readonly deps: KnowledgeDeps;
+  readonly deps: KnowledgeDeps;
   private graphLock: Promise<unknown> = Promise.resolve(); // concurrent graph stages would each create the same new concept
   private longLock: Promise<unknown> = Promise.resolve(); // the service counts characters per minute, so ideas and minutes go out one request at a time
 
@@ -191,7 +225,7 @@ export class Knowledge {
       await tx.run(
         `INSERT INTO kn_jobs (item_id, stage, status, updated_at) VALUES (?, 'text', 'queued', ?)
          ON CONFLICT(item_id) DO UPDATE SET stage = 'text', status = 'queued', gen = gen + 1, attempts = 0, pauses = 0, error = NULL,
-           embed_only = 0, updated_at = excluded.updated_at`,
+           embed_only = 0, facts = NULL, updated_at = excluded.updated_at`,
         [itemId, this.deps.now()],
       );
     });
@@ -229,6 +263,10 @@ export class Knowledge {
       await tx.run('DELETE FROM kn_edges WHERE item_id = ?', [itemId]); // the links it made to concepts other items share
       await tx.run('DELETE FROM kn_minutes WHERE item_id = ?', [itemId]);
       await tx.run('DELETE FROM kn_parts WHERE item_id = ?', [itemId]);
+      await tx.run('DELETE FROM kn_turn_items WHERE item_id = ?', [itemId]); // the answers made from it go by trigger
+      await tx.run('DELETE FROM kn_memory_items WHERE item_id = ?', [itemId]); // and so do the facts only it gave
+      await tx.run('DELETE FROM kn_question_items WHERE item_id = ?', [itemId]); // and the questions about it
+      await tx.run('DELETE FROM kn_people WHERE item_id = ?', [itemId]);
       await pruneConcepts(tx);
       return had;
     });
@@ -254,11 +292,11 @@ export class Knowledge {
     return new Set((await this.db.all('SELECT item_id FROM kn_excluded')).map((r) => r.item_id as string));
   }
 
-  /** A job that finished with a stretch missing keeps a note in `error`; its ideas are looked for again, from the parts that are missing. */
+  /** A job that finished with a stretch missing keeps a note in `error`; its ideas are looked for again, from the parts that are missing. Not when the ideas are the owner's: new ones would be dropped. */
   async retry(itemId: string): Promise<void> {
     await this.db.run(
       `UPDATE kn_jobs SET stage = CASE WHEN status = 'done' THEN 'graph' ELSE stage END, status = 'queued', attempts = 0, pauses = 0, error = NULL
-       WHERE item_id = ? AND (status = 'failed' OR (status = 'done' AND error IS NOT NULL))`,
+       WHERE item_id = ? AND (status = 'failed' OR (status = 'done' AND error IS NOT NULL AND own_ideas IS NULL))`,
       [itemId],
     );
   }
@@ -281,16 +319,72 @@ export class Knowledge {
   async summary(itemId: string): Promise<{ ideas: number; links: number }> {
     const row = await this.db.first(
       `SELECT (SELECT COUNT(*) FROM kn_nodes WHERE item_id = ? AND type = 'atom') AS ideas, (SELECT COUNT(*) FROM (${SHARING})) AS links`,
-      [itemId, itemId, itemId, SHARED_TOPICS],
+      [itemId, ...sharing(itemId)],
     );
-    return { ideas: (await this.isShortNote(itemId)) ? 0 : (row?.ideas as number), links: row?.links as number };
+    return { ideas: (await this.hidesIdeas(itemId)) ? 0 : (row?.ideas as number), links: row?.links as number };
   }
 
-  /** `task`: something to do, or an older idea nobody has sorted yet. */
-  async ideas(itemId: string): Promise<{ text: string; locator: Locator; task?: true }[]> {
-    if (await this.isShortNote(itemId)) return [];
-    const rows = await this.db.all("SELECT label, locator, task FROM kn_nodes WHERE item_id = ? AND type = 'atom' ORDER BY rowid", [itemId]);
-    return rows.map((r) => ({ text: r.label as string, locator: loc(r.locator), ...(r.task === 0 ? {} : { task: true as const }) }));
+  async ideas(itemId: string): Promise<Idea[]> {
+    if (await this.hidesIdeas(itemId)) return [];
+    const rows = await this.db.all("SELECT id, label, locator, task FROM kn_nodes WHERE item_id = ? AND type = 'atom' ORDER BY rowid", [itemId]);
+    return rows.map((r) => ({ id: r.id as string, text: r.label as string, locator: loc(r.locator), ...(r.task === 0 ? {} : { task: true as const }) }));
+  }
+
+  /** Null until the owner edits or deletes an idea of this item; then whether its text has changed since. */
+  async editedIdeas(itemId: string): Promise<{ textChanged: boolean } | null> {
+    const own = (await this.db.first('SELECT own_ideas FROM kn_jobs WHERE item_id = ?', [itemId]))?.own_ideas;
+    return typeof own === 'string' ? { textChanged: own !== (await this.textHash(itemId)) } : null;
+  }
+
+  /** `idea` as the screen showed it. False when indexing has replaced it since: ids are reused, so the old words must still match. */
+  async editIdea(idea: Pick<Idea, 'id' | 'text'>, text: string): Promise<boolean> {
+    const next = text.trim();
+    if (!next) throw new Error('Write the idea, or delete it.');
+    return this.changeIdea(idea, (tx) => tx.run('UPDATE kn_nodes SET label = ? WHERE id = ?', [next, idea.id]));
+  }
+
+  async deleteIdea(idea: Pick<Idea, 'id' | 'text'>): Promise<boolean> {
+    return this.changeIdea(idea, async (tx) => {
+      await tx.run('DELETE FROM kn_nodes WHERE id = ?', [idea.id]); // its edges go by cascade
+      await pruneConcepts(tx);
+    });
+  }
+
+  private async changeIdea(idea: Pick<Idea, 'id' | 'text'>, change: (tx: SqlPort) => Promise<unknown>): Promise<boolean> {
+    const find = "SELECT item_id FROM kn_nodes WHERE id = ? AND type = 'atom' AND label = ?";
+    const found = await this.db.first(find, [idea.id, idea.text]);
+    if (!found) return false;
+    const hash = await this.textHash(found.item_id as string);
+    return this.db.transaction(async (tx) => {
+      if (!(await tx.first(find, [idea.id, idea.text]))) return false;
+      await tx.run('UPDATE kn_jobs SET own_ideas = coalesce(own_ideas, ?) WHERE item_id = ?', [hash, found.item_id]);
+      await tx.run("UPDATE kn_jobs SET error = NULL WHERE item_id = ? AND status = 'done'", [found.item_id]); // no Try again for ideas that are now theirs
+      await change(tx);
+      return true;
+    });
+  }
+
+  /** Gives up the owner's edits and reads the ideas again. The old ones stay on screen until the new ones are saved. */
+  async findIdeasAgain(itemId: string): Promise<void> {
+    await this.db.run(
+      `UPDATE kn_jobs SET own_ideas = NULL, stage = CASE WHEN stage = 'done' THEN 'graph' ELSE stage END, status = 'queued', gen = gen + 1,
+         attempts = 0, pauses = 0, error = NULL, embed_only = 0, facts = NULL, updated_at = ? WHERE item_id = ?`,
+      [this.deps.now(), itemId],
+    );
+  }
+
+  /** The two stay; they are only no longer shown as related, also after indexing again. */
+  async unlink(itemId: string, otherId: string): Promise<void> {
+    await this.db.run('INSERT OR IGNORE INTO kn_unlinked (a_id, b_id) VALUES (?, ?)', itemId < otherId ? [itemId, otherId] : [otherId, itemId]);
+  }
+
+  private async textHash(itemId: string): Promise<string> {
+    return hashText(JSON.stringify((await this.segmentsOf(itemId)).map((s) => s.text)));
+  }
+
+  // The owner's own ideas show even on a note too short to be given new ones.
+  private async hidesIdeas(itemId: string): Promise<boolean> {
+    return (await this.editedIdeas(itemId)) === null && (await this.isShortNote(itemId));
   }
 
   private async isShortNote(itemId: string): Promise<boolean> {
@@ -309,7 +403,7 @@ export class Knowledge {
   async runNext(): Promise<RunResult> {
     const now = this.deps.now();
     const claimed = await this.db.transaction(async (tx) => {
-      const row = await tx.first("SELECT item_id, stage, gen, embed_only, attempts, pauses FROM kn_jobs WHERE status = 'queued' ORDER BY updated_at, item_id LIMIT 1");
+      const row = await tx.first("SELECT item_id, stage, gen, embed_only, attempts, pauses, facts FROM kn_jobs WHERE status = 'queued' ORDER BY facts IS 2, updated_at, item_id LIMIT 1");
       if (row) await tx.run("UPDATE kn_jobs SET status = 'running', updated_at = ? WHERE item_id = ?", [now, row.item_id]);
       return row;
     });
@@ -327,7 +421,7 @@ export class Knowledge {
       else {
         // After the last try the ideas that were found are kept, and `note` names what is missing.
         const lastTry = (kind: AiErrorKind) => (claimed.attempts as number) + 1 >= MAX_ATTEMPTS && (!BOUNDED_PAUSE.includes(kind) || (claimed.pauses as number) >= MAX_PAUSES);
-        note = await this.graphStage(item, gen, lastTry);
+        note = await this.graphStage(item, gen, lastTry, claimed.facts === FACTS_ALONE);
       }
     } catch (e) {
       if (e instanceof Withdrawn) return 'ran';
@@ -340,10 +434,16 @@ export class Knowledge {
           return 'paused';
         }
       }
+      const attempts = e instanceof AiError && e.kind === 'timeout' ? 1 : MAX_ATTEMPTS; // a timeout is billed: only the owner sends it again
+      if (stage === 'graph' && (claimed.attempts as number) + 1 >= attempts && (claimed.facts === FACTS_ALONE || (await this.isShortNote(itemId)))) {
+        // Only the facts are missing, so the item is as good as before.
+        await this.db.run("UPDATE kn_jobs SET stage = 'done', status = 'done', attempts = 0, pauses = 0, error = NULL, facts = NULL WHERE item_id = ? AND gen = ?", [itemId, gen]);
+        return 'ran';
+      }
       await this.db.run(
         `UPDATE kn_jobs SET attempts = attempts + 1, status = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'queued' END,
            error = ?, updated_at = ? WHERE item_id = ? AND gen = ?`,
-        [e instanceof AiError && e.kind === 'timeout' ? 1 : MAX_ATTEMPTS, message, this.deps.now(), itemId, gen], // a timeout is billed: only the owner sends it again
+        [attempts, message, this.deps.now(), itemId, gen],
       );
       return 'ran';
     }
@@ -509,49 +609,122 @@ export class Knowledge {
     };
   }
 
-  /** Reads the ideas part by part and saves them. Answers the note for the job's row when a stretch is missing, else null. */
-  private async graphStage(item: Item, gen: number, lastTry: (kind: AiErrorKind) => boolean): Promise<string | null> {
-    const segments = await this.segmentsOf(item.id);
-    type Piece = { segment: number; text: string };
-    const short = await this.isShortNote(item.id);
-    let pieces: Piece[] = short ? [] : segments.flatMap((s, segment) => splitText(s.text, EXTRACT_PART_CHARS).map((text) => ({ segment, text })));
+  /** What of an item goes to the AI to be read, in requests. A short note with a password or a code in it is left out. */
+  private async partsOf(item: Item, segments: readonly Segment[]): Promise<Piece[][]> {
+    if ((await this.isShortNote(item.id)) && holdsSecret(segments.map((s) => s.text).join('\n'))) return [];
+    let pieces: Piece[] = segments.flatMap((s, segment) => splitText(s.text, EXTRACT_PART_CHARS).map((text) => ({ segment, text })));
     if (item.kind !== 'audio') {
       let chars = 0;
       pieces = pieces.filter((p, i) => (chars += p.text.length) <= EXTRACT_CHARS || i === 0);
     }
+    return pack(pieces, (p) => p.text.length + 7, EXTRACT_PART_CHARS); // 7: the number in front of each line
+  }
+
+  /**
+   * Reads the ideas and facts part by part and saves them. Answers the note for the job's row when a stretch is missing, else null. A short
+   * note has no ideas of its own, so it is read for facts alone, as is an older item the owner asked for (`factsAlone`), whose ideas stay as they are.
+   */
+  private async graphStage(item: Item, gen: number, lastTry: (kind: AiErrorKind) => boolean, factsAlone: boolean): Promise<string | null> {
+    const segments = await this.segmentsOf(item.id);
+    const short = await this.isShortNote(item.id);
+    const alone = factsAlone || short;
+    if (short && !factsAlone) await this.writeGraph(item, gen, segments, { concepts: [], atoms: [], relations: [] }, null);
+    const parts = await this.partsOf(item, segments);
     const { done, missed } = await runParts<Piece, Extraction>({
-      parts: pack(pieces, (p) => p.text.length + 7, EXTRACT_PART_CHARS), // 7: the number in front of each line
-      source: (part) => hashText(JSON.stringify(part)),
+      parts,
+      source: (part) => hashText((alone ? 'facts' : '') + JSON.stringify(part)),
       send: (part) =>
         this.inLine(async () => {
           await this.keep(item.id, gen);
-          return cleanExtraction(await this.deps.ai.extract(part.map((p) => p.text)), part.length);
+          return cleanExtraction(await this.deps.ai.extract(part.map((p) => p.text), alone), part.length);
         }),
       revive: (saved, part) => cleanExtraction(saved, part.length),
       store: this.partStore(item.id, 'ideas'),
     });
     // A timeout is billed, so the queue never sends that part again by itself: the owner can, with Try again.
     if (missed.length && !missed.some((m) => m.error.kind === 'timeout') && !lastTry(missed[0].error.kind)) throw missed[0].error;
-    const ex = joinExtractions(done.map(({ part, value }) => ({ ...value, atoms: value.atoms.map((a) => ({ ...a, segment: part[a.segment].segment })) })));
+    const ex = joinExtractions(
+      done.map(({ part, value }) => ({
+        ...value,
+        atoms: value.atoms.map((a) => ({ ...a, segment: part[a.segment].segment })),
+        facts: value.facts?.map((f) => ({ ...f, segment: part[f.segment].segment })),
+      })),
+    );
+    const complete = missed.length === 0;
     await this.keep(item.id, gen);
-    const write = this.graphLock.then(() => this.writeGraph(item, gen, segments, ex, missed.length === 0));
+    if (alone) {
+      await this.db.transaction(async (tx) => {
+        if (!(await isLive(tx, item.id, gen))) return;
+        await this.endReading(tx, item, segments, ex.facts ?? [], complete);
+      });
+      return null;
+    }
+    const write = this.graphLock.then(() => this.writeGraph(item, gen, segments, ex, complete));
     this.graphLock = write.catch(() => {});
     await write;
-    if (!missed.length) return null;
-    const gaps = joinNeighbours(missed.map((m) => m.part), pieces).map(([from, to]) => stretchLabel(segments[from.segment].locator, segments[to.segment].locator));
+    if (complete || (await this.editedIdeas(item.id))) return null;
+    const gaps = joinNeighbours(missed.map((m) => m.part), parts.flat()).map(([from, to]) => stretchLabel(segments[from.segment].locator, segments[to.segment].locator));
     return `No ideas from ${gaps.join(', ')}.`;
   }
 
-  private async writeGraph(item: Item, gen: number, segments: Segment[], ex: Extraction, complete: boolean): Promise<void> {
+  private async endReading(tx: SqlPort, item: Item, segments: readonly Segment[], facts: readonly Fact[], complete: boolean): Promise<void> {
+    await saveFacts(tx, item, facts, (segment) => segments[segment]?.locator ?? null, this.deps);
+    if (complete) await tx.run("DELETE FROM kn_parts WHERE item_id = ? AND job = 'ideas'", [item.id]);
+    await tx.run('UPDATE kn_jobs SET facts = ? WHERE item_id = ?', [complete ? 1 : null, item.id]);
+  }
+
+  /** Items indexed before Nexus looked for facts, and the requests to an AI that reading them takes. */
+  async factsLeft(): Promise<{ items: number; requests: number }> {
+    const parts = (await this.unreadForFacts()).map((x) => x.requests);
+    return { items: parts.length, requests: parts.reduce((n, x) => n + x, 0) };
+  }
+
+  /** Only on the owner's word. Queued behind everything else; the items' ideas and links stay as they are. */
+  async readForFacts(): Promise<number> {
+    const ids = (await this.unreadForFacts()).map((x) => x.id);
+    await this.db.transaction(async (tx) => {
+      for (const id of ids) {
+        await tx.run(
+          `UPDATE kn_jobs SET facts = ?, stage = 'graph', status = 'queued', gen = gen + 1, attempts = 0, pauses = 0, error = NULL, updated_at = ?
+           WHERE item_id = ? AND status = 'done' AND facts IS NULL`,
+          [FACTS_ALONE, this.deps.now(), id],
+        );
+      }
+    });
+    return ids.length;
+  }
+
+  private async unreadForFacts(): Promise<{ id: string; requests: number }[]> {
+    const rows = await this.db.all(
+      `SELECT item_id FROM kn_jobs WHERE status = 'done' AND facts IS NULL AND item_id NOT IN (SELECT item_id FROM kn_excluded)
+         AND item_id NOT IN (SELECT item_id FROM item_sources) ORDER BY item_id`,
+    );
+    const out: { id: string; requests: number }[] = [];
+    for (const r of rows) {
+      const item = await this.lib.getItem(r.item_id as string);
+      const requests = item ? (await this.partsOf(item, await this.segmentsOf(item.id))).length : 0;
+      if (item && requests) out.push({ id: item.id, requests });
+    }
+    return out;
+  }
+
+  /** `complete` null: a short note's ideas are cleared, and its facts are still to be read. */
+  private async writeGraph(item: Item, gen: number, segments: Segment[], ex: Extraction, complete: boolean | null): Promise<void> {
     const { idOf, touched } = await this.resolve(ex.concepts, () => this.keep(item.id, gen));
     const now = this.deps.now();
     const src = srcId(item.id);
 
     await this.db.transaction(async (tx) => {
       if (!(await isLive(tx, item.id, gen))) return;
-      await tx.run('DELETE FROM kn_edges WHERE item_id = ?', [item.id]);
-      await tx.run("DELETE FROM kn_nodes WHERE item_id = ? AND type = 'atom'", [item.id]);
-      if (complete) await tx.run("DELETE FROM kn_parts WHERE item_id = ? AND job = 'ideas'", [item.id]);
+      // Ideas the owner edited or deleted are theirs now: they and their edges stay, and only the rest is read again.
+      const own = typeof (await tx.first('SELECT own_ideas FROM kn_jobs WHERE item_id = ?', [item.id]))?.own_ideas === 'string';
+      if (own) {
+        await tx.run("DELETE FROM kn_edges WHERE item_id = ? AND from_id NOT IN (SELECT id FROM kn_nodes WHERE item_id = ? AND type = 'atom')", [item.id, item.id]);
+      } else {
+        await tx.run('DELETE FROM kn_edges WHERE item_id = ?', [item.id]);
+        await tx.run("DELETE FROM kn_nodes WHERE item_id = ? AND type = 'atom'", [item.id]);
+      }
+      if (complete !== null) await this.endReading(tx, item, segments, ex.facts ?? [], complete);
       await tx.run(
         `INSERT INTO kn_nodes (id, type, item_id, label, created_at) VALUES (?, 'source', ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET label = excluded.label`,
@@ -584,7 +757,7 @@ export class Knowledge {
               evidence,
             ]);
       for (const c of ex.concepts) await edge(src, idOf(c.label), 'MENTIONS', 0.5);
-      for (const [i, a] of ex.atoms.entries()) {
+      for (const [i, a] of (own ? [] : ex.atoms).entries()) {
         const atomId = `${item.id}:${i}`;
         await tx.run("INSERT INTO kn_nodes (id, type, item_id, label, locator, task, created_at) VALUES (?, 'atom', ?, ?, ?, ?, ?)", [
           atomId,
@@ -653,7 +826,7 @@ export class Knowledge {
   }
 
   async related(itemId: string, limit = 5): Promise<{ item: Item; score: number }[]> {
-    const rows = await this.db.all(`${SHARING} ORDER BY score DESC, item_id LIMIT ?`, [itemId, itemId, SHARED_TOPICS, limit]);
+    const rows = await this.db.all(`${SHARING} ORDER BY score DESC, item_id LIMIT ?`, [...sharing(itemId), limit]);
     const out: { item: Item; score: number }[] = [];
     for (const r of rows) {
       const item = await this.lib.getItem(r.item_id as string);
@@ -687,26 +860,31 @@ export class Knowledge {
     });
   }
 
-  async ask(question: string, ctx: AskContext = {}): Promise<Answer> {
+  async ask(question: string, ctx: AskContext = {}): Promise<AskReply> {
     const q = question.trim();
     // "from my messages", "last week", "in 2025": only those items are searched; the model still gets the whole question.
     const filters = parseAskFilters(q, this.deps.now());
     const scope = eligibleSql(filters);
     const profile = isProfileQuestion(q);
     const stored = profile ? await this.storedProbes() : null;
-    const [qv, ...fresh] = await this.deps.ai.embed([filters.rest, ...(profile && !stored ? LIFE_AREAS.map((a) => a.probe) : [])]);
-    if (profile && !stored) await this.saveProbes(fresh);
-    const probes = stored ?? fresh;
+    const last = (ctx.earlier ?? []).filter((t) => t.answer !== null).at(-1);
+    const both = last && !profile ? parseAskFilters(`${cut(last.question, MAX_QUESTION)} ${q}`, this.deps.now()) : null;
+    const [qv, ...rest] = await this.deps.ai.embed([filters.rest, ...(both ? [both.rest] : []), ...(profile && !stored ? LIFE_AREAS.map((a) => a.probe) : [])]);
+    if (profile && !stored) await this.saveProbes(rest);
     // shortcut: brute-force cosine over every chunk, read in pages; about 20k chunks stay quick, switch to sqlite-vec well beyond that.
-    let found: { item: Row; score: number }[];
+    let found: Hit[];
     if (profile) {
-      found = await this.profileHits(scope, probes);
+      found = await this.profileHits(scope, stored ?? rest);
     } else {
-      const best = new Best<Row>(ASK_CHUNKS);
-      await this.eachChunk(scope, (r, v) => best.push(r, cosine(qv, v)));
-      const byMeaning = best.items().filter((h) => h.score > 0).map((h) => h.item);
-      // Invoice numbers and names have no meaning to embed: the Library's own word search finds them, and the two lists are merged by rank.
-      found = fuse([byMeaning, await this.wordHits(scope, filters.rest)], chunkKey, ASK_CHUNKS);
+      const fresh = await this.questionHits(scope, qv, filters.rest);
+      found = fresh.hits;
+      if (last && both) {
+        // "from my notes" or "last week" in the question before still holds, unless this one names its own.
+        const named = filters.scopes !== null || filters.since !== null;
+        const cited = new Set(last.answer?.citations.map((c) => c.itemId));
+        const again = await this.questionHits(named ? scope : eligibleSql(both), rest[0], both.rest, cited);
+        found = inTurns([fresh.hits, again.hits, again.cited], ASK_CHUNKS + FOLLOW_UP_CHUNKS);
+      }
     }
     const hits = await this.chunkRows(found);
     const hitItems = [...new Set(hits.map((h) => h.item.item_id as string))];
@@ -728,32 +906,83 @@ export class Knowledge {
       text: text as string,
       origin: r.app === null || r.app === undefined ? null : sourceLabel({ app: r.app as SourceApp, sourceAt: r.source_at as number }),
     });
-    const extras: Source[] = wantsCvs(q) ? (ctx.extras ?? []).map((e) => ({ itemId: e.id, title: e.title, kind: 'note', locator: null, text: e.text, origin: null })) : [];
+    const aboutCv = wantsCvs(q) || (last?.answer?.citations.some((c) => c.itemId.startsWith('cv:')) ?? false);
+    const extras: Source[] = aboutCv ? (ctx.extras ?? []).map((e) => ({ itemId: e.id, title: e.title, kind: 'note', locator: null, text: e.text, origin: null })) : [];
     const lineOf = (s: Source) => `${s.origin ?? s.title}${s.locator ? ` (${locatorLabel(s.locator)})` : ''}: ${s.text}`;
-    const ranked: (Budgeted & { source: Source })[] = [
+    // A memory Nexus found is a numbered source of its item, so the question's own "from my messages" or "last week" holds for it too.
+    const known = await memoriesFor(this.db, q, profile);
+    const noted = filters.since === null && (filters.scopes === null || filters.scopes.includes('own')) ? known.flatMap((m) => (!m.own && m.source ? [{ m, from: m.source }] : [])) : [];
+    const byPeople = new Set<Row>();
+    for (const { item } of hits) if (await this.isStoredText(item)) byPeople.add(item);
+    // `author` is set for stored text alone, so every other source, also one added here later, counts as written by an AI.
+    const ranked: (Budgeted & Pick<SentText, 'author'> & { source: Source; memory?: string })[] = [
+      ...noted.map(({ m, from }) => ({ source: { ...from, text: `About the user, in their voice: ${m.text}`, origin: null }, memory: memoryKey(m.id), tier: 'memory' as const, score: 0 })),
       ...extras.map((s) => ({ source: s, tier: 'cv' as const, score: 0 })),
       ...hits.map(({ item: r, score }) => {
         const s = source(r, r.text);
-        return { source: s, tier: s.origin === null ? ('own' as const) : ('message' as const), score };
+        return { source: s, tier: s.origin === null ? ('own' as const) : ('message' as const), score, ...(byPeople.has(r) ? { author: 'person' as const } : {}) };
       }),
       ...atoms.map((r) => ({ source: source(r, r.label), tier: 'atom' as const, score: 0 })),
     ].map((b) => ({ ...b, line: lineOf(b.source) }));
-    // One question must not send the whole library: the weakest sources go first, and CVs are cut before the owner's own items.
-    const fitted = fitSources(ranked);
+    // One question must not send the whole library: older turns and the weakest sources go first, and CVs are cut before the owner's own items.
+    const talk = recentTalk(ctx.earlier ?? []);
+    // What the owner wrote about themselves goes along when it matches the question; their name only with a question about them.
+    const told = known.filter((m) => m.own);
+    const notes = asSentences(told);
+    const about: AboutYou | undefined = notes ? { ...(profile ? ctx.about : {}), notes } : profile ? ctx.about : undefined;
+    const always = [q, about?.name, about?.notes, ...talk.slice(-1).map(saidLine)].reduce((n, t) => n + (t?.length ?? 0), 0);
+    const older = talk.slice(0, -1).map((t, i): Budgeted => ({ line: saidLine(t), tier: 'turn', score: i }));
+    const kept = fitSources([...ranked, ...older], Math.max(MIN_SOURCE_CHARS, ASK_SOURCE_CHARS - always));
+    const fitted = kept.filter((f) => f.index < ranked.length);
+    const sent = talk.map((_, i) => i).filter((i) => i === talk.length - 1 || kept.some((f) => f.index === ranked.length + i));
+    const earlier = sent.map((i) => talk[i]);
+    // The answer may repeat an earlier one that went along, so it was made from everything that one was made from, all the way down.
+    const answered = (ctx.earlier ?? []).filter((t) => t.answer !== null);
+    const before = sent.flatMap((i) => answered[answered.length - talk.length + i].answer?.used ?? []);
     const sources: Source[] = fitted.map(({ index, line }) => {
       const s = ranked[index].source;
       const lost = ranked[index].line.length - line.length;
       return lost ? { ...s, text: s.text.slice(0, s.text.length - lost) } : s;
     });
     const lines = fitted.map((f) => f.line);
-    if (!sources.length) return { text: 'Nothing in your library matches that yet.', citations: [] };
+    if (!sources.length && !told.length) return { text: 'Nothing in your library matches that yet.', citations: [], used: [] };
 
-    const text = plainAnswer(normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about: profile ? ctx.about : undefined })));
+    const text = normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about, ...(earlier.length ? { earlier } : {}) }));
     const cited: number[] = [];
     for (const m of text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
       for (const n of m[1].split(',').map(Number)) if (n >= 1 && n <= sources.length && !cited.includes(n)) cited.push(n);
     }
-    return { text, citations: cited.map((n) => ({ n, ...sources[n - 1] })) };
+    // An address the answer gives counts as use of the item it stood in, so both go together when that item does.
+    const links = fitted.map((f, i) => addressesIn([{ text: sources[i].text, author: ranked[f.index].author }]).filter((l) => text.includes(l)));
+    const from = fitted.map((f, i) => [sources[i].itemId, ranked[f.index].memory ?? []].flat());
+    return {
+      text,
+      citations: cited.map((n) => ({ n, ...sources[n - 1] })),
+      links: [...new Set([...links.flat(), ...addressesIn([{ text: notes, author: 'person' }]).filter((l) => text.includes(l))])],
+      used: [...new Set([...told.map((m) => memoryKey(m.id)), ...from.filter((_, i) => !cited.length || cited.includes(i + 1) || links[i].length).flat(), ...before])],
+    };
+  }
+
+  /**
+   * The best chunks by meaning and by exact words, merged by rank: invoice numbers and names have no meaning to embed, so the Library's
+   * own word search finds them. `cited`: the best chunks of the items the last answer cited, which may be on another page.
+   */
+  private async questionHits(scope: Scope, vector: Float32Array, words: string, cited?: ReadonlySet<string>): Promise<{ hits: Hit[]; cited: Hit[] }> {
+    const best = new Best<Row>(ASK_CHUNKS);
+    const again = new Best<Row>(CITED_CHUNKS);
+    await this.eachChunk(scope, (r, v) => {
+      const score = cosine(vector, v);
+      best.push(r, score);
+      if (cited?.has(r.item_id as string)) again.push(r, score);
+    });
+    const byMeaning = best.items().filter((h) => h.score > 0).map((h) => h.item);
+    return { hits: fuse([byMeaning, await this.wordHits(scope, words)], chunkKey, ASK_CHUNKS), cited: again.items() };
+  }
+
+  /** True when the chunk is the item's own stored text, written by a person or a document: its minutes are chunks too, and an AI wrote those. */
+  private async isStoredText(r: Row): Promise<boolean> {
+    if (!/https?:/i.test(r.text as string) || !writtenByPeople(r.kind as string, (r.app as string | null | undefined) ?? null)) return false; // without an address there is nothing to look up
+    return chunkSegments(await this.segmentsOf(r.item_id as string)).some((c) => c.text === r.text);
   }
 
   /** Every chunk Ask may use, a page at a time in (item, chunk) order, with its vector; the text is read later for the few that win. */

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PermissionsAndroid, ScrollView, Switch, View } from 'react-native';
-import { Button, Field, Group, Header, Notice, Pill, Readout, Row, Screen, Text, confirmAction, space, useTheme } from '@apps-hub/ui';
+import { PermissionsAndroid, ScrollView, View } from 'react-native';
+import { Button, Field, Group, Header, Notice, Pill, Readout, Row, Screen, Text, confirmAction, space, Switch } from '@apps-hub/ui';
 import { pricesMode, pricesSummary } from './runText';
 import DeputyAgent, { type TaskImportPreview, type KnownModel, type LinkShares, type ServiceState, type TreeDump } from 'deputy-agent';
 import { fromForm, toForm, type SettingsForm } from './settingsForm';
@@ -334,7 +334,6 @@ const LINK_SHARES: ReadonlyArray<{ key: keyof LinkShares; title: string; subtitl
 ];
 
 function LinkSharesPanel() {
-  const { c } = useTheme();
   const [shares, setShares] = useState(() => DeputyAgent.getLinkShares());
   const toggle = (key: keyof LinkShares, on: boolean) => {
     DeputyAgent.setLinkShare(key, on);
@@ -352,8 +351,6 @@ function LinkSharesPanel() {
               value={shares[s.key]}
               onValueChange={(on) => toggle(s.key, on)}
               accessibilityLabel={s.title}
-              trackColor={{ false: c.line, true: c.accent }}
-              thumbColor={shares[s.key] ? c.surface : c.muted}
             />
           }
         />

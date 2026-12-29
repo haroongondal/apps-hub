@@ -1,5 +1,5 @@
 import { requireNativeModule } from 'expo';
-import { normalize, type FaceOptions, type Settings } from './settings.ts';
+import { normalize, type FaceOptions, type Settings, type Theme } from './settings.ts';
 import { parseLinkStatus, type LinkStatus, type SiblingApp } from './linkStatus.ts';
 
 export * from './settings.ts';
@@ -45,6 +45,59 @@ export interface FaceInfo {
   supportsSeconds: boolean;
 }
 
+/** The battery this moment; null fields are what this phone does not tell. */
+export interface BatteryNow {
+  percent: number;
+  plugged: boolean;
+  charging: boolean;
+  celsius: number;
+  /** Charging speed; null when it is not charging or the phone's figure cannot be read safely. */
+  watts: number | null;
+  minutesToFull: number | null;
+  minutesLeft: number | null;
+  /** Full charges the phone has counted since it was new (Android 14 and later). */
+  cycles: number | null;
+}
+
+/** One charge. points and mah are what the size is worked out from; moved false means the counter only copied the percentage. */
+export interface BatteryCharge {
+  start: number;
+  end: number | null;
+  from: number;
+  to: number;
+  celsius: number;
+  fullMs: number;
+  hotMs: number;
+  points: number;
+  mah: number | null;
+  moved: boolean;
+}
+
+export interface BatteryTotals {
+  fullMs: number;
+  hotMs: number;
+  points: number;
+}
+
+export interface BatteryHistory {
+  /** Newest first, up to 90 days. */
+  charges: BatteryCharge[];
+  /** Since the first of this month. */
+  month: BatteryTotals;
+}
+
+export interface BatteryAccess {
+  id: 'report' | 'health' | 'time';
+  ok: boolean;
+  ms: number;
+}
+
+/** A group of the gallery behind "Add theme". */
+export interface ReadyGroup {
+  name: string;
+  themes: Theme[];
+}
+
 export interface Subscription {
   remove(): void;
 }
@@ -73,6 +126,8 @@ interface NativeApi {
   clearBackground(themeId: string): Promise<void>;
   renderFacePreview(themeId: string, width: number, height: number): Promise<string>;
   previewAod(themeId: string): void;
+  readyThemes(): { name: string; themes: string[] }[];
+  renderReadyTheme(id: string, width: number, height: number): Promise<string>;
   listFaces(): FaceInfo[];
   renderFaceThumb(faceId: string, options: FaceOptions, colours: string[], width: number, height: number): Promise<string>;
   exportSettings(): Promise<boolean>;
@@ -81,7 +136,13 @@ interface NativeApi {
   cancelImport(): void;
   linkStatus(): unknown;
   openSibling(app: SiblingApp): boolean;
+  batteryNow(): BatteryNow | null;
+  batteryHistory(): Promise<BatteryHistory>;
+  deleteBatteryHistory(): Promise<void>;
+  checkBatteryAccess(): Promise<BatteryAccess[]>;
+  takePage(): string | null;
   addListener(event: 'onStatus', listener: (s: Status) => void): Subscription;
+  addListener(event: 'onFaceAdded', listener: () => void): Subscription;
 }
 
 const native = requireNativeModule<NativeApi>('HaloEngine');
@@ -115,6 +176,9 @@ export interface HaloEngineApi {
   /** Opens the always-on screen with this theme over the app (not over the lock screen); back or a tap closes it. */
   previewAod(themeId: string): void;
   /** Every face the always-on screen can draw, in the order the grid shows them. */
+  readyThemes(): ReadyGroup[];
+  /** One of them as a PNG on black, with its edge lights; the URI of a file in the cache folder. */
+  renderReadyTheme(id: string, width: number, height: number): Promise<string>;
   listFaces(): FaceInfo[];
   /** A file:// URI of a PNG (width x height px) of one face on black with these options and 1 to 4 '#RRGGBB' colours, drawn now with sample values. An unknown face draws big-digits. */
   renderFaceThumb(faceId: string, options: FaceOptions, colours: string[], width: number, height: number): Promise<string>;
@@ -129,7 +193,17 @@ export interface HaloEngineApi {
   linkStatus(): LinkStatus;
   /** A1: opens one of the four apps Halo reads from, after the package and signature check; false when it is not installed. */
   openSibling(app: SiblingApp): boolean;
+  batteryNow(): BatteryNow | null;
+  batteryHistory(): Promise<BatteryHistory>;
+  /** Deletes every charge and the daily totals; a charge that is going on starts again from now. */
+  deleteBatteryHistory(): Promise<void>;
+  /** Tries the three permissions given from a computer; reads nothing into Halo. */
+  checkBatteryAccess(): Promise<BatteryAccess[]>;
+  /** The page a tapped notification asked for, once; null otherwise. */
+  takePage(): string | null;
   addStatusListener(cb: (s: Status) => void): Subscription;
+  /** A face from Design Editor was stored; the settings read before it are old. */
+  addFaceAddedListener(cb: () => void): Subscription;
 }
 
 const HaloEngine: HaloEngineApi = {
@@ -151,6 +225,9 @@ const HaloEngine: HaloEngineApi = {
   clearBackground: (themeId) => native.clearBackground(themeId),
   renderFacePreview: async (themeId, width, height) => String(await native.renderFacePreview(themeId, Math.round(width), Math.round(height))),
   previewAod: (themeId) => native.previewAod(themeId),
+  // Each theme comes as a settings document that holds only it.
+  readyThemes: () => native.readyThemes().map((g) => ({ name: String(g.name), themes: g.themes.map((json) => normalize(JSON.parse(json)).themes[0]) })),
+  renderReadyTheme: async (id, width, height) => String(await native.renderReadyTheme(id, Math.round(width), Math.round(height))),
   listFaces: () => native.listFaces().map((f) => ({ id: String(f.id), name: String(f.name), supportsSeconds: f.supportsSeconds === true })),
   renderFaceThumb: async (faceId, options, colours, width, height) =>
     String(await native.renderFaceThumb(faceId, options, colours, Math.round(width), Math.round(height))),
@@ -163,7 +240,13 @@ const HaloEngine: HaloEngineApi = {
   cancelImport: () => native.cancelImport(),
   linkStatus: () => parseLinkStatus(native.linkStatus()),
   openSibling: (app) => native.openSibling(app) === true,
+  batteryNow: () => native.batteryNow() ?? null,
+  batteryHistory: () => native.batteryHistory(),
+  deleteBatteryHistory: () => native.deleteBatteryHistory(),
+  checkBatteryAccess: () => native.checkBatteryAccess(),
+  takePage: () => native.takePage() ?? null,
   addStatusListener: (cb) => native.addListener('onStatus', cb),
+  addFaceAddedListener: (cb) => native.addListener('onFaceAdded', cb),
 };
 
 export default HaloEngine;

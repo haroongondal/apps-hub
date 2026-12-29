@@ -2,12 +2,18 @@ export { CHUNK_OVERLAP_MS, planChunks, planSource, stitchTranscripts, transcribe
 export type { ChunkedTranscription, ChunkTranscript, ChunkWindow, PieceStore, SourceFile, TranscribeSource } from './audio-chunks.ts';
 export { ASK_SOURCE_CHARS, CV_FLOOR, fitSources } from './budget.ts';
 export type { Budgeted, Fitted, SourceTier } from './budget.ts';
+export { Chat, foldGone } from './chat.ts';
+export type { ChatDeps, ChatTurn, EarlierTurn, LostTurns, Said } from './chat.ts';
 export { chunkSegments, MAX_CHUNK } from './chunk.ts';
 export { deadlineIn, deadlinesIn, isAllDay, readDue } from './due-date.ts';
 export type { DueReading } from './due-date.ts';
 export { cleanExtraction, normLabel } from './extraction.ts';
 export { Knowledge, locatorLabel, MAX_ATTEMPTS, MERGE_AT, pruneConcepts, STUCK_MS } from './knowledge.ts';
-export type { Answer, Job, JobStage, JobStatus, KnowledgeDeps, RunResult, Source } from './knowledge.ts';
+export type { Answer, AskReply, Idea, Job, JobStage, JobStatus, KnowledgeDeps, RunResult, Source } from './knowledge.ts';
+export { isHealthText, Memories, OWNER_NAME } from './memory.ts';
+export type { Memory } from './memory.ts';
+export { Questions } from './questions.ts';
+export type { Question, Reply } from './questions.ts';
 export { composeMinutes, MINUTES_FENCE, MINUTES_WINDOW_CHARS, minutesFingerprint, minutesSegments, readMinutes } from './minutes.ts';
 export { cryptoNonce, makeFence, neutral, noFence } from './fence.ts';
 export type { Fence, NonceSource } from './fence.ts';
@@ -15,7 +21,7 @@ export type { Minutes, MinutesAction, MinutesChat, MinutesCite, MinutesDraft, Mi
 export { EMBED_DIMS, EMBED_MODEL, EMBED_TAG, unit } from './embedding.ts';
 export { answerMessages, EXTRACT_FENCE, extractMessages, IMAGE_PROMPT, SOURCES_FENCE } from './prompts.ts';
 export type { AnswerOptions, ChatText } from './prompts.ts';
-export { isProfileQuestion, LIFE_AREAS, normaliseCitations, wantsCvs } from './profile.ts';
+export { isProfileQuestion, LIFE_AREAS, normaliseCitations, plainAnswer, wantsCvs } from './profile.ts';
 export type { AboutYou, AskContext, ExtraSource, LifeArea } from './profile.ts';
 export { KNOWLEDGE_STEPS } from './schema.ts';
 export { cleanRow, dayLabel, looksLikeOneTimeCode, MAX_SOURCE_TEXT, sourceBody, sourceLabel, SourceSync, sourceTitle } from './sources.ts';

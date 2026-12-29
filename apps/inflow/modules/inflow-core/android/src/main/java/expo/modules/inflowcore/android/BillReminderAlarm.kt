@@ -29,11 +29,15 @@ object BillReminderAlarm {
     alarm(ctx, id, title, pkg, at)
   }
 
-  /** The reminder fired: it is not armed again. */
+  /** The reminder fired: it is not armed again, and Jarvis still knows that the bill was reminded, not paid. */
   fun forget(ctx: Context, id: Long) {
     try {
       val store = StoreHolder.get(ctx).getOrNull() ?: return
-      store.inTransaction { write(store, BillReminders.remove(read(store), id)) }
+      store.inTransaction {
+        val list = read(store)
+        list.firstOrNull { it.id == id }?.let { store.setMeta(BillReminders.RUNG_META, BillReminders.rung(store.meta(BillReminders.RUNG_META), it)) }
+        write(store, BillReminders.remove(list, id))
+      }
     } catch (e: Exception) {
       Log.w(LOG_TAG, "forgetting the reminder failed: ${e.javaClass.simpleName}")
     }

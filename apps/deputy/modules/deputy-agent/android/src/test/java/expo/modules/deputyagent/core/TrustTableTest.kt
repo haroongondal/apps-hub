@@ -59,6 +59,13 @@ class TrustTableTest {
     assertEquals(emptyMap<String, TrustLevel>(), table(clipboard to TrustLevel.READ_ONLY).set(clipboard, TrustLevel.BLOCKED, "Clipboard", null))
   }
 
+  @Test fun aiHubStartsBlockedAndAChoiceMadeByHandStays() {
+    val hub = "com.haroon.aihub"
+    assertEquals(TrustLevel.BLOCKED, table().level(hub))
+    for (chosen in listOf(TrustLevel.STANDARD, TrustLevel.READ_ONLY)) assertEquals("kept", chosen, table(hub to chosen).level(hub))
+    assertEquals(mapOf(hub to TrustLevel.STANDARD), table().set(hub, TrustLevel.STANDARD, "AI hub", null))
+  }
+
   @Test fun flagsMoneyAppsByTheirDefault() {
     assertTrue(table(bank to TrustLevel.STANDARD).financial(bank))
     assertFalse(table().financial("com.whatsapp"))

@@ -199,6 +199,7 @@ const pruneTags = (q: SqlPort) => q.run('DELETE FROM tags WHERE id NOT IN (SELEC
  * `db.transaction` callback: the queue is held by that transaction and the call never returns.
  */
 export class Library {
+  private retry: ReturnType<typeof setTimeout> | null = null;
   readonly db: SqlPort;
   private readonly deps: LibraryDeps;
 
@@ -216,7 +217,9 @@ export class Library {
     // expo-sqlite is not built with SQLITE_SECURE_DELETE: without this a deleted row's text stays in the file's free space.
     await db.exec('PRAGMA secure_delete = ON');
     await migrate(db, 'library', LIBRARY_STEPS);
-    return new Library(db, deps);
+    const lib = new Library(db, deps);
+    await lib.dropOldPages(); // for a delete that could not before the app closed
+    return lib;
   }
 
   // items
@@ -331,10 +334,20 @@ export class Library {
 
   /**
    * After a delete: copies the WAL into the file (where secure_delete has zeroed the freed space) and cuts the -wal file to
-   * nothing, so the old page images that still hold the deleted text do not stay in it. Busy readers only delay this.
+   * nothing, so the old page images that still hold the deleted text do not stay in it. A read still open refuses it
+   * ("database table is locked"): the delete has happened by then, so this never fails and is tried again until it works.
    */
-  private async dropOldPages(): Promise<void> {
-    await this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  async dropOldPages(wait = 100): Promise<void> {
+    try {
+      await this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch {
+      if (this.retry) return;
+      this.retry = setTimeout(() => {
+        this.retry = null;
+        void this.dropOldPages(Math.min(wait * 2, 5000));
+      }, wait);
+      (this.retry as { unref?: () => void }).unref?.(); // Node only: a pending retry must not keep a test run alive
+    }
   }
 
   async list(q: {

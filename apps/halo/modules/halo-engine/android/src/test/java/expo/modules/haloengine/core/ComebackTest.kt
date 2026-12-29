@@ -111,4 +111,17 @@ class ComebackTest {
     assertTrue("the always-on screen", on.copy(aod = SettingsAod(enabled = true)).turnsOn(on))
     assertTrue("one off and one on", on.copy(enabled = false, aod = SettingsAod(enabled = true)).turnsOn(on))
   }
+
+  @Test
+  fun thePhonesOwnCleanUpIsNotThePersonClosingHalo() {
+    // As recorded on the phone: at lock with reason "user requested" and any sub-reason, from Recents with "other".
+    for (d in listOf("LockScreenClean", "stop com.haroon.halo due to LockScreenClean", "OneKeyClean")) {
+      assertFalse(d, Comeback.closeWasByPerson(userRequested = true, d))
+      assertFalse(d, Comeback.closeWasByPerson(userRequested = false, d))
+      assertEquals("it comes back", ComebackStep.START, step(RunState(personOnAt = t0, startedAt = t0), t0 + 2 * minute, ends = listOf(ProcessEnd(t0 + minute, Comeback.closeWasByPerson(true, d)))))
+    }
+    assertTrue(Comeback.closeWasByPerson(userRequested = true, "stop com.haroon.halo due to from pid 1234"))
+    assertTrue(Comeback.closeWasByPerson(userRequested = true, null))
+    assertEquals(null, Comeback.cleanUp("depends on provider com.example.other"))
+  }
 }

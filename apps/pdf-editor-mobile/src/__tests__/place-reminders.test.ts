@@ -79,8 +79,11 @@ test('an item that could not be deleted gets its alert back, and the real reason
 
 test('every screen that removes an item or a place reminder does it through the alerts', () => {
   const read = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', file), 'utf8');
-  assert.match(read('app/(tabs)/library.tsx'), /await deleteItem\(item\.id\)/);
-  assert.doesNotMatch(read('app/(tabs)/library.tsx'), /\)\.deleteItem\(/);
+  for (const screen of ['app/(tabs)/library.tsx', 'app/(tabs)/index.tsx']) {
+    assert.match(read(screen), /removeStored\(/);
+    assert.doesNotMatch(read(screen), /\.deleteItem\(/);
+  }
+  assert.match(read('src/library/remove-stored.ts'), /import \{ deleteItem \} from '\.\.\/places\/sync';/);
   assert.match(read('app/item.tsx'), /await removePlaceReminder\(place\.id\)/);
   assert.doesNotMatch(read('app/item.tsx'), /\)\.removeReminder\(/);
   const receiver = read('modules/place-reminders/android/src/main/java/expo/modules/placereminders/android/PlaceReminderReceiver.kt');

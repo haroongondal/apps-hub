@@ -4,7 +4,7 @@ import { Button, Group, Notice, Row, Text, confirmAction, space } from '@apps-hu
 import { calls, clearCalls, type CallInfo } from 'ai-hub-core';
 import { useRefreshOnForeground } from './useRefreshOnForeground.ts';
 import { acceptResult, nextRequestId } from './read-order.ts';
-import { plainError, requestText } from './format.ts';
+import { plainError, recentRows, requestText } from './format.ts';
 import { failureNotice, newestFailure } from './guide.ts';
 
 export interface CallsState {
@@ -65,18 +65,21 @@ export function NewestFailure({ calls: { list } }: { calls: CallsState }) {
 // (my call) The owner decides whether this log stays. It holds the app, the job, the service and the time, never what was asked or answered.
 export function RecentGroup({ calls: { list, error, clear } }: { calls: CallsState }) {
   const now = Date.now();
+  const [showAll, setShowAll] = useState(false);
+  const { first, rest, toggle } = recentRows(list, showAll);
+  const row = (call: CallInfo, i: number) => <Row key={`${call.time}-${i}`} title={call.label} subtitle={requestText(call, now)} />;
   return (
     <View style={{ gap: space.md }}>
-      <Group title="Recent requests">
-        {list.map((call, i) => (
-          <Row key={`${call.time}-${i}`} title={call.label} subtitle={requestText(call, now)} />
-        ))}
+      {/* Clear and the toggle sit above the older rows, so neither is ever 200 rows away. */}
+      <Group
+        title="Recent requests"
+        trailing={list.length > 0 ? <Button label="Clear" accessibilityLabel="Clear recent requests" variant="ghost" size="sm" onPress={clear} /> : undefined}
+      >
+        {first.map(row)}
+        {toggle && <Row {...toggle} onPress={() => setShowAll((all) => !all)} accessibilityState={{ expanded: showAll }} />}
+        {rest.map((call, i) => row(call, first.length + i))}
       </Group>
-      {list.length === 0 ? (
-        <Text tone="muted">No requests yet.</Text>
-      ) : (
-        <Button label="Clear recent requests" variant="secondary" onPress={clear} />
-      )}
+      {list.length === 0 && <Text tone="muted">No requests yet.</Text>}
       {error && <Notice tone="danger">{error}</Notice>}
     </View>
   );

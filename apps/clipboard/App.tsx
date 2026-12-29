@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, FlatList, Image, Switch, View } from 'react-native';
+import { AppState, FlatList, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Sheet, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme } from '@apps-hub/ui';
+import { Button, Empty, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Sheet, Text, ThemeProvider, confirmAction, palette, radius, space, useTheme, Switch } from '@apps-hub/ui';
 import ClipboardCore, { type Clip } from 'clipboard-core';
 import { KEEP_CHOICES, clipSubtitle, clipTitle, keepLabel, uncopiedNotice } from './src/rows';
 import { clipTodo, inflowOutcomeMessage, parseInflowOutcome, type InflowTodo } from './src/inflow';
@@ -395,8 +395,6 @@ function Home() {
                 value={nexusPinned}
                 onValueChange={changeNexusPinned}
                 accessibilityLabel="Let Nexus read my pinned clips"
-                trackColor={{ false: c.line, true: c.accent }}
-                thumbColor={nexusPinned ? c.surface : c.muted}
               />
             }
           />
@@ -415,8 +413,6 @@ function Home() {
                     value={never.includes(a.pkg)}
                     onValueChange={(on) => changeNever(a.pkg, on)}
                     accessibilityLabel={`Never save from ${a.label}`}
-                    trackColor={{ false: c.line, true: c.accent }}
-                    thumbColor={never.includes(a.pkg) ? c.surface : c.muted}
                   />
                 }
               />

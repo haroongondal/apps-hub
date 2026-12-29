@@ -224,7 +224,7 @@ class TxnCategorizeTest {
 
   // ---- a remembered person ("What was this for?")
 
-  private fun remember(name: String, category: String) = store.putRule(PersonRule(MoneyTotals.fold(name), category, t0 - 1))
+  private fun remember(name: String, category: String) = store.putRule(CategoryRule(MoneyTotals.fold(name), category, t0 - 1))
 
   @Test fun aPaymentToARememberedPersonNeverGoesToTheAi() {
     val theirs = add(name = "EXAMPLE PERSON", at = t0 + 1)

@@ -141,4 +141,26 @@ class SettingsFileTest {
     assertEquals("halo-settings-2026-12-02.json", SettingsFile.fileName("2026-12-02"))
     assertNotNull(SettingsFile.decode(SettingsFile.encode(Settings(), emptyMap(), 0L)))
   }
+
+  @Test
+  fun theBatteryPageNeverTravels() {
+    val mine = SettingsBattery(enabled = true, unplugAt = 90, newMah = 4321)
+    val json = SettingsFile.encode(Settings(battery = mine), emptyMap(), 1L)
+    assertTrue("no size, level or switch of it is in the file", !json.contains("4321") && !json.contains("\"unplugAt\":90"))
+    val hand = SettingsFile.decode(json.replace("\"unplugAt\":80", "\"unplugAt\":55"))!!
+    assertEquals("an import keeps the phone's own", mine, SettingsFile.plan(Settings(battery = mine), hand).settings.battery)
+    assertEquals(SettingsBattery(), SettingsFile.plan(Settings(), hand).settings.battery)
+  }
+
+  @Test fun aFileTooBigToReadBackIsNeverMade() {
+    val s = Settings(themes = List(3) { Theme("p$it", "P$it", "stacked", photo = true) })
+    val photos = s.themes.associate { it.id to jpeg + ByteArray(3000) }
+    val fits = SettingsFile.encode(s, photos, 1L).toByteArray().size
+    assertEquals(3, SettingsFile.decode(String(SettingsFile.bytes(s, photos, 1L, max = fits)!!))!!.photos.size)
+    assertNull(SettingsFile.bytes(s, photos, 1L, max = fits - 1))
+    // The real limit is the one an import reads up to: ten photos of 3 MB are more than it takes.
+    val many = Settings(themes = List(10) { Theme("p$it", "P$it", "stacked", photo = true) })
+    val big = ByteArray(3 * 1024 * 1024)
+    assertNull(SettingsFile.bytes(many, many.themes.associate { it.id to big }, 1L))
+  }
 }

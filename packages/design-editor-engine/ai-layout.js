@@ -53,7 +53,7 @@
       'Use only these element types: text, rect, circle, star, line.',
       'Positions and sizes are fractions of the page from 0 to 1: x and y are the centre of the element, w and h its width and height. Text size is a fraction of the shorter page side (0.01 to 0.3).',
       `Fonts: ${FONTS.join(', ')}. Use Playfair Display or Dancing Script for display lines, Jost or Atkinson Hyperlegible Next for the rest. Use Noto Naskh Arabic for Urdu or Arabic text, and only for that.`,
-      'Colours are #rrggbb. Make the page legible: strong contrast between text and what lies behind it, a clear title, generous margins, nothing outside the page, and elements listed back to front. Use the whole page with even space, and keep every line clear of the text.',
+      'Colours are #rrggbb. Make the page legible: strong contrast between text and what lies behind it, a clear title, generous margins, nothing outside the page, and elements listed back to front. A text on a shape stays inside that shape, and no other shape overlaps its edge. Use the whole page with even space, and keep every line clear of the text.',
       `Use at most ${MAX_ITEMS} elements and at most ${MAX_TEXT} characters per text.`,
     ].join('\n');
   }
@@ -185,14 +185,109 @@
     return clear(next) && next.every((i) => top(i) >= 0 && bottom(i) <= 1) ? next : items;
   }
 
-  // heights: how tall each item really is once its words are wrapped (a reply only guesses).
-  function arrange(layout, heights) {
-    let items = layout.items.map((i, n) => {
-      const h = isText(i) ? heights[n] : i.h;
-      return { ...i, h, y: h < 1 ? Math.min(1 - h / 2, Math.max(h / 2, i.y)) : 0.5 };
+  // ---- words that can be read. a is the page's width divided by its height; at is where a text's words are. ----
+  const READS = 3; // WCAG's lowest contrast for large text
+  const INKS = ['#ffffff', DEFAULT_FILL, '#000000', '#767676']; // the grey is the one that reads on white and on black
+  const ratio = (x, y) => (typeof contrastRatio === 'function' ? contrastRatio : require('./image-maths.js').contrastRatio)(x, y); // the page has it from image-maths.js
+  const PAGE = { type: 'rect', x: 0.5, y: 0.5, w: 1, h: 1 };
+  const TINY = 1e-6;
+
+  // As the page draws it: a circle or a star is as wide as the shorter side of its box. inner: the part of a star with no gaps.
+  const drawn = (s, a, inner) => {
+    if (s.type === 'rect') return { ...s, r: (s.round || 0) * Math.min(s.w, s.h / a) };
+    const w = Math.min(s.w, s.h / a) * (inner && s.type === 'star' ? 0.45 : 1);
+    return { x: s.x, y: s.y, w, h: w * a, r: w / 2 };
+  };
+  // Is the point dx, dy from the middle on it, rounded corners counted?
+  const on = (d, dx, dy, a) => {
+    const x = dx - d.w / 2 + d.r, y = dy - d.h / 2 + d.r * a;
+    return dx <= d.w / 2 + TINY && dy <= d.h / 2 + TINY && (x <= TINY || y <= TINY || Math.hypot(x / d.r, y / (d.r * a)) <= 1);
+  };
+  const covers = (s, b, a) => on(drawn(s, a, true), Math.abs(b.x - s.x) + b.w / 2, Math.abs(b.y - s.y) + b.h / 2, a);
+  const isUnder = (s, b, a) => covers(s, { ...b, w: 0, h: 0 }, a); // the middle of the words is on it: it is their box
+  const touches = (s, b, a) => on(drawn(s, a), Math.max(0, Math.abs(b.x - s.x) - b.w / 2) + 2 * TINY, Math.max(0, Math.abs(b.y - s.y) - b.h / 2) + 2 * TINY, a);
+
+  // Every colour behind the words, from the top shape down to the page.
+  function behind(shapes, at, bg, a) {
+    const fills = [];
+    for (const s of shapes.filter((x) => touches(x, at, a)).reverse()) { fills.push(s.fill); if (covers(s, at, a)) return fills; }
+    return [...fills, bg];
+  }
+  const readable = (ink, fills) => fills.every((f) => ratio(ink, f) >= READS);
+
+  // Words that stick out of their box (the top shape behind their middle) onto a colour they cannot be read on get narrower and
+  // smaller until they are inside it and clear of the rest. Below half their size a new colour is better. The same for words off the page.
+  function fit(items, measure, bg, a) {
+    const shapes = items.filter(isShape);
+    const within = (v, mid, half) => Math.max(mid - Math.max(0, half), Math.min(mid + Math.max(0, half), v));
+    for (const t of items.filter(isText)) {
+      const at = () => ({ ...measure([t])[0], y: t.y });
+      const shrinkInto = (box, least) => {
+        const from = { ...t }, room = drawn(box, a);
+        let best;
+        for (let k = 1; k > least; k *= 0.95) {
+          Object.assign(t, { size: from.size * k, w: Math.min(from.w, room.w - 2 * GAP) });
+          const real = at();
+          Object.assign(t, { w: Math.max(t.w, real.w), h: real.h });
+          t.x = within(from.x, box.x, room.w / 2 - GAP - t.w / 2);
+          t.y = within(from.y, box.y, room.h / 2 - GAP - t.h / 2);
+          if (!covers(box, at(), a)) continue;
+          best = best || { ...t };
+          if (items.every((i) => i === t || isShape(i) || apart(i, t))) { best = { ...t }; break; }
+        }
+        Object.assign(t, best || from);
+      };
+      const box = shapes.findLast((s) => isUnder(s, at(), a));
+      if (box && !covers(box, at(), a) && !readable(t.fill, behind(shapes, at(), bg, a))) shrinkInto(box, 0.5);
+      if (!covers(PAGE, at(), a)) shrinkInto(PAGE, 0.05);
+    }
+  }
+
+  // Paint order: no shape covers words, and a shape with no words of its own goes behind a box that has some when it would cut
+  // into the edge of the box or spoil its words. Lines are left alone: a divider a little longer than its box does no harm.
+  function layer(items, at, a) {
+    const texts = items.filter(isText);
+    const wordsOn = (s) => texts.filter((t) => isUnder(s, at.get(t), a));
+    const over = (s, u) => {
+      if (isText(u)) return touches(s, at.get(u), a);
+      if (!isShape(u) || !wordsOn(u).length || wordsOn(s).length || !touches(u, drawn(s, a), a)) return false;
+      return !covers(u, drawn(s, a), a) || wordsOn(u).some((t) => touches(s, at.get(t), a) && ratio(t.fill, s.fill) < READS);
+    };
+    for (let j = 1; j < items.length; j++) {
+      const i = isShape(items[j]) ? items.findIndex((u, n) => n < j && over(items[j], u)) : -1;
+      if (i >= 0) { items.splice(i, 0, ...items.splice(j, 1)); j = 0; }
+    }
+  }
+
+  // The last word: a text that still cannot be read on all that lies behind it gets a colour that can, or else a plain box behind it.
+  function ink(items, at, bg, a) {
+    return items.flatMap((t, n) => {
+      if (!isText(t)) return [t];
+      const best = (fills) => {
+        const worst = (c) => Math.min(...fills.map((f) => ratio(c, f)));
+        return INKS.find((c) => worst(c) >= 4.5) || INKS.reduce((x, y) => (worst(y) > worst(x) ? y : x));
+      };
+      const fills = behind(items.slice(0, n).filter(isShape), at.get(t), bg, a);
+      if (readable(t.fill, fills)) return [t];
+      if (readable(best(fills), fills)) return [{ ...t, fill: best(fills) }];
+      return [{ type: 'rect', ...at.get(t), fill: bg }, { ...t, fill: best([bg]) }];
     });
+  }
+
+  // measure(items) says for each item how the page draws it, as fractions: h how tall it is once its words are wrapped (a reply
+  // only guesses), and for a text x and w, the middle and width of its longest line.
+  function arrange(layout, measure, a) {
+    const sizes = measure(layout.items);
+    let items = layout.items.map((i, n) => {
+      const h = isText(i) ? sizes[n].h : i.h, w = isText(i) ? Math.max(i.w, sizes[n].w) : i.w; // one long word makes its box wider
+      return { ...i, w, h, y: h < 1 ? Math.min(1 - h / 2, Math.max(h / 2, i.y)) : 0.5 };
+    });
+    fit(items, measure, layout.bg, a);
     if (!clear(items) || items.some((i) => isText(i) && i.h > 1)) { separate(items); items = unstrike(items); }
-    return { ...layout, items: balance(items) };
+    items = [...balance(items)];
+    const now = measure(items), at = new Map(items.map((i, n) => [i, { ...now[n], y: i.y }]));
+    layer(items, at, a);
+    return { ...layout, items: ink(items, at, layout.bg, a) };
   }
 
   // The phone's four AI hub states (the Mac keeps its own keys and never calls this). open: which app the button opens.

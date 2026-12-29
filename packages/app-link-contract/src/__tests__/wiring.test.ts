@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { ADD_MEDICINE, ADD_TODO, ADD_TODOS, auditManifest, CHANGED_PING, HEALTH_AUTHORITIES, LINK_PERMISSION, LINK_RECEIPT, PROPOSE_TASK, SIBLING_PACKAGES } from '../index.ts';
+import { ADD_FACE, ADD_MEDICINE, ADD_TODO, ADD_TODOS, auditManifest, CHANGED_PING, HEALTH_AUTHORITIES, LINK_PERMISSION, LINK_RECEIPT, OPEN_JARVIS, PROPOSE_TASK, SIBLING_PACKAGES } from '../index.ts';
 import type { Action, ExtraSpec } from '../index.ts';
 
 const repo = path.resolve(import.meta.dirname, '../../../..');
@@ -27,7 +27,7 @@ const APPS: Record<string, string> = {
   store: 'store',
 };
 const PACKAGES: Record<string, string> = { ...SIBLING_PACKAGES, store: 'com.haroon.store' };
-const ACTIONS: Action<Record<string, ExtraSpec>>[] = [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT];
+const ACTIONS: Action<Record<string, ExtraSpec>>[] = [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT, ADD_FACE, OPEN_JARVIS];
 const SKIP = new Set(['node_modules', 'build', '.gradle', '.cxx', 'ios', '__tests__', 'test', 'androidTest', '.expo', 'dist']);
 
 function walk(dir: string, keep: (name: string) => boolean, out: string[] = []): string[] {
@@ -87,6 +87,12 @@ const AUTHORITY_OWNER: Record<string, string> = Object.fromEntries(Object.entrie
 const LINK_AUTHORITY = /com\.haroon\.[a-z]+\.applink\b|com\.haroon\.inflow\.autopilot\b/g;
 const ACTION_LITERAL = /com\.haroon\.[a-z]+\.action\.[A-Z][A-Z_]*/g;
 
+/** The release id of the app an action belongs to, by its package: AI hub's is `ai-hub`, not `aihub`. */
+const targetOf = (action: { name: string }) => Object.keys(PACKAGES).find((k) => action.name.startsWith(`${PACKAGES[k]}.action.`));
+
+/** The Jarvis button: its action is named in ai-hub-client alone, which also checks AI hub before it starts it. */
+const usesJarvisLink = (id: string) => /\bjarvisLink\b/.test(code(id));
+
 /** The sibling apps `id` reads from (another app's link authority in its code) or starts (another app's action, or the ping). */
 function reaches(id: string): { reads: Set<string>; starts: Set<string> } {
   const text = code(id);
@@ -94,11 +100,12 @@ function reaches(id: string): { reads: Set<string>; starts: Set<string> } {
   const starts = new Set<string>();
   for (const m of text.matchAll(ACTION_LITERAL)) {
     const action = ACTIONS.find((a) => a.name === m[0]);
-    const target = action ? Object.keys(PACKAGES).find((k) => action.name.startsWith(`com.haroon.${k}.`)) : undefined;
+    const target = action && targetOf(action);
     if (!target) starts.add(`unknown action ${m[0]}`);
     else if (target !== id) starts.add(target);
   }
   if (id !== 'halo' && text.includes(CHANGED_PING.action)) starts.add('halo');
+  if (usesJarvisLink(id)) starts.add('ai-hub');
   return { reads, starts };
 }
 
@@ -106,6 +113,8 @@ test('the scan finds the links it should (guards the source walk itself)', () =>
   assert.deepEqual([...reaches('halo').reads].sort(), ['deputy', 'inflow', 'netlens', 'open-tunnel']);
   assert.deepEqual([...reaches('pdf-editor').reads].sort(), ['clipboard', 'deputy', 'inflow']);
   assert.deepEqual([...reaches('pdf-editor').starts].sort(), ['deputy', 'inflow']);
+  assert.deepEqual([...reaches('ai-hub').reads], ['inflow'], 'Jarvis reads Inflow and no other app');
+  assert.deepEqual([...reaches('ai-hub').starts].sort(), ['deputy', 'inflow']);
   assert.deepEqual([...reaches('inflow').reads].sort(), ['deputy', 'netlens', 'open-tunnel', 'pdf-editor', 'strongroom']);
   assert.ok(manifests('inflow').some((f) => f.includes('ai-hub-client')), 'the app manifests include a linked workspace package');
 });
@@ -233,7 +242,7 @@ test('each action is declared by exactly one activity, in its target app, export
     const found = Object.keys(APPS).flatMap((id) => ownManifests(id).flatMap((f) => elements(f, 'activity').filter((a) => a.body.includes(`"${action.name}"`)).map((a) => ({ id, a }))));
     assert.equal(found.length, 1, `${action.name} has ${found.length} activities`);
     const { id, a } = found[0];
-    assert.ok(action.name.startsWith(`com.haroon.${id}.action.`), `${action.name} is declared in apps/${APPS[id]}`);
+    assert.equal(id, targetOf(action), `${action.name} is declared in apps/${APPS[id]}`);
     assert.equal(a.attrs.exported, 'true', action.name);
     assert.equal(a.attrs.permission, LINK_PERMISSION, action.name);
     assert.doesNotMatch(a.attrs.theme ?? '', /NoDisplay|Translucent/, action.name);
@@ -285,12 +294,13 @@ test('every Kotlin copy of an action extras spec, sender or receiver, equals the
       }
     }
   }
-  // Senders: HomeNet, Inflow, Nexus and Design Editor to Deputy; Clipboard and Nexus to Inflow. Receivers: Deputy, Inflow.
+  // Senders: HomeNet, Inflow, Nexus, Design Editor and AI hub to Deputy; Clipboard, Nexus and AI hub to Inflow. Receivers: Deputy, Inflow.
   for (const s of ['netlens com.haroon.deputy.action.PROPOSE_TASK', 'inflow com.haroon.deputy.action.PROPOSE_TASK', 'pdf-editor com.haroon.deputy.action.PROPOSE_TASK',
     'design-editor com.haroon.deputy.action.PROPOSE_TASK', 'deputy com.haroon.deputy.action.PROPOSE_TASK', 'clipboard com.haroon.inflow.action.ADD_TODO',
     'pdf-editor com.haroon.inflow.action.ADD_TODO', 'inflow com.haroon.inflow.action.ADD_TODO', 'pdf-editor com.haroon.inflow.action.ADD_TODOS', 'inflow com.haroon.inflow.action.ADD_TODOS',
     'pdf-editor com.haroon.inflow.action.ADD_MEDICINE',
-    'inflow com.haroon.inflow.action.ADD_MEDICINE', 'pdf-editor com.haroon.inflow.action.LINK_RECEIPT', 'inflow com.haroon.inflow.action.LINK_RECEIPT']) {
+    'inflow com.haroon.inflow.action.ADD_MEDICINE', 'pdf-editor com.haroon.inflow.action.LINK_RECEIPT', 'inflow com.haroon.inflow.action.LINK_RECEIPT',
+    'ai-hub com.haroon.deputy.action.PROPOSE_TASK', 'ai-hub com.haroon.inflow.action.ADD_TODO']) {
     assert.ok(seen.includes(s), `no spec found for ${s}`);
   }
 });
@@ -316,11 +326,28 @@ test('every app that reads a share asks AppLinkTarget.trustedProvider, and every
     const { reads, starts } = reaches(id);
     const text = kotlin(id).map(read).join('\n');
     if (reads.size) assert.match(text, /AppLinkTarget\.trustedProvider\(/, `${id} reads ${[...reads]}`);
-    if ([...starts].some((t) => t !== 'halo')) assert.match(text, /AppLinkTarget\.trustedActivity\(/, `${id} starts ${[...starts]}`);
+    if ([...starts].some((t) => t !== 'halo' && t !== 'ai-hub')) assert.match(text, /AppLinkTarget\.trustedActivity\(/, `${id} starts ${[...starts]}`);
     for (const r of [...reads, ...starts]) assert.ok(!r.startsWith('unknown'), `${id}: ${r}`);
   }
   // The Store reads every health row; its authority comes from the contract at run time, so the scan above cannot see it.
   assert.match(kotlin('store').map(read).join('\n'), /AppLinkTarget\.trustedProvider\(/);
+});
+
+test('the Jarvis button is in Inflow and Deputy alone, one shared part opened one shared way, and never in Strongroom', () => {
+  const manifestText = (id: string) => manifests(id).map((f) => uncomment(read(f))).join('\n');
+  assert.deepEqual(Object.keys(APPS).filter(usesJarvisLink).sort(), ['deputy', 'inflow']);
+  for (const id of Object.keys(APPS)) {
+    assert.equal((code(id).match(/<JarvisButton jarvis=\{jarvisLink\} \/>/g) ?? []).length, usesJarvisLink(id) ? 1 : 0, `${id}: one button`);
+    if (id !== 'ai-hub') assert.ok(!code(id).includes(OPEN_JARVIS.name) && !manifestText(id).includes(OPEN_JARVIS.name), `${id} opens Jarvis past ai-hub-client`);
+    if (usesJarvisLink(id)) assert.match(manifestText(id), new RegExp(`<uses-permission android:name="${LINK_PERMISSION.replaceAll('.', '\\.')}"`), `${id} could not start it`);
+  }
+  // Strongroom holds the link permission too, so what keeps it out is that it has no way to ask, and AI hub's own list (JarvisLinksTest).
+  const vault = JSON.parse(read(path.join(appDir('strongroom'), 'package.json')));
+  assert.ok(!('ai-hub-client' in { ...vault.dependencies, ...vault.devDependencies }));
+  assert.doesNotMatch(code('strongroom'), /jarvis/i);
+  const client = walk(path.join(repo, 'packages/ai-hub-client'), (n) => n.endsWith('.kt')).map(read).join('\n');
+  assert.equal(client.split(OPEN_JARVIS.name).length, 2, 'named once, in ai-hub-client');
+  assert.match(client, /HubTrust\.jarvisScreen\(sameSigner, found\) \?: return null/);
 });
 
 test('every app can see the siblings it reads from or starts: a <queries> package entry, or QUERY_ALL_PACKAGES', () => {
@@ -343,12 +370,14 @@ test('the share authorities each app treats as its own are the contract ones (no
 });
 
 // What each share serves: the fixture its provider's JVM test binds to, and the TS declaration it was made from (for the types).
-const SERVED_FILES: [fixture: string, declaration: string][] = [
+const SERVED_FILES: [fixture: string, declaration: string, part?: string][] = [
   ['packages/autopilot-contract/fixtures/suggestions.share.json', 'packages/autopilot-contract/src/index.ts'],
   ['packages/autopilot-contract/fixtures/briefing.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
   ['packages/autopilot-contract/fixtures/ask-items.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
   ['packages/autopilot-contract/fixtures/ask-ids.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
   ['packages/autopilot-contract/fixtures/debits.share.json', 'packages/autopilot-contract/src/inflow-shares.ts'],
+  ['packages/autopilot-contract/fixtures/jarvis.json', 'packages/autopilot-contract/src/jarvis-shares.ts', 'money_total'],
+  ['packages/autopilot-contract/fixtures/jarvis.json', 'packages/autopilot-contract/src/jarvis-shares.ts', 'coming_up'],
   ['apps/deputy/modules/deputy-agent/android/src/test/resources/applink/waiting.share.json', 'apps/deputy/src/links.ts'],
   ['apps/deputy/modules/deputy-agent/android/src/test/resources/applink/runs.share.json', 'apps/deputy/src/links.ts'],
   ['apps/clipboard/modules/clipboard-core/android/src/test/resources/applink/pinned.share.json', 'apps/clipboard/src/links.ts'],
@@ -363,8 +392,9 @@ const SERVED_FILES: [fixture: string, declaration: string][] = [
 interface Served { columns: string[]; types: Record<string, string>; maxRows: number }
 function served(): Map<string, Served> {
   const out = new Map<string, Served>();
-  for (const [fixture, declaration] of SERVED_FILES) {
-    const f = JSON.parse(read(path.join(repo, fixture)));
+  for (const [fixture, declaration, part] of SERVED_FILES) {
+    const whole = JSON.parse(read(path.join(repo, fixture)));
+    const f = part ? whole[part] : whole;
     const src = read(path.join(repo, declaration));
     const at = src.indexOf(`path: '${f.path}'`);
     assert.ok(at >= 0, `${declaration} declares no path ${f.path}`);
@@ -404,6 +434,10 @@ function reads(): Read[] {
     const p = /const val URI = "content:\/\/\$AUTHORITY\/(\w+)"/.exec(t)?.[1];
     out.push({ who: file, key: `${authority}/${p}`, columns: [...(/val COLUMNS = listOf\(([^)]*)\)/.exec(t)?.[1] ?? '').matchAll(/"(\w+)"/g)].map((c) => c[1]), maxRows: Number(/const val MAX_ROWS = (\d+)/.exec(t)?.[1]) });
   }
+  const jarvis = read(path.join(repo, 'apps/ai-hub/src/jarvis/inflow.ts'));
+  for (const [name, share] of [['MONEY', 'money_total'], ['COMING', 'coming_up']]) {
+    out.push({ who: `Jarvis ${share}`, key: `com.haroon.inflow.autopilot/${share}`, columns: [...(new RegExp(`${name}_COLUMNS = \\[([^\\]]*)\\]`).exec(jarvis)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((c) => c[1]), maxRows: Number(new RegExp(`${name}_MAX = (\\d+)`).exec(jarvis)?.[1]) });
+  }
   const home = read(path.join(repo, 'apps/open_tunnel_vpn/modules/open-tunnel-native/android/src/main/java/expo/modules/opentunnelnative/HomeNowRead.kt'));
   out.push({
     who: 'TunnelWall HomeNowRead', key: `${/const val AUTHORITY = "([^"]+)"/.exec(home)?.[1]}/${/const val PATH = "([^"]+)"/.exec(home)?.[1]}`,
@@ -415,7 +449,7 @@ function reads(): Read[] {
 test('every share another app reads is served with the columns, nullability and row cap the reader expects', () => {
   const s = served();
   const all = reads();
-  assert.ok(all.length >= 17, `only ${all.length} readers found`);
+  assert.ok(all.length >= 19, `only ${all.length} readers found`);
   for (const r of all) {
     const want = s.get(r.key);
     assert.ok(want, `${r.who} reads ${r.key}, which no provider serves`);

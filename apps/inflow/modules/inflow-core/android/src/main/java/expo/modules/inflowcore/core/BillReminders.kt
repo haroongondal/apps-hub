@@ -30,6 +30,17 @@ object BillReminders {
 
   fun remove(list: List<BillReminder>, id: Long): List<BillReminder> = list.filter { it.id != id }
 
+  /**
+   * The reminders that rang, written the same way in their own meta key, which holds the last [MAX]. Run closes a bill, so this and [META] are what
+   * tell a bill the owner was reminded of from one that is paid.
+   */
+  const val RUNG_META = "billRemindersRung"
+
+  fun rung(raw: String?, r: BillReminder): String = (parse(raw).filter { it.id != r.id } + r).takeLast(MAX).let { format(it)!! }
+
+  /** The suggestion ids of the bills whose reminder is set or rang. */
+  fun reminded(set: String?, rung: String?): Set<Long> = (parse(set) + parse(rung)).map { it.id }.toSet()
+
   /** What stays in the list at a re-arm: anything more than a day late is dropped. */
   fun kept(list: List<BillReminder>, now: Long): List<BillReminder> = list.filter { it.at > now - LATE_MS }
 

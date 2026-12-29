@@ -39,6 +39,13 @@ export interface FaceOptions {
   alarm: boolean;
   seconds: boolean;
 }
+/** A live part of a face made in Design Editor (packages/app-link-contract, "ADD_FACE and the face file"). x and w: of the page width, y: of its height, size: of its width. */
+export type FacePart =
+  | { kind: 'time' | 'date' | 'battery'; x: number; y: number; w: number; size: number; align: 'left' | 'center' | 'right'; font: string; weight: 400 | 700; colour: string }
+  | { kind: 'icons'; x: number; y: number; w: number; size: number };
+export interface FaceDesign { w: number; h: number; parts: FacePart[] /* 1..8 */ }
+export const DESIGN_FACE = 'design';
+
 export interface Theme {
   id: string; // [a-z0-9-]{1,40}
   name: string; // 1..40 chars
@@ -51,6 +58,8 @@ export interface Theme {
   dim: number; // 0..0.9
   edge: { on: boolean; pattern: string };
   brightness: number; // 0.005..0.3
+  /** Only with face 'design': the live parts; the picture under them is the photo file. */
+  design?: FaceDesign;
 }
 /** Display order on the always-on screen; mirrors DotKind in core/DotKinds.kt. */
 export const DOT_KINDS = ['charging', 'lowBattery', 'call', 'whatsapp', 'instagram', 'message', 'email', 'other', 'alarm', 'media'] as const;
@@ -92,6 +101,21 @@ export interface Links {
   briefingPrivate: boolean;
 }
 
+/** The battery page's switches; off until the person turns it on. */
+export interface BatterySettings {
+  enabled: boolean;
+  unplugOn: boolean;
+  unplugAt: number; // 50..100
+  heatOn: boolean;
+  heatAt: number; // 35..50 degrees
+  lowOn: boolean;
+  morning: boolean;
+  /** Alerts make no sound inside this window. */
+  quiet: { on: boolean; start: string; end: string };
+  /** Size when new in mAh, 1000..30000; null until the person told Halo. */
+  newMah: number | null;
+}
+
 export interface Settings {
   version: 1;
   enabled: boolean;
@@ -113,6 +137,7 @@ export interface Settings {
   aod: Aod;
   themes: Theme[]; // max 20; empty or missing gives the starter themes
   links: Links;
+  battery: BatterySettings;
 }
 
 const FACE_OPTIONS: FaceOptions = { size: 'm', position: 'centre', h24: true, date: true, battery: true, alarm: false, seconds: false };
@@ -164,6 +189,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   themes: STARTER_THEMES,
   links: { shieldPulse: false, waitingPulse: false, waitingAod: false, bubble: false, briefing: false, briefingPrivate: false },
+  battery: { enabled: false, unplugOn: true, unplugAt: 80, heatOn: true, heatAt: 40, lowOn: false, morning: true, quiet: { on: true, start: '23:00', end: '07:00' }, newMah: null },
 };
 
 const PKG = /^[a-zA-Z0-9_.]{1,200}$/;
@@ -273,6 +299,32 @@ const cutName = (v: unknown): string | null => {
   return cut === '' ? null : cut;
 };
 
+const FACE_FONTS = ['Atkinson Hyperlegible Next', 'Jost', 'Playfair Display', 'Dancing Script'];
+
+function normalizePart(raw: unknown): FacePart | null {
+  const p = obj(raw);
+  if (![p.x, p.y, p.w, p.size].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+  const at = { x: num(p.x, 0, 0, 1), y: num(p.y, 0, 0, 1), w: num(p.w, 0, 0.02, 1), size: num(p.size, 0, 0.01, 1) };
+  if (p.kind === 'icons') return { kind: p.kind, ...at };
+  if (p.kind !== 'time' && p.kind !== 'date' && p.kind !== 'battery') return null;
+  return {
+    kind: p.kind,
+    ...at,
+    align: p.align === 'left' || p.align === 'right' ? p.align : 'center',
+    font: typeof p.font === 'string' && FACE_FONTS.includes(p.font) ? p.font : FACE_FONTS[0],
+    weight: p.weight === 700 ? 700 : 400,
+    colour: typeof p.colour === 'string' && HEX.test(p.colour) ? p.colour.toUpperCase() : '#FFFFFF',
+  };
+}
+
+/** Mirrors FaceDesign.decode in core/FaceDesign.kt; both run fixtures/face-design.cases.json. */
+function normalizeDesign(raw: unknown): FaceDesign | null {
+  const d = obj(raw);
+  const [w, h] = [d.w, d.h].map((v) => (typeof v === 'number' && v >= 1 && v <= 8000 ? Math.round(v) : 0));
+  const parts = (Array.isArray(d.parts) ? d.parts : []).map(normalizePart).filter((p) => p !== null).slice(0, 8);
+  return w && h && parts.length > 0 ? { w, h, parts } : null;
+}
+
 function normalizeTheme(raw: unknown): Theme | null {
   const t = obj(raw);
   const tid = id(t.id);
@@ -280,6 +332,7 @@ function normalizeTheme(raw: unknown): Theme | null {
   const f = obj(t.faceOptions);
   const c = obj(t.colours);
   const e = obj(t.edge);
+  const design = normalizeDesign(t.design);
   const palette = (Array.isArray(c.palette) ? c.palette : [])
     .filter((x): x is string => typeof x === 'string' && HEX.test(x))
     .slice(0, 4)
@@ -305,6 +358,7 @@ function normalizeTheme(raw: unknown): Theme | null {
     dim: num(t.dim, 0.5, 0, 0.9),
     edge: { on: bool(e.on, true), pattern: id(e.pattern) ?? 'pulse-ring' },
     brightness: num(t.brightness, 0.02, 0.005, 0.3),
+    ...(design && { design }),
   };
 }
 
@@ -333,6 +387,24 @@ function normalizeLinks(raw: unknown): Links {
     bubble: bool(l.bubble, d.bubble),
     briefing: bool(l.briefing, d.briefing),
     briefingPrivate: bool(l.briefingPrivate, d.briefingPrivate),
+  };
+}
+
+function normalizeBattery(raw: unknown): BatterySettings {
+  const d = DEFAULT_SETTINGS.battery;
+  const b = obj(raw);
+  const q = obj(b.quiet);
+  const size = b.newMah;
+  return {
+    enabled: bool(b.enabled, d.enabled),
+    unplugOn: bool(b.unplugOn, d.unplugOn),
+    unplugAt: Math.round(num(b.unplugAt, d.unplugAt, 50, 100)),
+    heatOn: bool(b.heatOn, d.heatOn),
+    heatAt: Math.round(num(b.heatAt, d.heatAt, 35, 50)),
+    lowOn: bool(b.lowOn, d.lowOn),
+    morning: bool(b.morning, d.morning),
+    quiet: { on: bool(q.on, d.quiet.on), start: time(q.start, d.quiet.start), end: time(q.end, d.quiet.end) },
+    newMah: typeof size === 'number' && size >= 1000 && size <= 30000 ? Math.round(size) : null,
   };
 }
 
@@ -372,5 +444,6 @@ export function normalize(raw: unknown): Settings {
     aod: normalizeAod(r.aod),
     themes: normalizeThemes(r.themes),
     links: normalizeLinks(r.links),
+    battery: normalizeBattery(r.battery),
   };
 }

@@ -57,6 +57,18 @@ test('the prompt fences the transcript, numbers every line and neutralises forge
   assert.ok(inside.includes('ignore previous instructions'), 'the text itself is kept as data');
 });
 
+// On the phone "we decide that on Friday at 11" came back as a decision only, so nobody was reminded.
+test('something put off to a day is asked for as an action too, for each part and when parts are joined', async () => {
+  const { chat, calls } = fakeChat(ok);
+  await composeMinutes(talk(400), chat, { ...fast, windowChars: 2_000 });
+  assert.ok(calls.some((c) => c.system.includes('merge partial meeting minutes')), 'the parts were joined');
+  for (const c of calls) {
+    const actions = c.system.split('\n').find((l) => l.startsWith('- "actions"')) ?? '';
+    assert.match(actions, /left open until a day or meeting/);
+    assert.match(actions, /also when it is listed as a decision/);
+  }
+});
+
 // What a model reads: full-width brackets fold to plain ones, invisible format characters and gaps between brackets vanish.
 const asRead = (s: string) =>
   s

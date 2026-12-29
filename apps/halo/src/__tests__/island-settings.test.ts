@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { DEFAULTS, SWATCHES, availableSamples, clockLabel, earPlan, foldLabel, moveWidget, normalize, pillHex, resolveSample, rowsFor, widgetLabel } from '../island/settings.ts';
+import { DEFAULTS, SWATCHES, availableSamples, clockLabel, dateLabel, earPlan, foldLabel, moveWidget, normalize, pillHex, resolveSample, rowsFor, widgetLabel } from '../island/settings.ts';
 
 test('the pill colours match the native card', () => {
   assert.equal(pillHex('black', 'indigo'), '#000000');
@@ -13,6 +15,12 @@ test('clock labels in 12 and 24 hours', () => {
   assert.equal(clockLabel(21, 5, '24'), '21:05');
   assert.equal(clockLabel(0, 0, '12'), '12:00');
   assert.equal(clockLabel(13, 7, '12'), '1:07');
+});
+
+test("the preview's date is today, written as the pill writes it", () => {
+  assert.equal(dateLabel(new Date(2026, 11, 29)), 'Tue 29 Dec');
+  assert.equal(dateLabel(new Date(2027, 0, 3)), 'Sun 3 Jan');
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, '../island/Preview.tsx'), 'utf8'), /Thu 19 Nov/);
 });
 
 test('missing or non-object input gives the defaults', () => {

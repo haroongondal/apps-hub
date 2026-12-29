@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["expo.modules.aihubcore.AiHubCoreModule"]
+    "modules": ["expo.modules.aihubcore.AiHubCoreModule", "expo.modules.aihubcore.JarvisModule"]
   }
 }

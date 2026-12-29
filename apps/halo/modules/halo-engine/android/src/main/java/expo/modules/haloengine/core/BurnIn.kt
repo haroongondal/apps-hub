@@ -24,5 +24,8 @@ object BurnIn {
     out[1] = ((ay + (by - ay) * e) * maxPx).toFloat()
   }
 
+  /** How much bigger a full-screen photo is drawn, so that drifting by up to maxPx never shows its edge. */
+  fun cover(w: Float, h: Float, maxPx: Float): Float = minOf(w, h).let { if (it > 0f) 1f + 2f * maxPx / it else 1f }
+
   private fun radius(k: Long) = 0.6 + 0.4 * sin(k * WOBBLE)
 }

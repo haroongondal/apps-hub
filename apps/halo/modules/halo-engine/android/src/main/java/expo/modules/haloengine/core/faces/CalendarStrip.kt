@@ -10,6 +10,7 @@ import expo.modules.haloengine.core.blockTop
 import expo.modules.haloengine.core.centreX
 import expo.modules.haloengine.core.fitSize
 import expo.modules.haloengine.core.infoLine
+import expo.modules.haloengine.core.infoPx
 import expo.modules.haloengine.core.lineHeight
 import expo.modules.haloengine.core.main
 import expo.modules.haloengine.core.scale
@@ -17,6 +18,7 @@ import expo.modules.haloengine.core.timeText
 import expo.modules.haloengine.core.withAlpha
 import java.util.Calendar
 import kotlin.math.PI
+import kotlin.math.max
 import kotlin.math.min
 
 private val DAYS = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -44,7 +46,7 @@ class CalendarStrip : Face {
     var d = min(t * 0.45f, (right - left) / 7f)
     var s = d / 1.6f
     val info = infoLine()
-    var i = if (info.isEmpty()) 0f else fitSize(info, t * 0.16f)
+    var i = if (info.isEmpty()) 0f else fitSize(info, max(t * 0.16f, infoPx))
     var total = lineHeight(t) + 0.25f * t + 1.6f * s + if (i > 0f) 0.25f * t + lineHeight(i) else 0f
     val k = min(1f, (bottom - top) / total)
     t *= k; d *= k; s *= k; i *= k; total *= k

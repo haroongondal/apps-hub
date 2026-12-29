@@ -8,7 +8,7 @@ import { Bar } from './Bar.tsx';
 import { whenLabel } from './format.ts';
 import { duringPermissionPrompt } from './lockGrace.ts';
 import { LOAD_ERROR, SAVE_ERROR } from './messages.ts';
-import { formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from './money.ts';
+import { NOT_SORTED, formatAmount, monthLabel, monthOverview, monthRange, partySubtitle, partyTitle, repeatLine, repeatNext, shiftMonth, signedAmount, withinMonth } from './money.ts';
 import { ExportSheet } from './ExportSheet.tsx';
 import { deleteTxnConfirm, txnName } from './records.ts';
 import { reportNote, reportTitle } from './report.ts';
@@ -123,10 +123,21 @@ function ReportsGroup({ onOpen }: { onOpen: (r: ReportRow) => void }) {
   );
 }
 
-export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Status; onOpenParty: (p: PartyTotal) => void; onOpenReport: (r: ReportRow) => void }) {
+export function MoneyScreen({ status, month, onMonth, onOpenParty, onOpenCategory, onOpenRules, onOpenStocks, onOpenReport }: {
+  status: Status;
+  // The month on screen, null = this month. App keeps it, so coming back from a list shows the month it was opened from.
+  month: { year: number; month: number } | null;
+  onMonth: (m: { year: number; month: number }) => void;
+  onOpenParty: (p: PartyTotal) => void;
+  // category null = not sorted yet
+  onOpenCategory: (category: string | null, currency: string, ym: { year: number; month: number }) => void;
+  onOpenRules: () => void;
+  onOpenStocks: () => void;
+  onOpenReport: (r: ReportRow) => void;
+}) {
   const { c } = useTheme();
   const today = new Date();
-  const [ym, setYm] = useState({ year: today.getFullYear(), month: today.getMonth() });
+  const ym = { year: month?.year ?? today.getFullYear(), month: month?.month ?? today.getMonth() };
   const [summary, setSummary] = useState<MoneySummary | null>(null);
   const [repeats, setRepeats] = useState<Repeat[]>([]);
   const [questions, setQuestions] = useState<MoneyQuestion[]>([]);
@@ -144,7 +155,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
   const searching = view === 'all' && applied !== '';
   const busy = useRef(false);
   const raw = useRef(0);
-  const range = useMemo(() => monthRange(ym.year, ym.month), [ym]);
+  const range = useMemo(() => monthRange(ym.year, ym.month), [ym.year, ym.month]);
   const isCurrent = ym.year === today.getFullYear() && ym.month === today.getMonth();
 
   // Pages are fetched until one holds a row from before the month, so `raw` counts rows fetched, not rows shown.
@@ -216,7 +227,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
   const last = txns.length > 0 ? txns[txns.length - 1] : null;
   const move = (delta: number) => {
     setAllParties(false);
-    setYm((p) => shiftMonth(p.year, p.month, delta));
+    onMonth(shiftMonth(ym.year, ym.month, delta));
   };
   const overviews = summary === null ? [] : monthOverview(summary);
   const manyCurrencies = overviews.length > 1;
@@ -243,7 +254,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
       <WhatForGroup questions={questions} now={now} onChanged={() => load(true, null)} />
       {overviews.map(
         (o) =>
-          o.categories.length > 0 && (
+          (o.categories.length > 0 || o.unsorted !== null) && (
             <Group key={o.currency} title={manyCurrencies ? `Where it went, ${o.currency}` : 'Where it went'}>
               {o.categories.map((cat) => (
                 <Row
@@ -251,13 +262,32 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
                   title={cat.category}
                   subtitle={`${plural(cat.count, 'payment', 'payments')} · ${Math.round(cat.share)}%`}
                   trailing={<Text variant="data">{formatAmount(cat.total, o.currency)}</Text>}
+                  onPress={() => onOpenCategory(cat.category, o.currency, ym)}
+                  accessibilityHint="Shows these payments"
                 >
                   <Bar fraction={cat.share / 100} />
                 </Row>
               ))}
+              {o.unsorted !== null && (
+                <Row
+                  title={NOT_SORTED}
+                  subtitle={`${plural(o.unsorted.count, 'payment', 'payments')} · ${Math.round(o.unsorted.share)}%`}
+                  trailing={<Text variant="data">{formatAmount(o.unsorted.total, o.currency)}</Text>}
+                  onPress={() => onOpenCategory(null, o.currency, ym)}
+                  accessibilityHint="Shows these payments"
+                >
+                  <Bar fraction={o.unsorted.share / 100} />
+                </Row>
+              )}
             </Group>
           ),
       )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+        {overviews.length > 0 && (
+          <Button label="Category rules" variant="secondary" size="sm" accessibilityHint="Always one category for a name or for words" onPress={onOpenRules} />
+        )}
+        <Button label="Stocks" variant="secondary" size="sm" accessibilityHint="Trades and dividends from your messages" onPress={onOpenStocks} />
+      </View>
       {repeats.length > 0 && (
         <Group title="Repeats" footer="Worked out on your phone from payments that repeat. The next dates are guesses.">
           {repeats.map((r) => (
@@ -300,7 +330,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
       <Header title="Money" />
       <Segmented options={VIEWS} value={view} onChange={setView} accessibilityLabel="Money view" />
       {view === 'all' && (
-        <Field label="Search transactions" placeholder="Name, account or amount" value={query} onChangeText={setQuery} returnKeyType="search" autoCorrect={false} />
+        <Field label="Search transactions" placeholder="Name, category, account or amount" value={query} onChangeText={setQuery} returnKeyType="search" autoCorrect={false} />
       )}
       {view === 'all' && <Button label="Export money as CSV" variant="secondary" size="sm" onPress={() => setExporting(true)} />}
       {view !== 'reports' && !searching && monthSwitcher}
@@ -330,7 +360,7 @@ export function MoneyScreen({ status, onOpenParty, onOpenReport }: { status: Sta
         onEndReachedThreshold={0.5}
         ListEmptyComponent={
           searching && loaded && error === null ? (
-            <Empty title="No matches" body="Try a name, an account or an amount, such as 8000." />
+            <Empty title="No matches" body="Try a name, a category such as food, an account or an amount such as 8000." />
           ) : view === 'all' && loaded && error === null && summary !== null && summary.accounts.length > 0 ? (
             <Empty title="No transactions" body="Transactions for this month will appear here." />
           ) : null

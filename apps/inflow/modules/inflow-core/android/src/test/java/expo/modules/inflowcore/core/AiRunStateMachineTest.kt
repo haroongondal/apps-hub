@@ -53,6 +53,7 @@ class AiRunStateMachineTest {
         if (tries == 0) queue[id] = 1 else { queue.remove(id); removedByFailure += id }
       }
     }
+    override fun hold(itemId: Long, money: AiMoney) = false
     override fun spentToday(day: String) = spend[day] ?: 0.0
     override fun addSpend(day: String, usd: Double) { spend[day] = (spend[day] ?: 0.0) + usd }
 

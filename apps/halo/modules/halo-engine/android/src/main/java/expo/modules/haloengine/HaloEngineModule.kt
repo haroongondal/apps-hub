@@ -12,6 +12,10 @@ import android.provider.Settings
 import expo.modules.haloengine.android.AodPreviewActivity
 import expo.modules.haloengine.android.AppIcons
 import expo.modules.haloengine.android.Backgrounds
+import expo.modules.haloengine.android.BatteryAccess
+import expo.modules.haloengine.android.BatteryNotes
+import expo.modules.haloengine.android.BatteryStore
+import expo.modules.haloengine.android.BatteryWatch
 import expo.modules.haloengine.android.Comebacks
 import expo.modules.haloengine.android.FacePreview
 import expo.modules.haloengine.android.HaloListener
@@ -28,7 +32,9 @@ import expo.modules.haloengine.applink.AppLinkTarget
 import expo.modules.haloengine.core.Faces
 import expo.modules.haloengine.core.LinkStatus
 import expo.modules.haloengine.core.Patterns
-import expo.modules.haloengine.core.SettingsFile
+import expo.modules.haloengine.core.ReadyThemes
+import expo.modules.haloengine.core.SettingsCodec
+import expo.modules.haloengine.core.Settings as HaloSettings
 import expo.modules.haloengine.core.SettingsFileData
 import expo.modules.haloengine.core.Themes
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
@@ -41,6 +47,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val STATUS_EVENT = "onStatus"
+private const val FACE_ADDED_EVENT = "onFaceAdded"
 
 class HaloEngineModule : Module() {
   private val context: Context
@@ -70,6 +77,17 @@ class HaloEngineModule : Module() {
   private class PendingImport(val token: String, val file: SettingsFileData, val changes: List<String>)
   @Volatile private var pending: PendingImport? = null
 
+  @Volatile private var page: String? = null
+
+  // Any app may open Halo with this extra; all it can do is show Halo's own battery page. Reopening from Recents sends the old one again.
+  private fun readPage(i: Intent) {
+    // Extras made to break unparcelling throw on the first read.
+    runCatching {
+      if (i.getStringExtra(BatteryNotes.EXTRA_PAGE) == BatteryNotes.PAGE && i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) page = BatteryNotes.PAGE
+      i.removeExtra(BatteryNotes.EXTRA_PAGE)
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("HaloEngine")
 
@@ -79,12 +97,20 @@ class HaloEngineModule : Module() {
       openFile = registerForActivityResult(ThemeFiles.OpenContract())
     }
 
-    Events(STATUS_EVENT)
+    Events(STATUS_EVENT, FACE_ADDED_EVENT)
 
-    OnCreate { HaloService.onChange = { sendEvent(STATUS_EVENT, status()) } }
+    OnNewIntent { readPage(it) }
+
+    OnCreate {
+      HaloService.onChange = { sendEvent(STATUS_EVENT, status()) }
+      SettingsStore.onFaceAdded = { sendEvent(FACE_ADDED_EVENT) }
+    }
 
     // The service outlives React on purpose (it is the product); only the event hook is dropped.
-    OnDestroy { HaloService.onChange = null }
+    OnDestroy {
+      HaloService.onChange = null
+      SettingsStore.onFaceAdded = null
+    }
 
     Function("start") {
       Comebacks.startByPerson(context, "button")
@@ -104,6 +130,7 @@ class HaloEngineModule : Module() {
       HaloService.retryWindow()
       Heartbeat.beat(context)
       Links.opened(context)
+      Comebacks.lookAtNotch(context, "app")
       status()
     }
 
@@ -118,6 +145,21 @@ class HaloEngineModule : Module() {
           else -> throw IllegalArgumentException("Unknown permission kind: $kind")
         },
       )
+    }
+
+    // The battery page. Only the watch in HaloService writes; these read, except the delete.
+    Function("batteryNow") { BatteryWatch.now(context) }
+
+    AsyncFunction("batteryHistory") Coroutine { -> withContext(Dispatchers.IO) { BatteryWatch.history(context) } }
+
+    AsyncFunction("deleteBatteryHistory") Coroutine { -> withContext(Dispatchers.IO) { BatteryStore.get(context).clear() } }
+
+    AsyncFunction("checkBatteryAccess") Coroutine { -> withContext(Dispatchers.IO) { BatteryAccess.check(context) } }
+
+    // The page a tapped notification asked for, once.
+    Function("takePage") {
+      appContext.currentActivity?.intent?.let(::readPage)
+      page.also { page = null }
     }
 
     // A1: Halo's own last read per switch that is on: ids, reach, counts and a time; no text from another app.
@@ -137,9 +179,9 @@ class HaloEngineModule : Module() {
 
     Function("clearProbeLog") { ProbeLog.clear(context) }
 
-    Function("getSettings") { SettingsStore.read(context) }
+    Function("getSettings") { SettingsStore.readForApp(context) }
 
-    Function("setSettings") { json: String -> SettingsStore.write(context, json) }
+    Function("setSettings") { json: String -> SettingsStore.writeFromApp(context, json) }
 
     Function("setPreview") { on: Boolean -> HaloService.setPreview(context, on) }
 
@@ -192,8 +234,10 @@ class HaloEngineModule : Module() {
 
     // Settings and themes to a file, only on the owner's tap and only where they pick. false = the picker was closed.
     AsyncFunction("exportSettings") Coroutine { ->
+      val bytes = withContext(Dispatchers.IO) { ThemeFiles.fileBytes(context) }
+        ?: throw CodedException("BACKUP_TOO_BIG", "The theme photos make the file too big to load again. Remove one, then save again.", null)
       val uri = withContext(Dispatchers.Main) { saveFile.launch(ThemeFiles.suggestedName()) } ?: return@Coroutine false
-      if (!withContext(Dispatchers.IO) { ThemeFiles.export(context, uri) }) {
+      if (!withContext(Dispatchers.IO) { ThemeFiles.export(context, uri, bytes) }) {
         throw CodedException("SAVE_FAILED", "Halo could not save the file. Try again, or pick another folder.", null)
       }
       true
@@ -220,9 +264,7 @@ class HaloEngineModule : Module() {
       val p = pending?.takeIf { it.token == token } ?: throw CodedException("NO_IMPORT", "Pick the file again.", null)
       pending = null
       withContext(Dispatchers.IO) {
-        val plan = SettingsFile.plan(SettingsStore.load(context), p.file)
-        if (plan.changes != p.changes) throw CodedException("CHANGED", "Your settings changed since the file was read. Pick the file again.", null)
-        ThemeFiles.apply(context, plan)
+        if (!ThemeFiles.apply(context, p.file, p.changes)) throw CodedException("CHANGED", "Your settings changed since the file was read. Pick the file again.", null)
       }
       Unit
     }
@@ -246,6 +288,16 @@ class HaloEngineModule : Module() {
     // One face with these options and colours on black, as a PNG in the cache folder; returns its file:// URI.
     AsyncFunction("renderFaceThumb") Coroutine { faceId: String, options: Map<String, Any?>, colours: List<String>, width: Int, height: Int ->
       withContext(Dispatchers.IO) { FacePreview.renderThumb(context, faceId, options, colours, width, height) }
+    }
+
+    // The gallery behind "Add theme": each theme as a settings document that holds only it, so the app reads it with the reader it has.
+    Function("readyThemes") {
+      ReadyThemes.groups.map { g -> mapOf("name" to g.name, "themes" to g.themes.map { SettingsCodec.encode(HaloSettings(themes = listOf(it))) }) }
+    }
+
+    // One of them as a PNG in the cache folder; returns its file:// URI.
+    AsyncFunction("renderReadyTheme") Coroutine { id: String, width: Int, height: Int ->
+      withContext(Dispatchers.IO) { FacePreview.renderReady(context, id, width, height) }
     }
 
     // A PNG of the theme's face on its background, in the cache folder; returns its file:// URI.

@@ -111,6 +111,8 @@ data class Theme(
   val dim: Double = 0.5,
   val edge: ThemeEdge = ThemeEdge(),
   val brightness: Double = 0.02,
+  /** Only with face "design" (made in Design Editor): the live parts; the photo file is the picture under them. */
+  val design: FaceDesign? = null,
 )
 
 /** Surfaces fed by the owner's other apps. Each switch also decides which shares Halo reads; all off by default. */
@@ -126,6 +128,19 @@ data class SettingsLinks(
 val SettingsLinks.readsWaiting: Boolean get() = waitingPulse || waitingAod || bubble
 val SettingsLinks.any: Boolean get() = shieldPulse || readsWaiting || briefing
 
+/** The battery page's switches; off until the person turns it on. newMah is the size when new, null until they told Halo. */
+data class SettingsBattery(
+  val enabled: Boolean = false,
+  val unplugOn: Boolean = true,
+  val unplugAt: Int = 80, // 50..100
+  val heatOn: Boolean = true,
+  val heatAt: Int = 40, // 35..50 degrees
+  val lowOn: Boolean = false,
+  val morning: Boolean = true,
+  val quiet: SettingsQuiet = SettingsQuiet(on = true, start = "23:00", end = "07:00"),
+  val newMah: Int? = null, // 1000..30000
+)
+
 data class Settings(
   val enabled: Boolean = true,
   val pattern: String = "pulse-ring",
@@ -137,12 +152,13 @@ data class Settings(
   val aod: SettingsAod = SettingsAod(),
   val themes: List<Theme> = STARTER_THEMES,
   val links: SettingsLinks = SettingsLinks(),
+  val battery: SettingsBattery = SettingsBattery(),
 )
 
-/** The foreground service is needed for the lights, the always-on screen (its screen-off receiver) or notification wakes. */
+/** The foreground service is needed for the lights, the always-on screen (its screen-off receiver), notification wakes or the battery watch. */
 val Settings.serviceWanted: Boolean get() = switches.any { it }
 
-private val Settings.switches get() = listOf(enabled, aod.enabled, notify.enabled, links.shieldPulse, links.waitingPulse, links.bubble)
+private val Settings.switches get() = listOf(enabled, aod.enabled, notify.enabled, links.shieldPulse, links.waitingPulse, links.bubble, battery.enabled)
 
 /** Something that needs the service went from off to on. */
 fun Settings.turnsOn(before: Settings): Boolean = switches.zip(before.switches).any { (now, was) -> now && !was }
@@ -218,6 +234,27 @@ object SettingsCodec {
           briefingPrivate = l.bool("briefingPrivate", d.briefingPrivate),
         )
       },
+      battery = decodeBattery(root.obj("battery")),
+    )
+  }
+
+  private fun decodeBattery(b: JsonObject): SettingsBattery {
+    val d = D.battery
+    val q = b.obj("quiet")
+    return SettingsBattery(
+      enabled = b.bool("enabled", d.enabled),
+      unplugOn = b.bool("unplugOn", d.unplugOn),
+      unplugAt = b.num("unplugAt", d.unplugAt.toDouble(), 50.0, 100.0).roundToInt(),
+      heatOn = b.bool("heatOn", d.heatOn),
+      heatAt = b.num("heatAt", d.heatAt.toDouble(), 35.0, 50.0).roundToInt(),
+      lowOn = b.bool("lowOn", d.lowOn),
+      morning = b.bool("morning", d.morning),
+      quiet = SettingsQuiet(
+        on = q.bool("on", d.quiet.on),
+        start = q.str("start")?.takeIf { TIME.matches(it) } ?: d.quiet.start,
+        end = q.str("end")?.takeIf { TIME.matches(it) } ?: d.quiet.end,
+      ),
+      newMah = b["newMah"].number()?.takeIf { it in 1_000.0..30_000.0 }?.roundToInt(),
     )
   }
 
@@ -266,7 +303,7 @@ object SettingsCodec {
   }
 
   /** 40 UTF-16 units; a cut that splits an emoji drops the lone high surrogate (settings.ts cutName does the same). Empty gives null. */
-  private fun cutName(s: String): String? = s.take(40).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.takeIf { it.isNotEmpty() }
+  internal fun cutName(s: String): String? = s.take(40).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.takeIf { it.isNotEmpty() }
 
   private fun decodeTheme(t: JsonObject): Theme? {
     val id = t.str("id")?.takeIf { ID.matches(it) } ?: return null
@@ -300,6 +337,7 @@ object SettingsCodec {
       dim = t.num("dim", d.dim, 0.0, 0.9),
       edge = ThemeEdge(on = e.bool("on", d.edge.on), pattern = e.str("pattern")?.takeIf { ID.matches(it) } ?: d.edge.pattern),
       brightness = t.num("brightness", d.brightness, 0.005, 0.3),
+      design = FaceDesign.decode(t["design"]),
     )
   }
 
@@ -446,6 +484,7 @@ object SettingsCodec {
             put("pattern", t.edge.pattern)
           })
           put("brightness", t.brightness)
+          t.design?.let { put("design", FaceDesign.encode(it)) }
         })
       }
     })
@@ -456,6 +495,21 @@ object SettingsCodec {
       put("bubble", s.links.bubble)
       put("briefing", s.links.briefing)
       put("briefingPrivate", s.links.briefingPrivate)
+    })
+    put("battery", buildJsonObject {
+      put("enabled", s.battery.enabled)
+      put("unplugOn", s.battery.unplugOn)
+      put("unplugAt", s.battery.unplugAt)
+      put("heatOn", s.battery.heatOn)
+      put("heatAt", s.battery.heatAt)
+      put("lowOn", s.battery.lowOn)
+      put("morning", s.battery.morning)
+      put("quiet", buildJsonObject {
+        put("on", s.battery.quiet.on)
+        put("start", s.battery.quiet.start)
+        put("end", s.battery.quiet.end)
+      })
+      put("newMah", s.battery.newMah)
     })
   }.toString()
 

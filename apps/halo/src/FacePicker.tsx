@@ -6,7 +6,7 @@ import HaloEngine, { type FaceInfo, type FaceOptions, type Theme } from 'halo-en
 const SETTLE_MS = 300;
 
 /** A rendered image URI for `key`; it waits for typing to settle, keeps the last picture while the next one draws, and stays empty if drawing fails. */
-function useRendered(load: () => Promise<string>, key: string): string | null {
+export function useRendered(load: () => Promise<string>, key: string): string | null {
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -42,33 +42,46 @@ export function ThemePicture({ theme, width, photoVersion = 0 }: { theme: Theme;
 
 const GRID_GAP = space.md;
 
-function FaceCell({ face, options, palette, selected, onPress }: { face: FaceInfo; options: FaceOptions; palette: string[]; selected: boolean; onPress: () => void }) {
+/** A drawn picture with its name, three to a row in a PictureGrid. A choice (radio) shows which one is selected; a button only opens something. */
+export function PictureCell({ name, uri, role, selected = false, hint, onPress }: { name: string; uri: string | null; role: 'radio' | 'button'; selected?: boolean; hint?: string; onPress: () => void }) {
   const { c } = useTheme();
-  const uri = useRendered(() => HaloEngine.renderFaceThumb(face.id, options, palette, 240, 480), `${face.id}${JSON.stringify(options)}${palette.join()}`);
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      accessibilityLabel={selected ? `${face.name}, selected` : face.name}
-      style={{ width: '31%', gap: space.xs }}
+      accessibilityRole={role}
+      accessibilityState={role === 'radio' ? { checked: selected } : undefined}
+      accessibilityLabel={selected ? `${name}, selected` : name}
+      accessibilityHint={hint}
+      // Three to a row: 31% plus the two gaps was wider than the card, so the third wrapped. The cells grow to fill the row, a lone one only to a third.
+      style={{ width: '29%', flexGrow: 1, maxWidth: '33%', gap: space.xs }}
     >
       <View style={{ borderRadius: radius.control + 2, borderWidth: 2, borderColor: selected ? c.accent : 'transparent', padding: 2 }}>
-        <Picture uri={uri} width="100%" label={`${face.name} face`} />
+        <Picture uri={uri} width="100%" label={`${name} picture`} />
       </View>
       <Text variant="meta" align="center" style={{ color: selected ? c.text : c.muted }}>
-        {face.name}
+        {name}
       </Text>
     </Pressable>
   );
 }
 
+export const PictureGrid = ({ children }: { children: React.ReactNode }) => (
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP, padding: space.md }}>{children}</View>
+);
+
+function FaceCell({ face, options, palette, selected, onPress }: { face: FaceInfo; options: FaceOptions; palette: string[]; selected: boolean; onPress: () => void }) {
+  const uri = useRendered(() => HaloEngine.renderFaceThumb(face.id, options, palette, 240, 480), `${face.id}${JSON.stringify(options)}${palette.join()}`);
+  return <PictureCell name={face.name} uri={uri} role="radio" selected={selected} onPress={onPress} />;
+}
+
 export function FacePicker({ faces, value, options, palette, onChange }: { faces: readonly FaceInfo[]; value: string; options: FaceOptions; palette: string[]; onChange: (id: string) => void }) {
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Face" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP, padding: space.md }}>
-      {faces.map((f) => (
-        <FaceCell key={f.id} face={f} options={options} palette={palette} selected={f.id === value} onPress={() => onChange(f.id)} />
-      ))}
+    <View accessibilityRole="radiogroup" accessibilityLabel="Face">
+      <PictureGrid>
+        {faces.map((f) => (
+          <FaceCell key={f.id} face={f} options={options} palette={palette} selected={f.id === value} onPress={() => onChange(f.id)} />
+        ))}
+      </PictureGrid>
     </View>
   );
 }

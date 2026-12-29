@@ -55,6 +55,8 @@ export interface ActionLink {
   starters: readonly string[];
   /** True when the target shows its own screen first and does nothing until the owner taps. */
   asksFirst: boolean;
+  /** Said instead of the usual line about `asksFirst`. */
+  note?: string;
 }
 
 export type Link = ShareLink | ActionLink;
@@ -108,6 +110,12 @@ export const SHARE_LINKS: readonly ShareLink[] = [
   share('inflow', INFLOW, 'debits', 'Money you spent in the last 60 days: amount, date, shop or person, and the end of the account number', ['pdf-editor'], [
     { app: 'inflow', name: 'Let Nexus match my receipts' },
   ]),
+  share('inflow', INFLOW, 'money_total', 'Your money totals for the days you ask Jarvis about: by category, with how many payments, no names. Shown after your fingerprint, sent to no AI', ['ai-hub'], [
+    { app: 'inflow', name: 'Let Jarvis read my totals and dates' },
+  ]),
+  share('inflow', INFLOW, 'coming_up', 'What is coming up when you ask Jarvis: that a bill or a meeting is due and when, and your dated to-dos by their text. Shown after your fingerprint, sent to no AI', ['ai-hub'], [
+    { app: 'inflow', name: 'Let Jarvis read my totals and dates' },
+  ]),
   share(
     'netlens', NETLENS, 'who_is_home', 'The names you gave tagged phones, whether each is home and when last seen (no addresses)', ['halo', 'inflow'], [
       { app: 'netlens', name: 'Tell me who is home' },
@@ -156,11 +164,11 @@ export const SHARE_LINKS: readonly ShareLink[] = [
 export const ACTION_LINKS: readonly ActionLink[] = [
   {
     kind: 'action', key: 'com.haroon.deputy.action.PROPOSE_TASK', name: 'PROPOSE_TASK', title: 'Hand Deputy a task to review',
-    target: 'deputy', starters: ['netlens', 'inflow', 'pdf-editor', 'design-editor'], asksFirst: true,
+    target: 'deputy', starters: ['netlens', 'inflow', 'pdf-editor', 'design-editor', 'ai-hub'], asksFirst: true,
   },
   {
     kind: 'action', key: 'com.haroon.inflow.action.ADD_TODO', name: 'ADD_TODO', title: 'Add a to-do in Inflow',
-    target: 'inflow', starters: ['pdf-editor', 'clipboard'], asksFirst: true,
+    target: 'inflow', starters: ['pdf-editor', 'clipboard', 'ai-hub'], asksFirst: true,
   },
   {
     kind: 'action', key: 'com.haroon.inflow.action.ADD_TODOS', name: 'ADD_TODOS', title: 'Add several to-dos in Inflow at once',
@@ -173,6 +181,14 @@ export const ACTION_LINKS: readonly ActionLink[] = [
   {
     kind: 'action', key: 'com.haroon.inflow.action.LINK_RECEIPT', name: 'LINK_RECEIPT', title: 'Link a Nexus receipt to a payment in Inflow (the amount and shop name stay in Nexus)',
     target: 'inflow', starters: ['pdf-editor'], asksFirst: true,
+  },
+  {
+    kind: 'action', key: 'com.haroon.aihub.action.OPEN_JARVIS', name: 'OPEN_JARVIS', title: 'Open Jarvis over the app you are in, with its Jarvis button',
+    target: 'ai-hub', starters: ['inflow', 'deputy'], asksFirst: false, note: 'Starts to listen as soon as it opens. No text or screen of the app you were in goes with it',
+  },
+  {
+    kind: 'action', key: 'com.haroon.halo.action.ADD_FACE', name: 'ADD_FACE', title: "Add a face you designed to Halo's always-on screen",
+    target: 'halo', starters: ['design-editor'], asksFirst: true,
   },
   {
     kind: 'action', key: 'com.haroon.autopilot.CHANGED', name: 'CHANGED', title: 'Tell Halo to look again when something it may read changes. No information goes with it',
@@ -234,7 +250,7 @@ export function viewLink(link: Link, installed: Record<string, boolean>): LinkVi
   return {
     title: link.title,
     who: `Goes to ${appName(link.target)}. May be started by ${list(link.starters)}.`,
-    switchLines: [link.asksFirst ? `Asks you first: ${appName(link.target)} shows its own screen and does nothing until you tap` : 'No screen: it carries no data, only a nudge to read again'],
+    switchLines: [link.note ?? (link.asksFirst ? `Asks you first: ${appName(link.target)} shows its own screen and does nothing until you tap` : 'No screen: it carries no data, only a nudge to read again')],
     missing,
   };
 }

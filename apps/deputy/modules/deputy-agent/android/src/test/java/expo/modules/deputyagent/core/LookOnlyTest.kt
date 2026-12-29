@@ -206,6 +206,34 @@ class LookOnlyTest {
     for (a in listOf(Action.OpenApp(notes), Action.Scroll(Direction.DOWN, null), Action.Swipe(Direction.UP), Action.Press(Button.BACK), Action.Look)) assertEquals("$a", Verdict.Allow, lookOnly.on(a, null, notes))
   }
 
+  // A short or glued name on a trade button. In every read-only app, since a bank Deputy doesn't know is only one of them (lead, 2026-12-29).
+  @Test fun aTradeButtonWithAShortOrGluedNameIsRefusedInEveryReadOnlyApp() {
+    val trades = listOf(
+      "B", "S", "b", "B/S", "B | S", "B 120.50", "S 100 ABC", "Long", "Short", "LONG", "Go long", "Go short", "Long 10 ABC", "Place", "Place now", "Bid", "Ask", "Offer", "Go", "Enter", "Square", "Reverse", "Punch",
+      "BUYSELL", "BuySell", "BUYNOW", "Buying", "SELLALL", "QUICKBUY", "PLACEORDER", "NEWORDER", "CANCELORDER", "ORDERNOW", "TRADENOW",
+      "فروخت", "فروخت کریں", "بیچیں", "بيع", "farokht", "bech do", "becho", "B\u200B", "Ｂ",
+    )
+    for (l in trades) {
+      refused(l, lookOnly.tap(node(l)))
+      refused("at a point: $l", lookOnly.on(Action.TapAt(5, 5), node(l)))
+      refused("in a row: $l", lookOnly.tap(node(null, child = l)))
+      refused("described: $l", lookOnly.tap(node("ABC", desc = l)))
+      refused("an app set to read-only by hand: $l", lookOnly.tap(node(l, pkg = notes)))
+    }
+    refused("a price, then the letter", lookOnly.tap(node(null, child = "120.50, B")))
+    for (id in listOf("btnB", "btn_s", "btnLong", "btnbuysell", "place")) refused("only its id says so: $id", lookOnly.tap(node("ABC", id = "com.example:id/$id")))
+  }
+
+  @Test fun pagesAndSharesInAMoneyAppStillOpen() {
+    for (l in listOf(
+      "Portfolio", "Holdings", "Orders", "Trades", "Open positions", "Open market", "All", "Market", "Long-term holdings", "Short-term funds", "Class B shares", "ABC 120.50", "ABC B 120.50",
+      "Go to statement", "Bids and offers", "Statement", "Balance", "Settlement", "Best performers", "Summary", "Order history",
+    )) assertEquals(l, Verdict.Allow, lookOnly.tapOn(0, node(l)))
+    assertEquals("an id that names a page", Verdict.Allow, lookOnly.tap(node("Holdings", id = "com.example:id/tabHoldings")))
+    // In a standard app a short name asks nothing, as before.
+    for (l in listOf("B", "S", "Long", "Place", "Sellers", "Buying guide")) assertEquals("standard: $l", Verdict.Allow, policy(notes to TrustLevel.STANDARD).tap(node(l, pkg = notes)))
+  }
+
   // What judging by words costs: a mail or a headline that holds one can't be opened in a read-only app, only read in the list.
   @Test fun aRowWhoseTextHoldsSuchAWordStaysClosed() {
     for (l in listOf("Your order has shipped", "Next week's plan", "Update on the trip", "Shares continue to rise")) refused(l, lookOnly.tap(node(l, pkg = notes)))

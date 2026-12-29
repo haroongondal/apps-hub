@@ -1,4 +1,5 @@
-import type { Item, Txn } from 'inflow-core';
+import type { CategoryRule, Item, Txn } from 'inflow-core';
+import { ruleWhat } from './money.ts';
 
 // The words of every delete or remove confirmation, in one place so each screen asks the same way.
 export interface Confirm {
@@ -31,9 +32,9 @@ export const deleteTxnConfirm = (): Confirm => ({
   confirmLabel: 'Delete',
 });
 
-export const stopRuleConfirm = (name: string, category: string): Confirm => ({
-  title: `Stop sorting payments to ${name}?`,
-  message: `Payments already in ${category} stay there. New ones are sorted like any other, and Inflow asks what they were for.`,
+export const deleteRuleConfirm = (r: Pick<CategoryRule, 'kind' | 'name' | 'direction' | 'category'>): Confirm => ({
+  title: `Stop this rule for ${ruleWhat(r).replace(/^[A-Z]/, (c) => c.toLowerCase())}?`,
+  message: `Payments already in ${r.category} stay there. New ones are sorted like any other.`,
   confirmLabel: 'Stop',
 });
 

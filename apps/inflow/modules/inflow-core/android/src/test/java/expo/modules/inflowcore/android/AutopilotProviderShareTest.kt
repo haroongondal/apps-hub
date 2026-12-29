@@ -134,4 +134,27 @@ class AutopilotProviderShareTest {
     assertTrue(src.contains("NexusShares.since(context?.packageManager?.getPackagesForUid(Binder.getCallingUid()), store?.meta(switchMeta), uri.lastPathSegment)"))
     assertTrue(src.contains("}.getOrNull()"))
   }
+
+  // Jarvis's two lists (packages/autopilot-contract/fixtures/jarvis.json; JarvisSharesTest binds columns, rows and example).
+  @Test fun jarvisListsCheckTheCallerTheRangeAndTheSwitchAndBuildRowsOnlyThroughJarvisShares() {
+    val src = File("src/main/java/expo/modules/inflowcore/android/AutopilotProvider.kt").readText()
+    assertEquals(fixtureOf("money_total").getValue("authority").jsonPrimitive.content, AutopilotProvider.AUTHORITY)
+    assertEquals(fixtureOf("coming_up").getValue("authority").jsonPrimitive.content, AutopilotProvider.AUTHORITY)
+    val query = src.substringAfter("override fun query(").substringBefore("override fun update(")
+    for ((match, columns, off, path) in listOf(listOf("MONEY_TOTAL", "MONEY_COLUMNS", "MONEY_OFF", "MONEY_PATH"), listOf("COMING_UP", "COMING_COLUMNS", "COMING_OFF", "COMING_PATH"))) {
+      val branch = query.substringAfter("      $match -> MatrixCursor(JarvisShares.$columns)").substringBefore("\n      }\n")
+      assertTrue(match, branch.contains("jarvisRows(uri, store, JarvisShares.$off)"))
+      assertEquals(match, 1, Regex("addRow").findAll(branch).count())
+      assertTrue(match, src.contains("addURI(AUTHORITY, \"\${JarvisShares.$path}/*/*\", $match)"))
+    }
+    // On the binder thread, before any hop: AI hub alone, then the range, then the switch, and only then the store's rows. Any failure is an empty answer.
+    val rows = src.substringAfter("private fun jarvisRows(").substringBefore("\n  }.getOrDefault(emptyList())")
+    val order = listOf("JarvisShares.callerIsAiHub(context?.packageManager?.getPackagesForUid(Binder.getCallingUid()))", "JarvisShares.range(uri.pathSegments.drop(1))", "Briefing.on(store.meta(JarvisShares.META))", "rows(store, from, to)")
+    assertEquals(order, order.sortedBy { rows.indexOf(it).also { i -> assertTrue(rows, i >= 0) } })
+    assertTrue(rows, rows.contains("listOf(off)"))
+    assertTrue("bills with a reminder and meetings in the calendar too, not only what waits", query.contains("JarvisShares.stillDue(fresh(s).list(JarvisShares.COMING_STATES, Int.MAX_VALUE), reminded, now)"))
+    assertTrue("Looks paid? over the same bills", query.contains("val paid = JarvisShares.mayBePaid(due, SqlLedgerStore(s.db)::between, s.meta(LooksPaid.META))"))
+  }
+
+  private fun fixtureOf(path: String) = Json.parseToJsonElement(File("../../../../../packages/autopilot-contract/fixtures/jarvis.json").readText()).jsonObject.getValue(path).jsonObject
 }

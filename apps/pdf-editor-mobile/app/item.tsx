@@ -1,6 +1,6 @@
-import { locatorLabel, sourceLabel, type Job, type MinutesAction, type MinutesPoint, type SavedMinutes, type Segment } from '@apps-hub/knowledge-core';
+import { locatorLabel, sourceLabel, type Idea, type Job, type MinutesAction, type MinutesPoint, type SavedMinutes, type Segment } from '@apps-hub/knowledge-core';
 import type { Item, ItemSource, PlaceReminder } from '@apps-hub/library-core';
-import { Button, confirmAction, Field, Group, Header, Notice, Pill, Progress, Row, Screen, Segmented, space, Text, useTheme } from '@apps-hub/ui';
+import { Button, confirmAction, Field, Group, Header, Notice, Pill, Progress, RecordMenu, Row, Screen, Segmented, space, Text, useTheme } from '@apps-hub/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Image } from 'expo-image';
@@ -11,6 +11,7 @@ import { Alert, View } from 'react-native';
 import { IconButton } from '../src/library/icon-button';
 import { openItem } from '../src/library/open-item';
 import { openLibrary } from '../src/library/open-library';
+import { NameSheet } from '../src/library/sheets';
 import { itemFile } from '../src/library/paths';
 import { acceptResult, nextRequestId } from '../src/library/read-order';
 import { errorMessage, useDebounced } from '../src/library/use-library';
@@ -51,7 +52,9 @@ interface Loaded {
   item: Item;
   job: Job | null;
   found: { ideas: number; links: number };
-  ideas: { text: string; locator: Segment['locator']; task?: true }[];
+  ideas: Idea[];
+  /** Set once the owner has edited or deleted an idea. */
+  ownIdeas: { textChanged: boolean } | null;
   segments: Segment[];
   related: Item[];
   ai: HubState;
@@ -70,6 +73,7 @@ interface Loaded {
 }
 
 const SAVE_MS = 800;
+const IDEAS_CHANGED = 'The ideas were read again since this page showed them. Try again.';
 const REINDEX_MS = 5000; // PRD FR-1: re-index a note after 5 s without typing
 
 function NoteEditor({ item, due, written, now, onSaved }: { item: Item; due: number | null; written: number | null; now: number; onSaved: () => void }) {
@@ -366,6 +370,7 @@ export default function ItemScreen() {
   const [data, setData] = useState<Loaded | null>(null);
   const [missing, setMissing] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
+  const [editing, setEditing] = useState<Idea | null>(null);
 
   // The queue changes many times a second while Nexus works, so several loads can be in flight: only the newest may show.
   const latest = useRef(0);
@@ -390,6 +395,7 @@ export default function ItemScreen() {
         job,
         found: await kn.summary(item.id),
         ideas: await kn.ideas(item.id),
+        ownIdeas: await kn.editedIdeas(item.id),
         segments: item.kind === 'note' && !source ? [] : await kn.segmentsOf(item.id),
         related: (await kn.related(item.id)).map((r) => r.item),
         ai: await hubState(),
@@ -464,6 +470,25 @@ export default function ItemScreen() {
       Alert.alert('Could not change Nexus for it', errorMessage(err));
     }
   };
+  const change = async (title: string, work: (kn: Awaited<ReturnType<typeof openKnowledge>>) => Promise<unknown>) => {
+    try {
+      await work(await openKnowledge());
+    } catch (err) {
+      Alert.alert(title, errorMessage(err));
+    }
+    await load();
+  };
+  const findAgain = () =>
+    confirmAction({
+      title: 'Replace your edited ideas?',
+      message: 'The ideas you changed or deleted are replaced by new ones read from this item.',
+      confirmLabel: 'Replace',
+      onConfirm: () =>
+        void change('Could not find the ideas again', async (kn) => {
+          await kn.findIdeasAgain(item.id);
+          await kick();
+        }),
+    });
   // Used by the next transcription of this recording, and by Transcribe again.
   const setLanguage = async (choice: LanguageChoice) => {
     try {
@@ -578,12 +603,34 @@ export default function ItemScreen() {
 
       {data.ideas.length ? (
         <Group title="Ideas">
-          {data.ideas.map((idea, i) => {
+          {data.ideas.map((idea) => {
             const links = idea.task ? ideaLinks(idea.text, item.title, data.source !== null) : null;
             const { dueAt } = actionDue({ text: idea.text, due: null }, data.written ?? data.now, data.written !== null);
             return (
-              <View key={i}>
-                <Row title={<Text>{idea.text}</Text>} subtitle={idea.locator ? locatorLabel(idea.locator) : undefined} />
+              <View key={idea.id}>
+                <Row
+                  title={<Text>{idea.text}</Text>}
+                  subtitle={idea.locator ? locatorLabel(idea.locator) : undefined}
+                  trailing={
+                    <RecordMenu
+                      title={idea.text}
+                      accessibilityLabel={`Edit or delete the idea: ${idea.text}`}
+                      actions={[
+                        { label: 'Edit', onPress: () => setEditing(idea) },
+                        {
+                          label: 'Delete',
+                          destructive: true,
+                          confirmTitle: 'Delete this idea?',
+                          confirmMessage: 'Only the idea is deleted. The note, recording or document it came from stays as it is.',
+                          onPress: () =>
+                            void change('Could not delete the idea', async (kn) => {
+                              if (!(await kn.deleteIdea(idea))) throw new Error(IDEAS_CHANGED);
+                            }),
+                        },
+                      ]}
+                    />
+                  }
+                />
                 {links ? (
                   <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
                     <SendButtons inflow={links.inflow && dueAt !== null ? { ...links.inflow, dueAt } : links.inflow} deputy={links.deputy} />
@@ -594,12 +641,50 @@ export default function ItemScreen() {
           })}
         </Group>
       ) : null}
+      {data.ownIdeas ? (
+        <>
+          {data.ownIdeas.textChanged ? <Text tone="muted">The text changed since you edited these ideas.</Text> : null}
+          <Button label="Find ideas again" variant="secondary" onPress={findAgain} />
+        </>
+      ) : null}
       {data.related.length ? (
         <Group title="Related">
           {data.related.map((r) => (
-            <Row key={r.id} title={r.title} onPress={() => void openItem(r)} accessibilityHint="Opens it" />
+            <Row
+              key={r.id}
+              title={r.title}
+              onPress={() => void openItem(r)}
+              accessibilityHint="Opens it"
+              trailing={
+                <RecordMenu
+                  title={r.title}
+                  actions={[
+                    {
+                      label: 'Remove link',
+                      destructive: true,
+                      confirmTitle: `Remove the link to \u201c${r.title}\u201d?`,
+                      confirmMessage: 'Both items stay. Nexus won\u2019t show them as related again.',
+                      onPress: () => void change('Could not remove the link', (kn) => kn.unlink(item.id, r.id)),
+                    },
+                  ]}
+                />
+              }
+            />
           ))}
         </Group>
+      ) : null}
+      {editing ? (
+        <NameSheet
+          title="Edit idea"
+          label="Idea"
+          initial={editing.text}
+          multiline
+          onSubmit={async (text) => {
+            if (!(await (await openKnowledge()).editIdea(editing, text))) throw new Error(`${IDEAS_CHANGED} Copy your words first, then close this.`);
+            await load();
+          }}
+          onClose={() => setEditing(null)}
+        />
       ) : null}
     </Screen>
   );

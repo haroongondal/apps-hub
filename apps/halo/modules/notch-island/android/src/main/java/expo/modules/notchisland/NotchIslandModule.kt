@@ -8,6 +8,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.notchisland.android.NotchAccessibilityService
 import expo.modules.notchisland.android.NotchPrefs
+import expo.modules.notchisland.android.NotchWatch
 import expo.modules.notchisland.core.NotchSettings
 import expo.modules.notchisland.core.listenerEnabled
 import expo.modules.notchisland.core.serviceEnabled
@@ -31,8 +32,13 @@ class NotchIslandModule : Module() {
     }
 
     Function("openAccessibilitySettings") {
-      context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      context.startActivity(NotchWatch.settingsIntent(context))
     }
+
+    // The switch was on and is off now, and the person has not said to keep it off.
+    Function("wentOff") { NotchWatch.reported(context) == false }
+
+    Function("keepOff") { NotchWatch.keepOff(context) }
 
     Function("isListenerAllowed") {
       listenerEnabled(

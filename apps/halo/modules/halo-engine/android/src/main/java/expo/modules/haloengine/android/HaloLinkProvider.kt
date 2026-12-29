@@ -8,11 +8,9 @@ import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
-import android.provider.Settings
 import expo.modules.haloengine.applink.AppLinkCaller
 import expo.modules.haloengine.core.HaloHealth
-import expo.modules.notchisland.android.NotchAccessibilityService
-import expo.modules.notchisland.core.serviceEnabled
+import expo.modules.notchisland.android.NotchWatch
 
 /** Halo's one share: its health row for the Store. Read-only; a query never writes, not even the heartbeat. */
 class HaloLinkProvider : ContentProvider() {
@@ -22,13 +20,9 @@ class HaloLinkProvider : ContentProvider() {
     val c = context ?: throw SecurityException("Not a signed sibling app")
     if (!AppLinkCaller.allowed(c)) throw SecurityException("Not a signed sibling app")
     if (uri.authority != HaloHealth.AUTHORITY || uri.pathSegments != listOf(HaloHealth.PATH)) throw IllegalArgumentException("Unknown share")
-    val row = HaloHealth.row(accessibility(c), listener(c), Heartbeat.lastSeenAt(c))
+    val row = HaloHealth.row(runCatching { NotchWatch.reported(c) }.getOrNull(), listener(c), Heartbeat.lastSeenAt(c))
     return MatrixCursor(HaloHealth.COLUMNS).apply { addRow(row) }
   }
-
-  private fun accessibility(c: Context) = runCatching {
-    serviceEnabled(Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), c.packageName, NotchAccessibilityService::class.java.name)
-  }.getOrDefault(false)
 
   private fun listener(c: Context) = runCatching {
     c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(ComponentName(c, HaloListener::class.java))

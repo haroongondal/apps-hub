@@ -69,6 +69,27 @@ object DeputyProposal {
   }
 }
 
+// An always-on face made here, for Halo (app-link-contract README, "ADD_FACE and the face file"). Halo shows it and adds it only on the owner's tap.
+object HaloFace {
+  const val ACTION = "com.haroon.halo.action.ADD_FACE"
+  const val HALO_PACKAGE = SiblingPackages.HALO
+  const val REQUEST_CODE = 0x5C21
+  const val MAX_CHARS = 12 * 1024 * 1024 // the contract's fileBytes; Halo reads no more
+
+  fun outcome(resultOk: Boolean, code: String?): String = when {
+    resultOk && code == "added" -> "added"
+    code == "refused" -> "refused"
+    else -> "cancelled"
+  }
+
+  // Why nothing was started: no Halo, a Halo from before faces, or an app with its name that is not the owner's.
+  fun notStarted(installed: Boolean, signaturesMatch: Boolean): String = when {
+    !installed -> "missing"
+    signaturesMatch -> "old"
+    else -> "refused"
+  }
+}
+
 // Nexus's share screen (pdf-editor-mobile ShareRules.MAX_ITEMS) refuses a share of more than 10 files outright,
 // and only this app's gallery photos may be granted to it, never a file from this app's own storage.
 object NexusShare {

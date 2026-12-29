@@ -416,6 +416,12 @@ function buildItems(layout) {
   }).filter(Boolean);
 }
 const applyLayout = layout => applyTemplate({ bg: layout.bg, items: () => buildItems(layout) });
+// What AiLayout.arrange asks about each item: how tall it is drawn and, for a text, where its longest line is. The words can be
+// narrower than their box, or wider when one word does not fit in it.
+const measureItems = items => buildItems({ items }).map(o => {
+  const w = o.calcTextWidth?.() ?? 0, free = (o.width - w) / 2;
+  return { h: o.getScaledHeight() / H, w: w / W, x: (o.left + (o.textAlign === 'left' ? -free : o.textAlign === 'right' ? free : 0)) / W };
+});
 
 const AI_COPY = {
   aiNoPrompt: 'Describe the design first.',
@@ -474,7 +480,7 @@ async function generate() {
     if (refusedKey) aiShowKeyRow(true);
     if (!res.ok) return aiStatus(AI_ERR[res.error] || (refusedKey ? AI_COPY.aiRefused : res.status === 429 ? AI_COPY.aiRateLimit : AI_COPY.aiFailed));
     const reply = AiLayout.parseReply(res.json);
-    const layout = AiLayout.arrange(reply, buildItems(reply).map(o => o.getScaledHeight() / H));
+    const layout = AiLayout.arrange(reply, measureItems, W / H);
     if (!(await applyLayout(layout))) return aiStatus(AI_COPY.aiFailed);
     aiStatus(hadObjects ? AI_COPY.aiDoneNewPage : AI_COPY.aiDone);
   } catch (e) { aiStatus(e?.plain ? e.message : AI_COPY.aiFailed); } finally { go.disabled = false; }

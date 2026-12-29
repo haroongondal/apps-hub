@@ -55,7 +55,7 @@ export function AppsScreen() {
       {apps === null ? (
         error ? null : <Empty title="Loading your apps" />
       ) : (
-        <Group footer="Money apps start read-only. Password managers, authenticators, installers, Clipboard and the Store start blocked.">
+        <Group footer="Money apps start read-only. Password managers, authenticators, installers, Clipboard, AI hub and the Store start blocked.">
           {shown.map((a) => (
             <Row
               key={a.pkg}

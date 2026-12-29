@@ -28,9 +28,11 @@ object Themes {
 
   fun starter(): List<Theme> = STARTER_THEMES
 
-  /** An unknown face becomes big-digits and a photo whose file is gone is switched off. */
-  fun usable(theme: Theme, faceIds: Set<String>, photoExists: Boolean): Theme =
-    theme.copy(face = theme.face.takeIf { it in faceIds } ?: FALLBACK_FACE, photo = theme.photo && photoExists)
+  /** An unknown face, or a designed one without its design, becomes big-digits; a photo whose file is gone is switched off. */
+  fun usable(theme: Theme, faceIds: Set<String>, photoExists: Boolean): Theme {
+    val known = theme.face in faceIds || (theme.face == FaceDesign.FACE && theme.design != null)
+    return theme.copy(face = if (known) theme.face else FALLBACK_FACE, photo = theme.photo && photoExists)
+  }
 
   private fun minutes(t: String): Int? {
     val h = t.substringBefore(':', "").toIntOrNull() ?: return null

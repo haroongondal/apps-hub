@@ -218,6 +218,8 @@
     // copies it. Desktop and Chrome have no recognizer; the sheet button is hidden there anyway.
     recognizeText: ({ base64, x, y }) =>
       window.ReactNativeWebView ? call('recognizeText', { base64, x, y }) : Promise.reject(new Error('Reading text needs the phone app.')),
+    // documented addition, 2026-12-29: an always-on face for Halo (live-parts.js). Resolves 'added' | 'cancelled' | 'missing' | 'old' | 'refused' | 'failed'.
+    sendFace: text => call('sendFace', { text }),
     onMenu: fn => {
       menuHandler = fn;
       while (menuBacklog.length) fn(menuBacklog.shift());

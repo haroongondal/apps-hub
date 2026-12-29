@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { PermissionsAndroid, Platform, Linking, Switch, View } from 'react-native';
-import { Button, Group, Header, Notice, Pill, Row, Screen, Segmented, space, useTheme } from '@apps-hub/ui';
+import { PermissionsAndroid, Platform, Linking, View } from 'react-native';
+import { Button, Group, Header, Notice, Pill, Row, Screen, Segmented, space, Switch } from '@apps-hub/ui';
 import Vault, { type Diagnostics, type Status } from 'strongroom-vault';
 import { isLocked, messageOf } from './call.ts';
 import { emailRecoveryView } from './recovery-flow.ts';
@@ -39,7 +39,6 @@ interface Props {
 }
 
 export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
-  const { c } = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [checks, setChecks] = useState<Diagnostics | null>(null);
   const email = useEmailRecovery().status;
@@ -145,8 +144,6 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
               value={status.biometricEnabled}
               onValueChange={toggleFingerprint}
               accessibilityLabel="Unlock with fingerprint"
-              trackColor={{ false: c.line, true: c.accent }}
-              thumbColor={c.surface}
             />
           }
         />
@@ -162,8 +159,6 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
               value={status.keepAliveEnabled}
               onValueChange={toggleKeepAlive}
               accessibilityLabel="Keep autofill ready"
-              trackColor={{ false: c.line, true: c.accent }}
-              thumbColor={c.surface}
             />
           }
         />
@@ -177,8 +172,6 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
               value={status.smsFillEnabled}
               onValueChange={toggleSmsFill}
               accessibilityLabel="Fill codes from text messages"
-              trackColor={{ false: c.line, true: c.accent }}
-              thumbColor={c.surface}
             />
           }
         />
@@ -237,8 +230,6 @@ export function SettingsScreen({ status, refresh, notice, onOpen }: Props) {
               value={status.expiryShare}
               onValueChange={(on) => setExpiryShare(on, status.expiryNames)}
               accessibilityLabel="Share expiry dates with my other Haroon apps"
-              trackColor={{ false: c.line, true: c.accent }}
-              thumbColor={c.surface}
             />
           }
         />

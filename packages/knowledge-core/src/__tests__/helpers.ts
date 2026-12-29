@@ -75,7 +75,7 @@ export function fakeAi(): FakeAi {
 }
 
 /** `wrap` lets a test stand between the stores and the database (a slow read, a failing write). */
-export async function setup(o: { wrap?: (port: SqlPort) => SqlPort } = {}) {
+export async function setup(o: { wrap?: (port: SqlPort) => SqlPort; minIdeaChars?: number } = {}) {
   const port = serialPort(nodeRawSql());
   const db = o.wrap ? o.wrap(port) : port;
   let n = 0;
@@ -91,7 +91,7 @@ export async function setup(o: { wrap?: (port: SqlPort) => SqlPort } = {}) {
       return texts.get(item.id) ?? [];
     },
   };
-  const kn = await Knowledge.open(lib, { ai, content, embedTag: 'test-model', ...deps });
+  const kn = await Knowledge.open(lib, { ai, content, embedTag: 'test-model', minIdeaChars: o.minIdeaChars, ...deps });
   const add = async (title: string, segments: Segment[] | string, kind: Item['kind'] = 'note') => {
     const item = await lib.createItem({ kind, title });
     texts.set(item.id, typeof segments === 'string' ? [{ text: segments, locator: null }] : segments);

@@ -76,6 +76,7 @@ class NotchAccessibilityService : AccessibilityService() {
   override fun onServiceConnected() {
     running = true
     instance = this
+    NotchWatch.look(this, "connected")
     show()
     registerEvents()
     NotchMedia.onChange = this::setActive

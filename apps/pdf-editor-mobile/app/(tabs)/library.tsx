@@ -13,8 +13,7 @@ import { KIND_PLURAL } from '../../src/library/format';
 import { IconButton } from '../../src/library/icon-button';
 import { openItem } from '../../src/library/open-item';
 import { openLibrary } from '../../src/library/open-library';
-import { deleteItem } from '../../src/places/sync';
-import { itemDir } from '../../src/library/paths';
+import { removeStored } from '../../src/library/remove-stored';
 import { FolderRow, ItemRow } from '../../src/library/rows';
 import { useTidying } from '../../src/library/tidy';
 import { AddSheet, FolderPickerSheet, NameSheet, TagFilterSheet, TagManageSheet, TagsSheet } from '../../src/library/sheets';
@@ -124,6 +123,8 @@ export default function LibraryScreen() {
       { label: 'Rename', onPress: () => setSheet({ type: 'renameItem', item }) },
       { label: 'Move to folder', onPress: () => setSheet({ type: 'moveItem', item }) },
       { label: 'Tags', onPress: () => setSheet({ type: 'tags', item }) },
+      // A document opens in its own viewer, so this is its way to the page with its ideas and links.
+      ...(item.kind === 'pdf' || item.kind === 'scan' ? [{ label: 'Ideas and links', onPress: () => router.push({ pathname: '/item', params: { id: item.id } }) }] : []),
       {
         label: keptOut ? 'Add to Nexus' : 'Keep out of Nexus',
         destructive: !keptOut,
@@ -149,15 +150,7 @@ export default function LibraryScreen() {
         confirmTitle: `Delete \u201c${item.title}\u201d?`,
         confirmMessage: 'This removes it from this device and can\u2019t be undone.',
         onPress: () =>
-          void guard('Could not delete it', async () => {
-            await deleteItem(item.id);
-            await refreshTodayShare();
-            try {
-              itemDir(item.id).delete();
-            } catch {
-              // the start-up sweep removes a directory that outlives its row
-            }
-          }),
+          void guard('Could not delete it', () => removeStored([item.id])),
       },
     ];
     return copy ? actions.filter((a) => a.label !== 'Rename' && a.label !== 'Delete') : actions;

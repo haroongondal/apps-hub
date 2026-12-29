@@ -1,6 +1,7 @@
 package expo.modules.deputyagent.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -71,6 +72,11 @@ class VerbMatcherTest {
     assertEquals("خریدیں", VerbMatcher.match("ابھی خریدیں"))
     assertEquals("تصدیق", VerbMatcher.match("تصدیق"))
     assertEquals("منتقل", VerbMatcher.match("رقم منتقل کریں"))
+  }
+
+  @Test fun sellingAsksInUrduArabicAndRomanUrduToo() {
+    for (l in listOf("فروخت", "فروخت کریں", "ابھی بیچیں", "بیچو", "بیچ دو", "بيع", "بيع الآن", "البيع", "بِع", "farokht karein", "becho", "bechein", "Bech do", "bech dein")) assertNotNull(l, VerbMatcher.match(l))
+    for (l in listOf("بیچ میں", "بعد", "طبيعي", "beach", "bech")) assertNull(l, VerbMatcher.match(l))
   }
 
   @Test fun readsArabicButtonLabelsWithOrWithoutMarksAndHamza() {

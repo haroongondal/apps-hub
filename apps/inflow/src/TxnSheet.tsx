@@ -8,6 +8,7 @@ import { formatAmount } from './money.ts';
 import { deleteTxnConfirm } from './records.ts';
 import { MediaGroup } from './ItemSheet.tsx';
 import { ReceiptSheet } from './ReceiptSheet.tsx';
+import { RuleSheet, type RuleDraft } from './RuleSheet.tsx';
 import { NEXUS_MISSING, NEXUS_RECEIPT_SUBTITLE, NEXUS_RECEIPT_TITLE, NEXUS_REMOVE, nexusOpenLine, removeNexusLinkConfirm } from './receipts.ts';
 
 // The saved messages of a payment that carry a photo.
@@ -37,7 +38,10 @@ export function TxnSheet({
   const [category, setCategory] = useState<string | null>(null);
   const [categorySet, setCategorySet] = useState(false);
   const [choices, setChoices] = useState<string[] | null>(null);
-  const [rule, setRule] = useState<string | null>(null);   // the category remembered for this payment's person, read when the choices open
+  const [byRule, setByRule] = useState(false);
+  const [rule, setRule] = useState<string | null>(null);   // the category one of the owner's rules has for this payment, read when the choices open
+  const [named, setNamed] = useState(false);   // the name is somebody's, so it can have a rule
+  const [draft, setDraft] = useState<RuleDraft | null>(null);
   const [sources, setSources] = useState<Array<Item | null>>([]);
   const [error, setError] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -47,13 +51,17 @@ export function TxnSheet({
   const [nexusLinked, setNexusLinked] = useState(false);
   const [nexusLine, setNexusLine] = useState<string | null>(null);
 
+  const name = txn === null ? null : (txn.label ?? txn.counterparty);
   useEffect(() => {
     if (!txn) return;
     setOwn(txn.own);
     setCategory(txn.category);
     setCategorySet(txn.categorySet);
+    setByRule(txn.byRule);
     setChoices(null);
+    setDraft(null);
     try {
+      setNamed(name !== null && InflowCore.nameRules(name) !== null);
       setSources(txn.itemIds.map((id) => InflowCore.getItem(id)));
       setPhotoIds(withPhoto(txn));
       setError(null);
@@ -119,8 +127,7 @@ export function TxnSheet({
     if (!txn) return;
     try {
       const all = InflowCore.categories();
-      const name = txn.label ?? txn.counterparty;
-      setRule(txn.direction === 'out' && !own && name !== null ? InflowCore.personRule(name) : null);
+      setRule(own ? null : InflowCore.ruleOn(txn.id));
       setChoices(txn.direction === 'in' ? all.in : all.out);
       setError(null);
     } catch {
@@ -128,7 +135,7 @@ export function TxnSheet({
     }
   };
 
-  // null hands the choice back to the person's remembered category, else to the AI; the owner's pick is kept and never overwritten.
+  // null hands the choice back to the owner's rule for it, else to the AI; the owner's pick is kept and never overwritten.
   const pick = (next: string | null) => {
     if (!txn) return;
     if (next === null && !categorySet && rule === null) {   // already the AI's: clearing would drop its category and pay to ask again
@@ -143,6 +150,7 @@ export function TxnSheet({
     }
     setCategory(next ?? rule);
     setCategorySet((next ?? rule) !== null);
+    setByRule(next === null && rule !== null);
     setChoices(null);
     setError(null);
     onChanged();
@@ -180,7 +188,7 @@ export function TxnSheet({
             {txn.label !== null ? <Row title="Clean name" subtitle={txn.label} /> : null}
             <Row
               title="Category"
-              subtitle={category === null ? 'Not chosen yet' : categorySet ? `${category} · Set by you` : category}
+              subtitle={category === null ? 'Not chosen yet' : categorySet ? `${category} · ${byRule ? 'By your rule' : 'Set by you'}` : category}
               onPress={choices === null ? openChoices : () => setChoices(null)}
               accessibilityHint="Choose a category"
             />
@@ -207,6 +215,14 @@ export function TxnSheet({
               ))}
             </Group>
           )}
+          {choices === null && category !== null && !own && (
+            <Group title={`Use ${category} for more`}>
+              {named && name !== null && (
+                <Row title={txn.direction === 'in' ? `All money from ${name}` : `Every payment to ${name}`} onPress={() => setDraft({ kind: 'name', text: name, direction: txn.direction, category })} accessibilityHint="Shows how many payments move first" />
+              )}
+              <Row title="Payments with certain words" subtitle="For example a word from the message below" onPress={() => setDraft({ kind: 'words', text: '', direction: txn.direction, category })} accessibilityHint="Shows how many payments move first" />
+            </Group>
+          )}
           {photoIds.map((id) => <MediaGroup key={`${id}:${photoRev}`} itemId={id} title="Receipt" />)}
           <View style={{ gap: space.sm }}>
             {sources.map((item, i) => (
@@ -220,6 +236,15 @@ export function TxnSheet({
         </>
       )}
     </Sheet>
+    <RuleSheet
+      draft={draft}
+      onClose={() => setDraft(null)}
+      onSaved={() => {
+        setDraft(null);
+        onChanged();
+        onClose();   // this payment may have moved too: the list behind shows it
+      }}
+    />
     <ReceiptSheet txn={receiptOpen ? txn : null} onClose={() => setReceiptOpen(false)} onAttached={() => {
       try {
         if (txn) setPhotoIds(withPhoto(txn));

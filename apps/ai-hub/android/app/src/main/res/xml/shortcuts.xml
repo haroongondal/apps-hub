@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+    android:shortcutId="jarvis"
+    android:enabled="true"
+    android:icon="@drawable/shortcut_jarvis"
+    android:shortcutShortLabel="@string/jarvis"
+    android:shortcutLongLabel="@string/jarvis_long">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="com.haroon.aihub"
+      android:targetClass="com.haroon.aihub.JarvisActivity" />
+  </shortcut>
+</shortcuts>

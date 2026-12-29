@@ -12,6 +12,12 @@ export function accessLine(allowed: boolean): string {
     : 'Notification access is off. Turn it on to show now playing and calls.';
 }
 
+/** Home says this once the Notch was on and its switch is off. Halo cannot know who turned it off, so it does not guess. */
+export const WENT_OFF = {
+  title: 'The Notch was turned off',
+  body: 'It was on before. To turn it back on, tap Turn on, open Downloaded apps, tap Notch and turn on its switch.',
+};
+
 export const STATUS_ROW: Record<NotchStatus, { title: string; subtitle: string }> = {
   on: { title: 'On', subtitle: 'The pill sits around your camera.' },
   off: { title: 'Off', subtitle: 'Switch Notch on in Accessibility settings to show the pill.' },

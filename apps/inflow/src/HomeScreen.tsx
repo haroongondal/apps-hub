@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, type ScrollView, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Empty, Field, Group, Header, Notice, Readout, Row, Screen, Text, space } from '@apps-hub/ui';
+import { Button, Empty, Field, Group, Header, JarvisButton, Notice, Readout, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { SuggestionRow } from '@apps-hub/autopilot-contract';
+import { jarvisLink } from 'ai-hub-client';
 import InflowCore, { addCapturedListener, addSuggestionsListener, type HomeSummary, type Item, type ItemFilter, type MoneySummary, type PaidHint, type Status } from 'inflow-core';
 import { dueLabel } from './ai.ts';
 import { TRY_AGAIN, waitingSummary } from './autopilot.ts';
@@ -238,7 +239,7 @@ export function HomeScreen({
 
   return (
     <Screen scroll scrollRef={scroller} refreshing={refreshing} onRefresh={pull}>
-      <Header title="Inflow" />
+      <Header title="Inflow" trailing={<JarvisButton jarvis={jarvisLink} />} />
       {error !== null && (
         <Notice tone="danger" action={error === LOAD_ERROR ? <Button label={TRY_AGAIN} size="sm" onPress={retryLoad} /> : undefined}>
           {error}

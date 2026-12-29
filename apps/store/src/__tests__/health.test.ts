@@ -187,10 +187,11 @@ test("the background update check's pinned key is the Store's pinned key", () =>
   assert.equal(/const val SIGNING_CERT_SHA256 = "([0-9a-f]{64})"/.exec(kt)?.[1], SIGNING_CERT_SHA256);
 });
 
-// L2: Halo's accessibility service is the Notch, which is optional: off is not a missing setting.
+// L2: Halo's accessibility service is the Notch, which is optional: off is not a missing setting. Halo reports null then.
 test('L2: an optional feature that is off is not a warning', () => {
   const settings = { accessibility: '', listeners: HALO_LISTENER };
-  const report = parseHealthRow([row({ app_id: 'halo', accessibility: 0, listener: 1, ai_source: 'none' })], 'halo', NOW);
+  const report = parseHealthRow([row({ app_id: 'halo', accessibility: null, listener: 1, ai_source: 'none' })], 'halo', NOW);
+  assert.ok(report);
   for (const r of [report, null]) {
     const halo = appHealth(app('halo'), 'Halo', settings, r);
     assert.equal(halo.needsLook, false);
@@ -199,6 +200,18 @@ test('L2: an optional feature that is off is not a warning', () => {
   }
   assert.equal(appHealth(app('halo'), 'Halo', { ...settings, listeners: '' }, report).needsLook, true, 'the listener is still needed');
   assert.equal(appHealth(app('deputy'), 'Deputy', { accessibility: '', listeners: null }, null).needsLook, true, 'not optional');
+});
+
+test('a Notch that was on and went off is a warning, with the way back and the way to leave it off', () => {
+  const settings = { accessibility: '', listeners: HALO_LISTENER };
+  const report = parseHealthRow([row({ app_id: 'halo', accessibility: 0, listener: 1, ai_source: 'none' })], 'halo', NOW);
+  const halo = appHealth(app('halo'), 'Halo', settings, report);
+  assert.equal(halo.needsLook, true);
+  assert.deepEqual([halo.lines[0].label, halo.lines[0].tone, halo.lines[0].fix], ['Notch: turned off', 'warn', 'accessibility']);
+  assert.match(halo.lines[0].todo ?? '', /^It was on before\..*Downloaded apps, tap Notch.*open Halo and tap Keep it off\.$/);
+  // Turned on since Halo last looked: the phone's own list wins.
+  const on = appHealth(app('halo'), 'Halo', { ...settings, accessibility: `${app('halo').packageName}/${SERVICES.halo!.accessibility}` }, parseHealthRow([row({ app_id: 'halo', accessibility: 1, listener: 1, ai_source: 'none' })], 'halo', NOW));
+  assert.equal(on.needsLook, false);
 });
 
 // S3: the Store cannot read Autostart, so it never says All set while that is unchecked and the steps were not opened.

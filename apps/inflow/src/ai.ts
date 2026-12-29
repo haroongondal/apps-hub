@@ -52,8 +52,6 @@ export const sendResultLabel = (sent: number, saved: number): string =>
 
 export const importanceLabel = (importance: 'high' | 'normal' | 'low'): string => importance.charAt(0).toUpperCase() + importance.slice(1);
 
-export const ASK_EMPTY = "Inflow didn't get an answer. Try again.";
-
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const dayText = (d: Date, now: Date): string => `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
 

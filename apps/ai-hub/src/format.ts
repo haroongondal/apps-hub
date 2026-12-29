@@ -11,7 +11,7 @@ export const SERVICE_LABEL: Record<ServiceKey, string> = { groq: 'Groq', gemini:
 export const JOBS: ReadonlyArray<{ key: JobKey; label: string }> = [
   { key: 'chat', label: 'Chat' },
   { key: 'vision', label: 'Images' },
-  { key: 'embed', label: 'Embeddings' },
+  { key: 'embed', label: 'Search' },
   { key: 'transcribe', label: 'Transcription' },
 ];
 
@@ -65,6 +65,17 @@ export function requestText(call: Pick<CallInfo, 'job' | 'service' | 'time' | 'e
   const why = FAILURE_TEXT[call.error] ?? 'unexpected error';
   const status = call.code ? ` (HTTP ${call.code})` : '';
   return `${job} with ${service} failed ${ago}: ${why}${status}${call.fellBack ? ', other service tried too' : ''}${call.detail ? `, ${call.detail}` : ''}`;
+}
+
+const RECENT_SHOWN = 5;
+
+/** Recent requests: the five newest, the row that opens or closes the rest, and the rest while open. */
+export function recentRows<T>(list: readonly T[], showAll: boolean): { first: T[]; rest: T[]; toggle: { title: string; subtitle?: string } | null } {
+  const hidden = list.length - RECENT_SHOWN;
+  const first = list.slice(0, RECENT_SHOWN);
+  if (hidden <= 0) return { first, rest: [], toggle: null };
+  if (showAll) return { first, rest: list.slice(RECENT_SHOWN), toggle: { title: 'Show fewer' } };
+  return { first, rest: [], toggle: { title: `See all ${list.length}`, subtitle: `${hidden} more not shown` } };
 }
 
 // Expo wraps a native failure as "Call to function ... rejected.\n→ Caused by: <message>".
@@ -121,7 +132,7 @@ export function jobCountsText(job: JobKey, c: UsageCounts): string {
   return parts.join(', ');
 }
 
-/** "Chat 3 calls, 1.2k in, 400 out. Embeddings 2 calls, 40 texts." for one period, or "No calls". */
+/** "Chat 3 calls, 1.2k in, 400 out. Search 2 calls, 40 texts." for one period, or "No calls". */
 export function periodText(period: UsagePeriod | undefined): string {
   const byJob = period?.byJob ?? {};
   const lines = JOBS.filter((j) => (byJob[j.key]?.calls ?? 0) > 0).map((j) => `${j.label} ${jobCountsText(j.key, byJob[j.key] ?? EMPTY)}`);

@@ -7,7 +7,7 @@ import expo.modules.inflowcore.core.LedgerStore
 import expo.modules.inflowcore.core.MemoryLedgerStore
 import expo.modules.inflowcore.core.MoneySummary
 import expo.modules.inflowcore.core.MoneyTotals
-import expo.modules.inflowcore.core.PersonRule
+import expo.modules.inflowcore.core.CategoryRule
 import expo.modules.inflowcore.core.Txn
 import expo.modules.inflowcore.core.WhatFor
 import java.io.File
@@ -31,22 +31,25 @@ class WhatForSqlTest {
     private fun txns(where: String, vararg args: Any?): List<Txn> = db.rows(LedgerSql.txns(where), *args).map { r ->
       Txn(
         r[0]!!.toLong(), Direction.valueOf(r[1]!!), r[2]!!.toLong(), r[3]!!, r[4]!!, r[5], r[6], r[7]!!.toLong(), r[8] == "1", r[9] == "1", r[10]?.toLong(),
-        r[11]?.split(',')?.map { Channel.valueOf(it) }?.toSet() ?: emptySet(), r[12], r[13], r[14] == "1", r[15] == "1", r[16] == "1", r[17] == "1",
+        r[11]?.split(',')?.map { Channel.valueOf(it) }?.toSet() ?: emptySet(), r[12], r[13], r[14] == "1", r[15] == "1", r[16] == "1", r[17] == "1", r[18],
       )
     }
 
     override fun get(id: Long) = txns("t.id = ?", id).firstOrNull()
     override fun between(from: Long, to: Long) = txns("t.at >= ? AND t.at < ? ORDER BY t.at, t.id", from, to)
-    override fun paidTo(person: String) = txns(SqlLedgerStore.PAID_TO, person)
+    override fun paidTo(person: String, direction: Direction) = txns(SqlLedgerStore.PAID_TO, person, direction.name)
     override fun setAsked(id: Long) = db.exec(SqlLedgerStore.SET_ASKED, id)
-    override fun setCategory(id: Long, category: String?, byRule: Boolean) = (if (category != null) 1L else 0L).let { db.exec(SqlLedgerStore.SET_CATEGORY, category, it, if (byRule) 1L else 0L, it, id) }
+    override fun setCategory(id: Long, category: String?, byRule: Boolean, ruleWords: String?) = (if (category != null) 1L else 0L).let { db.exec(SqlLedgerStore.SET_CATEGORY, category, it, if (byRule) 1L else 0L, ruleWords, it, id) }
     override fun setAiDetails(id: Long, category: String, label: String?) = db.exec(SqlLedgerStore.SET_AI_DETAILS, category, label, id)
     override fun setOwnerLabel(id: Long, label: String?) = db.exec("UPDATE txns SET label = ? WHERE id = ?", label, id)
-    override fun namedUnder(counterparty: String) = txns(SqlLedgerStore.NAMED_UNDER, counterparty)
-    override fun sortedByRule(person: String) = txns(SqlLedgerStore.SORTED_BY_RULE, person)
-    override fun rules() = db.rows(SqlLedgerStore.RULES).map { PersonRule(it[0]!!, it[1]!!, it[2]!!.toLong()) }
-    override fun putRule(rule: PersonRule) = db.exec(SqlLedgerStore.PUT_RULE, rule.person, rule.category, rule.since)
-    override fun removeRule(person: String) = db.exec(SqlLedgerStore.REMOVE_RULE, person)
+    override fun namedUnder(counterparty: String, direction: Direction) = txns(SqlLedgerStore.NAMED_UNDER, counterparty, direction.name)
+    override fun all() = txns("1 = 1 ORDER BY t.at, t.id")
+    override fun sortedByRule(rule: CategoryRule) = SqlLedgerStore.sortedByRuleSql(rule).let { txns(it.sql, *it.array) }
+    override fun saying(terms: List<String>) = SqlLedgerStore.sayingSql(terms).let { db.ids(it.sql, *it.array) }.toSet()
+    override fun sourceTexts(txnId: Long) = db.rows(SqlLedgerStore.SOURCE_TEXTS, txnId).map { it[0]!! }
+    override fun rules() = db.rows(SqlLedgerStore.RULES).map { CategoryRule(it[0]!!, it[1]!!, it[2]!!.toLong(), Direction.valueOf(it[3]!!), it[4] == SqlLedgerStore.WORDS) }
+    override fun putRule(rule: CategoryRule) = SqlLedgerStore.putRuleSql(rule).forEach { db.exec(it.sql, *it.array) }
+    override fun removeRule(rule: CategoryRule) = SqlLedgerStore.removeRuleSql(rule).forEach { db.exec(it.sql, *it.array) }
   }
 
   /** Same people, same accounts, same amounts and counts; and the categories, with what is in none, still add up to all money out. */
@@ -125,7 +128,7 @@ class WhatForSqlTest {
     val own = theirs.first().id
     db.exec("UPDATE txns SET own = 1 WHERE id = ?", own)
     val without = month.moneyTab()
-    whatFor.change("SANA MALIK", "Family")
+    CategoryRule("sana malik", "Family", month.now).let { assertNull(whatFor.save(it, whatFor.reach(it).moves)) }
     assertEquals("Family", store.get(own)!!.category)
     onlyCategoriesMoved(without, month.moneyTab())
     db.exec("UPDATE txns SET own = 0 WHERE id = ?", own)
@@ -133,9 +136,9 @@ class WhatForSqlTest {
     onlyCategoriesMoved(before, changed)
     assertEquals(theirs.sumOf { it.amountMinor }, total(changed, "Family"))
     assertEquals("Family", whatFor.rule("Sana Malik")?.category)
-    whatFor.stop("Sana Malik")
+    whatFor.stop(whatFor.rule("Sana Malik")!!)
     assertEquals(changed, month.moneyTab())
-    assertEquals(emptyList<PersonRule>(), store.rules())
+    assertEquals(emptyList<CategoryRule>(), store.rules())
     assertTrue(store.paidTo("sana malik").all { it.category == "Family" && it.categorySet && !it.byRule })
   }
 
@@ -146,9 +149,53 @@ class WhatForSqlTest {
     assertEquals(row.moneyOut, store.paidTo("ali raza").sumOf { it.amountMinor })
   }
 
+  @Test fun aWordsRuleMovesWhatItSaidAndNoAmountChangesInAndOut() {
+    db.exec("UPDATE items SET search = lower(text)")
+    val before = month.moneyTab()
+    val rule = CategoryRule("khan store", "Education", month.now, words = true)
+    val reach = whatFor.reach(rule)
+    assertEquals(3 to 3, reach.found to reach.moves)   // two spellings, and the branch with one more word
+    assertEquals(4, whatFor.reach(rule.copy(match = "khan")).found + whatFor.reach(rule.copy(match = "khan", direction = Direction.IN, category = "Refund")).found)
+    assertEquals("a wrong number moves nothing", 3, whatFor.save(rule, 4))
+    assertEquals(before, month.moneyTab())
+    assertNull(whatFor.save(rule, 3))
+    val after = month.moneyTab()
+    onlyCategoriesMoved(before, after)
+    assertEquals(250_000L + 125_050 + 99_900, total(after, "Education"))
+    assertEquals(3, store.sortedByRule(rule).size)
+    assertEquals(listOf(rule), store.rules())
+    // The same words for money in are a second rule, and each goes by itself.
+    val moneyIn = rule.copy(direction = Direction.IN, category = "Other income")
+    assertNull(whatFor.save(moneyIn, whatFor.reach(moneyIn).moves))
+    assertEquals(2, store.rules().size)
+    whatFor.stop(moneyIn)
+    assertEquals(listOf(rule), store.rules())
+    // The next one, as it comes in, and the AI's clean name for it is kept.
+    month.pay("2026-12-27T17:20", 1_100, "KHAN STORE 0091", null)
+    db.exec("UPDATE items SET search = lower(text)")
+    val next = store.all().last { it.amountMinor == 1_100L }.id
+    assertTrue(whatFor.sort(next))
+    store.setAiDetails(next, "Shopping", "Khan Store")
+    assertEquals(Triple("Education", "khan store", "Khan Store"), store.get(next)!!.let { Triple(it.category, it.ruleWords, it.label) })
+  }
+
+  // An older Inflow put back on this file knows only person_rules, so it holds the same people, and nobody the owner stopped.
+  @Test fun thePeopleAnOlderInflowWouldReadAreTheOnesRemembered() {
+    fun old() = db.rows("SELECT person, category FROM person_rules ORDER BY person")
+    val sana = CategoryRule("sana malik", "Family", month.now)
+    whatFor.save(sana, null)
+    whatFor.save(CategoryRule("ali raza", "Rent", month.now), null)
+    whatFor.save(CategoryRule("ali raza", "Education", month.now), null)
+    whatFor.save(CategoryRule("example employer", "Salary", month.now, Direction.IN), null)
+    whatFor.save(CategoryRule("khan store", "Travel", month.now, words = true), null)
+    assertEquals(listOf(listOf<String?>("ali raza", "Education"), listOf<String?>("sana malik", "Family")), old())
+    whatFor.stop(sana)
+    assertEquals(listOf(listOf<String?>("ali raza", "Education")), old())
+  }
+
   // Who the owner pays, and for what: no export, share, widget, notification or AI request may read it, so no other file may even name it.
   @Test fun onlyTheLedgerReadsTheRememberedPeople() {
-    val users = File("src/main/java").walk().filter { it.isFile && it.extension == "kt" && it.readText().contains("person_rules") }.map { it.name }.toSet()
-    assertTrue("$users", "InflowSchema.kt" in users && (users - setOf("InflowSchema.kt", "SqlLedgerStore.kt")).isEmpty())
+    val users = File("src/main/java").walk().filter { it.isFile && it.extension == "kt" && Regex("person_rules|category_rules|rule_words").containsMatchIn(it.readText()) }.map { it.name }.toSet()
+    assertEquals("$users", setOf("InflowSchema.kt", "ItemSql.kt", "SqlLedgerStore.kt"), users)   // ItemSql: the ledger's own row reader
   }
 }

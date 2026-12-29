@@ -705,7 +705,8 @@ Current apps:
   may stop it), switched off shows "Notch is off".
   Coming back (`core/Comeback.kt`): after Android closes Halo it starts again by itself (at most 5 times an hour, checked
   about every 15 minutes), or says once "Halo has stopped" with "Turn on". It never starts by itself after Stop, or after
-  the person closed it ("Active apps", Force stop, some cleaners), until they switch something on or open it.
+  the person closed it ("Active apps", Force stop), until they switch something on or open it. HyperOS's own clean-ups
+  (`LockScreenClean`, `OneKeyClean`) do not count as the person.
   Settings file (owner-started, system file picker; `core/SettingsFile.kt`): saves and loads
   settings and themes, shows what will change first, and never imports a link switch on. The
   audio tap rests while the screen is off or the always-on screen shows. The Notch card shows
@@ -1206,8 +1207,8 @@ Strongroom in App info, then turn this on again." and opens App info after a per
 - `apps/strongroom`: `INTERNET` (sync), `USE_BIOMETRIC`, `USE_FINGERPRINT`, `CAMERA` (QR scan, at scan time), `RECEIVE_SMS` (codes from SMS, the Settings switch), `POST_NOTIFICATIONS` (the keep-alive switch), `NFC`, `HIDE_OVERLAY_WINDOWS`, `QUERY_ALL_PACKAGES` (autofill reads the asking app's certificate), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` (keep-alive), `com.haroon.permission.AUTOPILOT`.
 - `apps/inflow`: `INTERNET` (imap.gmail.com), `READ_SMS`, `RECEIVE_SMS` (Setup's SMS step), `READ_MEDIA_IMAGES` (receipts from photos, the receipt sheet), `POST_NOTIFICATIONS` (Money, Medicines and To-dos), `RECEIVE_BOOT_COMPLETED` (summary and reminders), `USE_BIOMETRIC`, `USE_FINGERPRINT`, `health.READ_STEPS`, `health.READ_SLEEP`, `health.READ_HEART_RATE`, `com.haroon.permission.AI_HUB`, `com.haroon.permission.AUTOPILOT`.
 - `apps/clipboard`: `com.haroon.permission.AUTOPILOT` (no INTERNET in release).
-- `apps/halo`: `SYSTEM_ALERT_WINDOW`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` (the audio visualizer), `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `PACKAGE_USAGE_STATS` (special access, per-app rules), `QUERY_ALL_PACKAGES` (labels and icons of the apps that notify, and the siblings), `BLUETOOTH_CONNECT` (headset battery, the Notch switch), `com.haroon.permission.AUTOPILOT`.
-- `apps/ai-hub`: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` (only while a request is open), `com.haroon.permission.AUTOPILOT`.
+- `apps/halo`: `SYSTEM_ALERT_WINDOW`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` (the audio visualizer), `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `PACKAGE_USAGE_STATS` (special access, per-app rules), `DUMP`, `BATTERY_STATS` (given only from a computer, for "Check battery access"; Halo has no internet permission and must keep it that way), `QUERY_ALL_PACKAGES` (labels and icons of the apps that notify, and the siblings), `BLUETOOTH_CONNECT` (headset battery, the Notch switch), `com.haroon.permission.AUTOPILOT`.
+- `apps/ai-hub`: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` (only while a request is open), `USE_BIOMETRIC`, `USE_FINGERPRINT` (Jarvis's private answers), `com.haroon.permission.AUTOPILOT`.
 
 ## Shared UI (`packages/ui`, NEVER hand-roll colours or fonts in an app)
 - Every app uses `@apps-hub/ui`. React Native: wrap the root in

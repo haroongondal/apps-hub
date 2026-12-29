@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  ADD_MEDICINE, ADD_MEDICINE_RESULTS, ADD_TODO, ADD_TODO_RESULTS, ADD_TODOS, ADD_TODOS_RESULTS, CHANGED_PING, LINK_PERMISSION, LINK_RECEIPT, LINK_RECEIPT_RESULTS, NEXUS_ITEM_ID, PROPOSE_TASK, PROPOSE_TASK_RESULTS,
+  ADD_FACE, ADD_FACE_RESULTS, ADD_MEDICINE, ADD_MEDICINE_RESULTS, ADD_TODO, ADD_TODO_RESULTS, ADD_TODOS, ADD_TODOS_RESULTS, CHANGED_PING, LINK_PERMISSION, LINK_RECEIPT, LINK_RECEIPT_RESULTS, NEXUS_ITEM_ID, OPEN_JARVIS, PROPOSE_TASK, PROPOSE_TASK_RESULTS,
   auditManifest, validateExtras, validateResult,
 } from '../index.ts';
 import type { Action, ExtraSpec } from '../index.ts';
@@ -53,7 +53,7 @@ for (const [file, action] of tables) {
 }
 
 test('result codes are valid action results', () => {
-  for (const result of [...Object.values(PROPOSE_TASK_RESULTS), ...Object.values(ADD_TODO_RESULTS), ...Object.values(ADD_TODOS_RESULTS), ...Object.values(ADD_MEDICINE_RESULTS), ...Object.values(LINK_RECEIPT_RESULTS)]) {
+  for (const result of [...Object.values(PROPOSE_TASK_RESULTS), ...Object.values(ADD_TODO_RESULTS), ...Object.values(ADD_TODOS_RESULTS), ...Object.values(ADD_MEDICINE_RESULTS), ...Object.values(LINK_RECEIPT_RESULTS), ...Object.values(ADD_FACE_RESULTS)]) {
     assert.deepEqual(validateResult(result), { ok: true, result });
   }
   assert.deepEqual(Object.keys(PROPOSE_TASK_RESULTS), ['handed_over', 'cancelled']);
@@ -78,6 +78,35 @@ test('LINK_RECEIPT carries two opaque ids and nothing else: no amount, no shop t
   }
 });
 
+test('OPEN_JARVIS opens the card and nothing goes along: no text, no item, no name, not even which app asks', () => {
+  assert.equal(OPEN_JARVIS.name, 'com.haroon.aihub.action.OPEN_JARVIS');
+  assert.equal(OPEN_JARVIS.screen, true);
+  assert.deepEqual(OPEN_JARVIS.extras, {});
+  assert.deepEqual(validateExtras(OPEN_JARVIS, {}), { ok: true, extras: {} });
+  for (const key of ['text', 'screen', 'item', 'title', 'name', 'source', 'from', 'own']) assert.equal(validateExtras(OPEN_JARVIS, { [key]: 'x' }).ok, false, key);
+});
+
+test('ADD_FACE carries no extras (the face travels as one granted file), and Halo answers with a status and a code', () => {
+  assert.equal(ADD_FACE.name, 'com.haroon.halo.action.ADD_FACE');
+  assert.deepEqual(validateExtras(ADD_FACE, {}), { ok: true, extras: {} });
+  assert.equal(validateExtras(ADD_FACE, { path: 'content://example/face' }).ok, false);
+  assert.deepEqual(Object.keys(ADD_FACE_RESULTS), ['added', 'cancelled', 'refused']);
+});
+
+test('the example face file keeps the limits written next to it', () => {
+  const { limits, example } = JSON.parse(fs.readFileSync(new URL('../../fixtures/face-file.json', import.meta.url), 'utf8'));
+  assert.deepEqual([example.kind, example.version], ['halo-face', 1]);
+  assert.deepEqual(example.parts.map((p: { kind: string }) => p.kind), ['time', 'date', 'battery', 'icons']);
+  assert.ok(example.name.length <= limits.nameChars && example.parts.length <= limits.parts);
+  for (const p of example.parts) {
+    for (const v of [p.x, p.y, p.w, p.size]) assert.ok(v >= 0 && v <= 1, p.kind);
+    assert.ok(p.w >= limits.minWidth && p.size >= limits.minSize, p.kind);
+    if (p.kind === 'icons') assert.deepEqual(Object.keys(p), ['kind', 'x', 'y', 'w', 'size']);
+    else assert.ok(limits.fonts.includes(p.font) && limits.weights.includes(p.weight) && limits.aligns.includes(p.align) && /^#[0-9A-F]{6}$/.test(p.colour), p.kind);
+  }
+  assert.equal(Buffer.from(example.picture, 'base64').subarray(1, 4).toString(), 'PNG');
+});
+
 test('NEXUS_ITEM_ID is the library item id shape', () => {
   assert.ok(NEXUS_ITEM_ID.test('0lq3x9k2a7b4c8d1'));
   for (const bad of ['0lq3x9k2a7b4c8d', '0lq3x9k2a7b4c8d1a', '0LQ3X9K2A7B4C8D1', '../../etc/passwd1', '0lq3x9k2a7b4c8/1', '']) assert.ok(!NEXUS_ITEM_ID.test(bad), bad);
@@ -90,7 +119,7 @@ const activity = (action: string, attrs: string) =>
   `<activity android:name=".Link" android:exported="true" ${attrs}><intent-filter><action android:name="${action}" /></intent-filter></activity>`;
 
 test('every action follows the manifest rules: permission, and a screen (no NoDisplay)', () => {
-  for (const { name } of [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT]) {
+  for (const { name } of [PROPOSE_TASK, ADD_TODO, ADD_TODOS, ADD_MEDICINE, LINK_RECEIPT, ADD_FACE, OPEN_JARVIS]) {
     assert.deepEqual(auditManifest(manifest(activity(name, `android:permission="${P}" android:theme="@style/Theme.App"`))), [], name);
     assert.equal(auditManifest(manifest(activity(name, `android:theme="@style/Theme.App"`))).length, 1, name);
     assert.match(auditManifest(manifest(activity(name, `android:permission="${P}" android:theme="@android:style/Theme.NoDisplay"`))).join(), /must show a screen/, name);

@@ -8,19 +8,23 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import expo.modules.designmedia.applink.AppLinkTarget
 import expo.modules.designmedia.core.DeputyProposal
+import expo.modules.designmedia.core.HaloFace
 import expo.modules.designmedia.core.NexusShare
 import expo.modules.designmedia.core.OpenApp
 import expo.modules.designmedia.core.PhotoTimes
 import expo.modules.designmedia.core.TrustedStart
 import expo.modules.kotlin.Promise
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
 // Hand-offs to the owner's other apps. Each one opens a screen in that app; nothing is sent from here.
 object Handoffs {
   private val IMAGES = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
   private val deputyPromise = AtomicReference<Promise?>(null)
+  private val facePromise = AtomicReference<Promise?>(null)
 
   // Deputy refuses a plain startActivity: only a start for a result gives it a calling package to check.
   fun proposeToDeputy(activity: Activity?, task: String, apps: List<String>, promise: Promise) {
@@ -56,6 +60,46 @@ object Handoffs {
     deputyPromise.getAndSet(null)?.resolve("cancelled")
   }
 
+  // Halo gets one file it may read: its address travels in ClipData with a read grant, and the file goes once Halo has answered.
+  fun sendFace(activity: Activity?, context: Context, text: String, promise: Promise) {
+    if (activity == null || text.length > HaloFace.MAX_CHARS || !facePromise.compareAndSet(null, promise)) return promise.resolve("failed")
+    val intent = Intent(HaloFace.ACTION).setPackage(HaloFace.HALO_PACKAGE)
+    val failed = try {
+      val started = TrustedStart.begin({ AppLinkTarget.trustedActivity(activity, intent) }) {
+        faceFile(context).writeText(text)
+        intent.clipData = ClipData.newRawUri(null, FileProvider.getUriForFile(context, "${context.packageName}.FileSystemFileProvider", faceFile(context)))
+        activity.startActivityForResult(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), HaloFace.REQUEST_CODE)
+      }
+      if (started) null else HaloFace.notStarted(installed(context, HaloFace.HALO_PACKAGE), signedLikeUs(context, HaloFace.HALO_PACKAGE))
+    } catch (_: Exception) {
+      "failed"
+    }
+    if (failed != null) onFaceDone(context, failed)
+  }
+
+  fun onFaceResult(context: Context, requestCode: Int, resultOk: Boolean, code: String?) {
+    if (requestCode == HaloFace.REQUEST_CODE) onFaceDone(context, HaloFace.outcome(resultOk, code))
+  }
+
+  private fun onFaceDone(context: Context, answer: String) {
+    dropFaceFile(context)
+    facePromise.getAndSet(null)?.resolve(answer)
+  }
+
+  fun dropFace() {
+    facePromise.getAndSet(null)?.resolve("cancelled")
+  }
+
+  fun dropFaceFile(context: Context) = faceFile(context).delete()
+
+  // expo-file-system's provider, already in the app for its own file addresses, serves the cache folder.
+  private fun faceFile(context: Context) = File(context.cacheDir, "halo-face.json")
+
+  private fun installed(context: Context, pkg: String) = runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+
+  private fun signedLikeUs(context: Context, pkg: String) =
+    runCatching { context.packageManager.checkSignatures(context.packageName, pkg) == PackageManager.SIGNATURE_MATCH }.getOrDefault(false)
+
   fun sendToNexus(activity: Activity?, context: Context, uris: List<String>): String {
     val ids = NexusShare.ids(uris, IMAGES.toString()) ?: throw NotAGalleryPhoto()
     val streams = ArrayList(ids.map { ContentUris.withAppendedId(IMAGES, it) })
@@ -81,7 +125,7 @@ object Handoffs {
   fun openApp(activity: Activity?, context: Context, target: String): String {
     val pkg = OpenApp.packageFor(target)
     val launch = pkg?.let { runCatching { context.packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
-    val signed = pkg != null && runCatching { context.packageManager.checkSignatures(context.packageName, pkg) == PackageManager.SIGNATURE_MATCH }.getOrDefault(false)
+    val signed = pkg != null && signedLikeUs(context, pkg)
     val result = OpenApp.outcome(pkg, launch != null, signed)
     if (result != "opened") return result
     return try {

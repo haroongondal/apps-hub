@@ -11,7 +11,7 @@
     popover is a sheet — all in embedded mode (body.embedded, set by shell-mobile.js when a
     ReactNativeWebView is present); without it the page keeps the desktop layout
   - the Media rail button and the per-page downloads row are hidden on phones
-  - script order is fabric, pdf-lib, fontkit, shell-mobile.js, app.js, touch.js (SPEC §14.1
+  - script order is fabric, pdf-lib, fontkit, shell-mobile.js, app.js, live-parts.js, touch.js (SPEC §14.1
     lists app.js before shell-mobile; not loadable that way — app.js calls native.onMenu())
 -->
 <html lang="en" data-brand="design" data-theme="light">
@@ -151,6 +151,13 @@ body.embedded .thumb img { height: 44px; }
 body.embedded #pageLeft, body.embedded #pageRight { display: none; }
 body.embedded .zoom { right: 10px; bottom: 10px; }
 body.embedded .toast { bottom: calc(var(--rail) + 12px); }
+/* always-on faces for Halo (live-parts.js): the bar under the page, and what a live part's property sheet leaves out */
+.facebar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--surface); }
+.facebar span { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.facebar .warn { color: var(--c-warn); }
+.facebar button { min-height: 44px; flex-shrink: 0; }
+body.live .inspector :is(#fi, #fu, #flipx, #flipy, #grp, .row:has(> #stroke), .row:has(> #lh), .row:has(> #cs)),
+body.live-icons .inspector :is(.row:has(> #fill), .row:has(> #rx), .row:has(> #op)) { display: none; }
 </style>
 </head>
 <body>
@@ -184,6 +191,9 @@ body.embedded .toast { bottom: calc(var(--rail) + 12px); }
     <section data-panel="elements">
       <h2>Elements</h2>
       <div class="grid3" id="shapes"></div>
+      <h3>Always-on face for Halo</h3>
+      <div class="grid2" id="liveParts"></div>
+      <p class="hint">Halo shows the real time, date, battery and icons where you put these. The words you see here are only examples.</p>
     </section>
 
     <section data-panel="text">
@@ -245,6 +255,7 @@ body.embedded .toast { bottom: calc(var(--rail) + 12px); }
         <button id="zoomOut" aria-label="Zoom out">−</button><span id="zoomLabel">100%</span><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomFit">Fit</button>
       </div>
     </div>
+    <div class="facebar" id="faceBar" hidden><span id="faceLit"></span><button class="primary" id="faceSend">Send to Halo</button></div>
     <nav class="pages" aria-label="Pages">
       <ol id="pageList"></ol>
       <div class="page-actions">
@@ -290,6 +301,7 @@ body.embedded .toast { bottom: calc(var(--rail) + 12px); }
 <script src="selection.js"></script>
 <script src="rtl.js"></script>
 <script src="app.js"></script>
+<script src="live-parts.js"></script>
 <script src="touch.js"></script>
 </body>
 </html>

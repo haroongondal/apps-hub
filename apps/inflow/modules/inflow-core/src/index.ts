@@ -152,6 +152,8 @@ export interface Txn {
   category: string | null;
   // True when the owner chose the category; no AI path overwrites it.
   categorySet: boolean;
+  // True when one of the owner's rules chose it (categorySet is true too).
+  byRule: boolean;
   // A clean name for the other side, set by the AI.
   label: string | null;
   // Found only by the AI (no bank pattern matched); counted in the totals.
@@ -170,6 +172,8 @@ export interface AccountTotal {
 export interface MoneySummary {
   accounts: AccountTotal[];
   categories: CategoryTotal[];
+  // Money out nobody has sorted yet, one per currency; none when everything has a category.
+  unsorted: { currency: string; total: number; count: number }[];
   // Every person or shop, money in and out; own transfers are one row (own true, name null). name null otherwise = Unknown.
   parties: PartyTotal[];
 }
@@ -181,6 +185,58 @@ export interface PartyTotal {
   moneyIn: number;
   moneyOut: number;
   count: number;
+}
+
+// "Always this category": for one name, or for words in the bank's message or the name. pattern is how it is kept, name how it is shown.
+export interface CategoryRule {
+  kind: 'name' | 'words';
+  pattern: string;
+  direction: 'in' | 'out';
+  category: string;
+  name: string;
+  // Payments it has sorted.
+  sorted: number;
+}
+
+// Saved payments a rule is about, and how many of them would change category. A payment sorted by hand never does.
+export interface RuleReach {
+  found: number;
+  moves: number;
+}
+
+// Something a message about the owner's stocks says happened. Every number is one the message holds (quantity and price as plain decimals, amount in minor
+// units); null = the message does not give it. Facts only.
+export interface StockEvent {
+  id: number;
+  itemId: number;
+  kind: 'buy' | 'sell' | 'dividend' | 'cash_in' | 'cash_out';
+  name: string | null;
+  quantity: string | null;
+  price: string | null;
+  amount: number | null;
+  currency: string;
+  at: number;
+  sender: string | null;
+}
+
+export interface StockSender {
+  key: string;
+  marked: boolean;
+  // Payments only the AI made, only from its messages, that count in the money totals.
+  payments: number;
+  // What was read from its messages.
+  entries: number;
+  // Payments that left the totals when it was marked and are still out.
+  taken: number;
+  // Messages since in which the AI read money that was kept out of the ledger; unmarkStockSender counts it.
+  held: number;
+}
+
+export interface StocksMonth {
+  events: StockEvent[];
+  // Messages that held something the AI could not name with numbers from the message, or that could not be read.
+  unsure: { itemId: number; at: number; sender: string | null }[];
+  senders: (StockSender & { name: string })[];
 }
 
 // "What was this for?": a payment to a person from the last week that has no purpose yet. choices are the buttons in order, the category used last for them first.
@@ -263,6 +319,18 @@ export interface AiStatus {
   lastRunAt: number | null;
   error: string | null;
   on: boolean;
+}
+
+// One question of Ask AI's chat. answer and error are both null while it waits. from, to, items and txns: what the answer was made from.
+export interface AskTurn {
+  id: number;
+  question: string;
+  answer: string | null;
+  error: string | null;
+  from: number;
+  to: number;
+  items: number;
+  txns: number;
 }
 
 export interface GmailStatus {
@@ -460,6 +528,8 @@ export interface InflowCoreApi {
   repeats(): Repeat[];
   // Newest first, paged like listTxns.
   listPartyTxns(name: string | null, own: boolean, before: number | null, limit: number, beforeId: number | null): Txn[];
+  // The payments behind one "Where it went" row, at >= from and at < to; category null = not sorted yet. Newest first, paged like listTxns.
+  listCategoryTxns(category: string | null, currency: string, from: number, to: number, before: number | null, limit: number, beforeId: number | null): Txn[];
   // null when the keep-for period removed the item.
   getItem(id: number): Item | null;
   // Removes the message with its AI result, to-dos and media; a later SMS or email import does not bring it back. False when it was already gone.
@@ -510,7 +580,12 @@ export interface InflowCoreApi {
   addTodo(text: string, dueAt: number | null): string | null;
   updateTodo(id: number, text: string, dueAt: number | null): string | null;
   deleteTodo(id: number): void;
-  ask(question: string): Promise<{ answer: string | null; error: string | null; from: number; to: number; items: number; txns: number }>;
+  // Ask AI's one chat, oldest first. It lives in memory only, until newAskChat or Inflow closes. Empty while Inflow is locked: from lockAskChat until
+  // authenticate succeeds. ask adds a question and ends when its answer is in the chat; it does nothing while locked or while another question waits.
+  askChat(): AskTurn[];
+  ask(question: string): Promise<void>;
+  newAskChat(): void;
+  lockAskChat(): void;
   mediaFor(itemId: number): MediaInfo[];
   // Base64 of the decrypted bytes; only for images and stickers up to 8 MB, otherwise it throws.
   readMedia(mediaId: number): string;
@@ -520,7 +595,7 @@ export interface InflowCoreApi {
   galleryBetween(fromMs: number, toMs: number): Array<{ uri: string; takenAt: number }>;
   attachReceipt(itemId: number, uri: string): void;
   categories(): { out: string[]; in: string[] };
-  // null = back to the category of a remembered person, else to the AI's choice.
+  // null = back to the category of a rule that fits it (ruleOn), else to the AI's choice.
   setCategory(txnId: number, category: string | null): void;
   // At most three, newest first; empty when there is nothing to ask. A payment that was answered or put away never comes back.
   moneyQuestions(): MoneyQuestion[];
@@ -530,12 +605,30 @@ export interface InflowCoreApi {
   // older ones that nobody sorted (no category, or only the AI's "Sent to people"). One the owner sorted by hand is never changed.
   // older is the number shown before the Yes. Null once saved; when it is no longer true nothing changes and the new number comes back to be shown.
   rememberPerson(txnId: number, older: number): number | null;
-  // The category Inflow uses for every payment to the person shown under this name (any upper or lower case), or null.
-  personRule(name: string): string | null;
-  // The payments the rule sorted move to the new category; the ones the owner sorted by hand stay. Does nothing without a rule.
-  changePersonRule(name: string, category: string): void;
-  // The payments it sorted stay as they are; the next ones are asked about again.
-  stopPersonRule(name: string): void;
+  // Newest first. They stay on the phone; the categories they give go where every category goes (Ask AI, reports, CSV).
+  categoryRules(): CategoryRule[];
+  // The categories Inflow always uses for payments to and money from the name shown (any upper or lower case); null for a name that can be anybody's.
+  nameRules(name: string): { out: string | null; in: string | null } | null;
+  // The category this payment gets back from a rule when the owner takes their own pick back, or null.
+  ruleOn(txnId: number): string | null;
+  // text: the name as shown, or the words as typed. error: why it cannot be a rule, in plain words.
+  ruleReach(kind: 'name' | 'words', text: string, direction: 'in' | 'out', category: string): RuleReach & { error: string | null };
+  // Makes the rule, or changes its category. older = the number of moves shown and wanted, null = only from now on. Null once saved; when the number is
+  // no longer true nothing changes and the new one comes back to be shown.
+  saveRule(kind: 'name' | 'words', text: string, direction: 'in' | 'out', category: string, older: number | null): number | null;
+  // The payments it sorted stay as they are.
+  deleteRule(kind: 'name' | 'words', pattern: string, direction: 'in' | 'out'): void;
+  // For a message's sheet; null when it is no SMS or email or has no sender. whole false: only Gmail's notification of an email is here, which is not read.
+  // maxChars: how much of each message goes to the AI to be read for stocks; usualChars: how much of any other does.
+  stockSender(itemId: number): (StockSender & { whole: boolean; maxChars: number; usualChars: number }) | null;
+  // The owner says this sender writes about their stocks: its messages are read for trades by the AI (like any SMS or email, kept senders never) and
+  // its money no longer comes into the ledger from the AI. takeOut = the number of payments shown and wanted out of the totals, null leaves them in.
+  // Null once saved; when the number is no longer true nothing changes and the new one comes back.
+  markStockSender(key: string, takeOut: number | null): number | null;
+  // Deletes what was read from its messages, puts the payments back in the totals and counts what was held; the messages stay and nothing goes to the AI again.
+  unmarkStockSender(key: string): void;
+  // at >= from and at < to, by the message's time, newest first.
+  stocks(from: number, to: number): StocksMonth;
   // "Not now".
   putAwayMoneyQuestion(txnId: number): void;
   // Newest period first.
@@ -620,6 +713,9 @@ export interface InflowCoreApi {
   setNexusAsk(on: boolean): void;
   nexusDebits(): boolean;
   setNexusDebits(on: boolean): void;
+  // AI hub alone may read money totals, bills, meetings and dated to-dos, when the owner asks Jarvis; off by default.
+  jarvisReads(): boolean;
+  setJarvisReads(on: boolean): void;
   addListener(event: 'onCaptured' | 'onSuggestions', listener: (e: { count: number }) => void): { remove(): void };
 }
 

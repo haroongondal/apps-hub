@@ -42,6 +42,15 @@ object Comeback {
   /** One close by the person outweighs every other end since they last switched Halo on, whichever came last. */
   fun closedByPerson(ends: List<ProcessEnd>, personOnAt: Long): Boolean = ends.any { it.byPerson && it.at >= personOnAt }
 
+  // Xiaomi's own clean-ups, by the words in the system's exit record. Seen on the phone: at lock with "user requested", from Recents with "other".
+  private val CLEAN_UPS = listOf("LockScreenClean", "OneKeyClean")
+
+  /** The clean-up that closed Halo, for the log; the rest of the record can name other apps. */
+  fun cleanUp(description: String?): String? = CLEAN_UPS.firstOrNull { description?.contains(it) == true }
+
+  /** "User requested" is also what the phone writes when it cleans up at lock, and that is not the person closing Halo. */
+  fun closeWasByPerson(userRequested: Boolean, description: String?): Boolean = userRequested && cleanUp(description) == null
+
   fun byPerson(s: RunState, now: Long): RunState = RunState(startedAt = s.startedAt, personOnAt = now)
 
   private fun step(wanted: Boolean, s: RunState, now: Long): ComebackStep {

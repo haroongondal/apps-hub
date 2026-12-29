@@ -127,6 +127,10 @@ class WhatForTest {
     return id
   }
 
+  /** "Change" on their page, then "Move N older" for as many as it says. */
+  private fun change(name: String, category: String) = CategoryRule(MoneyTotals.fold(name), category, t0).let { assertNull(whatFor.save(it, whatFor.reach(it).moves)) }
+  private fun stop(name: String) = whatFor.stop(whatFor.rule(name)!!)
+
   private fun sorted(id: Long) = store.get(id)!!.let { Triple(it.category, it.categorySet, it.byRule) }
   private val family = Triple("Family", true, true)
 
@@ -238,21 +242,20 @@ class WhatForTest {
     val byAi = pay("Example Person", "Rent", at = t0 - 20 * day)
     val answered = remembered("Example Person", "Food & dining")   // a slip of the finger
     val byHand = arrives("EXAMPLE PERSON", 9_000).also { store.setCategory(it, "Food & dining") }
-    whatFor.change("EXAMPLE PERSON", "Family")
+    assertEquals("the rule's two and the AI's one", 3, whatFor.reach(CategoryRule("example person", "Family", t0)).moves)
+    change("EXAMPLE PERSON", "Family")
     assertEquals(family, sorted(older))
     assertEquals(family, sorted(answered))
     assertEquals(Triple("Food & dining", true, false), sorted(byHand))
-    assertEquals(Triple("Rent", false, false), sorted(byAi))
+    assertEquals("counted before the tap, so it moves too", family, sorted(byAi))
     assertEquals(family, sorted(arrives("EXAMPLE PERSON", 8_000)))
     assertEquals(1, store.rules().size)
-    whatFor.change("Second Person", "Rent")   // nobody said Yes for them
-    assertNull(whatFor.rule("Second Person"))
   }
 
   @Test fun stopLeavesOldPaymentsAsTheyAreAndTheNextOneIsAskedAboutAgain() {
     val older = pay("Example Person", at = t0 - 2 * day)
     val answered = remembered("Example Person", "Family")
-    whatFor.stop("EXAMPLE PERSON")
+    stop("EXAMPLE PERSON")
     assertNull(whatFor.rule("Example Person"))
     val next = arrives("EXAMPLE PERSON", 9_000)
     assertEquals(Triple(null, false, false), sorted(next))
@@ -276,9 +279,9 @@ class WhatForTest {
       whatFor.answer(id, "Family")
       whatFor.remember(id, 0, t0 - min)
     }
-    assertEquals(emptyList<PersonRule>(), store.rules())
+    assertEquals(emptyList<CategoryRule>(), store.rules())
     // Not even with a rule under that name.
-    store.putRule(PersonRule("jazzcash", "Family", t0 - min))
+    store.putRule(CategoryRule("jazzcash", "Family", t0 - min))
     assertEquals(Triple(null, false, false), sorted(arrives("JAZZCASH", 9_000)))
   }
 
@@ -295,13 +298,13 @@ class WhatForTest {
       assertEquals(name, emptyList<Long>(), asked())
       whatFor.answer(id, "Family")
       whatFor.remember(id, 0, now)
-      assertEquals(name, emptyList<PersonRule>(), store.rules())
+      assertEquals(name, emptyList<CategoryRule>(), store.rules())
     }
   }
 
   @Test fun aGenericNameAlreadyRememberedSortsNothing() {
     for (name in generic) {
-      store.putRule(PersonRule(MoneyTotals.fold(name), "Family", now - 2 * day))
+      store.putRule(CategoryRule(MoneyTotals.fold(name), "Family", now - 2 * day))
       val id = pay(name, category = null)
       assertFalse(name, whatFor.sort(id))
       whatFor.sortWaiting()
@@ -372,7 +375,7 @@ class WhatForTest {
     val before = store.all()
     assertEquals(told + 1, whatFor.remember(id, told, t0))
     assertEquals(before, store.all())
-    assertEquals(emptyList<PersonRule>(), store.rules())
+    assertEquals(emptyList<CategoryRule>(), store.rules())
     assertNull(whatFor.remember(id, told + 1, t0))
     assertEquals(setOf(older, late, id), byRule())
   }
@@ -404,7 +407,7 @@ class WhatForTest {
     assertEquals(Triple("Family", true, false), sorted(b))
     ledger.editLabel(c, "example person")   // another spelling of the same person
     assertEquals(family, sorted(c))
-    whatFor.change("Example Person", "Education")
+    change("Example Person", "Education")
     assertEquals(listOf("Rent", "Family", "Education"), listOf(a, b, c).map { store.get(it)!!.category })
   }
 
@@ -412,19 +415,21 @@ class WhatForTest {
     remembered("Example Person", "Family")
     val id = arrives("EXAMPLE PERSON", 9_000)
     ledger.setOwnTransfer(id, true)
-    whatFor.change("Example Person", "Education")
+    change("Example Person", "Education")
     ledger.setOwnTransfer(id, false)
     assertEquals(Triple("Education", true, true), sorted(id))
     ledger.setOwnTransfer(id, true)
-    whatFor.stop("Example Person")
+    stop("Example Person")
     ledger.setOwnTransfer(id, false)
     assertEquals(Triple("Education", true, false), sorted(id))
   }
 
-  @Test fun changeMovesOnlyWhatTheRuleSorted() {
-    remembered("Example Person", "Family")
+  @Test fun changeOnlyFromNowOnLeavesEveryOlderPayment() {
+    val answered = remembered("Example Person", "Family")
     val late = pay("Example Person", at = t0 - 5 * day)   // older, named after the Yes: the rule never sorted it
-    whatFor.change("Example Person", "Education")
+    assertNull(whatFor.save(CategoryRule("example person", "Education", t0), null))
     assertEquals(Triple(Categories.TO_PEOPLE, false, false), sorted(late))
+    assertEquals(Triple("Family", true, false), sorted(answered))
+    assertEquals(Triple("Education", true, true), sorted(arrives("EXAMPLE PERSON", 9_000)))
   }
 }
