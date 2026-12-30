@@ -13,8 +13,8 @@ class ReelQualityTest {
   private fun photo(
     id: Long, dhash: Long = Random(id).nextLong(), w: Int = 300, h: Int = 200, lap: Float = 500f, mean: Float = 0.5f,
     spread: Float = 0.2f, vec: ByteArray = ByteArray(512).also { it[(id % 512).toInt()] = 100 }, takenAt: Long = id * day,
-    pixels: Long = 12_000_000,
-  ) = CleanupPhoto(id, vec, PhotoScores(dhash, mean, spread, lap, w, h), 1000, takenAt, pixels, "DCIM/Camera/")
+    pixels: Long = 12_000_000, print: Boolean = false,
+  ) = CleanupPhoto(id, vec, PhotoScores(dhash, mean, spread, lap, w, h, 0.5f), 1000, takenAt, pixels, "DCIM/Camera/", print)
 
   private fun flag(fs: List<ReelFlag>, id: Long) = fs.single { it.id == id }
 
@@ -23,6 +23,13 @@ class ReelQualityTest {
     val fs = reelFlags(listOf(photo(1, lap = BLUR_DEFAULT.toFloat() - 1f), photo(2, lap = BLUR_DEFAULT.toFloat() + 1f)))
     assertTrue(flag(fs, 1).blurry)
     assertFalse(flag(fs, 2).blurry)
+  }
+
+  @Test
+  fun aSoftPhotoOfAnOldPrintIsNotBlurryInAReel() {
+    val fs = reelFlags(listOf(photo(1, lap = 40f, print = true), photo(2, lap = 40f)))
+    assertFalse(flag(fs, 1).blurry)
+    assertTrue(flag(fs, 2).blurry)
   }
 
   @Test

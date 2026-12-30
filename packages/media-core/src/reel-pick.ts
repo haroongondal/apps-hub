@@ -2,7 +2,7 @@
 // (reel-redesign.md, section 4.6). Pure and seeded, so "Shuffle picks" is repeatable and the tests are exact.
 import { moments } from './reel-moments.ts';
 import {
-  cosine, hardExclude, NO_RULES, peopleScore, scoreContext, scorePhoto,
+  cosine, hardExclude, NO_RULES, peopleScore, REASON_COUNTED, scoreContext, scorePhoto,
   type LeftOutReason, type NeverRules, type ReelCandidate,
 } from './reel-score.ts';
 
@@ -215,25 +215,12 @@ export function swapPick(picks: string[], outgoing: string, incoming: string): s
   return picks.includes(incoming) ? picks : picks.map(u => (u === outgoing ? incoming : u));
 }
 
-export interface LeftOutSummary { documents: number; weak: number; yours: number }
-
-export function leftOutSummary(left: LeftOut[]): LeftOutSummary {
-  const out = { documents: 0, weak: 0, yours: 0 };
-  for (const l of left) {
-    if (l.reason === 'screenshot' || l.reason === 'document' || l.reason === 'graphic' || l.reason === 'own') out.documents++;
-    else if (l.reason === 'never-folder' || l.reason === 'never-kind' || l.reason === 'like-this') out.yours++;
-    else out.weak++;
-  }
-  return out;
-}
-
-// "Left out 12 receipts, screenshots and documents, 9 blurry or repeat photos and 3 you never pick." or null when none.
-export function leftOutText(s: LeftOutSummary): string | null {
-  const parts = [
-    s.documents ? `${s.documents} ${s.documents === 1 ? 'receipt, screenshot or document' : 'receipts, screenshots and documents'}` : '',
-    s.weak ? `${s.weak} blurry, small or repeat ${s.weak === 1 ? 'photo' : 'photos'}` : '',
-    s.yours ? `${s.yours} you never pick` : '',
-  ].filter(Boolean);
+// "Left out 2 screenshots, 1 meme or graphic and 3 you never pick." or null when none: each photo named as what it was.
+export function leftOutText(left: LeftOut[]): string | null {
+  const parts = [...new Set(Object.values(REASON_COUNTED))].flatMap(words => {
+    const n = left.filter(l => REASON_COUNTED[l.reason] === words).length;
+    return n ? [`${n} ${words[n === 1 ? 0 : 1]}`] : [];
+  });
   if (!parts.length) return null;
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
   return `Left out ${list}.`;

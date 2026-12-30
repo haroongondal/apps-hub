@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.Log
 import expo.modules.designmedia.core.BLUR_DEFAULT
 import expo.modules.designmedia.core.BLUR_MAX
 import expo.modules.designmedia.core.BLUR_MIN
@@ -17,10 +18,11 @@ import expo.modules.designmedia.core.CleanupStores
 import expo.modules.designmedia.core.LOOKALIKE_DEFAULT
 import expo.modules.designmedia.core.LOOKALIKE_STRICT
 import expo.modules.designmedia.core.PhotoIndexFile
-import expo.modules.designmedia.core.ReelPrompts
+import expo.modules.designmedia.core.PhotoRow
 import expo.modules.designmedia.core.TRASH_KEEP_MS
 import expo.modules.designmedia.core.cleanupGroups
 import expo.modules.designmedia.core.galleryImageId
+import expo.modules.designmedia.core.maybePrints
 import expo.modules.designmedia.core.reelFlags
 import expo.modules.designmedia.core.recentEntries
 import expo.modules.kotlin.exception.CodedException
@@ -48,14 +50,7 @@ object CleanupTool {
   fun groups(ctx: Context, options: Map<String, Any?>?): Map<String, Any> {
     val rows = PhotoIndexFile.read(File(ctx.filesDir, "photo-index.bin"))
     val meta = gallery(ctx)
-    // Joining against live rows drops photos already trashed or deleted since the last scan.
-    // Only a soft photo can be taken for a blurry one, so only those are checked for being a photo of an old print.
-    val soft = rows.filter { it.scores.laplacian < BLUR_MAX }
-    val vectors = if (soft.isEmpty()) null else runCatching { ReelCandidates.prompts(ctx) }.getOrNull()
-    val prints = if (vectors == null) emptySet() else soft.filter { ReelPrompts.isPrint(ReelPrompts.photoUnit(it.vec), vectors) }.mapTo(HashSet()) { it.key.id }
-    val photos = rows.mapNotNull { r ->
-      meta[r.key.id]?.let { CleanupPhoto(r.key.id, r.vec, r.scores, it.bytes, it.takenAt, it.pixels, it.path, r.key.id in prints) }
-    }
+    val photos = photos(ctx, rows, meta)
     val dismissed = dismissals(ctx).all().mapNotNullTo(HashSet()) { (wire, id) -> kindOf(wire)?.let { it to id } }
     val opts = CleanupOptions(
       (options?.get("blurThreshold") as? Number)?.toDouble() ?: BLUR_DEFAULT,
@@ -75,16 +70,21 @@ object CleanupTool {
     )
   }
 
+  // Joining against live rows drops photos already trashed or deleted since the last scan.
+  private fun photos(ctx: Context, rows: List<PhotoRow>, live: Map<Long, Meta>): List<CleanupPhoto> {
+    val vectors = runCatching { ReelCandidates.prompts(ctx) }.onFailure { Log.w("CleanupTool", "print check: ${it.javaClass.simpleName}") }.getOrNull()
+    val prints = maybePrints(rows, vectors)
+    return rows.mapNotNull { r ->
+      live[r.key.id]?.let { CleanupPhoto(r.key.id, r.vec, r.scores, it.bytes, it.takenAt, it.pixels, it.path, r.key.id in prints) }
+    }
+  }
+
   // For the reel: the Clean up verdict on each asked-for photo, judged against the whole indexed gallery so a twin
   // elsewhere still counts. Photos not in the index are left out of the answer (the reel keeps them).
   fun reelQuality(ctx: Context, uris: List<String>): List<Map<String, Any?>> {
     val want = uris.mapNotNull { idOf(it) }.toSet()
     if (want.isEmpty()) return emptyList()
-    val rows = PhotoIndexFile.read(File(ctx.filesDir, "photo-index.bin"))
-    val meta = gallery(ctx)
-    val photos = rows.mapNotNull { r ->
-      meta[r.key.id]?.let { CleanupPhoto(r.key.id, r.vec, r.scores, it.bytes, it.takenAt, it.pixels, it.path) }
-    }
+    val photos = photos(ctx, PhotoIndexFile.read(File(ctx.filesDir, "photo-index.bin")), gallery(ctx))
     return reelFlags(photos).filter { it.id in want }.map {
       mapOf("uri" to uriOf(it.id), "blurry" to it.blurry, "dark" to it.dark, "group" to it.group, "best" to it.best)
     }

@@ -162,7 +162,8 @@ the same days is instant. Nothing is added to `photo-index.bin`, so no forced re
 - Shorter side under 540 px (stickers, thumbnails, forwarded previews).
 - `docLike` ≥ 0.60, or (paper ratio ≥ 0.45 and colourfulness < 15 and text rhythm high) when CLIP is missing. A photo
   with a face counts as a document only when text covers it, so photos left out as documents are looked at for faces.
-- Clean up says blurry (below 132.1) or dark/blown (existing rule).
+- Clean up says blurry or dark/blown (existing rule, `isBlurry` in `core/Cleanup.kt`).
+- CLIP says a screen, but only when the camera did not take the photo: a camera photo is never a screenshot.
 - Any rule the owner set with "never pick" (section 4.7).
 - The back-off stays. If the hard excludes leave fewer photos than the reel needs, the screen does **not** quietly
   add them back. It says "Only 5 good photos from these days. Add more days or pick photos yourself." and offers
@@ -207,7 +208,7 @@ with tests.
 
 ### 4.7 The owner's controls
 - The picks grid shows the photos in reel order with a small number on each, plus a "Left out" row:
-  "12 receipts, screenshots and documents, 9 blurry or repeat photos. Show".
+  "7 screenshots, 5 receipts or documents, 9 blurry photos. Show". Each reason is counted under its own name.
 - Tapping a pick opens a `Sheet` with:
   - **Swap**: the next 6 best photos from the same moment, one tap to swap;
   - **Remove from this reel**;
@@ -399,7 +400,7 @@ Then:
 
 ### 6.3 Copy (examples, sentence case)
 - "Only 5 good photos from these days. Add more days or pick photos yourself."
-- "Left out 12 receipts, screenshots and documents and 9 blurry or repeat photos."
+- "Left out 7 screenshots, 5 receipts or documents and 9 blurry photos."
 - "Looks like a receipt." / "Screenshot." / "Blurry."
 - "This song has no steady beat, so photos change at an even pace."
 - "The preview couldn't play. The reel can still be made." (with a storyboard of thumbnails as the fallback)

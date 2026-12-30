@@ -62,6 +62,36 @@ fun laplacianVar(g: ByteArray, w: Int, h: Int): Double {
   return (m * t2 - t1 * t1).toDouble() / (m * m).toDouble()
 }
 
+// How fine the edges are, whatever their contrast (ref.py edge_fineness): a photo out of focus has only wide edges and
+// scores low, while a plain background or a dark picture does not lower it. A blank picture has no edge to judge: infinite.
+// Read at this size and at half of it, and the finer one counts. A picture kept at its own size shows the camera's softness, and a
+// sharp edge between two pixels looks soft: both are gone at half the size, a photo out of focus is still soft.
+fun edgeFineness(g: ByteArray, w: Int, h: Int): Double = maxOf(finenessAt(g, w, h), finenessAt(halved(g, w, h), w / 2, h / 2))
+
+private fun halved(g: ByteArray, w: Int, h: Int): ByteArray {
+  val hw = w / 2
+  return ByteArray(hw * (h / 2)) {
+    val i = it / hw * 2 * w + it % hw * 2
+    (((g[i].toInt() and 255) + (g[i + 1].toInt() and 255) + (g[i + w].toInt() and 255) + (g[i + w + 1].toInt() and 255) + 2) shr 2).toByte()
+  }
+}
+
+private fun finenessAt(g: ByteArray, w: Int, h: Int): Double {
+  var lap = 0L
+  var grad = 0L
+  for (y in 1 until h - 1) for (x in 1 until w - 1) {
+    val i = y * w + x
+    val up = g[i - w].toInt() and 255
+    val down = g[i + w].toInt() and 255
+    val left = g[i - 1].toInt() and 255
+    val right = g[i + 1].toInt() and 255
+    val o = up + down + left + right - 4 * (g[i].toInt() and 255)
+    lap += o * o
+    grad += (right - left) * (right - left) + (down - up) * (down - up)
+  }
+  return if (grad == 0L) Double.POSITIVE_INFINITY else 4.0 * lap / grad
+}
+
 // Spec: same aspect ratio within 2 %.
 fun aspectClose(w1: Int, h1: Int, w2: Int, h2: Int, tol: Double = 0.02): Boolean {
   val r1 = w1.toDouble() / h1
@@ -76,10 +106,14 @@ fun thumb512Size(w: Int, h: Int): Pair<Int, Int> {
   return maxOf(1, (w * 1024 + long) / (2 * long)) to maxOf(1, (h * 1024 + long) / (2 * long))
 }
 
-data class PhotoScores(val dhash: Long, val mean: Float, val spread: Float, val laplacian: Float, val width: Int, val height: Int)
+data class PhotoScores(val dhash: Long, val mean: Float, val spread: Float, val laplacian: Float, val width: Int, val height: Int, val fineness: Float)
 
-fun scoresOf(argb: IntArray, w: Int, h: Int): PhotoScores {
-  val g = grey(argb)
+// The scores of a loaded thumbnail; `shrink` gives its pixels at another size and is only asked when it is over 512 px.
+fun scoresOf(argb: IntArray, loadedW: Int, loadedH: Int, shrink: (Int, Int) -> IntArray): PhotoScores {
+  // Before the shrink to 512, which softens every edge.
+  val fineness = edgeFineness(grey(argb), loadedW, loadedH)
+  val (w, h) = thumb512Size(loadedW, loadedH)
+  val g = grey(if (w == loadedW && h == loadedH) argb else shrink(w, h))
   val b = brightness(g)
-  return PhotoScores(dhash(g, w, h), b[0].toFloat(), b[1].toFloat(), laplacianVar(g, w, h).toFloat(), w, h)
+  return PhotoScores(dhash(g, w, h), b[0].toFloat(), b[1].toFloat(), laplacianVar(g, w, h).toFloat(), w, h, fineness.toFloat())
 }
