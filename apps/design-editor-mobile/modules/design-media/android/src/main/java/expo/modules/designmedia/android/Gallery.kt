@@ -10,7 +10,6 @@ import expo.modules.designmedia.core.PhotoScores
 import expo.modules.designmedia.core.clipTensor
 import expo.modules.designmedia.core.indexStamp
 import expo.modules.designmedia.core.scoresOf
-import expo.modules.designmedia.core.thumb512Size
 
 object Gallery {
   private val IMAGES = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -48,17 +47,16 @@ object Gallery {
     null
   }
 
+  private fun pixels(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+
   // R2: a second, 512 px thumbnail for the Clean up scores, resized like the Phase 0 bench; the CLIP tensor above stays on the 256 px one (R1).
   // Null when the photo is gone or unreadable, like tensor.
   fun scores(ctx: Context, id: Long): PhotoScores? = try {
     val loaded = ctx.contentResolver.loadThumbnail(ContentUris.withAppendedId(IMAGES, id), Size(512, 512), null)
     try {
-      val (w, h) = thumb512Size(loaded.width, loaded.height)
-      val bmp = if (w != loaded.width || h != loaded.height) Bitmap.createScaledBitmap(loaded, w, h, true) else loaded
-      try {
-        scoresOf(IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }, w, h)
-      } finally {
-        bmp.recycle()
+      scoresOf(pixels(loaded), loaded.width, loaded.height) { w, h ->
+        val small = Bitmap.createScaledBitmap(loaded, w, h, true)
+        try { pixels(small) } finally { small.recycle() }
       }
     } finally {
       loaded.recycle()

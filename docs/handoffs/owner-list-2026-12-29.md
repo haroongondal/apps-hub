@@ -176,7 +176,7 @@ Into `bl/base`, in this order: bl/nexus, bl/nexus-memory, up3/nexus-minutes; bl/
 
 ## Owner's go, 2026-12-29, 22:45 (before leaving)
 
-- "Yes, all apps": when every review and test has passed, push, merge and release Halo, Deputy, AI hub, Inflow, Nexus, Store, Clipboard, Design Editor, HomeNet and Strongroom without asking again. Not
+- (Still holds on 2026-12-30.) "Yes, all apps": when every review and test has passed, push, merge and release Halo, Deputy, AI hub, Inflow, Nexus, Store, Clipboard, Design Editor, HomeNet and Strongroom without asking again. Not
   covered: the Chrome extension, the release tool branch up3/release-fresh-js, version of anything else.
 - The phone stays on the cable, awake and unlocked. Never let it lock: nobody can unlock it. Fingerprint checks wait for the owner (about 5 minutes).
 - Done by the owner: Halo's Notch on; "Clear cache when device is locked" set to Never; signed in to the broker app, whose page names are read (private file `bl-run/private/broker-app-pages.md`).
@@ -188,13 +188,19 @@ Xiaomi's Screenshot app adds itself to the accessibility list for every screensh
 (`closeAccessibility`). It is not the cause. What remains: a forced stop by HyperOS's clean-up after locking, after which Android drops the service; proven for Clipboard on 23 December, likely for Halo. The owner has now
 switched that clean-up off. Halo's new watch says it at once if it happens again.
 
-## Current state and exact next step (2026-12-30, 05:35)
+## Current state and exact next step (2026-12-30, 08:40)
 
-**Everything of batches one to four is merged and in the Store**, main 98cd9df77 (haroongondal/apps-hub#173 to #177): Halo 18, Deputy 27, AI hub 16, Inflow 32, Nexus 48, Strongroom 27, Store 31, Clipboard 16, HomeNet 22 (read the exact
-numbers in `up-run/phone-tools/lead/man.sh bl-now`). Not released: Design Editor, Strongroom for Chrome.
+**Batches one to five are merged**, main f81359bad (haroongondal/apps-hub#173 to #178). In the Store: Halo 19, Deputy 27, AI hub 17, Inflow 33, Nexus 49, Strongroom 27, Store 31, Clipboard 16, HomeNet 22 (all published, checked 06:14).
+The phone's place in coord is released: claim it again first. Not released: Design Editor, Strongroom for Chrome.
 
-**On the phone:** Halo 18, Store 31, Clipboard 16, Inflow 32. **Still to install, blocked by the phone's Wi-Fi** (since about 05:00 it loses every packet above 1,000 bytes, also to the router; the Mac loses none; no VPN; measured 05:30): Strongroom, Deputy, AI hub, Nexus.
-The owner was asked to switch Wi-Fi off and on, or to allow it. Test it with `ping -s 1400` from the phone to the router. Then `bl-run/upd-idle.sh NAME PACKAGE VERSION`, one after another; close Xiaomi's "Passed security tests" page with Back in between.
+**On the phone:** Halo 18, Store 31, Clipboard 16, Inflow 32. **Still to install:** Deputy 27, AI hub 17, Nexus 49, Inflow 33, Halo 19, Strongroom 27 (Deputy before AI hub).
+**Blocked by the phone's Wi-Fi, not solved.** Since about 05:00 on 2026-12-30 it loses 20 to 50% of small and all large packets. Switching Wi-Fi off and on (08:36, with the owner's yes) helped for one measurement (0% loss with 1,400 bytes), a minute later it was
+100% again, three times. No VPN tunnel. The signal is good (-55), 2.4 GHz channel 11; the Mac loses nothing and is on channel 1, so they are likely on different access points (same address range; whether the network name is the same could not be read).
+The owner was asked to join the phone to the Wi-Fi the Mac uses. Test with `adb shell ping -c 20 -s 1400 1.1.1.1`, twice, a minute apart, before you believe it.
+
+**Exact next step:** ask whether the phone is on the other Wi-Fi and measure; when it holds: `coord claim device:<ro.serialno>`; check that `up-run/phone-tools/lead/alive.txt` is younger than 20 s (the old chat's `helpers.sh` may still keep the screen awake; start it only if not, in the background); then in `bl-run`, one after another and in the background:
+`./upd-idle.sh "Deputy" com.haroon.deputy 27`, `"AI hub" com.haroon.aihub 17`, `"Nexus" com.haroon.pdfeditor 49`, `"Inflow" com.haroon.inflow 33`, `"Halo" com.haroon.halo 19`, `"Strongroom" com.haroon.strongroom 27`. Close Xiaomi's "Passed security tests" page with Back in between
+(`ph lead com.miui.global.packageinstaller back`), and check afterwards that Halo, Deputy and Clipboard are still in the accessibility list.
 
 **Then on the phone, in this order**
 1. Nexus: Ask opens complete (header, switch, hints), from the tab, from Jarvis, from the widget; Back asks in New CV and Memories; `briefs/phone-nexus.md` point 5 again; a vitamin line says Health; long title two lines.
@@ -205,14 +211,14 @@ The owner was asked to switch Wi-Fi off and on, or to allow it. Test it with `pi
 5. Strongroom with the owner's finger: on a change form show the current password, type a new one, save: the username is no password; a sign-up in Chrome gets a suggestion and is saved.
 6. Not tested yet from batch one: Halo's battery alarm (needs a locked screen), designed always-on faces (need Design Editor).
 
-**Running without the phone:** `bl/small-fixes` (worktree `bl-jarvis`, from bl/base): small faults from the phone checks. Merge only with `bl-run/merge.sh` (every check green), gates with `bl-run/gate.sh NAME apps...`, releases with `bl-run/release.sh`.
+**No agent is running, nothing is unmerged, every worktree is clean.** The owner's last "Yes, do it" was for the Wi-Fi only, not for publishing the Chrome extension. The small faults (#178) also need a look there: 400 characters in Jarvis, airplane mode, no Jarvis entry in Recents, Money keeps its place, Edit idea asks, today's date in Halo's themes. Merge only with `bl-run/merge.sh` (every check green), gates with `bl-run/gate.sh NAME apps...`, releases with `bl-run/release.sh`.
 
-**Waiting for others:** Design Editor needs a cleared head of `up3/design-photos` from the session "Photo fix on up3/design-photos", which waits for the owner's word about "Blurry"; main moved to 98cd9df77 since its joint run.
+**Waiting for others:** Design Editor needs a cleared head of `up3/design-photos` from the session "Photo fix on up3/design-photos", which waits for the owner's word about "Blurry"; main moved to f81359bad since its joint run (nothing of Design Editor changed, but `packages/ui` did).
 
 **Waiting for the owner:** publish Strongroom for Chrome 2.1.0 (Web Store sign-in with `node tools/webstore/get-refresh-token.mjs`, and a yes; security fixes, most urgent); mark the stock sender in Inflow; too long questions to Gemini or not (recommended: not);
 the extension's menu shows that logins exist (recommended: leave); up3/release-fresh-js.
 
-**Small findings, open:** Halo's theme previews show the real time with a sample date; a gallery row with two themes draws them wider; nothing in Inflow marks a reminded bill as paid; Markdown with thousands of unclosed `**` is slow to read; the extension's redrawn eye button;
-Nexus's Edit idea and rename sheets close without asking.
+**Small findings, open:** Inflow's Home still jumps to the top after a sub-page (needs `onScroll` on the shared `Screen`); nothing in Inflow marks a reminded bill as paid; Markdown with thousands of unclosed `**` is slow to read; the extension's redrawn eye button;
+Nexus's Tags sheet closes without asking.
 
 **Later:** mixed answers in Jarvis, battery phases 2 to 4.

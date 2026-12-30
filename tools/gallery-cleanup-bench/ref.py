@@ -3,7 +3,7 @@
 usage: ref.py   (self-check against the committed fixtures in packages/media-core/fixtures/gallery-cleanup)
 Phase 2.1 runs these in Kotlin on the bitmap from ContentResolver.loadThumbnail, so every function
 starts from RGB (or grey) pixels already at thumbnail size; no file decoding is part of a recipe.
-Importable: grey, dhash, hamming, brightness, laplacian_var, thumb512, aspect_close.
+Importable: grey, dhash, hamming, brightness, laplacian_var, edge_fineness, fineness_at, thumb512, aspect_close.
 
 grey(rgb uint8 [h,w,3]) -> uint8 [h,w]: Pillow's convert("L"), integer only:
   (19595 R + 38470 G + 7471 B + 32768) >> 16   (0.299/0.587/0.114 in 16-bit fixed point; the sum never
@@ -28,6 +28,12 @@ laplacian_var(g) -> float: 3x3 kernel [[0,1,0],[1,-4,1],[0,1,0]] over g as integ
   var = (m*t2 - t1^2) / m^2. The outputs are exact integers; Kotlin matches to 1e-9 relative (m*t2 can
   pass 2^53, so a double division is not bit-identical). Use the same thumbnail size as the threshold
   was tuned on: the score depends on resolution.
+edge_fineness(g) -> float: how fine the edges are, whatever their contrast: the higher of fineness_at(g) and fineness_at(half), where half is
+  g at half the size, each pixel (a + b + c + d + 2) >> 2 of a 2x2 block (an odd last row or column is dropped).
+fineness_at(g) -> float: over the same inner pixels as laplacian_var, with o its output, gx = right - left and gy = below - above
+  (integers): 4 * sum(o^2) / sum(gx^2 + gy^2). Small when every edge is wide (blur); inf when there is no gradient at all, so a blank
+  image never counts as blurred. Take edge_fineness on the thumbnail as the phone loads it, before the shrink to 512 px: that shrink is
+  bilinear and softens every edge.
 thumb512(img, resample) -> RGB PIL image: longest side 512, never upscaled (smaller images only get
   converted to RGB); short side floor(side * 512 / long + 0.5), at least 1. Used by the tuning scripts
   to stand in for the device thumbnail.
@@ -81,6 +87,22 @@ def laplacian_var(g):
     return (m * t2 - t1 * t1) / (m * m)  # Python int / int is correctly rounded
 
 
+def edge_fineness(g):
+    v = g.astype(np.int64)[:g.shape[0] // 2 * 2, :g.shape[1] // 2 * 2]
+    half = (v[::2, ::2] + v[::2, 1::2] + v[1::2, ::2] + v[1::2, 1::2] + 2) >> 2
+    return max(fineness_at(g), fineness_at(half))
+
+
+def fineness_at(g):
+    v = g.astype(np.int64)
+    if v.shape[0] < 3 or v.shape[1] < 3:
+        return float("inf")
+    o = v[:-2, 1:-1] + v[2:, 1:-1] + v[1:-1, :-2] + v[1:-1, 2:] - 4 * v[1:-1, 1:-1]
+    gx, gy = v[1:-1, 2:] - v[1:-1, :-2], v[2:, 1:-1] - v[:-2, 1:-1]
+    grad = int((gx * gx + gy * gy).sum())
+    return 4 * int((o * o).sum()) / grad if grad else float("inf")
+
+
 def thumb512(img, resample):
     img = img.convert("RGB")
     long_side = max(img.size)
@@ -116,11 +138,12 @@ def main():
     print(f"hamming noisy/half={half} noisy/other={other} noisy/blur={hamming(d['noisy'], d['blur'])}")
     assert half <= 4 and aspect_close(300, 200, 150, 100), half
     assert other > 4, other
-    assert laplacian_var(px["blur"]) < laplacian_var(px["noisy"])
+    assert laplacian_var(px["blur"]) < laplacian_var(px["noisy"]) and edge_fineness(px["blur"]) < edge_fineness(px["noisy"])
     assert d["flat"] == 0 and laplacian_var(px["flat"]) == 0.0
     assert brightness(px["dark"])[0] < 0.08 and brightness(px["blown"])[0] > 0.92
     for k, c in cases["cases"].items():
         assert f"{d[k]:016x}" == c["dhash"] and brightness(px[k]) == tuple(c["brightness"]) and repr(laplacian_var(px[k])) == c["laplacian_var"], k
+        assert repr(edge_fineness(px[k])) == c["edge_fineness"], k
     print("self-check ok")
 
 

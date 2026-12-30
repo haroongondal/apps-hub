@@ -19,6 +19,8 @@ import org.junit.Test
 class CleanupScoresTest {
   private val cases = Json.parseToJsonElement(fixtureText("gallery-cleanup/cases.json")).jsonObject
 
+  private val noShrink = { _: Int, _: Int -> error("512 px or less is not shrunk") }
+
   private class Img(val argb: IntArray, val w: Int, val h: Int)
 
   // ImageIO is on the test JVM but not on the android.jar compile classpath, so call it by reflection.
@@ -54,6 +56,8 @@ class CleanupScoresTest {
       assertTrue("$name spread", close(got[1], b[1], 1e-12))
       val lap = o.getValue("laplacian_var").jsonPrimitive.content.toDouble()
       assertTrue("$name laplacian ${laplacianVar(g, img.w, img.h)} vs $lap", close(laplacianVar(g, img.w, img.h), lap, 1e-9))
+      val fine = o.getValue("edge_fineness").jsonPrimitive.content.let { if (it == "inf") Double.POSITIVE_INFINITY else it.toDouble() }
+      assertEquals("$name fineness", fine, edgeFineness(g, img.w, img.h), fine * 1e-12)
     }
   }
 
@@ -95,20 +99,21 @@ class CleanupScoresTest {
   fun scoresOfStoresFloatsAndInputSize() {
     val img = read("noisy.png")
     val g = grey(img.argb)
-    val s = scoresOf(img.argb, img.w, img.h)
+    val s = scoresOf(img.argb, img.w, img.h, noShrink)
     assertEquals(dhash(g, img.w, img.h), s.dhash)
     assertEquals(brightness(g)[0].toFloat(), s.mean, 0f)
     assertEquals(brightness(g)[1].toFloat(), s.spread, 0f)
     assertEquals(laplacianVar(g, img.w, img.h).toFloat(), s.laplacian, 0f)
     assertEquals(300, s.width)
     assertEquals(200, s.height)
+    assertEquals(edgeFineness(g, img.w, img.h).toFloat(), s.fineness, 0f)
   }
 
   @Test
   fun tinyImagesDoNotCrash() {
-    val s = scoresOf(intArrayOf(0xFF102030.toInt()), 1, 1)
+    val s = scoresOf(intArrayOf(0xFF102030.toInt()), 1, 1, noShrink)
     assertEquals(0f, s.laplacian, 0f)
     assertEquals(0L, s.dhash)
-    assertEquals(0f, scoresOf(IntArray(6), 2, 3).laplacian, 0f)
+    assertEquals(0f, scoresOf(IntArray(6), 2, 3, noShrink).laplacian, 0f)
   }
 }

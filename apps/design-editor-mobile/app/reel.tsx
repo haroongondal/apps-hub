@@ -1,5 +1,5 @@
 import {
-  audioSourceFrom, cleanupLinks, defaultTitle, folderName, folderOf, fromRaw, leftOutSummary, leftOutText, lookKind, mergeOrder, movePick, needFaces,
+  audioSourceFrom, cleanupLinks, defaultTitle, folderName, folderOf, fromRaw, leftOutText, lookKind, mergeOrder, movePick, needFaces,
   neverFolder, neverKind, neverLike, parseReelQuery, pickFor, planReel, PRESETS, REASON_TEXT, reelPhotos, rulesOf,
   swapChoices, swapPick, windowText, withFaces, EMPTY_PREFS, dayCountsFrom, suggestReelsFromDays,
   anotherVersion, beatGridFrom, beatLine, keptPicks, NEXT_PRESET, scoreContext, storyboard, tileLabel, whyPicked,
@@ -314,7 +314,7 @@ export default function MakeAReel() {
 
   const output = job?.state === 'done' ? job.outputs[0] : undefined;
   const busy = !!job && isBusy(job);
-  const summary = picked ? leftOutText(leftOutSummary(picked.leftOut)) : null;
+  const summary = picked ? leftOutText(picked.leftOut) : null;
   const sheetPhoto = sheetFor ? byUri.get(sheetFor) : undefined;
   const sheetIndex = sheetFor ? picks.indexOf(sheetFor) : -1;
   const sheetEdit: PhotoEdit = (sheetFor && edits[sheetFor]) || {};

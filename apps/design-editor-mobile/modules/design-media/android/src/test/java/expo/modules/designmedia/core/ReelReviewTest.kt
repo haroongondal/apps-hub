@@ -160,6 +160,13 @@ class ReelReviewTest {
     assertTrue(src.contains("reel-signals-2.txt"))
   }
 
+  // A soft photo of an old print is not blurry in a reel either: both answers must come from the same photos, print check included.
+  @Test fun aReelAndCleanUpJudgeTheSamePhotos() {
+    val src = File(moduleDir(), "src/main/java/expo/modules/designmedia/android/CleanupTool.kt").readText()
+    assertEquals("photos are put together in one place", 1, Regex("\\bCleanupPhoto\\(").findAll(src).count())
+    assertEquals("for the groups and for the reel", 2, Regex("= photos\\(ctx, ").findAll(src).count())
+  }
+
   // fixtures.dir is packages/media-core/fixtures; the module sits under apps/ from the same repository root.
   private fun moduleDir(): File {
     var root: File? = File(System.getProperty("fixtures.dir")).absoluteFile

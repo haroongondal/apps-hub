@@ -3,7 +3,7 @@
 import { windowText, type ReelQuery } from './reel.ts';
 import { pickReel, type LeftOut, type Picked } from './reel-pick.ts';
 import { BEAT_CONFIDENCE, coverSize, FACE_MARGIN, inArea, PRESETS, reelPhotoCount, SIZES, TITLE_MAX, unionBox, type BeatGrid, type ReelLength, type ReelPhoto, type ReelPreset } from './reel-plan.ts';
-import { hardExclude, vecFromBase64, type Box, type NeverRules, type ReelCandidate } from './reel-score.ts';
+import { hardExclude, REASON_COUNTED, vecFromBase64, type Box, type NeverRules, type ReelCandidate } from './reel-score.ts';
 
 // What design-media's reelCandidates returns (RawReelCandidate in modules/design-media/src/index.ts).
 export interface RawCandidate {
@@ -158,16 +158,12 @@ export type ReelCleanupKind = 'screenshots' | 'blurry' | 'dark' | 'lookalikes';
 export interface CleanupLink { kind: ReelCleanupKind; count: number; title: string; subtitle: string }
 
 const CLEANUP_OF: Partial<Record<LeftOut['reason'], ReelCleanupKind>> = { screenshot: 'screenshots', blurry: 'blurry', dark: 'dark', repeat: 'lookalikes' };
-const CLEANUP_WORDS: Record<ReelCleanupKind, [string, string]> = {
-  screenshots: ['screenshot', 'screenshots'], blurry: ['blurry photo', 'blurry photos'], dark: ['too dark or bright photo', 'too dark or bright photos'],
-  lookalikes: ['repeat photo', 'repeat photos'],
-};
 
 export function cleanupLinks(left: LeftOut[]): CleanupLink[] {
-  const counts = new Map<ReelCleanupKind, number>();
-  for (const l of left) { const k = CLEANUP_OF[l.reason]; if (k) counts.set(k, (counts.get(k) ?? 0) + 1); }
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([kind, count]) => ({
-    kind, count, title: `${count} ${CLEANUP_WORDS[kind][count === 1 ? 0 : 1]}`, subtitle: 'Clean them up in Photos',
+  const counts = new Map<LeftOut['reason'], number>();
+  for (const l of left) if (CLEANUP_OF[l.reason]) counts.set(l.reason, (counts.get(l.reason) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({
+    kind: CLEANUP_OF[reason]!, count, title: `${count} ${REASON_COUNTED[reason][count === 1 ? 0 : 1]}`, subtitle: 'Clean them up in Photos',
   }));
 }
 

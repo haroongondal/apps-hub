@@ -11,18 +11,18 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script dir
-from ref import aspect_close, brightness, dhash, grey, hamming, laplacian_var  # noqa: E402
+from ref import aspect_close, brightness, dhash, edge_fineness, grey, hamming, laplacian_var  # noqa: E402
 
 README = """Made by tools/gallery-cleanup-bench/fixtures.py (do not edit by hand).
 Command: fixtures.py packages/media-core/fixtures/gallery-cleanup   (run with the pinned requirements.txt)
 Maths: tools/gallery-cleanup-bench/ref.py (docstring: the exact recipe of grey, dhash, brightness,
-laplacian_var, aspect_close). numpy 2.5.4, Pillow 13.0.0. Self-check: python -I ref.py.
+laplacian_var, edge_fineness, aspect_close). numpy 2.5.4, Pillow 13.0.0. Self-check: python -I ref.py.
 All images are seeded synthetic RGB (ref-style shapes, gradient, Gaussian noise), no photos.
 
 cases.json: per case file, w, h, grey_sha256 (sha256 of the row-major uint8 grey bytes), dhash (16 hex
-chars, bit 63 = row 0 pair 0), brightness [mean, spread] and laplacian_var (repr of the float64);
+chars, bit 63 = row 0 pair 0), brightness [mean, spread], laplacian_var and edge_fineness (repr of the float64);
 "pairs": hamming of the dhashes; "aspect": aspect_close inputs and result. Floats are exact for the
-Python recipe; Kotlin matches to 1e-12 (brightness) and 1e-9 (laplacian_var) relative, dhash exactly.
+Python recipe; Kotlin matches to 1e-12 (brightness, edge_fineness) and 1e-9 (laplacian_var) relative, dhash exactly.
 - noisy   300x200  structure plus noise sigma 6, the base of the pairs.
 - half    150x100  noisy resized 50% with Pillow LANCZOS: AC-3 look-alike, Hamming must stay <= 4.
 - blur    300x200  noisy through Pillow GaussianBlur(2): Laplacian variance must drop.
@@ -72,7 +72,7 @@ def main(out):
         cases[k] = {"file": f"{k}.png", "w": rgb.shape[1], "h": rgb.shape[0],
                     "grey_sha256": __import__("hashlib").sha256(g[k].tobytes()).hexdigest(),
                     "dhash": f"{d[k]:016x}", "brightness": list(brightness(g[k])),
-                    "laplacian_var": repr(laplacian_var(g[k]))}
+                    "laplacian_var": repr(laplacian_var(g[k])), "edge_fineness": repr(edge_fineness(g[k]))}
     g["odd"].tofile(os.path.join(out, "odd.u8"))
     pairs = [{"a": a, "b": b, "hamming": hamming(d[a], d[b]),
               "aspect_close": aspect_close(cases[a]["w"], cases[a]["h"], cases[b]["w"], cases[b]["h"])}

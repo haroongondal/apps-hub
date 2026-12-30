@@ -13,8 +13,8 @@ class CleanupTest {
   private fun photo(
     id: Long, dhash: Long = Random(id).nextLong(), w: Int = 300, h: Int = 200, lap: Float = 500f,
     mean: Float = 0.5f, spread: Float = 0.2f, vec: ByteArray = oneHot(id), bytes: Long = 1000, takenAt: Long = id * day,
-    pixels: Long = 12_000_000, path: String? = "DCIM/Camera/",
-  ) = CleanupPhoto(id, vec, PhotoScores(dhash, mean, spread, lap, w, h), bytes, takenAt, pixels, path)
+    pixels: Long = 12_000_000, path: String? = "DCIM/Camera/", fineness: Float = 0.5f,
+  ) = CleanupPhoto(id, vec, PhotoScores(dhash, mean, spread, lap, w, h, fineness), bytes, takenAt, pixels, path, print = false)
 
   private fun oneHot(id: Long) = ByteArray(512).also { it[(id % 512).toInt()] = 100 }
   private fun vec2(a: Int, b: Int) = ByteArray(512).also { it[0] = a.toByte(); it[1] = b.toByte() }
@@ -236,8 +236,8 @@ class CleanupTest {
     fun add(dhash: Long, vec: ByteArray, w: Int, h: Int) {
       if (ps.size == 10_000) return
       ps += CleanupPhoto(
-        ps.size + 1L, vec, PhotoScores(dhash, rnd.nextFloat(), rnd.nextFloat() * 0.3f, rnd.nextFloat() * 2000f, w, h),
-        1_000_000L + rnd.nextInt(5_000_000), t, 12_000_000L, if (rnd.nextInt(100) < 5) "Pictures/Screenshots/" else "DCIM/Camera/",
+        ps.size + 1L, vec, PhotoScores(dhash, rnd.nextFloat(), rnd.nextFloat() * 0.3f, rnd.nextFloat() * 2000f, w, h, rnd.nextFloat() * 4f),
+        1_000_000L + rnd.nextInt(5_000_000), t, 12_000_000L, if (rnd.nextInt(100) < 5) "Pictures/Screenshots/" else "DCIM/Camera/", print = false,
       )
     }
     while (ps.size < 10_000) {

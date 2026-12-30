@@ -7,7 +7,7 @@ enum class CleanupKind(val wire: String) { BLURRY("blurry"), COPIES("copies"), L
 class CleanupPhoto(
   val id: Long, val vec: ByteArray, val scores: PhotoScores, val bytes: Long, val takenAt: Long,
   val pixels: Long, val relativePath: String?,
-  val print: Boolean = false, // a photo of an old printed photo (ReelPrompts.isPrint)
+  val print: Boolean, // may be a photo of an old printed photo (maybePrints)
 )
 
 data class CleanupOptions(val blurThreshold: Double = BLUR_DEFAULT, val lookalikeCosine: Double = LOOKALIKE_DEFAULT)
@@ -19,6 +19,9 @@ data class CleanupGroup(val kind: CleanupKind, val key: String, val members: Lis
 const val BLUR_DEFAULT = 132.1
 const val BLUR_MIN = 26.0
 const val BLUR_MAX = 298.8
+// Low on purpose: sharp photos cut out at their own size decide it, and a missed blurry photo costs nothing.
+// Measured with the slider's range: tools/gallery-cleanup-bench/datasets.md, "Edge fineness".
+const val BLUR_FINENESS = 1.0
 const val LOOKALIKE_DEFAULT = 0.93
 const val LOOKALIKE_STRICT = 0.97
 const val LOOKALIKE_WINDOW_MS = 600_000L
@@ -44,14 +47,25 @@ fun cleanupGroups(photos: List<CleanupPhoto>, dismissed: Set<Pair<CleanupKind, L
     linkLookalikes(ps, uf, cosine)
   }
   return listOfNotNull(
-    single(CleanupKind.BLURRY, of(CleanupKind.BLURRY).filter { it.scores.laplacian < blur && !it.print }.sortedWith(compareBy({ it.scores.laplacian }, { it.id }))),
+    single(CleanupKind.BLURRY, of(CleanupKind.BLURRY).filter { isBlurry(it, blur) }.sortedWith(compareBy({ it.scores.laplacian }, { it.id }))),
   ) + copies + lookalikes + listOfNotNull(
-    single(CleanupKind.SCREENSHOTS, of(CleanupKind.SCREENSHOTS).filter { it.relativePath?.contains("Screenshots") == true }.sortedWith(NEWEST)),
+    single(CleanupKind.SCREENSHOTS, of(CleanupKind.SCREENSHOTS).filter(::isScreenshot).sortedWith(NEWEST)),
     single(CleanupKind.DARK, of(CleanupKind.DARK).filter {
       (it.scores.mean < DARK_MEAN || it.scores.mean > BLOWN_MEAN) && it.scores.spread < LOW_SPREAD
     }.sortedWith(NEWEST)),
   )
 }
+
+private fun isScreenshot(p: CleanupPhoto) = p.relativePath?.contains("Screenshots") == true
+
+// "Blurry" stands next to "Tick all" and Delete, and a wrong entry can cost the only copy of a family photo: every doubt
+// leaves the photo out. Little detail in all is not enough (a plain background has that too), every edge must be soft.
+private fun isBlurry(p: CleanupPhoto, threshold: Double) = p.scores.laplacian < threshold && p.scores.fineness < BLUR_FINENESS &&
+  p.scores.mean in DARK_MEAN..BLOWN_MEAN && !p.print && !isScreenshot(p)
+
+// The soft photos that may be of an old print. Without the prompts' vectors nothing can be ruled out, so all of them may be.
+fun maybePrints(rows: List<PhotoRow>, vectors: List<FloatArray>?): Set<Long> =
+  rows.filter { it.scores.laplacian < BLUR_MAX && (vectors == null || ReelPrompts.isPrint(ReelPrompts.photoUnit(it.vec), vectors)) }.mapTo(HashSet()) { it.key.id }
 
 private fun single(kind: CleanupKind, ps: List<CleanupPhoto>) =
   if (ps.isEmpty()) null else CleanupGroup(kind, kind.wire, ps.map { GroupMember(it.id, ticked = false, best = false) }, ps.sumOf { it.bytes })

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseReelQuery } from '../reel.ts';
 import { busyDays, moments, suggestReels, trips } from '../reel-moments.ts';
-import { leftOutSummary, leftOutText, movePick, NEAR_COSINE, NEAR_MS, pickReel, rng, shares, similarity, swapChoices, swapPick } from '../reel-pick.ts';
+import { leftOutText, movePick, NEAR_COSINE, NEAR_MS, pickReel, rng, shares, similarity, swapChoices, swapPick } from '../reel-pick.ts';
 import { EMPTY_PREFS, MAX_LIKE, neverFolder, neverKind, neverLike, parseReelPrefs, prefsText, rulesOf } from '../reel-prefs.ts';
-import { folderName, hardExclude, lookKind, scoreContext, scorePhoto, vecFromBase64, vecToBase64, type ReelCandidate } from '../reel-score.ts';
+import { folderName, hardExclude, lookKind, REASON_TEXT, scoreContext, scorePhoto, vecFromBase64, vecToBase64, type LeftOutReason, type ReelCandidate } from '../reel-score.ts';
 import { BAD_KINDS, makeCandidates, vec } from './reel-fixtures.ts';
 
 const photo = (over: Partial<ReelCandidate> = {}): ReelCandidate => ({
@@ -37,7 +37,7 @@ test('folders, screen-sized pictures and tiny images never go in a reel', () => 
 
 test('CLIP kinds: a receipt, a screen and a meme go; a face lifts the bar; without CLIP the pixels decide', () => {
   assert.equal(hardExclude(photo({ kinds: K({ document: 0.7 }) })), 'document');
-  assert.equal(hardExclude(photo({ kinds: K({ screen: 0.5, document: 0.2 }) })), 'screenshot');
+  assert.equal(hardExclude(photo({ camera: false, kinds: K({ screen: 0.5, document: 0.2 }) })), 'screenshot');
   assert.equal(hardExclude(photo({ kinds: K({ graphic: 0.45, document: 0.2 }) })), 'graphic');
   assert.equal(hardExclude(photo({ kinds: K({ document: 0.59, people: 0.4 }) })), null);
   // A family dinner with the bill in view: faces keep it unless CLIP is very sure.
@@ -55,6 +55,19 @@ test('CLIP kinds: a receipt, a screen and a meme go; a face lifts the bar; witho
   assert.equal(lookKind(photo({ pixels: { paper: 0.6, colour: 40, edges: 0.3, rhythm: 0.8, flat: 0.4 } })), null, 'a white wedding dress is colourful');
   assert.equal(lookKind(photo({ camera: false, pixels: { paper: 0.1, colour: 30, edges: 0.1, rhythm: 0.2, flat: 0.8 } })), 'graphic');
   assert.equal(lookKind(photo({ camera: true, pixels: { paper: 0.1, colour: 30, edges: 0.1, rhythm: 0.2, flat: 0.8 } })), null, 'a camera photo of a blue sky is flat but real');
+});
+
+test('a photo the camera took is never called a screenshot', () => {
+  const screen = K({ screen: 0.7, graphic: 0.1, place: 0.2 });
+  assert.equal(hardExclude(photo({ camera: false, folder: 'WhatsApp/Media/WhatsApp Images/', kinds: screen })), 'screenshot');
+  assert.equal(hardExclude(photo({ kinds: screen })), null, 'an ordinary photo, or one of a screen');
+  assert.equal(lookKind(photo({ kinds: screen })), null, 'so its sheet does not offer "never pick screenshots" either');
+  assert.equal(hardExclude(photo({ kinds: screen, verdict: { blurry: false, dark: true, group: null, best: false } })), 'dark', 'a nearly black photo');
+  assert.equal(hardExclude(photo({ kinds: screen }), { folders: [], kinds: ['screenshots'], like: [] }), null, 'nor does "never pick screenshots" take it');
+  assert.equal(hardExclude(photo({ kinds: K({ document: 0.5, screen: 0.2 }) })), 'document', 'a receipt the camera took is still one');
+  const pair = [photo({ uri: 'screen', kinds: screen }), photo({ uri: 'street', kinds: K({ place: 1 }) })];
+  const ctx = scoreContext(pair);
+  assert.ok(scorePhoto(pair[0], ctx) < scorePhoto(pair[1], ctx) - 1, 'a photo of a screen ranks far below');
 });
 
 test('Clean up verdicts and the owner rules', () => {
@@ -172,11 +185,14 @@ test('the owner: removed photos stay out, Use it anyway brings a left-out one in
   assert.deepEqual(movePick(['a', 'b', 'c'], 'c', 1), ['a', 'b', 'c']);
 });
 
-test('left out: counted by group, in plain words', () => {
-  const s = leftOutSummary([{ uri: 'a', reason: 'document' }, { uri: 'b', reason: 'screenshot' }, { uri: 'c', reason: 'blurry' }, { uri: 'd', reason: 'never-folder' }]);
-  assert.deepEqual(s, { documents: 2, weak: 1, yours: 1 });
-  assert.equal(leftOutText(s), 'Left out 2 receipts, screenshots and documents, 1 blurry, small or repeat photo and 1 you never pick.');
-  assert.equal(leftOutText({ documents: 0, weak: 0, yours: 0 }), null);
+test('left out: every photo is named as what it was, in plain words', () => {
+  const left = (...reasons: LeftOutReason[]) => leftOutText(reasons.map((reason, i) => ({ uri: `${i}`, reason })));
+  assert.equal(left('graphic'), 'Left out 1 meme or graphic.');
+  assert.equal(left('blurry', 'document', 'screenshot', 'document', 'never-folder'), 'Left out 1 screenshot, 2 receipts or documents, 1 blurry photo and 1 you never pick.');
+  assert.equal(left('dark', 'dark', 'small', 'repeat', 'own'), 'Left out 1 picture made by Design Editor, 1 photo too small for a video, 2 too dark or bright photos and 1 repeat photo.');
+  assert.equal(left('never-folder', 'never-kind', 'like-this'), 'Left out 3 you never pick.', 'one count, whichever rule it was');
+  assert.equal(left(), null);
+  for (const reason of Object.keys(REASON_TEXT) as LeftOutReason[]) assert.match(left(reason)!, /^Left out 1 [a-z]/, reason);
 });
 
 test('shares: sqrt-weighted, a pick for every strong moment, never more than a moment holds, totals add up', () => {

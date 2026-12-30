@@ -25,7 +25,7 @@ fun searchText(query: String): String {
 
 private const val DIM = 512
 private const val HEADER = 16
-private const val RECORD = 24 + DIM + 24
+private const val RECORD = 24 + DIM + 28
 private const val THERMAL_SEVERE = 3
 private val MAGIC = "CLIPIDX\u0000".toByteArray(Charsets.ISO_8859_1)
 
@@ -40,8 +40,9 @@ fun quantize(v: FloatArray): ByteArray {
 }
 
 object PhotoIndexFile {
-  // v2 added the Clean up scores to each record; a v1 file reads as empty, so the job scans again.
-  const val VERSION = 2
+  // v2 added the Clean up scores to each record; a v1 file reads as empty, so the job scans again. v3 added the edge fineness
+  // at the end: a v2 file keeps its rows, with NaN for the fineness (never blurry) until remeasure has been over them.
+  const val VERSION = 3
 
   private fun header(): ByteArray = ByteBuffer.allocate(HEADER).put(MAGIC).putInt(VERSION).putInt(DIM).array()
 
@@ -50,7 +51,7 @@ object PhotoIndexFile {
     rows.forEach {
       val s = it.scores
       buf.putLong(it.key.id).putLong(it.key.modified).putLong(it.key.size).put(it.vec)
-        .putLong(s.dhash).putFloat(s.mean).putFloat(s.spread).putFloat(s.laplacian).putShort(s.width.toShort()).putShort(s.height.toShort())
+        .putLong(s.dhash).putFloat(s.mean).putFloat(s.spread).putFloat(s.laplacian).putShort(s.width.toShort()).putShort(s.height.toShort()).putFloat(s.fineness)
     }
     return buf.array()
   }
@@ -61,12 +62,14 @@ object PhotoIndexFile {
     val buf = ByteBuffer.wrap(f.readBytes())
     if (buf.remaining() < HEADER) return emptyList()
     val magic = ByteArray(MAGIC.size).also { buf.get(it) }
-    if (!magic.contentEquals(MAGIC) || buf.getInt() != VERSION || buf.getInt() != DIM) return emptyList()
-    val rows = ArrayList<PhotoRow>(buf.remaining() / RECORD)
-    while (buf.remaining() >= RECORD) {
+    val version = buf.getInt()
+    if (!magic.contentEquals(MAGIC) || version !in 2..VERSION || buf.getInt() != DIM) return emptyList()
+    val record = if (version == 2) RECORD - 4 else RECORD
+    val rows = ArrayList<PhotoRow>(buf.remaining() / record)
+    while (buf.remaining() >= record) {
       val key = PhotoKey(buf.getLong(), buf.getLong(), buf.getLong())
       val vec = ByteArray(DIM).also { buf.get(it) }
-      rows.add(PhotoRow(key, vec, PhotoScores(buf.getLong(), buf.getFloat(), buf.getFloat(), buf.getFloat(), buf.getShort().toInt(), buf.getShort().toInt())))
+      rows.add(PhotoRow(key, vec, PhotoScores(buf.getLong(), buf.getFloat(), buf.getFloat(), buf.getFloat(), buf.getShort().toInt(), buf.getShort().toInt(), if (version == 2) Float.NaN else buf.getFloat())))
     }
     return rows
   }
@@ -83,6 +86,24 @@ object PhotoIndexFile {
     val tmp = File(f.parentFile, f.name + ".tmp")
     FileOutputStream(tmp).use { it.write(header() + encode(rows)) }
     Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+  }
+}
+
+fun unmeasured(rows: List<PhotoRow>): Int = rows.count { it.scores.fineness.isNaN() }
+
+const val REMEASURE_SAVE = 250
+
+// Measures the rows a v2 file left without a fineness, in place. A photo that cannot be read (null) stays as it was.
+// Saves as it goes and not only at the end: Android may kill the app in the middle, and then nothing else runs.
+fun remeasure(rows: MutableList<PhotoRow>, save: () -> Unit, scores: (Long) -> PhotoScores?) {
+  var done = 0
+  try {
+    for ((i, r) in rows.withIndex()) if (r.scores.fineness.isNaN()) {
+      scores(r.key.id)?.let { rows[i] = PhotoRow(r.key, r.vec, it) }
+      if (++done % REMEASURE_SAVE == 0) save()
+    }
+  } finally {
+    save()
   }
 }
 

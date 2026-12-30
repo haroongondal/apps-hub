@@ -56,12 +56,18 @@ export const REASON_TEXT: Record<LeftOutReason, string> = {
   'like-this': 'Looks like a photo you never pick.',
 };
 
-// The three groups the "Left out" line counts.
-export type LeftOutGroup = 'documents' | 'weak' | 'yours';
-export const REASON_GROUP: Record<LeftOutReason, LeftOutGroup> = {
-  screenshot: 'documents', document: 'documents', graphic: 'documents', own: 'documents',
-  small: 'weak', blurry: 'weak', dark: 'weak', repeat: 'weak',
-  'never-folder': 'yours', 'never-kind': 'yours', 'like-this': 'yours',
+// One and several of each reason, for the lines that count them. The owner's own rules share one entry, so they are counted together.
+const NEVER: [string, string] = ['you never pick', 'you never pick'];
+export const REASON_COUNTED: Record<LeftOutReason, [string, string]> = {
+  screenshot: ['screenshot', 'screenshots'],
+  document: ['receipt or document', 'receipts or documents'],
+  graphic: ['meme or graphic', 'memes or graphics'],
+  own: ['picture made by Design Editor', 'pictures made by Design Editor'],
+  small: ['photo too small for a video', 'photos too small for a video'],
+  blurry: ['blurry photo', 'blurry photos'],
+  dark: ['too dark or bright photo', 'too dark or bright photos'],
+  repeat: ['repeat photo', 'repeat photos'],
+  'never-folder': NEVER, 'never-kind': NEVER, 'like-this': NEVER,
 };
 
 export type NeverKind = 'screenshots' | 'documents' | 'graphics';
@@ -118,7 +124,8 @@ export function lookKind(c: ReelCandidate): 'document' | 'screen' | 'graphic' | 
     const document = documentScore(c);
     if (document + k.screen + k.graphic < (portrait(c) ? DOC_CUT_WITH_FACES : DOC_CUT)) return null;
     if (k.graphic >= document && k.graphic >= k.screen) return 'graphic';
-    return k.screen > document ? 'screen' : 'document';
+    if (k.screen <= document) return 'document';
+    return c.camera ? null : 'screen'; // the camera takes no screenshots; a photo of a screen only ranks low (scorePhoto)
   }
   const p = c.pixels;
   if (!p) return null;
@@ -147,7 +154,7 @@ export function hardExclude(c: ReelCandidate, rules: NeverRules = NO_RULES): Lef
   const k = c.kinds;
   if (k && rules.kinds.includes('documents') && documentScore(c) >= 0.35) return 'never-kind';
   if (k && rules.kinds.includes('graphics') && k.graphic >= 0.35) return 'never-kind';
-  if (k && rules.kinds.includes('screenshots') && k.screen >= 0.35) return 'never-kind';
+  if (k && !c.camera && rules.kinds.includes('screenshots') && k.screen >= 0.35) return 'never-kind';
   return null;
 }
 

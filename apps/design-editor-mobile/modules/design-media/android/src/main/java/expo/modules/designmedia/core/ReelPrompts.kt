@@ -26,10 +26,14 @@ object ReelPrompts {
   // Not a reel kind: these tell a photo of an old print from a blurry photo (Clean up). They never change the reel's scores.
   val PRINTS = listOf("an old printed photograph", "a photo of a framed picture", "a page of a photo album", "a faded old family photograph")
   val ALL: List<String> = PROMPTS + PRINTS
-  const val PRINT_CUT = 0.5
+  // shortcut: blurry photos of people are rarely found, because this cut leans to "print" (a photo close to no prompt gets 4 of 24, just below);
+  // set it from the real cosines of family prints and of blurry portraits, read from the phone's own model.
+  const val PRINT_CUT = 0.25
+  // An old family print shows people at a wedding or a dinner, so those prompts say nothing against a print and are not asked.
   fun isPrint(photo: FloatArray, vectors: List<FloatArray>): Boolean {
     require(vectors.size == ALL.size) { "prompts" }
-    return shares(photo, vectors).drop(PROMPTS.size).sum() >= PRINT_CUT
+    val asked = vectors.filterIndexed { i, _ -> KIND_OF.getOrNull(i) !in setOf("people", "event") }
+    return shares(photo, asked).takeLast(PRINTS.size).sum() >= PRINT_CUT
   }
 
   val KIND_OF: List<String> = TABLE.flatMap { (k, ps) -> ps.map { k } }

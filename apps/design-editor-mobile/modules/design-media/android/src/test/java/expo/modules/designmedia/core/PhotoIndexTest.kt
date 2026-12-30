@@ -15,7 +15,7 @@ import org.junit.Test
 class PhotoIndexTest {
   private fun tmp(): File = Files.createTempDirectory("photoindex").toFile().resolve("index.bin")
 
-  private val someScores = PhotoScores(0x0123456789abcdefL, 0.25f, 0.5f, 132.1f, 512, 384)
+  private val someScores = PhotoScores(0x0123456789abcdefL, 0.25f, 0.5f, 132.1f, 512, 384, 1.5f)
 
   private fun row(id: Long, modified: Long = 10, size: Long = 20, fill: Int = id.toInt(), scores: PhotoScores = someScores) =
     PhotoRow(PhotoKey(id, modified, size), ByteArray(512) { (fill + it).toByte() }, scores)
@@ -49,8 +49,8 @@ class PhotoIndexTest {
   @Test
   fun scoresRoundTrip() {
     val f = tmp()
-    val flat = PhotoScores(Long.MIN_VALUE, 0f, 0f, 0f, 1, 1)
-    val rows = listOf(row(1), row(2, scores = flat), row(3, scores = PhotoScores(-1L, 1f, 0.125f, 9999.5f, 512, 512)))
+    val flat = PhotoScores(Long.MIN_VALUE, 0f, 0f, 0f, 1, 1, Float.POSITIVE_INFINITY)
+    val rows = listOf(row(1), row(2, scores = flat), row(3, scores = PhotoScores(-1L, 1f, 0.125f, 9999.5f, 512, 512, 12.25f)))
     PhotoIndexFile.append(f, rows)
     PhotoIndexFile.read(f).zip(rows).forEach { (b, a) ->
       assertEquals(a.key, b.key)
@@ -60,15 +60,79 @@ class PhotoIndexTest {
   }
 
   @Test
-  fun v1FileMeansEmpty() {
+  fun v1FileMeansEmptyAndAScan() {
+    // Version 1 had 24 + 512 byte records and no scores.
     val f = tmp()
-    // A v1 file: version 1 header, then 24 + 512 byte records, so the job scans again.
-    val v1 = ByteBuffer.allocate(16 + 2 * (24 + 512))
-    v1.put("CLIPIDX\u0000".toByteArray(Charsets.ISO_8859_1)).putInt(1).putInt(512)
-    repeat(2) { v1.putLong(it.toLong()).putLong(10).putLong(20).put(ByteArray(512)) }
-    FileOutputStream(f).use { it.write(v1.array()) }
+    val old = ByteBuffer.allocate(16 + 2 * (24 + 512))
+    old.put("CLIPIDX\u0000".toByteArray(Charsets.ISO_8859_1)).putInt(1).putInt(512)
+    repeat(2) { old.putLong(it.toLong()).putLong(10).putLong(20).put(ByteArray(512)) }
+    FileOutputStream(f).use { it.write(old.array()) }
     assertTrue(PhotoIndexFile.read(f).isEmpty())
-    assertEquals(2, PhotoIndexFile.VERSION)
+    assertTrue(needsScan("v1:7:42:300", indexStamp("7:42:300")))
+    assertEquals(3, PhotoIndexFile.VERSION)
+  }
+
+  // A version 2 file: every score but the fineness, 24 bytes after the vector, and half a record at the end.
+  private fun v2File(rows: List<PhotoRow>) = tmp().also { f ->
+    val old = ByteBuffer.allocate(16 + rows.size * (24 + 512 + 24) + 100)
+    old.put("CLIPIDX\u0000".toByteArray(Charsets.ISO_8859_1)).putInt(2).putInt(512)
+    for (r in rows) r.scores.let { s ->
+      old.putLong(r.key.id).putLong(r.key.modified).putLong(r.key.size).put(r.vec)
+        .putLong(s.dhash).putFloat(s.mean).putFloat(s.spread).putFloat(s.laplacian).putShort(s.width.toShort()).putShort(s.height.toShort())
+    }
+    FileOutputStream(f).use { it.write(old.array()) }
+  }
+
+  @Test
+  fun v2FileKeepsItsVectorsAndWaitsForTheFineness() {
+    val rows = (1L..3L).map { row(it, scores = someScores.copy(laplacian = 10f)) }
+    val f = v2File(rows)
+    val back = PhotoIndexFile.read(f)
+    assertEquals(rows.map { it.key }, back.map { it.key })
+    rows.zip(back).forEach { (a, b) ->
+      assertArrayEquals(a.vec, b.vec)
+      assertEquals(a.scores.copy(fineness = Float.NaN), b.scores)
+    }
+    assertTrue("the next check asks for a scan", needsScan("v2:7:42:300", indexStamp("7:42:300")))
+    val photos = back.map { CleanupPhoto(it.key.id, it.vec, it.scores, 1, 1, 1, null, print = false) }
+    assertTrue("not measured is not blurry", cleanupGroups(photos, emptySet(), CleanupOptions(BLUR_MAX)).none { it.kind == CleanupKind.BLURRY })
+    PhotoIndexFile.rewrite(f, back)
+    assertEquals("kept as version 3, still to be measured", back.map { it.scores }, PhotoIndexFile.read(f).map { it.scores })
+  }
+
+  @Test
+  fun remeasureOnlyTouchesOldRowsAndKeepsWhatIsDone() {
+    val old = someScores.copy(fineness = Float.NaN)
+    val fresh = someScores.copy(laplacian = 7f, fineness = 2f)
+    val before = listOf(row(1), row(2, scores = old), row(3, scores = old), row(4, scores = old))
+    val rows = before.toMutableList()
+    val asked = ArrayList<Long>()
+    remeasure(rows, {}) { id -> asked += id; if (id == 3L) null else fresh }
+    assertEquals("a measured row is left alone", listOf(2L, 3L, 4L), asked)
+    assertEquals(listOf(someScores, fresh, old, fresh), rows.map { it.scores })
+    before.zip(rows).forEach { (a, b) -> assertEquals(a.key, b.key); assertArrayEquals(a.vec, b.vec) }
+    assertEquals("only the unreadable photo is left", 1, unmeasured(rows))
+    val stopped = before.toMutableList()
+    var saved = emptyList<PhotoScores>()
+    runCatching { remeasure(stopped, { saved = stopped.map { it.scores } }) { id -> if (id == 3L) throw IllegalStateException("stop") else fresh } }
+    assertEquals("a stopped scan saves what is done", listOf(someScores, fresh, old, old), saved)
+  }
+
+  // Android may kill the app at any photo, and then nothing runs any more: only what is in the file by then is kept.
+  @Test
+  fun remeasureSavesAsItGoes() {
+    val f = tmp()
+    val rows = (1L..REMEASURE_SAVE * 2L + 10).map { row(it, scores = someScores.copy(fineness = Float.NaN)) }.toMutableList()
+    PhotoIndexFile.rewrite(f, rows)
+    val leftAt = HashMap<Long, Int>()
+    remeasure(rows, { PhotoIndexFile.rewrite(f, rows) }) { id ->
+      if (id % REMEASURE_SAVE == 0L || id == rows.size.toLong()) leftAt[id] = unmeasured(PhotoIndexFile.read(f))
+      someScores
+    }
+    assertEquals("nothing yet at the first save's last photo", rows.size, leftAt[REMEASURE_SAVE.toLong()])
+    assertEquals("one save later", rows.size - REMEASURE_SAVE, leftAt[REMEASURE_SAVE * 2L])
+    assertEquals("killed at the last photo, ten are measured again", 10, leftAt[rows.size.toLong()])
+    assertEquals(0, unmeasured(PhotoIndexFile.read(f)))
   }
 
   @Test

@@ -10,6 +10,8 @@ import expo.modules.designmedia.core.PhotoRow
 import expo.modules.designmedia.core.diff
 import expo.modules.designmedia.core.pauseReason
 import expo.modules.designmedia.core.quantize
+import expo.modules.designmedia.core.remeasure
+import expo.modules.designmedia.core.unmeasured
 import java.io.File
 
 object PhotoIndexRunner {
@@ -35,6 +37,17 @@ object PhotoIndexRunner {
     val stamp = Gallery.stamp(ctx)
     val d = diff(Gallery.list(ctx), PhotoIndexFile.read(file))
     PhotoIndexFile.rewrite(file, d.keep)
+    val old = unmeasured(d.keep)
+    val total = (old + d.toEmbed.size).toDouble()
+    var done = 0
+    if (old > 0) {
+      val rows = d.keep.toMutableList()
+      remeasure(rows, { PhotoIndexFile.rewrite(file, rows) }) { id ->
+        w.check()
+        waitWhileHotOrLow(ctx, w)
+        Gallery.scores(ctx, id).also { w.report(++done / total) }
+      }
+    }
     if (d.toEmbed.isEmpty()) {
       AtomicFile(stampFile(ctx)).write(stamp)
       return Outcome.Written()
@@ -42,7 +55,7 @@ object PhotoIndexRunner {
     val session = ClipSessions.image(ctx)
     val batch = ArrayList<PhotoRow>(BATCH)
     try {
-      d.toEmbed.forEachIndexed { i, key ->
+      d.toEmbed.forEach { key ->
         w.check()
         waitWhileHotOrLow(ctx, w)
         // R1: CLIP keeps its own 256 px thumbnail; a photo is indexed only when it also has scores.
@@ -53,7 +66,7 @@ object PhotoIndexRunner {
           PhotoIndexFile.append(file, batch)
           batch.clear()
         }
-        w.report((i + 1).toDouble() / d.toEmbed.size)
+        w.report(++done / total)
       }
     } finally {
       if (batch.isNotEmpty()) PhotoIndexFile.append(file, batch)
