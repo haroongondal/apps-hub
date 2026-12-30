@@ -77,9 +77,16 @@ test('times and charges in words', () => {
   assert.equal(chargeLine(charge(0, 4800), t0 + 9 * HOUR), '1 hour, up to 33 °C');
   assert.equal(chargeLine(charge(0, 4800, { fullMs: 5 * HOUR, end: t0 + 7 * HOUR }), t0 + 9 * HOUR), '7 hours, up to 33 °C, full for 5 hours');
   assert.equal(chargeLine(charge(0, 4800, { end: null }), t0 + 2 * HOUR), 'Charging for 2 hours, up to 33 °C');
-  assert.equal(wearLine({ fullMs: 0, hotMs: 0, points: 0 }), 'No charges yet this month.');
-  assert.equal(wearLine({ fullMs: 12 * HOUR, hotMs: 0, points: 850 }), 'Full on the charger for 12 hours, never at 40 °C or more. The charges add up to 8.5 full ones.');
-  assert.equal(wearLine({ fullMs: 0, hotMs: 30 * 60_000, points: 100 }), 'Never full on the charger, at 40 °C or more for 30 minutes. The charges add up to 1 full one.');
+  const month = (fullMs: number, hotMs: number, points: number, charges: BatteryCharge[] = []) => wearLine({ month: { fullMs, hotMs, points }, charges }, t0 + 20 * DAY);
+  assert.equal(month(0, 0, 0), 'No charges yet this month.');
+  assert.equal(month(12 * HOUR, 0, 850), 'Full on the charger for 12 hours, never at 40 °C or more. The charges add up to 8.5 full ones.');
+  assert.equal(month(0, 30 * 60_000, 100), 'Never full on the charger, at 40 °C or more for 30 minutes. The charges add up to 1 full one.');
+  const brief = 'Never full on the charger, under a minute at 40 °C or more. The charges add up to 1 full one.';
+  assert.equal(month(0, 20_000, 100), brief);
+  assert.match(month(0, 20_000, 0), /under a minute at 40 °C or more/);
+  // Its time is saved a reading later, but the row below already says "up to 41 °C".
+  assert.equal(month(0, 0, 100, [charge(10, 4800, { celsius: 41 })]), brief);
+  assert.match(month(0, 0, 100, [charge(10, 4800, { celsius: 39.9 }), charge(-10, 4800, { celsius: 41 })]), /never at 40 °C or more/);
 });
 
 test('the size when new takes a plain number in range, or nothing', () => {
@@ -100,7 +107,7 @@ const kotlin = (rel: string) => read(`${engine}java/expo/modules/haloengine/${re
 test('the watch runs with the lights off, before they are looked at, and ends with the service', () => {
   const service = kotlin('android/HaloService.kt');
   const apply = /private fun apply\(s: Settings\) \{[\s\S]*?\n  \}/.exec(service)?.[0] ?? '';
-  assert.ok(apply.indexOf('battery.sync(s.battery.enabled && !stopped)') > 0);
+  assert.ok(apply.indexOf('battery.sync(s.battery.copy(enabled = s.battery.enabled && !stopped))') > 0);
   assert.ok(apply.indexOf('battery.sync(') < apply.indexOf('lightsOff()'));
   assert.match(service, /override fun onDestroy\(\) \{[\s\S]*?battery\.stop\(\)/);
 });

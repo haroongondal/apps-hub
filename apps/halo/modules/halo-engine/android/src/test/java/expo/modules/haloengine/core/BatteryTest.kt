@@ -199,6 +199,63 @@ class BatteryTest {
     assertEquals("an evening charge is no night", 0, night(5 * hour, 20 * 60).size)
   }
 
+  // Notes that have to go
+
+  private val all = on.copy(lowOn = true)
+  private val hot = r(t0, 85, temp = 410)
+
+  @Test
+  fun theHeatNoteGoesOnceTheBatteryIsClearlyCooler() {
+    fun gone(temp: Int, s: SettingsBattery = all) = BatteryAlert.HEAT in Battery.stale(s, r(t0, 60, temp = temp))
+    assertEquals("a tenth below the warning would flicker", listOf(false, false, false, true, true), listOf(410, 399, 381, 380, 330).map { gone(it) })
+    assertTrue("the gap follows Warn at", gone(410, all.copy(heatAt = 45)))
+    assertFalse(gone(440, all.copy(heatAt = 45)))
+    assertTrue("the cable is out", BatteryAlert.HEAT in Battery.stale(all, r(t0, 60, plugged = false, temp = 410)))
+    val t = told(on.copy(unplugOn = false), r(t0, 60, temp = 410), r(t0 + min, 61, temp = 330), r(t0 + 2 * min, 62, temp = 420))
+    assertEquals("gone in between, and still once per charge", listOf(0), t.map { it.first })
+  }
+
+  @Test
+  fun theUnplugNoteStaysWhileItIsTrueAndGoesWithAHigherLimit() {
+    fun gone(s: SettingsBattery, x: BatteryReading) = BatteryAlert.UNPLUG in Battery.stale(s, x)
+    assertFalse(gone(all, r(t0, 80)))
+    assertFalse(gone(all, r(t0, 100)))
+    assertTrue("the limit went above the level", gone(all.copy(unplugAt = 90), r(t0, 85)))
+    assertTrue("the cable is out", gone(all, r(t0, 85, plugged = false)))
+  }
+
+  @Test
+  fun theLowNoteGoesWithTheChargerOrAHigherLevel() {
+    fun gone(x: BatteryReading) = BatteryAlert.LOW in Battery.stale(all, x)
+    assertFalse(gone(r(t0, 20, plugged = false)))
+    assertFalse(gone(r(t0, 25, plugged = false)))
+    assertTrue(gone(r(t0, 15)))
+    assertTrue("charged while Halo was closed", gone(r(t0, 60, plugged = false)))
+  }
+
+  @Test
+  fun aSwitchTakesItsOwnNoteAndTheWatchTakesAll() {
+    assertEquals("everything on and the battery hot and full enough", listOf(BatteryAlert.LOW), Battery.stale(all, hot))
+    for (x in listOf(hot, null)) {
+      val left = Battery.stale(all, x)
+      assertEquals(listOf(BatteryAlert.UNPLUG), Battery.stale(all.copy(unplugOn = false), x) - left)
+      assertEquals(listOf(BatteryAlert.HEAT), Battery.stale(all.copy(heatOn = false), x) - left)
+      assertEquals(listOf(BatteryAlert.MORNING), Battery.stale(all.copy(morning = false), x) - left)
+      assertEquals(BatteryAlert.entries, Battery.stale(all.copy(enabled = false), x))
+    }
+    assertEquals("before the first reading a note that may be true stays", emptyList<BatteryAlert>(), Battery.stale(all, null))
+    assertEquals(listOf(BatteryAlert.LOW), Battery.stale(on, null))
+  }
+
+  @Test
+  fun aNoteJustGivenIsNeverStale() {
+    for (temp in 340..520 step 5) for (percent in 1..100) for (plugged in listOf(true, false)) {
+      val x = r(t0, percent, plugged, temp)
+      val given = says(all, Battery.step(null, x, live = false), x).map { it.alert }
+      assertEquals("$x", emptySet<BatteryAlert>(), given intersect Battery.stale(all, x).toSet())
+    }
+  }
+
   @Test
   fun aSaveIsOnlyWorthItWhenSomethingShownChanged() {
     val a = run(r(t0, 60, temp = 301)).last().open!!

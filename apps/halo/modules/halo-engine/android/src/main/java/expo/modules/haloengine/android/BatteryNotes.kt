@@ -41,10 +41,9 @@ object BatteryNotes {
     )
   }
 
-  /** "Unplug now" is stale once the cable is out, and "low" once it is in. */
-  fun clear(ctx: Context, plugged: Boolean) {
+  fun clear(ctx: Context, stale: List<BatteryAlert>) {
     val nm = ctx.getSystemService(NotificationManager::class.java)
-    for (a in if (plugged) listOf(BatteryAlert.LOW) else listOf(BatteryAlert.UNPLUG, BatteryAlert.HEAT)) nm.cancel(id(a))
+    for (a in stale) nm.cancel(id(a))
   }
 
   private fun tap(ctx: Context, a: BatteryAlert): PendingIntent? {

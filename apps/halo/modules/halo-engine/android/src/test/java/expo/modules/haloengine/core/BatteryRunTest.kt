@@ -98,6 +98,18 @@ class BatteryRunTest {
   }
 
   @Test
+  fun aRestartedHaloNeitherRepeatsNorLosesTheAlertsOfTheRunningCharge() {
+    val book = Book()
+    BatteryRun(book).run { said(r(t0, 60)); said(r(t0 + min, 80, temp = 410)) }
+    assertEquals("both were given before", emptyList<BatteryAlert>(), BatteryRun(book).said(r(t0 + hour, 85, temp = 420)))
+    val quiet = Book()
+    BatteryRun(quiet).said(r(t0, 60))
+    val back = BatteryRun(quiet)
+    assertEquals("both came true while Halo was closed", listOf(BatteryAlert.UNPLUG, BatteryAlert.HEAT), back.said(r(t0 + hour, 85, temp = 420)))
+    assertEquals(emptyList<BatteryAlert>(), back.said(r(t0 + hour + min, 86, temp = 420)))
+  }
+
+  @Test
   fun theMorningNoteComesOncePerChargeAlsoWithALooseCable() {
     val book = Book()
     val run = BatteryRun(book)

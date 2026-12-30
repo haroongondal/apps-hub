@@ -1,5 +1,5 @@
 // The battery page's sums and words. Pure, so node --test can check them.
-import type { BatteryAccess, BatteryCharge, BatteryNow, BatteryTotals, Settings } from '../modules/halo-engine/src/index.ts';
+import type { BatteryAccess, BatteryCharge, BatteryHistory, BatteryNow, Settings } from '../modules/halo-engine/src/index.ts';
 
 /** A level in whole percent can be a point off, so only a charge this long says anything about the size. */
 export const LONG_POINTS = 40;
@@ -87,10 +87,14 @@ export function chargeLine(c: BatteryCharge, now: number): string {
 }
 
 /** What wore the battery this month. */
-export function wearLine(t: BatteryTotals): string {
-  if (t.points <= 0 && t.fullMs < 60_000) return 'No charges yet this month.';
+export function wearLine({ month: t, charges }: BatteryHistory, now: number): string {
+  const d = new Date(now);
+  const first = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  // The totals are saved a little after a charge's hottest moment, and the rows below already show that one.
+  const wasHot = t.hotMs > 0 || charges.some((c) => c.start >= first && c.celsius >= 40);
+  if (t.points <= 0 && t.fullMs < 60_000 && !wasHot) return 'No charges yet this month.';
   const full = t.fullMs >= 60_000 ? `Full on the charger for ${howLong(t.fullMs)}` : 'Never full on the charger';
-  const hot = t.hotMs >= 60_000 ? `at 40 °C or more for ${howLong(t.hotMs)}` : 'never at 40 °C or more';
+  const hot = t.hotMs >= 60_000 ? `at 40 °C or more for ${howLong(t.hotMs)}` : wasHot ? 'under a minute at 40 °C or more' : 'never at 40 °C or more';
   const fulls = Math.round(t.points / 10) / 10;
   return `${full}, ${hot}. The charges add up to ${fulls} full ${fulls === 1 ? 'one' : 'ones'}.`;
 }

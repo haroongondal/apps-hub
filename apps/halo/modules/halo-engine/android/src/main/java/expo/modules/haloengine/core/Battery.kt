@@ -48,6 +48,8 @@ object Battery {
   const val HOT_TENTHS = 400
   const val LOW_PERCENT = 20
   private const val LOW_CLEAR_PERCENT = 25
+  /** This far below "Warn at" the heat note goes; less would let it flicker. */
+  private const val HEAT_CLEAR_DEGREES = 2
   private const val MINUTE = 60_000L
   private const val HOUR = 60 * MINUTE
   private const val DAY_MS = 24 * HOUR
@@ -158,6 +160,17 @@ object Battery {
       // Kept on the charge that ended: a loose cable opens it again.
       morningTold = c.morningTold || now(BatteryAlert.MORNING),
     )
+  }
+
+  /** The notes that are no longer true and have to go. r is null before the first reading; then only the switches count. */
+  fun stale(s: SettingsBattery, r: BatteryReading?): List<BatteryAlert> = BatteryAlert.entries.filter {
+    !s.enabled || when (it) {
+      BatteryAlert.UNPLUG -> !s.unplugOn || (r != null && (!r.plugged || r.percent < s.unplugAt))
+      BatteryAlert.HEAT -> !s.heatOn || (r != null && (!r.plugged || r.tempTenths <= (s.heatAt - HEAT_CLEAR_DEGREES) * 10))
+      BatteryAlert.LOW -> !s.lowOn || (r != null && !lowTold(true, r))
+      // It tells of the night that was, so no reading makes it untrue.
+      BatteryAlert.MORNING -> !s.morning
+    }
   }
 
   /** Whether the low reminder stays given: until the charger comes or the level is clearly higher. */
