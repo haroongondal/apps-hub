@@ -71,7 +71,7 @@ const FAILURE_HELP: Record<string, (service: string) => string> = {
   server: (s) => `${s} had a problem. Try again later.`,
   offline: (s) => `AI hub couldn't reach ${s}. Check the phone's connection and try again.`,
   dropped: (s) => `The connection to ${s} was lost before the answer came. Check the phone's connection and try again.`,
-  timeout: (s) => `${s} took too long to answer. Try again later.`,
+  timeout: (s) => `No answer came from ${s} in time. Check the phone's connection, then try again.`,
   internal: () => 'AI hub had a problem of its own. Try again.',
 };
 

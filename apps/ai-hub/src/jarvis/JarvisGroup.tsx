@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
-import { Group, Notice, Row, space } from '@apps-hub/ui';
+import { Group, Row, Text } from '@apps-hub/ui';
 import { jarvis } from 'ai-hub-core';
 import { useRefreshOnForeground } from '../useRefreshOnForeground.ts';
 
@@ -14,28 +13,37 @@ const NO_SETTINGS = 'This phone did not open that page. Look in its settings for
 /** The ways to open Jarvis. Choosing it as the phone's assistant is only ever done by the owner, on Android's own page. */
 export function JarvisGroup() {
   const [assistant, setAssistant] = useState(() => jarvis.isAssistant());
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ row: 'tile' | 'assistant'; text: string } | null>(null);
   useRefreshOnForeground(() => setAssistant(jarvis.isAssistant()));
 
+  // In the row that was tapped: under the group it was below the visible part of the page.
+  const said = (row: 'tile' | 'assistant', usual: string) =>
+    message?.row === row ? (
+      <Text variant="meta" accessibilityLiveRegion="polite">
+        {message.text}
+      </Text>
+    ) : (
+      usual
+    );
+  const tile = (result: keyof typeof TILE_TEXT) => setMessage({ row: 'tile', text: TILE_TEXT[result] });
+
   return (
-    <View style={{ gap: space.md }}>
-      <Group
-        title="Jarvis"
-        footer="What you say or type goes to Groq. What Jarvis finds on your phone goes nowhere. Your voice goes to the phone's speech app, often Google's. Money and dates come from Inflow, and your broker account from what Deputy last read, after your fingerprint and only once you allow it there. Jarvis never sends, pays or deletes: Inflow, Nexus and Deputy ask you on their own screens."
-      >
-        <Row title="Open Jarvis" subtitle="Ask about your money, your stocks, what is coming up or this phone, add a to-do, put a question to Nexus, or hand a task to Deputy" onPress={() => jarvis.openCard()} />
-        <Row title="Add a button to Quick Settings" subtitle="Opens Jarvis over any app" onPress={() => void jarvis.addTile().then((r) => setMessage(TILE_TEXT[r]), () => setMessage(TILE_TEXT.unsupported))} />
-        <Row
-          title={assistant ? "Jarvis is this phone's assistant" : "Make Jarvis this phone's assistant"}
-          subtitle={
-            assistant
-              ? 'The assistant gesture opens Jarvis. There you check the words and tap Ask. Tap here to change it.'
-              : "Opens the phone's settings: choose AI hub under Digital assistant app. It takes the place of Gemini or Google. Jarvis can't see your screen."
-          }
-          onPress={() => setMessage(jarvis.openAssistantSettings() ? null : NO_SETTINGS)}
-        />
-      </Group>
-      {message && <Notice>{message}</Notice>}
-    </View>
+    <Group
+      title="Jarvis"
+      footer="What you say or type goes to Groq. What Jarvis finds on your phone goes nowhere. Your voice goes to the phone's speech app, often Google's. Money and dates come from Inflow, and your broker account from what Deputy last read, after your fingerprint and only once you allow it there. Jarvis never sends, pays or deletes: Inflow, Nexus and Deputy ask you on their own screens."
+    >
+      <Row title="Open Jarvis" subtitle="Ask about your money, your stocks, what is coming up or this phone, add a to-do, put a question to Nexus, or hand a task to Deputy" onPress={() => jarvis.openCard()} />
+      <Row title="Add a button to Quick Settings" subtitle={said('tile', 'Opens Jarvis over any app')} onPress={() => void jarvis.addTile().then(tile, () => tile('unsupported'))} />
+      <Row
+        title={assistant ? "Jarvis is this phone's assistant" : "Make Jarvis this phone's assistant"}
+        subtitle={said(
+          'assistant',
+          assistant
+            ? 'The assistant gesture opens Jarvis. There you check the words and tap Ask. Tap here to change it.'
+            : "Opens the phone's settings: choose AI hub under Digital assistant app. It takes the place of Gemini or Google. Jarvis can't see your screen.",
+        )}
+        onPress={() => setMessage(jarvis.openAssistantSettings() ? null : { row: 'assistant', text: NO_SETTINGS })}
+      />
+    </Group>
   );
 }

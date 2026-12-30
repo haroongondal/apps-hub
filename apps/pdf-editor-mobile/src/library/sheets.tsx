@@ -8,6 +8,7 @@ import { plural } from './format';
 import type { IconName } from './icon-button';
 import { openLibrary } from './open-library';
 import { errorMessage, folderChoices, type FolderChoice } from './use-library';
+import { askLeave, useUnsaved } from './use-unsaved';
 
 function RowIcon({ name, accent }: { name: IconName; accent?: boolean }) {
   const { c } = useTheme();
@@ -39,6 +40,8 @@ export function AddSheet({
   );
 }
 
+const UNSAVED = ['Leave without saving?', 'What you typed is not saved and will be lost.'] as const;
+
 export function NameSheet({
   title,
   label,
@@ -58,6 +61,10 @@ export function NameSheet({
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const changed = value !== initial;
+  useUnsaved(changed, ...UNSAVED);
+  // Android's Back and a tap beside the sheet both close it.
+  const close = () => (changed ? void askLeave(...UNSAVED).then((yes) => yes && onClose()) : onClose());
 
   const submit = async () => {
     if (busy) return;
@@ -72,7 +79,7 @@ export function NameSheet({
   };
 
   return (
-    <Sheet visible title={title} doneLabel="Save" onClose={onClose} onDone={submit}>
+    <Sheet visible title={title} doneLabel="Save" onClose={close} onDone={submit}>
       <Field
         label={label}
         value={value}

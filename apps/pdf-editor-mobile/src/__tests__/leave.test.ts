@@ -213,3 +213,12 @@ test('no header closes a screen past that question, and a memory being edited as
   assert.match(read('app/scan/review.tsx'), /'scan\/capture'\) \(replace \? router\.back : goBack\)\(\);/);
   assert.match(read('app/memory.tsx'), /<Sheet visible title="Edit memory" doneLabel="Save" onClose=\{close\}/);
 });
+
+test('the one sheet for an idea, a new name or a new folder asks the same before it closes', () => {
+  const sheets = read('src/library/sheets.tsx');
+  const name = sheets.slice(sheets.indexOf('export function NameSheet('), sheets.indexOf('export function FolderPickerSheet('));
+  assert.match(name, /const changed = value !== initial;\s*useUnsaved\(changed, \.\.\.UNSAVED\);/);
+  assert.match(name, /const close = \(\) => \(changed \? void askLeave\(\.\.\.UNSAVED\)\.then\(\(yes\) => yes && onClose\(\)\) : onClose\(\)\);/);
+  assert.match(name, /<Sheet visible title=\{title\} doneLabel="Save" onClose=\{close\} onDone=\{submit\}>/);
+  assert.match(name, /await onSubmit\(value\);\s*onClose\(\);/, 'saved: no question');
+});

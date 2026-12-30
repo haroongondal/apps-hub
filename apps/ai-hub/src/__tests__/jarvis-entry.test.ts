@@ -121,6 +121,43 @@ test('the card asks the rule before it listens or sends by itself, and a second 
   assert.match(card, /<Card key=\{current\} own=\{own === true\} card=\{current\} \/>/);
 });
 
+test('a card that is over leaves nothing in Recents, also when it waited behind Nexus or Deputy', () => {
+  for (const n of ['.JarvisActivity', '.JarvisAssistActivity']) {
+    const tag = [...manifest.matchAll(/<activity\b[^>]*>/g)].map((m) => m[0]).find((t) => t.includes(`"${n}"`)) ?? '';
+    assert.match(tag, /android:excludeFromRecents="true"/, n);
+    assert.match(tag, /android:autoRemoveFromRecents="true"/, `${n}: Back before the card is drawn ends it without finishAndRemoveTask`);
+    assert.doesNotMatch(tag, /noHistory/, `${n}: it would never hear the speech window or the other app`);
+  }
+  assert.match(own, /if \(isChangingConfigurations\) return\s*if \(JarvisCard\.waiting\) look\(WaitBehind\(\)\) else finishAndRemoveTask\(\)/);
+  assert.match(own, /behind\.next\(alone\(\)\)\?\.let \{ look\(behind, it\) \} \?: finishAndRemoveTask\(\)/);
+  assert.match(own, /it\.id == taskId && it\.numActivities == 1/);
+  for (const back of ['onStart', 'onDestroy']) assert.match(own, new RegExp(`override fun ${back}\\(\\) \\{[^}]*main\\.removeCallbacksAndMessages\\(null\\)`), `${back}: in sight again or gone, nothing closes it later`);
+});
+
+test('what became of a tap stands in the row that was tapped, not under the group, where nobody saw it', () => {
+  const group = code(read(APP, 'src/jarvis/JarvisGroup.tsx'));
+  assert.match(group, /title="Add a button to Quick Settings" subtitle=\{said\('tile', 'Opens Jarvis over any app'\)\}/);
+  assert.match(group, /subtitle=\{said\(\s*'assistant',/);
+  assert.match(group, /accessibilityLiveRegion="polite"/, 'spoken as well');
+  assert.doesNotMatch(group, /<Notice/);
+});
+
+test('without a network the card says so at once, and a request nobody answered in 20 s ends there and shows in Recent requests', () => {
+  const worker = code(read(APP, 'modules/ai-hub-core/android/src/main/java/expo/modules/aihubcore/android/Worker.kt'));
+  assert.match(worker, /own = context\.packageName/);
+  assert.match(worker, /Provider\([^\n]*patient = p\.pkg != own\)/, 'only for Jarvis: the other apps are tried again as before (ProviderTest)');
+  const hub = code(read(APP, 'modules/ai-hub-core/android/src/main/java/expo/modules/aihubcore/android/OwnHub.kt'));
+  assert.match(hub, /REPLY_MS = 20_000L/);
+  // Cancelled before it is told, so it is never sent again; it may have been billed.
+  assert.match(hub, /service\.cancel\(request\.requestId\)\s*note\(context, "timeout"\)\s*throw failure\("timeout"/);
+  assert.equal(hub.match(/service\.submit\(/g)?.length, 1);
+  assert.match(hub, /fun note\([\s\S]*Outcome\(error = kind\)\.row\(context\.packageName, Job\.CHAT, Service\.GROQ,[\s\S]*update\("call_log"\)/);
+});
+
+test('the box never cuts a long sentence: it is refused with a word before it is sent (jarvis.test.ts)', () => {
+  assert.doesNotMatch(card, /maxLength|MAX_SENTENCE/);
+});
+
 test('a card that was replaced can do nothing any more: every call that acts names its card, and the native side checks it', () => {
   assert.match(own, /JarvisCard\.show\(this\)[\s\S]*super\.onCreate\(null\)/);
   assert.match(own, /putInt\("card", JarvisCard\.turn\.number\)/);

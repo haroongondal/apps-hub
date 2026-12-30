@@ -7,7 +7,11 @@ import android.content.ServiceConnection
 import android.os.IBinder
 import expo.modules.aihubcore.IAiHub
 import expo.modules.aihubcore.IAiHubCallback
+import expo.modules.aihubcore.core.CallLog
 import expo.modules.aihubcore.core.JarvisRequest
+import expo.modules.aihubcore.core.Job
+import expo.modules.aihubcore.core.Outcome
+import expo.modules.aihubcore.core.Service
 import expo.modules.kotlin.exception.CodedException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -18,7 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object OwnHub {
   private const val CONNECT_MS = 5_000L
-  private const val REPLY_MS = 45_000L
+  private const val REPLY_MS = 20_000L
 
   suspend fun ask(context: Context, json: String): String {
     val request = JarvisRequest.check(json)
@@ -47,11 +51,18 @@ object OwnHub {
       service.submit(json, null, callback)
       return withTimeoutOrNull(REPLY_MS) { reply.await() } ?: run {
         service.cancel(request.requestId)
-        throw failure("timeout", "Groq took too long to answer. Try again.")
+        note(context, "timeout")
+        throw failure("timeout", "No answer came. Check the phone's connection, then try again.")
       }
     } finally {
       runCatching { context.unbindService(link) }
     }
+  }
+
+  /** For Recent requests: the worker writes down nothing that was cancelled. */
+  private fun note(context: Context, kind: String) {
+    val row = Outcome(error = kind).row(context.packageName, Job.CHAT, Service.GROQ, System.currentTimeMillis())
+    runCatching { HubStore.get(context).update("call_log") { CallLog.toJson(CallLog.add(CallLog.parse(it), row)) } }
   }
 
   private fun failure(kind: String, message: String) = CodedException(kind, message, null)

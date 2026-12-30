@@ -4,7 +4,7 @@ PUBLIC repository: no serials, addresses, names, emails, amounts or other owner 
 
 ## Resume prompt
 
-(2026-12-29) You are the lead of the owner's list of 2026-12-29 in `/Users/outsentia/Documents/apps-hub`. Read `/Users/outsentia/Documents/apps-hub-wt/bl-base/docs/handoffs/owner-list-2026-12-29.md` completely first (branch `bl/base`), then
+(2026-12-30) You are the lead of the owner's list of 2026-12-29 in `/Users/outsentia/Documents/apps-hub`. Read `/Users/outsentia/Documents/apps-hub-wt/bl-base/docs/handoffs/owner-list-2026-12-29.md` completely first (branch `bl/base`), then
 `/Users/outsentia/Documents/apps-hub-wt/bl-run/rules.md`. Trust the verified facts and do not redo that work. Follow the same contract: keep the session log and current state up to date, and hand off again before the context is full.
 Load `cd-engineering-tools:parallel-agents-coord` before you dispatch agents. The owner's go for releases (section "Owner's go") still holds for the apps it names. Then continue from "Current state and exact next step".
 
@@ -166,6 +166,9 @@ Still open: will the owner sign in to the broker app once so the real page names
 - Open for the owner: publish Strongroom for Chrome 2.1.0 (Web Store sign-in and a yes); may a request that is too long for Groq go to Gemini instead (today Nexus asks once more with half the sources); whether the extension's menu may show that logins exist at all.
 - Left as minor: the extension's eye button that is redrawn on every press; Nexus's Edit idea and rename sheets close without asking.
 
+- 05:30: haroongondal/apps-hub#177 merged as 98cd9df77. **Mistake:** the merge went through with GitGuardian's check red, because only the test check was looked at. All nine findings were read afterwards: made-up test values and one code line, no real secret.
+  From now on merge only with `bl-run/merge.sh`, which stops at any check that is not green. Release of Strongroom, Deputy, AI hub, Nexus started from 98cd9df77 (`logs/release.txt`).
+
 ## Merge plan
 
 Into `bl/base`, in this order: bl/nexus, bl/nexus-memory, up3/nexus-minutes; bl/halo, bl/aod; bl/inflow, then Jarvis release 2 on top; bl/jarvis; bl/strongroom. From the other session, not pushed, from
@@ -185,28 +188,31 @@ Xiaomi's Screenshot app adds itself to the accessibility list for every screensh
 (`closeAccessibility`). It is not the cause. What remains: a forced stop by HyperOS's clean-up after locking, after which Android drops the service; proven for Clipboard on 23 December, likely for Halo. The owner has now
 switched that clean-up off. Halo's new watch says it at once if it happens again.
 
-## Current state and exact next step (2026-12-29, 23:55; stopped at the owner's word, session limit)
+## Current state and exact next step (2026-12-30, 05:35)
 
-**Released from main b3614977c** (haroongondal/apps-hub#173 and #174, both [skip ci]): Halo 2.1.0 (18), Deputy 2.1.0 (26), AI hub 2.1.0 (13), Inflow 2.1.0 (31). Store 2.0.1 (31) is out too; Clipboard and HomeNet 2.0.1 were still running:
-read `bl-run/logs/release.txt` first; what is missing: `bl-run/release.sh clipboard netlens` (waits longer per address now; the line was slow). Every release raises the version name by itself (owner's rule).
+**Everything of batches one to four is merged and in the Store**, main 98cd9df77 (haroongondal/apps-hub#173 to #177): Halo 18, Deputy 27, AI hub 16, Inflow 32, Nexus 48, Strongroom 27, Store 31, Clipboard 16, HomeNet 22 (read the exact
+numbers in `up-run/phone-tools/lead/man.sh bl-now`). Not released: Design Editor, Strongroom for Chrome.
 
-**On the phone:** Halo, Deputy, AI hub and Inflow at 2.1.0. Still to install: Store 31 and Clipboard 16, with `bl-run/upd-idle.sh NAME PACKAGE VERSION` (waits until nobody touches the phone; Play Protect
-"Scan app" is the documented way). Phone released in coord, helper stopped. Tested: Halo's gallery, add, delete and Undo, battery page; Deputy opens, AI hub is Blocked; all three
-accessibility services stayed on through the updates. Not tested: Jarvis (tile, button, assistant), everything in Inflow, battery alarm, designed faces.
+**On the phone:** Halo 18, Store 31, Clipboard 16, Inflow 32. **Still to install, blocked by the phone's Wi-Fi** (since about 05:00 it loses every packet above 1,000 bytes, also to the router; the Mac loses none; no VPN; measured 05:30): Strongroom, Deputy, AI hub, Nexus.
+The owner was asked to switch Wi-Fi off and on, or to allow it. Test it with `ping -s 1400` from the phone to the router. Then `bl-run/upd-idle.sh NAME PACKAGE VERSION`, one after another; close Xiaomi's "Passed security tests" page with Back in between.
 
-**Needs the owner's fingerprint:** Inflow (upgrade kept rules and totals; category total equals its row; chat through a lock; stock sender), then Jarvis "How much did I send this month?" (Inflow, Settings, Your other apps, switch on
-first), the "use PIN" way, later Nexus and Strongroom.
+**Then on the phone, in this order**
+1. Nexus: Ask opens complete (header, switch, hints), from the tab, from Jarvis, from the widget; Back asks in New CV and Memories; `briefs/phone-nexus.md` point 5 again; a vitamin line says Health; long title two lines.
+2. Deputy: taps and long presses in a chat app and in Chrome without a delay you notice; then "Read my broker account" with the owner watching: Account, Holdings, Home and Logs open by tap (if the whole bar is tappable the new rule refuses them), the nine figures equal the app,
+   a loss keeps its minus, also in market hours. Then Jarvis "How are my stocks?" with the switch off, on without a reading, fresh, older than a day.
+3. Jarvis by typing (the Mac's speaker is broken): what the tester could not run without a connection: to-do with a right, vague and past time, Deputy draft, Urdu and Roman Urdu, a hidden instruction, weather, 400 characters, the zebra question to Nexus, "sent this month" five times.
+4. Inflow with the owner's finger: the question box sits above the keyboard.
+5. Strongroom with the owner's finger: on a change form show the current password, type a new one, save: the username is no password; a sign-up in Chrome gets a suggestion and is saved.
+6. Not tested yet from batch one: Halo's battery alarm (needs a locked screen), designed always-on faces (need Design Editor).
 
-**Batch two, merged into bl/base but not tested there:** all of Nexus (memories, one chat, Jarvis button, ask_nexus; both reviewers and the link reviewer said ready; last fix 209ee91b8 is tested by its author only). Next: all tests,
-`bl-run/hall.sh` and `ht-compare.sh`, Android runs of pdf-editor-mobile and ai-hub, private-details check, one squashed commit, pull request, [skip ci], release `pdf-editor` BEFORE `ai-hub`.
+**Running without the phone:** `bl/small-fixes` (worktree `bl-jarvis`, from bl/base): small faults from the phone checks. Merge only with `bl-run/merge.sh` (every check green), gates with `bl-run/gate.sh NAME apps...`, releases with `bl-run/release.sh`.
 
-**Strongroom** (bl/strongroom): the agent was stopped in the middle of its work on the seven review findings and the private-window finding (a waiting sign-up from an incognito window must not be offered in a normal one). Its tree is
-clean at 9741a39da; the private-window finding is not started. Compare `git log 4c1701e7c..` with the seven findings. Then a security re-check of everything after 4c1701e7c. Finding 4 (a page moves the menu under the pointer) is also in the released extension: most urgent.
-The extension needs the owner's Chrome Web Store sign-in: `node tools/webstore/get-refresh-token.mjs`.
+**Waiting for others:** Design Editor needs a cleared head of `up3/design-photos` from the session "Photo fix on up3/design-photos", which waits for the owner's word about "Blurry"; main moved to 98cd9df77 since its joint run.
 
-**Design Editor** waits for a cleared head of up3/design-photos (now 5565532b3, third review open; that session handed off to a new chat, see `apps-hub-wt/up-base/docs/handoffs/app-upgrade.md`). up3/release-fresh-js needs the
-owner's yes, and after #174 a rebase and tests.
+**Waiting for the owner:** publish Strongroom for Chrome 2.1.0 (Web Store sign-in with `node tools/webstore/get-refresh-token.mjs`, and a yes; security fixes, most urgent); mark the stock sender in Inflow; too long questions to Gemini or not (recommended: not);
+the extension's menu shows that logins exist (recommended: leave); up3/release-fresh-js.
 
-**Small findings:** Halo's theme previews show the real time with a sample date (18 November); a gallery row with two themes draws them wider; in Inflow nothing marks a reminded bill as paid.
+**Small findings, open:** Halo's theme previews show the real time with a sample date; a gallery row with two themes draws them wider; nothing in Inflow marks a reminded bill as paid; Markdown with thousands of unclosed `**` is slow to read; the extension's redrawn eye button;
+Nexus's Edit idea and rename sheets close without asking.
 
-**Later:** dated reading of the broker app (private notes: `bl-run/private/broker-app-pages.md`; page names only, never a share's row), mixed answers in Jarvis, battery phases 2 to 4.
+**Later:** mixed answers in Jarvis, battery phases 2 to 4.

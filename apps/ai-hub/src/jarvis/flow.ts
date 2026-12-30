@@ -81,7 +81,9 @@ export async function ask(sentence: string, port: Port, now: number): Promise<An
         return bad(pick.why);
     }
   } catch (e) {
-    if ((e as { code?: unknown } | null)?.code === 'offline') return bad("You are offline, so Jarvis can't work out what you said. The three buttons below still work.");
+    const code = (e as { code?: unknown } | null)?.code;
+    if (code === 'timeout') return bad("No answer came. Check the phone's connection, then try again.");
+    if (code === 'offline') return bad("You are offline, so Jarvis can't work out what you said. The three buttons below still work.");
     return bad(plainError(e));
   }
 }

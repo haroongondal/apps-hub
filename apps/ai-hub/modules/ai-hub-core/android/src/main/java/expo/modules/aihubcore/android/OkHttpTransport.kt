@@ -35,12 +35,27 @@ class OkHttpTransport(
     .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
     .build(),
 ) : Transport {
+  @Volatile private var call: Call? = null
+  @Volatile private var cancelled = false
+
+  /** The same settings for one request, so that [cancel] ends that one alone. */
+  fun forOneRequest() = OkHttpTransport(client)
+
+  /** Closes the call that is out: a request nobody waits for must not keep its place in the queue until it times out. */
+  fun cancel() {
+    cancelled = true
+    call?.cancel()
+  }
+
   override fun post(url: String, headers: Map<String, String>, body: ByteArray, contentType: String): HttpReply {
     val request = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }
       .post(body.toRequestBody(contentType.toMediaType())).build()
     val progress = Progress()
     try {
-      client.newBuilder().eventListener(progress).build().newCall(request).execute().use { r ->
+      val out = client.newBuilder().eventListener(progress).build().newCall(request)
+      call = out
+      if (cancelled) out.cancel()
+      out.execute().use { r ->
         val wait = r.header("retry-after")
         val ms = wait?.trim()?.toDoubleOrNull()?.let { (it * 1_000).toLong() }
           ?: r.headers.getDate("retry-after")?.let { it.time - System.currentTimeMillis() }

@@ -206,12 +206,14 @@ test('two things in one sentence are done one by one, not half', async () => {
 test('an empty or too long sentence is never sent', async () => {
   const p = phone(reply('ask_deputy'));
   for (const s of ['', '  \n ', 'x'.repeat(MAX_SENTENCE + 1)]) assert.equal((await ask(s, p, NOW)).tone, 'danger');
+  assert.deepEqual((await ask('x'.repeat(400), p, NOW)).lines, ['That is too long. Shorten it to 300 characters.']);
   assert.deepEqual(p.asked, []);
 });
 
 test('failures say what happened and what to do', async () => {
   const fail = (code: string, message: string) => Object.assign(new Error(message), { code });
   assert.match((await ask('x', phone(fail('offline', "AI hub couldn't reach Groq.")), NOW)).lines[0], /^You are offline/);
+  assert.equal((await ask('x', phone(fail('timeout', 'Groq took too long to answer.')), NOW)).lines[0], "No answer came. Check the phone's connection, then try again.");
   assert.equal((await ask('x', phone(fail('auth', 'No Groq key is set. Add one in AI hub.')), NOW)).lines[0], 'No Groq key is set. Add one in AI hub.');
   assert.equal((await ask('x', phone(new Error("Call to function 'Jarvis.ask' has been rejected.\n→ Caused by: Every Groq key is at its rate limit.")), NOW)).lines[0], 'Every Groq key is at its rate limit.');
 });

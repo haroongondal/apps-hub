@@ -14,7 +14,7 @@ import { ListScreen } from './src/ListScreen.tsx';
 import { LockScreen } from './src/LockScreen.tsx';
 import { appStateDecision } from './src/lockGrace.ts';
 import { MedicinesScreen } from './src/MedicinesScreen.tsx';
-import { MoneyScreen } from './src/MoneyScreen.tsx';
+import { MoneyScreen, type MoneyPlace } from './src/MoneyScreen.tsx';
 import { partyTitle } from './src/money.ts';
 import { PartyScreen } from './src/PartyScreen.tsx';
 import { reportTitle } from './src/report.ts';
@@ -72,7 +72,13 @@ function Root() {
   const [locked, setLocked] = useState(true);
   const [status, setStatus] = useState(readStatus);
   const [inSetup, setInSetup] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, showTab] = useState<Tab>('home');
+  // Where Money was left when a page opened over it. Another tab or a lock forgets it.
+  const moneyPlace = useRef<MoneyPlace | null>(null);
+  const setTab = useCallback((t: Tab) => {
+    moneyPlace.current = null;
+    showTab(t);
+  }, []);
   const [stack, setStack] = useState<Route[]>([]);
   const [todosOpen, setTodosOpen] = useState(false);
   // When the widget's Add to-do was tapped, 0 when it was not: each tap opens the sheet anew.
@@ -92,6 +98,7 @@ function Root() {
     } catch {
       // Nothing was open.
     }
+    moneyPlace.current = null;
     setLocked(true);
   }, []);
   useEffect(lock, [lock]);
@@ -215,7 +222,7 @@ function Root() {
         {tab === 'home' ? (
           <HomeScreen status={status} refreshStatus={refresh} onOpen={open} onOpenContacts={openContacts} onOpenMoney={() => setTab('money')} onOpenApps={() => push({ kind: 'apps' })} onOpenTodos={() => { setAddingAt(0); setTodosOpen(true); }} onOpenHealth={() => push({ kind: 'health' })} onOpenMedicines={() => push({ kind: 'medicines' })} searching={searching} onSearching={searchShown} />
         ) : tab === 'money' ? (
-          <MoneyScreen status={status} month={moneyMonth} onMonth={setMoneyMonth} onOpenParty={openParty} onOpenCategory={(category, currency, ym) => push({ kind: 'category', category, currency, ...ym })} onOpenRules={() => push({ kind: 'rules' })} onOpenStocks={() => push({ kind: 'stocks' })} onOpenReport={openReport} />
+          <MoneyScreen status={status} month={moneyMonth} onMonth={setMoneyMonth} place={moneyPlace} onOpenParty={openParty} onOpenCategory={(category, currency, ym) => push({ kind: 'category', category, currency, ...ym })} onOpenRules={() => push({ kind: 'rules' })} onOpenStocks={() => push({ kind: 'stocks' })} onOpenReport={openReport} />
         ) : tab === 'ask' ? (
           <AskScreen onTurnOnAi={() => { setSettingsAt('ai'); setTab('settings'); }} />
         ) : (
