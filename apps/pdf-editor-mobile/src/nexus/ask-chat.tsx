@@ -104,6 +104,10 @@ export function useFollow<T>(active: boolean, waiting: boolean) {
   }, [waiting]);
   return {
     ref: list,
+    // The header above the chat comes and grows: the list gets shorter then, its content does not change.
+    onLayout: () => {
+      if (active && follow.current) list.current?.scrollToEnd({ animated: false });
+    },
     onContentSizeChange: () => {
       if (!active) {
         goBack();

@@ -8,7 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { NexusLinks } from 'nexus-links';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, FlatList, Pressable, TextInput, View } from 'react-native';
+import { Alert, AppState, FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { addActions } from '../../src/library/add-actions';
 import { addPdf } from '../../src/library/files';
@@ -347,14 +347,96 @@ export default function StreamScreen() {
   const waiting = cards.flatMap((card) => (card.job?.status === 'queued' ? [card.job.error] : []));
   const pause = ai === 'ready' && waiting.length > 0 ? pauseOf(waiting, offline) : null;
 
+  const header = (
+    <View style={{ gap: space.lg, paddingBottom: space.lg }}>
+      <Header
+        title="Stream"
+        trailing={
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {mode === 'capture' && shown.length && selected === null ? <Button label="Select" size="sm" variant="ghost" onPress={() => setSelected(new Set())} /> : null}
+            {jarvisLink && !recording.isRecording && meeting !== 'recording' ? <JarvisButton jarvis={jarvisLink} /> : null}
+            <IconButton icon="settings-outline" label="AI settings" onPress={() => router.push('/settings')} />
+          </View>
+        }
+      />
+      <HubNotice state={ai} />
+      {pause === 'offline' ? <OfflineNotice /> : null}
+      {pause === 'waiting' ? <WaitingNotice /> : null}
+      {pause === 'busy' ? <BusyNotice /> : null}
+      {meeting === 'recording' ? (
+        <Notice tone="danger" title="Recording a meeting" action={<Button label="Open" size="sm" onPress={() => router.push('/meeting')} />}>
+          It keeps recording until you stop it.
+        </Notice>
+      ) : null}
+      {meeting === 'unsaved' ? <UnsavedMeeting reason={meetingStatus()?.error} onDone={() => void load()} /> : null}
+      {offerVoice && mode === 'capture' && !recording.isRecording ? (
+        <Notice
+          title="Record a voice note"
+          action={
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <Button
+                label="Start recording"
+                size="sm"
+                onPress={() => {
+                  setOfferVoice(false);
+                  void toggleRecording().catch((err) => Alert.alert('Could not record', errorMessage(err)));
+                }}
+              />
+              <Button label="Not now" size="sm" variant="ghost" onPress={() => setOfferVoice(false)} />
+            </View>
+          }
+        >
+          Recording starts when you tap Start recording. Tap the stop button to save it.
+        </Notice>
+      ) : null}
+      {beside.map((b, i) => (
+        <Notice
+          key={b.words}
+          title={b.jarvis ? 'A question from Jarvis' : 'Kept from the box'}
+          action={
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <Button
+                label={b.jarvis ? 'Use it' : 'Put it back'}
+                size="sm"
+                onPress={() => setBox((was) => takeBeside(was, i))}
+                accessibilityHint="Puts it in the box. What is in the box now is kept here. Nothing is sent."
+              />
+              {b.jarvis ? <Button label="Not now" size="sm" variant="ghost" onPress={() => setBox((was) => ({ ...was, beside: was.beside.filter((x) => x !== b) }))} accessibilityHint="Removes this question" /> : null}
+            </View>
+          }
+        >
+          {b.words}
+        </Notice>
+      ))}
+      <Segmented<Mode>
+        accessibilityLabel="Mode"
+        options={[
+          { key: 'capture', label: 'Capture' },
+          { key: 'ask', label: 'Ask Nexus' },
+        ]}
+        value={mode}
+        onChange={(next) => {
+          setSelected(null);
+          setMode(next);
+        }}
+      />
+    </View>
+  );
+
   return (
     <Screen>
+      {/* In a chat the switch back to Capture stays in reach, however far down it is. Not as a sticky header in the list: React Native 0.81 takes the buttons of
+          a stuck one to be where they were before the scroll, so a finger's tap is dropped (AnimatedWithChildren.js, __callListeners). It scrolls when it is taller than the room left. */}
+      {mode === 'ask' ? (
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ padding: space.lg, paddingBottom: 0 }}>
+          {header}
+        </ScrollView>
+      ) : null}
       <FlatList<Card | ChatTurn | LostTurns>
         {...follow}
-        // In a chat the switch back to Capture stays in reach, however far down it is.
-        stickyHeaderIndices={mode === 'ask' ? [0] : undefined}
-        // Always false, or Ask opens blank: React Native turns clipping off for a sticky header, and an Android list that loses it while
-        // it is on the screen drops every view that came in the same update (ReactViewGroup.kt, removeClippedSubviews).
+        style={{ flex: 1 }}
+        // The same in both modes: an Android list that loses its clipping while it is on the screen drops every view that came in the
+        // same update (ReactViewGroup.kt, removeClippedSubviews), and Ask opened blank.
         removeClippedSubviews={false}
         data={mode === 'capture' ? shown : foldGone(chat.turns)}
         keyExtractor={(row) => ('item' in row ? row.item.id : String(row.id))}
@@ -378,82 +460,8 @@ export default function StreamScreen() {
         ListEmptyComponent={empty}
         ListFooterComponent={mode === 'ask' ? <ChatFooter started={chat.turns.length > 0} questions={chat.questions} onClear={chat.clear} /> : null}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: space.lg }}
-        ListHeaderComponent={
-          <View style={{ gap: space.lg, paddingBottom: space.lg, backgroundColor: c.bg }}>
-            <Header
-              title="Stream"
-              trailing={
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {mode === 'capture' && shown.length && selected === null ? <Button label="Select" size="sm" variant="ghost" onPress={() => setSelected(new Set())} /> : null}
-                  {jarvisLink && !recording.isRecording && meeting !== 'recording' ? <JarvisButton jarvis={jarvisLink} /> : null}
-                  <IconButton icon="settings-outline" label="AI settings" onPress={() => router.push('/settings')} />
-                </View>
-              }
-            />
-            <HubNotice state={ai} />
-            {pause === 'offline' ? <OfflineNotice /> : null}
-            {pause === 'waiting' ? <WaitingNotice /> : null}
-            {pause === 'busy' ? <BusyNotice /> : null}
-            {meeting === 'recording' ? (
-              <Notice tone="danger" title="Recording a meeting" action={<Button label="Open" size="sm" onPress={() => router.push('/meeting')} />}>
-                It keeps recording until you stop it.
-              </Notice>
-            ) : null}
-            {meeting === 'unsaved' ? <UnsavedMeeting reason={meetingStatus()?.error} onDone={() => void load()} /> : null}
-            {offerVoice && mode === 'capture' && !recording.isRecording ? (
-              <Notice
-                title="Record a voice note"
-                action={
-                  <View style={{ flexDirection: 'row', gap: space.sm }}>
-                    <Button
-                      label="Start recording"
-                      size="sm"
-                      onPress={() => {
-                        setOfferVoice(false);
-                        void toggleRecording().catch((err) => Alert.alert('Could not record', errorMessage(err)));
-                      }}
-                    />
-                    <Button label="Not now" size="sm" variant="ghost" onPress={() => setOfferVoice(false)} />
-                  </View>
-                }
-              >
-                Recording starts when you tap Start recording. Tap the stop button to save it.
-              </Notice>
-            ) : null}
-            {beside.map((b, i) => (
-              <Notice
-                key={b.words}
-                title={b.jarvis ? 'A question from Jarvis' : 'Kept from the box'}
-                action={
-                  <View style={{ flexDirection: 'row', gap: space.sm }}>
-                    <Button
-                      label={b.jarvis ? 'Use it' : 'Put it back'}
-                      size="sm"
-                      onPress={() => setBox((was) => takeBeside(was, i))}
-                      accessibilityHint="Puts it in the box. What is in the box now is kept here. Nothing is sent."
-                    />
-                    {b.jarvis ? <Button label="Not now" size="sm" variant="ghost" onPress={() => setBox((was) => ({ ...was, beside: was.beside.filter((x) => x !== b) }))} accessibilityHint="Removes this question" /> : null}
-                  </View>
-                }
-              >
-                {b.words}
-              </Notice>
-            ))}
-            <Segmented<Mode>
-              accessibilityLabel="Mode"
-              options={[
-                { key: 'capture', label: 'Capture' },
-                { key: 'ask', label: 'Ask Nexus' },
-              ]}
-              value={mode}
-              onChange={(next) => {
-                setSelected(null);
-                setMode(next);
-              }}
-            />
-          </View>
-        }
+        contentContainerStyle={{ padding: space.lg, paddingTop: mode === 'ask' ? 0 : space.lg }}
+        ListHeaderComponent={mode === 'capture' ? header : null}
       />
       {busy || (mode === 'ask' && chat.waiting) ? <Progress value={null} /> : null}
       {removal.pending ? (
