@@ -8,6 +8,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -16,6 +17,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.SocketFactory
 import kotlin.concurrent.thread
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -134,6 +136,21 @@ class OkHttpTransportTest {
     }
   }
 
+  // Two such requests would fill the queue's two places and keep the next one waiting for up to a minute.
+  @Test fun aCancelledCallEndsAtOnceAndLeavesTheOthersAlone() = once({
+    readRequest(it.getInputStream())
+    Thread.sleep(5_000)
+  }) { port ->
+    val one = transport.forOneRequest()
+    thread(isDaemon = true) { Thread.sleep(300); one.cancel() }
+    val began = System.nanoTime()
+    val e = assertThrows(IOException::class.java) { one.post("http://127.0.0.1:$port/v1/chat", emptyMap(), "{}".toByteArray(), "application/json") }
+    assertTrue("$e", TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - began) < 3)
+    assertFalse("$e is no timeout", e is SocketTimeoutException)
+    assertThrows(IOException::class.java) { one.post("http://127.0.0.1:$port/v1/chat", emptyMap(), "{}".toByteArray(), "application/json") }
+    server(drop = emptySet()) { other, _ -> assertEquals(200, post(other).code) }
+  }
+
   private fun client() = OkHttpClient.Builder().retryOnConnectionFailure(false)
 
   private class SlowSockets : SocketFactory() {
@@ -151,6 +168,12 @@ class OkHttpTransportTest {
     val e = assertThrows(IOException::class.java) { slow.post("http://127.0.0.1:9/v1/chat", emptyMap(), "{}".toByteArray(), "application/json") }
     assertFalse(e.toString(), e is SocketTimeoutException || e is DroppedException)
     assertTrue("the wait it already cost is kept as the cause", e.cause is SocketTimeoutException)
+  }
+
+  @Test fun aNameThatIsNotFoundIsKeptAsTheCause() {
+    val nowhere = OkHttpTransport(client().dns(object : Dns { override fun lookup(hostname: String) = throw UnknownHostException(hostname) }).build())
+    val e = assertThrows(IOException::class.java) { nowhere.post("https://api.groq.com/v1/chat", emptyMap(), "{}".toByteArray(), "application/json") }
+    assertTrue("$e", e !is DroppedException && e.cause is UnknownHostException)
   }
 
   // The far end hangs up before the secure connection is ready, with a close or a reset: nothing of the request was sent.

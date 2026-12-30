@@ -51,3 +51,18 @@ test('clock faces sit three to a row on a small phone, and a lone last one does 
   assert.ok((4 * Number(cell[1]) * row) / 100 + 3 * space.md > row, 'a fourth does not');
   assert.ok(Number(cell[2]) <= 34, 'one alone keeps its size');
 });
+
+test('a last row of one or two is filled up with empty places, so its pictures are as wide as those above', () => {
+  const picker = read('../FacePicker.tsx');
+  assert.match(picker, /length: \(3 - \(Children\.count\(children\) % 3\)\) % 3 \}, \(_, i\) => <View key=\{i\} style=\{CELL\} \/>/);
+  assert.match(picker, /<Pressable[\s\S]*?style=\{CELL\}/, 'the same width as a picture');
+});
+
+test('a preview shows today with the time it shows, as the always-on screen does', () => {
+  const preview = read('../../modules/halo-engine/android/src/main/java/expo/modules/haloengine/android/FacePreview.kt');
+  assert.doesNotMatch(preview, /18 Nov|2026|SAMPLE_DAY/);
+  assert.match(preview, /LocalDate\.now\(\)\.toEpochDay\(\)/);
+  const words = /DateFormat\.format\(DateFormat\.getBestDateTimePattern\(Locale\.getDefault\(\), "EEEdMMM"\), now\)\.toString\(\)/;
+  assert.match(preview, words);
+  assert.match(read('../../modules/halo-engine/android/src/main/java/expo/modules/haloengine/android/FaceView.kt'), words, 'the same words as the screen itself');
+});

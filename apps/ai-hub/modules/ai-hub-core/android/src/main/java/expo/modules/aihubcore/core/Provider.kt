@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
@@ -182,6 +183,8 @@ class Provider(
   private val onKey: (label: String, event: KeyEvent) -> Unit = { _, _ -> },
   // True once the caller has been answered (cancelled, or the hub is closing): nothing more is sent, so a cancelled request is never billed again.
   private val stop: () -> Boolean = { false },
+  // False while a person waits for the answer: a name that can't be found, as without a network, is told at once and not after seven seconds of trying.
+  private val patient: Boolean = true,
 ) {
   // The smallest valid call: one token of chat, to the chat model that service already uses, with only this key.
   // Returns what the call showed about the key, or null when it showed nothing (the service failed or the request was refused for another reason). Throws AiError when the service could not be reached.
@@ -336,7 +339,7 @@ class Provider(
         resend.used = true
         continue
       } catch (e: IOException) {
-        if (attempt == RETRY_DELAYS.size || e.cause is InterruptedIOException) {
+        if (attempt == RETRY_DELAYS.size || e.cause is InterruptedIOException || (!patient && e.cause is UnknownHostException)) {
           // After a drop the first try may be billed, so the app must not hear that the service was never reached.
           throw if (resend.used) lost(service) else AiError(AiError.Kind.OFFLINE, "AI hub couldn't reach ${service.label}. Check the phone's connection and try again.", service = service)
         }

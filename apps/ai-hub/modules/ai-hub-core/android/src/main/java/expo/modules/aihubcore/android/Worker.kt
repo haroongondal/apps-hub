@@ -50,6 +50,7 @@ class Worker(context: Context, enterForeground: () -> Boolean, leaveForeground: 
     val attachment: ParcelFileDescriptor?,
     val size: Long,
     val callback: IAiHubCallback,
+    val transport: OkHttpTransport,
   ) {
     var running = false
     var started = false
@@ -57,6 +58,7 @@ class Worker(context: Context, enterForeground: () -> Boolean, leaveForeground: 
     lateinit var watch: CallerWatch
   }
 
+  private val own = context.packageName
   private val store = HubStore.get(context)
   private val vault = KeyVault.get(context)
   private val transport = OkHttpTransport()
@@ -94,7 +96,7 @@ class Worker(context: Context, enterForeground: () -> Boolean, leaveForeground: 
     }
     val key = "${caller.uid}:$id"
     val service = Settings.key(routeFor(request, models()).choice.service)
-    val p = Pending(key, caller.uid, request, caller.pkg, file, size ?: 0, callback)
+    val p = Pending(key, caller.uid, request, caller.pkg, file, size ?: 0, callback, transport.forOneRequest())
     p.watch = CallerWatch(callback.asBinder()) { cancel(p) }
     if (!p.watch.start()) return close(file)
     val refusal = synchronized(lock) {
@@ -128,6 +130,7 @@ class Worker(context: Context, enterForeground: () -> Boolean, leaveForeground: 
     // A running job's thread still reads the attachment, so only run() may close it.
     if (waiting) close(p.attachment)
     settle(p) { it.onError(p.request.requestId, "cancelled", "The request was cancelled.") }
+    p.transport.cancel()
     window.update()
   }
 
@@ -203,7 +206,7 @@ class Worker(context: Context, enterForeground: () -> Boolean, leaveForeground: 
     val choice = chosen.getValue(r.job)
     // Once cancel() or shutdown() has answered the caller, a rate-limit wait ends and nothing more is sent.
     val stop = { p.settled }
-    val provider = Provider(ring(), transport, sleep = { pauseUnless(it, stop) }, onKey = ::noteKey, stop = stop)
+    val provider = Provider(ring(), p.transport, sleep = { pauseUnless(it, stop) }, onKey = ::noteKey, stop = stop, patient = p.pkg != own)
     return when (r.job) {
       Job.CHAT, Job.VISION -> {
         val messages = if (r.job == Job.VISION) withImage(r.messages, r.mime!!, Base64.encodeToString(read(p), Base64.NO_WRAP)) else r.messages

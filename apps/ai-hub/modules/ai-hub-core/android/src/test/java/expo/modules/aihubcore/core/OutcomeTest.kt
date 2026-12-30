@@ -118,6 +118,8 @@ class OutcomeTest {
     assertEquals("one place writes the log", 1, Regex("""store\.update\("call_log"\)""").findAll(worker).count())
     val shutdown = worker.substringAfter("fun shutdown()").substringBefore("private fun pump()")
     assertTrue("an interrupted thread must find its request answered", shutdown.indexOf("settle(p)") in 0 until shutdown.indexOf("executor.shutdownNow()"))
+    val cancel = worker.substringAfter("private fun cancel(p: Pending)").substringBefore("fun status()")
+    assertTrue("a cancelled call must find its request answered, or it is sent again", cancel.indexOf("settle(p)") in 0 until cancel.indexOf("p.transport.cancel()"))
     // The error text goes back to the calling app only, never into the log.
     assertFalse(worker.substringAfter("private fun write(").substringBefore("fun notePending(").contains("message"))
     for (line in worker.lines().filter { it.contains(Regex("""\.message\b""")) }) {

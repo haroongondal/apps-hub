@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { FlatList, View } from 'react-native';
 import { Button, Empty, Field, Group, Header, Notice, Pill, RecordMenu, Row, Screen, Segmented, Text, space, useTheme } from '@apps-hub/ui';
 import { AiErrorNotice, HubIssueNotice } from './AiHubNotice.tsx';
@@ -25,6 +25,7 @@ const VIEWS = [
   { key: 'all', label: 'All' },
 ] as const;
 type MoneyView = (typeof VIEWS)[number]['key'];
+export type MoneyPlace = { y: number; view: MoneyView; allParties: boolean };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function TxnRow({ txn, now, onPress, onEdit, onDelete }: { txn: Txn; now: number; onPress: () => void; onEdit: () => void; onDelete: () => void }) {
@@ -123,11 +124,13 @@ function ReportsGroup({ onOpen }: { onOpen: (r: ReportRow) => void }) {
   );
 }
 
-export function MoneyScreen({ status, month, onMonth, onOpenParty, onOpenCategory, onOpenRules, onOpenStocks, onOpenReport }: {
+export function MoneyScreen({ status, month, onMonth, place, onOpenParty, onOpenCategory, onOpenRules, onOpenStocks, onOpenReport }: {
   status: Status;
   // The month on screen, null = this month. App keeps it, so coming back from a list shows the month it was opened from.
   month: { year: number; month: number } | null;
   onMonth: (m: { year: number; month: number }) => void;
+  // App keeps this one too: a page over Money takes Money away until it closes.
+  place: RefObject<MoneyPlace | null>;
   onOpenParty: (p: PartyTotal) => void;
   // category null = not sorted yet
   onOpenCategory: (category: string | null, currency: string, ym: { year: number; month: number }) => void;
@@ -146,8 +149,17 @@ export function MoneyScreen({ status, month, onMonth, onOpenParty, onOpenCategor
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Txn | null>(null);
-  const [view, setView] = useState<MoneyView>('overview');
-  const [allParties, setAllParties] = useState(false);
+  const [at] = useState(() => (place.current ??= { y: 0, view: 'overview', allParties: false }));
+  const [view, setView] = useState<MoneyView>(at.view);
+  const [allParties, setAllParties] = useState(at.allParties);
+  useEffect(() => void Object.assign(at, { view, allParties }), [at, view, allParties]);
+  // The page is short until the month has been read, so in its first second it goes back to its place each time it grows.
+  const list = useRef<FlatList<Txn>>(null);
+  const returnTo = useRef(at.y);
+  useEffect(() => {
+    const t = setTimeout(() => { returnTo.current = 0; }, 1000);
+    return () => clearTimeout(t);
+  }, []);
   const [editing, setEditing] = useState<Txn | null>(null);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
@@ -346,6 +358,9 @@ export function MoneyScreen({ status, month, onMonth, onOpenParty, onOpenCategor
   return (
     <Screen>
       <FlatList
+        ref={list}
+        onScroll={(e) => { at.y = e.nativeEvent.contentOffset.y; }}
+        onContentSizeChange={() => returnTo.current > 0 && list.current?.scrollToOffset({ offset: returnTo.current, animated: false })}
         style={{ backgroundColor: c.bg }}
         data={view === 'all' ? txns : []}
         keyExtractor={(t) => String(t.id)}

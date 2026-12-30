@@ -9,6 +9,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
+import android.text.format.DateFormat
 import expo.modules.haloengine.core.ColorSource
 import expo.modules.haloengine.core.DrawList
 import expo.modules.haloengine.core.FaceFile
@@ -25,13 +26,13 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.time.LocalDate
 import java.util.Calendar
+import java.util.Locale
 import kotlin.math.ceil
 
 /** Pictures for the pickers. A theme's face on its background as a PNG, drawn offscreen with the same Face + OpPainter that FaceView uses (FaceView itself needs a window). */
 object FacePreview {
   private const val MAX = 2000
   private const val GLOW_SCALE = 12f
-  private val SAMPLE_DAY = LocalDate.of(2026, 11, 18).toEpochDay() // the "Wed 18 Nov" every preview shows
 
   fun render(ctx: Context, themeId: String, w: Int, h: Int): String {
     require(Themes.validId(themeId)) { "Invalid theme id" }
@@ -166,9 +167,10 @@ object FacePreview {
     }
     val now = Calendar.getInstance()
     val pad = if (face.fullBleed) 0f else minOf(w, h) * 0.06f
+    val date = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), now).toString()
     val input = FaceInput(
-      now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), now.get(Calendar.SECOND), "Wed 18 Nov", 87, false,
-      if (theme.faceOptions.alarm) "07:30" else null, colours, pad, pad, w - pad, h - pad, theme.faceOptions, SAMPLE_DAY,
+      now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), now.get(Calendar.SECOND), date, 87, false,
+      if (theme.faceOptions.alarm) "07:30" else null, colours, pad, pad, w - pad, h - pad, theme.faceOptions, LocalDate.now().toEpochDay(),
     )
     val list = DrawList()
     face.draw(input, list)

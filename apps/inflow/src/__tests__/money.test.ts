@@ -202,3 +202,20 @@ test('the export warning matches the native copy and the ranges cover the four c
   assert.equal(exportMessage(1), 'Saved 1 transaction.');
   assert.equal(exportMessage(42), 'Saved 42 transactions.');
 });
+
+test('Money opens where it was left when a page over it closes; another tab or a lock forgets the place', () => {
+  const read = (f: string) => readFileSync(`${import.meta.dirname}/../${f}`, 'utf8');
+  const app = read('../App.tsx');
+  assert.match(app, /<MoneyScreen [^\n]*place=\{moneyPlace\}/);
+  assert.match(app, /const setTab = useCallback\(\(t: Tab\) => \{\s*moneyPlace\.current = null;\s*showTab\(t\);/);
+  assert.equal(app.match(/showTab\(/g)?.length, 1, 'no way to another tab that keeps it');
+  const lock = app.slice(app.indexOf('const lock = useCallback'), app.indexOf('useEffect(lock, [lock])'));
+  assert.match(lock, /moneyPlace\.current = null;\s*setLocked\(true\)/);
+  const money = read('MoneyScreen.tsx');
+  // The view and the opened list as well: the place means nothing on another view or a shorter page.
+  assert.match(money, /useState<MoneyView>\(at\.view\)/);
+  assert.match(money, /setAllParties\] = useState\(at\.allParties\)/);
+  assert.match(money, /useEffect\(\(\) => void Object\.assign\(at, \{ view, allParties \}\), \[at, view, allParties\]\)/);
+  assert.match(money, /onScroll=\{\(e\) => \{ at\.y = e\.nativeEvent\.contentOffset\.y; \}\}/);
+  assert.match(money, /onContentSizeChange=\{\(\) => returnTo\.current > 0 && list\.current\?\.scrollToOffset\(\{ offset: returnTo\.current, animated: false \}\)\}/);
+});

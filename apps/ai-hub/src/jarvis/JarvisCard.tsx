@@ -7,7 +7,6 @@ import { plainError } from '../format.ts';
 import { mayDo } from './entry.ts';
 import { ask, offerLabel, phoneAnswer, readWithDeputy, toDeputy, type Answer, type Port } from './flow.ts';
 import { MoneyChange } from './MoneyChange.tsx';
-import { MAX_SENTENCE } from './pick.ts';
 import { comingAnswer, moneyAnswer, nextDays, thisMonth } from './private.ts';
 import { LANGUAGES, heardFrom, languageOf, type LanguageId } from './speech.ts';
 
@@ -132,7 +131,6 @@ function Card({ own, card }: { own: boolean; card: number }) {
             setText(next);
             setAnswer(null); // it was about the old words
           }}
-          maxLength={MAX_SENTENCE}
           editable={!busy}
           returnKeyType="send"
           onSubmitEditing={() => void send(text)}

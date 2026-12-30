@@ -26,10 +26,10 @@
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
     </activity>
     <!-- Jarvis's card over the app in front. Not exported: only the tile, the app shortcut (Android starts it as AI hub) and AI hub's own row open it, because it listens and sends by itself. -->
-    <activity android:name=".JarvisActivity" android:exported="false" android:label="Jarvis" android:theme="@style/Theme.Jarvis" android:launchMode="singleTask" android:taskAffinity="com.haroon.aihub.jarvis" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" android:windowSoftInputMode="adjustResize"/>
+    <activity android:name=".JarvisActivity" android:exported="false" android:label="Jarvis" android:theme="@style/Theme.Jarvis" android:launchMode="singleTask" android:taskAffinity="com.haroon.aihub.jarvis" android:excludeFromRecents="true" android:autoRemoveFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" android:windowSoftInputMode="adjustResize"/>
     <!-- The same card for the assist gesture. ACTION_ASSIST lets the owner choose AI hub as the phone's assistant; with an activity, not a voice interaction service, Android sends no screen text
          and no picture, at most the front app's name and what that app offers, and this one reads none of it. Any app may start it, so it never sends by itself: the owner taps Ask. -->
-    <activity android:name=".JarvisAssistActivity" android:exported="true" android:label="Jarvis" android:theme="@style/Theme.Jarvis" android:launchMode="singleTask" android:taskAffinity="com.haroon.aihub.jarvis.assist" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" android:windowSoftInputMode="adjustResize">
+    <activity android:name=".JarvisAssistActivity" android:exported="true" android:label="Jarvis" android:theme="@style/Theme.Jarvis" android:launchMode="singleTask" android:taskAffinity="com.haroon.aihub.jarvis.assist" android:excludeFromRecents="true" android:autoRemoveFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" android:windowSoftInputMode="adjustResize">
       <intent-filter>
         <action android:name="android.intent.action.ASSIST"/>
         <category android:name="android.intent.category.DEFAULT"/>

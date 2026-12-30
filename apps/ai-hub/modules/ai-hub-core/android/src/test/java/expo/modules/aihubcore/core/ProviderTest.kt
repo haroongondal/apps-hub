@@ -3,6 +3,7 @@ package expo.modules.aihubcore.core
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -277,6 +278,19 @@ class ProviderTest {
     val e = failure { provider(http, g1).chat(groqChat, history, maxTokens = 100) }
     assertEquals(AiError.Kind.OFFLINE, e.kind)
     assertEquals(1, http.calls.size)
+  }
+
+  // Without a network no name is found, at once. Jarvis's owner waits at the card and can ask again; other apps' requests are tried again as before.
+  @Test fun aNameThatIsNotFoundIsToldAtOnceToWhoeverWaitsForIt() {
+    val lost = IOException("no address", UnknownHostException("api.groq.com"))
+    for ((patient, calls) in listOf(false to 1, true to 4)) {
+      val http = Fake(lost, lost, lost, lost)
+      val e = failure { Provider(KeyRing(listOf(g1)), http.transport, http.sleeps::add, patient = patient).chat(groqChat, history, maxTokens = 10) }
+      assertEquals(AiError.Kind.OFFLINE, e.kind)
+      assertEquals("patient=$patient", calls, http.calls.size)
+    }
+    val back = Fake(IOException("reset", ConnectException("refused")), ok)
+    assertEquals("a connection refused once is still tried again", "done", Provider(KeyRing(listOf(g1)), back.transport, back.sleeps::add, patient = false).chat(groqChat, history, maxTokens = 10).text)
   }
 
   @Test fun aConnectFailureIsRetriedWithBackoffThenReportsOffline() {

@@ -88,6 +88,7 @@ test('A1: every failure says what happened and what to do, with no codes or fiel
   });
   assert.equal(failureNotice(call({ error: 'bad_request', code: 413 }), now).body, 'The request was too long for Groq. Send less at a time.');
   assert.equal(failureNotice(call({ error: 'too_large', code: 400 }), now).body, 'The request was too long for Groq. Send less at a time.');
+  assert.equal(failureNotice(call({ error: 'timeout' }), now).body, "No answer came from Groq in time. Check the phone's connection, then try again.");
   const seen = new Set<string>();
   for (const error of ['auth', 'rate', 'bad_request', 'too_large', 'server', 'offline', 'dropped', 'timeout', 'internal']) {
     const { title, body } = failureNotice(call({ error, code: 503, detail: 'fields data, data 1 of 8 texts', time: now - 10_000 }), now);
