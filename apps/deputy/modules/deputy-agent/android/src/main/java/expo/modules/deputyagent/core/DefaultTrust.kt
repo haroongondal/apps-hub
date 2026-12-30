@@ -2,6 +2,15 @@ package expo.modules.deputyagent.core
 
 /** PRD FR-4 defaults, before the owner changes any app on the Apps screen. */
 object DefaultTrust {
+  /** A stock broker's app; its package name holds no money word. Deputy only ever reads it (Policy.broker), whatever is set on the Apps screen. */
+  const val BROKER = "com.catalyst.nxgeclear"
+
+  /**
+   * Whether an element is that app's: the one test for Policy and the loop. (A finger is never drawn while that app shows: DeviceRules.touch.)
+   * An element that Android gives no app counts as its as long as that app is anywhere on the screen ([Screen.apps]).
+   */
+  fun brokers(pkg: String?, onScreen: Set<String>) = pkg == BROKER || pkg.isNullOrEmpty() && BROKER in onScreen
+
   private val BLOCKED = setOf(
     "com.haroon.store", "com.haroon.strongroom",
     // Its clips and saved texts, such as account numbers, must never leave the phone.
@@ -19,8 +28,7 @@ object DefaultTrust {
     "com.binance.dev", "com.coinbase.android", "com.google.android.apps.nbu.paisa.user",
     // The owner's bank and fund apps (phone, 2026-10-30): AL Habib Mobile, Al Ameen Funds, UBL Smart Savings, Al Meezan.
     "com.ofss.digx.mobile.obdx.bahl", "com.ublfm.alameen", "com.ublfm.smartsavings", "co.ibex.almeezan",
-    // A stock broker's app, look only: its package name holds no money word.
-    "com.catalyst.nxgeclear",
+    BROKER,
   )
   // shortcut: banks are guessed from package-name words; the owner's own banks may need setting by hand on the Apps screen.
   // Left out because they sit inside ordinary apps' names: "stock" (shutterstock), "psx" (epsxe), "trade" (trademe), "share" (fileshare).

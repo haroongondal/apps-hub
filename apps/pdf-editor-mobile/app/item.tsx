@@ -454,6 +454,7 @@ export default function ItemScreen() {
     await kick();
   };
   const at = params.at ? Number(params.at) : null;
+  const subtitle = data.source ? sourceLabel(data.source) : data.due === null ? null : dueText(data.due, Date.now());
   const setDue = async (dueAt: number | null) => {
     try {
       await (await openLibrary()).setDue(item.id, dueAt);
@@ -515,11 +516,16 @@ export default function ItemScreen() {
 
   return (
     <Screen scroll>
-      <Header
-        title={item.title}
-        subtitle={data.source ? sourceLabel(data.source) : data.due === null ? undefined : dueText(data.due, Date.now())}
-        trailing={close}
-      />
+      {/* The shared Header, but with a limit on the title: a note's is its first line, which the note below shows in full. */}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md, paddingTop: space.sm }}>
+        <View style={{ flex: 1, gap: space.xs }}>
+          <Text variant="display" accessibilityRole="header" numberOfLines={item.kind === 'note' && !data.source ? 2 : undefined}>
+            {item.title}
+          </Text>
+          {subtitle ? <Text tone="muted">{subtitle}</Text> : null}
+        </View>
+        {close}
+      </View>
       <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
         <Pill label={status.label} tone={status.tone} />
         {canRetry(job) ? <Button label="Try again" size="sm" variant="secondary" onPress={() => void retry()} /> : null}

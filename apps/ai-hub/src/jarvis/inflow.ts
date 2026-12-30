@@ -16,9 +16,9 @@ export const CATEGORIES: Record<Direction, string[]> = {
   in: ['Salary', 'Received from people', 'Refund', 'Other income'],
 };
 
-/** `locked`: the fingerprint was not given for the card that is open, so nothing was read. */
+/** What another app's list came back as, Deputy's too. `locked`: the fingerprint was not given for the card that is open, so nothing was read. */
 export type InflowReply = { status: 'rows'; columns: string[]; rows: unknown[][] } | { status: 'no_answer' | 'not_installed' | 'locked' };
-type NoRows = { state: 'off' | 'no_answer' | 'not_installed' | 'locked' };
+export type NoRows = { state: 'off' | 'no_answer' | 'not_installed' | 'locked' };
 
 export interface Total {
   direction: Direction;
@@ -41,11 +41,11 @@ export interface Thing {
 }
 
 const NO_ANSWER: NoRows = { state: 'no_answer' };
-const whole = (v: unknown, min = 0): v is number => Number.isSafeInteger(v) && (v as number) >= min;
+export const whole = (v: unknown, min = 0): v is number => Number.isSafeInteger(v) && (v as number) >= min;
 const words = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
 /** The rows after `looked`, by column name, or why there are none. */
-function table(reply: InflowReply, columns: readonly string[], max: number): NoRows | { looked: Record<string, unknown>; rows: Record<string, unknown>[] } {
+export function table(reply: InflowReply, columns: readonly string[], max: number): NoRows | { looked: Record<string, unknown>; rows: Record<string, unknown>[] } {
   if (reply.status !== 'rows') return { state: reply.status };
   const at = columns.map((c) => reply.columns.indexOf(c));
   if (at.includes(-1) || reply.rows.length === 0 || reply.rows.length > max || reply.rows.some((r) => r.length !== reply.columns.length)) return NO_ANSWER;

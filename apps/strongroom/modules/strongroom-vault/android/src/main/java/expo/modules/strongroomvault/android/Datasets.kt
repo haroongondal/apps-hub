@@ -1,5 +1,6 @@
 package expo.modules.strongroomvault.android
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -17,10 +18,13 @@ import android.view.inputmethod.InlineSuggestionsRequest
 import android.widget.RemoteViews
 import androidx.autofill.inline.UiVersions
 import androidx.autofill.inline.v1.InlineSuggestionUi
+import androidx.core.content.IntentCompat
 import androidx.core.os.BundleCompat
 import expo.modules.strongroomvault.core.AuthRequest
 import expo.modules.strongroomvault.core.DetectedForm
 import expo.modules.strongroomvault.core.Entry
+import expo.modules.strongroomvault.core.PasswordGenerator
+import expo.modules.strongroomvault.core.Submitted
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -61,6 +65,8 @@ internal object FillValues {
 
 internal object Datasets {
   private const val TARGETS = "strongroom.targets"
+  private const val BOXES = "strongroom.boxes"
+  private const val LENGTH = "strongroom.length"
   private val requestCodes = AtomicInteger()
 
   fun filled(targets: Map<String, AutofillId>, e: Entry, presentations: Presentations? = null): Dataset? {
@@ -72,14 +78,29 @@ internal object Datasets {
   }
 
   /** Fills one text value into every field of a list: a generated password into new-password boxes, a code into every code field. */
-  private fun same(targets: List<AutofillId>, value: String, presentations: Presentations): Dataset {
-    val b = Dataset.Builder(presentations)
+  private fun same(targets: List<AutofillId>, value: String, presentations: Presentations?): Dataset {
+    val b = presentations?.let { Dataset.Builder(it) } ?: Dataset.Builder()
     for (id in targets) b.setField(id, Field.Builder().setValue(AutofillValue.forText(value)).build())
     return b.build()
   }
 
-  /** Fills a generated password into the new-password field and its repeat box; needs no vault, so it is offered locked or unlocked. */
-  fun suggested(targets: List<AutofillId>, password: String, presentations: Presentations): Dataset = same(targets, password, presentations)
+  /** Fills a password that is in the vault, or held for it, into the new-password field and its repeat box. */
+  fun suggested(targets: List<AutofillId>, password: String, presentations: Presentations? = null): Dataset = same(targets, password, presentations)
+
+  /** "Use a strong password": SuggestActivity makes and keeps it at the tap. Needs no unlock, so it is offered locked or unlocked. */
+  fun toMake(context: Context, targets: List<AutofillId>, length: Int, req: AuthRequest, presentations: Presentations): Dataset {
+    val auth = intentSender(context, SuggestActivity::class.java, req) {
+      putParcelableArrayListExtra(BOXES, ArrayList(targets))
+      putExtra(LENGTH, length)
+    }
+    val b = Dataset.Builder(presentations).setAuthentication(auth)
+    for (id in targets) b.setField(id, Field.Builder().build())
+    return b.build()
+  }
+
+  fun boxes(intent: Intent): List<AutofillId> = IntentCompat.getParcelableArrayListExtra(intent, BOXES, AutofillId::class.java).orEmpty()
+
+  fun length(intent: Intent): Int = intent.getIntExtra(LENGTH, PasswordGenerator.MIN_LENGTH)
 
   /** Fills the current authenticator code into every code field on the form (§15.2: unlocked only, and a code is never saved). */
   fun code(targets: List<AutofillId>, code: String, presentations: Presentations): Dataset = same(targets, code, presentations)
@@ -90,11 +111,12 @@ internal object Datasets {
     return b.build()
   }
 
-  // Immutable, so Android's fill-in extras (structure, client state) never reach UnlockActivity; the URI keeps each one distinct.
-  fun authIntent(context: Context, req: AuthRequest, targets: Map<String, AutofillId>): IntentSender {
-    val intent = Intent(context, UnlockActivity::class.java)
-      .setData(Uri.parse("strongroom://auth/" + UUID.randomUUID()))
-      .putExtra(TARGETS, Bundle().apply { targets.forEach { (role, id) -> putParcelable(role, id) } })
+  // Immutable, so Android's fill-in extras (structure, client state) never reach the activity; the URI keeps each one distinct.
+  fun authIntent(context: Context, req: AuthRequest, targets: Map<String, AutofillId>): IntentSender =
+    intentSender(context, UnlockActivity::class.java, req) { putExtra(TARGETS, Bundle().apply { targets.forEach { (role, id) -> putParcelable(role, id) } }) }
+
+  private fun intentSender(context: Context, activity: Class<out Activity>, req: AuthRequest, extras: Intent.() -> Unit): IntentSender {
+    val intent = Intent(context, activity).setData(Uri.parse("strongroom://auth/" + UUID.randomUUID())).apply(extras)
     req.extras().forEach { (k, v) -> intent.putExtra(k, v) }
     return PendingIntent.getActivity(context, requestCodes.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE).intentSender
   }
@@ -105,11 +127,11 @@ internal object Datasets {
   }
 
   fun saveInfo(form: DetectedForm, ids: List<AutofillId>): SaveInfo? {
-    val password = (form.newPassword ?: form.password)?.let(ids::get) ?: return null
-    val username = form.username?.let(ids::get)
-    val type = SaveInfo.SAVE_DATA_TYPE_PASSWORD or (if (username != null) SaveInfo.SAVE_DATA_TYPE_USERNAME else 0)
+    val password = Submitted.box(form)?.let(ids::get) ?: return null
+    val beside = Submitted.beside(form).map(ids::get)
+    val type = SaveInfo.SAVE_DATA_TYPE_PASSWORD or (if (form.username != null) SaveInfo.SAVE_DATA_TYPE_USERNAME else 0)
     return SaveInfo.Builder(type, arrayOf(password))
-      .apply { if (username != null) setOptionalIds(arrayOf(username)) }
+      .apply { if (beside.isNotEmpty()) setOptionalIds(beside.toTypedArray()) }
       .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
       .build()
   }

@@ -28,6 +28,7 @@ class AgentLoopLogTest {
     override fun info() = ""
     override fun contacts(name: String) = ""
     override fun resolveContacts(): String? = null
+    override suspend fun fresh(target: NodeRef) = screen.fresh(target)
     override suspend fun perform(action: Action, target: NodeRef?) = "ok".also { performed += action }
     override suspend fun settle() = Unit
     override fun newPhotos(sinceMs: Long) = emptyList<String>()

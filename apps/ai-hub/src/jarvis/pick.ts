@@ -36,12 +36,13 @@ export const TOOLS = [
     'How much money went out (spent, paid, sent) or came in, in total or in one category. Not for one person or shop, and not for one single payment.',
     {
       direction: text('out for spent, paid or sent; in for received or earned', ['out', 'in']),
-      category: text('The category that is exactly what was asked; all when none is named; not_in_list when what was asked is narrower than every category', ['all', ...CATEGORIES.out, ...CATEGORIES.in, 'not_in_list']),
+      category: text('The category that is exactly what was asked; all when nothing narrower is named: sent, spent, paid or received alone is all; not_in_list only when what was named is narrower than every category', ['all', ...CATEGORIES.out, ...CATEGORIES.in, 'not_in_list']),
       ...PERIOD,
     },
     ['direction', 'category'],
   ),
   tool('coming_up', "What is due or planned: the owner's bills, meetings and to-dos.", PERIOD),
+  tool('broker_account', "How the owner's own stocks, shares or broker account stand: what they are worth, profit or loss, or the cash there. Not for buying or selling, and not for one company's price.", {}),
   tool(
     'add_todo',
     'The owner wants to be reminded of something, or to note something they have to do.',
@@ -93,6 +94,7 @@ export type Pick =
   | { tool: 'phone_now'; about: string }
   | { tool: 'money_total'; ask: MoneyAsk }
   | { tool: 'coming_up'; ask: Period }
+  | { tool: 'broker_account' }
   | { tool: 'add_todo'; title: string; dueAt: number | null }
   | { tool: 'ask_nexus' }
   | { tool: 'ask_deputy' }
@@ -125,7 +127,7 @@ export function pickFrom(replyJson: string, sentence: string, now: number): Pick
     case 'money_total': {
       // A category belongs to one direction, whatever the AI said about it.
       const side = (['out', 'in'] as const).find((d) => CATEGORIES[d].includes(args.category as string)) ?? (args.category === 'all' ? (args.direction as Direction) : null);
-      if (side !== 'out' && side !== 'in') return { tool: 'something_else', app: 'inflow' };
+      if (side !== 'out' && side !== 'in') return allMoney(args, sentence, now) ?? { tool: 'something_else', app: 'inflow' };
       const period = periodFrom(args, thisMonth(now));
       return period ? { tool: 'money_total', ask: { direction: side, category: args.category === 'all' ? null : (args.category as string), ...period } } : WHICH_DAYS;
     }
@@ -137,17 +139,44 @@ export function pickFrom(replyJson: string, sentence: string, now: number): Pick
       const dueAt = dueFrom(args, sentence, now);
       return dueAt === undefined ? WHICH_TIME : { tool: 'add_todo', title: titleFrom(sentence, args.title), dueAt };
     }
+    case 'broker_account':
     case 'ask_nexus':
     case 'ask_deputy':
       return { tool: call.name };
     case 'something_else':
-      return { tool: 'something_else', app: args.app === 'inflow' ? args.app : null };
+      return args.app === 'inflow' ? (allMoney(args, sentence, now) ?? { tool: 'something_else', app: args.app }) : { tool: 'something_else', app: null };
     default:
       return NOT_UNDERSTOOD;
   }
 }
 
 const words = (s: string): string[] => s.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+
+const set = (s: string) => new Set(s.split(' '));
+const MOVED = {
+  out: set('send sent spend spent pay paid bheje bheja bheji kharch kharcha بھیجے بھیجا بھیجی خرچ'),
+  in: set('receive received earn earned get got mile mila mili ملے ملا ملی'),
+};
+const HOW_MUCH = set('much total kitne kitna kitni کتنے کتنا کتنی');
+const FILLER = set('how money amount in all did do have has i my me the is it this month so far mahine mahina maine mein ne paise paisa rupay rupees hain hai kiye kiya اس مہینے مہینہ میں نے پیسے پیسہ روپے ہیں ہے کیے کیا');
+const MYSELF = set('mein me میں');
+const OTHER_TIMES = set('today yesterday last week year past days aaj kal pichle hafte saal din آج کل پچھلے ہفتے سال دن');
+
+/**
+ * "How much did I send this month?" names no person, shop or category, yet the AI sometimes places it past the totals. Only when every word is one of these,
+ * so that a name can't be lost. Another time than this month needs the days the AI read in it. Null: leave the AI's pick.
+ */
+function allMoney(args: Record<string, unknown>, sentence: string, now: number): Pick | null {
+  const said = words(sentence);
+  const sides = (['out', 'in'] as const).filter((d) => said.some((w) => MOVED[d].has(w)));
+  const dated = given(args.from_date) || given(args.to_date);
+  const known = (w: string) => MOVED.out.has(w) || MOVED.in.has(w) || HOW_MUCH.has(w) || FILLER.has(w) || (dated && OTHER_TIMES.has(w));
+  // "is ne", "اس نے": he or she did, though "is" and "اس" alone also start "this month".
+  const someoneElse = said.some((w, i) => (w === 'ne' || w === 'نے') && !MYSELF.has(said[i - 1] ?? ''));
+  if (sides.length !== 1 || someoneElse || !said.some((w) => HOW_MUCH.has(w)) || !said.every(known)) return null;
+  const period = periodFrom(args, thisMonth(now));
+  return period ? { tool: 'money_total', ask: { direction: sides[0], category: null, ...period } } : WHICH_DAYS;
+}
 
 /** The AI's title when every word of it was said, else the owner's whole sentence: a to-do never holds something they didn't say. */
 export function titleFrom(sentence: string, proposed: unknown): string {

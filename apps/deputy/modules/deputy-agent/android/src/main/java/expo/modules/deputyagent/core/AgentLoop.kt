@@ -24,6 +24,11 @@ interface Device {
   fun contacts(name: String): String
   /** The app that keeps the contacts, judged before they're read. */
   fun resolveContacts(): String?
+  /**
+   * The element [target] of the last read as it is at this moment, first, and all that lies in it; null when it is gone or has changed itself.
+   * It and the next `read` take nothing from what Android remembers.
+   */
+  suspend fun fresh(target: NodeRef): List<NodeRef>?
   suspend fun perform(action: Action, target: NodeRef?): String
   suspend fun settle()
   /** File names of photos added to the phone since `sinceMs`, oldest first; empty without photo access. */
@@ -62,6 +67,8 @@ class AgentLoop(
   showStart: Boolean = false,
   /** Without one, add_event is refused. */
   private val calendar: CalendarBook? = null,
+  /** Told every page the model is shown that needs no wait or stood still for it. It goes nowhere from here. */
+  private val onPage: (Observation) -> Unit = {},
   private val zone: () -> ZoneId = ZoneId::systemDefault,
   private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -72,7 +79,7 @@ class AgentLoop(
   private var actMs = 0L
   private var verdict = "" // of the latest logged step, so a batch only goes on after a step that simply ran
   private val start = StartScreen(showStart)
-  private val settled = mutableSetOf<String>() // pages already waited for, by their text
+  private val settled = mutableSetOf<String>() // pages that stood still while they were waited for, by PageCheck.steady
   private var waited = 0L
   private var unsure: String? = null // an answer sent back for another look, told if the run then ends without one
   private val made = mutableListOf<String>() // videos make_video saved, named again if the run ends without finishing
@@ -153,6 +160,7 @@ class AgentLoop(
         stub = note + obs.text.substringBefore('\n') + "\n(shortened)\n" + TagFence.close("screen", code)
         val slow = if (!hidden && PageCheck.loading(obs)) "\n(This page still shows that it is loading. Wait before you answer from it.)" else ""
         if (!hidden) answer.saw(obs)
+        if (!hidden && (PageCheck.patience(obs) == 0L || PageCheck.steady(obs) in settled)) onPage(obs)
         history += Msgs.user(note + obs.text + withheld + slow, shot)
         note = ""
 
@@ -266,21 +274,23 @@ class AgentLoop(
     var page = readOnce()
     var still = 0L
     var spent = 0L
-    while (spent < PageCheck.PAGE_MS && waited < PageCheck.RUN_MS) {
-      val seen = page.obs?.takeIf { !page.hidden && it.text !in settled } ?: break
+    while (spent < PageCheck.PAGE_MS) {
+      val seen = page.obs?.takeIf { !page.hidden && PageCheck.steady(it) !in settled } ?: break
+      // The broker app's pages keep a wait of their own: the totals are only read off one that stood still.
+      if (waited >= PageCheck.RUN_MS && (seen.context.pkg != DefaultTrust.BROKER || spent >= PageCheck.STILL_MS)) break
       if (still >= maxOf(PageCheck.patience(seen), if (answer.sorting) PageCheck.STILL_MS else 0)) break
       delay(PageCheck.STEP_MS)
       spent += PageCheck.STEP_MS
       waited += PageCheck.STEP_MS
       still += PageCheck.STEP_MS
       page = readOnce()
-      if (page.obs?.text != seen.text) {
+      if (page.obs?.let(PageCheck::steady) != PageCheck.steady(seen)) {
         still = 0
         answer.sorting = false
       }
     }
     answer.sorting = false
-    if (spent > 0) page.obs?.let { settled += it.text }
+    if (still >= PageCheck.STILL_MS) page.obs?.let { settled += PageCheck.steady(it) }
     return page
   }
 
@@ -288,7 +298,7 @@ class AgentLoop(
   private suspend fun filledIn(obs: Observation): Boolean {
     if (PageCheck.patience(obs) == 0L) return false
     val now = build(device.foregroundPkg())
-    return now != null && now.context.pkg == obs.context.pkg && now.text != obs.text
+    return now != null && now.context.pkg == obs.context.pkg && PageCheck.steady(now) != PageCheck.steady(obs)
   }
 
   /**
@@ -318,7 +328,7 @@ class AgentLoop(
     val target = targetOf(now, moved)
     val what = describe(moved, target)
     return when (val v = judge(now, moved, target, call.irreversible)) {
-      Verdict.Allow -> perform(moved, target).also { step(now, what, "allow", it) }
+      Verdict.Allow -> press(now, moved, target, call.irreversible, v).also { step(now, what, "allow", it) }
       is Verdict.Deny -> "denied: ${v.reason}".also { step(now, what, "deny", it) }
       is Verdict.Confirm -> "not run: this step needs the owner's approval, so it gets its own turn. Call it again on the new screen."
     }
@@ -331,7 +341,9 @@ class AgentLoop(
         Action.TapAt(obs.viewport.left + (requested.x * scale).toInt(), obs.viewport.top + (requested.y * scale).toInt())
       }
       is Action.OpenLink -> requested.copy(handler = device.resolveLink(requested.url))
-      is Action.Scroll -> requested.copy(exact = requested.direction.sideways && policy.looksOnly(targetOf(obs, requested)?.pkg ?: obs.context.pkg))
+      is Action.Scroll -> (targetOf(obs, requested)?.pkg ?: obs.context.pkg).let { pkg ->
+        requested.copy(exact = DefaultTrust.brokers(pkg, obs.context.apps) || requested.direction.sideways && policy.looksOnly(pkg, obs.context))
+      }
       is Action.SetAlarm -> requested.copy(handler = device.resolveClock())
       is Action.SetTimer -> requested.copy(handler = device.resolveClock())
       is Action.MakeVideo -> requested.copy(handler = device.resolveGallery())
@@ -342,7 +354,7 @@ class AgentLoop(
     return when (val v = judge(obs, action, target, flag)) {
       Verdict.Allow -> {
         val from = now()
-        val result = perform(action, target).let { if (it.startsWith(STALE)) moved(obs, action, target, flag) ?: it else it }
+        val result = press(obs, action, target, flag, v).let { if (it.startsWith(STALE)) moved(obs, action, target, flag) ?: it else it }
         // A cold start can leave the launcher in front past the settle, and the model then taps the app's icon (Alfa, 0.2.1).
         if (action is Action.OpenApp) for (i in 1..15) if (device.foregroundPkg().let { it == action.pkg || it !in setOf(obs.context.pkg, "") }) break else delay(300)
         actMs = now() - from // both attempts, when the element had moved
@@ -372,7 +384,7 @@ class AgentLoop(
         if (now == null || lost || draft(now, action) != draft) {
           return "stale_screen: the screen changed while the owner decided, so nothing was done. Look again.".also { step(obs, what, "confirm", it) }
         }
-        perform(action, fresh).also {
+        press(now, action, fresh, flag, v).also {
           launched(action, it)
           step(obs, what, "confirm", it)
         }
@@ -451,7 +463,28 @@ class AgentLoop(
     val now = build(device.foregroundPkg())
       ?.takeIf { it.context.pkg == obs.context.pkg && it.context.title == obs.context.title } ?: return null
     val fresh = DeviceRules.relocate(now.all, target) ?: return null
-    return if (judge(now, action, fresh, flag) == Verdict.Allow) perform(action, fresh) else null
+    return if (judge(now, action, fresh, flag) == Verdict.Allow) press(now, action, fresh, flag, Verdict.Allow) else null
+  }
+
+  /**
+   * Carries out a step that was [cleared]. A tap or a long press is judged once more right before it, by what the element holds at this moment: a row keeps
+   * its place and has no words of its own, so "Mute" can have become "Delete" while the model thought. It only goes on under the same verdict, which for a
+   * step the owner approved holds the label they were shown. An element that takes no click by itself gets a finger, once what that could hit is judged too.
+   */
+  private suspend fun press(obs: Observation, action: Action, target: NodeRef?, flag: Boolean, cleared: Verdict): String {
+    if (action !is Action.Tap && action !is Action.TapAt && action !is Action.LongPress) return perform(action, target)
+    val renewed = target?.let { t -> device.fresh(t)?.let { observer.renew(obs, t, it) } }
+    // One that can't be clicked gets the finger at once.
+    if (action is Action.Tap && !action.finger && renewed?.second?.clickable == false) return press(obs, action.copy(finger = true), target, flag, cleared)
+    val verdict = if (action is Action.Tap && !action.finger) renewed?.let { (seen, element) -> judge(seen, action, element, flag) }
+    // A finger hits whatever has come to lie there, so the whole screen is read again.
+    else build(device.foregroundPkg())?.takeIf { it.context.pkg == obs.context.pkg }?.let { seen ->
+      val there = if (action is Action.TapAt) targetOf(seen, action) else target?.let { DeviceRules.find(seen.all, it) }?.let(seen.all::get) ?: return@let null
+      judge(seen, action, there, flag)
+    }
+    if (verdict != cleared) return "$STALE: what a tap there would press changed, or something else lies there too, so nothing was done. Look again, or tap another element by its index."
+    val result = perform(action, target)
+    return if (action is Action.Tap && result == DeviceRules.NO_CLICK) press(obs, action.copy(finger = true), target, flag, cleared) else result
   }
 
   /**
@@ -477,16 +510,34 @@ class AgentLoop(
   private fun draft(obs: Observation, action: Action) =
     if (action is Action.TypeText) action.text else obs.all.lastOrNull { it.visible && it.editable && !it.password && !it.text.isNullOrBlank() }?.text
 
-  /** The policy's verdict on a step as this screen shows it. */
-  private fun judge(obs: Observation, action: Action, target: NodeRef?, flag: Boolean) =
-    policy.check(action, target, obs.context, flag, obs.around(target, underFinger(obs, action, target)))
+  /** The policy's verdict on a step as this screen shows it. A finger that goes down can press anything that lies there, so the strictest verdict on all of it counts. */
+  private fun judge(obs: Observation, action: Action, target: NodeRef?, flag: Boolean): Verdict {
+    val one = { n: NodeRef? -> policy.check(action, n, obs.context, flag, obs.around(n, underFinger(obs, action, n))) }
+    val finger = when {
+      action is Action.TapAt -> obs.under(action.x, action.y)
+      target != null && (action is Action.LongPress || action is Action.Tap && (action.finger || !target.clickable)) ->
+        target.bounds.let { obs.under((it.left + it.right) / 2, (it.top + it.bottom) / 2) }
+      else -> return one(target)
+    }
+    // A layer that doesn't say what it is (a map, a video) is judged under the name of what was meant, and asks for itself only when that has none either.
+    // Not in a look-only app: there it may be the button that pays.
+    val verdicts = (finger.map { n ->
+      if (n.label != null || target?.label == null || policy.looksOnly(n.pkg, obs.context)) one(n)
+      else policy.check(action, n.copy(childText = target.label), obs.context, flag, obs.around(n).copy(plain = obs.around(target).plain))
+    } + one(target)).distinct()
+    verdicts.firstOrNull { it is Verdict.Deny }?.let { return it }
+    val asks = verdicts.filterIsInstance<Verdict.Confirm>()
+    // The owner's yes covers whichever of them the finger presses, so they are told all.
+    return if (asks.size < 2) asks.firstOrNull() ?: Verdict.Allow
+    else Verdict.Confirm((asks.firstOrNull { it.target != null } ?: asks[0]).action, asks.joinToString(" or ") { it.target ?: "a spot with no label" })
+  }
 
   /** What a finger drawn over the screen would start on, when it belongs to a read-only app; anywhere else it isn't looked up. */
   private fun underFinger(obs: Observation, action: Action, target: NodeRef?): NodeRef? = when (action) {
     is Action.Swipe -> DeviceRules.line(obs.viewport, action.direction)
     is Action.Scroll -> DeviceRules.scrollLine(target?.bounds ?: obs.viewport, action.direction)
     else -> null
-  }?.let { (x, y) -> obs.hit(x, y) }?.let(obs.all::get)?.takeIf { policy.looksOnly(it.pkg) }
+  }?.let { (x, y) -> obs.hit(x, y) }?.let(obs.all::get)?.takeIf { policy.looksOnly(it.pkg, obs.context) }
 
   private fun targetOf(obs: Observation, action: Action): NodeRef? = when (action) {
     is Action.Tap -> action.index.takeIf { it in obs.nodes }?.let(obs::clickTarget)

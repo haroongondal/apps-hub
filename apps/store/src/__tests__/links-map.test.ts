@@ -182,6 +182,7 @@ test("each row names every switch of the sharing app's own, and says when there 
   assert.deepEqual(own(row('items')), []);
   assert.deepEqual(own(row('briefing')), ['Show my morning briefing in Halo']);
   for (const path of ['money_total', 'coming_up']) assert.deepEqual(own(row(path)), ['Let Jarvis read my totals and dates'], path);
+  assert.deepEqual(own(row('broker_reading')), ['Let Jarvis show my broker account']);
   assert.deepEqual(own(row('who_is_home')), ['Tell me who is home', 'Share with my other Haroon apps']);
   assert.deepEqual(own(row('new_devices')), ['Tell me when a new device joins', 'Share with my other Haroon apps']);
   assert.deepEqual(own(row('home_now')), ['Share with my other Haroon apps', "Tell my other apps when I'm on my home Wi-Fi"]);

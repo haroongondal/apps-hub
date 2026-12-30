@@ -2,7 +2,7 @@ import { Chat, isProfileQuestion, Questions, type Answer, type ChatTurn, type Kn
 import { Button, confirmAction, Markdown, Notice, space, Text } from '@apps-hub/ui';
 import { router, useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, View, type FlatList } from 'react-native';
+import { Alert, View, type FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { listCvs } from '../cv/store';
 import { acceptResult, nextRequestId } from '../library/read-order';
@@ -13,7 +13,7 @@ import { askContext, NAME_NUDGE } from './about-you';
 import { actionError, citationLabel } from './labels';
 import { openCitation } from './open-citation';
 import { answerText } from './share-text';
-import { askOnceMore } from './stream-ux';
+import { askOnceMore, StreamPlace } from './stream-ux';
 import { TextActions } from './text-actions';
 import { onQueueChange, openKnowledge } from './worker';
 
@@ -82,14 +82,20 @@ const askChat = (question: string) => openChat().then((chat) => chat.ask(questio
 const retry = (id: number, withHealth?: boolean) => run('Could not ask again', (chat) => chat.retry(id, withHealth));
 const clear = () => run('Could not start a new chat', (chat) => trackRemoval(chat.clear()));
 
-/** Keeps the newest question in view until its answer comes: the answer then starts where the owner is looking, however long it is. */
+/** Keeps the newest question in view until its answer comes: the answer then starts where the owner is looking, however long it is. Capture goes back to where it was. */
 export function useFollow<T>(active: boolean, waiting: boolean) {
   const list = useRef<FlatList<T>>(null);
   const follow = useRef(false);
   const waited = useRef(false);
+  const place = useRef(new StreamPlace());
+  const goBack = () => {
+    const offset = place.current.back();
+    if (offset !== null) list.current?.scrollToOffset({ offset, animated: false });
+  };
   useEffect(() => {
     follow.current = active;
-    if (!active) list.current?.scrollToOffset({ offset: 0, animated: false });
+    if (active) place.current.leave();
+    else goBack();
   }, [active]);
   useEffect(() => {
     if (waiting) follow.current = true;
@@ -99,10 +105,17 @@ export function useFollow<T>(active: boolean, waiting: boolean) {
   return {
     ref: list,
     onContentSizeChange: () => {
-      if (follow.current) list.current?.scrollToEnd({ animated: false });
+      if (!active) {
+        goBack();
+        place.current.settle();
+      } else if (follow.current) list.current?.scrollToEnd({ animated: false });
+    },
+    onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (!active) place.current.scrolled(e.nativeEvent.contentOffset.y);
     },
     onScrollBeginDrag: () => {
       follow.current = false;
+      if (!active) place.current.settle();
     },
   };
 }

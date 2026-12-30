@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import expo.modules.deputyagent.core.AgentLoop
 import expo.modules.deputyagent.core.AnswerCard
+import expo.modules.deputyagent.core.BrokerPage
 import expo.modules.deputyagent.core.Gate
 import expo.modules.deputyagent.core.GateKind
 import expo.modules.deputyagent.core.Gates
@@ -112,6 +113,8 @@ object AgentRuntime {
       settings.images,
       showStart = StartScreen.asked(task, trigger, untrusted),
       calendar = PhoneCalendar(app),
+      // A reading that can't be kept must not end the task.
+      onPage = { page -> runCatching { BrokerPage.read(page, System.currentTimeMillis())?.let(OwnerStore.broker(app)::offer) } },
     )
     synchronized(events) { events.clear() }
     runId = id

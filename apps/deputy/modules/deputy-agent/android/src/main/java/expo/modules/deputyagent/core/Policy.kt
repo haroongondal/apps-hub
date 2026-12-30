@@ -61,11 +61,26 @@ class Policy(
     // change something, swipes and scrolls included (a swipe can archive a mail); typing without Enter or a code sends nothing.
     val flag = modelFlag && action !is Action.Press && action !is Action.Wait && action != Action.Look &&
       action !is Action.OpenApp && action !is Action.OpenSettings && !(action is Action.TypeText && !action.pressEnter && !CODE.containsMatchIn(action.text))
-    return if (pkg != null && looksOnly(pkg)) readOnly(action, target, flag, around) else standard(action, target, screen, flag)
+    if (pkg != null && DefaultTrust.brokers(pkg, screen.apps)) return broker(action, target, flag, around)
+    return if (pkg != null && looksOnly(pkg, screen)) readOnly(action, target, flag, around) else standard(action, target, screen, flag)
+  }
+
+  /**
+   * The stock broker's app: Deputy opens it, scrolls its lists and taps [BROKER_PAGES] by their own whole name. Never a question, so no yes of the owner's
+   * opens more: a share's row there is one tap area that holds the words Buy and Sell.
+   */
+  private fun broker(action: Action, target: NodeRef?, modelFlag: Boolean, around: Around): Verdict {
+    val allowed = when (action) {
+      is Action.OpenApp -> true
+      is Action.Scroll -> target != null && readOnly(action, target, modelFlag, around) == Verdict.Allow
+      is Action.Tap -> !modelFlag && target != null && isBrokerPage(target, around)
+      else -> false
+    }
+    return if (allowed) Verdict.Allow else Verdict.Deny(BROKER_ONLY)
   }
 
   /** Read-only, by default (money apps) or set on the Apps screen, which promises that Deputy reads the app and changes nothing in it. */
-  fun looksOnly(pkg: String) = trust(pkg) == TrustLevel.READ_ONLY
+  fun looksOnly(pkg: String, screen: ScreenContext) = DefaultTrust.brokers(pkg, screen.apps) || trust(pkg) == TrustLevel.READ_ONLY
 
   private fun readOnly(action: Action, target: NodeRef?, modelFlag: Boolean, around: Around): Verdict {
     val tap = action is Action.Tap || action is Action.TapAt
@@ -163,6 +178,15 @@ class Policy(
     private val KEY = Regex("[0-9*#]\\W{0,3}[A-Z]{3,4}")
     private const val LOOK_ONLY = "this app is read-only for Deputy, so it can look but taps nothing that changes, confirms or signs in. To close a message, press back; " +
       "if it stays, say so and finish. If the app needs a sign-in, ask the owner to do it with ask_user. To allow more, the owner sets the app to standard on Deputy's Apps screen."
+
+    /** The only buttons Deputy presses in the broker app. Asked when the step is judged and again of the live element right before the press (DeviceRules.live). */
+    fun isBrokerPage(n: NodeRef, around: Around) =
+      n.clickable && n.checked == null && !around.inSetter && !around.holdsSetter && around.alone && !around.inMore &&
+        listOfNotNull(n.text, n.desc).map(String::trim).filter(String::isNotEmpty).let { own -> own.isNotEmpty() && own.all { l -> BROKER_PAGES.any { it.equals(l, ignoreCase = true) } } }
+
+    private val BROKER_PAGES = listOf("Account", "Holdings", "Holding", "Home", "Logs", "Trade Log")
+    private val BROKER_ONLY = "Deputy only ever reads this app, and the owner can't approve more. It may tap a button with exactly one of these names and nothing else: " +
+      "${BROKER_PAGES.joinToString()}. Scroll a list by its index to read more, and press back to go back. If the app needs a sign-in, ask the owner to do it with ask_user."
     private val SEARCH = Regex("(?i)(?<![a-z])search")
     private val DIGITS = Regex("\\d{5}")
     private val CODE = Regex("\\d{4}") // verification boxes often submit on the last digit

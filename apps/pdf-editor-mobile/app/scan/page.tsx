@@ -31,7 +31,7 @@ export default function PageScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useUnsaved(draft !== null, 'Leave this page?', 'The scan is saved. Your changes to this page are not and will be lost.');
+  useUnsaved(draft !== null, 'Leave this page?', 'The scan is saved. Your changes to this page are not and will be lost.', false);
 
   const index = pages.findIndex((p) => p.pageId === pageId);
   const page: ScanPage | undefined = pages[index];

@@ -87,6 +87,13 @@ test("the reminder's tap reaches a private activity and the app has no other way
   assert.doesNotMatch(mainActivity, /\bintent\b|onNewIntent|getStringExtra|getBooleanExtra/i, 'the exported activity reads nothing it is sent');
 });
 
+// It adds a login to the vault without an unlock, so no other app may start it.
+test('the activity that keeps a suggested password is private', () => {
+  const tag = [...vaultModule.matchAll(/<activity\b[^>]*>/g)].map((m) => m[0]).find((t) => attr(t, 'android:name') === 'expo.modules.strongroomvault.android.SuggestActivity');
+  assert.ok(tag, 'SuggestActivity is declared');
+  assert.equal(attr(tag, 'android:exported'), 'false');
+});
+
 // The NFC tag service has to be exported for the system to bind it, and only the system may (BIND_NFC_SERVICE).
 test('the NFC tag service is bindable by the system only and asks for an unlocked phone', () => {
   const tag = serviceNamed(vaultModule, 'StrongroomTagService');

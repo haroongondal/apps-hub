@@ -14,7 +14,7 @@ declare namespace chrome {
     const id: string;
     function getURL(path: string): string;
     function sendMessage(message: unknown): Promise<any>;
-    interface MessageSender { id?: string; url?: string; tab?: { id?: number } }
+    interface MessageSender { id?: string; url?: string; tab?: { id?: number; incognito: boolean } }
     const onMessage: {
       addListener(cb: (message: any, sender: MessageSender, sendResponse: (reply: unknown) => void) => boolean | void): void;
     };
@@ -25,7 +25,7 @@ declare namespace chrome {
     const onAlarm: { addListener(cb: (alarm: { name: string }) => void): void };
   }
   namespace action {
-    function setBadgeText(details: { text: string; tabId?: number }): Promise<void>;
+    function setBadgeText(details: { text: string | null; tabId?: number }): Promise<void>;
     function openPopup(): Promise<void>;
   }
   namespace windows {
@@ -34,9 +34,10 @@ declare namespace chrome {
     const onRemoved: { addListener(cb: (windowId: number) => void): void };
   }
   namespace tabs {
-    function query(info: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
+    function query(info: { active?: boolean; currentWindow?: boolean }): Promise<{ id?: number; url?: string }[]>;
     function create(props: { url: string }): Promise<unknown>;
     function sendMessage(tabId: number, message: unknown): Promise<any>;
-    const onUpdated: { addListener(cb: (tabId: number, info: { status?: string }) => void): void };
+    const onUpdated: { addListener(cb: (tabId: number, info: { status?: string }, tab: { active: boolean }) => void): void };
+    const onRemoved: { addListener(cb: (tabId: number) => void): void };
   }
 }

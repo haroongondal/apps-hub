@@ -116,6 +116,9 @@ export const SHARE_LINKS: readonly ShareLink[] = [
   share('inflow', INFLOW, 'coming_up', 'What is coming up when you ask Jarvis: that a bill or a meeting is due and when, and your dated to-dos by their text. Shown after your fingerprint, sent to no AI', ['ai-hub'], [
     { app: 'inflow', name: 'Let Jarvis read my totals and dates' },
   ]),
+  share('deputy', 'com.haroon.deputy.applink', 'broker_reading', 'The totals Deputy last saw in your broker app and when, not your single shares. Shown after your fingerprint, sent to no AI by Jarvis', ['ai-hub'], [
+    { app: 'deputy', name: 'Let Jarvis show my broker account' },
+  ]),
   share(
     'netlens', NETLENS, 'who_is_home', 'The names you gave tagged phones, whether each is home and when last seen (no addresses)', ['halo', 'inflow'], [
       { app: 'netlens', name: 'Tell me who is home' },

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { assertRowShape } from '@apps-hub/app-link-contract';
 import type { Share } from '@apps-hub/app-link-contract';
 import { NEVER_SHARE_DATA } from '../index.ts';
-import { COMING_UP_SHARE, MONEY_TOTAL_SHARE } from '../jarvis-shares.ts';
+import { BROKER_READING_SHARE, COMING_UP_SHARE, MONEY_TOTAL_SHARE } from '../jarvis-shares.ts';
 
 const file = JSON.parse(fs.readFileSync(new URL('../../fixtures/jarvis.json', import.meta.url), 'utf8'));
 const shares: Share<Record<string, unknown>>[] = [MONEY_TOTAL_SHARE, COMING_UP_SHARE];
@@ -44,4 +44,17 @@ test('the coming up example holds what falls in the range, soonest first, and on
   assert.equal(rows[0].n, inside.length);
   assert.deepEqual(rows.slice(1), inside.map((t: object, i: number) => ({ ...t, n: i + 1 })));
   for (const r of rows.slice(1)) assert.equal(r.title !== null, r.kind === 'todo');
+});
+
+test("Deputy's reading of the broker app is declared as its file says, and the example keeps the file's own rules", () => {
+  const f = JSON.parse(fs.readFileSync(new URL('../../fixtures/jarvis-broker.json', import.meta.url), 'utf8')).broker_reading;
+  const s = BROKER_READING_SHARE;
+  assert.deepEqual({ authority: s.authority, path: s.path, columns: s.columns, maxRows: s.maxRows }, { authority: f.authority, path: f.path, columns: f.columns, maxRows: f.maxRows });
+  assert.equal(s.maxRows, f.names.length, "looked and every name but one: a loss and a profit are never both there");
+  for (const row of f.example.rows) assertRowShape(s, row);
+  const [looked, ...figures] = f.example.rows;
+  assert.deepEqual([looked.kind, looked.n], ['looked', figures.length]);
+  assert.deepEqual(figures.map((r: { n: number }) => r.n), figures.map((_: unknown, i: number) => i + 1));
+  const places = figures.map((r: { name: string }) => f.names.indexOf(r.name));
+  assert.ok(places.every((p: number, i: number) => p > (places[i - 1] ?? -1)), 'known names, in order');
 });

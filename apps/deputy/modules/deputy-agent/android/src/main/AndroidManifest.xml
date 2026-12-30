@@ -95,7 +95,7 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-        <!-- Read-only shares for signed sibling apps: health always; waiting and runs only while the owner's switch is on. -->
+        <!-- Read-only shares for signed sibling apps: health always; waiting, runs and broker_reading only while the owner's switch is on. -->
         <provider
             android:name="expo.modules.deputyagent.android.DeputyLinkProvider"
             android:authorities="com.haroon.deputy.applink"

@@ -3,7 +3,7 @@
 import { plainError } from '../format.ts';
 import type { InflowReply } from './inflow.ts';
 import { ADD_TODO, ASK_NEXUS, MAX_SENTENCE, PROPOSE_TASK, pickFrom, requestJson, type HandOff } from './pick.ts';
-import { comingAnswer, moneyAnswer, type MoneyAsk } from './private.ts';
+import { brokerAnswer, comingAnswer, moneyAnswer, type MoneyAsk } from './private.ts';
 import { FACT_NAMES, factLines, whenText, type PhoneFacts } from './say.ts';
 
 export interface Port {
@@ -12,10 +12,14 @@ export interface Port {
   facts(): PhoneFacts;
   /** Opens the other app's screen: `added`, `handed_over`, `cancelled`, `not_installed` or `refused`. */
   handOver(action: HandOff, extras: Record<string, unknown>): Promise<string>;
+  /** Whether the owner has switched Jarvis off in that app. It may be asked before `unlock`, as nothing else comes back. */
+  switchedOff(app: 'inflow' | 'deputy'): Promise<boolean>;
   /** The fingerprint, once for the card that is open. A null message: the owner closed the prompt. */
   unlock(): Promise<{ ok: boolean; message: string | null }>;
   /** Inflow's answer for Jarvis; the native side reads nothing before `unlock` said yes. */
   readInflow(share: 'money_total' | 'coming_up', from: number, to: number): Promise<InflowReply>;
+  /** Deputy's last reading of the broker app, after `unlock` as well. */
+  readBroker(): Promise<InflowReply>;
   /** The app the card is over, when its own Jarvis button opened it. It stays on the phone. */
   from?: 'inflow' | 'deputy' | 'nexus' | null;
 }
@@ -25,8 +29,8 @@ export interface Answer {
   /** What Jarvis took the sentence to mean. */
   understood?: string;
   tone?: 'danger';
-  /** An app that can help, as a button. Nothing is opened before the owner taps it. */
-  offer?: 'deputy' | 'inflow';
+  /** An app that can help, as a button (`broker`: Deputy, to read the broker app). Nothing is opened before the owner taps it. */
+  offer?: 'deputy' | 'inflow' | 'broker';
   /** The total this answers, so that its month and category can be changed with a tap. */
   money?: MoneyAsk;
   /** Nothing is left to say. */
@@ -36,6 +40,7 @@ export interface Answer {
 /** The words on the button for an `offer`. Over that very app it only goes back. */
 export function offerLabel(offer: NonNullable<Answer['offer']>, from: Port['from']): string {
   if (offer === 'deputy') return 'Open Deputy with this';
+  if (offer === 'broker') return 'Let Deputy read it';
   return from === offer ? 'Back to Inflow' : 'Open Inflow';
 }
 
@@ -54,6 +59,8 @@ export async function ask(sentence: string, port: Port, now: number): Promise<An
         return await moneyAnswer(pick.ask, port, now);
       case 'coming_up':
         return await comingAnswer(pick.ask, port, now);
+      case 'broker_account':
+        return await brokerAnswer(port, now);
       case 'add_todo': {
         const extras = { title: pick.title, ...(pick.dueAt === null ? null : { dueAt: pick.dueAt }) };
         const understood = `To-do: ${pick.title}${pick.dueAt === null ? '' : `, ${whenText(pick.dueAt, now)}`}`;
@@ -69,7 +76,7 @@ export async function ask(sentence: string, port: Port, now: number): Promise<An
         return await toDeputy(said, port);
       case 'something_else':
         if (pick.app) return { lines: ['Inflow can answer that. Ask it there.'], offer: pick.app };
-        return { lines: ["Jarvis can't answer that. It can add up your payments, say what is coming up, tell you about this phone, add a to-do, put a question to Nexus, or hand what you said to Deputy."], offer: 'deputy' };
+        return { lines: ["Jarvis can't answer that. It can add up your payments, say what is coming up, show your broker account, tell you about this phone, add a to-do, put a question to Nexus, or hand what you said to Deputy."], offer: 'deputy' };
       case 'unclear':
         return bad(pick.why);
     }
@@ -84,6 +91,10 @@ export async function toDeputy(sentence: string, port: Port): Promise<Answer> {
   const outcome = await port.handOver(PROPOSE_TASK, { task: sentence.trim() });
   return outcome === 'handed_over' ? { lines: ['Handed to Deputy.'], close: true } : notDone('Deputy', outcome, 'Nothing was started.');
 }
+
+export const READ_BROKER = 'Read my broker account';
+/** The draft that gives Jarvis a new reading. The owner starts it, and Deputy can only look in that app. */
+export const readWithDeputy = (port: Port): Promise<Answer> => toDeputy(READ_BROKER, port);
 
 function notDone(app: string, outcome: string, nothing: string): Answer {
   if (outcome === 'cancelled') return { lines: [nothing] };

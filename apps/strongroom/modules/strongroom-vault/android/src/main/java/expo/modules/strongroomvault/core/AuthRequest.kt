@@ -3,7 +3,7 @@ package expo.modules.strongroomvault.core
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 
-/** What the unlock screen is asked to do. fill names its entry; pick and cards never do. */
+/** What the unlock screen is asked to do, or for suggest, SuggestActivity. fill names its entry; the others never do. */
 data class AuthRequest(val mode: String, val entryId: String?, val requester: Requester, val label: String) {
   init {
     require(mode in MODES) { "unknown mode" }
@@ -24,7 +24,7 @@ data class AuthRequest(val mode: String, val entryId: String?, val requester: Re
     private const val REQUESTER = "strongroom.requester"
     private const val LABEL = "strongroom.label"
     private const val ENTRY_ID = "strongroom.entryId"
-    private val MODES = setOf("fill", "pick", "cards")
+    private val MODES = setOf("fill", "pick", "cards", "suggest")
 
     // Catches StackOverflowError too: kotlinx recurses on nesting, and an Error would slip past callers' catch (e: Exception).
     fun parse(get: (String) -> String?): AuthRequest? = try {

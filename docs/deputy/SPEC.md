@@ -210,7 +210,11 @@ package (safety rule 2).
 - **Settled pages** (`core/PageCheck.kt`): a page that shows a spinner or "Loading" is
   read again until it stops (10 s at most). A zero, a "none", an empty page, or a list
   just sorted counts only once it has stayed the same for 3 s. One run waits 30 s in
-  all, and a page already waited for isn't waited for again.
+  all, and a page that stood still isn't waited for again. After those 30 s a page of
+  the stock broker's app still gets up to 3 s, because its totals (§11) are only read
+  off a page that stood still. Its figures tick all through market hours, so there every
+  number but a zero counts as the same one (`PageCheck.steady`): a tick passes, while a
+  zero that fills in or a new line starts the 3 s again.
 - **Windows:** `getWindows()` with `FLAG_RETRIEVE_INTERACTIVE_WINDOWS`. Read the
   active window and other application windows; use the input-method window only
   to know the keyboard is up. System UI's windows (status bar, heads-up,
@@ -240,6 +244,14 @@ package (safety rule 2).
   Android lists only windows that take touches or hold the
   focus, so an overlay that takes none (edge lights) isn't in that list and blocks
   nothing; Clipboard's focused 1 px window blocks its 1 px.
+- **No finger while the stock broker's app is on the screen** (`DeviceRules.touch`,
+  2026-12-30), in any app: its window can float over, or lie beside, what was meant,
+  and a share's row there is one tap area that holds Buy and Sell. A tap, a long press,
+  a swipe, `tap_at`, or a scroll the element didn't take by itself answers `not run`.
+  What an element does by itself (click, scroll) is left. "On the screen" is the last
+  read's windows and elements (`Screen.apps`) or the app windows as they are right before
+  the finger. An app window that Android gives no app, asked twice, could be that one, so
+  it stops the finger too. The keyboard, System UI and overlays are no app windows.
 - **Title:** the window title plus the first heading, so the Settings page
   rules in §8.2 see the page name.
 - **Nodes:** flatten the tree in reading order. Keep a node if it is visible and
@@ -308,9 +320,9 @@ see §7, History). `look`, `read_screen`, `phone_info`, `find_contact`, `ask_use
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `open_app(name)`                                  | Resolves to a launchable package by label or package name (a name of 4+ letters also matches inside a package name: "Alfalah" finds `com.base.bankalfalah`, labelled "Alfa"). The loop then waits up to 4.5 s for the app, or any app but the one it was opened from, to come to the front, since a cold start can outlast the settle. Ambiguity returns the candidates as `Label (package)`, and a name given back in that form opens the package in the brackets. Blocked apps are refused. |
 | `open_link(url)`                                  | Schemes: `https`, `http`, `tel` (dialer only, `ACTION_DIAL`), `sms`/`smsto` (`ACTION_SENDTO`, body in the `sms_body` extra), `mailto`, `geo`, and `whatsapp://send?` only (other `whatsapp:` links are denied). `intent:`, `content:` and `file:` are denied. |
-| `tap(index, irreversible?)`                       | `ACTION_CLICK` on the node or its nearest clickable ancestor; falls back to a gesture at the bounds centre. |
-| `tap_at(x, y, irreversible?)`                     | Screenshot coordinates. For custom-drawn UIs only. Checked against the node under the point; with no labelled node there it asks the owner first (§8.2). |
-| `long_press(index)`                               | Gesture.                                                                                                |
+| `tap(index, irreversible?)`                       | `ACTION_CLICK` on the node or its nearest clickable ancestor; falls back to a gesture at the bounds centre, judged by what lies there (§7). |
+| `tap_at(x, y, irreversible?)`                     | Screenshot coordinates. For custom-drawn UIs only. Checked against everything that can be tapped at the point (§7); with no labelled node there it asks the owner first (§8.2). |
+| `long_press(index)`                               | Gesture, judged by what lies there (§7).                                                                                                |
 | `type_text(index, text, press_enter?, irreversible?)` | `ACTION_SET_TEXT` with the text given, which replaces what the field holds: WhatsApp reports its empty box as the text "Message", and adding to that would send "Message…". The tool's description tells the model to include any text that should stay, and a replacement that drops more than 20 characters is confirmed (§8.2). When the text doesn't change (S4: Flutter fields) and the field didn't already hold it, the tool says typing isn't possible here. IME fallback is Phase 5 (§17). |
 | `scroll(direction, index?)`                       | `ACTION_SCROLL_*` on the node, else a swipe gesture.                                                    |
 | `swipe(direction)`                                | Gesture across the screen.                                                                              |
@@ -365,8 +377,10 @@ run(task, opts):
 - **Settle:** after an action, wait until no `TYPE_WINDOW_STATE_CHANGED` or
   `TYPE_WINDOW_CONTENT_CHANGED` arrives for 400 ms, with a 3 s ceiling.
 - **Stale index:** before dispatch, resolve the index, `refresh()` the node and
-  compare `(viewId, text, desc, bounds)` with the recorded `NodeRef`. A mismatch
-  returns `stale_screen` without acting.
+  compare `(pkg, viewId, text, desc, bounds)` with the recorded `NodeRef`. A mismatch
+  returns `stale_screen` without acting. The element is looked up by its place and its
+  own words, or for a row without any by the words inside it (`DeviceRules.live`,
+  2026-12-30): two can lie in one place, and the one pressed must be the one judged.
   - **Moved while the model thought:** a slow model call lets an app animate or
     take a new message, and the element comes back `stale_screen` on its bounds
     alone (the 0.2.1 phone test on Groq: 4 such results in two runs). For the
@@ -378,6 +392,28 @@ run(task, opts):
     lost; a `tap_at` point is never moved), asks the policy again on the fresh
     screen, and acts only on Allow. In any other case the stale result goes back
     to the model, which observes again. The step's `actMs` covers both attempts.
+- **Judged again right before the press** (`AgentLoop.press`, 2026-12-30): a row keeps its
+  place while the words inside it change, so "Mute" can be "Delete" by the time the model
+  has answered. Every `tap` and `long_press`, also a later one of the same reply, an
+  approved one, and one whose element moved, reads the element and all that lies in it
+  once more past Android's cache (`Device.fresh`) and asks the policy again; where a
+  finger goes down, the whole screen is read again. The verdict must be the one that
+  cleared the step, and for an approved one that holds the label the owner was shown.
+  Anything else is `stale_screen`. A price or a time that ticks inside a row keeps its
+  verdict and goes on.
+- **What a finger can hit** (`Observation.under`, 2026-12-30): a click goes to its element,
+  a finger to whatever lies on top, and a read doesn't say which that is. So `tap_at`, a
+  `long_press` (in the element's middle) and a `tap` on an element that takes no click by
+  itself are judged for every element there that can be tapped or set, of any size and in
+  every application window, plus the one that was meant. The strictest verdict counts, and
+  a question names each one that needs a yes ("Send or Delete chat"). A layer without a
+  label there (a map, a video) is judged under the label of the element that was meant, so
+  it asks for having none only when that one has none either; in a look-only app it is
+  always refused, since it may be the button that pays. Only what an
+  element lies in is left out, since that is surely under it. An element that isn't
+  clickable gets the finger at once; when a click turns out not to be taken, the finger
+  is judged as a step of its own and goes down only under the same verdict. Accessibility
+  overlays keep their own rule (§5).
 - **After an approval:** the owner may have answered from Deputy's own screen or
   the shade, so the loop checks the screen again before it acts (rule 5: an
   approval covers what the owner was shown).
@@ -535,6 +571,20 @@ class Policy(
      after trimming, in any letter case, and not when the element is or holds a switch,
      holds any other text or button, has an id that says something else, or while any
      field on the page holds a value.
+   - **The stock broker's app** (`DefaultTrust.BROKER`; owner, 2026-12-29: read-only for
+     ever) has a rule of its own that comes first (`Policy.broker`). Deputy may open it,
+     scroll a list by its index, and tap a button whose own whole name is exactly
+     Account, Holdings, Holding, Home, Logs or Trade Log, in any letter case. The name
+     has to be the button's own (its text or description): a button that only holds a
+     text with that name, holds any other word, button or switch, isn't clickable, or
+     lies in something that can be tapped too and holds more is refused. Right before the
+     press the app's windows are read anew and the same rule (`Policy.isBrokerPage`)
+     judges the element once more: it must have the words it was judged by and be the only
+     one in its place, or the step is `stale_screen` and presses nothing. Also refused are
+     typing, long presses, swipes, `tap_at` and links into the app, each as a Deny and
+     never a question, so no approval opens more. The Apps screen can block it but not set
+     it to standard, and a "standard" stored earlier reads as read-only.
+     An element that Android gives no app counts as this app's while it is on the screen.
    - **What it costs:** labels are judged by words, so a mail or headline that holds one
      ("Your order has shipped", "Next week's plan") can be read in the list but not
      opened. Set the app to standard if that matters more.
@@ -715,6 +765,20 @@ approve, pair, forward, dial, and
   when an app shows one.
 - **shortcut:** a wheel an app built from an ordinary list tells Android it is a list, so
   read-only can scroll it and change the value it shows; saving that is still refused.
+- **shortcut:** outside the broker's app, of two elements alike in place, own words and
+  the words inside them, the first is pressed. Tell them apart when an app shows such a
+  pair with different actions.
+- **shortcut:** outside the broker's app a row whose inner words change to others that the
+  policy treats the same is still pressed: a list that moved up can open the next chat.
+  Compare the words too when that matters more than rows with a ticking price or time.
+- **shortcut:** where a finger goes down, something that surely lies below, or can't be
+  seen but counts as drawn, is judged as well, so it can ask or refuse for a harmless
+  button on top. A `tap` by index on an element that takes clicks isn't affected.
+- **shortcut:** an element on top that takes touches but doesn't tell Android that it can
+  be tapped is only judged when it is the smallest one at that point.
+- **shortcut:** in the broker's app a tab whose name sits only in a child element is
+  refused. Whether Holding and Trade Log carry their own name has not been seen yet; the
+  account page doesn't need them.
 - Read-only denies unlabelled taps, so icon-only navigation in banking apps needs
   the owner to promote the app or use the deep link.
 - An app with notification access can press a gate's Approve action, as it can
@@ -1048,6 +1112,36 @@ the per-rule app lists, and the prompt only supports them.
     whose task the owner typed (triggers `on_demand`, `scheduled`, `shared_text`);
     Inflow reply runs and proposed tasks are left out. No screen contents, steps,
     summaries or shared text.
+  - `broker_reading` (only to `com.haroon.aihub`; rows only while "Let Jarvis show my
+    broker account" is on, else one row `off`): the first row `looked` with the time of
+    the look and how many figures follow, then `{name, amount}` for each. The rules and
+    an example are `packages/autopilot-contract/fixtures/jarvis-broker.json`, read by the
+    tests of both apps. An empty answer means Deputy could not answer.
+- **The dated reading of the broker app** (`core/BrokerPage.kt`, 2026-12-30). Whenever a
+  run is shown that app's account page, code without any AI reads these labels and their
+  amounts: Ledger Balance, Liquidity Total, Account Worth, Free Cash, Portfolio Holdings,
+  Total Loss or Total Profit, Investment Value, Current Value, Realised P/L.
+  - **Pairing** goes by where they stand: the amount in the label's row, or directly
+    under it, with no other word between. A label without exactly one such amount is left
+    out. A page that writes the amount before its label gives nothing rather than pairs
+    that are off by one. An element that can be tapped and holds Buy or Sell is a share's
+    row and is skipped with all that lies in it.
+  - **Amounts** are kept as they stood, without currency and percent; a minus or brackets
+    stay a minus. An amount without one whose percent has one is left out, also when the
+    percent is an element of its own: beside the amount, or under it when the percent's
+    own row has no amount. A loss shown only in red, without a percent, has no
+    sign to keep.
+  - **When:** the page has to show both Ledger Balance and Account Worth, no spinner, and
+    not only zeros; a page with a zero counts once it has stood still for 3 s, ticking
+    figures aside (§5, `PageCheck.steady`).
+  - **Kept:** the newest alone, unless it lacks a line the last one has (a page that had
+    not filled in) and that one is at most a day old. After a day the page itself has
+    changed, a line renamed or gone, and the shorter reading replaces it. This code puts
+    the figures in no log, event or module call.
+  - The screen itself still goes to Deputy's AI while the task runs, as any app's does, and
+    the AI's own answer can name figures: it stands in the notification and in History.
+  - `open_app` finds the app under "broker" and "stocks" (`DeviceRules.appMatches`), as its
+    own name says neither.
 
 ## 12. State and storage
 
@@ -1056,7 +1150,8 @@ All native; RN reads through the module.
 | What                                     | Where                                                                                   |
 | ---------------------------------------- | --------------------------------------------------------------------------------------- |
 | Settings, saved tasks, schedules, drafts | `SharedPreferences` file `deputy-settings`, one JSON document per kind (`schedules` for repeating tasks, `drafts` for shared-text and proposed-task drafts, at most 50; a proposed one also keeps its source app label and apps) |
-| Link switches and heartbeat              | `SharedPreferences` file `deputy-links`: `waiting` and `runs` (both off by default), `last_seen_at` |
+| Link switches and heartbeat              | `SharedPreferences` file `deputy-links`: `waiting`, `runs` and `broker` (all off by default), `last_seen_at` |
+| Last reading of the broker app           | `noBackupFilesDir/broker-reading.json`: the time and the amounts, replaced in one go; Settings deletes it |
 | Repeating-task history                   | `filesDir/deputy/schedules/<id>.jsonl`: per start the time, outcome, summary or skip reason, and run id; the last 30 within 30 days; deleted with the schedule and by "Clear history" |
 | Trust table (owner's changes only)       | `SharedPreferences` file `deputy-trust`, package name to level; a default is never stored |
 | Spend carried over by "Clear history"    | `filesDir/deputy/spent` (`yyyyMMdd amount`), so clearing never resets the daily cap      |
@@ -1113,7 +1208,7 @@ active voice; errors say what happened and how to fix it. No emoji icons.
 | Run         | Live step list, current gate with Approve/Deny, Stop, cost `Readout`, final summary                         |
 | Automations | Schedules and notification rules, each with its saved task, apps and auto-run switch                        |
 | Apps        | Installed apps with trust `Segmented` (blocked / read-only / standard); financial apps flagged              |
-| Settings    | Setup checklist, API keys (a row per key showing its last four characters, with Test and Remove, and a field to add another), model (a row per known model, base URL, name), prices, caps, "Your other apps" (the two link switches, §11), debug tree dump, "Turn off Deputy" |
+| Settings    | Setup checklist, API keys (a row per key showing its last four characters, with Test and Remove, and a field to add another), model (a row per known model, base URL, name), prices, caps, "Your other apps" (the three link switches, §11, and "Totals from your broker app" with its time and Delete, once there is a reading), debug tree dump, "Turn off Deputy" |
 
 - **Tab bar:** Tasks, Repeating, Apps, Settings. Repeating lists the repeating
   tasks (switch, Past runs, Edit, Delete) and edits one in a sheet; History's past

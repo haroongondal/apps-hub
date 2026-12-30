@@ -9,7 +9,7 @@ object PageCheck {
   const val STEP_MS = 500L
   /** A zero, a "none" or an empty page counts once it has stayed the same this long. */
   const val STILL_MS = 3_000L
-  /** The longest wait for one page, and for all pages of a run together. */
+  /** The longest wait for one page, and for all pages of a run together; the broker app's get STILL_MS even after that. */
   const val PAGE_MS = 10_000L
   const val RUN_MS = 30_000L
 
@@ -31,6 +31,16 @@ object PageCheck {
     o.labelled == 0 || labels(o).any { ZERO.containsMatchIn(it) || NONE.containsMatchIn(it) } -> STILL_MS
     else -> 0
   }
+
+  /**
+   * What of a page has to stand still. In the broker app figures tick all through market hours, so there every number but a zero counts as the same one:
+   * a zero that fills in and a new line still show.
+   */
+  fun steady(o: Observation) =
+    if (o.context.pkg == DefaultTrust.BROKER) NUMBER.replace(o.text) { n -> if (n.value.any { it in '1'..'9' }) "#" else n.value } else o.text
+
+  // [0-9], not \d: on Android that takes every script's digits.
+  private val NUMBER = Regex("[-+\u2212]?[0-9][0-9,]*(?:\\.[0-9]+)?")
 
   private fun labels(o: Observation) = o.nodes.values.filter { !it.editable }.flatMap { listOfNotNull(it.text, it.desc, it.childText) }.map(String::trim).filter { it.length <= LABEL_MAX }
 }

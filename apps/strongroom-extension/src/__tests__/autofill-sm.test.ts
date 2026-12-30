@@ -108,11 +108,17 @@ const memoryKv = (): KV => {
   return { get: async (k) => data.get(k), set: async (k, v) => void data.set(k, v), remove: async (k) => void data.delete(k) };
 };
 const LOW = { kdf: { memoryKiB: 1024, iterations: 1, parallelism: 1 }, floor: { memoryKiB: 8, iterations: 1, parallelism: 1 } };
-const TTL = 5 * 60_000;
+const TTL = 30 * 60_000;
 const USERNAMES = ['me', 'Me', 'you', ''];
 
 type MLogin = { sites: MSite[]; username: string; password: string };
-type Captured = { url: string; username: string; password: string; at: number };
+type Captured = { tab: number; url: string; username: string; password: string; at: number };
+const MOST_WAITING = 8;
+/** The site a sign-in waits for: one registrable domain, or this very address where there is none. */
+const waitKey = (url: string) => {
+  const s = modelSite(url);
+  return RD[s.hostname] ?? `${s.hostname}:${s.port}`;
+};
 
 async function run(seed: number, steps: number) {
   const r = rng(seed);
@@ -131,7 +137,7 @@ async function run(seed: number, steps: number) {
 
   const model = new Map<string, MLogin>();
   const tabs = new Map<number, string>([[1, randomUrl(r)], [2, randomUrl(r)]]);
-  const captured = new Map<number, Captured>();
+  let captured: Captured[] = []; // oldest first; one per tab and site
   const log: string[] = [];
   let pwSeq = 0;
   const freshPassword = () => `pw-${seed}-${pwSeq++}-x`;
@@ -151,7 +157,8 @@ async function run(seed: number, steps: number) {
 
   async function capture(tab: number, username: string, password: string) {
     await call({ type: 'capture', username, password }, { url: tabs.get(tab)!, tabId: tab });
-    captured.set(tab, { url: tabs.get(tab)!, username, password, at: clock.t });
+    const url = tabs.get(tab)!;
+    captured = [...captured.filter((c) => clock.t - c.at <= TTL && !(c.tab === tab && waitKey(c.url) === waitKey(url))), { tab, url, username, password, at: clock.t }].slice(-MOST_WAITING);
   }
 
   for (let step = 0; step < steps; step++) {
@@ -201,20 +208,21 @@ async function run(seed: number, steps: number) {
     } else if (op === 6 || op === 7) {
       // A sign-in navigates right after the capture; the card and the save stay with the page the password was typed on.
       if (op === 7) tabs.set(tab, randomUrl(r));
-      const c = captured.get(tab);
-      const live = c !== undefined && clock.t - c.at <= TTL;
+      // Without a username nothing names the login: only one that has the password already counts, and no other is replaced.
+      const loginFor = (one: Captured) => {
+        const forSite = [...model.entries()].filter(([, m]) => m.sites.some((s) => modelMatch(s, modelSite(one.url))));
+        return forSite[one.username === '' ? forSite.findIndex(([, m]) => m.password === one.password) : pickUsername(forSite.map(([, m]) => m.username), one.username)];
+      };
+      // The newest of this tab; one whose password is saved already has nothing left to offer, and the next has its turn.
+      captured = captured.filter((one) => one.tab !== tab || (clock.t - one.at <= TTL && loginFor(one)?.[1].password !== one.password));
+      const c = captured.filter((one) => one.tab === tab).at(-1)!;
+      const live = c !== undefined;
+      const forget = () => void (captured = captured.filter((one) => one !== c));
       log.push(`pending tab ${tab}${live ? ` (captured on ${c.url})` : ''}`);
       const p = await call<Pending | null>({ type: 'pending', tabId: tab });
-      const forSite = live ? [...model.entries()].filter(([, m]) => m.sites.some((s) => modelMatch(s, modelSite(c.url)))) : [];
-      const pick = live ? pickUsername(forSite.map(([, m]) => m.username), c.username) : -1;
-      const existing = pick >= 0 ? forSite[pick] : undefined;
+      const existing = live ? loginFor(c) : undefined;
       if (!live) {
         if (p !== null) fail(`a card with nothing captured: ${JSON.stringify(p)}`);
-        continue;
-      }
-      if (existing && existing[1].password === c.password) {
-        if (p !== null) fail('a card for a password already saved');
-        captured.delete(tab);
         continue;
       }
       if (p === null) fail('no card for a live capture');
@@ -224,11 +232,11 @@ async function run(seed: number, steps: number) {
       if (p!.intent !== (existing ? 'update' : 'new')) fail(`card intent ${p!.intent}, model ${existing ? 'update' : 'new'}`);
       if (r.int(3) === 0) {
         await call({ type: 'resolvePending', tabId: tab, action: 'dismiss' });
-        captured.delete(tab);
+        forget();
         continue;
       }
       await call({ type: 'resolvePending', tabId: tab, action: 'save' });
-      captured.delete(tab);
+      forget();
       if (existing) {
         existing[1].password = c.password;
       } else {

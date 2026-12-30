@@ -5,7 +5,7 @@ import { jarvis } from 'ai-hub-core';
 import { BRAND } from '../brand.ts';
 import { plainError } from '../format.ts';
 import { mayDo } from './entry.ts';
-import { ask, offerLabel, phoneAnswer, toDeputy, type Answer, type Port } from './flow.ts';
+import { ask, offerLabel, phoneAnswer, readWithDeputy, toDeputy, type Answer, type Port } from './flow.ts';
 import { MoneyChange } from './MoneyChange.tsx';
 import { MAX_SENTENCE } from './pick.ts';
 import { comingAnswer, moneyAnswer, nextDays, thisMonth } from './private.ts';
@@ -58,8 +58,10 @@ function Card({ own, card }: { own: boolean; card: number }) {
     from,
     ask: jarvis.ask,
     facts: jarvis.phoneFacts,
+    switchedOff: (app) => jarvis.switchedOff(card, app),
     unlock: () => jarvis.unlock(card),
     readInflow: (share, from, to) => jarvis.readInflow(card, share, from, to),
+    readBroker: () => jarvis.readBroker(card),
     handOver: async (action, extras) => {
       if (!alive.current) return 'cancelled';
       setText('');
@@ -113,6 +115,7 @@ function Card({ own, card }: { own: boolean; card: number }) {
 
   const takeOffer = (offer: NonNullable<Answer['offer']>) => {
     if (offer === 'deputy') void work(() => toDeputy(text, port));
+    else if (offer === 'broker') void work(() => readWithDeputy(port));
     else if (offer === from || jarvis.openApp(offer)) close();
     else setAnswer({ lines: ["Inflow isn't installed. Get it from the Store."], tone: 'danger' });
   };

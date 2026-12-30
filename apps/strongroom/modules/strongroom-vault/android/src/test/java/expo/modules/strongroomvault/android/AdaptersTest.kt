@@ -15,6 +15,7 @@ import expo.modules.strongroomvault.core.Requester
 import expo.modules.strongroomvault.core.SETUP_TOKEN
 import expo.modules.strongroomvault.core.Saves
 import expo.modules.strongroomvault.core.Sealer
+import expo.modules.strongroomvault.core.SignUps
 import expo.modules.strongroomvault.core.Site
 import expo.modules.strongroomvault.core.SyncSecret
 import expo.modules.strongroomvault.core.TestPhone
@@ -216,6 +217,13 @@ class AdaptersTest {
     } finally {
       KdfParams.testFloor = null
     }
+  }
+
+  @Test fun addingAUsernameInTheEditScreenFinishesASignUp() {
+    val stored = Entry.Login("Bank", "", "pw", listOf(Site(true, "bank.example")), emptyList(), SignUps.NOTE, 1)
+    val input = login(listOf("bank.example")) + ("note" to SignUps.NOTE)
+    assertEquals("", (EntryInput.toEntry(input, stored) as Entry.Login).note)
+    assertEquals(SignUps.NOTE, (EntryInput.toEntry(input + ("username" to " "), stored) as Entry.Login).note)
   }
 
   @Test fun fillRolesFollowTheDetectedForm() {

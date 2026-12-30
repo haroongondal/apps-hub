@@ -13,7 +13,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <!-- Jarvis: AppLinkTarget checks the resolved app's package and signature before Inflow is read and before a to-do, a question or a task is handed over. -->
+        <!-- Jarvis: AppLinkTarget checks the resolved app's package and signature before Inflow or Deputy is read and before a to-do, a question or a task is handed over. -->
         <package android:name="com.haroon.inflow" />
         <package android:name="com.haroon.deputy" />
         <package android:name="com.haroon.pdfeditor" />

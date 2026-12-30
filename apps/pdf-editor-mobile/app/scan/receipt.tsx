@@ -1,12 +1,12 @@
 import { Button, Field, Group, Header, Notice, Row, Screen, space, Text } from '@apps-hub/ui';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { NexusLinks, type DebitRow } from 'nexus-links';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { IconButton } from '../../src/library/icon-button';
 import { itemFile } from '../../src/library/paths';
-import { useUnsaved } from '../../src/library/use-unsaved';
+import { goBack, useUnsaved } from '../../src/library/use-unsaved';
 import { readDebits, startLink } from '../../src/links/readers';
 import { ai, aiReady, hubState } from '../../src/nexus/ai';
 import { RECEIPT_START } from '../../src/nexus/consent-copy';
@@ -145,7 +145,7 @@ export default function ReceiptScreen() {
 
   return (
     <Screen scroll>
-      <Header title="Receipt" subtitle="Reads the first page" trailing={<IconButton icon="arrow-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />} />
+      <Header title="Receipt" subtitle="Reads the first page" trailing={<IconButton icon="arrow-back" label="Back" onPress={goBack} />} />
 
       {phase.kind === 'start' ? (
         <Notice tone="neutral" action={<Button label="Read receipt" size="sm" disabled={keptOut !== false} onPress={() => void read()} />}>

@@ -38,6 +38,8 @@ internal object StructureReader {
           webDomain = domain,
           webScheme = scheme,
           maxLength = html["maxlength"]?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: node.maxTextLength.takeIf { it > 0 },
+          labels = listOfNotNull(html["label"], html["id"]).joinToString("\n"),
+          guess = html["computed-autofill-hints"],
         )
         ids += id
         values += node.autofillValue?.takeIf { it.isText }?.textValue?.toString()

@@ -343,12 +343,51 @@ owner to the system setting
   password (Android shows "Update"). Otherwise create a new entry named after the
   app label or the site. While a login is being fixed (§16) the update keeps the
   old password too, and typing the old password again never replaces the new one.
+- **Sign-up and change forms (2026-12-29).** `core/SignupBoxes.kt` says which password boxes of a form take a new
+  password: the page's own `new-password`, else the box's words, Chrome's own guess and how many boxes there are. The
+  extension has the same rules (`signup-rules.ts`), and both read `signup-cases.json`. A save takes the new password,
+  never the current one. Two unmarked boxes that hold different passwords can't be told apart; the first is saved.
+- A save without a username never replaces a login's password: it may be another account of that site. It becomes a login
+  of its own, unless a login there has that password already. Only the current password typed on a change form can name
+  the login to update.
+- **"Use a strong password" is kept at the tap,** before it is filled (`SuggestActivity`, `core/SignUps.kt`). Android offers no
+  save when a page holds only what was filled, so the site would have the only copy. It needs no unlock: a locked vault
+  holds it like any save. The login says "Not finished yet" (its note starts with a fixed sentence, so every device shows
+  it) until a save with the same password brings the username, or the owner adds one. One that is never finished stays
+  until the owner deletes it.
 - If the vault is locked at save time, use the match index to decide Save or
   Update straight away. Hold the new password encrypted to a Keystore key and
   write it into the vault at the next unlock. Never drop it, and never keep it in
   plaintext. If it can't be sealed, the save request fails with a message rather
   than looking saved. Pending saves that can't be opened at unlock are reported:
   "N saved passwords couldn't be recovered." *(Reviewer's point, adopted.)*
+
+**Save and suggest in Chrome (2026-12-29).** The page script (`apps/strongroom-extension/src/content.ts`) decides on its own what a form
+is, because a page tells it nothing.
+- Two questions are kept apart: does this box hold a password, and may it hold a username? A username is shown in lists and kept
+  in plain sight, so in doubt the second answer is no. A box that was a password stays out until the page itself empties and
+  renames it. No username may equal a password typed on the page; the worker checks that again before it holds a sign-in, and the phone
+  before it writes one.
+- A suggested password waits to be saved before it is filled. Sign-ins wait in a short list, one per tab and site, eight at most; one that holds a
+  suggested password may be its only copy, so only its time, Lock now or the owner drops it. Saving a sign-in drops the
+  older ones of the same username and site, and those of that tab that have no username. One whose tab is closed is offered from any tab.
+- One worker and one session memory serve normal and private windows (`incognito` is `spanning`), so each waiting sign-in is marked with the
+  kind it came from. A private one is offered in its own tab only and dropped when that tab closes, a suggested password too: the card says
+  to save it before that. It never merges with one from a normal window.
+- Only the owner's own edits count as typed: each input event must follow its beforeinput in that box and match it, and start from an empty box
+  or from their own text. Script can fire trusted input events (`execCommand`), so the event alone proves nothing. Chrome's autofill counts by
+  the `:autofill` mark, which any script write takes away.
+- The menu opens only when the owner presses the box or reaches it with Tab. It is a popover in the top layer with every
+  style of its host pinned as `!important`, so the page's styles don't reach it; what can still lie over it is looked for in every frame. A click
+  counts only on a row that is readable in the window and was uncovered and unmoved for the last half second, with no gap between the looks. Its words are drawn by the
+  style sheet, because `window.find()` tells the page what a closed shadow tree says, and it never shows a code. The page can measure it, so its width never depends on the names in it, and reached with Tab its height is always the same too.
+- A sign-in waits 30 minutes in session memory, also through the automatic lock (the owner's choice of 2026-12-29); Lock now and
+  closing the browser forget it. While locked, the popup says nothing about what is saved for the site.
+- After an automatic lock, and only then, the owner's click on Save in the popup adds a new login with the key this computer keeps
+  for fills (also the owner's choice of 2026-12-29). The key is opened for that write and wiped. It never changes a login: when one
+  for this sign-in is there or can't be ruled out, the answer is that Strongroom is locked, as for any other reason. The lock leaves
+  a one-way mark of the key in session memory, so a kept key of another vault writes nothing. The fingerprint is asked where it is on.
+- Frames and closed shadow trees are left out.
 
 **Strongroom's own screens** are never autofill targets. The app's screens and
 the unlock screen exclude themselves from autofill, the service ignores requests

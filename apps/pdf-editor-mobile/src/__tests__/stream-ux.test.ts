@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -7,7 +8,7 @@ import { AiError } from '@apps-hub/knowledge-core';
 
 import { ADD_TODO, PROPOSE_TASK, validateExtras } from '../../../../packages/app-link-contract/src/index.ts';
 import { DEPUTY_TASK } from '../nexus/action-links.ts';
-import { askExamples, askOnceMore, bringQuestion, fillIfBlank, handAskWords, ideaLinks, runCaught, takeAskWords, takeBeside, type Box, type ExampleSource } from '../nexus/stream-ux.ts';
+import { askExamples, askOnceMore, bringQuestion, fillIfBlank, handAskWords, ideaLinks, runCaught, StreamPlace, takeAskWords, takeBeside, type Box, type ExampleSource } from '../nexus/stream-ux.ts';
 
 const askChat = readFileSync(path.join(import.meta.dirname, '../nexus/ask-chat.tsx'), 'utf8');
 const app = (file: string) => readFileSync(path.join(import.meta.dirname, '../../app', file), 'utf8');
@@ -111,15 +112,10 @@ test('Stream fills the box from Library or a chip only through fillIfBlank', () 
   const stream = app('(tabs)/index.tsx');
   const start = stream.indexOf('const words = takeAskWords()');
   const receiver = stream.slice(start, stream.indexOf('}, []),', start));
-  assert.match(receiver, /fillIfBlank\(/);
-  assert.doesNotMatch(receiver, /setText\(words\)/, 'the handed words never overwrite the box directly');
-  // The mode only changes when the words are actually put in the box, so a Capture thought never becomes a question.
-  assert.ok(receiver.indexOf("mode: 'ask'") > receiver.indexOf('fillIfBlank('), 'Ask mode only after the blank check');
+  // Only the question's own draft is read and written, and as it is now, not as it was in the first render.
+  assert.match(receiver, /setBox\(\(was\) => \(\{ \.\.\.was, ask: fillIfBlank\(was\.ask, words\) \?\? was\.ask, mode: 'ask' \}\)\)/);
   const fill = stream.slice(stream.indexOf('const fill ='), stream.indexOf('const empty ='));
-  assert.match(fill, /fillIfBlank\(/);
-  assert.doesNotMatch(fill, /setText\(question\)/);
-  // The box text must be read fresh, not from a stale closure of the first render.
-  assert.match(stream, /box\.current = \{ text, mode, beside \};/);
+  assert.match(fill, /write\('ask', \(now\) => fillIfBlank\(now, question\) \?\? now\)/);
 });
 
 test('runCaught reports a synchronous throw and a rejection alike', async () => {
@@ -218,7 +214,7 @@ test('Ask Nexus is one chat: earlier turns go along, it is emptied only after a 
   const stream = app('(tabs)/index.tsx');
   const send = stream.slice(stream.indexOf('const send ='), stream.indexOf('const toggleRecording ='));
   const wait = send.indexOf('if (chat.waiting) return;');
-  assert.ok(wait > 0 && wait < send.indexOf('chat.ask(value)') && !/mode === 'ask'[^;]*setText/.test(send.slice(0, wait)), 'the typed question stays in the box while an answer is on its way');
+  assert.ok(wait > 0 && wait < send.indexOf('chat.ask(value)') && !/write\('ask'/.test(send.slice(0, wait)), 'the typed question stays in the box while an answer is on its way');
   assert.match(app('cv/[id].tsx'), /forgetCv\(cv\.id\)/);
 });
 
@@ -265,26 +261,39 @@ test('Stream has the Jarvis button in its header, on Android alone, and not whil
 // ASK_NEXUS: a question Jarvis hands over
 const Q = 'What does my lease say about pets?';
 
-test("Jarvis's question goes into a blank box, and beside a box with words in it", () => {
-  assert.deepEqual(bringQuestion({ text: ' ', mode: 'capture', beside: [] }, Q), { text: Q, mode: 'ask', beside: [] });
-  const typed: Box = { text: 'Call the plumber', mode: 'capture', beside: [] };
-  const waits = bringQuestion(typed, Q);
-  assert.deepEqual(waits, { ...typed, beside: [{ words: Q, mode: 'ask', jarvis: true }] }, 'the thought and its mode stay, or it could be asked by mistake');
-  assert.deepEqual(bringQuestion(waits, 'Newer?').beside.map((b) => b.words), ['Newer?'], 'one question waits at a time');
-  assert.deepEqual(bringQuestion({ text: Q, mode: 'ask', beside: [] }, Q).beside, [], 'the same question twice is one');
-  const kept: Box = { text: 'Call the plumber', mode: 'capture', beside: [{ words: Q, mode: 'ask', jarvis: false }] };
-  assert.deepEqual(bringQuestion(kept, Q).beside, [{ words: Q, mode: 'ask', jarvis: true }], 'also when it was kept from the box before');
-  assert.deepEqual(takeBeside({ text: Q, mode: 'ask', beside: [{ words: 'a', mode: 'capture', jarvis: false }, { words: Q, mode: 'ask', jarvis: false }] }, 0).beside.map((b) => b.words), [Q]);
+const EMPTY: Box = { capture: '', ask: '', mode: 'capture', beside: [] };
+
+test('a note and a question have a draft each: neither ends up in the other', () => {
+  const stream = app('(tabs)/index.tsx');
+  assert.match(stream, /const text = box\[mode\];/);
+  assert.match(stream, /value=\{text\}\s*onChangeText=\{\(words\) => write\(mode, \(\) => words\)\}/);
+  const send = stream.slice(stream.indexOf('const send ='), stream.indexOf('const toggleRecording ='));
+  // What could not be saved or asked goes back to its own draft, also when the owner has changed the mode since.
+  assert.match(send, /write\('capture', \(\) => value\);[^\n]*\n\s*throw err;/);
+  assert.match(send, /const back = \(\) => write\('ask', \(now\) => fillIfBlank\(now, value\) \?\? now\);/);
 });
 
-test('taking the question never loses what was typed: the two change places, as often as the owner likes', () => {
-  const typed: Box = { text: 'Call the plumber', mode: 'capture', beside: [] };
+test("Jarvis's question goes into Ask, beside a question that is typed there, and leaves the note alone", () => {
+  assert.deepEqual(bringQuestion({ ...EMPTY, ask: ' ' }, Q), { ...EMPTY, ask: Q, mode: 'ask' });
+  assert.deepEqual(bringQuestion({ ...EMPTY, capture: 'Call the plumber' }, Q), { capture: 'Call the plumber', ask: Q, mode: 'ask', beside: [] });
+  const typed: Box = { ...EMPTY, ask: 'When did I call Sara?' };
+  const waits = bringQuestion(typed, Q);
+  assert.deepEqual(waits, { ...typed, mode: 'ask', beside: [{ words: Q, jarvis: true }] });
+  assert.deepEqual(bringQuestion(waits, 'Newer?').beside.map((b) => b.words), ['Newer?'], 'one question waits at a time');
+  assert.deepEqual(bringQuestion({ ...EMPTY, ask: Q }, Q).beside, [], 'the same question twice is one');
+  assert.deepEqual(bringQuestion({ ...typed, beside: [{ words: Q, jarvis: false }] }, Q).beside, [{ words: Q, jarvis: true }], 'also when it was kept from the box before');
+  assert.deepEqual(takeBeside({ ...EMPTY, ask: Q, beside: [{ words: 'a', jarvis: false }, { words: Q, jarvis: false }] }, 0).beside.map((b) => b.words), [Q]);
+});
+
+test('taking the question never loses the one that was typed: the two change places, as often as the owner likes', () => {
+  const typed: Box = { ...EMPTY, capture: 'Call the plumber', ask: 'When did I call Sara?', mode: 'ask' };
   const taken = takeBeside(bringQuestion(typed, Q), 0);
-  assert.deepEqual(taken, { text: Q, mode: 'ask', beside: [{ words: 'Call the plumber', mode: 'capture', jarvis: false }] });
-  assert.deepEqual(takeBeside({ ...taken, text: '' }, 0), typed, 'asked, then the thought comes back to Capture');
-  assert.deepEqual(takeBeside(taken, 0), { ...typed, beside: [{ words: Q, mode: 'ask', jarvis: false }] });
+  assert.deepEqual(taken, { ...typed, ask: Q, beside: [{ words: 'When did I call Sara?', jarvis: false }] });
+  assert.deepEqual(takeBeside({ ...taken, ask: '' }, 0), typed, 'asked, then the first one comes back');
+  assert.deepEqual(takeBeside(taken, 0), { ...typed, beside: [{ words: Q, jarvis: false }] });
+  assert.equal(takeBeside({ ...taken, mode: 'capture' }, 0).mode, 'ask', 'the notice shows in Capture too');
   const again = bringQuestion(taken, 'Newer?');
-  assert.deepEqual(again.beside.map((b) => b.words), ['Call the plumber', 'Newer?'], 'a new question never pushes out the kept thought');
+  assert.deepEqual(again.beside.map((b) => b.words), ['When did I call Sara?', 'Newer?'], 'a new question never pushes out the kept one');
   assert.deepEqual(takeBeside(taken, 5), taken);
 });
 
@@ -292,13 +301,47 @@ test('Stream takes the question from memory when the link comes, and only fills 
   const stream = app('(tabs)/index.tsx');
   const effect = stream.match(/useEffect\(\(\) => \{\n\s+if \(!capture\) return;[\s\S]*?\}, \[capture\]\);/)?.[0] ?? '';
   assert.match(effect, /if \(capture === 'jarvis'\) takeJarvisQuestion\(\);/);
-  assert.match(stream, /const question = NexusLinks\?\.takeQuestion\(\);\s*if \(question\) show\(bringQuestion\(box\.current, question\)\);/);
+  assert.match(stream, /const question = NexusLinks\?\.takeQuestion\(\);\s*if \(question\) setBox\(\(was\) => bringQuestion\(was, question\)\);/);
   // The owner stayed in the editor when the link came: the question waits until Stream is in front again.
   const focus = stream.slice(stream.indexOf('const words = takeAskWords()') - 80, stream.indexOf('const guard ='));
   assert.match(focus, /useFocusEffect\(\s*useCallback\(\(\) => \{[\s\S]*takeJarvisQuestion\(\);\s*\}, \[\]\)/);
-  assert.match(stream, /box\.current = next;\s*setText\(next\.text\)/, 'words from Library and a question in one go: the second sees the first');
   assert.doesNotMatch(effect, /chat\.|send\(/);
-  const show = stream.slice(stream.indexOf('const show ='), stream.indexOf('const show =') + 300);
-  assert.doesNotMatch(show.slice(0, show.indexOf('};')), /chat\.|send\(/);
-  assert.match(stream, /onPress=\{\(\) => show\(takeBeside\(\{ text, mode, beside \}, i\)\)\}/);
+  assert.match(stream, /onPress=\{\(\) => setBox\(\(was\) => takeBeside\(was, i\)\)\}/);
+});
+
+// Phone check 2026-12-30: Ask opened with only the question box, 9 of 9 times. React Native (ScrollView.js) sets removeClippedSubviews to false on a list
+// with sticky headers. When that prop goes from true to false on a live Android list, ReactViewGroup.kt puts back only the children that lie inside it and
+// forgets the others. Fabric changes props before it lays new views out, so everything mounted in that same update is still 0 by 0, and gone for good.
+test("Stream's list, whose sticky header comes and goes, never clips, so Android has no clipping to switch off while the list is on the screen", () => {
+  const stream = app('(tabs)/index.tsx');
+  const list = stream.slice(stream.indexOf('<FlatList<'), stream.indexOf('data={mode'));
+  assert.match(list, /stickyHeaderIndices=\{mode === 'ask' \? \[0\] : undefined\}/);
+  assert.match(list, /\n\s*removeClippedSubviews=\{false\}\n/);
+  // While React Native does this the line above is needed.
+  const scrollView = readFileSync(createRequire(import.meta.url).resolve('react-native/Libraries/Components/ScrollView/ScrollView.js'), 'utf8');
+  assert.match(scrollView, /Platform\.OS === 'android' && hasStickyHeaders\s*\? false\s*: this\.props\.removeClippedSubviews/);
+});
+
+test('Capture is where the owner left it after a look at Ask, which shares its list', () => {
+  const place = new StreamPlace();
+  assert.equal(place.back(), null, 'nothing to go back to when the app opens');
+  place.scrolled(840);
+  place.leave();
+  place.scrolled(3000); // Ask goes to its newest answer
+  assert.equal(place.back(), 840);
+  assert.equal(place.back(), 840, 'asked for twice: the cards are laid out only after the mode has changed');
+  place.settle();
+  assert.equal(place.back(), null, 'a new card does not move the list again');
+  place.scrolled(100);
+  place.leave();
+  assert.equal(place.back(), 100);
+  const follow = askChat.slice(askChat.indexOf('export function useFollow'), askChat.indexOf('export function LostTurnsView'));
+  assert.match(follow, /if \(active\) place\.current\.leave\(\);\s*else goBack\(\);/);
+  assert.match(follow, /if \(!active\) \{\s*goBack\(\);\s*place\.current\.settle\(\);\s*\} else if \(follow\.current\)/);
+  assert.match(follow, /if \(!active\) place\.current\.settle\(\);/, 'scrolling in Ask does not lose the place in Capture');
+  assert.match(follow, /if \(!active\) place\.current\.scrolled\(e\.nativeEvent\.contentOffset\.y\);/);
+});
+
+test("a note's title is its whole first line, so on its page it takes two lines at most; the note under it shows all of it", () => {
+  assert.match(app('item.tsx'), /<Text variant="display" accessibilityRole="header" numberOfLines=\{item\.kind === 'note' && !data\.source \? 2 : undefined\}>\s*\{item\.title\}/);
 });

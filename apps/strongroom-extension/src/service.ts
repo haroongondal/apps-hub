@@ -1,9 +1,9 @@
 import {
   AccountKeyRequired, FLAG_PREFIX, checkPasswords, ImportError, KdfOutOfRange, SyncAuthError, SyncHttpError, SyncOfflineError, SyncRollbackError, adoptHeader,
-  equalBytes, exportForChrome, formatEmailCode, fromBase64, formatRecoveryKey, generateEmailCode, headerFromJson, headerToJson, kdfWeaker, keptOldPasswords, labelOldPassword, matches,
+  equalBytes, exportForChrome, formatEmailCode, fromBase64, formatRecoveryKey, generateEmailCode, headerFromJson, headerToJson, hkdf, kdfWeaker, keptOldPasswords, labelOldPassword, matches,
   newId, open, openEntry, openEscrow, openSignin, openWithPassword, parseAccountKey, parseEmailCode, parseGoogleExport, parseRecoveryKey, parseTotp, randomBytes, readEntries,
-  recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, pickUsername, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
-  signInWithRecovery, siteFromUrl, syncOnce, toBase64, tokenHash, totpState, unlockWithRecovery, utf8, withNewPassword, writeEntries,
+  recoveryKeyGroup, recoveryLoginToken, recover, registrableDomain, rotateRecoveryKey, pickUsername, sameUsername, seal, sealEscrow, sealSignin, setupVault, signInWithPassword,
+  signInWithRecovery, settledSignUp, siteFromUrl, syncOnce, toBase64, tokenHash, totpState, unlockWithRecovery, usernameKey, utf8, withNewPassword, writeEntries,
 } from 'strongroom-core';
 import type { Entry, Header, HealthFlag, KdfParams, Login, RecordStore, Site, SignedIn, SyncReport, SyncStore, TotpState, Transport } from 'strongroom-core';
 import { COMMON_PASSWORDS } from './common-passwords.ts';
@@ -36,7 +36,7 @@ export type Deps = {
   commonPasswords?: () => Promise<ReadonlySet<string>>;
 };
 export type PageRef = { url: string; tabId: number };
-export type Ctx = PageRef;
+export type Ctx = PageRef & { incognito?: boolean };
 export type LoginInput = { name: string; username: string; password: string; websites: string; note: string };
 
 export type Request =
@@ -62,9 +62,12 @@ export type Request =
   | { type: 'candidates'; page?: PageRef }
   | { type: 'fill'; id: string }
   | { type: 'totpCode'; id: string }
-  | { type: 'capture'; username: string; password: string; change?: boolean; current?: string }
+  | { type: 'capture'; username: string; password: string; change?: boolean; current?: string; suggested?: boolean }
   | { type: 'pending'; tabId: number }
-  | { type: 'resolvePending'; tabId: number; action: 'save' | 'dismiss' }
+  | { type: 'forgetExpired' }
+  | { type: 'tabClosed'; tabId: number }
+  | { type: 'waitingTabs' }
+  | { type: 'resolvePending'; tabId: number; id?: string; action: 'save' | 'dismiss'; shown?: { host: string; username: string } }
   | { type: 'syncStatus' }
   | { type: 'signIn'; password: string; accountKey: string; replace?: boolean }
   | { type: 'signInRecovery'; recoveryKey: string; newPassword: string; accountKey: string; replace?: boolean }
@@ -96,7 +99,10 @@ export type SyncStatus = {
   // Sync could run, but the keys are sealed under the fingerprint and nobody has unlocked yet.
   paused: boolean;
 };
-export type Pending = { intent: 'new' | 'update' | null; host: string; username: string; name: string | null; locked: boolean };
+// add: locked, and the popup may still offer Save (addWhileLocked). It says nothing about what the vault holds.
+// id: this very sign-in, so a card can't save another one a page put in its place. suggested: it holds a password Strongroom made.
+// incognito: it goes with its tab, so its card says so.
+export type Pending = { id: string; suggested?: true; incognito?: true; intent: 'new' | 'update' | null; host: string; username: string; name: string | null; locked: boolean; add?: true };
 export type EmailRecoveryStatus = {
   available: boolean; enrolled: boolean; waitingForCode: boolean; pendingRecovery: { releaseAt: number | null } | null; wasTurnedOff: boolean;
 };
@@ -106,17 +112,22 @@ export class UserError extends Error {}
 
 // change: the password came from a change-password form (capture-rules.ts), so it replaces a saved one rather than being a sign-in;
 // current: what the person typed in that form's current-password box, the proof that names the login when the page shows no username.
-type Captured = { url: string; username: string; password: string; at: number; change?: boolean; current?: string };
+// tabId: null once its tab is closed. suggested: Strongroom made this password, so this may be its only copy.
+// incognito: from a private window. It never gets a null tabId: it is dropped with its tab, so no other tab can ever offer it.
+type Captured = { url: string; username: string; password: string; at: number; tabId: number | null; change?: boolean; current?: string; suggested?: true; incognito?: true };
 // keptFor: this record is the old password of that login, kept until its site takes the new one: shown and labelled, never filled or updated.
 type Found = { id: string; login: Login; keptFor?: string };
 
 const MIN_PASSWORD_CHARS = 12;
-const PENDING_TTL_MS = 5 * 60_000;
+const PENDING_TTL_MS = 30 * 60_000; // the owner's choice of 2026-12-29: a sign-up often waits for its confirmation email
+const MAX_WAITING = 8;
 const MAX_USERNAME_CHARS = 1024;
 const MAX_PASSWORD_CHARS = 4096;
 const FROM_PAGE = new Set(['candidates', 'fill', 'totpCode', 'capture']);
+const AUTO_LOCKED = 'autoLocked';
 const NOT_ALLOWED = "That request isn't allowed.";
 const LOCKED = 'Strongroom is locked. Unlock it first.';
+const GONE = 'That sign-in is no longer waiting to be saved.';
 const UNAVAILABLE = "Sync isn't available in this build.";
 const SYNC_OFF = 'Sync is off. Sign in to sync first.';
 const PASSWORD_REFUSED = 'The vault server did not accept that password or account key. Check both and try again.';
@@ -283,25 +294,109 @@ export function createService(deps: Deps) {
     pendingTail = next.catch(noop);
     return next;
   };
-  const dropPending = (tabId: number) => editPending(({ [String(tabId)]: _gone, ...rest }) => rest);
+  const dropPending = (id: string) => editPending(({ [id]: _gone, ...rest }) => rest);
+  const siteKey = (url: string) => {
+    const site = siteFromUrl(url);
+    return site && (registrableDomain(site.host) ?? site.host);
+  };
+  /**
+   * Saved, for this username: the older ones of that login go too, or the next card would offer to put an earlier password back. One without a
+   * username goes only when it came from the same tab; from another it can be a new account's only copy.
+   */
+  const dropSaved = (id: string, username: string) => editPending((all) => {
+    const { [id]: saved, ...rest } = all;
+    if (!saved) return all;
+    const older = Object.keys(all).slice(0, Object.keys(all).indexOf(id));
+    return Object.fromEntries(Object.entries(rest).filter(([other, w]) => !(older.includes(other) && siteKey(w.url) === siteKey(saved.url)
+      && (usernameKey(w.username) === '' ? w.tabId === saved.tabId : sameUsername(w.username, username)))));
+  });
+  /**
+   * Puts a sign-in with the others that wait, oldest first. It takes the place of the one with the same password and username for that site, and of what
+   * was typed there in the same tab before; one from a private window and one from a normal window never mix. A password Strongroom made may be the only
+   * copy, so neither another sign-in nor the cap ever drops one.
+   */
+  const hold = (c: Captured) => editPending((all) => {
+    const here = Object.entries(all).filter(([, w]) => w.incognito === c.incognito && siteKey(w.url) === siteKey(c.url));
+    const alike = here.filter(([, w]) => w.password === c.password && ([w, c].some((x) => usernameKey(x.username) === '') || sameUsername(w.username, c.username)));
+    // Without a username it is one of them, not all: two accounts can share a password.
+    const mine = alike.filter(([, w]) => w.tabId === c.tabId);
+    const same = usernameKey(c.username) !== '' ? alike : (mine.length > 0 ? mine : alike).slice(-1);
+    const next: Captured = {
+      ...c, username: c.username || (same.find(([, w]) => w.username)?.[1].username ?? ''), ...((c.suggested || same.some(([, w]) => w.suggested)) && { suggested: true as const }),
+    };
+    const gone = new Set([...same, ...here.filter(([, w]) => !w.suggested && w.tabId === c.tabId)].map(([id]) => id));
+    const kept = Object.entries(all).filter(([id]) => !gone.has(id));
+    const typed = kept.filter(([, w]) => !w.suggested);
+    const over = new Set((next.suggested ? [] : typed.slice(0, Math.max(0, typed.length + 1 - MAX_WAITING))).map(([id]) => id));
+    return Object.fromEntries([...kept.filter(([id]) => !over.has(id)), [newId(), next]]);
+  });
+  /** What a tab's popup offers: its own sign-ins, the newest first, then those whose tab is closed. */
+  const waitingFor = async (tabId: number): Promise<[string, Captured][]> => {
+    const all = Object.entries(await pendingMap()).reverse();
+    return [...all.filter(([, w]) => w.tabId === tabId), ...all.filter(([, w]) => w.tabId === null)];
+  };
+  const waitingOne = async (tabId: number, id?: string): Promise<[string, Captured] | undefined> => {
+    const some = await waitingFor(tabId);
+    return id === undefined ? some[0] : some.find(([one]) => one === id);
+  };
 
   // As the phone's Saves.decide: "Bob" and "bob" can be two accounts, so the exact one first, a near match only when it is the only one.
   const existingFor = (all: Found[], site: Site, username: string): Found | undefined => {
     const forSite = offered(all).filter((f) => matches(f.login.sites, site));
     return forSite[pickUsername(forSite.map((f) => f.login.username), username)];
   };
-  // A change form often shows no username: its new password then goes to the site's one login, but only when the current password
-  // typed in the form is that login's saved one, so a page that adds boxes of its own cannot get an update card for the owner's login.
+  // A change form often shows no username: the current password typed there then names the login, when exactly one of the site has it. A page
+  // that adds boxes of its own can't know it, so it cannot get an update card for the owner's login that way.
   const existingForCapture = (all: Found[], site: Site, c: Captured): Found | undefined => {
-    const found = existingFor(all, site, c.username);
-    if (found || !c.change || c.current === undefined || c.username.trim() !== '') return found;
+    if (usernameKey(c.username) !== '') return existingFor(all, site, c.username);
     const forSite = offered(all).filter((f) => matches(f.login.sites, site));
-    return forSite.length === 1 && (forSite[0].login.password === c.current || isKeptFor(all, forSite[0], c.current)) ? forSite[0] : undefined;
+    const current = c.change ? c.current : undefined;
+    const changed = current === undefined ? [] : forSite.filter((f) => f.login.password === current || isKeptFor(all, f, current));
+    if (changed.length === 1) return changed[0];
+    // Without a username this may be another account of the site: a login there that has the password means it is saved, and no other is updated.
+    return forSite.find((f) => settled(all, f, c.password));
   };
+  // Saved for this site without a username, by the phone's suggestion or a page that showed none: the same password makes it this sign-in's login.
+  const namelessFor = (all: Found[], site: Site, c: Captured): Found | undefined =>
+    offered(all).find((f) => matches(f.login.sites, site) && usernameKey(f.login.username) === '' && f.login.password === c.password);
   const isKeptFor = (all: Found[], f: Found, password: string) => all.some((k) => k.keptFor === f.id && k.login.password === password);
   // Nothing to update: the login holds this password, or it is the old one typed again while the new one waits for the site.
   const settled = (all: Found[], existing: Found | undefined, password: string) =>
     existing !== undefined && (existing.login.password === password || isKeptFor(all, existing, password));
+
+  const newLogin = (c: Captured, site: Site): Login =>
+    ({ type: 'login', name: registrableDomain(site.host) ?? site.host, username: c.username, password: c.password, sites: [site], apps: [], note: '', updatedAt: now() });
+
+  // Left in session memory by the automatic lock, and only by it: which key was unlocked, one way, so it opens nothing. Gone with Lock now and with the browser.
+  const markOf = (key: Uint8Array) => toBase64(hkdf(key, 'strongroom/ext/auto-locked'));
+  const mayAdd = async (c: Captured) => !c.change && (await session.get(AUTO_LOCKED)) !== undefined && ((await deps.device?.mode()) ?? 'none') !== 'none';
+
+  /**
+   * After an automatic lock, the owner's click on Save in the popup adds a new login with the key this computer keeps for fills. It never changes a
+   * login, and where one for this sign-in is there or can't be ruled out it refuses in the words of any locked vault, so nobody learns which it was.
+   * shown: what the popup's card said, so a page that captures again in between can't change what is saved.
+   */
+  async function addWhileLocked(tabId: number, id?: string, shown?: { host: string; username: string }) {
+    const locked = () => new UserError(LOCKED);
+    if ((await session.get(AUTO_LOCKED)) === undefined) throw locked();
+    const key = await fillKeyChecked();
+    try {
+      const [waitingId, captured] = (await waitingOne(tabId, id)) ?? [];
+      const site = captured && siteFromUrl(captured.url);
+      if (!waitingId || !captured || !site) throw new UserError(GONE);
+      if (!(await mayAdd(captured)) || (await session.get(AUTO_LOCKED)) !== markOf(key)) throw locked();
+      if (shown?.host !== site.host || shown.username !== captured.username) throw locked();
+      const { found, unreadable } = await logins(key);
+      const unnamed = (username: string) => usernameKey(username) === '';
+      // An https login counts for a page that dropped to http too: it is the same account.
+      const maybe = found.some((f) => matches(f.login.sites, { ...site, https: true }) && (unnamed(captured.username) || unnamed(f.login.username) || sameUsername(f.login.username, captured.username)));
+      if (maybe || unreadable > 0) throw locked();
+      await writeEntries(store, key, [{ id: newId(), entry: newLogin(captured, site) }]);
+      await dropSaved(waitingId, captured.username);
+    } finally {
+      key.fill(0);
+    }
+  }
 
   async function save(id: string | null, input: LoginInput): Promise<{ id: string }> {
     const key = await requireKey();
@@ -311,13 +406,13 @@ export function createService(deps: Deps) {
     const { found } = await logins(key);
     const previous = id === null ? undefined : found.find((f) => f.id === id);
     if (id !== null && !previous) throw new UserError('That login no longer exists.');
-    const entry: Login = {
+    const entry = settledSignUp({
       type: 'login', name, username: String(input.username), password: String(input.password), sites,
       apps: previous?.login.apps ?? [], note: String(input.note),
       // The edit screen does not touch the code yet; rebuilding the login must never drop it.
       ...(previous?.login.totp !== undefined ? { totp: previous.login.totp } : {}),
       updatedAt: now(),
-    };
+    });
     const savedId = id ?? newId();
     await writeEntries(store, key, [{ id: savedId, entry }]);
     deps.resetAutoLock();
@@ -782,8 +877,12 @@ export function createService(deps: Deps) {
           return null;
         }
         case 'lock':
+          const key = await keyOrNull();
+          if (req.manual) await session.remove(AUTO_LOCKED);
+          else if (key) await session.set(AUTO_LOCKED, markOf(key)); // an alarm left from before the browser closed finds no key and marks nothing
           await session.remove('vaultKey');
-          await editPending(() => null);
+          // Only Lock now forgets a sign-in that waits to be saved; after an automatic lock it waits on in session memory, for the unlock.
+          if (req.manual) await editPending(() => null);
           await session.remove('loginToken');
           // A non-manual lock (auto-lock) leaves the device-held keys in place, so background sync keeps answering from them; only stop the alarm when it won't.
           if (req.manual || !deps.device) deps.syncAlarm?.(false);
@@ -914,11 +1013,9 @@ export function createService(deps: Deps) {
         case 'candidates': {
           const site = where && siteFromUrl(where.url);
           const key = await fillKey();
-          if (!key) return { locked: true, rows: [] };
+          if (!key) return { locked: true, rows: [], ...(!(await store.getHeader()) && { noVault: true }) };
           const { found } = await logins(key);
-          // The page is told the fingerprint is on so it does not fetch a code per row just to preview it (each fetch would ask for a touch).
-          const gated = (await fpConfig()) !== null;
-          return { locked: false, rows: site ? offered(found).filter((f) => matches(f.login.sites, site)).map(row).sort(byName) : [], ...(gated && { gated: true }) };
+          return { locked: false, rows: site ? offered(found).filter((f) => matches(f.login.sites, site)).map(row).sort(byName) : [] };
         }
         case 'fill': {
           const site = where && siteFromUrl(where.url);
@@ -937,59 +1034,90 @@ export function createService(deps: Deps) {
           if (!site) throw new UserError(NOT_ALLOWED);
           const target = offered((await logins(await fillKeyChecked())).found).find((f) => f.id === req.id);
           if (!target || !matches(target.login.sites, site)) throw new UserError("That login isn't saved for this website.");
-          // No auto-lock reset: the page script previews codes on focus, and a page can focus a field from script.
+          // A code alone does not hold off the automatic lock.
           return codeStateOf(target.login);
         }
         case 'capture': {
           const site = siteFromUrl(ctx!.url);
-          const username = String(req.username);
           const password = String(req.password);
+          // The last check, whatever the page script made of the form: a password never passes for a username, which lists and the card show.
+          const typed = String(req.username);
+          const username = [password, req.current].some((p) => typeof p === 'string' && p.trim() === typed.trim()) ? '' : typed;
           if (!site || !password || username.length > MAX_USERNAME_CHARS || password.length > MAX_PASSWORD_CHARS) return null;
           const change = req.change === true;
           const current = change && typeof req.current === 'string' && req.current !== '' && req.current.length <= MAX_PASSWORD_CHARS ? req.current : undefined;
-          await editPending((all) => ({
-            ...all, [String(ctx!.tabId)]: { url: ctx!.url, username, password, at: now(), ...(change && { change }), ...(current !== undefined && { current }) },
-          }));
-          return null;
+          await hold({
+            url: ctx!.url, username, password, at: now(), tabId: ctx!.tabId, ...(change && { change }), ...(current !== undefined && { current }), ...(req.suggested === true && { suggested: true }),
+            ...(ctx!.incognito && { incognito: true }),
+          });
+          return true; // held: the page script fills a password it made only after this
         }
         case 'pending': {
-          const captured = (await pendingMap())[String(req.tabId)];
-          const site = captured && siteFromUrl(captured.url);
-          if (!captured || !site) return null;
           const key = await keyOrNull();
-          if (!key) return { intent: null, host: site.host, username: captured.username, name: null, locked: true } satisfies Pending;
-          const { found } = await logins(key);
-          const existing = existingForCapture(found, site, captured);
-          if (settled(found, existing, captured.password)) {
-            await dropPending(req.tabId);
-            return null;
+          const found = key ? (await logins(key)).found : [];
+          for (const [id, captured] of await waitingFor(req.tabId)) {
+            const site = siteFromUrl(captured.url)!; // checked when it was captured
+            const card = { id, host: site.host, ...(captured.suggested && { suggested: true as const }), ...(captured.incognito && { incognito: true as const }) };
+            if (!key) return { ...card, intent: null, username: captured.username, name: null, locked: true, ...((await mayAdd(captured)) && { add: true as const }) } satisfies Pending;
+            const existing = existingForCapture(found, site, captured);
+            if (settled(found, existing, captured.password)) {
+              await dropPending(id);
+              continue;
+            }
+            // With no username on the page, the card names the login's own, so the owner sees which account changes.
+            const username = existing && captured.username.trim() === '' ? existing.login.username : captured.username;
+            return { ...card, intent: existing ? 'update' : 'new', username, name: existing?.login.name ?? null, locked: false } satisfies Pending;
           }
-          // With no username on the page, the card names the login's own, so the owner sees which account changes.
-          const username = existing && captured.username.trim() === '' ? existing.login.username : captured.username;
-          return { intent: existing ? 'update' : 'new', host: site.host, username, name: existing?.login.name ?? null, locked: false } satisfies Pending;
+          return null;
+        }
+        case 'tabClosed': {
+          let closed = false;
+          // Looked up inside the edit, so a sign-in that is still being put away when its tab closes is seen too.
+          await editPending((all) => Object.fromEntries(Object.entries(all).flatMap(([id, w]) => {
+            if (w.tabId !== req.tabId) return [[id, w]];
+            closed = true;
+            return w.incognito ? [] : [[id, { ...w, tabId: null }]];
+          })));
+          return closed;
+        }
+        case 'waitingTabs': {
+          const tabs = Object.values(await pendingMap()).map((w) => w.tabId);
+          return { tabs: [...new Set(tabs.filter((t) => t !== null))], closed: tabs.includes(null) };
+        }
+        case 'forgetExpired': {
+          await editPending((all) => (Object.keys(all).length === 0 ? null : all)); // pendingMap has left the expired ones out
+          return Object.keys(await pendingMap()).length > 0;
         }
         case 'resolvePending': {
           if (req.action === 'dismiss') {
-            await dropPending(req.tabId);
+            const [id] = (await waitingOne(req.tabId, req.id)) ?? [];
+            if (id) await dropPending(id);
             return null;
           }
-          const key = await requireKey();
-          const captured = (await pendingMap())[String(req.tabId)];
+          const key = await keyOrNull();
+          if (!key) {
+            await addWhileLocked(req.tabId, req.id, req.shown);
+            return null;
+          }
+          const [id, captured] = (await waitingOne(req.tabId, req.id)) ?? [];
           const site = captured && siteFromUrl(captured.url);
-          if (!captured || !site) throw new UserError('That sign-in is no longer waiting to be saved.');
+          if (!id || !captured || !site) throw new UserError(GONE);
           const { found } = await logins(key);
           const existing = existingForCapture(found, site, captured);
           if (settled(found, existing, captured.password)) {
-            await dropPending(req.tabId);
+            await dropPending(id);
             return null;
           }
           if (existing) {
             await writeEntries(store, key, [{ id: existing.id, entry: { ...existing.login, password: captured.password, updatedAt: now() } }]);
           } else {
-            const entry: Login = { type: 'login', name: registrableDomain(site.host) ?? site.host, username: captured.username, password: captured.password, sites: [site], apps: [], note: '', updatedAt: now() };
-            await writeEntries(store, key, [{ id: newId(), entry }]);
+            const nameless = namelessFor(found, site, captured);
+            const entry: Login = nameless
+              ? { ...settledSignUp({ ...nameless.login, username: captured.username }), updatedAt: now() }
+              : newLogin(captured, site);
+            await writeEntries(store, key, [{ id: nameless?.id ?? newId(), entry }]);
           }
-          await dropPending(req.tabId);
+          await dropSaved(id, existing?.login.username ?? captured.username);
           deps.resetAutoLock();
           syncSoon();
           return null;

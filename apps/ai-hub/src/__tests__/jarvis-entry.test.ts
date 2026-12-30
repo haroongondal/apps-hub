@@ -134,13 +134,16 @@ test('a card that was replaced can do nothing any more: every call that acts nam
   assert.match(native, /startActivityForResult\(intent, JarvisCard\.turn\.handOverCode\)/);
 });
 
-test('Inflow is read only after the fingerprint of the card that asks, and the rows stay back when that card is gone', () => {
+test('Inflow and Deputy are read only after the fingerprint of the card that asks, and the rows stay back when that card is gone', () => {
   const body = (name: string) => native.slice(native.indexOf(`Function("${name}")`), native.indexOf('Function("', native.indexOf(`Function("${name}")`) + 10));
-  const read = body('readInflow');
-  assert.match(read, /card: Int/);
-  assert.ok(read.indexOf('!JarvisCard.turn.unlocked(card) || locked()') > 0 && read.indexOf('!JarvisCard.turn.unlocked(card) || locked()') < read.indexOf('InflowReader.read('), 'the check comes first');
-  assert.match(read, /InflowReader\.read\([\s\S]*if \(JarvisCard\.turn\.unlocked\(card\)\)/, 'and again once Inflow has answered');
-  assert.equal(native.match(/InflowReader\.read\(/g)?.length, 1, 'one way in');
+  assert.match(body('readInflow'), /card: Int[^>]*->\s*unlocked\(card\) \{ JarvisReader\.inflow\([^\n]*\) \}\s*\}/);
+  assert.match(body('readBroker'), /card: Int -> unlocked\(card\) \{ JarvisReader\.broker\(context\) \} \}/);
+  assert.equal(native.match(/JarvisReader\.\w+\(/g)?.length, 3, 'one way in for each, and the question below');
+  // Before the fingerprint: yes or no, for the card in sight on an unlocked phone. The addresses it asks hold no figure (InflowSharesTest).
+  assert.match(body('switchedOff'), /card: Int, app: String ->\s*JarvisCard\.turn\.holds\(card\) && !locked\(\) && JarvisReader\.switchedOff\(context, app\)\s*\}/);
+  const guard = native.slice(native.indexOf('private suspend fun unlocked('), native.indexOf('private fun locked()'));
+  assert.match(guard, /^[^\n]*\n\s*if \(!JarvisCard\.turn\.unlocked\(card\) \|\| locked\(\)\) return LOCKED\n\s*val reply = read\(\)/, 'the check comes first');
+  assert.match(guard, /val reply = read\(\)\s*return if \(JarvisCard\.turn\.unlocked\(card\)\) reply else LOCKED/, 'and again once the other app has answered');
   assert.equal(native.match(/turn\.unlock\(/g)?.length, 1, 'one way to unlock');
   // CardTurnTest drives the decision itself (CardTurn.unlock); here is what it is fed.
   assert.match(body('unlock'), /activity == null \|\| locked\(\) -> OwnerAnswer\.NOT_ASKED\s*else -> Fingerprint\.ask\(activity\)/);

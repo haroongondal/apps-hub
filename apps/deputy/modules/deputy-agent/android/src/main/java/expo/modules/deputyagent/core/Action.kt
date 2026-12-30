@@ -36,12 +36,16 @@ data class Around(
   val inSetter: Boolean = false,
   /** The target holds nothing but its own name, and no field on the page holds a value. False unless somebody looked. */
   val plain: Boolean = false,
+  /** The target holds nothing but its own name. False unless somebody looked. */
+  val alone: Boolean = false,
+  /** The target lies in something that can be tapped too and holds more than the target does, such as a share's row. */
+  val inMore: Boolean = false,
   /** The element a finger drawn over the screen would start on, in a read-only app. */
   val finger: NodeRef? = null,
 )
 
-/** `showsSelf`: Deputy's name is on screen, as on its own App info page. */
-data class ScreenContext(val pkg: String, val title: String?, val showsSelf: Boolean, val unread: List<Bounds> = emptyList())
+/** `showsSelf`: Deputy's name is on screen, as on its own App info page. `apps`: every app with a window or an element on it. */
+data class ScreenContext(val pkg: String, val title: String?, val showsSelf: Boolean, val unread: List<Bounds> = emptyList(), val apps: Set<String> = setOf(pkg))
 
 enum class Direction { UP, DOWN, LEFT, RIGHT;
 
@@ -54,11 +58,12 @@ enum class Button { BACK, HOME, RECENTS, NOTIFICATIONS }
 sealed interface Action {
   data class OpenApp(val pkg: String) : Action
   data class OpenLink(val url: String, val handler: String? = null) : Action
-  data class Tap(val index: Int) : Action
+  /** `finger`: the element took no click by itself, so a finger goes down in its middle; only the loop sets it, once it judged what lies there. */
+  data class Tap(val index: Int, val finger: Boolean = false) : Action
   data class TapAt(val x: Int, val y: Int) : Action
   data class LongPress(val index: Int) : Action
   data class TypeText(val index: Int, val text: String, val pressEnter: Boolean) : Action
-  /** `exact`: only the list's own scroll, never a finger drawn over it, which sideways could act on a row (swipe to cancel). */
+  /** `exact`: only the list's own scroll, never a finger drawn over it, which sideways could act on a row (swipe to cancel), and in the broker app any way. */
   data class Scroll(val direction: Direction, val index: Int?, val exact: Boolean = false) : Action
   data class Swipe(val direction: Direction) : Action
   data class Press(val button: Button) : Action

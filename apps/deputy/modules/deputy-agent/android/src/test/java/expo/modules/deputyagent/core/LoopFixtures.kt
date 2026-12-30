@@ -31,6 +31,7 @@ internal class PagePhone(var screen: () -> Screen, val reply: (Action) -> String
   override fun info() = "Next alarm 07:30"
   override fun contacts(name: String) = "No contact matches $name."
   override fun resolveContacts() = "com.contacts"
+  override suspend fun fresh(target: NodeRef) = screen().fresh(target)
   override suspend fun perform(action: Action, target: NodeRef?): String {
     performed += action
     onAction(action)
@@ -38,6 +39,32 @@ internal class PagePhone(var screen: () -> Screen, val reply: (Action) -> String
   }
   override suspend fun settle() = Unit
   override fun newPhotos(sinceMs: Long) = emptyList<String>()
+}
+
+/** What DeviceAdapter.fresh gives, worked out from this screen. */
+internal fun Screen.fresh(target: NodeRef): List<NodeRef>? =
+  DeviceRules.find(nodes, target)?.let { i -> listOf(nodes[i]) + nodes.drop(i + 1).takeWhile { it.depth > nodes[i].depth } }
+
+/**
+ * Finds what to press by the rule DeviceAdapter uses (DeviceRules.live), and tells which elements of the screen that were.
+ * `atPress`: what the screen shows by the time of the press, when a read out of Android's memory doesn't tell yet: only `fresh` and the read after it do.
+ */
+internal class LivePhone(val phone: PagePhone) : Device by phone {
+  private var last = phone.screen()
+  var atPress: Screen? = null
+  val pressed = mutableListOf<NodeRef>()
+  private var anew = false
+  private fun screen() = atPress ?: phone.screen()
+  override fun read() = (if (anew) screen() else phone.screen()).also { last = it; anew = false }
+  override suspend fun fresh(target: NodeRef) = screen().fresh(target).also { anew = true }
+  override suspend fun perform(action: Action, target: NodeRef?): String {
+    anew = false
+    if (target != null) {
+      val i = DeviceRules.live(action, target, last.nodes, last.apps, { screen().also { last = it }.nodes }) { screen().nodes.getOrNull(it) } ?: return "stale_screen: that element changed"
+      pressed += last.nodes[i]
+    }
+    return phone.perform(action, target)
+  }
 }
 
 /** The model's replies in order, each after `thinkMs`; `seen` is what the AI provider was sent. */

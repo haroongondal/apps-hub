@@ -139,6 +139,76 @@ class SavesTest {
     assertEquals(1, Saves.apply(vault, listOf(pending(password = "made-up-old")))) // afterwards it is a password like any other
   }
 
+  // Email-first sites show no username beside the password, so two accounts there are both saved without one.
+  @Test fun aSaveWithoutAUsernameNeverOverwritesAnotherPassword() {
+    val first = Entry.Login("Shop", "", "made-up-one", listOf(Site(true, "example.com")), emptyList(), "keep me", 1)
+    val id = vault.put(null, first)
+    for (blank in listOf("", " \t")) {
+      vault.deleteAll()
+      vault.put(id, first)
+      assertEquals(1, Saves.apply(vault, listOf(pending(username = blank, password = "made-up-two"))))
+      assertEquals(first.copy(updatedAt = wall), vault.get(id))
+      assertEquals(setOf("made-up-one", "made-up-two"), logins().map { it.password }.toSet())
+    }
+  }
+
+  @Test fun aSaveWithoutAUsernameIsNotRepeatedWhenALoginOfThatSiteHoldsThePassword() {
+    val site = listOf(Site(true, "example.com"))
+    vault.put(null, Entry.Login("Shop", "", "made-up-one", site, emptyList(), "", 1))
+    vault.put(null, Entry.Login("Shop", "", "made-up-two", site, emptyList(), "", 1))
+    vault.put(null, Entry.Login("Shop", "me", "made-up-three", site, emptyList(), "", 1))
+    for (p in listOf("made-up-one", "made-up-two", "made-up-three")) assertEquals(p, 0, Saves.apply(vault, listOf(pending(username = "", password = p))))
+    assertEquals(3, logins().size)
+    // Another site's login says nothing about this one.
+    vault.put(null, Entry.Login("Other", "", "made-up-four", listOf(Site(true, "other.example")), emptyList(), "", 1))
+    assertEquals(1, Saves.apply(vault, listOf(pending(username = "", password = "made-up-four"))))
+  }
+
+  // Here nothing is lost: the fix keeps the old password beside the new one.
+  @Test fun aLoginWithoutAUsernameOnTodaysListStillTakesItsNewPassword() {
+    val id = vault.put(null, Entry.Login("Shop", "", "made-up-old", listOf(Site(true, "example.com")), emptyList(), "", 1))
+    assertEquals(1, Saves.apply(vault, listOf(pending(username = "", password = "made-up-new")), setOf(id)))
+    assertEquals("made-up-new", (vault.get(id) as Entry.Login).password)
+    assertEquals("made-up-old", vault.contents().waiting[id]?.old)
+    assertEquals("the old one typed again", 0, Saves.apply(vault, listOf(pending(username = "", password = "made-up-old"))))
+    assertEquals("made-up-new", (vault.get(id) as Entry.Login).password)
+  }
+
+  // Change forms often show no username. The current password typed there is the proof that names the login, as in the extension.
+  @Test fun aChangeFormWithoutAUsernameUpdatesTheOneLoginThatHasTheCurrentPassword() {
+    val site = listOf(Site(true, "example.com"))
+    val id = vault.put(null, Entry.Login("Shop", "me", "made-up-old", site, emptyList(), "", 1))
+    vault.put(null, Entry.Login("Shop", "other", "made-up-other", site, emptyList(), "", 1))
+    val change = pending(username = "", password = "made-up-new").copy(current = "made-up-old")
+    assertEquals(1, Saves.apply(vault, listOf(change)))
+    assertEquals("made-up-new", (vault.get(id) as Entry.Login).password)
+    assertEquals(2, logins().size)
+    // A current password no login has, or that two have, names none of them.
+    assertEquals(1, Saves.apply(vault, listOf(change.copy(password = "made-up-newer", current = "made-up-typo"))))
+    assertEquals(3, logins().size)
+    vault.put(null, Entry.Login("Shop", "third", "made-up-other", site, emptyList(), "", 1))
+    assertEquals(1, Saves.apply(vault, listOf(change.copy(password = "made-up-newest", current = "made-up-other"))))
+    assertEquals(setOf("me", "other", "third", ""), logins().map { it.username }.toSet())
+    assertEquals(listOf("made-up-other", "made-up-other"), logins().filter { it.username in listOf("other", "third") }.map { it.password })
+  }
+
+  @Test fun aHeldSaveKeepsItsCurrentPasswordAndOneFromAnOlderVersionStillOpens() {
+    val change = pending().copy(current = "made-up-old")
+    assertEquals(listOf(change) to 0, Saves.openAll(sealer, listOf(Saves.seal(sealer, change)!!)))
+    assertFalse("made-up-old" in change.toString())
+    val older = sealer.seal("""{"requester":{"kind":"web","https":true,"host":"login.example.com"},"label":"Example","username":"me","password":"pw-1","at":1}""".toByteArray())
+    assertEquals(listOf(pending()) to 0, Saves.openAll(sealer, listOf(older)))
+  }
+
+  // The last check, whatever the form looked like: a shown password can stand where a username would, and a username is shown in lists.
+  @Test fun aUsernameThatIsThePasswordItselfIsNeverStored() {
+    for (p in listOf(pending(username = "pw-1", password = "pw-1"), pending(username = " pw-2 ", password = "pw-2"), pending(username = "pw-old", password = "pw-3").copy(current = "pw-old"))) {
+      assertEquals(1, Saves.apply(vault, listOf(p)))
+    }
+    assertTrue(logins().all { it.username == "" })
+    assertEquals(3, logins().size)
+  }
+
   @Test fun applyDoesNotDuplicateIdenticalSave() {
     assertEquals(1, Saves.apply(vault, listOf(pending(), pending())))
     assertEquals(0, Saves.apply(vault, listOf(pending())))

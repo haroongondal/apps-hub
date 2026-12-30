@@ -33,6 +33,12 @@ class DeviceRulesTest {
     assertFalse(DeviceRules.appMatches("Meezan", alfa, "Alfa"))
   }
 
+  @Test fun theBrokerAppIsFoundByWhatTheOwnerCallsIt() {
+    for (said in listOf("broker", "my broker account", "Broker app", "stocks", "Stock")) assertTrue(said, DeviceRules.appMatches(said, DefaultTrust.BROKER, "Sample"))
+    for (said in listOf("Shutterstock", "stockings", "bank", "Chat")) assertFalse(said, DeviceRules.appMatches(said, DefaultTrust.BROKER, "Sample"))
+    assertFalse("and no other app is", DeviceRules.appMatches("broker", "com.example.notes", "Notes"))
+  }
+
   @Test fun aFrameIsBlankOnlyWhenEverySampleIsNearBlack() {
     assertTrue(DeviceRules.isBlank(intArrayOf(0xFF000000.toInt(), 0xFF050505.toInt())))
     assertFalse(DeviceRules.isBlank(intArrayOf(0xFF000000.toInt(), 0xFF000080.toInt())))
@@ -68,7 +74,18 @@ class DeviceRulesTest {
 
   /** What a finger along `line` does, with the overlays' ids as their names; 9 is Deputy's own chip. */
   private suspend fun touch(line: IntArray, vararg overlays: DeviceRules.Overlay) =
-    DeviceRules.touch(line, own = 9, { overlays.toList() }, { o -> "App ${o.id}".also { named += o.id } }) { "Done." }
+    DeviceRules.touch(line, setOf("com.chat"), { listOf("com.chat") }, own = 9, { overlays.toList() }, { o -> "App ${o.id}".also { named += o.id } }) { "Done." }
+
+  @Test fun anOverlayThatOpensWhileTheWindowsAreLookedAtStopsTheFingerToo() = runTest {
+    for (waits in listOf(false, true)) {
+      var looks = 0
+      val open = { if (looks == if (waits) 2 else 1) listOf(DeviceRules.Overlay(1, clipList, layer = 5)) else emptyList() }
+      val said = DeviceRules.touch(
+        intArrayOf(500, 1000, 500, 1000), setOf("com.chat"), { if (++looks == 1 && waits) listOf("com.chat", "") else listOf("com.chat") }, own = 9, open, { "App ${it.id}" },
+      ) { error("a finger went down on it") }
+      assertEquals("waits $waits", DeviceRules.inTheWay("App 1"), said)
+    }
+  }
 
   @Test fun noFingerGoesDownOnAnotherAppsOverlay() = runTest {
     val list = DeviceRules.Overlay(1, clipList, layer = 5)
@@ -115,10 +132,15 @@ class DeviceRulesTest {
     )
   }
 
-  @Test fun theLiveNodeIsFoundByWhereItIsNotByWhatTheObservationShowed() {
+  @Test fun theLiveNodeIsFoundByWhereItIsAndItsOwnWords() {
     val raw = listOf(send.copy(depth = 2), send)
-    assertEquals(1, DeviceRules.find(raw, send.copy(text = null, childText = "Send")))
+    assertEquals(1, DeviceRules.find(raw, send))
     assertNull(DeviceRules.find(raw, send.copy(bounds = Bounds(0, 0, 10, 11))))
+    assertNull("other words", DeviceRules.find(raw, send.copy(text = "Delete")))
+    val row = send.copy(text = null)
+    assertEquals("a row that the observation gave its children's words", 0, DeviceRules.find(listOf(row, send.copy(depth = 4)), row.copy(childText = "Send")))
+    val pin = send.copy(text = "1234", password = true)
+    assertEquals("a password that the observation dropped", 0, DeviceRules.find(listOf(pin), pin.copy(text = null)))
   }
 
   @Test fun aNodeIsStaleWhenItsIdTextDescriptionOrBoundsChanged() {
@@ -127,6 +149,7 @@ class DeviceRulesTest {
     assertTrue(DeviceRules.changed(send, send.copy(desc = "Delete")))
     assertTrue(DeviceRules.changed(send, send.copy(viewId = "id/delete")))
     assertTrue(DeviceRules.changed(send, send.copy(bounds = Bounds(1, 0, 10, 10))))
+    assertTrue(DeviceRules.changed(send, send.copy(pkg = "com.other")))
   }
 
   @Test fun theNextAlarmNamesTheAppThatSetItUnlessThatAppIsBlocked() {

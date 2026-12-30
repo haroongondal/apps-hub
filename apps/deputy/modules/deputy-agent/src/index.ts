@@ -213,6 +213,8 @@ export interface ShowPlace {
 export interface LinkShares {
   waiting: boolean;
   runs: boolean;
+  /** Jarvis (AI hub) may show the last reading of the broker app. */
+  broker: boolean;
 }
 
 /** `proposalId` is set only for a draft that another app proposed: the Start tap then tells that app (Inflow: a bill was started). */
@@ -264,9 +266,12 @@ interface DeputyAgentApi {
   deleteDraft(id: string): void;
   /** Only the owner's Start tap may call this: a share must never start a run by itself. */
   startDraft(draft: DraftInput): { runId: string | null; error: string | null };
-  /** Both off until the owner turns them on. */
+  /** All off until the owner turns them on. */
   getLinkShares(): LinkShares;
   setLinkShare(name: keyof LinkShares, on: boolean): void;
+  /** When Deputy last saw the broker app's account page (epoch ms), or null without a reading. The figures never come to the screen. */
+  brokerReadAt(): number | null;
+  deleteBrokerReading(): void;
   listSchedules(): Schedule[];
   /**
    * Copy for the screen when a value isn't valid, or null error once saved; saving also sets the next start. `notice` is one

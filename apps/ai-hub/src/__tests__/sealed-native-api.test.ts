@@ -30,7 +30,7 @@ export function aidlMethods(src: string): string[] {
 
 const JS_CALLS = ['apiVersion', 'keys', 'addKey', 'removeKey', 'clearKeys', 'testKey', 'models', 'setModel', 'apps', 'setAppEnabled', 'removeApp', 'calls', 'clearCalls'];
 // Jarvis's own module: none of its calls takes or gives a key.
-const JARVIS_CALLS = ['ask', 'phoneFacts', 'listen', 'handOver', 'openApp', 'openCard', 'closeCard', 'isLocked', 'isAssistant', 'openAssistantSettings', 'addTile', 'getLanguage', 'setLanguage', 'unlock', 'readInflow', 'openedFrom'];
+const JARVIS_CALLS = ['ask', 'phoneFacts', 'listen', 'handOver', 'openApp', 'openCard', 'closeCard', 'isLocked', 'isAssistant', 'openAssistantSettings', 'addTile', 'getLanguage', 'setLanguage', 'unlock', 'readInflow', 'readBroker', 'switchedOff', 'openedFrom'];
 // A name that could hand a key out is refused even if someone adds it to the list above by mistake.
 const KEY_OUT = /export|reveal|show|copy|get(Key|Secret)|raw|plain|secret|decrypt|unseal/i;
 
