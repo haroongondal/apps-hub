@@ -656,3 +656,7 @@ Not run (phone), after B6:
 - 2026-12-29 Jarvis (branch `bl/jarvis`, not released, not phone-checked): the Jarvis button in Stream's header (hidden while Nexus records) and ASK_NEXUS, a question that Jarvis hands to the Ask box. Details in `docs/handoffs/ai-hub.md`, the last entries.
 - 2026-12-30, after the first phone check of 2.1.0: Ask opened blank because a list with a sticky header loses `removeClippedSubviews` on Android and drops the views added in that update; the Stream list now has it off in both modes. Back asks through `goBack` and
   `useUnsaved` (`src/library/use-unsaved.ts`) wherever something typed would be lost. Capture and Ask keep their own drafts. A question too long for the AI service is asked once more with half the sources. Not phone-checked yet.
+  Then, on 2.1.2 (build 49): with that header stuck a tap on Capture did nothing, and Ask opened from a scrolled Capture with "Stream" cut off. React Native
+  0.81.5 never tells JavaScript where a stuck header is (listeners on an interpolation of a natively driven value are not called), so a press measures the
+  button at its old place and drops the tap at the finger's first move; the same value starts at 0 on a list that is scrolled already. No sticky headers, then:
+  in Ask the header stands above the list, in Capture it is still the list's own. Not phone-checked yet.

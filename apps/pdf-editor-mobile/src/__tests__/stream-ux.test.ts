@@ -309,17 +309,30 @@ test('Stream takes the question from memory when the link comes, and only fills 
   assert.match(stream, /onPress=\{\(\) => setBox\(\(was\) => takeBeside\(was, i\)\)\}/);
 });
 
-// Phone check 2026-12-30: Ask opened with only the question box, 9 of 9 times. React Native (ScrollView.js) sets removeClippedSubviews to false on a list
-// with sticky headers. When that prop goes from true to false on a live Android list, ReactViewGroup.kt puts back only the children that lie inside it and
-// forgets the others. Fabric changes props before it lays new views out, so everything mounted in that same update is still 0 by 0, and gone for good.
-test("Stream's list, whose sticky header comes and goes, never clips, so Android has no clipping to switch off while the list is on the screen", () => {
+// Phone check 2026-12-30: with the header stuck to the top of a chat, a tap on Capture did nothing, 6 of 6 times. React Native 0.81 moves a sticky header by a
+// native animation whose place never reaches JavaScript: a value driven natively no longer calls the listeners of what is computed from it, and the header
+// waits on such a listener. A press checks the finger against that place at the first move, so the button counts as left behind and the press is dropped.
+// The same value starts at 0 on a list that is scrolled already, which cut off the title. The clipping that opened Ask blank came from sticky headers too.
+test('the switch back to Capture stands above the chat, not in it as a sticky header, and stays in reach however tall the header is', () => {
   const stream = app('(tabs)/index.tsx');
-  const list = stream.slice(stream.indexOf('<FlatList<'), stream.indexOf('data={mode'));
-  assert.match(list, /stickyHeaderIndices=\{mode === 'ask' \? \[0\] : undefined\}/);
+  assert.doesNotMatch(stream, /stickyHeaderIndices/);
+  // It scrolls by itself when a long notice, large text or the keyboard leaves no room, so the box under the chat stays on the screen. "handled": the first tap counts with the keyboard open.
+  assert.match(stream, /\{mode === 'ask' \? \(\s*<ScrollView keyboardShouldPersistTaps="handled" style=\{\{ flexGrow: 0 \}\}[^>]*>\s*\{header\}\s*<\/ScrollView>\s*\) : null\}\s*<FlatList</);
+  const list = stream.slice(stream.indexOf('<FlatList<'), stream.indexOf('{busy ||'));
+  assert.match(list, /\n\s*style=\{\{ flex: 1 \}\}\n/, 'the chat gives way before the header does');
+  assert.match(list, /ListHeaderComponent=\{mode === 'capture' \? header : null\}/);
+  const header = stream.slice(stream.indexOf('const header ='), stream.indexOf('<Screen>'));
+  for (const part of ['<Header\n', '<HubNotice', 'Recording a meeting', 'beside.map(', '<Segmented<Mode>']) assert.ok(header.includes(part), part);
   assert.match(list, /\n\s*removeClippedSubviews=\{false\}\n/);
-  // While React Native does this the line above is needed.
-  const scrollView = readFileSync(createRequire(import.meta.url).resolve('react-native/Libraries/Components/ScrollView/ScrollView.js'), 'utf8');
-  assert.match(scrollView, /Platform\.OS === 'android' && hasStickyHeaders\s*\? false\s*: this\.props\.removeClippedSubviews/);
+  // While React Native does this, no list may hold its buttons in a sticky header.
+  const rn = (file: string) => readFileSync(createRequire(import.meta.url).resolve(`react-native/Libraries/${file}`), 'utf8');
+  assert.match(rn('Animated/nodes/AnimatedWithChildren.js'), /super\.__callListeners\(value\);\s*if \(!this\.__isNative\) \{\s*const children/);
+  assert.match(rn('Components/ScrollView/ScrollViewStickyHeader.js'), /newAnimatedTranslateY\.addListener\(\s*animatedValueListener/);
+});
+
+test('Ask stays at its newest turn when the header above it comes or grows, which makes the list shorter and not its content', () => {
+  const follow = askChat.slice(askChat.indexOf('export function useFollow'), askChat.indexOf('export function LostTurnsView'));
+  assert.match(follow, /onLayout: \(\) => \{\s*if \(active && follow\.current\) list\.current\?\.scrollToEnd\(\{ animated: false \}\);/);
 });
 
 test('Capture is where the owner left it after a look at Ask, which shares its list', () => {
