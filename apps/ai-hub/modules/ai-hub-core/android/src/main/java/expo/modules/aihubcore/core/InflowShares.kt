@@ -20,7 +20,7 @@ object BrokerShare {
   const val URI = "content://$AUTHORITY/broker_reading"
 }
 
-/** Whether the owner has switched Jarvis off in the other app. It is asked before the fingerprint, so only at an address that never holds a figure. */
+/** What the other app asks for before Jarvis may read it: the owner's choice there. It is asked before the fingerprint, so only at an address that never holds a figure. */
 object JarvisSwitch {
   fun uri(app: String): String? = when (app) {
     "inflow" -> InflowShares.uri("money_total", 0, 1) // the first millisecond of 1970
@@ -28,6 +28,20 @@ object JarvisSwitch {
     else -> null
   }
 
-  /** Only a clear "off". Anything else is asked again by the read itself, after the fingerprint. */
-  fun off(reply: Map<String, Any?>): Boolean = ((reply["rows"] as? List<*>)?.singleOrNull() as? List<*>)?.firstOrNull() == "off"
+  const val OFF = "off"
+  const val FINGERPRINT = "fingerprint"
+  const val NOTHING = "nothing"
+
+  /** Only one clear row counts, and only Inflow's can say that nothing is needed. An older Inflow, a late answer or anything odd means the fingerprint. */
+  fun asks(app: String, reply: Map<String, Any?>): String {
+    val names = reply["columns"] as? List<*>
+    val row = (reply["rows"] as? List<*>)?.singleOrNull() as? List<*>
+    if (reply["status"] != "rows" || names == null || row == null || names.size != row.size || names.toSet().size != names.size) return FINGERPRINT
+    val cells = names.zip(row).toMap()
+    return when {
+      cells["kind"] == "off" -> OFF
+      app == "inflow" && cells["kind"] == "looked" && cells["fingerprint"] == "not_needed" -> NOTHING
+      else -> FINGERPRINT
+    }
+  }
 }

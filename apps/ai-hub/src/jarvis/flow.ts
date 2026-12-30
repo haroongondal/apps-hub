@@ -12,13 +12,13 @@ export interface Port {
   facts(): PhoneFacts;
   /** Opens the other app's screen: `added`, `handed_over`, `cancelled`, `not_installed` or `refused`. */
   handOver(action: HandOff, extras: Record<string, unknown>): Promise<string>;
-  /** Whether the owner has switched Jarvis off in that app. It may be asked before `unlock`, as nothing else comes back. */
-  switchedOff(app: 'inflow' | 'deputy'): Promise<boolean>;
+  /** What the owner chose in that app: Jarvis is off, needs the fingerprint, or needs nothing. It may be asked before `unlock`, as nothing else comes back. */
+  asks(app: 'inflow' | 'deputy'): Promise<'off' | 'fingerprint' | 'nothing'>;
   /** The fingerprint, once for the card that is open. A null message: the owner closed the prompt. */
   unlock(): Promise<{ ok: boolean; message: string | null }>;
-  /** Inflow's answer for Jarvis; the native side reads nothing before `unlock` said yes. */
+  /** Inflow's answer for Jarvis; the native side reads nothing before `unlock` said yes or `asks` said `nothing`. */
   readInflow(share: 'money_total' | 'coming_up', from: number, to: number): Promise<InflowReply>;
-  /** Deputy's last reading of the broker app, after `unlock` as well. */
+  /** Deputy's last reading of the broker app, always after `unlock`. */
   readBroker(): Promise<InflowReply>;
   /** The app the card is over, when its own Jarvis button opened it. It stays on the phone. */
   from?: 'inflow' | 'deputy' | 'nexus' | null;

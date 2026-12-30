@@ -57,6 +57,45 @@ class CardTurnTest {
     assertFalse("a locked phone", opens(OwnerAnswer.YES, phoneLocked = true))
   }
 
+  @Test fun withoutAFingerprintOnlyInflowOpensNeverTheBrokerAccount() {
+    val turn = CardTurn()
+    val card = turn.next()
+    assertFalse(turn.inflowOpen(card))
+    assertTrue(turn.openInflow(card, without = true, inSight = true, phoneLocked = false))
+    assertTrue(turn.inflowOpen(card))
+    assertFalse("unlocked is the owner's fingerprint alone", turn.unlocked(card))
+    turn.lock()
+    assertFalse("out of sight", turn.inflowOpen(card))
+    turn.unlock(card, OwnerAnswer.YES, inSight = true, phoneLocked = false)
+    assertTrue("the fingerprint opens both", turn.inflowOpen(card) && turn.unlocked(card))
+  }
+
+  // Every rule alone keeps Inflow shut, and shuts it again when it was open.
+  @Test fun inflowOpensOnlyForTheNewestCardInSightOnAnUnlockedPhone() {
+    fun opens(without: Boolean = true, inSight: Boolean = true, phoneLocked: Boolean = false): Boolean {
+      val turn = CardTurn()
+      val card = turn.next()
+      turn.openInflow(card, without = true, inSight = true, phoneLocked = false)
+      return turn.openInflow(card, without, inSight, phoneLocked).also { assertEquals(it, turn.inflowOpen(card)) }
+    }
+    assertTrue(opens())
+    assertFalse("the choice was turned back, or was never clear", opens(without = false))
+    assertFalse("a stopped screen", opens(inSight = false))
+    assertFalse("a locked phone", opens(phoneLocked = true))
+
+    val turn = CardTurn()
+    val old = turn.next()
+    turn.openInflow(old, without = true, inSight = true, phoneLocked = false)
+    val card = turn.next()
+    assertFalse("the next card asks again", turn.inflowOpen(card) || turn.inflowOpen(old))
+    assertFalse("a replaced card", turn.openInflow(old, without = true, inSight = true, phoneLocked = false))
+    assertFalse(turn.inflowOpen(old) || turn.inflowOpen(card))
+    turn.openInflow(card, without = true, inSight = true, phoneLocked = false)
+    turn.openInflow(old, without = false, inSight = true, phoneLocked = false)
+    assertTrue("an old card shuts nothing", turn.inflowOpen(card))
+    assertFalse("before any card", CardTurn().openInflow(0, without = true, inSight = true, phoneLocked = false))
+  }
+
   @Test fun noErrorOfThePromptEverCountsAsTheOwner() {
     for (code in -5..100) assertFalse("$code", OwnerAnswer.error(code).yes)
     for (code in listOf(BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED)) assertNull("closed by the owner", OwnerAnswer.error(code).message)

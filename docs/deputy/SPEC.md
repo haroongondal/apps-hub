@@ -526,7 +526,8 @@ class Policy(
 2. **Blocked:** target package trust is `blocked` → Deny. Blocked by default
    (`DefaultTrust.BLOCKED`): Strongroom, Clipboard (its saved texts must not leave
    the phone, 2026-12-28), AI hub (it holds the AI keys, and Jarvis's card shows what
-   the owner asked, 2026-12-29), the Store, other password managers and authenticators,
+   the owner asked, 2026-12-29; since 2026-12-30 Inflow's totals may show there without
+   a fingerprint, if the owner chose that in Inflow), the Store, other password managers and authenticators,
    and the package installers. A level the owner set on the Apps screen wins over
    the default for any app but Deputy.
 3. **Allowed apps:** `allowedApps` is set and the package isn't in it → Deny

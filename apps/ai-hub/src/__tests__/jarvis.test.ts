@@ -26,7 +26,7 @@ function phone(answer: string | Error, outcome = 'added'): Port & Seen {
       seen.handed.push([action, extras]);
       return outcome;
     },
-    switchedOff: async () => assert.fail('nothing here asks another app'),
+    asks: async () => assert.fail('nothing here asks another app'),
     unlock: async () => assert.fail('nothing here is private'),
     readInflow: async () => assert.fail('nothing here reads Inflow'),
     readBroker: async () => assert.fail('nothing here reads Deputy'),

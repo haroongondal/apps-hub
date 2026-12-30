@@ -4,27 +4,34 @@
     "Rows go to com.haroon.aihub alone (the calling uid holds exactly that package). Any other app gets an empty cursor.",
     "from and to are epoch ms, from included, to left out, from below to. Anything else gets an empty cursor.",
     "First row 'looked': Inflow looked, and this is everything. Without it the reader says that Inflow did not answer, never 'nothing' or 0.",
-    "The owner's switch is off (as it starts): one row 'off' and no other.",
-    "Before the fingerprint AI hub asks for money_total/0/1 alone, the first millisecond of 1970: it holds no payment, so the answer says only whether the switch is off.",
+    "The owner's one choice in Inflow holds for both lists: Off (as it starts), With my fingerprint, Without. Off: one row 'off' and no other.",
+    "Before the fingerprint AI hub asks for money_total/0/1 alone (money_total.question), before every answer and for coming_up too. Inflow answers it from the choice, without looking at a payment.",
     "Never part of an answer: if the store does not open or a read fails, the cursor is empty.",
     "No message, sender, account, health record, medicine or journal, ever. AI hub sends none of these rows to an AI."
   ],
   "money_total": {
     "authority": "com.haroon.inflow.autopilot",
     "path": "money_total",
-    "columns": ["kind", "direction", "currency", "category", "amount_minor", "count", "kept_from_ai"],
+    "columns": ["kind", "direction", "currency", "category", "amount_minor", "count", "kept_from_ai", "fingerprint"],
     "maxRows": 200,
     "rules": [
       "The Money tab's own payments and sums (MoneyTotals): one row 'total' for each direction, currency and category. Together the rows of one direction and currency are the Money tab's number.",
       "category is null for payments nobody has sorted yet.",
       "Moves between the owner's own accounts are in no total; the count of 'looked' says how many there were.",
       "kept_from_ai is 1 when the total holds at least one payment that Inflow never sends to an AI (Ask AI's own rule), 0 otherwise. The card on the phone counts them all; such a total must never go into a request.",
+      "fingerprint is null, but for the 'looked' row that answers the question: 'needed' or 'not_needed' there. Only a clear 'not_needed' means that no fingerprint is needed: no such column (an older Inflow), any other word or no answer means that AI hub asks for it.",
       "More rows than maxRows: the cursor is empty, because a cut list would give a wrong sum.",
       "Order after 'looked': out before in, currency A to Z, largest amount first, then category A to Z with null last."
     ],
     "categories": {
       "out": ["Food & dining", "Groceries", "Shopping", "Mobile & internet", "Bills & utilities", "Rent", "Transport", "Fuel", "Health", "Education", "Entertainment", "Travel", "Family", "Charity", "Sent to people", "Fees & charges", "Cash withdrawal", "Other"],
       "in": ["Salary", "Received from people", "Refund", "Other income"]
+    },
+    "question": {
+      "from": 0,
+      "to": 1,
+      "with_fingerprint": {"kind": "looked", "direction": null, "currency": null, "category": null, "amount_minor": 0, "count": 0, "kept_from_ai": 0, "fingerprint": "needed"},
+      "without": {"kind": "looked", "direction": null, "currency": null, "category": null, "amount_minor": 0, "count": 0, "kept_from_ai": 0, "fingerprint": "not_needed"}
     },
     "example": {
       "from": 1796065200000,
@@ -43,12 +50,12 @@
         {"at": 1798743600000, "direction": "out", "currency": "PKR", "amount_minor": 888800, "category": "Food & dining", "own": false, "kept_from_ai": false}
       ],
       "rows": [
-        {"kind": "looked", "direction": null, "currency": null, "category": null, "amount_minor": 0, "count": 2, "kept_from_ai": 0},
-        {"kind": "total", "direction": "out", "currency": "PKR", "category": "Sent to people", "amount_minor": 1750050, "count": 2, "kept_from_ai": 1},
-        {"kind": "total", "direction": "out", "currency": "PKR", "category": "Food & dining", "amount_minor": 189900, "count": 1, "kept_from_ai": 0},
-        {"kind": "total", "direction": "out", "currency": "PKR", "category": null, "amount_minor": 100000, "count": 2, "kept_from_ai": 1},
-        {"kind": "total", "direction": "out", "currency": "USD", "category": "Entertainment", "amount_minor": 1999, "count": 1, "kept_from_ai": 0},
-        {"kind": "total", "direction": "in", "currency": "PKR", "category": "Salary", "amount_minor": 12000000, "count": 1, "kept_from_ai": 0}
+        {"kind": "looked", "direction": null, "currency": null, "category": null, "amount_minor": 0, "count": 2, "kept_from_ai": 0, "fingerprint": null},
+        {"kind": "total", "direction": "out", "currency": "PKR", "category": "Sent to people", "amount_minor": 1750050, "count": 2, "kept_from_ai": 1, "fingerprint": null},
+        {"kind": "total", "direction": "out", "currency": "PKR", "category": "Food & dining", "amount_minor": 189900, "count": 1, "kept_from_ai": 0, "fingerprint": null},
+        {"kind": "total", "direction": "out", "currency": "PKR", "category": null, "amount_minor": 100000, "count": 2, "kept_from_ai": 1, "fingerprint": null},
+        {"kind": "total", "direction": "out", "currency": "USD", "category": "Entertainment", "amount_minor": 1999, "count": 1, "kept_from_ai": 0, "fingerprint": null},
+        {"kind": "total", "direction": "in", "currency": "PKR", "category": "Salary", "amount_minor": 12000000, "count": 1, "kept_from_ai": 0, "fingerprint": null}
       ]
     }
   },

@@ -24,9 +24,10 @@ object JarvisReader {
   /** What Deputy last saw on the broker app's account page. */
   suspend fun broker(context: Context): Map<String, Any?> = read(context, BrokerShare.URI, BrokerShare.AUTHORITY, SiblingPackages.DEPUTY)
 
-  suspend fun switchedOff(context: Context, app: String): Boolean {
-    val uri = JarvisSwitch.uri(app) ?: return false
-    return JarvisSwitch.off(if (app == "deputy") read(context, uri, BrokerShare.AUTHORITY, SiblingPackages.DEPUTY) else read(context, uri, InflowShares.AUTHORITY, SiblingPackages.INFLOW))
+  /** One of JarvisSwitch's words. */
+  suspend fun asks(context: Context, app: String): String {
+    val uri = JarvisSwitch.uri(app) ?: return JarvisSwitch.FINGERPRINT
+    return JarvisSwitch.asks(app, if (app == "deputy") read(context, uri, BrokerShare.AUTHORITY, SiblingPackages.DEPUTY) else read(context, uri, InflowShares.AUTHORITY, SiblingPackages.INFLOW))
   }
 
   private suspend fun read(context: Context, uri: String, authority: String, pkg: String): Map<String, Any?> {

@@ -13,14 +13,14 @@ const NOW = new Date(2026, 11, 29, 14, 5).getTime();
 const at = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const reply = (name: string, args: unknown = {}) => JSON.stringify({ text: null, toolCalls: [{ id: 'c1', name, args }] });
 
-const looked = (own = 0) => ['looked', null, null, null, 0, own, 0];
-const total = (direction: string, currency: string, category: string | null, amount: number, count: number, kept: unknown = 0) => ['total', direction, currency, category, amount, count, kept];
+const looked = (own = 0) => ['looked', null, null, null, 0, own, 0, null];
+const total = (direction: string, currency: string, category: string | null, amount: number, count: number, kept: unknown = 0) => ['total', direction, currency, category, amount, count, kept, null];
 const money = (...rows: unknown[][]): InflowReply => ({ status: 'rows', columns: [...MONEY_COLUMNS], rows });
 const coming = (...rows: unknown[][]): InflowReply => ({ status: 'rows', columns: [...COMING_COLUMNS], rows });
 const DECEMBER = money(looked(2), total('out', 'PKR', 'Sent to people', 4820000, 9), total('out', 'PKR', 'Food & dining', 189900, 3), total('out', 'PKR', null, 100000, 2), total('out', 'USD', 'Entertainment', 1999, 1), total('in', 'PKR', 'Salary', 12000000, 1));
 
 interface Seen { asked: string[]; reads: [string, number, number][]; order: string[] }
-function phone(inflow: InflowReply, picked = '', unlock: { ok: boolean; message: string | null } = { ok: true, message: null }, off = false): Port & Seen {
+function phone(inflow: InflowReply, picked = '', unlock: { ok: boolean; message: string | null } = { ok: true, message: null }, asks: Awaited<ReturnType<Port['asks']>> = 'fingerprint'): Port & Seen {
   const seen: Seen = { asked: [], reads: [], order: [] };
   return {
     ...seen,
@@ -31,9 +31,9 @@ function phone(inflow: InflowReply, picked = '', unlock: { ok: boolean; message:
     },
     facts: () => assert.fail('no phone facts here'),
     handOver: async () => assert.fail('a question opens nothing'),
-    async switchedOff(app) {
+    async asks(app) {
       seen.order.push(`switch in ${app}`);
-      return off;
+      return asks;
     },
     async unlock() {
       seen.order.push('unlock');
@@ -94,16 +94,16 @@ test('"nothing", "switched off" and "did not answer" are three different answers
   assert.ok(none.money, 'and the month or category can still be changed');
   assert.equal((await moneyAnswer(out(null), phone(money(looked())), NOW)).lines[0], 'None. Inflow looked and found no such payment.');
 
-  const off = await moneyAnswer(out(null), phone(money(['off', null, null, null, 0, 0, 0])), NOW);
+  const off = await moneyAnswer(out(null), phone(money(['off', null, null, null, 0, 0, 0, null])), NOW);
   assert.match(off.lines[0], /switched off in Inflow/);
   assert.match(off.lines[0], /"Let Jarvis read my totals and dates"/, 'the switch by its name');
   assert.equal(off.offer, 'inflow');
 
   const silent: InflowReply[] = [
     { status: 'no_answer' }, money(), money(total('out', 'PKR', 'Rent', 5, 1)), { status: 'rows', columns: ['kind'], rows: [['looked']] },
-    money(looked(), looked()), money(looked(), ['off', null, null, null, 0, 0, 0]), money(looked(), ['refund', 'out', 'PKR', null, 5, 1, 0]),
+    money(looked(), looked()), money(looked(), ['off', null, null, null, 0, 0, 0, null]), money(looked(), ['refund', 'out', 'PKR', null, 5, 1, 0, null]),
     money(looked(), total('out', 'PKR', 'Rent', -5, 1)), money(looked(), total('out', 'PKR', 'Rent', 5.5, 1)), money(looked(), total('out', 'PKR', 'Rent', 5, 0)),
-    money(looked(), total('out', 'PKR', 'Rent', 5, 1, 2)), money(looked(), total('out', 'PKR', 'Rent', 5, 1, null)), money(looked(), total('sideways', 'PKR', 'Rent', 5, 1)), money(looked(), total('out', '', 'Rent', 5, 1)), money(looked(), ['total', 'out', 'PKR', 'Rent', '5', 1, 0]), money(looked(), ['total', 'out']),
+    money(looked(), total('out', 'PKR', 'Rent', 5, 1, 2)), money(looked(), total('out', 'PKR', 'Rent', 5, 1, null)), money(looked(), total('sideways', 'PKR', 'Rent', 5, 1)), money(looked(), total('out', '', 'Rent', 5, 1)), money(looked(), ['total', 'out', 'PKR', 'Rent', '5', 1, 0, null]), money(looked(), ['total', 'out']),
     money(looked(), total('out', 'PKR', 'Rent', 5, 1), total('out', 'PKR', 'Rent', 5, 1)),
     money(looked(), ...Array.from({ length: 200 }, (_, i) => total('out', 'PKR', `c${i}`, 1, 1))),
   ];
@@ -274,13 +274,58 @@ test('the tool for the broker account takes nothing, so nothing the AI wrote can
 
 test('a switch that is off is said before the fingerprint is asked for, and nothing is read', async () => {
   const yes = { ok: true, message: null };
-  const money = phone(DECEMBER, '', yes, true);
+  const money = phone(DECEMBER, '', yes, 'off');
   assert.match((await moneyAnswer(out(null), money, NOW)).lines[0], /switched off in Inflow/);
-  const days = phone(DECEMBER, '', yes, true);
+  const days = phone(DECEMBER, '', yes, 'off');
   assert.match((await comingAnswer(nextDays(NOW), days, NOW)).lines[0], /switched off in Inflow/);
-  const stocks = phone(READING(NOW), '', yes, true);
+  const stocks = phone(READING(NOW), '', yes, 'off');
   assert.match((await brokerAnswer(stocks, NOW)).lines[0], /switched off in Deputy/);
   assert.deepEqual([money.order, days.order, stocks.order], [['switch in inflow'], ['switch in inflow'], ['switch in deputy']]);
+});
+
+const NOTHING_DUE = coming(['looked', 0, null, null, 0, 0, 0]);
+const NEVER = { ok: false, message: null };
+
+test('"Without" in Inflow skips the fingerprint for both buttons and for a sentence, and still nothing goes to the AI', async () => {
+  const said = phone(DECEMBER, reply('money_total', { direction: 'out', category: 'all' }), NEVER, 'nothing');
+  assert.equal((await ask('How much did I spend?', said, NOW)).lines[0], 'PKR 51,099.00 in 14 payments.');
+  assert.deepEqual(said.order, ['ask', 'switch in inflow', 'read']);
+  assert.equal(said.asked.length, 1);
+  for (const found of ['4820000', '51,099', '189900', '12000000', 'USD']) assert.ok(!said.asked[0].includes(found), found);
+
+  const money = phone(DECEMBER, '', NEVER, 'nothing');
+  assert.ok((await moneyAnswer(out(null), money, NOW)).money);
+  const days = phone(NOTHING_DUE, '', NEVER, 'nothing');
+  assert.match((await comingAnswer(nextDays(NOW), days, NOW)).lines[0], /^Nothing\. Inflow looked/);
+  assert.deepEqual([money.order, days.order], [['switch in inflow', 'read'], ['switch in inflow', 'read']]);
+});
+
+test('anything but that clear word asks for the finger, for both buttons', async () => {
+  for (const unclear of ['fingerprint', 'without', 'not_needed', '', true, null, undefined]) {
+    for (const answer of [(p: Port) => moneyAnswer(out(null), p, NOW), (p: Port) => comingAnswer(nextDays(NOW), p, NOW)]) {
+      const p = phone(DECEMBER, '', NEVER, unclear as 'fingerprint');
+      assert.match((await answer(p)).lines[0], /only after your fingerprint/, String(unclear));
+      assert.deepEqual(p.order, ['switch in inflow', 'unlock']);
+    }
+  }
+});
+
+test('the broker account asks for the finger whatever is said about the switch', async () => {
+  const stocks = phone(READING(NOW), '', NEVER, 'nothing');
+  assert.match((await brokerAnswer(stocks, NOW)).lines[0], /only after your fingerprint/);
+  assert.deepEqual(stocks.order, ['switch in deputy', 'unlock']);
+});
+
+test('each answer asks Inflow again: a choice that was changed back counts at once, also on an open card', async () => {
+  const said: Awaited<ReturnType<Port['asks']>>[] = ['nothing', 'fingerprint'];
+  const p = { ...phone(DECEMBER, '', NEVER), asks: async () => said.shift()! };
+  assert.ok((await moneyAnswer(out(null), p, NOW)).money);
+  assert.match((await moneyAnswer(out('Rent'), p, NOW)).lines[0], /only after your fingerprint/);
+});
+
+test('an Inflow from before the choice has no such column, and its totals are still read', async () => {
+  const old: InflowReply = { status: 'rows', columns: MONEY_COLUMNS.filter((c) => c !== 'fingerprint'), rows: [looked(1), total('out', 'PKR', 'Rent', 500, 1)].map((r) => r.slice(0, 7)) };
+  assert.equal((await moneyAnswer(out(null), phone(old), NOW)).lines[0], 'PKR 5.00 in 1 payment.');
 });
 
 // Typed on the phone on 2026-12-30 and answered with "Ask it there": the AI took a sentence that names nothing for something narrower than all of it.
@@ -303,6 +348,28 @@ test('sent, spent or paid with nothing named is the whole total, also when the A
   }
   for (const sentence of NAMES_SOMETHING) for (const a of answers) assert.deepEqual(pickFrom(a, sentence, NOW), { tool: 'something_else', app: 'inflow' }, sentence);
   assert.deepEqual(pickFrom(reply('something_else', { app: 'none' }), 'How much did I send this month', NOW), { tool: 'something_else', app: null }, 'only what the AI places in Inflow');
+});
+
+// Seen on the phone, 2026-12-30: the AI called the first one the owner's own total, and Jarvis asked for the finger to show it.
+test('what he or she sent is never answered with the owner\'s own total, also when the AI says that it is one', () => {
+  const all = reply('money_total', { direction: 'out', category: 'all' });
+  const others = ['is ne kitne paise bheje', 'Is ne is mahine kitne paise kharch kiye?', 'us ne kitne paise bheje', 'Ahmed ne kitne paise bheje', 'اس نے کتنے پیسے بھیجے', 'اس مہینے اس نے کتنے پیسے بھیجے؟', 'احمد نے کتنے پیسے بھیجے',
+    // In one word, spelled another way, with a vowel mark, and who.
+    'usne kitne paise bheje', 'isne kitne paise bheje', 'Unhone kitne paise bheje', 'unhonne kitne paise bheje', 'inhone kitne paise kharch kiye', 'usnay kitne paise bheje', 'kisne kitne paise bheje', 'us nay kitne paise bheje', 'Ahmed ney kitne paise bheje',
+    'اسنے کتنے پیسے بھیجے', 'اُسنے کتنے پیسے بھیجے', 'اُس نے کتنے پیسے بھیجے', 'انہوں نے کتنے پیسے بھیجے', 'انھوںنے کتنے پیسے بھیجے', 'انہوںنے کتنے پیسے بھیجے', 'کسنے کتنے پیسے بھیجے',
+    'how much did he send', 'how much he sent', 'How much has she spent this month?', 'how much they paid', 'what did he spend this month', 'how much did Ahmed send', 'how much money did Ahmed send this month', 'how much do my children spend', 'how much has Ahmed been paid', 'how much rent did my brother pay'];
+  for (const sentence of others) {
+    for (const a of [all, reply('money_total', { direction: 'out', category: 'Rent' }), reply('money_total', { direction: 'in', category: 'all' })]) assert.deepEqual(pickFrom(a, sentence, NOW), { tool: 'something_else', app: 'inflow' }, sentence);
+  }
+  // The owner, in the ways "I" and "we" are typed; without "ne" nobody else is meant.
+  const mine = ['main ne is mahine kitne paise bheje', 'mai ne kitne paise bheje', 'hum ne kitne paise bheje', 'ham ne kitne paise bheje', 'ہم نے کتنے پیسے بھیجے',
+    'maine kitne paise bheje', 'mene kitne paise bheje', 'humne kitne paise bheje', 'main nay kitne paise bheje', 'مَیں نے کتنے پیسے بھیجے', 'میںنے کتنے پیسے بھیجے',
+    'how much have I sent', 'how much I have sent', 'how much did we spend', 'how much has been spent this month', 'how much has already been spent', 'how much did I have to pay this month', 'how much do I spend', 'how much did groceries cost this month',
+    // Roman Urdu: "he" and "they" are also "is" and "were", "do" is also "two" and "give".
+    'is mahine kitne paise bheje he', 'maine kitne paise bheje they', 'bata do is mahine kitne paise bheje', 'pichle do mahine mein kitne paise bheje'];
+  for (const [sentence, direction] of [...NAMES_NOTHING, ...mine.map((m) => [m, 'out'] as const)]) {
+    assert.deepEqual(pickFrom(reply('money_total', { direction, category: 'all' }), sentence, NOW), { tool: 'money_total', ask: { direction, category: null, ...month } }, sentence);
+  }
 });
 
 test('another time counts only with the days the AI read in it', () => {

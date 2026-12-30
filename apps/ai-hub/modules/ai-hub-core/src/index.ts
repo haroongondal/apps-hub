@@ -124,11 +124,11 @@ interface JarvisApi {
   handOver(card: number, action: string, extras: Record<string, unknown>): Promise<string>;
   /** The fingerprint or screen lock, once for each card. A null message: the owner closed the prompt. */
   unlock(card: number): Promise<{ ok: boolean; message: string | null }>;
-  /** Whether the owner has switched Jarvis off in that app; needs no fingerprint, since the answer holds nothing else. */
-  switchedOff(card: number, app: 'inflow' | 'deputy'): Promise<boolean>;
-  /** One of Inflow's two lists for Jarvis between two times. `locked` without the fingerprint: then nothing was read. */
+  /** What the owner chose in that app: Jarvis is off, asks for the fingerprint, or needs nothing (Inflow alone, and it opens this card to it). Holds nothing else. */
+  asks(card: number, app: 'inflow' | 'deputy'): Promise<'off' | 'fingerprint' | 'nothing'>;
+  /** One of Inflow's two lists for Jarvis between two times. `locked` while the card is not open to it (`unlock`, or `asks` said `nothing`): then nothing was read. */
   readInflow(card: number, share: 'money_total' | 'coming_up', from: number, to: number): Promise<{ status: 'rows'; columns: string[]; rows: unknown[][] } | { status: 'no_answer' | 'not_installed' | 'locked' }>;
-  /** Deputy's last reading of the broker app, under the same lock. */
+  /** Deputy's last reading of the broker app, always after `unlock`. */
   readBroker(card: number): Promise<{ status: 'rows'; columns: string[]; rows: unknown[][] } | { status: 'no_answer' | 'not_installed' | 'locked' }>;
   openApp(app: 'inflow'): boolean;
   openCard(): boolean;

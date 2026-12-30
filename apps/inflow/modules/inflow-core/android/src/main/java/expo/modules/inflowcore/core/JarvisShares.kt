@@ -10,17 +10,30 @@ data class JarvisTodo(val id: Long, val text: String, val dueAt: Long, val itemI
 }
 
 /**
- * The two lists Inflow answers Jarvis (AI hub) with, while the owner's switch is on. Rules and examples: packages/autopilot-contract/fixtures/jarvis.json.
- * They are shown on the phone after AI hub's fingerprint and go to no AI. An empty answer means that Inflow could not answer, so "nothing found" is a row too.
+ * The two lists Inflow answers Jarvis (AI hub) with, unless the owner's choice is Off. Rules and examples: packages/autopilot-contract/fixtures/jarvis.json.
+ * They are shown on the phone, after AI hub's fingerprint unless the choice is Without, and go to no AI. An empty answer means that Inflow could not answer, so "nothing found" is a row too.
  */
 object JarvisShares {
-  /** The owner's switch, off until they turn it on. */
+  /** The owner's one choice for both lists. "1" is what On was saved as before there were three, so whoever had it on keeps the fingerprint. */
   const val META = "jarvisReads"
+  const val OFF = "off"
+  private const val WITHOUT = "without"
+  private val SAVED = mapOf("fingerprint" to "1", WITHOUT to "without")
+
+  /** off, fingerprint or without. Nothing saved, or anything unknown, is off. */
+  fun choice(meta: String?): String = SAVED.entries.firstOrNull { it.value == meta }?.key ?: OFF
+
+  /** What to save for [choice]; null takes the saved one away. */
+  fun metaFor(choice: String): String? = SAVED[choice]
+
+  /** What AI hub asks before the fingerprint, money_total/0/1: answered from the choice alone. Null for any other range, which only the ledger can answer. */
+  fun question(from: Long, to: Long, meta: String?): List<Array<Any?>>? =
+    if (from == 0L && to == 1L) listOf(arrayOf<Any?>("looked", null, null, null, 0L, 0, 0, if (choice(meta) == WITHOUT) "not_needed" else "needed")) else null
 
   const val MONEY_PATH = "money_total"
-  val MONEY_COLUMNS = arrayOf("kind", "direction", "currency", "category", "amount_minor", "count", "kept_from_ai")
+  val MONEY_COLUMNS = arrayOf("kind", "direction", "currency", "category", "amount_minor", "count", "kept_from_ai", "fingerprint")
   const val MONEY_MAX = 200
-  val MONEY_OFF = arrayOf<Any?>("off", null, null, null, 0L, 0, 0)
+  val MONEY_OFF = arrayOf<Any?>("off", null, null, null, 0L, 0, 0, null)
 
   const val COMING_PATH = "coming_up"
   val COMING_COLUMNS = arrayOf("kind", "n", "title", "due_at", "all_day", "from_message", "may_be_paid")
@@ -52,8 +65,8 @@ object JarvisShares {
       }
     }.sortedWith(compareBy({ it.direction != Direction.OUT }, { it.currency }, { -it.amount }, { it.category == null }, { it.category }))
     if (totals.size >= MONEY_MAX) return emptyList()   // a cut list would give a wrong sum
-    val looked = arrayOf<Any?>("looked", null, null, null, 0L, txns.count { it.own }, 0)
-    return listOf(looked) + totals.map { arrayOf<Any?>("total", it.direction.name.lowercase(), it.currency, it.category, it.amount, it.count, if (it.kept) 1 else 0) }
+    val looked = arrayOf<Any?>("looked", null, null, null, 0L, txns.count { it.own }, 0, null)
+    return listOf(looked) + totals.map { arrayOf<Any?>("total", it.direction.name.lowercase(), it.currency, it.category, it.amount, it.count, if (it.kept) 1 else 0, null) }
   }
 
   val COMING_STATES = setOf(SuggestionState.WAITING, SuggestionState.STARTED, SuggestionState.DONE)

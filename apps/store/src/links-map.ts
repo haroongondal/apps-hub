@@ -110,10 +110,10 @@ export const SHARE_LINKS: readonly ShareLink[] = [
   share('inflow', INFLOW, 'debits', 'Money you spent in the last 60 days: amount, date, shop or person, and the end of the account number', ['pdf-editor'], [
     { app: 'inflow', name: 'Let Nexus match my receipts' },
   ]),
-  share('inflow', INFLOW, 'money_total', 'Your money totals for the days you ask Jarvis about: by category, with how many payments, no names. Shown after your fingerprint, sent to no AI', ['ai-hub'], [
+  share('inflow', INFLOW, 'money_total', 'Your money totals for the days you ask Jarvis about: by category, with how many payments, no names. Shown after your fingerprint, unless you chose "Without" in Inflow; sent to no AI', ['ai-hub'], [
     { app: 'inflow', name: 'Let Jarvis read my totals and dates' },
   ]),
-  share('inflow', INFLOW, 'coming_up', 'What is coming up when you ask Jarvis: that a bill or a meeting is due and when, and your dated to-dos by their text. Shown after your fingerprint, sent to no AI', ['ai-hub'], [
+  share('inflow', INFLOW, 'coming_up', 'What is coming up when you ask Jarvis: that a bill or a meeting is due and when, and your dated to-dos by their text. Shown after your fingerprint, unless you chose "Without" in Inflow; sent to no AI', ['ai-hub'], [
     { app: 'inflow', name: 'Let Jarvis read my totals and dates' },
   ]),
   share('deputy', 'com.haroon.deputy.applink', 'broker_reading', 'The totals Deputy last saw in your broker app and when, not your single shares. Shown after your fingerprint, sent to no AI by Jarvis', ['ai-hub'], [

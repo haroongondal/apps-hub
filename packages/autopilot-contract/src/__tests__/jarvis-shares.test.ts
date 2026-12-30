@@ -21,6 +21,18 @@ test("Jarvis's two lists are declared as the file says, and their example rows p
   }
 });
 
+test('the question before the fingerprint gives away the choice and nothing else, and no other row has a word in that column', () => {
+  const { question, example, columns } = file.money_total;
+  assert.equal(columns.at(-1), 'fingerprint', 'last, so an older AI hub reads the others as before');
+  assert.equal(MONEY_TOTAL_SHARE.uri(question.from, question.to), 'content://com.haroon.inflow.autopilot/money_total/0/1');
+  for (const [row, word] of [[question.with_fingerprint, 'needed'], [question.without, 'not_needed']]) {
+    assertRowShape(MONEY_TOTAL_SHARE, row);
+    assert.deepEqual(row, { kind: 'looked', direction: null, currency: null, category: null, amount_minor: 0, count: 0, kept_from_ai: 0, fingerprint: word });
+  }
+  for (const r of example.rows) assert.equal(r.fingerprint, null);
+  assert.ok(!COMING_UP_SHARE.columns.some((c) => c.includes('fingerprint')), 'one question for both lists');
+});
+
 interface Payment { at: number; direction: string; currency: string; amount_minor: number; category: string | null; own: boolean; kept_from_ai: boolean }
 
 test('the money example adds up: every payment of the range is in one row, own moves only in the count', () => {

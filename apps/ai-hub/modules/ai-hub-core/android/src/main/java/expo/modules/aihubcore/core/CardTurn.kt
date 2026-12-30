@@ -42,8 +42,24 @@ class CardTurn {
 
   fun unlocked(card: Int): Boolean = holds(card) && opened == card
 
+  @Volatile private var openedToInflow = 0
+
+  /**
+   * Inflow said whether it needs no fingerprint ([without]). A yes opens this card to Inflow alone, under the rules of [unlock]; a no shuts it again.
+   * It is kept apart from [unlocked], so the broker account still needs the owner's own yes. Says whether the card is open to Inflow this way now.
+   */
+  fun openInflow(card: Int, without: Boolean, inSight: Boolean, phoneLocked: Boolean): Boolean {
+    if (!holds(card)) return false
+    openedToInflow = if (without && inSight && !phoneLocked) card else 0
+    return openedToInflow == card
+  }
+
+  /** By the owner's fingerprint, or because Inflow needs none. */
+  fun inflowOpen(card: Int): Boolean = unlocked(card) || (holds(card) && openedToInflow == card)
+
   fun lock() {
     opened = 0
+    openedToInflow = 0
   }
 
   // Lower 16 bits only: FragmentActivity refuses larger request codes.
