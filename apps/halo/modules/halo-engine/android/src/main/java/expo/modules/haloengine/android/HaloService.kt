@@ -141,7 +141,7 @@ class HaloService : Service() {
     // A settings screen can preview a stopped Halo; when it closes, Stop counts again.
     val stopped = Comebacks.stopped(this)
     syncScreenOff(s.aod.enabled && !stopped)
-    battery.sync(s.battery.enabled && !stopped)
+    battery.sync(s.battery.copy(enabled = s.battery.enabled && !stopped))
     if ((!s.enabled || stopped) && !preview) {
       lightsOff()
       ProbeLog.log(this, "service", "lights disabled")

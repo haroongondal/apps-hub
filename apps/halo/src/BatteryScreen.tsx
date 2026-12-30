@@ -120,7 +120,7 @@ export default function BatteryScreen({ settings, update, onBack }: { settings: 
         <Row title="Charge cycles" subtitle={now?.cycles != null ? `${now.cycles}, counted by the phone` : 'This phone does not tell.'} />
         <Row title="Size, worked out from your charges" subtitle={estimateLine(estimate(charges), b.newMah)} />
         <Row title={<Field label="Size when new, in mAh" value={size} onChangeText={editSize} keyboardType="number-pad" maxLength={6} mono error={sizeError(size)} hint="Look it up on the maker's page for your model. Leave it empty if you don't know." />} />
-        <Row title="This month" subtitle={history ? wearLine(history.month) : 'Reading.'} />
+        <Row title="This month" subtitle={history ? wearLine(history, Date.now()) : 'Reading.'} />
       </Group>
       <Group title="Charges" footer="Kept on this phone for 90 days, daily totals for two years. They are not in the settings file.">
         {charges.length === 0 && <Row title="No charges yet" subtitle={b.enabled ? 'The next one shows here.' : 'Turn on Watch the battery first.'} />}

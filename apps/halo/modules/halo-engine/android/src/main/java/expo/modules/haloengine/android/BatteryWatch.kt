@@ -12,6 +12,7 @@ import expo.modules.haloengine.core.BatteryAlert
 import expo.modules.haloengine.core.BatteryReading
 import expo.modules.haloengine.core.BatteryRun
 import expo.modules.haloengine.core.PowerState
+import expo.modules.haloengine.core.SettingsBattery
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.Executors
@@ -23,9 +24,11 @@ import java.util.concurrent.Executors
 class BatteryWatch(private val ctx: Context) {
   private val worker = Executors.newSingleThreadExecutor()
   private var on = false
+  private var rules: SettingsBattery? = null
 
   // Worker thread only.
   private val run = BatteryRun(BatteryStore.get(ctx))
+  private var seen: BatteryReading? = null
 
   private val receiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, i: Intent) {
@@ -34,7 +37,17 @@ class BatteryWatch(private val ctx: Context) {
     }
   }
 
-  fun sync(wanted: Boolean) {
+  fun sync(s: SettingsBattery) {
+    if (s == rules) return
+    rules = s
+    listen(s.enabled)
+    clear(s)
+  }
+
+  // On the worker, so a reading that still had the old switches is done by then and cannot put its note back.
+  private fun clear(s: SettingsBattery) = worker.execute { BatteryNotes.clear(ctx, Battery.stale(s, seen)) }
+
+  private fun listen(wanted: Boolean) {
     if (wanted == on) return
     on = wanted
     if (wanted) {
@@ -48,21 +61,25 @@ class BatteryWatch(private val ctx: Context) {
   }
 
   fun stop() {
-    sync(false)
+    listen(false)
+    // After Stop nobody looks at the battery any more, so no note may stay. When Android ends the service, the next start decides.
+    if (Comebacks.stopped(ctx)) clear(SettingsBattery(enabled = false))
     worker.shutdown()
   }
 
   private fun take(i: Intent, at: Long) {
     val r = reading(ctx, i, at) ?: return
+    seen = r
+    val s = HaloService.settings.battery
     val prefs = ctx.getSharedPreferences("halo_battery", Context.MODE_PRIVATE)
     val wasLow = prefs.getBoolean("lowTold", false)
     val low = Battery.lowTold(wasLow, r)
     val now = LocalTime.now()
-    val (says, closed, failed) = run.take(r, HaloService.settings.battery, now.hour * 60 + now.minute, low)
+    val (says, closed, failed) = run.take(r, s, now.hour * 60 + now.minute, low)
     if (failed != null) ProbeLog.log(ctx, "battery", "history not saved: ${failed.javaClass.simpleName}")
     val lowNow = low || says.any { it.alert == BatteryAlert.LOW }
     if (lowNow != wasLow) prefs.edit().putBoolean("lowTold", lowNow).apply()
-    BatteryNotes.clear(ctx, r.plugged)
+    BatteryNotes.clear(ctx, Battery.stale(s, r))
     for (say in says) {
       ProbeLog.log(ctx, "battery", "said ${say.alert.name.lowercase()} loud=${say.loud}")
       BatteryNotes.say(ctx, say, r, closed)
