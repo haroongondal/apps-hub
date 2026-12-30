@@ -43,3 +43,23 @@ export function readBroker(reply: InflowReply): NoRows | { state: 'looked'; read
   if (figures.some((f) => f.name === 'Total Loss') && figures.some((f) => f.name === 'Total Profit')) return { state: 'no_answer' };
   return { state: 'looked', readAt: readAt as number | null, figures };
 }
+
+/** The lines the page always has, in the owner's words. Not "Portfolio Holdings": on the page that is a heading. */
+const ALWAYS: [string, string[]][] = [
+  ['ledger balance', ['Ledger Balance']],
+  ['liquidity total', ['Liquidity Total']],
+  ['account worth', ['Account Worth']],
+  ['free cash', ['Free Cash']],
+  ['total profit or loss', ['Total Loss', 'Total Profit']],
+  ['investment value', ['Investment Value']],
+  ['current value', ['Current Value']],
+  ['realised profit or loss', ['Realised P/L']],
+];
+
+/** Says which of those lines the reading lacks; null when it has them all. */
+export function unreadText(figures: Figure[]): string | null {
+  const names = ALWAYS.filter(([, labels]) => !figures.some((f) => labels.includes(f.name))).map(([name]) => name);
+  if (names.length === 0) return null;
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `Deputy did not see your ${list} on the page. Look at ${names.length === 1 ? 'it' : 'them'} in your broker app.`;
+}

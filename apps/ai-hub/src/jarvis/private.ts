@@ -1,6 +1,6 @@
 // Jarvis's private answers. The order is fixed: what the owner chose there, the fingerprint unless that was "Without" (Inflow alone), one read from Inflow or Deputy, then a fixed sentence with that app's own numbers in it.
 // Nothing here goes to an AI, and changing the month or category reads again without asking one.
-import { BROKER_NAMES, readBroker } from './broker.ts';
+import { BROKER_NAMES, readBroker, unreadText } from './broker.ts';
 import type { Answer, Port } from './flow.ts';
 import { readComing, readMoney, type Direction } from './inflow.ts';
 import { amountText, capital, dayStart, paymentsText, periodText, whenText } from './say.ts';
@@ -99,8 +99,9 @@ export async function brokerAnswer(port: Port, now: number): Promise<Answer> {
   if (read.state !== 'looked') return BROKER_NOT_READ[read.state];
   if (read.readAt === null) return { lines: ['Deputy has not read your broker app yet. It can only look there, never buy or sell. You start it.'], offer: 'broker' };
   const old = now - read.readAt > DAY;
+  const unread = unreadText(read.figures);
   return {
-    lines: [...(old ? ['Older than a day.'] : []), ...read.figures.map((f) => `${BROKER_NAMES[f.name]}: ${f.amount}`)],
+    lines: [...(old ? ['Older than a day.'] : []), ...(unread ? [unread] : []), ...read.figures.map((f) => `${BROKER_NAMES[f.name]}: ${f.amount}`)],
     understood: `Your broker account, as of ${whenText(read.readAt, now, false)}`,
     ...(old ? { offer: 'broker' } : null),
   };

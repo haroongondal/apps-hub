@@ -15,7 +15,7 @@ data class BrokerReading(val at: Long, val figures: Map<String, String>)
 
 /**
  * Reads that page without any AI. A label and its amount belong together by where they stand: in one row, or the amount directly under the label.
- * A label without exactly one such amount is left out, never guessed, and a share's row is never looked at.
+ * A label without exactly one such amount is left out, never guessed, and nothing that can be tapped is looked at: a share's own total stands there.
  */
 object BrokerPage {
   /** The same list as in packages/autopilot-contract/fixtures/jarvis-broker.json. */
@@ -34,7 +34,6 @@ object BrokerPage {
   private const val PERCENT = "\\(?\\s*$SIGN\\s*[0-9]+(?:\\.[0-9]+)?\\s*%\\s*\\)?"
   private val AMOUNT = Regex("(?i)(\\()?\\s*$SIGN\\s*$CURRENCY?\\s*$SIGN\\s*$NUMBER\\s*(\\))?(?:(?:\\s+|(?=\\())$PERCENT)?")
   private val NEITHER = Regex("(?i)$CURRENCY|$PERCENT") // drawn beside an amount: no part of it, and no word between it and its label
-  private val SHARE = Regex("(?i)\\b(?:buy|sell)\\b")
 
   /**
    * The amount as it stands there, without currency and percent and with a minus for one in brackets; null when it is not clearly one amount, or
@@ -65,7 +64,7 @@ object BrokerPage {
 
   fun read(obs: Observation, at: Long): BrokerReading? {
     if (obs.context.pkg != DefaultTrust.BROKER || PageCheck.loading(obs)) return null
-    val pieces = withoutShares(obs.all.filter { it.pkg == DefaultTrust.BROKER }).filter { it.visible }
+    val pieces = withoutTappable(obs.all.filter { it.pkg == DefaultTrust.BROKER }).filter { it.visible }
       .mapNotNull { n -> (n.text?.ifBlank { null } ?: n.desc?.ifBlank { null })?.let { Piece(it.trim(), n.bounds) } }
     val labels = pieces.filter { it.name != null }
     if (MARKS.any { m -> labels.none { it.name == m } }) return null
@@ -92,22 +91,19 @@ object BrokerPage {
       val amount = sound.flatMap { it.getValue(label) }.singleOrNull()?.takeIf { a -> taken.count { it === a } == 1 && !lostSign(a) } ?: continue
       figures[name] = amount.amount!!
     }
-    if (figures.keys.containsAll(LOSS_OR_PROFIT)) figures.keys.removeAll(LOSS_OR_PROFIT)
+    // More than one such label: one of them can be a share's.
+    if (labels.count { it.name in LOSS_OR_PROFIT } > 1) figures.keys.removeAll(LOSS_OR_PROFIT)
     // Nothing but zeros: the page has not filled in, or there is nothing to tell.
     return if (figures.values.any { v -> v.any { it in '1'..'9' } }) BrokerReading(at, figures) else null
   }
 
-  /** Without every element that can be tapped and holds the words Buy or Sell, and all that lies in it. */
-  private fun withoutShares(nodes: List<NodeRef>): List<NodeRef> {
-    val out = ArrayList<NodeRef>()
-    var i = 0
-    while (i < nodes.size) {
-      val n = nodes[i]
-      val inside = if (n.clickable) nodes.subList(i + 1, nodes.size).takeWhile { it.depth > n.depth } else emptyList()
-      if (n.clickable && (inside + n).any { c -> listOf(c.text, c.desc).any { it != null && SHARE.containsMatchIn(it) } }) i += inside.size else out += n
-      i++
+  /** Without every element that can be tapped and all that lies in it: each share has a total loss or profit of its own there. */
+  private fun withoutTappable(nodes: List<NodeRef>): List<NodeRef> {
+    var tappable = Int.MAX_VALUE // the depth of the one that the walk is in
+    return nodes.filter { n ->
+      if (n.depth <= tappable) tappable = if (n.clickable) n.depth else Int.MAX_VALUE
+      n.depth < tappable
     }
-    return out
   }
 }
 
@@ -137,5 +133,6 @@ class BrokerStore(private val file: File) {
     file.delete()
   }
 
-  private fun lines(r: BrokerReading) = r.figures.keys.map { if (it in BrokerPage.LOSS_OR_PROFIT) BrokerPage.LOSS_OR_PROFIT.first() else it }.toSet()
+  // "Portfolio Holdings" is a heading on the page, so it is never a line that is gone.
+  private fun lines(r: BrokerReading) = (r.figures.keys - "Portfolio Holdings").map { if (it in BrokerPage.LOSS_OR_PROFIT) BrokerPage.LOSS_OR_PROFIT.first() else it }.toSet()
 }

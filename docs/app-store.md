@@ -335,8 +335,8 @@ compromised Worker or `RELEASE_TOKEN` no longer choosing which of your apps a ta
 Play Protect scans apps installed from outside Play, may ask to send unknown apps to Google for scanning, and can
 warn about, disable or remove apps it considers harmful ([help](https://support.google.com/googleplay/answer/2812853)).
 Expect a "scan app?" prompt the first time each app is installed. Keep Play Protect on.
-Android only waits about 17 s (`settings get global verifier_timeout`) for that prompt. Tap **Scan app** promptly; "Install
-without scanning" also asks for a fingerprint and on a Xiaomi (Android 16) usually ran out of time, aborting the
+Android only waits about 17 s (`settings get global verifier_timeout`) for that prompt. **The owner's rule since 2026-12-30: install without the scan.** Tap **More details**, then
+**Install without scanning**, and give the fingerprint it asks for; never tap "Scan app". If the time runs out, Android aborts the
 install. The Store then says so and keeps the verified download, so tapping Update again goes straight back to the
 prompt without downloading again. Install through the Store, not `adb install`, so these paths stay tested.
 

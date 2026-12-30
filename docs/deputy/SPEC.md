@@ -1121,12 +1121,16 @@ the per-rule app lists, and the prompt only supports them.
 - **The dated reading of the broker app** (`core/BrokerPage.kt`, 2026-12-30). Whenever a
   run is shown that app's account page, code without any AI reads these labels and their
   amounts: Ledger Balance, Liquidity Total, Account Worth, Free Cash, Portfolio Holdings,
-  Total Loss or Total Profit, Investment Value, Current Value, Realised P/L.
+  Total Loss or Total Profit, Investment Value, Current Value, Realised P/L. On the real
+  page (seen 2026-12-30) Portfolio Holdings is a heading without an amount, so it never
+  counts as missing.
   - **Pairing** goes by where they stand: the amount in the label's row, or directly
     under it, with no other word between. A label without exactly one such amount is left
     out. A page that writes the amount before its label gives nothing rather than pairs
-    that are off by one. An element that can be tapped and holds Buy or Sell is a share's
-    row and is skipped with all that lies in it.
+    that are off by one. An element that can be tapped is skipped with all that lies in
+    it: the account's own totals never lie in one, and each share has a Total Loss or
+    Total Profit of its own there (two such labels cost the account its loss, 2026-12-30).
+    With more than one of these two labels left, that line is left out.
   - **Amounts** are kept as they stood, without currency and percent; a minus or brackets
     stay a minus. An amount without one whose percent has one is left out, also when the
     percent is an element of its own: beside the amount, or under it when the percent's
