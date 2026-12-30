@@ -204,14 +204,23 @@ test('the AI names a category and days; code checks both', () => {
 const broker = (...rows: unknown[][]): InflowReply => ({ status: 'rows', columns: [...BROKER_COLUMNS], rows });
 const seenAt = (ms: number | null, n: number) => ['looked', n, null, null, ms];
 const figure = (n: number, name: string, amount: unknown) => ['figure', n, name, amount, null];
-const READING = (ms: number) => broker(seenAt(ms, 4), figure(1, 'Ledger Balance', '1,000.50'), figure(2, 'Account Worth', '23,456.00'), figure(3, 'Total Loss', '-789.10'), figure(4, 'Realised P/L', '0.00'));
+const PAGE: [string, string][] = [
+  ['Ledger Balance', '1,000.50'], ['Liquidity Total', '2,000.00'], ['Account Worth', '23,456.00'], ['Free Cash', '300.25'],
+  ['Total Loss', '-789.10'], ['Investment Value', '20,789.10'], ['Current Value', '20,000.00'], ['Realised P/L', '0.00'],
+];
+const reading = (ms: number, page: [string, string][]) => broker(seenAt(ms, page.length), ...page.map(([name, amount], i) => figure(i + 1, name, amount)));
+const READING = (ms: number) => reading(ms, PAGE);
+const SHOWN = [
+  'Ledger balance: 1,000.50', 'Liquidity total: 2,000.00', 'Account worth: 23,456.00', 'Free cash: 300.25',
+  'Total loss: -789.10', 'Investment value: 20,789.10', 'Current value: 20,000.00', 'Realised profit or loss: 0.00',
+];
 
 test('"How are my stocks?": the figures as Deputy saw them and when, after the fingerprint, and none of it goes to the AI', async () => {
   const p = phone(READING(at(2026, 12, 29, 10, 12)), reply('broker_account', { name: 'Buy more', amount: '5' }));
   const a = await ask('How are my stocks?', p, NOW);
   assert.deepEqual(p.order, ['ask', 'switch in deputy', 'unlock', 'read']);
   assert.equal(a.understood, 'Your broker account, as of today at 10:12');
-  assert.deepEqual(a.lines, ['Ledger balance: 1,000.50', 'Account worth: 23,456.00', 'Total loss: -789.10', 'Realised profit or loss: 0.00']);
+  assert.deepEqual(a.lines, SHOWN);
   assert.ok(!a.offer && !a.tone, 'facts only');
   const sent = JSON.parse(p.asked[0]);
   assert.equal(p.asked.length, 1);
@@ -231,6 +240,20 @@ test('an old reading says its date and that it is older than a day', async () =>
   assert.equal(a.lines[0], 'Older than a day.');
   assert.equal(a.lines[1], 'Ledger balance: 1,000.50');
   assert.equal(a.offer, 'broker');
+});
+
+test('a line of the broker page that Deputy did not see is named above the figures', async () => {
+  const lines = async (page: [string, string][], ms = NOW) => (await brokerAnswer(phone(reading(ms, page)), NOW)).lines;
+  const without = (...names: string[]) => PAGE.filter(([name]) => !names.includes(name));
+  const shown = (...at: number[]) => SHOWN.filter((_, i) => !at.includes(i));
+  assert.deepEqual(await lines(without('Total Loss')), ['Deputy did not see your total profit or loss on the page. Look at it in your broker app.', ...shown(4)]);
+  assert.deepEqual(await lines(without('Free Cash', 'Total Loss')), ['Deputy did not see your free cash and total profit or loss on the page. Look at them in your broker app.', ...shown(3, 4)]);
+  assert.equal((await lines(PAGE.slice(0, 5)))[0], 'Deputy did not see your investment value, current value and realised profit or loss on the page. Look at them in your broker app.');
+  assert.deepEqual((await lines(without('Total Loss'), NOW - 25 * 3_600_000)).slice(0, 2), ['Older than a day.', 'Deputy did not see your total profit or loss on the page. Look at it in your broker app.']);
+  const profit = PAGE.map(([name, amount]): [string, string] => (name === 'Total Loss' ? ['Total Profit', '5.00'] : [name, amount]));
+  assert.ok(!(await lines(profit)).join().includes('did not see'), 'a loss and a profit are one line of the page');
+  const holdings: [string, string][] = [...PAGE.slice(0, 4), ['Portfolio Holdings', '20,000.00'], ...PAGE.slice(4)];
+  assert.deepEqual(await lines(holdings), [...SHOWN.slice(0, 4), 'Portfolio holdings: 20,000.00', ...SHOWN.slice(4)], 'shown when it has an amount, never missed: on the page it is a heading');
 });
 
 test('no reading yet offers the draft that the owner starts in Deputy; off and no answer are told apart', async () => {

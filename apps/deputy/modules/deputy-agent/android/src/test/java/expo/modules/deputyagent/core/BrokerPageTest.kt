@@ -96,6 +96,7 @@ class BrokerPageTest {
     val lone = listOf(text(null, 0, 885, w = 1080, h = 60, clickable = true), text("77.70", 40, 890, depth = 2), text("Buy", 700, 890, w = 80, depth = 2), text("Sell", 800, 890, w = 80, depth = 2))
     assertEquals("nor does it lend an amount to a label above it", made - "Realised P/L", read(rows(with("Realised P/L" to null)) + lone))
     assertEquals("a row that says it all by itself", made, read(rows() + text("ABC, Buy 10, Sell 0, Current Value", 0, 1000, w = 1080, clickable = true) + text("77.70", 700, 1000)))
+    assertEquals("a label that can be tapped itself", made, read(rows() + text("Current Value", 40, 1000, clickable = true) + text("77.70", 700, 1000)))
   }
 
   @Test fun onlyTheAccountPageOfThatAppOnceItHasLoaded() {
@@ -108,6 +109,52 @@ class BrokerPageTest {
     assertNull("still loading", read(rows() + text("Loading", 500, 1500)))
     assertNull("nothing but zeros is a page that has not filled in", read(rows(made.mapValues { "0.00" })))
     assertEquals("what is not drawn does not count", made - "Free Cash", read(rows().map { if (it.text == made["Free Cash"]) it.copy(visible = false) else it }))
+  }
+
+  private fun at(t: String?, l: Int, y: Int, r: Int, b: Int, depth: Int = 12, clickable: Boolean = false) = NodeRef(app, t, null, null, null, Bounds(l, y, r, b), clickable = clickable, depth = depth)
+
+  /** A share on the real page: its own total loss or profit lies in the part that can be tapped, and nothing there says Buy or Sell. */
+  private fun share(y: Int, profit: Boolean = false) = listOf(
+    at(null, 28, y, 1052, y + 353), at("ABC", 161, y + 38, 403, y + 117, 18), at("10 shares @ 1.11", 161, y + 124, 485, y + 171, 18), at("Mkt Vol:", 161, y + 171, 288, y + 218, 19), at("7,777", 288, y + 171, 400, y + 218, 19),
+    at("2.22", 743, y + 49, 986, y + 119, 18), at("-3.33 (-4.44%)", 715, y + 129, 1014, y + 182, 18),
+    at("l:", 700, y + 190, 730, y + 230, 18), at("5.55", 730, y + 190, 830, y + 230, 18), at("h:", 850, y + 190, 880, y + 230, 18), at("6.66", 880, y + 190, 980, y + 230, 18),
+    at(null, 66, y + 257, 1014, y + 353, 15, clickable = true), at(if (profit) "Total Profit" else "Total Loss", 457, y + 257, 623, y + 304, 17),
+    at(if (profit) "88.88" else "-88.88", 374, y + 304, 574, y + 353, 18), at(if (profit) " (+9.99%)" else " (-9.99%)", 574, y + 315, 706, y + 353, 18),
+    at(null, 959, y + 304, 996, y + 341, 17, clickable = true),
+  )
+
+  /** The page as it is on the phone (tree read on 2026-12-30), with made-up amounts. "Portfolio Holdings" is a heading there. */
+  private fun real(vararg shares: List<NodeRef>) = listOf(
+    at(null, 0, 122, 101, 257, clickable = true).copy(desc = "splash Animation"),
+    at("KSE 100: ", 317, 147, 448, 190), at("123,456.78", 448, 147, 600, 190), at("+5.10 (+0.01%)", 610, 147, 818, 190), at("M.Vol: ", 395, 197, 490, 240), at("123.456m", 490, 197, 638, 240), at("|", 651, 197, 660, 240),
+    at("Hello,", 220, 295, 376, 371), at("AB1234", 708, 296, 1046, 393, clickable = true).copy(editable = true), at("SAM EXAMPLE", 220, 393, 947, 491),
+    at("Ledger Balance", 34, 471, 357, 530), at("View details", 854, 485, 1035, 528, clickable = true), at("PKR 12,345.67", 34, 530, 1046, 634),
+    at("Liquidity Total", 61, 695, 286, 742), at("PKR  ", 804, 715, 843, 737), at("12,345.67", 843, 695, 981, 742),
+    at("Account Worth", 61, 793, 299, 840), at("PKR  ", 776, 813, 815, 835), at("234,567.89", 815, 793, 981, 840),
+    at("Free Cash", 61, 891, 227, 938), at("PKR  ", 798, 911, 837, 933), at("12,345.67", 837, 891, 981, 938),
+    at("Fund\nWithdrawal", 193, 1127, 346, 1195), at("Account\nStatement", 470, 1127, 609, 1195), at("Contact\nUs", 758, 1127, 861, 1195),
+    at(null, 0, 1229, 1080, 1906, 11), at("Portfolio Holdings", 258, 1229, 821, 1330, 13),
+    at("Total Loss", 450, 1384, 630, 1434, 15), at("-23,456.78", 418, 1441, 662, 1505, 16), at(" (-9.55%)", 468, 1505, 612, 1552, 16),
+    at("Investment Value", 119, 1569, 421, 1619, 14), at("PKR  ", 112, 1637, 166, 1667, 14), at("245,678.90", 166, 1619, 378, 1674, 14),
+    at("Current Value", 689, 1569, 931, 1619, 14), at("PKR  ", 654, 1637, 708, 1667, 14), at("222,222.12", 708, 1619, 917, 1674, 14),
+    at("Realised P/L", 0, 1745, 1080, 1795, 13), at("PKR  ", 439, 1820, 493, 1850, 13), at("0.00", 493, 1795, 587, 1859, 13),
+    at(null, 0, 1906, 1080, 2259, 11),
+  ) + shares.flatMap { it }
+
+  private val realFigures = linkedMapOf(
+    "Ledger Balance" to "12,345.67", "Liquidity Total" to "12,345.67", "Account Worth" to "234,567.89", "Free Cash" to "12,345.67", "Total Loss" to "-23,456.78",
+    "Investment Value" to "245,678.90", "Current Value" to "222,222.12", "Realised P/L" to "0.00",
+  )
+
+  @Test fun theRealPageGivesItsEightFiguresAndNoneOfItsHeadingOrItsShares() {
+    val order = realFigures.entries.toList()
+    assertEquals("no share", order, read(real())?.entries?.toList())
+    assertEquals("a share with a total loss of its own", order, read(real(share(1906)))?.entries?.toList())
+    assertEquals("a share that made a profit", order, read(real(share(1906, profit = true)))?.entries?.toList())
+    assertEquals("two shares", order, read(real(share(1906), share(2259, profit = true)))?.entries?.toList())
+    val unclear = real().map { if (it.text == "-23,456.78") it.copy(text = "--") else it } + share(1906, profit = true).map { it.copy(clickable = false) }
+    assertEquals("a share that can't be tapped never lends its profit to an account whose loss is unclear", realFigures - "Total Loss", read(unclear))
+    assertNull("scrolled until only shares are left", read(share(300) + share(653, profit = true) + share(1006)))
   }
 
   private fun store(name: String = "reading.json") = BrokerStore(File(dir.root, name))
@@ -133,6 +180,12 @@ class BrokerPageTest {
     store("half.json").offer(BrokerReading(1L, made - "Free Cash"))
     store("half.json").offer(BrokerReading(2L, made))
     assertEquals("the whole page replaces half of one", BrokerReading(2L, made), store("half.json").get())
+  }
+
+  @Test fun theHeadingPortfolioHoldingsIsNeverAMissingLine() {
+    store().offer(BrokerReading(1L, made))
+    store().offer(BrokerReading(2L, made - "Portfolio Holdings"))
+    assertEquals(BrokerReading(2L, made - "Portfolio Holdings"), store().get())
   }
 
   @Test fun aLineThatIsGoneForGoodHoldsTheOldFiguresForADayAtMost() {

@@ -200,6 +200,8 @@ app refused, real Gemini/Groq replies, cancel during a read) need a Store build 
 - 2026-12-30 The owner's broker account in Jarvis (branch `bl/broker`, not released, not phone-checked). Owner, 2026-12-29: Jarvis may show the last dated reading of the broker app and sends none of it to an AI; that app stays read-only for ever.
   - **Tool:** `broker_account`, the eighth, without arguments ("How are my stocks?", "How much cash is at my broker?"). The AI sees the sentence alone. Then the fingerprint, one read from Deputy (`JarvisReader.broker`), checked rows (`broker.ts`) and
     a fixed card (`brokerAnswer`): every figure Deputy has, "as of" its date and time, and "Older than a day." when it is. All figures show whatever was asked; no advice, nothing worked out.
+  - **A line that is missing is named** (2026-12-30, after a reading came without the total loss and said nothing): `unreadText` in `broker.ts` goes through the eight lines the page always has and puts one sentence above the figures, "Deputy did not see your total profit or loss on the page. Look at it in your broker app."
+    It works from the rows, so also for a reading Deputy saved before, and the contract is unchanged. "Portfolio holdings" is a heading on the page: shown when it has an amount, never missed.
   - **No reading yet, or an old one:** a button hands Deputy the fixed draft "Read my broker account", which the owner starts. Jarvis never opens the broker app.
   - **Contract:** `packages/autopilot-contract/fixtures/jarvis-broker.json`. Deputy's side is in `docs/deputy/SPEC.md` §8.2 and §11: its switch "Let Jarvis show my broker account" is off at first, and the Store lists it.
   - `InflowReader.kt` became `JarvisReader.kt`, since it now reads from two apps.
