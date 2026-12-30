@@ -397,6 +397,16 @@ function recoveryScreen(key: string) {
     h('p', { class: 'ui-mono key' }, key), label('Type the first group to show you saved it', group), msg, done);
 }
 
+// For a sign-in from a private window: it goes with its tab, and a suggested password may have no other copy.
+const PRIVATE_NOTE = ' Do this before you close this private tab. Closing it forgets this password.';
+
+const saveQuestion = (p: Pending) => {
+  const who = p.username ? ` (${p.username})` : '';
+  // A suggested password may be one the person took and then didn't use, so its card says what it is.
+  if (p.intent === 'update') return p.suggested ? `Replace the password for ${p.name}${who} with the one Strongroom suggested on ${p.host}?` : `Update the password for ${p.name}${who} from ${p.host}?`;
+  return p.suggested ? `Save the password Strongroom suggested for ${p.host}${who}?` : `Save the login for ${p.host}${who}?`;
+};
+
 async function unlockScreen() {
   const msg = msgBox();
   const pw = input({ type: 'password', autocomplete: 'current-password', autofocus: true });
@@ -415,9 +425,23 @@ async function unlockScreen() {
   }), 'ui-btn--primary');
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && go.click());
   const bannerSlot = h('div', {});
+  // After an automatic lock a new sign-up can be saved without the unlock; when it can't, the answer is that Strongroom is locked, and nothing more.
+  const saveCard = pending?.add && h('div', { class: 'ui-group card' });
+  if (saveCard) {
+    const save: HTMLButtonElement = button('Save', () => guarded(msg, [save], async () => {
+      await call({ type: 'resolvePending', tabId: tab!.tabId, id: pending.id, action: 'save', shown: { host: pending.host, username: pending.username } });
+      saveCard.replaceChildren(h('p', { role: 'status' }, `Saved the login for ${pending.host}.`));
+    }));
+    const no = button('Not now', () => guarded(msg, [], async () => {
+      await call({ type: 'resolvePending', tabId: tab!.tabId, id: pending.id, action: 'dismiss' });
+      saveCard.remove();
+    }));
+    saveCard.append(h('p', {}, saveQuestion(pending), pending.incognito && PRIVATE_NOTE), h('div', { class: 'ui-toolbar' }, save, no));
+  }
   screen('Unlock Strongroom', null,
     bannerSlot,
-    pending && h('p', { class: 'ui-muted' }, `After you unlock, you can save the sign-in you just used on ${pending.host}.`),
+    saveCard,
+    pending && !pending.add && h('p', { class: 'ui-muted' }, `After you unlock, you can save the sign-in you just used on ${pending.host}.`, pending.incognito && PRIVATE_NOTE),
     h('p', { class: 'ui-muted' }, PROFILE_NOTICE),
     fp.dropped && h('p', { class: 'ui-muted' }, "Fingerprint unlock is off because this browser's vault was replaced when you signed in. Turn it on again in Settings."),
     touch, label('Master password', pw), msg, go, button('Forgot master password?', resetScreen, 'ui-btn--ghost'),
@@ -482,10 +506,10 @@ async function vaultScreen() {
   draw();
 
   const pendingCard = pending && !pending.locked && h('div', { class: 'ui-group card' },
-    h('p', {}, pending.intent === 'update' ? `Update the password for ${pending.name} (${pending.username}) from ${pending.host}?` : `Save the login for ${pending.host}${pending.username ? ` (${pending.username})` : ''}?`),
+    h('p', {}, saveQuestion(pending), pending.incognito && PRIVATE_NOTE),
     h('div', { class: 'ui-toolbar' },
-      button(pending.intent === 'update' ? 'Update' : 'Save', () => guarded(msg, [], async () => { await call({ type: 'resolvePending', tabId: tab!.tabId, action: 'save' }); await vaultScreen(); }), 'ui-btn--primary'),
-      button('Not now', () => guarded(msg, [], async () => { await call({ type: 'resolvePending', tabId: tab!.tabId, action: 'dismiss' }); await vaultScreen(); }))));
+      button(pending.intent === 'update' ? 'Update' : 'Save', () => guarded(msg, [], async () => { await call({ type: 'resolvePending', tabId: tab!.tabId, id: pending.id, action: 'save' }); await vaultScreen(); }), 'ui-btn--primary'),
+      button('Not now', () => guarded(msg, [], async () => { await call({ type: 'resolvePending', tabId: tab!.tabId, id: pending.id, action: 'dismiss' }); await vaultScreen(); }))));
 
   const hereCard = here && here.rows.length > 0 && h('div', { class: 'ui-group card' },
     h('p', { class: 'ui-caption' }, 'For this site'),

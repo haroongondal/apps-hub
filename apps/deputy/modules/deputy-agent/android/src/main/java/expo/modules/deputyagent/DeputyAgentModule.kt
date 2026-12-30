@@ -212,6 +212,10 @@ class DeputyAgentModule : Module() {
       }
     }
 
+    // Only when it was, never a figure: those go to Jarvis's card alone.
+    Function("brokerReadAt") { OwnerStore.broker(context).get()?.at?.toDouble() }
+    Function("deleteBrokerReading") { OwnerStore.broker(context).clear() }
+
     Function("getLinkShares") { OwnerStore.linkShares(context) }
     Function("setLinkShare") { name: String, on: Boolean -> OwnerStore.setLinkShare(context, name, on) }
 

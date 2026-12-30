@@ -119,4 +119,37 @@ class LinkRowsTest {
     assertFalse(LinkRows.runsReader(listOf("com.haroon.inflow")))
     assertFalse(LinkRows.runsReader(emptyList()))
   }
+
+  // Gradle runs module unit tests from the module's android/ folder: five levels up is the repo root.
+  private val broker = share(File("../../../../../packages/autopilot-contract/fixtures/jarvis-broker.json").readText()).getValue("broker_reading").jsonObject
+
+  @Test fun jarvisGetsTheLastReadingOfTheBrokerAppAsTheContractSays() {
+    assertEquals(LinkRows.AUTHORITY, broker.getValue("authority").jsonPrimitive.content)
+    assertEquals(LinkRows.BROKER_PATH, broker.getValue("path").jsonPrimitive.content)
+    assertArrayEquals(columns(broker.toString()), LinkRows.BROKER_COLUMNS)
+    assertEquals(broker.getValue("names").jsonArray.map { it.jsonPrimitive.content }, BrokerPage.NAMES)
+    val rows = broker.getValue("example").jsonObject.getValue("rows").jsonArray.map { r ->
+      LinkRows.BROKER_COLUMNS.map { c -> r.jsonObject.getValue(c).jsonPrimitive.let { v -> if (v.isString) v.content else v.content.toLongOrNull() } }
+    }
+    val reading = BrokerReading(rows[0][4] as Long, rows.drop(1).associate { it[2] as String to it[3] as String })
+    fun served(on: Boolean, r: BrokerReading?) = LinkRows.broker(on, r).map { row -> row.map { (it as? Int)?.toLong() ?: it } }
+    assertEquals(rows, served(true, reading))
+    assertEquals("switched off, and not a word more", listOf(listOf("off", 0L, null, null, null)), served(false, reading))
+    assertEquals("no reading yet", listOf(listOf("looked", 0L, null, null, null)), served(true, null))
+    val whole = BrokerReading(1L, (BrokerPage.NAMES - "Total Profit").associateWith { "5.00" })
+    assertTrue("the whole page fits", served(true, whole).size <= maxRows(broker.toString()))
+  }
+
+  @Test fun onlyAiHubMayReadTheBrokerReading() {
+    assertTrue(LinkRows.brokerReader(listOf("com.haroon.aihub")))
+    for (other in listOf(listOf("com.haroon.pdfeditor"), listOf("com.haroon.inflow"), listOf("com.haroon.aihub", "com.haroon.inflow"), emptyList())) assertFalse("$other", LinkRows.brokerReader(other))
+  }
+
+  @Test fun theProviderAsksWhoReadsAndWhetherTheOwnerSaidYesBeforeItServesAFigure() {
+    val provider = File("src/main/java/expo/modules/deputyagent/android/DeputyLinkProvider.kt").readText()
+    assertTrue(provider.contains("""if (LinkRows.brokerReader(callerPackages)) LinkRows.broker(OwnerStore.linkShares(c)["broker"] == true, OwnerStore.broker(c).get()) else emptyList()"""))
+    assertEquals("one place serves it", 2, provider.split("OwnerStore.broker(").size)
+    assertTrue("the switch alone, without the reading", provider.contains("""listOf(LinkRows.BROKER_PATH, "0") -> cursor(LinkRows.BROKER_COLUMNS, if (LinkRows.brokerReader(callerPackages)) LinkRows.broker(OwnerStore.linkShares(c)["broker"] == true, null) else emptyList())"""))
+    assertTrue("off until the owner turns it on", File("src/main/java/expo/modules/deputyagent/android/OwnerStore.kt").readText().contains("""SHARES.associateWith { name -> p.getBoolean(name, false) }"""))
+  }
 }

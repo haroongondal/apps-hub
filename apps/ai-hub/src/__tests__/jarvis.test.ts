@@ -26,8 +26,10 @@ function phone(answer: string | Error, outcome = 'added'): Port & Seen {
       seen.handed.push([action, extras]);
       return outcome;
     },
+    switchedOff: async () => assert.fail('nothing here asks another app'),
     unlock: async () => assert.fail('nothing here is private'),
     readInflow: async () => assert.fail('nothing here reads Inflow'),
+    readBroker: async () => assert.fail('nothing here reads Deputy'),
   };
 }
 
@@ -48,8 +50,8 @@ test('the request holds the sentence, the date and the tools, goes to Groq alone
   assert.notEqual(JSON.parse(requestJson('x', NOW)).requestId, JSON.parse(requestJson('x', NOW)).requestId);
 });
 
-test('there are seven tools and three hand-overs', () => {
-  assert.deepEqual(TOOLS.map((t) => t.name), ['phone_now', 'money_total', 'coming_up', 'add_todo', 'ask_nexus', 'ask_deputy', 'something_else']);
+test('there are eight tools and three hand-overs', () => {
+  assert.deepEqual(TOOLS.map((t) => t.name), ['phone_now', 'money_total', 'coming_up', 'broker_account', 'add_todo', 'ask_nexus', 'ask_deputy', 'something_else']);
   assert.deepEqual([...HANDOFFS], ['com.haroon.inflow.action.ADD_TODO', 'com.haroon.deputy.action.PROPOSE_TASK', 'com.haroon.pdfeditor.action.ASK_NEXUS']);
 });
 
@@ -91,6 +93,7 @@ test('over Inflow, a to-do that was added closes the card, and a button to the a
   for (const outcome of ['cancelled', 'not_installed', 'refused']) assert.ok(!(await add('inflow', outcome)).close, outcome);
   assert.equal(offerLabel('inflow', 'inflow'), 'Back to Inflow');
   assert.equal(offerLabel('inflow', null), 'Open Inflow');
+  assert.equal(offerLabel('broker', 'deputy'), 'Let Deputy read it');
   assert.equal(offerLabel('deputy', 'deputy'), 'Open Deputy with this', 'it hands over the sentence, also over Deputy');
 });
 

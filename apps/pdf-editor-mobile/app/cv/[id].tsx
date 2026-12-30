@@ -5,7 +5,7 @@ import { View } from 'react-native';
 
 import { IconButton } from '../../src/library/icon-button';
 import { errorMessage } from '../../src/library/use-library';
-import { useUnsaved } from '../../src/library/use-unsaved';
+import { goBack, useUnsaved } from '../../src/library/use-unsaved';
 import { editBody } from '../../src/cv/generate';
 import type { Cv, TemplateId } from '../../src/cv/model';
 import { deleteCv, exportCv, loadCv, saveCv } from '../../src/cv/store';
@@ -32,7 +32,7 @@ export default function CvEditorScreen() {
   if (cv === null) {
     return (
       <Screen>
-        <Header title="CV" trailing={<IconButton icon="arrow-back" label="Back" onPress={() => router.back()} />} />
+        <Header title="CV" trailing={<IconButton icon="arrow-back" label="Back" onPress={goBack} />} />
         <Empty title="This CV is gone" body="It was deleted from this phone." />
       </Screen>
     );
@@ -88,7 +88,7 @@ export default function CvEditorScreen() {
 
   return (
     <Screen scroll>
-      <Header title={cv.name} subtitle={cv.title || undefined} trailing={<IconButton icon="arrow-back" label="Back" onPress={() => router.back()} />} />
+      <Header title={cv.name} subtitle={cv.title || undefined} trailing={<IconButton icon="arrow-back" label="Back" onPress={goBack} />} />
       <Group title="Template" footer={TEMPLATES[cv.template].blurb}>
         <View style={{ padding: space.lg }}>
           <Segmented

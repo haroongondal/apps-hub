@@ -14,7 +14,7 @@ const readJson = (path: string) => JSON.parse(readFileSync(new URL(path, root), 
 // Apps outside the Store: note id -> name, folder, the file that states the version, and that version once it is past 2.0.0.
 const OTHER_APPS: Record<string, { name: string; dir: string; versionFile: string; version?: string }> = {
   sieve: { name: 'Sieve', dir: 'apps/sieve', versionFile: 'apps/sieve/src/manifest.json' },
-  'strongroom-extension': { name: 'Strongroom for Chrome', dir: 'apps/strongroom-extension', versionFile: 'apps/strongroom-extension/src/manifest.json', version: '2.0.1' },
+  'strongroom-extension': { name: 'Strongroom for Chrome', dir: 'apps/strongroom-extension', versionFile: 'apps/strongroom-extension/src/manifest.json', version: '2.1.0' },
   'autonomous-browsing': { name: 'Autonomous Browsing', dir: 'apps/autonomous-browsing', versionFile: 'apps/autonomous-browsing/package.json' },
   'pdf-editor-desktop': { name: 'PDF Editor for Mac', dir: 'apps/pdf-editor-desktop', versionFile: 'apps/pdf-editor-desktop/package.json' },
   'design-editor-mac': { name: 'Design Editor for Mac', dir: 'apps/design-editor', versionFile: 'apps/design-editor/package.json' },

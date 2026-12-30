@@ -113,7 +113,7 @@ test('the scan finds the links it should (guards the source walk itself)', () =>
   assert.deepEqual([...reaches('halo').reads].sort(), ['deputy', 'inflow', 'netlens', 'open-tunnel']);
   assert.deepEqual([...reaches('pdf-editor').reads].sort(), ['clipboard', 'deputy', 'inflow']);
   assert.deepEqual([...reaches('pdf-editor').starts].sort(), ['ai-hub', 'deputy', 'inflow']);
-  assert.deepEqual([...reaches('ai-hub').reads], ['inflow'], 'Jarvis reads Inflow and no other app');
+  assert.deepEqual([...reaches('ai-hub').reads].sort(), ['deputy', 'inflow'], "Jarvis reads Inflow, Deputy's reading of the broker app, and no other app");
   assert.deepEqual([...reaches('ai-hub').starts].sort(), ['deputy', 'inflow', 'pdf-editor']);
   assert.deepEqual([...reaches('inflow').reads].sort(), ['deputy', 'netlens', 'open-tunnel', 'pdf-editor', 'strongroom']);
   assert.ok(manifests('inflow').some((f) => f.includes('ai-hub-client')), 'the app manifests include a linked workspace package');

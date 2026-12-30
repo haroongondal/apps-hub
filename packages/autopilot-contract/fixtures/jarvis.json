@@ -5,6 +5,7 @@
     "from and to are epoch ms, from included, to left out, from below to. Anything else gets an empty cursor.",
     "First row 'looked': Inflow looked, and this is everything. Without it the reader says that Inflow did not answer, never 'nothing' or 0.",
     "The owner's switch is off (as it starts): one row 'off' and no other.",
+    "Before the fingerprint AI hub asks for money_total/0/1 alone, the first millisecond of 1970: it holds no payment, so the answer says only whether the switch is off.",
     "Never part of an answer: if the store does not open or a read fails, the cursor is empty.",
     "No message, sender, account, health record, medicine or journal, ever. AI hub sends none of these rows to an AI."
   ],

@@ -60,40 +60,58 @@ export function takeAskWords(): string | null {
   return value;
 }
 
-// Wave 28: Capture and Ask share one text box, and the Stream stays mounted while the owner is in Library. Handed words
-// and example chips fill the box only while it is blank, so an unsaved thought or a typed question is never thrown
-// away. Returns the text to put in the box, or null to leave the box (and the mode) as it is.
+// Wave 28: the Stream stays mounted while the owner is in Library. Handed words and example chips fill the box only while
+// it is blank, so a typed question is never thrown away. Returns the text to put in the box, or null to leave it as it is.
 export function fillIfBlank(current: string, words: string | null | undefined): string | null {
   if (!words || !words.trim()) return null;
   return current.trim() ? null : words;
 }
 
-type Mode = 'capture' | 'ask';
-/** Words kept beside the box, with the mode they belong to. `jarvis`: a question from Jarvis; else what was in the box when the owner took other words. */
+export type Mode = 'capture' | 'ask';
+/** Questions kept beside the box. `jarvis`: a question from Jarvis; else what was in the box when the owner took another one. */
 export interface Beside {
   words: string;
-  mode: Mode;
   jarvis: boolean;
 }
-export interface Box {
-  text: string;
+/** What is typed in Stream: a note and a question have a draft each, so neither ends up in the other. */
+export interface Box extends Record<Mode, string> {
   mode: Mode;
   beside: readonly Beside[];
 }
 
-/** A question from Jarvis goes into the box only while it is blank, else beside it, in place of one that still waits there. */
+/** A question from Jarvis goes into the box only while no question is typed there, else beside it, in place of one that still waits there. */
 export function bringQuestion(box: Box, question: string): Box {
   const beside = box.beside.filter((b) => !b.jarvis && b.words.trim() !== question);
-  if (box.text.trim() && box.text.trim() !== question) return { ...box, beside: [...beside, { words: question, mode: 'ask', jarvis: true }] };
-  return { text: question, mode: 'ask', beside };
+  if (box.ask.trim() && box.ask.trim() !== question) return { ...box, mode: 'ask', beside: [...beside, { words: question, jarvis: true }] };
+  return { ...box, ask: question, mode: 'ask', beside };
 }
 
-/** The owner takes words from beside the box. What was in the box waits there instead, so nothing typed is lost. */
+/** The owner takes a question from beside the box. The one that was in the box waits there instead, so nothing typed is lost. */
 export function takeBeside(box: Box, at: number): Box {
   const taken = box.beside[at];
   if (!taken) return box;
-  const rest = box.beside.filter((b) => b !== taken && b.words !== box.text);
-  return { text: taken.words, mode: taken.mode, beside: box.text.trim() ? [...rest, { words: box.text, mode: box.mode, jarvis: false }] : rest };
+  const rest = box.beside.filter((b) => b !== taken && b.words !== box.ask);
+  return { ...box, ask: taken.words, mode: 'ask', beside: box.ask.trim() ? [...rest, { words: box.ask, jarvis: false }] : rest };
+}
+
+/** Where Capture was scrolled to. Ask shares its list and has a place of its own, so this one is kept while Ask shows. */
+export class StreamPlace {
+  private y = 0;
+  private away = false;
+  scrolled(y: number): void {
+    if (!this.away) this.y = y;
+  }
+  leave(): void {
+    this.away = true;
+  }
+  /** Where the list has to go for Capture, or null when it is there. */
+  back(): number | null {
+    return this.away ? this.y : null;
+  }
+  /** Capture is in its place again, or the owner has scrolled it somewhere else. */
+  settle(): void {
+    this.away = false;
+  }
 }
 
 // Wave 28: run a button's action so that both a synchronous throw and a rejected promise reach onError.

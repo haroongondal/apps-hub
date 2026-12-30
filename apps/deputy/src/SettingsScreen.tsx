@@ -331,16 +331,28 @@ const LINK_SHARES: ReadonlyArray<{ key: keyof LinkShares; title: string; subtitl
     title: 'Let Nexus read my run history',
     subtitle: 'The tasks you typed, how they ended and when. Never what Deputy saw on screen or text shared with it.',
   },
+  {
+    key: 'broker',
+    title: 'Let Jarvis show my broker account',
+    subtitle: "When you ask Jarvis, it shows the totals Deputy last saw in your broker app, after your fingerprint. Jarvis sends none of it to an AI. Deputy's own AI sees that page while Deputy reads it.",
+  },
 ];
+
+const seenAt = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function LinkSharesPanel() {
   const [shares, setShares] = useState(() => DeputyAgent.getLinkShares());
+  const [readAt, setReadAt] = useState(() => DeputyAgent.brokerReadAt());
+  const forget = () => {
+    DeputyAgent.deleteBrokerReading();
+    setReadAt(DeputyAgent.brokerReadAt());
+  };
   const toggle = (key: keyof LinkShares, on: boolean) => {
     DeputyAgent.setLinkShare(key, on);
     setShares(DeputyAgent.getLinkShares());
   };
   return (
-    <Group title="Your other apps" footer="Both are off until you turn them on. Only apps you installed from your own Store can read them.">
+    <Group title="Your other apps" footer="All are off until you turn them on. Only apps you installed from your own Store can read them.">
       {LINK_SHARES.map((s) => (
         <Row
           key={s.key}
@@ -355,6 +367,28 @@ function LinkSharesPanel() {
           }
         />
       ))}
+      {readAt !== null && (
+        <Row
+          title="Totals from your broker app"
+          subtitle={`Seen ${seenAt(readAt)}. Deputy keeps only the newest, on this phone.`}
+          trailing={
+            <Button
+              label="Delete"
+              size="sm"
+              variant="secondary"
+              accessibilityHint="Deletes the totals Deputy last saw in your broker app"
+              onPress={() =>
+                confirmAction({
+                  title: 'Delete the totals from your broker app?',
+                  message: 'Jarvis then has nothing to show until Deputy reads that app again. Nothing changes in the app itself.',
+                  confirmLabel: 'Delete',
+                  onConfirm: forget,
+                })
+              }
+            />
+          }
+        />
+      )}
     </Group>
   );
 }

@@ -5,6 +5,7 @@ import { ASK_SOURCE_CHARS, CV_FLOOR, fitSources, type Budgeted } from '../budget
 import { MAX_CHUNK } from '../chunk.ts';
 import { Knowledge } from '../knowledge.ts';
 import { LIFE_AREAS } from '../profile.ts';
+import { AiError } from '../types.ts';
 import { setup } from './helpers.ts';
 
 const line = (tag: string, n: number) => `${tag}: ${'x'.repeat(n - tag.length - 2)}`;
@@ -124,4 +125,35 @@ test('a stored probe row that does not match the probes is embedded again', asyn
   await db.run("UPDATE kn_meta SET value = 'not json' WHERE key = 'probes:test-model'");
   await kn.ask('what do you know about me');
   assert.equal(sent[1].length, 1 + LIFE_AREAS.length);
+});
+
+// Phone check 2026-12-30: a short question was "too long". Groq counts tokens (8,000 a minute for a free key, HTTP 413), and 12,000 characters of numbers or Urdu are more of them than of English.
+test('sources the service finds too long are sent once more at half the length, and nothing else is sent again', async () => {
+  const { kn, ai, add, drain } = await setup();
+  for (let i = 0; i < 20; i++) await add(`Bill ${i}`, `zebra bill ${i} ${'4711 '.repeat(400)}`.slice(0, MAX_CHUNK));
+  await drain();
+  const sizes: number[] = [];
+  let limit = 7_000;
+  let refuse = new AiError('too_long', 'too long');
+  ai.onAnswer = (_q, sources) => {
+    sizes.push(total(sources));
+    if (total(sources) > limit) throw refuse;
+    return `Paid [${sources.length}].`;
+  };
+  const answer = await kn.ask('zebra bill');
+  assert.equal(sizes.length, 2);
+  assert.ok(sizes[0] > limit && sizes[1] <= ASK_SOURCE_CHARS / 2 && sizes[1] > 0, `${sizes}`);
+  assert.equal(answer.citations.length, 1);
+  assert.ok(answer.used.length < 8 && answer.used.includes(answer.citations[0].itemId), 'made from what the second request held');
+
+  limit = 0;
+  sizes.length = 0;
+  await assert.rejects(kn.ask('zebra bill'), refuse);
+  assert.equal(sizes.length, 2, 'twice at most');
+  for (const kind of ['rate', 'timeout', 'dropped', 'unanswered'] as const) {
+    refuse = new AiError(kind, 'x');
+    sizes.length = 0;
+    await assert.rejects(kn.ask('zebra bill'), refuse);
+    assert.equal(sizes.length, 1, kind);
+  }
 });

@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { IconButton } from '../../src/library/icon-button';
-import { useUnsaved } from '../../src/library/use-unsaved';
+import { goBack, useUnsaved } from '../../src/library/use-unsaved';
 import { actionError } from '../../src/nexus/labels';
 import { generateBody } from '../../src/cv/generate';
 import { describeImport, type Imported } from '../../src/cv/import.ts';
@@ -65,7 +65,7 @@ export default function NewCvScreen() {
 
   return (
     <Screen scroll>
-      <Header title="New CV" trailing={<IconButton icon="close" label="Close" onPress={() => router.back()} />} />
+      <Header title="New CV" trailing={<IconButton icon="close" label="Close" onPress={goBack} />} />
       <HubNotice state={hub} />
       <View style={{ gap: space.md }}>
         <Button label="Import from a file" variant="secondary" onPress={() => setImportOpen(true)} />

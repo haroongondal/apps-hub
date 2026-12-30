@@ -257,7 +257,21 @@ object VaultHolder {
 
   private fun writeFixes(context: Context, day: FixDay) = file(context, FIXES_FILE).write(Fixes.seal(get(context), day))
 
-  fun addPending(context: Context, p: PendingSave): Boolean {
+  /** Keeps a save now, or sealed for the next unlock while the vault is locked. False when neither worked. */
+  fun keep(context: Context, save: PendingSave): Boolean {
+    val applied = try {
+      get(context).isUnlocked && run {
+        applySaves(context, listOf(save))
+        refreshIndex(context)
+        true
+      }
+    } catch (e: Exception) {
+      false // locked in between or a write failed: hold it for the next unlock instead
+    }
+    return applied || addPending(context, save)
+  }
+
+  private fun addPending(context: Context, p: PendingSave): Boolean {
     val blob = Saves.seal(DeviceKey, p) ?: return false
     return try {
       synchronized(pendingFile) {

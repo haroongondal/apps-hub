@@ -66,6 +66,13 @@
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
       android:windowSoftInputMode="adjustResize"
       android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+    <!-- The tap on "Use a strong password": keeps the new password, fills it and closes, with nothing to see. -->
+    <activity
+      android:name="expo.modules.strongroomvault.android.SuggestActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <!-- The daily reminder's tap. Not exported and carries nothing: it opens Strongroom as its icon does, unlock first. -->
     <activity
       android:name="expo.modules.strongroomvault.android.OpenFixesActivity"

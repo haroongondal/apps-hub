@@ -28,7 +28,7 @@ import { canRetry, jobLabel } from '../../src/nexus/labels';
 import { currentMeeting, meetingStatus, meetingSupported } from '../../src/nexus/meeting';
 import type { MeetingState } from '../../src/nexus/meeting-session';
 import { shortcutCapture } from '../../src/nexus/shortcuts';
-import { askExamples, bringQuestion, fillIfBlank, runCaught, takeAskWords, takeBeside, type Beside, type Box } from '../../src/nexus/stream-ux';
+import { askExamples, bringQuestion, fillIfBlank, runCaught, takeAskWords, takeBeside, type Box, type Mode } from '../../src/nexus/stream-ux';
 import { UnsavedMeeting } from '../../src/nexus/unsaved-meeting';
 import { kick, onQueueChange, openKnowledge } from '../../src/nexus/worker';
 
@@ -156,8 +156,11 @@ function CaptureCard({ card, ai, offline, selected, onSelect, onDelete }: CardPr
 export default function StreamScreen() {
   const { c } = useTheme();
   const { cards, ai, offline, meeting, load } = useCards();
-  const [mode, setMode] = useState<'capture' | 'ask'>('capture');
-  const [text, setText] = useState('');
+  const [box, setBox] = useState<Box>({ capture: '', ask: '', mode: 'capture', beside: [] });
+  const { mode, beside } = box;
+  const text = box[mode];
+  const setMode = (next: Mode) => setBox((was) => ({ ...was, mode: next }));
+  const write = (draft: Mode, words: (now: string) => string) => setBox((was) => ({ ...was, [draft]: words(was[draft]) }));
   const [busy, setBusy] = useState(false);
   const chat = useAskChat(mode === 'ask');
   const follow = useFollow<Card | ChatTurn | LostTurns>(mode === 'ask', chat.waiting);
@@ -166,19 +169,9 @@ export default function StreamScreen() {
   const wideBox = mode === 'capture' && !recording.isRecording;
   const input = useRef<TextInput>(null);
   const [offerVoice, setOfferVoice] = useState(false);
-  const [beside, setBeside] = useState<readonly Beside[]>([]);
-  // Read by the focus effect below, which is created once: it must see what is in the box now, not on the first render.
-  const box = useRef<Box>({ text, mode, beside });
-  box.current = { text, mode, beside };
-  const show = (next: Box) => {
-    box.current = next;
-    setText(next.text);
-    setMode(next.mode);
-    setBeside(next.beside);
-  };
   const takeJarvisQuestion = () => {
     const question = NexusLinks?.takeQuestion();
-    if (question) show(bringQuestion(box.current, question));
+    if (question) setBox((was) => bringQuestion(was, question));
   };
   const capture = shortcutCapture(useLocalSearchParams<{ capture?: string }>().capture);
 
@@ -228,14 +221,12 @@ export default function StreamScreen() {
   }, [capture]);
 
   // Library's "Ask Nexus instead" hands its search words here in memory. They only fill the question box; nothing is
-  // asked until the owner taps Ask. Capture and Ask share the box and this screen stays mounted, so the words go in
-  // only while the box is blank: an unsaved thought or a typed question is kept, and the mode stays as it was.
+  // asked until the owner taps Ask. This screen stays mounted, so a question may be typed there already: then it is kept.
   useFocusEffect(
     useCallback(() => {
       const words = takeAskWords();
-      const next = fillIfBlank(box.current.text, words);
-      if (next !== null) {
-        show({ ...box.current, text: next, mode: 'ask' });
+      if (words !== null) {
+        setBox((was) => ({ ...was, ask: fillIfBlank(was.ask, words) ?? was.ask, mode: 'ask' }));
         setTimeout(() => input.current?.focus(), 300);
       }
       // The owner stayed on another screen when Jarvis's link came: its question waited for this.
@@ -259,17 +250,17 @@ export default function StreamScreen() {
     const value = text.trim();
     if (!value) return;
     if (mode === 'capture') {
-      setText('');
+      write('capture', () => '');
       return void guard('Could not save the note', () =>
         captureNote(value).catch((err) => {
-          setText(value); // keep the thought so it can be saved again
+          write('capture', () => value); // keep the thought so it can be saved again
           throw err;
         }),
       );
     }
     if (chat.waiting) return; // the question stays in the box until the last one has its answer
-    setText('');
-    const back = () => setText((now) => fillIfBlank(now, value) ?? now); // not asked after all: the question goes back, unless something new is typed
+    write('ask', () => '');
+    const back = () => write('ask', (now) => fillIfBlank(now, value) ?? now); // not asked after all: the question goes back, unless something new is typed
     chat.ask(value).then(
       (asked) => asked || back(),
       (err) => {
@@ -328,8 +319,7 @@ export default function StreamScreen() {
   // Built on the phone from the owner's own newest items; a chip only fills the question box.
   const examples = askExamples(shown.map((card) => ({ kind: card.item.kind, title: card.item.title, ready: card.job?.status === 'done', keptOut: card.keptOut })));
   const fill = (question: string) => {
-    const next = fillIfBlank(text, question); // a typed question is never replaced by a chip
-    if (next !== null) setText(next);
+    write('ask', (now) => fillIfBlank(now, question) ?? now); // a typed question is never replaced by a chip
     input.current?.focus();
   };
   const empty = (
@@ -363,6 +353,9 @@ export default function StreamScreen() {
         {...follow}
         // In a chat the switch back to Capture stays in reach, however far down it is.
         stickyHeaderIndices={mode === 'ask' ? [0] : undefined}
+        // Always false, or Ask opens blank: React Native turns clipping off for a sticky header, and an Android list that loses it while
+        // it is on the screen drops every view that came in the same update (ReactViewGroup.kt, removeClippedSubviews).
+        removeClippedSubviews={false}
         data={mode === 'capture' ? shown : foldGone(chat.turns)}
         keyExtractor={(row) => ('item' in row ? row.item.id : String(row.id))}
         renderItem={({ item: row }) =>
@@ -430,24 +423,24 @@ export default function StreamScreen() {
             ) : null}
             {beside.map((b, i) => (
               <Notice
-                key={`${b.mode} ${b.words}`}
+                key={b.words}
                 title={b.jarvis ? 'A question from Jarvis' : 'Kept from the box'}
                 action={
                   <View style={{ flexDirection: 'row', gap: space.sm }}>
                     <Button
                       label={b.jarvis ? 'Use it' : 'Put it back'}
                       size="sm"
-                      onPress={() => show(takeBeside({ text, mode, beside }, i))}
+                      onPress={() => setBox((was) => takeBeside(was, i))}
                       accessibilityHint="Puts it in the box. What is in the box now is kept here. Nothing is sent."
                     />
-                    {b.jarvis ? <Button label="Not now" size="sm" variant="ghost" onPress={() => setBeside(beside.filter((x) => x !== b))} accessibilityHint="Removes this question" /> : null}
+                    {b.jarvis ? <Button label="Not now" size="sm" variant="ghost" onPress={() => setBox((was) => ({ ...was, beside: was.beside.filter((x) => x !== b) }))} accessibilityHint="Removes this question" /> : null}
                   </View>
                 }
               >
                 {b.words}
               </Notice>
             ))}
-            <Segmented<'capture' | 'ask'>
+            <Segmented<Mode>
               accessibilityLabel="Mode"
               options={[
                 { key: 'capture', label: 'Capture' },
@@ -485,7 +478,7 @@ export default function StreamScreen() {
           <TextInput
             ref={input}
             value={text}
-            onChangeText={setText}
+            onChangeText={(words) => write(mode, () => words)}
             placeholder={mode === 'capture' ? 'Write a thought' : 'Ask a question'}
             placeholderTextColor={c.faint}
             selectionColor={c.accent}

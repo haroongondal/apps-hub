@@ -116,7 +116,7 @@ class Vault(
     val vault = contents()
     return vault.entries.mapNotNull { (id, e) ->
       when (e) {
-        is Entry.Login -> Row(id, "login", if (vault.isKept(id)) OldPassword.label(e.name) else e.name, e.username)
+        is Entry.Login -> Row(id, "login", if (vault.isKept(id)) OldPassword.label(e.name) else e.name, if (SignUps.unfinished(e)) SignUps.LABEL else e.username)
         is Entry.Card -> Row(id, "card", e.name, "\u2022\u2022\u2022\u2022 " + e.number.filter(Char::isDigit).takeLast(4))
         is Entry.Note -> Row(id, "note", e.name, "")
         is Entry.Pass -> Row(id, "pass", e.name, "")

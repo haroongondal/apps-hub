@@ -68,6 +68,7 @@ class AgentLoopTest {
     }
     override suspend fun screenshot(): String? = shot
     override fun resolveApp(name: String) = apps.filter { it.second.equals(name, true) || it.first == name }.also { resolves++ }
+    override suspend fun fresh(target: NodeRef) = current.fresh(target)
     override suspend fun perform(action: Action, target: NodeRef?): String {
       performed += action
       targets += target
@@ -238,7 +239,8 @@ class AgentLoopTest {
   }
 
   @Test fun aReplyRunsAtMostFiveSteps() = runTest {
-    val device = FakeDevice(chat)
+    // Apart from each other: a long press on one that lies under Send would ask first.
+    val device = FakeDevice(chat.copy(nodes = chat.nodes.mapIndexed { i, n -> n.copy(bounds = Bounds(0, i * 200, 1000, i * 200 + 100)) }))
     val six = calls(
       "tap" to """{"index":3}""", "tap" to """{"index":4}""", "tap" to """{"index":1}""",
       "long_press" to """{"index":3}""", "long_press" to """{"index":4}""", "long_press" to """{"index":1}""",
@@ -809,6 +811,7 @@ class AgentLoopTest {
     val acted = mutableListOf<NodeRef?>()
     override suspend fun foregroundPkg() = screen.pkg
     override fun read() = screen
+    override suspend fun fresh(target: NodeRef) = screen.fresh(target)
     override suspend fun perform(action: Action, target: NodeRef?) =
       if (target != null && DeviceRules.find(screen.nodes, target) == null) "stale_screen: that element changed or went away" else "ok".also { acted += target }
   }

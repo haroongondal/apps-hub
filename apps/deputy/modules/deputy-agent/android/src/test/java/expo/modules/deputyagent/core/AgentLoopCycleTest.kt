@@ -33,6 +33,7 @@ class AgentLoopCycleTest {
     override fun info() = ""
     override fun contacts(name: String) = ""
     override fun resolveContacts(): String? = null
+    override suspend fun fresh(target: NodeRef) = screen.fresh(target)
     override suspend fun perform(action: Action, target: NodeRef?) = "Done.".also { performed += action; screen = next(action, screen) }
     override suspend fun settle() = Unit
     override fun newPhotos(sinceMs: Long) = emptyList<String>()

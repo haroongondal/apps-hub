@@ -38,6 +38,7 @@ import expo.modules.deputyagent.core.AgentLoop
 import expo.modules.deputyagent.core.Area
 import expo.modules.deputyagent.core.Bounds
 import expo.modules.deputyagent.core.Button
+import expo.modules.deputyagent.core.DefaultTrust
 import expo.modules.deputyagent.core.Device
 import expo.modules.deputyagent.core.DeviceRules
 import expo.modules.deputyagent.core.Direction
@@ -56,7 +57,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SERVICE_OFF = "The accessibility service went off. Turn it on again in Setup."
-private const val STALE = "stale_screen: that element changed or went away, so nothing was done. Look again."
+private const val STALE = "stale_screen: that element changed, went away or can't be told from another one, so nothing was done. Look again."
 private const val CANT_TYPE = "This field didn't take the text, so nothing was typed. Some apps (Flutter ones, for example) don't allow typing by accessibility. Say so and finish, or ask the owner."
 
 /** `core/Device` over the accessibility service, looked up on every call because it can rebind mid-run (spikes S3, S9). */
@@ -67,6 +68,7 @@ class DeviceAdapter(private val context: Context) : Device {
   private var display = Bounds(0, 0, 0, 0)
   private val video = VideoMaker(context)
   private var unread: List<Area> = emptyList()
+  private var onScreen: Set<String> = emptySet()
 
   override suspend fun foregroundPkg(): String = awaitService().frontRoot()?.packageName?.toString().orEmpty()
 
@@ -96,7 +98,7 @@ class DeviceAdapter(private val context: Context) : Device {
     display = s.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.bounds()
     val pkg = root?.packageName?.toString().orEmpty()
     val title = listOfNotNull(active?.title?.toString(), heading).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-    return Screen(pkg, label(pkg), title.ifEmpty { null }, windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }, display, refs, system, apps, overlays)
+    return Screen(pkg, label(pkg), title.ifEmpty { null }, windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }, display, refs, system, apps, overlays).also { onScreen = it.apps }
   }
 
   private fun area(w: AccessibilityWindowInfo) = Area(w.root?.packageName?.toString().orEmpty(), Rect().also(w::getBoundsInScreen).bounds())
@@ -189,16 +191,24 @@ class DeviceAdapter(private val context: Context) : Device {
     return if (found.isEmpty()) "No contact matches $name." else found.joinToString("\n")
   }
 
+  override suspend fun fresh(target: NodeRef): List<NodeRef>? {
+    awaitService().clearCache() // as in gesture: what lies in it must not come from there
+    val i = DeviceRules.find(refs, target)?.takeIf { infos[it].refresh() && !DeviceRules.changed(refs[it], toRef(infos[it], refs[it].depth)) } ?: return null
+    return ArrayList<NodeRef>().also { flatten(infos[i], it, depth = refs[i].depth) }
+  }
+
   override suspend fun perform(action: Action, target: NodeRef?): String {
     val s = awaitService()
     return when (action) {
       is Action.OpenApp -> start(s, context.packageManager.getLaunchIntentForPackage(action.pkg), "${StartScreen.OPENED}${label(action.pkg)}.")
       is Action.OpenLink -> start(s, linkIntent(action.url), "${StartScreen.OPENED}the link.")
-      is Action.Tap -> live(target) { n -> if (n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped." else press(s, n, 50) }
+      is Action.Tap -> live(s, action, target) { n ->
+        if (action.finger) press(s, n, 50) else if (n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped." else DeviceRules.NO_CLICK
+      }
       is Action.TapAt -> gesture(s, intArrayOf(action.x, action.y, action.x, action.y), 50)
-      is Action.LongPress -> live(target) { n -> press(s, n, 700) }
-      is Action.TypeText -> live(target) { n -> type(n, action) }
-      is Action.Scroll -> if (target == null) gesture(s, DeviceRules.scrollLine(display, action.direction), 300) else live(target) { n -> scroll(s, n, action.direction, action.exact) }
+      is Action.LongPress -> live(s, action, target) { n -> press(s, n, 700) }
+      is Action.TypeText -> live(s, action, target) { n -> type(n, action) }
+      is Action.Scroll -> if (target == null) gesture(s, DeviceRules.scrollLine(display, action.direction), 300) else live(s, action, target) { n -> scroll(s, n, action.direction, action.exact) }
       is Action.Swipe -> gesture(s, DeviceRules.line(display, action.direction), 300)
       is Action.Press -> if (s.performGlobalAction(global(action.button))) "Pressed ${action.button.name.lowercase()}." else "The phone didn't press ${action.button.name.lowercase()}."
       is Action.Wait -> delay(action.seconds * 1_000L).let { "Waited ${action.seconds} s." }
@@ -225,11 +235,23 @@ class DeviceAdapter(private val context: Context) : Device {
     DeviceRules.settle({ DeputyAccessibilityService.lastEventAt }, SystemClock::elapsedRealtime)
   }
 
-  private inline fun live(target: NodeRef?, act: (AccessibilityNodeInfo) -> String): String {
-    val i = target?.let { DeviceRules.find(refs, it) } ?: return STALE
-    val n = infos[i]
-    if (!n.refresh() || DeviceRules.changed(refs[i], toRef(n, refs[i].depth))) return STALE
-    return act(n)
+  private inline fun live(s: AccessibilityService, action: Action, target: NodeRef?, act: (AccessibilityNodeInfo) -> String): String {
+    val now = { i: Int -> infos[i].takeIf { it.refresh() }?.let { toRef(it, refs[i].depth) } }
+    val i = target?.let { DeviceRules.live(action, it, refs, onScreen, { again(s) }, now) } ?: return STALE
+    return act(infos[i])
+  }
+
+  /** The broker app's windows read anew and no other app's, since a blocked one may have come to the front. */
+  private fun again(s: AccessibilityService): List<NodeRef> {
+    s.clearCache() // as in gesture
+    val refs = ArrayList<NodeRef>()
+    val infos = ArrayList<AccessibilityNodeInfo>()
+    for (w in s.windows) if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+      w.root?.takeIf { DefaultTrust.brokers(it.packageName?.toString(), onScreen) }?.let { flatten(it, refs, infos) }
+    }
+    this.refs = refs
+    this.infos = infos
+    return refs
   }
 
   private suspend fun type(n: AccessibilityNodeInfo, a: Action.TypeText): String {
@@ -275,10 +297,14 @@ class DeviceAdapter(private val context: Context) : Device {
       overlays(s.windows).map { DeviceRules.Overlay(it.id, Rect().also(it::getBoundsInScreen).bounds(), it.layer) }
     }
     val app = { o: DeviceRules.Overlay -> s.windows.firstOrNull { it.id == o.id }?.root?.packageName?.toString().orEmpty() }
+    val apps = {
+      s.clearCache()
+      s.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.map { area(it).pkg }
+    }
     // Known by id from before it hides, because a hidden chip can no longer be named.
     val own = DeviceRules.hit(line[0], line[1], now())?.takeIf { app(it) == context.packageName }?.id
     val name = { o: DeviceRules.Overlay -> app(o).takeIf { it.isNotEmpty() && OwnerStore.trust(context).level(it) != TrustLevel.BLOCKED }?.let(::label) }
-    return StopChip.hiddenFor { DeviceRules.touch(line, own, now, name) { dispatch(s, line, ms) } }
+    return StopChip.hiddenFor { DeviceRules.touch(line, onScreen, apps, own, now, name) { dispatch(s, line, ms) } }
   }
 
   private suspend fun dispatch(s: AccessibilityService, line: IntArray, ms: Long): String =

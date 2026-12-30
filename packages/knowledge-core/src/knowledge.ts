@@ -1016,34 +1016,44 @@ export class Knowledge {
     const about: AboutYou | undefined = notes ? { ...(profile ? ctx.about : {}), notes } : profile ? ctx.about : undefined;
     const always = [q, about?.name, about?.notes, ...talk.slice(-1).map(saidLine)].reduce((n, t) => n + (t?.length ?? 0), 0);
     const older = talk.slice(0, -1).map((t, i): Budgeted => ({ line: saidLine(t), tier: 'turn', score: i }));
-    const kept = fitSources([...ranked, ...older], Math.max(MIN_SOURCE_CHARS, ASK_SOURCE_CHARS - always));
-    const fitted = kept.filter((f) => f.index < ranked.length);
-    const sent = talk.map((_, i) => i).filter((i) => i === talk.length - 1 || kept.some((f) => f.index === ranked.length + i));
-    const earlier = sent.map((i) => talk[i]);
-    // The answer may repeat an earlier one that went along, so it was made from everything that one was made from, all the way down.
-    const sentTurns = sent.map((i) => turns[turns.length - talk.length + i]);
-    const before = sentTurns.flatMap((t) => t.answer?.used ?? []);
-    const sources: Source[] = fitted.map(({ index, line }) => {
-      const s = ranked[index].source;
-      const lost = ranked[index].line.length - line.length;
-      return lost ? { ...s, text: s.text.slice(0, s.text.length - lost) } : s;
-    });
-    const lines = fitted.map((f) => f.line);
-    if (!sources.length && !told.length) return { text: 'Nothing in your library matches that yet.', citations: [], used: [] };
+    const answerWith = async (room: number): Promise<AskReply> => {
+      const kept = fitSources([...ranked, ...older], room);
+      const fitted = kept.filter((f) => f.index < ranked.length);
+      const sent = talk.map((_, i) => i).filter((i) => i === talk.length - 1 || kept.some((f) => f.index === ranked.length + i));
+      const earlier = sent.map((i) => talk[i]);
+      // The answer may repeat an earlier one that went along, so it was made from everything that one was made from, all the way down.
+      const sentTurns = sent.map((i) => turns[turns.length - talk.length + i]);
+      const before = sentTurns.flatMap((t) => t.answer?.used ?? []);
+      const sources: Source[] = fitted.map(({ index, line }) => {
+        const s = ranked[index].source;
+        const lost = ranked[index].line.length - line.length;
+        return lost ? { ...s, text: s.text.slice(0, s.text.length - lost) } : s;
+      });
+      const lines = fitted.map((f) => f.line);
+      if (!sources.length && !told.length) return { text: 'Nothing in your library matches that yet.', citations: [], used: [] };
 
-    const text = normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about, ...(earlier.length ? { earlier } : {}) }));
-    const cited: number[] = [];
-    for (const m of text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
-      for (const n of m[1].split(',').map(Number)) if (n >= 1 && n <= sources.length && !cited.includes(n)) cited.push(n);
-    }
-    return {
-      text,
-      citations: cited.map((n) => ({ n, ...sources[n - 1] })),
-      links: addressesIn([...fitted.map((f, i) => ({ text: sources[i].text, author: ranked[f.index].author })), { text: notes, author: 'person' }]).filter((l) => text.includes(l)),
-      used: [...new Set([...told.map((m) => memoryKey(m.id)), ...fitted.flatMap((f, i) => [sources[i].itemId, ranked[f.index].memory ?? []].flat()), ...before])],
-      ...(sentTurns.some((t) => healthTurns.has(t)) ? { health: true as const } : {}),
-      ...(!mayAnswer && answered.slice(-MAX_TURNS_SENT).some((t) => healthTurns.has(t)) ? { leftOut: true as const } : {}),
+      const text = normaliseCitations(await this.deps.ai.answer(q, lines, { profile, about, ...(earlier.length ? { earlier } : {}) }));
+      const cited: number[] = [];
+      for (const m of text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
+        for (const n of m[1].split(',').map(Number)) if (n >= 1 && n <= sources.length && !cited.includes(n)) cited.push(n);
+      }
+      return {
+        text,
+        citations: cited.map((n) => ({ n, ...sources[n - 1] })),
+        links: addressesIn([...fitted.map((f, i) => ({ text: sources[i].text, author: ranked[f.index].author })), { text: notes, author: 'person' }]).filter((l) => text.includes(l)),
+        used: [...new Set([...told.map((m) => memoryKey(m.id)), ...fitted.flatMap((f, i) => [sources[i].itemId, ranked[f.index].memory ?? []].flat()), ...before])],
+        ...(sentTurns.some((t) => healthTurns.has(t)) ? { health: true as const } : {}),
+        ...(!mayAnswer && answered.slice(-MAX_TURNS_SENT).some((t) => healthTurns.has(t)) ? { leftOut: true as const } : {}),
+      };
     };
+    const room = Math.max(MIN_SOURCE_CHARS, ASK_SOURCE_CHARS - always);
+    try {
+      return await answerWith(room);
+    } catch (err) {
+      if (!(err instanceof AiError) || err.kind !== 'too_long') throw err;
+      // The service counts tokens, and the same length holds more of them in numbers or Urdu than in English. It did no work, so it is asked once more with the best half.
+      return answerWith(room / 2);
+    }
   }
 
   /** Turns about health now: by a memory they were given, by what they say, or by one they were built on. Read each time, since the owner can switch a memory to health. */

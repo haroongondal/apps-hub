@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { leaveAsker } from '../editor/back.ts';
-import { closesScreens, followLink, holdOpen } from '../library/leave.ts';
+import { closesScreens, followLink, holdOpen, mayGoBack } from '../library/leave.ts';
 import { JARVIS_LINK, LAUNCHER_SHORTCUTS, WIDGET_LINKS } from '../nexus/shortcuts.ts';
 
 const read = (f: string) => readFileSync(join(import.meta.dirname, '../..', f), 'utf8');
@@ -62,22 +62,102 @@ test('expo-router hands every link that reaches a running Nexus to that check', 
   assert.match(src, /export function redirectSystemPath\(\{ path, initial \}: \{ path: string; initial: boolean \}\)[^{]*\{\s*return initial \? path : followLink\(path\);\s*\}/);
 });
 
+test('Back asks for the screen in front alone, once for the same words, and a second press opens no second question', async () => {
+  const asked: string[] = [];
+  let answer: Promise<boolean> = Promise.resolve(true);
+  const hold = (name: string, front: boolean, words = name) => holdOpen(() => (asked.push(name), answer), () => front, words);
+  const releases = [holdOpen(async () => (asked.push('editor'), true)), hold('below', false), hold('box one', true, 'same'), hold('box two', true, 'same')];
+  assert.equal(await mayGoBack(), true);
+  assert.deepEqual(asked, ['box one'], 'the screens below stay open, and the editor asks on its own Back');
+  asked.length = 0;
+  assert.equal(await followLink(JARVIS_LINK), JARVIS_LINK);
+  assert.deepEqual(asked, ['editor', 'below', 'box one'], 'a link closes them all');
+  asked.length = 0;
+  let tap: (yes: boolean) => void = () => undefined;
+  answer = new Promise((r) => (tap = r));
+  const first = mayGoBack();
+  assert.equal(await mayGoBack(), false);
+  tap(true);
+  assert.equal(await first, true);
+  assert.deepEqual(asked, ['box one']);
+  for (const r of releases) r();
+  assert.equal(await mayGoBack(), true, 'nothing typed: no question');
+});
+
+type AlertButton = { text: string; onPress: () => void };
+const phone = {
+  alerts: [] as { title: string; buttons: AlertButton[]; options?: { onDismiss?: () => void } }[],
+  back: new Set<() => boolean>(),
+  cleanups: [] as (() => void)[],
+  focused: true,
+  left: [] as string[],
+};
+/** Node cannot load react-native, so a loader hands use-unsaved.ts parts that only write down what they were given. */
+async function onPhone() {
+  Object.assign(globalThis, { standIn: phone });
+  const stand = {
+    react: 'export const useEffect = (run) => { const stop = run(); if (stop) globalThis.standIn.cleanups.push(stop); };',
+    'react-native': `const p = globalThis.standIn;
+      export const Alert = { alert: (title, _m, buttons, options) => void p.alerts.push({ title, buttons, options }) };
+      export const BackHandler = { addEventListener: (_n, press) => (p.back.add(press), { remove: () => p.back.delete(press) }) };`,
+    'expo-router': `const p = globalThis.standIn;
+      export const useNavigation = () => ({ isFocused: () => p.focused });
+      export const router = { canGoBack: () => true, back: () => p.left.push('back'), replace: (to) => p.left.push(to) };`,
+  };
+  register(`data:text/javascript,${encodeURIComponent(`const stand = ${JSON.stringify(stand)};
+    export async function resolve(s, c, next) { return stand[s] ? { url: 'data:text/javascript,' + encodeURIComponent(stand[s]), shortCircuit: true } : next(s, c); }`)}`);
+  return import('../library/use-unsaved.ts');
+}
+
 test('Stay and Leave answer the question, and so does another alert that takes its place: that one means stay', async () => {
-  // Node cannot load react-native, so a loader hands use-unsaved.ts an Alert that only writes down what it was given.
-  type Button = { text: string; onPress: () => void };
-  const alerts: { buttons: Button[]; options?: { onDismiss?: () => void } }[] = [];
-  (globalThis as { leaveAlert?: unknown }).leaveAlert = { alert: (_t: string, _m: string, buttons: Button[], options?: { onDismiss?: () => void }) => void alerts.push({ buttons, options }) };
-  const stand = 'data:text/javascript,export const Alert = globalThis.leaveAlert;';
-  register(`data:text/javascript,${encodeURIComponent(`export async function resolve(s, c, next) { return s === 'react-native' ? { url: ${JSON.stringify(stand)}, shortCircuit: true } : next(s, c); }`)}`);
-  const { askLeave } = await import('../library/use-unsaved.ts');
+  const { askLeave } = await onPhone();
   const answers = ['Stay', 'Leave', null].map((tap, i) => {
     const answer = askLeave('Leave?', 'x');
-    const { buttons, options } = alerts[i]!;
+    const { buttons, options } = phone.alerts[i]!;
     if (tap === null) options?.onDismiss?.();
     else buttons.find((b) => b.text === tap)!.onPress();
     return Promise.race([answer, tick().then(() => 'still open')]);
   });
   assert.deepEqual(await Promise.all(answers), [false, true, false]);
+});
+
+test("Android's Back and the header's Back ask with the words a link gets, and only while something typed would be lost", async () => {
+  const { goBack, useUnsaved } = await onPhone();
+  const press = () => [...phone.back].reverse().some((handler) => handler());
+  const tap = async (label: string) => {
+    phone.alerts.at(-1)!.buttons.find((b) => b.text === label)!.onPress();
+    await tick();
+  };
+  const redraw = (...args: Parameters<typeof useUnsaved>) => {
+    for (const stop of phone.cleanups.splice(0)) stop();
+    useUnsaved(...args);
+  };
+  phone.alerts.length = 0;
+
+  redraw(false, 'Leave this CV?', 'x');
+  assert.equal(press(), false, 'nothing typed: Android closes the screen as always');
+  goBack();
+  await tick();
+  assert.deepEqual([phone.alerts.length, phone.left], [0, ['back']]);
+
+  redraw(true, 'Leave this CV?', 'x');
+  assert.equal(press(), true);
+  assert.equal(press(), true, 'a second press waits for the same answer');
+  assert.deepEqual(phone.alerts.map((a) => a.title), ['Leave this CV?']);
+  await tap('Stay');
+  assert.deepEqual(phone.left, ['back']);
+  goBack();
+  await tap('Leave');
+  assert.deepEqual([phone.alerts.length, phone.left], [2, ['back', 'back']]);
+
+  phone.focused = false;
+  assert.equal(press(), false, 'another screen is on top of it: its text is safe');
+  phone.focused = true;
+
+  redraw(true, 'Leave this page?', 'x', false);
+  assert.equal(press(), false, 'changed, but nothing typed: only a link asks');
+  assert.equal(phone.alerts.length, 2);
+  redraw(false, '', '');
 });
 
 function editorPage(waitMs = 5) {
@@ -110,16 +190,26 @@ test('the screens that hold unsaved work say so while they are open', () => {
   assert.match(editor, /holdOpen\(async \(\) => \(isDrawing\(\) \? confirmLeave\(\) : reading\.current \|\| asker\.mayLeave\(\)\)\)/, 'a signature on the drawing field is not in the page yet');
   assert.match(read('app/cv/new.tsx'), /useUnsaved\(!!\(profile\.trim\(\) \|\| role\.trim\(\)\), /);
   assert.match(read('app/cv/[id].tsx'), /useUnsaved\(!!instruction\.trim\(\), /);
-  assert.match(read('app/scan/page.tsx'), /useUnsaved\(draft !== null, /);
-  assert.match(read('app/scan-text.tsx'), /useUnsaved\(state\.type === 'done' && !!state\.text, /, 'its photo is already deleted');
+  assert.match(read('app/scan/page.tsx'), /useUnsaved\(draft !== null, .*, false\);/, 'a crop or a filter is not typed: Back closes it as before');
+  assert.match(read('app/scan-text.tsx'), /useUnsaved\(state\.type === 'done' && !!state\.text, .*, typed\);/, 'its photo is already deleted');
   assert.match(read('app/scan/receipt.tsx'), /useUnsaved\(edited && phase\.kind === 'ready', /);
   assert.match(read('app/scan/receipt.tsx'), /const edit = [\s\S]{0,80}setEdited\(true\);/);
   assert.match(read('app/scan/receipt.tsx'), /setFields\(\{ amount: amountText\(amountMinor\)[^\n]*\n\s*setEdited\(false\);/, 'read again: the corrections are gone already');
   const memory = read('app/memory.tsx');
-  assert.match(memory, /useUnsaved\(text !== memory\.text \|\| health !== memory\.marked, /);
+  assert.match(memory, /const changed = text !== memory\.text \|\| health !== memory\.marked;\s*useUnsaved\(changed, /);
   assert.match(memory, /useUnsaved\(!!draft\.trim\(\), /);
   assert.match(memory, /useUnsaved\(!!text\.trim\(\), /);
   // The scanned pages themselves are on the phone after every photo and change, and Library offers to go on with them.
   assert.match(read('app/scan/review.tsx'), /useUnsaved\(title !== firstTitle, /);
   assert.match(read('app/scan/review.tsx'), /const commit = [\s\S]{0,120}saveSession\(next\)/);
+});
+
+test('no header closes a screen past that question, and a memory being edited asks before its sheet closes', () => {
+  for (const file of ['app/cv/new.tsx', 'app/cv/[id].tsx', 'app/memory.tsx', 'app/scan/receipt.tsx', 'app/scan-text.tsx']) {
+    const headers = read(file).match(/<Header [^\n]*onPress=\{[^\n]*/g) ?? [];
+    assert.ok(headers.length > 0, file);
+    for (const h of headers) assert.match(h, /onPress=\{goBack\}/, file);
+  }
+  assert.match(read('app/scan/review.tsx'), /'scan\/capture'\) \(replace \? router\.back : goBack\)\(\);/);
+  assert.match(read('app/memory.tsx'), /<Sheet visible title="Edit memory" doneLabel="Save" onClose=\{close\}/);
 });

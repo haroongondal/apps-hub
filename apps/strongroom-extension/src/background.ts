@@ -104,6 +104,10 @@ async function checkRecoveryBadge() {
 chrome.alarms.onAlarm.addListener(({ name }) => {
   // No `manual: true` here: the auto-lock alarm clears the session only, so autofill and sync keep answering from the device-held keys.
   if (name === 'auto-lock') void ready.then(() => service.handle({ type: 'lock' }));
+  if (name === 'pending') void ready.then(async () => {
+    if (!(await service.handle({ type: 'forgetExpired' }))) await chrome.alarms.clear('pending');
+    await refreshBadges();
+  });
   if (name === 'sync') void ready.then(() => service.handle({ type: 'syncNow' }).catch(() => {})).then(() => checkRecoveryBadge().catch(() => {}));
 });
 
@@ -114,12 +118,27 @@ async function badgeIfPending(tabId: number): Promise<Pending | null> {
   return pending;
 }
 
-chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.status === 'complete') void ready.then(() => badgeIfPending(tabId));
+/** One whose tab is closed is offered from every tab, so saving or forgetting one can change every tab's badge. null gives a tab the common badge back. */
+async function refreshBadges() {
+  const { tabs, closed } = (await service.handle({ type: 'waitingTabs' })) as { tabs: number[]; closed: boolean };
+  for (const { id } of await chrome.tabs.query({})) if (id !== undefined) await chrome.action.setBadgeText({ tabId: id, text: closed || tabs.includes(id) ? '1' : null }).catch(() => {});
+}
+chrome.tabs.onRemoved.addListener((tabId) => void ready.then(async () => (await service.handle({ type: 'tabClosed', tabId })) && (await refreshBadges())));
+
+// Tabs whose capture was offered on the page that is being left: the popup may have closed with it, so it is offered once more on the next page.
+const offerAgain = new Set<number>();
+const offer = async (tabId: number) => void ((await badgeIfPending(tabId)) && (await chrome.action.openPopup().catch(() => {})));
+
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status !== 'complete') return;
+  // The popup always speaks for the tab in front, so another tab gets only its badge.
+  void ready.then(() => (offerAgain.delete(tabId) && tab.active ? offer(tabId) : badgeIfPending(tabId)));
 });
 
-async function announceCapture(tabId: number) {
-  if (await badgeIfPending(tabId)) await chrome.action.openPopup().catch(() => {});
+// quiet: a strong password was just filled and the form isn't sent yet, so only the badge shows until it is.
+async function announceCapture(tabId: number, quiet: boolean) {
+  offerAgain.add(tabId);
+  await (quiet ? badgeIfPending(tabId) : offer(tabId));
 }
 
 async function dispatch(message: { type: string; tabId?: number } & Record<string, unknown>, sender: chrome.runtime.MessageSender): Promise<unknown> {
@@ -127,7 +146,7 @@ async function dispatch(message: { type: string; tabId?: number } & Record<strin
   const fromPage = !sender.url?.startsWith(chrome.runtime.getURL(''));
   const tabId = sender.tab?.id;
   if (sender.id !== chrome.runtime.id || (fromPage && (tabId === undefined || !sender.url))) throw new UserError("That request isn't allowed.");
-  const ctx: Ctx | undefined = fromPage ? { url: sender.url!, tabId: tabId! } : undefined;
+  const ctx: Ctx | undefined = fromPage ? { url: sender.url!, tabId: tabId!, incognito: sender.tab!.incognito } : undefined;
 
   // A result is accepted only from the extension's own fingerprint window and only for a check this worker started.
   if (message.type === 'fingerprintResult') {
@@ -142,8 +161,14 @@ async function dispatch(message: { type: string; tabId?: number } & Record<strin
     return null;
   }
   const data = await service.handle(message as Request, ctx);
-  if (message.type === 'capture' && fromPage) void announceCapture(tabId!);
-  if (message.type === 'resolvePending') await chrome.action.setBadgeText({ tabId: message.tabId, text: '' });
+  if (message.type === 'capture' && fromPage) {
+    void chrome.alarms.create('pending', { periodInMinutes: 1 }); // wipes it from memory once it has waited too long
+    void announceCapture(tabId!, message.suggested === true);
+  }
+  if (message.type === 'resolvePending') {
+    offerAgain.delete(message.tabId!);
+    await refreshBadges();
+  }
   return data;
 }
 

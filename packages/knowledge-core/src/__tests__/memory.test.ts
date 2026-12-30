@@ -97,6 +97,16 @@ test('a memory about health is known by many words, in English, Roman Urdu and U
   for (const t of ['pay the bill', 'where is my doctorate', 'pilot training', 'the illustration', 'sugarcane field report', 'Dawat at Ali on Friday', 'dawat-e-walima', 'dawaton ka mausam', 'دعوت جمعہ کو ہے', 'disable the alarm', 'I live in Lahore', 'My sister is Sara', 'Karachi ka daura', 'لاہور کا دورہ', 'dil ka haal']) assert.ok(!isHealthText(t), t);
 });
 
+const VITAMINS = ['I take a test zebra vitamin', 'my Vitamins', 'multivitamin at breakfast', 'multi-vitamins', 'B12 every week', 'takes a supplement', 'iron supplements', 'omega-3 with dinner', 'fish oil', 'calcium and zinc', 'on folic acid', 'melatonin at night', 'probiotics', 'ammi ispaghol leti hain', 'roz ek goli leta hoon', 'taqat ki goliyan', 'vitaman D khata hoon', 'وٹامن ڈی لیتا ہوں', 'وٹامنز', 'ملٹی وٹامن', 'کیلشیم کی گولی', 'روز دو گولیاں', 'سپلیمنٹ لیتی ہوں', 'مچھلی کا تیل'];
+test('vitamins, supplements and tablets by any name mark a memory, and a question about them alone still lets no health out', async () => {
+  for (const t of VITAMINS) assert.ok(isHealthText(t), t);
+  for (const t of ['the supplementary budget passed', 'olive oil in the kitchen', 'my watch is an Omega', 'Goliath won', 'زیتون کا تیل', 'گول میز']) assert.ok(!isHealthText(t), t);
+  for (const q of ['which vitamin did I buy', 'price of omega 3', 'who sells supplements', 'where is the fish oil', 'goli kahan hai', 'وٹامن کہاں سے ملے گا']) assert.ok(!asksHealth(q), q);
+  const { told } = await known('I take a test zebra vitamin', 'I like zebras');
+  assert.equal(await told('what about the zebra'), 'I like zebras.');
+  assert.match(await told('which zebra medicine do I take'), /vitamin/);
+});
+
 test('a question counts as one about health only by a clear word, whole', () => {
   for (const q of ['is Sara ill', 'which medicine am I allergic to', 'what is my blood group', 'dawai kab leni hai', 'meri tabiyat', 'امی کی دوا کون سی ہے', 'when is my next doctor visit', 'what illnesses do I have', 'do I have diabetes']) assert.ok(asksHealth(q), q);
   for (const q of ['how do I disable the alarm', 'dawat kab hai', 'which tablet did I buy', 'where is the sugar', 'what is the weight of the parcel', 'operation hours of the depot', 'how is the engine heart', "I'll be late when", 'where is my doctorate']) assert.ok(!asksHealth(q), q);

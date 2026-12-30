@@ -8,6 +8,7 @@ import expo.modules.strongroomvault.core.Entry
 import expo.modules.strongroomvault.core.Matching
 import expo.modules.strongroomvault.core.Otp
 import expo.modules.strongroomvault.core.PassFormat
+import expo.modules.strongroomvault.core.SignUps
 import expo.modules.strongroomvault.core.parseExpiry
 import expo.modules.strongroomvault.core.Site
 
@@ -33,7 +34,7 @@ internal object EntryInput {
         else -> (stored as? Entry.Login)?.totp
       }
       if (totp != null && Otp.parse(totp) == null) throw CodedException("BAD_TOTP", "That authenticator code QR isn't valid. Scan it again.", null)
-      Entry.Login(
+      SignUps.settled(Entry.Login(
         name = input.text("name"),
         username = input.text("username"),
         password = input.text("password"),
@@ -45,7 +46,7 @@ internal object EntryInput {
         note = input.text("note"),
         updatedAt = 0,
         totp = totp,
-      )
+      ))
     }
     "card" -> Entry.Card(
       name = input.text("name"),

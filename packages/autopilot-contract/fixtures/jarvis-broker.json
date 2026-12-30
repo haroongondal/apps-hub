@@ -1,0 +1,30 @@
+{
+  "about": "What Deputy answers Jarvis (AI hub) about the owner's stock broker account: the newest reading of its account page, and nothing else. Deputy's provider test and AI hub's tests both read this file. Every amount is made up.",
+  "broker_reading": {
+    "authority": "com.haroon.deputy.applink",
+    "path": "broker_reading",
+    "columns": ["kind", "n", "name", "amount", "read_at"],
+    "maxRows": 10,
+    "rules": [
+      "Rows go to com.haroon.aihub alone (the calling uid holds exactly that package). Any other app gets an empty cursor.",
+      "First row 'looked': n is how many figures follow and read_at the time of the look (epoch ms). Without a reading n is 0, read_at is null and no other row follows.",
+      "The owner's switch is off (as it starts): one row 'off' and no other.",
+      "broker_reading/0 answers about the switch alone, before the fingerprint: 'off', or 'looked' with n 0 and no time, whether there is a reading or not.",
+      "One row 'figure' for each name that had one clear amount on the screen, in the order of names. A name without one is not in the list; the reader never works one out.",
+      "amount is the text that stood there: digits with their commas and decimals, a minus in front of a loss the page showed with a minus or in brackets. No currency, no percent.",
+      "Total Loss and Total Profit are one line of the page: never both.",
+      "Never part of an answer: if a read fails, the cursor is empty.",
+      "No share, quantity, price, account number or name, ever. AI hub sends none of these rows to an AI."
+    ],
+    "names": ["Ledger Balance", "Liquidity Total", "Account Worth", "Free Cash", "Portfolio Holdings", "Total Loss", "Total Profit", "Investment Value", "Current Value", "Realised P/L"],
+    "example": {
+      "rows": [
+        {"kind": "looked", "n": 4, "name": null, "amount": null, "read_at": 1798707600000},
+        {"kind": "figure", "n": 1, "name": "Ledger Balance", "amount": "1,000.50", "read_at": null},
+        {"kind": "figure", "n": 2, "name": "Account Worth", "amount": "23,456.00", "read_at": null},
+        {"kind": "figure", "n": 3, "name": "Total Loss", "amount": "-789.10", "read_at": null},
+        {"kind": "figure", "n": 4, "name": "Realised P/L", "amount": "0.00", "read_at": null}
+      ]
+    }
+  }
+}

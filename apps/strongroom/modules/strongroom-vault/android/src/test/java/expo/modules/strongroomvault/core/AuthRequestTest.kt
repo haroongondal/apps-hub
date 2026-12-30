@@ -14,7 +14,7 @@ class AuthRequestTest {
 
   @Test fun extrasRoundTrip() {
     for (r in listOf(app, appWithDomain, web)) {
-      for (req in listOf(AuthRequest("fill", "entry-1", r, "Bank"), AuthRequest("pick", null, r, "Bank"), AuthRequest("cards", null, r, ""))) {
+      for (req in listOf(AuthRequest("fill", "entry-1", r, "Bank"), AuthRequest("pick", null, r, "Bank"), AuthRequest("cards", null, r, ""), AuthRequest("suggest", null, r, "bank.com"))) {
         assertEquals(req, AuthRequest.parse(req.extras()::get))
       }
     }
@@ -57,7 +57,7 @@ class AuthRequestTest {
     assertNull(AuthRequest.parse((good + ("strongroom.mode" to "delete"))::get))
     assertNull(AuthRequest.parse((good + ("strongroom.mode" to "FILL"))::get))
     assertNull(AuthRequest.parse((good - "strongroom.entryId")::get))
-    for (mode in listOf("pick", "cards")) {
+    for (mode in listOf("pick", "cards", "suggest")) {
       assertNull(mode, AuthRequest.parse((good + ("strongroom.mode" to mode))::get))
     }
   }

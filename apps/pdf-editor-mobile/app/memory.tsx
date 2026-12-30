@@ -1,6 +1,6 @@
 import { isHealthText, MAX_OPEN, Memories, Questions, type Memory, type Question, type Reply } from '@apps-hub/knowledge-core';
 import { Button, Field, Group, Header, Notice, RecordMenu, Row, Screen, Sheet, space, Switch, Text, UndoBar, useDeferredDelete } from '@apps-hub/ui';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 
@@ -8,7 +8,7 @@ import { IconButton } from '../src/library/icon-button';
 import { acceptResult, nextRequestId } from '../src/library/read-order';
 import { flushOnLeave, removalsDone, trackRemoval } from '../src/library/remove-items';
 import { errorMessage } from '../src/library/use-library';
-import { useUnsaved } from '../src/library/use-unsaved';
+import { askLeave, goBack, useUnsaved } from '../src/library/use-unsaved';
 import { heldNotes, MEMORY_LEAVES, readForFacts } from '../src/nexus/consent-copy';
 import { memoryDetail } from '../src/nexus/labels';
 import { openCitation } from '../src/nexus/open-citation';
@@ -23,7 +23,11 @@ function EditMemory({ memory, onClose, onSaved }: { memory: Memory; onClose: () 
   // null: the words decide, until the owner or a reading has set it.
   const [health, setHealth] = useState<boolean | null>(memory.marked);
   const [error, setError] = useState<string | null>(null);
-  useUnsaved(text !== memory.text || health !== memory.marked, 'Leave this memory?', 'Your changes to it are not saved and will be lost.');
+  const words = ['Leave this memory?', 'Your changes to it are not saved and will be lost.'] as const;
+  const changed = text !== memory.text || health !== memory.marked;
+  useUnsaved(changed, ...words);
+  // Android's Back and a tap beside the sheet both close it.
+  const close = () => (changed ? void askLeave(...words).then((yes) => yes && onClose()) : onClose());
   const save = async () => {
     try {
       await (await memories()).edit(memory.id, text, health);
@@ -33,7 +37,7 @@ function EditMemory({ memory, onClose, onSaved }: { memory: Memory; onClose: () 
     }
   };
   return (
-    <Sheet visible title="Edit memory" doneLabel="Save" onClose={onClose} onDone={() => void save()}>
+    <Sheet visible title="Edit memory" doneLabel="Save" onClose={close} onDone={() => void save()}>
       <Field label="What Nexus should know" value={text} onChangeText={setText} multiline maxLength={MAX} textAlignVertical="top" style={{ minHeight: 96, maxHeight: 240 }} error={error ?? undefined} />
       <Row
         title="About health"
@@ -214,7 +218,7 @@ export default function MemoryScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen scroll>
-        <Header title="What Nexus knows" trailing={<IconButton icon="close" label="Close" onPress={() => router.back()} />} />
+        <Header title="What Nexus knows" trailing={<IconButton icon="close" label="Close" onPress={goBack} />} />
         <Text tone="muted">{MEMORY_LEAVES}</Text>
         {error ? <Notice tone="danger" action={<Button label="Try again" size="sm" variant="secondary" onPress={() => void load()} />}>{`Could not read what Nexus knows. ${error}`}</Notice> : null}
         {questions.length ? <QuestionCard key={questions[0].key} question={questions[0]} more={questions.length - 1} onReply={(r) => settle((q) => q.answer(questions[0].key, r))} onSkip={() => settle((q) => q.skip(questions[0].key))} onStop={() => settle((q) => q.setOn(false))} /> : null}

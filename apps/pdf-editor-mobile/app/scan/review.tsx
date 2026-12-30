@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image as RNImage, Keyboard, Pressable, ScrollView, View } from 'react-native';
 
 import { errorMessage } from '../../src/library/use-library';
-import { useUnsaved } from '../../src/library/use-unsaved';
+import { goBack, useUnsaved } from '../../src/library/use-unsaved';
 import { IconButton } from '../../src/library/icon-button';
 import { previewName, sheetChoice } from '../../src/scan/capture-rules';
 import { CropEditor } from '../../src/scan/crop-editor';
@@ -67,7 +67,7 @@ export default function ReviewScreen() {
 
   const toCamera = (replace: boolean) => {
     const { routes, index } = navigation.getState() ?? { routes: [], index: 0 };
-    if (routes[index - 1]?.name === 'scan/capture') router.back();
+    if (routes[index - 1]?.name === 'scan/capture') (replace ? router.back : goBack)();
     else if (replace) router.replace('/scan/capture');
     else router.push('/scan/capture');
   };

@@ -1,12 +1,11 @@
 import { Button, Empty, Field, Group, Header, Notice, Pill, Row, Screen, Sheet, space, Text } from '@apps-hub/ui';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, View } from 'react-native';
 import TextOcr, { allText, OCR_LANGUAGES, type OcrLanguage } from 'text-ocr';
 
-import { useUnsaved } from '../src/library/use-unsaved';
+import { goBack, useUnsaved } from '../src/library/use-unsaved';
 import { loadOcrLanguage, saveOcrLanguage } from '../src/scan/ocr-language';
 
 type State =
@@ -19,7 +18,8 @@ type State =
 // A quick text grab: nothing is saved, and the photo is deleted once it has been read.
 export default function ScanTextScreen() {
   const [state, setState] = useState<State>({ type: 'idle' });
-  useUnsaved(state.type === 'done' && !!state.text, 'Leave this text?', 'The scanned text is not saved, and its photo is already deleted. The text will be lost.');
+  const [typed, setTyped] = useState(false); // corrected here and not copied since
+  useUnsaved(state.type === 'done' && !!state.text, 'Leave this text?', 'The scanned text is not saved, and its photo is already deleted. The text will be lost.', typed);
   const [copied, setCopied] = useState(false);
   const [lang, setLang] = useState<OcrLanguage>(loadOcrLanguage);
   const langRef = useRef(lang); // scan() is memoised once, so it reads the choice from here
@@ -41,6 +41,7 @@ export default function ScanTextScreen() {
       setState({ type: 'reading' });
       const result = await TextOcr.recognizeFile(uri, langRef.current);
       setState({ type: 'done', text: allText(result.lines) });
+      setTyped(false);
     } catch (err) {
       setState({ type: 'error', message: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -58,6 +59,7 @@ export default function ScanTextScreen() {
     try {
       await TextOcr.copy(text);
       setCopied(true);
+      setTyped(false);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 2000);
     } catch (err) {
@@ -77,7 +79,7 @@ export default function ScanTextScreen() {
 
   return (
     <Screen scroll>
-      <Header title="Scan text" subtitle="Take a photo of some text, then copy it." trailing={<Button label="Done" size="sm" variant="ghost" onPress={() => router.back()} />} />
+      <Header title="Scan text" subtitle="Take a photo of some text, then copy it." trailing={<Button label="Done" size="sm" variant="ghost" onPress={goBack} />} />
       <Group>
         <Row title="Language of the text" subtitle={chosen.label} trailing={<Button label="Change" size="sm" variant="secondary" onPress={() => setPicking(true)} />} />
       </Group>
@@ -127,7 +129,10 @@ export default function ScanTextScreen() {
             label="Scanned text"
             hint="Touch and hold to select part of it, or fix a mistake first."
             value={state.text}
-            onChangeText={(text) => setState({ type: 'done', text })}
+            onChangeText={(text) => {
+              setState({ type: 'done', text });
+              setTyped(true);
+            }}
             multiline
             autoCorrect={false}
             style={{ minHeight: 240, paddingTop: space.md, textAlignVertical: 'top' }}

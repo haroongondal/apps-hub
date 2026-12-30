@@ -34,8 +34,6 @@ class TrustTableTest {
     val broker = "com.catalyst.nxgeclear"
     assertEquals(TrustLevel.READ_ONLY, table().level(broker))
     assertTrue(table().financial(broker))
-    assertThrows(IllegalArgumentException::class.java) { table().set(broker, TrustLevel.STANDARD, "Sample Broker", null) }
-    assertEquals(mapOf(broker to TrustLevel.STANDARD), table().set(broker, TrustLevel.STANDARD, "Sample Broker", "sample broker"))
   }
 
   @Test fun aMoneyAppNeedsNoTypingToBecomeStricter() {

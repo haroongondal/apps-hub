@@ -16,7 +16,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 
-/** Deputy's read-only shares for its signed sibling apps: `health` always, `waiting` and `runs` only while the owner's switch is on. */
+/** Deputy's read-only shares for its signed sibling apps: `health` always; `waiting`, `runs` (Nexus alone) and `broker_reading` (AI hub alone) only while the owner's switch is on. */
 class DeputyLinkProvider : ContentProvider() {
   override fun onCreate() = true
 
@@ -29,6 +29,12 @@ class DeputyLinkProvider : ContentProvider() {
       listOf("health") -> cursor(LinkRows.HEALTH_COLUMNS, listOf(health(c)))
       listOf("waiting") -> cursor(LinkRows.WAITING_COLUMNS, if (OwnerStore.linkShares(c)["waiting"] == true) waiting(c) else emptyList())
       listOf("runs") -> cursor(LinkRows.RUNS_COLUMNS, if (OwnerStore.linkShares(c)["runs"] == true && LinkRows.runsReader(callerPackages)) runs(c) else emptyList())
+      // Asked before AI hub's fingerprint: whether the switch is on, never a figure.
+      listOf(LinkRows.BROKER_PATH, "0") -> cursor(LinkRows.BROKER_COLUMNS, if (LinkRows.brokerReader(callerPackages)) LinkRows.broker(OwnerStore.linkShares(c)["broker"] == true, null) else emptyList())
+      listOf(LinkRows.BROKER_PATH) -> cursor(
+        LinkRows.BROKER_COLUMNS,
+        if (LinkRows.brokerReader(callerPackages)) LinkRows.broker(OwnerStore.linkShares(c)["broker"] == true, OwnerStore.broker(c).get()) else emptyList(),
+      )
       else -> throw IllegalArgumentException("Unknown share")
     }
   }

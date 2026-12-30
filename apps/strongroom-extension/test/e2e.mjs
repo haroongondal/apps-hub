@@ -70,7 +70,7 @@ const launchWith = async (ext, dir) => {
 };
 const launch = () => launchWith(EXT, profile);
 
-const menuShown = (page) => page.evaluate(() => document.documentElement.lastElementChild?.style?.zIndex === '2147483647');
+const menuShown = (page) => page.evaluate(() => document.querySelector('html > div') !== null);
 const errors = [];
 
 const until = async (what, fn, tries = 40) => {
@@ -482,12 +482,17 @@ try {
   await page.goto(GOOD);
   await page.locator('#u').click();
   await page.waitForTimeout(1500);
-  await page.evaluate(() => { document.documentElement.lastElementChild.style.opacity = '0'; });
+  await page.evaluate(() => {
+    const cover = Object.assign(document.createElement('p'), { popover: 'manual' });
+    cover.style.cssText = 'inset:0;width:100%;height:100%;border:0;pointer-events:none';
+    document.body.append(cover);
+    cover.showPopover();
+  });
   await page.waitForTimeout(500);
   const hiddenBox = await page.locator('#u').boundingBox();
   await page.mouse.click(hiddenBox.x + 30, hiddenBox.y + hiddenBox.height + 18);
   await page.waitForTimeout(800);
-  check('a page that hides the menu cannot get it clicked into filling', (await page.inputValue('#u')) === '' && (await page.inputValue('#p')) === '');
+  check('a page that covers the menu cannot get it clicked into filling', (await page.inputValue('#u')) === '' && (await page.inputValue('#p')) === '');
 
   const other = await ctx.newPage();
   await other.goto(OTHER);
@@ -499,7 +504,8 @@ try {
   await other.locator('#p').fill('brand-new-pass-1');
   await Promise.all([other.waitForURL('**/welcome'), other.locator('#go').click()]);
   await other.waitForTimeout(800);
-  const pendingKeys = await sw.evaluate(async () => Object.keys(JSON.parse((await chrome.storage.session.get('pending')).pending ?? '{}')));
+  const waitingTabs = () => sw.evaluate(async () => Object.values(JSON.parse((await chrome.storage.session.get('pending')).pending ?? '{}')).map((w) => w.tabId));
+  const pendingKeys = await waitingTabs();
   check('the submitted sign-in is waiting in session memory', pendingKeys.length === 1, JSON.stringify(pendingKeys));
   const tabId = Number(pendingKeys[0]);
   let badge = '';
@@ -526,7 +532,7 @@ try {
   await page.locator('#p').fill('rotated-pass-2');
   await Promise.all([page.waitForURL('**/welcome'), page.locator('#go').click()]);
   await page.waitForTimeout(800);
-  const pendingNow = await sw.evaluate(async () => Object.keys(JSON.parse((await chrome.storage.session.get('pending')).pending ?? '{}')));
+  const pendingNow = await waitingTabs();
   const pageTabId = Number(pendingNow[0]);
   const update = await send({ type: 'pending', tabId: pageTabId });
   check('a changed password for a saved login is offered as an update', pendingNow.length === 1 && update.ok && update.data.intent === 'update' && update.data.name === 'Local test', JSON.stringify(update));
@@ -718,6 +724,9 @@ try {
   await otpPage.locator('#otp').click();
   await otpPage.waitForTimeout(1_500);
   check('the code menu opens on a detected code field', await menuShown(otpPage));
+  const offered = (await (await ctx.newCDPSession(otpPage)).send('Accessibility.getFullAXTree')).nodes.filter((n) => n.role?.value === 'button').map((n) => n.name?.value);
+  check('the menu names the login and shows no code before it is picked', offered.includes('Use code · OTP test') && !offered.some((name) => /\d{3}/.test(name)), offered.join());
+  check('and the page cannot search it', !(await otpPage.evaluate(() => ['Use code', 'OTP test', ...'0123456789'].some((words) => find(words, false, false, true)))));
   const otpMenuBox = await otpPage.locator('#otp').boundingBox();
   const beforePick = Math.floor(Date.now() / 1000);
   await otpPage.mouse.click(otpMenuBox.x + 30, otpMenuBox.y + otpMenuBox.height + 18);

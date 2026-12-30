@@ -29,7 +29,9 @@ class FormDetectorTest {
     hintText: String? = null,
     webDomain: String? = null,
     maxLength: Int? = null,
-  ) = FieldNode(index, hints, inputType, htmlType, htmlAutocomplete, htmlName, idEntry, hintText, webDomain, null, maxLength)
+    labels: String? = null,
+    guess: String? = null,
+  ) = FieldNode(index, hints, inputType, htmlType, htmlAutocomplete, htmlName, idEntry, hintText, webDomain, null, maxLength, labels, guess)
 
   private fun form(username: Int? = null, password: Int? = null, newPassword: Int? = null, card: CardFields? = null, otp: List<Int> = emptyList()) =
     DetectedForm(username, password, newPassword, card, otp)
@@ -151,9 +153,123 @@ class FormDetectorTest {
     assertEquals(form(), FormDetector.detect(listOf(node(0, idEntry = "passport_number"))))
   }
 
-  @Test fun theFirstPasswordFieldIsTheTarget() {
+  // A sign-up form that marks nothing. The first box stays the password too, so a saved login still fills it if this was a sign-in after all.
+  @Test fun twoUnmarkedPasswordBoxesAreANewPasswordAndItsRepeat() {
     val nodes = listOf(node(0, inputType = textEmail), node(1, inputType = textPassword), node(2, inputType = textPassword))
-    assertEquals(form(username = 0, password = 1), FormDetector.detect(nodes))
+    assertEquals(DetectedForm(0, 1, 1, null, confirm = listOf(2)), FormDetector.detect(nodes))
+  }
+
+  @Test fun threeUnmarkedPasswordBoxesAreTheCurrentOneTheNewOneAndItsRepeat() {
+    val nodes = listOf(node(0, inputType = textEmail)) + (1..3).map { node(it, inputType = textPassword) }
+    assertEquals(DetectedForm(0, 1, 2, null, confirm = listOf(3)), FormDetector.detect(nodes))
+  }
+
+  // A saved password typed into the repeat box would be wrong whatever the form is.
+  @Test fun anUnmarkedRepeatOfAMarkedNewPasswordIsNotThePassword() {
+    val nodes = listOf(node(0, inputType = textEmail), node(1, hints = listOf("new-password"), htmlType = "password"), node(2, htmlType = "password", labels = "Repeat password"))
+    assertEquals(DetectedForm(0, null, 1, null, confirm = listOf(2)), FormDetector.detect(nodes))
+  }
+
+  @Test fun aPasswordBoxInAnotherFrameIsNoRepeatAndDoesNotStopTheFill() {
+    val nodes = listOf(node(0, htmlType = "email", webDomain = "bank.com"), node(1, htmlType = "password", webDomain = "bank.com"), node(2, htmlType = "password", webDomain = "widget.example"))
+    val f = FormDetector.detect(nodes)
+    assertEquals(form(username = 0, password = 1), f)
+    assertTrue(FormDetector.allTargetsInDomain(nodes, f, "bank.com"))
+  }
+
+  // A change form whose current password is shown, or is a text box by its words: beside new-password boxes it is the current one, never a username.
+  @Test fun aShownCurrentPasswordIsNeverTheUsername() {
+    val new = listOf(node(2, inputType = textPassword), node(3, inputType = textPassword))
+    val shown = listOf(
+      node(1, inputType = textVisiblePassword),
+      node(1, idEntry = "current_password"),
+      node(1, htmlType = "text", htmlName = "oldpw", labels = "Old password"),
+      node(1, htmlType = "text", labels = "Current"),
+      node(1, hintText = "Password"),
+      node(1, idEntry = "login_password"),
+      node(1, htmlType = "text", labels = "Your existing login"),
+    )
+    for (current in shown) {
+      val typed = current.inputType == textVisiblePassword
+      val change = DetectedForm(null, 1.takeIf { typed }, 2, null, confirm = listOf(3), current = 1.takeIf { !typed })
+      assertEquals("$current", change, FormDetector.detect(listOf(current) + new))
+      assertEquals("$current", change.copy(username = 0), FormDetector.detect(listOf(node(0, inputType = textEmail), current) + new))
+    }
+    val marked = listOf(node(1, inputType = textVisiblePassword), node(2, hints = listOf("newPassword")), node(3, hints = listOf("newPassword")))
+    assertEquals(DetectedForm(null, 1, 2, null, confirm = listOf(3)), FormDetector.detect(marked))
+  }
+
+  // The same shown password where no box is told to be a new one, because the second only says "Password": it was saved, and listed, as the username.
+  @Test fun aBoxThatSaysPasswordIsNeverTheUsername() {
+    val masked = node(2, inputType = textPassword, labels = "Password")
+    for (words in listOf("Current password", "Old password", "Password", "Your password")) {
+      for (shown in listOf(node(1, inputType = textVisiblePassword, labels = words), node(1, htmlType = "text", labels = words), node(1, hintText = words))) {
+        assertEquals("$shown", form(password = 2), FormDetector.detect(listOf(shown, masked)))
+        assertEquals("$shown", form(username = 0, password = 2), FormDetector.detect(listOf(node(0, inputType = textEmail), shown, masked)))
+      }
+    }
+    // The page's own word, an address keyboard and a name that only holds the letters are still a username.
+    for (user in listOf(node(1, hints = listOf("username"), labels = "Not your password"), node(1, inputType = textEmail, labels = "Not your password"), node(1, inputType = textVisiblePassword, labels = "Compass ID"))) {
+      assertEquals("$user", form(username = 1, password = 2), FormDetector.detect(listOf(user, masked)))
+    }
+  }
+
+  // "Current employer" is a question of its own: it took the email's place and got the saved password.
+  @Test fun currentAndOldCountOnlyWithAPasswordOrAlone() {
+    val new = listOf(node(2, inputType = textPassword), node(3, inputType = textPassword))
+    for (words in listOf("Current employer", "Old address", "Existing customer number", "Previous school")) {
+      for (question in listOf(node(0, htmlType = "text", labels = words), node(0, idEntry = words.replace(' ', '_').lowercase()), node(0, hintText = words))) {
+        assertEquals("$question", DetectedForm(1, 2, 2, null, confirm = listOf(3)), FormDetector.detect(listOf(question, node(1, inputType = textEmail)) + new))
+      }
+    }
+    for (alone in listOf("Current", "Old:", "Current\nfield-3")) {
+      assertNull(alone, FormDetector.detect(listOf(node(1, htmlType = "text", labels = alone)) + new).username)
+    }
+  }
+
+  // A saved password goes into real password boxes only. A text box that says it is the current one is read when the form is saved, to tell which login changes.
+  @Test fun aPasswordIsNeverFilledIntoATextBoxOfANewPasswordForm() {
+    val new = listOf(node(2, hints = listOf("new-password"), htmlType = "password"), node(3, hints = listOf("new-password"), htmlType = "password"))
+    for (text in listOf(node(1, htmlType = "text", htmlName = "password_hint"), node(4, htmlType = "text", htmlName = "password_hint"), node(1, htmlType = "text", labels = "Current password"))) {
+      assertNull("$text", FormDetector.detect(listOf(text) + new).password)
+    }
+    val change = FormDetector.detect(listOf(node(1, htmlType = "text", labels = "Current password")) + new)
+    val typed = Submitted.of(change, listOf(null, "made-up-old", "made-up-new", "made-up-new"))!!
+    assertEquals(listOf("", "made-up-new", "made-up-old"), listOf(typed.username, typed.password, typed.current))
+    assertEquals(listOf(1), Submitted.beside(change))
+    assertEquals(1, FormDetector.detect(listOf(node(1, inputType = textVisiblePassword)) + new).password)
+    val hint = node(1, htmlType = "text", htmlName = "password_hint")
+    for (rest in listOf(new, listOf(node(2, htmlType = "password"), node(3, htmlType = "password")))) {
+      assertEquals(DetectedForm(null, 0, 2, null, confirm = listOf(3)), FormDetector.detect(listOf(node(0, htmlType = "password"), hint) + rest))
+    }
+  }
+
+  // A sign-up whose name box only switches autocorrect off says so in its words; and a sign-in is read as before.
+  @Test fun aNameBoxWithAutocorrectOffIsStillTheUsername() {
+    val name = node(0, inputType = textVisiblePassword, idEntry = "username")
+    assertEquals(DetectedForm(0, 1, 1, null, confirm = listOf(2)), FormDetector.detect(listOf(name, node(1, inputType = textPassword), node(2, inputType = textPassword))))
+    assertEquals(form(username = 0, password = 1), FormDetector.detect(listOf(node(0, inputType = textVisiblePassword), node(1, inputType = textPassword))))
+  }
+
+  // A name box with autocorrect off and a PIN box are password boxes only by their keyboard.
+  @Test fun onlyMaskedBoxesPairUp() {
+    assertEquals(form(username = 0, password = 1), FormDetector.detect(listOf(node(0, inputType = textVisiblePassword), node(1, inputType = textPassword))))
+    assertEquals(form(username = 0, password = 1), FormDetector.detect(listOf(node(0, inputType = numberPassword), node(1, inputType = textPassword))))
+  }
+
+  // Chrome says what it takes each box for, which is all there is to go by on a sign-up form with one unmarked box. A guess: saved logins still fill it.
+  @Test fun chromesOwnGuessMarksANewPassword() {
+    for (g in listOf("ACCOUNT_CREATION_PASSWORD", "NEW_PASSWORD", "PROBABLY_NEW_PASSWORD")) {
+      assertEquals(g, form(username = 0, password = 1, newPassword = 1), FormDetector.detect(listOf(node(0, htmlType = "email"), node(1, htmlType = "password", guess = g))))
+    }
+    for (g in listOf("PASSWORD", "NOT_NEW_PASSWORD", "NOT_ACCOUNT_CREATION_PASSWORD", "UNKNOWN_TYPE", "HTML_TYPE_UNSPECIFIED", "")) {
+      assertEquals(g, form(username = 0, password = 1), FormDetector.detect(listOf(node(0, htmlType = "email"), node(1, htmlType = "password", guess = g))))
+    }
+    val pair = listOf(node(0, htmlType = "password", guess = "ACCOUNT_CREATION_PASSWORD"), node(1, htmlType = "password", guess = "CONFIRMATION_PASSWORD"))
+    assertEquals(DetectedForm(null, 0, 0, null, confirm = listOf(1)), FormDetector.detect(pair))
+    // The page's own word wins, and a guess never makes a password box of another field.
+    assertEquals(form(password = 0), FormDetector.detect(listOf(node(0, hints = listOf("current-password"), htmlType = "password", guess = "NEW_PASSWORD"))))
+    assertEquals(form(), FormDetector.detect(listOf(node(0, htmlType = "text", guess = "NEW_PASSWORD"))))
   }
 
   @Test fun nodesAreReadInIndexOrder() {
@@ -200,6 +316,23 @@ class FormDetectorTest {
       node(3, hints = listOf("cc-csc"), htmlType = "text"),
     )
     assertEquals(form(card = card(number = 1, holder = 0, expDate = 2, cvc = 3)), FormDetector.detect(nodes))
+  }
+
+  // The same page in Chrome: every token arrives as a hint. "new-password" was not among the known ones, so Chrome never got a suggestion.
+  @Test fun signUpFieldsFromChromeAutocompleteHints() {
+    val signUp = listOf(
+      node(0, hints = listOf("email"), inputType = 0, htmlType = "text", htmlName = "contact"),
+      node(1, inputType = 0, htmlType = "tel", htmlName = "phone"),
+      node(2, hints = listOf("section-a", "new-password"), inputType = 0, htmlType = "password"),
+      node(3, hints = listOf("New-Password"), inputType = 0, htmlType = "password"),
+    )
+    assertEquals(DetectedForm(0, null, 2, null, confirm = listOf(3)), FormDetector.detect(signUp))
+    val change = listOf(
+      node(0, hints = listOf("username"), inputType = 0, htmlType = "text"),
+      node(1, hints = listOf("current-password", "webauthn"), inputType = 0, htmlType = "password"),
+      node(2, hints = listOf("new-password"), inputType = 0, htmlType = "password"),
+    )
+    assertEquals(form(username = 0, password = 1, newPassword = 2), FormDetector.detect(change))
   }
 
   @Test fun aLoneHolderNameIsNotACardForm() {

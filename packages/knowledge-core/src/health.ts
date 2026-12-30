@@ -25,13 +25,15 @@ const SIGNS = new Set(
     hernia dementia alzheimer alzheimers parkinson parkinsons tumor tumour biopsy chemo chemotherapy dialysis transplant heart kidney kidneys liver lungs operation operated mri xray ultrasound ecg lab
     therapy therapist counselling psychiatrist psychologist mental anxiety panic suicidal suicide addiction addicted alcoholic rehab
     wheelchair deaf blind miscarriage abortion ivf fertility menopause contraceptive contraception patient patients treatment
-    dard khansi shugar mirgi zakhm hamla yarqan dama faalij falij
-    درد کھانسی مرگی فالج زخم حمل حاملہ یرقان ہیپاٹائٹس ایڈز گردہ گردے جگر پریشر ٹیکہ ویکسین معذور ڈپریشن آپریشن`,
+    supplement supplements calcium zinc magnesium folic folate melatonin collagen b12 herbal homeopathic homeopathy
+    dard khansi shugar mirgi zakhm hamla yarqan dama faalij falij vitaman vitamen goli goliyan goliyaan ispaghol isabgol
+    درد کھانسی مرگی فالج زخم حمل حاملہ یرقان ہیپاٹائٹس ایڈز گردہ گردے جگر پریشر ٹیکہ ویکسین معذور ڈپریشن آپریشن
+    گولی گولیاں گولیوں سپلیمنٹ سپلیمنٹس کیلشیم زنک میگنیشیم اسپغول`,
   ),
 );
-const SIGN_START = ['allerg', 'asthma', 'cancer', 'diabet', 'diagnos', 'epilep', 'prescri', 'vaccin', 'pregnan', 'depress', 'antidepress', 'disabilit', 'disabled', 'bimar', 'beemar', 'medic', 'hospital', ...words('بیمار دوا')];
-// A heart attack. "Daura" alone is also a visit.
-const PHRASES = ['dil ka daura', 'dil ka dora', 'dil ke daure', 'دل کا دورہ', 'دل کے دورے'].map((p) => ` ${words(p).join(' ')} `);
+const SIGN_START = ['allerg', 'asthma', 'cancer', 'diabet', 'diagnos', 'epilep', 'prescri', 'vaccin', 'pregnan', 'depress', 'antidepress', 'disabilit', 'disabled', 'bimar', 'beemar', 'medic', 'hospital', 'vitamin', 'multivit', 'probiotic', ...words('بیمار دوا وٹامن')];
+// A heart attack, and supplements. "Daura" alone is also a visit, and "Omega" a watch.
+const PHRASES = ['dil ka daura', 'dil ka dora', 'dil ke daure', 'دل کا دورہ', 'دل کے دورے', 'omega 3', 'fish oil', 'machli ka tel', 'مچھلی کا تیل'].map((p) => ` ${words(p).join(' ')} `);
 const isMedicine = (w: string) => w.startsWith('dawa') && !w.startsWith('dawat'); // daway, dawae, dawaiyan; dawat is an invitation
 // How medicines are named: amoxicillin, atorvastatin, losartan, omeprazole, metformin.
 const DRUG = /(?:cillin|statin|sartan|prazole|formin|mycin|dipine|gliptin|oxetine|azepam|olol|pril|profen|triptan|thyroxine|butamol|cycline)$/;

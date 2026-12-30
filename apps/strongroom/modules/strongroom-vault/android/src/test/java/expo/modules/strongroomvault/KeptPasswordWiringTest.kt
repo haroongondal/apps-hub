@@ -30,8 +30,20 @@ class KeptPasswordWiringTest {
     val holder = source("android/VaultHolder.kt")
     assertTrue("Fixes.applySaves(get(context), saves, synchronized(fixesFile) { file(context, FIXES_FILE).readOrNull() })" in holder)
     assertTrue("a save kept while locked", "applySaves(context, plan.apply)" in holder.part("fun applyPending(", "fun passwordUnlock("))
-    assertTrue("a save while open", "VaultHolder.applySaves(this, listOf(save))" in source("android/StrongroomAutofillService.kt"))
+    assertTrue("a save while open", "applySaves(context, listOf(save))" in holder.part("fun keep(", "fun applyPending("))
+    assertTrue("VaultHolder.keep(this, save)" in source("android/StrongroomAutofillService.kt"))
     for (f in File("src/main/java").walk().filter { it.name.endsWith(".kt") && it.name != "Fixes.kt" }) assertFalse("${f.name} skips the list", "Saves.apply(" in f.readText().replace("Fixes.applySaves(", ""))
+  }
+
+  // Android offers no save on a page that holds only what we filled, so a suggestion that was filled but not kept would be lost.
+  @Test fun aSuggestionIsKeptBeforeItIsFilled() {
+    val respond = source("android/StrongroomAutofillService.kt").part("private fun respond(", "private fun save(")
+    assertTrue("a password made here is filled only if it is saved already", "if (new.username != null) Datasets.suggested(targets, new.password, shown) else Datasets.toMake(" in respond)
+    val taken = source("android/SuggestActivity.kt")
+    assertTrue(taken.indexOf("if (VaultHolder.keep(this, made))") in 0 until taken.indexOf("Datasets.suggested("))
+    assertEquals("one place fills it", 1, taken.split("setResult(RESULT_OK").size - 1)
+    val body = source("android/Datasets.kt").part("fun toMake(", "\n  }")
+    assertFalse("the password never travels in an intent", "password" in body)
   }
 
   @Test fun theExportCountsTheNewPasswordsItLacks() {

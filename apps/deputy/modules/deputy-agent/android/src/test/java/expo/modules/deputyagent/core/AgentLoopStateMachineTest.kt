@@ -128,6 +128,7 @@ class AgentLoopStateMachineTest {
       else -> false
     }
 
+    override suspend fun fresh(target: NodeRef) = current.fresh(target)
     override suspend fun perform(action: Action, target: NodeRef?): String {
       if (finished) violation("$action after the run finished")
       if (stopped) violation("$action after the owner stopped the run")

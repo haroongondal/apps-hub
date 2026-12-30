@@ -1,0 +1,28 @@
+{
+  "note": "Which password boxes of one form take a new password, so a suggestion fills them all. Kotlin (SignupBoxes.find) and TypeScript (newPasswordBoxes) read this file. autocomplete: the page's own tokens. text: the box's name, id, placeholder and label. new: the boxes, the new password first and then its repeat; empty when it is a sign-in or can't be told.",
+  "cases": [
+    { "why": "one box marked new", "boxes": [{ "autocomplete": "new-password", "text": "Password" }], "new": [0] },
+    { "why": "both boxes marked new", "boxes": [{ "autocomplete": "new-password", "text": "" }, { "autocomplete": "section-a NEW-PASSWORD", "text": "" }], "new": [0, 1] },
+    { "why": "only the first is marked, its repeat is not", "boxes": [{ "autocomplete": "new-password", "text": "Password" }, { "autocomplete": "", "text": "Confirm password" }], "new": [0, 1] },
+    { "why": "a change form that marks every box", "boxes": [{ "autocomplete": "current-password", "text": "" }, { "autocomplete": "new-password", "text": "" }, { "autocomplete": "new-password", "text": "" }], "new": [1, 2] },
+    { "why": "a change form that marks only the current one", "boxes": [{ "autocomplete": "current-password", "text": "" }, { "autocomplete": "off", "text": "" }, { "autocomplete": "", "text": "" }], "new": [1, 2] },
+    { "why": "a change form that marks only the new one", "boxes": [{ "autocomplete": "", "text": "" }, { "autocomplete": "new-password", "text": "" }], "new": [1] },
+    { "why": "a change form without a repeat box", "boxes": [{ "autocomplete": "current-password", "text": "" }, { "autocomplete": "", "text": "" }], "new": [1] },
+    { "why": "two boxes nobody marked or named", "boxes": [{ "autocomplete": "", "text": "" }, { "autocomplete": "", "text": "" }], "new": [0, 1] },
+    { "why": "a password and its repeat by name", "boxes": [{ "autocomplete": "", "text": "password" }, { "autocomplete": "off", "text": "password_confirmation" }], "new": [0, 1] },
+    { "why": "three boxes nobody marked: the current one, the new one and its repeat", "boxes": [{ "autocomplete": "", "text": "" }, { "autocomplete": "", "text": "" }, { "autocomplete": "", "text": "" }], "new": [1, 2] },
+    { "why": "two boxes, the first named as the current one", "boxes": [{ "autocomplete": "", "text": "oldpassword" }, { "autocomplete": "", "text": "newpassword" }], "new": [1] },
+    { "why": "three boxes by name, in lower case and in camel case", "boxes": [{ "autocomplete": "", "text": "currentPwd" }, { "autocomplete": "", "text": "newPwd" }, { "autocomplete": "", "text": "repassword" }], "new": [1, 2] },
+    { "why": "a lone box that says it makes one", "boxes": [{ "autocomplete": "", "text": "pw Create a password" }], "new": [0] },
+    { "why": "a lone box that asks for a new one", "boxes": [{ "autocomplete": "off", "text": "user[newPassword]" }], "new": [0] },
+    { "why": "a plain sign-in", "boxes": [{ "autocomplete": "", "text": "Password" }], "new": [] },
+    { "why": "a marked sign-in", "boxes": [{ "autocomplete": "current-password webauthn", "text": "New here? Password" }], "new": [] },
+    { "why": "asked again before a setting changes", "boxes": [{ "autocomplete": "", "text": "Confirm your password" }], "new": [] },
+    { "why": "a bank's password and PIN", "boxes": [{ "autocomplete": "", "text": "Password" }, { "autocomplete": "", "text": "Transaction PIN" }], "new": [] },
+    { "why": "a password and a security answer", "boxes": [{ "autocomplete": "", "text": "Password" }, { "autocomplete": "", "text": "Security answer" }], "new": [] },
+    { "why": "a sign-up with a PIN beside the password", "boxes": [{ "autocomplete": "", "text": "Password" }, { "autocomplete": "", "text": "Repeat password" }, { "autocomplete": "", "text": "PIN" }], "new": [0, 1] },
+    { "why": "two current ones", "boxes": [{ "autocomplete": "current-password", "text": "" }, { "autocomplete": "current-password", "text": "" }], "new": [] },
+    { "why": "too many to tell", "boxes": [{ "autocomplete": "", "text": "" }, { "autocomplete": "", "text": "" }, { "autocomplete": "", "text": "" }, { "autocomplete": "", "text": "" }], "new": [] },
+    { "why": "no password box", "boxes": [], "new": [] }
+  ]
+}

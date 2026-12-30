@@ -13,3 +13,21 @@ object InflowShares {
   fun uri(path: String, from: Long, to: Long): String? =
     if (path in PATHS && from in 0 until to && to <= MAX_SAFE_LONG) "content://$AUTHORITY/$path/$from/$to" else null
 }
+
+/** Deputy's last reading of the owner's broker app (packages/autopilot-contract/fixtures/jarvis-broker.json), checked in src/jarvis/broker.ts. */
+object BrokerShare {
+  const val AUTHORITY = "com.haroon.deputy.applink"
+  const val URI = "content://$AUTHORITY/broker_reading"
+}
+
+/** Whether the owner has switched Jarvis off in the other app. It is asked before the fingerprint, so only at an address that never holds a figure. */
+object JarvisSwitch {
+  fun uri(app: String): String? = when (app) {
+    "inflow" -> InflowShares.uri("money_total", 0, 1) // the first millisecond of 1970
+    "deputy" -> "${BrokerShare.URI}/0"
+    else -> null
+  }
+
+  /** Only a clear "off". Anything else is asked again by the read itself, after the fingerprint. */
+  fun off(reply: Map<String, Any?>): Boolean = ((reply["rows"] as? List<*>)?.singleOrNull() as? List<*>)?.firstOrNull() == "off"
+}

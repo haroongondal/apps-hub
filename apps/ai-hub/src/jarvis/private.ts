@@ -1,5 +1,6 @@
-// Jarvis's private answers. The order is fixed: fingerprint, then one read from Inflow, then a fixed sentence with Inflow's own numbers in it.
+// Jarvis's private answers. The order is fixed: is it switched on there, fingerprint, then one read from Inflow or Deputy, then a fixed sentence with that app's own numbers in it.
 // Nothing here goes to an AI, and changing the month or category reads again without asking one.
+import { BROKER_NAMES, readBroker } from './broker.ts';
 import type { Answer, Port } from './flow.ts';
 import { readComing, readMoney, type Direction } from './inflow.ts';
 import { amountText, capital, dayStart, paymentsText, periodText, whenText } from './say.ts';
@@ -35,14 +36,16 @@ const NOT_READ = {
   locked: { lines: ['Jarvis shows this only after your fingerprint. Nothing was read.'] },
 } satisfies Record<string, Answer>;
 
-async function locked(port: Port): Promise<Answer | null> {
+/** Why nothing may be read yet, or null. A switch that is off comes first: nobody gives a fingerprint to hear that. */
+async function closed(port: Port, app: 'inflow' | 'deputy'): Promise<Answer | null> {
+  if (await port.switchedOff(app)) return (app === 'inflow' ? NOT_READ : BROKER_NOT_READ).off;
   const lock = await port.unlock();
   if (lock.ok) return null;
   return lock.message ? { lines: [lock.message], tone: 'danger' } : NOT_READ.locked;
 }
 
 export async function moneyAnswer(ask: MoneyAsk, port: Port, now: number): Promise<Answer> {
-  const no = await locked(port);
+  const no = await closed(port, 'inflow');
   if (no) return no;
   const read = readMoney(await port.readInflow('money_total', ask.from, ask.to));
   if (read.state !== 'looked') return NOT_READ[read.state];
@@ -66,7 +69,7 @@ export async function moneyAnswer(ask: MoneyAsk, port: Port, now: number): Promi
 const NAMES = { bill: 'Bill due', meeting: 'Meeting' };
 
 export async function comingAnswer(ask: Period, port: Port, now: number): Promise<Answer> {
-  const no = await locked(port);
+  const no = await closed(port, 'inflow');
   if (no) return no;
   const read = readComing(await port.readInflow('coming_up', ask.from, ask.to));
   if (read.state !== 'looked') return NOT_READ[read.state];
@@ -75,4 +78,28 @@ export async function comingAnswer(ask: Period, port: Port, now: number): Promis
   if (more > 0) lines.push(`And ${more} more in Inflow.`);
   if (lines.length === 0) lines.push('Nothing. Inflow looked and found no open bill, meeting or to-do.');
   return { lines, understood: `Bills, meetings and to-dos, ${periodText(ask.from, ask.to, now)}`, offer: 'inflow' };
+}
+
+const DAY = 24 * 3_600_000;
+
+const BROKER_NOT_READ = {
+  off: { lines: ['Jarvis is switched off in Deputy. In Deputy, open Settings, then Your other apps, and turn on "Let Jarvis show my broker account".'] },
+  not_installed: { lines: ["Deputy isn't installed. Get it from the Store."], tone: 'danger' },
+  no_answer: { lines: ["Deputy did not answer, so Jarvis can't tell. Check the Store for an update of Deputy, then ask again."], tone: 'danger' },
+  locked: NOT_READ.locked,
+} satisfies Record<string, Answer>;
+
+/** What Deputy saw on the broker app's account page, and when. Jarvis never opens that app and works nothing out. */
+export async function brokerAnswer(port: Port, now: number): Promise<Answer> {
+  const no = await closed(port, 'deputy');
+  if (no) return no;
+  const read = readBroker(await port.readBroker());
+  if (read.state !== 'looked') return BROKER_NOT_READ[read.state];
+  if (read.readAt === null) return { lines: ['Deputy has not read your broker app yet. It can only look there, never buy or sell. You start it.'], offer: 'broker' };
+  const old = now - read.readAt > DAY;
+  return {
+    lines: [...(old ? ['Older than a day.'] : []), ...read.figures.map((f) => `${BROKER_NAMES[f.name]}: ${f.amount}`)],
+    understood: `Your broker account, as of ${whenText(read.readAt, now, false)}`,
+    ...(old ? { offer: 'broker' } : null),
+  };
 }

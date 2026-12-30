@@ -144,6 +144,28 @@ Still open: will the owner sign in to the broker app once so the real page names
 - Strongroom's private-window gap fixed (4dee3a000), all gates pass, dry-run merge clean. Waits for the security re-check only.
 - New lane broker (branch `bl/broker` in `bl-jarvis`, brief `briefs/broker.md`): exact taps in the broker app, one dated reading made by code, shown by Jarvis behind a switch that is off, and the fingerprint.
 
+- 03:55: Nexus 2.1.0 (47) and AI hub 2.1.1 (14) released and on the phone. **Checked with the owner's fingerprint in Inflow:** update kept everything, each category page equals its row, the chat understands a follow-up and survives a lock,
+  "Let Jarvis read" was already on; Jarvis: "Money this month", "Coming up", typed totals for two months, and its total equals Inflow's Money out. Stocks page opens, no sender marked yet (the owner's choice).
+- Faults found there: the keyboard covered Inflow's question box (fixed for every app in `packages/ui`, bbe7a1327); AI hub crashed when opened beside a Jarvis card (6ab9c512a); Jarvis once sent "How much did I send this month" back to
+  Inflow, right the next two times (picker, in lane broker); Inflow's tabs jump to the top after a sub-page, because App.tsx unmounts them (not fixed). The first two are in haroongondal/apps-hub#176, then Inflow and AI hub go out again.
+- Strongroom security re-check: fix first. Findings A to G (menu still disguisable by CSS, `window.find` reads the menu, Android username and current-password words, a suggestion replacing the right password) are with the Strongroom agent.
+- The Mac's speaker is broken: Jarvis is tested by typing, never by voice. The phone lock file was left behind by the earlier chat and is freed.
+- Photo fix: READY, but the owner decides about "Blurry" first (that session asks). Design Editor waits for its head.
+
+- 04:05: haroongondal/apps-hub#176 merged as fccc4a8f6; Inflow 2.1.1 (32) and AI hub 2.1.2 (15) published, not installed yet (the Nexus check holds the screen). Then check: question box above the keyboard; AI hub opened beside a Jarvis card.
+- Lane broker built (62d452d35..3d9d85d6b on `bl/broker`), review: fix first (the element clicked is not proven to be the one judged; a reading can freeze), with a fresh agent. Release Deputy before AI hub. Then the phone list in the lane's report:
+  do the nine label and amount pairs parse, a loss shown only in red, page taps, `open_app`, Jarvis "How are my stocks?" in four states, finger taps in ordinary apps.
+
+- 04:35: **Nexus 47 checked on the phone, fix first:** Ask mode opens without its header, 9 of 9 (list switching its sticky header, suspected); Back drops typed text in New CV and Memories; "vitamin" not marked as health; a wrong "too long" message.
+  A fresh agent fixes them on `bl/nexus-fixes` (worktree `bl-nexus`). Delete, Undo, edited ideas, chat, Jarvis hand-over and speed passed. Then Nexus goes out again.
+- Strongroom: A to G fixed (head a52d91eb0 or later), all gates pass, security re-check of 9741a39da.. running. Broker: review findings and two older approval gaps in Deputy fixed (head 4f2758b37), last look running.
+- Gradle: the shared daemon failed twice in third-party Java compile tasks; `--no-daemon` passed.
+
+- 05:05: **batch four merged locally** into bl/base (f3f45bfa5): Strongroom (Android reviewed clean; the extension's last two menu points fixed, 113 browser checks, version 2.1.0), Deputy with the broker reading and two closed approval gaps, AI hub, Nexus fixes.
+  Gates run as `gate.sh b5` (`logs/gate-b5.txt`). Then: one squashed commit, pull request text `pr6.md`, [skip ci], `release.sh strongroom deputy ai-hub pdf-editor`, install with `upd-idle.sh` (close Xiaomi's "Passed security tests" page with Back between two apps).
+- Open for the owner: publish Strongroom for Chrome 2.1.0 (Web Store sign-in and a yes); may a request that is too long for Groq go to Gemini instead (today Nexus asks once more with half the sources); whether the extension's menu may show that logins exist at all.
+- Left as minor: the extension's eye button that is redrawn on every press; Nexus's Edit idea and rename sheets close without asking.
+
 ## Merge plan
 
 Into `bl/base`, in this order: bl/nexus, bl/nexus-memory, up3/nexus-minutes; bl/halo, bl/aod; bl/inflow, then Jarvis release 2 on top; bl/jarvis; bl/strongroom. From the other session, not pushed, from

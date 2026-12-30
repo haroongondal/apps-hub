@@ -22,6 +22,7 @@ import expo.modules.strongroomvault.core.Matching
 import expo.modules.strongroomvault.core.PendingSave
 import expo.modules.strongroomvault.core.Requester
 import expo.modules.strongroomvault.core.SmsCodes
+import expo.modules.strongroomvault.core.Submitted
 import expo.modules.strongroomvault.core.TotpFill
 import expo.modules.strongroomvault.core.answerOnce
 import expo.modules.strongroomvault.core.shouldServe
@@ -84,8 +85,11 @@ class StrongroomAutofillService : AutofillService() {
 
     form.newPassword?.let { first ->
       val boxes = listOf(first) + form.confirm
+      val targets = boxes.map(read.ids::get)
       for (new in NewPasswords.offers(contents, index, requester, boxes.map { read.nodes[it].maxLength })) {
-        response.addDataset(Datasets.suggested(boxes.map(read.ids::get), new.password, present.of(if (new.username == null) SUGGEST else SUGGEST_SAVED, new.username)))
+        val shown = present.of(if (new.username == null) SUGGEST else SUGGEST_SAVED, new.username)
+        // A fresh one is made and kept at the tap; the one here only says how long it can be.
+        response.addDataset(if (new.username != null) Datasets.suggested(targets, new.password, shown) else Datasets.toMake(this, targets, new.password.length, AuthRequest("suggest", null, requester, label(requester)), shown))
         any = true
       }
     }
@@ -155,20 +159,9 @@ class StrongroomAutofillService : AutofillService() {
   private fun save(read: ReadStructure): String? {
     val form = FormDetector.detect(read.nodes)
     val requester = requester(read, form) ?: return SAVE_REFUSED
-    val password = (form.newPassword ?: form.password)?.let { read.values[it] }?.takeIf { it.isNotEmpty() } ?: return SAVE_REFUSED
-    val username = form.username?.let { read.values[it] }.orEmpty()
-    val save = PendingSave(requester, label(requester), username, password, System.currentTimeMillis())
-    val vault = VaultHolder.get(this)
-    val applied = try {
-      vault.isUnlocked && run {
-        VaultHolder.applySaves(this, listOf(save))
-        VaultHolder.refreshIndex(this)
-        true
-      }
-    } catch (e: Exception) {
-      false // locked in between or a write failed: hold it for the next unlock instead
-    }
-    return if (applied || VaultHolder.addPending(this, save)) null else SAVE_FAILED
+    val typed = Submitted.of(form, read.values) ?: return SAVE_REFUSED
+    val save = PendingSave(requester, label(requester), typed.username, typed.password, System.currentTimeMillis(), typed.current)
+    return if (VaultHolder.keep(this, save)) null else SAVE_FAILED
   }
 
   // The web origin comes from the target fields, and a browser's targets must all sit in its domain, so a cross-origin frame gets nothing.

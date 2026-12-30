@@ -2,6 +2,7 @@ package expo.modules.deputyagent.android
 
 import android.content.Context
 import android.content.SharedPreferences
+import expo.modules.deputyagent.core.BrokerStore
 import expo.modules.deputyagent.core.DefaultTrust
 import expo.modules.deputyagent.core.Draft
 import expo.modules.deputyagent.core.SavedTask
@@ -9,6 +10,7 @@ import expo.modules.deputyagent.core.SpeechLanguage
 import expo.modules.deputyagent.core.Settings
 import expo.modules.deputyagent.core.TrustLevel
 import expo.modules.deputyagent.core.TrustTable
+import java.io.File
 import java.util.UUID
 
 /** SPEC §12: the owner's settings, trust choices and saved tasks. Every write returns copy for the screen, or null once saved. */
@@ -153,10 +155,15 @@ object OwnerStore {
 
   fun lastSeen(c: Context): Long? = linkPrefs(c).getLong("last_seen_at", -1L).takeIf { it >= 0 }
 
-  fun linkShares(c: Context): Map<String, Boolean> = linkPrefs(c).let { mapOf("waiting" to it.getBoolean("waiting", false), "runs" to it.getBoolean("runs", false)) }
+  /** The last reading of the broker app's account page. Android's backups leave this folder out. */
+  fun broker(c: Context) = BrokerStore(File(c.noBackupFilesDir, "broker-reading.json"))
+
+  private val SHARES = listOf("waiting", "runs", "broker")
+
+  fun linkShares(c: Context): Map<String, Boolean> = linkPrefs(c).let { p -> SHARES.associateWith { name -> p.getBoolean(name, false) } }
 
   fun setLinkShare(c: Context, name: String, on: Boolean) {
-    require(name == "waiting" || name == "runs") { "Unknown share $name" }
+    require(name in SHARES) { "Unknown share $name" }
     linkPrefs(c).edit().putBoolean(name, on).apply()
   }
 }

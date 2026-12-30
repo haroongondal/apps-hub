@@ -20,7 +20,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import expo.modules.aihubcore.android.Fingerprint
 import expo.modules.aihubcore.android.HubStore
-import expo.modules.aihubcore.android.InflowReader
+import expo.modules.aihubcore.android.JarvisReader
 import expo.modules.aihubcore.android.OwnHub
 import expo.modules.aihubcore.applink.AppLinkTarget
 import expo.modules.aihubcore.applink.SiblingPackages
@@ -68,7 +68,7 @@ object JarvisCard {
   fun activity(card: Int): Activity? = open.get()?.takeIf { turn.holds(card) && !it.isFinishing }
 }
 
-/** The phone's side of Jarvis (apps/ai-hub/src/jarvis). Of other apps it reads Inflow alone, two lists, after the fingerprint. */
+/** The phone's side of Jarvis (apps/ai-hub/src/jarvis). Of other apps it reads two lists of Inflow's and Deputy's last reading of the broker app, after the fingerprint. */
 class JarvisModule : Module() {
   private val context: Context
     get() = requireNotNull(appContext.reactContext) { "React context unavailable" }
@@ -127,15 +127,16 @@ class JarvisModule : Module() {
       mapOf("ok" to JarvisCard.turn.unlock(card, answer, inSight, locked()), "message" to answer.message)
     }
 
-    AsyncFunction("readInflow") Coroutine { card: Int, share: String, from: Double, to: Double ->
-      if (!JarvisCard.turn.unlocked(card) || locked()) {
-        LOCKED
-      } else {
-        val reply = InflowReader.read(context, share, from.toLong(), to.toLong())
-        // Left or replaced while Inflow was answering: the rows stay here.
-        if (JarvisCard.turn.unlocked(card)) reply else LOCKED
-      }
+    // Asked before the fingerprint: yes or no, never a row.
+    AsyncFunction("switchedOff") Coroutine { card: Int, app: String ->
+      JarvisCard.turn.holds(card) && !locked() && JarvisReader.switchedOff(context, app)
     }
+
+    AsyncFunction("readInflow") Coroutine { card: Int, share: String, from: Double, to: Double ->
+      unlocked(card) { JarvisReader.inflow(context, share, from.toLong(), to.toLong()) }
+    }
+
+    AsyncFunction("readBroker") Coroutine { card: Int -> unlocked(card) { JarvisReader.broker(context) } }
 
     // Opens the other app's own screen; what happens there is the owner's tap. The answer is one of JarvisLinks' words.
     AsyncFunction("handOver") { card: Int, action: String, extras: Map<String, Any?>, promise: Promise ->
@@ -225,6 +226,13 @@ class JarvisModule : Module() {
 
     Function("getLanguage") { HubStore.get(context).get(LANGUAGE)?.trim('"') }
     Function("setLanguage") { id: String -> HubStore.get(context).put(LANGUAGE, JsonPrimitive(id).toString()) }
+  }
+
+  private suspend fun unlocked(card: Int, read: suspend () -> Map<String, Any?>): Map<String, Any?> {
+    if (!JarvisCard.turn.unlocked(card) || locked()) return LOCKED
+    val reply = read()
+    // Left or replaced while the other app was answering: the rows stay here.
+    return if (JarvisCard.turn.unlocked(card)) reply else LOCKED
   }
 
   private fun locked() = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
