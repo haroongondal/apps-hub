@@ -1,7 +1,7 @@
 import { byPerson, carriedEmail, namesUser, passwordToSave, usernameBox } from './capture-rules.ts';
 import type { Edit, UserBox } from './capture-rules.ts';
 import { foldDigits, isCodeBox } from './otp-words.ts';
-import { newPasswordBoxes, pageMakesAccount, saysSubmit } from './signup-rules.ts';
+import { newPasswordBoxes, pageMakesAccount, saysEye, saysSubmit } from './signup-rules.ts';
 import { generatePassword, suggestionLength } from 'strongroom-core';
 
 type Row = { id: string; name: string; username: string; totp?: boolean };
@@ -445,6 +445,11 @@ function pressed(target: Element): Element | null {
 
 /** Buttons that have shown a password: the next press hides it again, and that is no sign-in either. */
 const eyes = new WeakSet<Element>();
+/** An eye by its own words or label: a page can draw a new button on every press, which `eyes` does not know. */
+const isEye = (button: Element) => {
+  const words = [wordsOf(button), button.getAttribute('aria-label') ?? '', button.getAttribute('title') ?? ''];
+  return words.some(saysEye) && !words.some(saysSubmit);
+};
 
 // A script's own el.click() or synthetic key event is not a sign-in; only the person's real input counts.
 // On window, registered at document_start, so a page that stops the event in its own early capture listener cannot hide the sign-in.
@@ -465,11 +470,14 @@ window.addEventListener('click', (e) => {
   const signIn = signInOf(scope);
   if (!signIn) return;
   const boxes = passwordsIn(scope).map((el) => ({ el, type: el.type, value: el.value }));
+  const eye = isEye(button);
   setTimeout(() => {
     const texts = inputsIn(document).filter((i) => i.type === 'text' && i.value !== '').map((i) => i.value);
     const shown = boxes.some(({ el, type, value }) => (type === 'password' && el.type !== type) || (!el.isConnected && texts.includes(value)));
-    if (!shown) report(signIn);
-    else if (!saysSubmit(wordsOf(button))) eyes.add(button); // "Continue" can show it for a last look, and sends it next time
+    // The words alone are not enough: "Show" can open what the password is for. And only in the same box does what was typed still count when it is sent.
+    const hidden = eye && boxes.some(({ el, type }) => type !== 'password' && el.type === 'password' && el.isConnected);
+    if (!shown && !hidden) report(signIn);
+    else if (shown && !saysSubmit(wordsOf(button))) eyes.add(button); // "Continue" can show it for a last look, and sends it next time
   });
 }, true);
 

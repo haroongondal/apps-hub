@@ -8,7 +8,7 @@ import { CategoryScreen } from './src/CategoryScreen.tsx';
 import { ContactsScreen } from './src/ContactsScreen.tsx';
 import { DoctorScreen } from './src/DoctorScreen.tsx';
 import { HealthScreen } from './src/HealthScreen.tsx';
-import { HomeScreen } from './src/HomeScreen.tsx';
+import { HomeScreen, type HomePlace } from './src/HomeScreen.tsx';
 import { JournalScreen } from './src/JournalScreen.tsx';
 import { ListScreen } from './src/ListScreen.tsx';
 import { LockScreen } from './src/LockScreen.tsx';
@@ -73,12 +73,17 @@ function Root() {
   const [status, setStatus] = useState(readStatus);
   const [inSetup, setInSetup] = useState(false);
   const [tab, showTab] = useState<Tab>('home');
-  // Where Money was left when a page opened over it. Another tab or a lock forgets it.
+  // Where Home and Money were left when a page opened over them. Another tab or a lock forgets it.
+  const homePlace = useRef<HomePlace>({ y: 0, query: '' });
   const moneyPlace = useRef<MoneyPlace | null>(null);
-  const setTab = useCallback((t: Tab) => {
+  const forgetPlaces = useCallback(() => {
+    homePlace.current = { y: 0, query: '' };
     moneyPlace.current = null;
-    showTab(t);
   }, []);
+  const setTab = useCallback((t: Tab) => {
+    forgetPlaces();
+    showTab(t);
+  }, [forgetPlaces]);
   const [stack, setStack] = useState<Route[]>([]);
   const [todosOpen, setTodosOpen] = useState(false);
   // When the widget's Add to-do was tapped, 0 when it was not: each tap opens the sheet anew.
@@ -98,9 +103,9 @@ function Root() {
     } catch {
       // Nothing was open.
     }
-    moneyPlace.current = null;
+    forgetPlaces();
     setLocked(true);
-  }, []);
+  }, [forgetPlaces]);
   useEffect(lock, [lock]);
   const refresh = useCallback(() => setStatus(readStatus()), []);
   // A tapped report notification or widget waits in the native module; it is read only while unlocked, so a locked phone keeps it until the fingerprint.
@@ -220,7 +225,7 @@ function Root() {
     <>
       <View style={{ flex: 1 }}>
         {tab === 'home' ? (
-          <HomeScreen status={status} refreshStatus={refresh} onOpen={open} onOpenContacts={openContacts} onOpenMoney={() => setTab('money')} onOpenApps={() => push({ kind: 'apps' })} onOpenTodos={() => { setAddingAt(0); setTodosOpen(true); }} onOpenHealth={() => push({ kind: 'health' })} onOpenMedicines={() => push({ kind: 'medicines' })} searching={searching} onSearching={searchShown} />
+          <HomeScreen status={status} refreshStatus={refresh} place={homePlace} onOpen={open} onOpenContacts={openContacts} onOpenMoney={() => setTab('money')} onOpenApps={() => push({ kind: 'apps' })} onOpenTodos={() => { setAddingAt(0); setTodosOpen(true); }} onOpenHealth={() => push({ kind: 'health' })} onOpenMedicines={() => push({ kind: 'medicines' })} searching={searching} onSearching={searchShown} />
         ) : tab === 'money' ? (
           <MoneyScreen status={status} month={moneyMonth} onMonth={setMoneyMonth} place={moneyPlace} onOpenParty={openParty} onOpenCategory={(category, currency, ym) => push({ kind: 'category', category, currency, ...ym })} onOpenRules={() => push({ kind: 'rules' })} onOpenStocks={() => push({ kind: 'stocks' })} onOpenReport={openReport} />
         ) : tab === 'ask' ? (
@@ -229,7 +234,7 @@ function Root() {
           <SettingsScreen status={status} refreshStatus={refresh} at={settingsAt} onAt={() => setSettingsAt(null)} />
         )}
       </View>
-      <TabBar tabs={TABS} value={tab} onChange={(t) => { setSettingsAt(null); setMoneyMonth(null); setTab(t); }} />
+      <TabBar tabs={TABS} value={tab} onChange={(t) => { setSettingsAt(null); setMoneyMonth(null); if (t !== tab) setTab(t); }} />
     </>
   );
 }

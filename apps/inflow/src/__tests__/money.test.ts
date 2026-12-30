@@ -207,10 +207,11 @@ test('Money opens where it was left when a page over it closes; another tab or a
   const read = (f: string) => readFileSync(`${import.meta.dirname}/../${f}`, 'utf8');
   const app = read('../App.tsx');
   assert.match(app, /<MoneyScreen [^\n]*place=\{moneyPlace\}/);
-  assert.match(app, /const setTab = useCallback\(\(t: Tab\) => \{\s*moneyPlace\.current = null;\s*showTab\(t\);/);
+  assert.match(app, /const forgetPlaces = useCallback\(\(\) => \{[^\n]*\n[^\n]*\n\s*moneyPlace\.current = null;\s*\}, \[\]\)/);
+  assert.match(app, /const setTab = useCallback\(\(t: Tab\) => \{\s*forgetPlaces\(\);\s*showTab\(t\);/);
   assert.equal(app.match(/showTab\(/g)?.length, 1, 'no way to another tab that keeps it');
   const lock = app.slice(app.indexOf('const lock = useCallback'), app.indexOf('useEffect(lock, [lock])'));
-  assert.match(lock, /moneyPlace\.current = null;\s*setLocked\(true\)/);
+  assert.match(lock, /forgetPlaces\(\);\s*setLocked\(true\)/);
   const money = read('MoneyScreen.tsx');
   // The view and the opened list as well: the place means nothing on another view or a shorter page.
   assert.match(money, /useState<MoneyView>\(at\.view\)/);

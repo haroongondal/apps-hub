@@ -149,3 +149,7 @@ test('no shared part hands the tap event on: a native function passed as the han
     assert.deepEqual(code.match(/on(?:Press|LongPress|RequestClose)=\{on[A-Z]\w*\}/g) ?? [], [], name);
   }
 });
+
+test('a scrolling Screen passes its scroll place and height on to the page, so the page can come back to where it was', () => {
+  assert.match(body('Screen'), /<ScrollView\s+ref=\{scrollRef\}\s+onScroll=\{onScroll\}\s+onContentSizeChange=\{onContentSizeChange\}/);
+});

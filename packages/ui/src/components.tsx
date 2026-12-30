@@ -19,6 +19,7 @@ import {
   type AccessibilityState,
   type KeyboardMetrics,
   type LayoutChangeEvent,
+  type ScrollViewProps,
   type StyleProp,
   type TextInputProps,
   type TextProps as RNTextProps,
@@ -109,7 +110,7 @@ function useKeyboard(active = true): KeyboardMetrics | null {
   return keyboard;
 }
 
-export interface ScreenProps {
+export interface ScreenProps extends Pick<ScrollViewProps, 'onScroll' | 'onContentSizeChange'> {
   children: ReactNode;
   scroll?: boolean;
   refreshing?: boolean;
@@ -119,7 +120,7 @@ export interface ScreenProps {
 }
 
 /** Ends at the top of the keyboard while it is open, so a bar at the bottom and the field being typed in stay in view. */
-export function Screen({ children, scroll, refreshing, onRefresh, style, scrollRef }: ScreenProps) {
+export function Screen({ children, scroll, refreshing, onRefresh, style, scrollRef, onScroll, onContentSizeChange }: ScreenProps) {
   const { c, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   // Edge-to-edge Android doesn't shrink the window for the keyboard, whatever adjustResize says. Not React Native's KeyboardAvoidingView:
@@ -135,6 +136,8 @@ export function Screen({ children, scroll, refreshing, onRefresh, style, scrollR
         {bar}
         <ScrollView
           ref={scrollRef}
+          onScroll={onScroll}
+          onContentSizeChange={onContentSizeChange}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             onRefresh && (

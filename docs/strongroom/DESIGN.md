@@ -377,6 +377,9 @@ is, because a page tells it nothing.
 - Only the owner's own edits count as typed: each input event must follow its beforeinput in that box and match it, and start from an empty box
   or from their own text. Script can fire trusted input events (`execCommand`), so the event alone proves nothing. Chrome's autofill counts by
   the `:autofill` mark, which any script write takes away.
+- A press that only shows the password is no sign-in, and neither is the next press on that button. On a button drawn anew, a press is skipped
+  only when its text or label says show or hide and nothing else (English) and the password turned back into dots in the same box, where it still
+  counts as typed when it is sent. Any other press counts, because a missed sign-in is worse than an extra offer.
 - The menu opens only when the owner presses the box or reaches it with Tab. It is a popover in the top layer with every
   style of its host pinned as `!important`, so the page's styles don't reach it; what can still lie over it is looked for in every frame. A click
   counts only on a row that is readable in the window and was uncovered and unmoved for the last half second, with no gap between the looks. Its words are drawn by the

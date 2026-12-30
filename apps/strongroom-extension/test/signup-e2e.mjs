@@ -68,6 +68,20 @@ const PAGES = {
   // A page that hides a shown password again as it sends it.
   hides: `<div><input id="u" type="email" name="email"><input id="p" type="password" name="pw"><button id="eye" type="button" onclick="p.type = 'text'">Show</button>
     <button id="go" type="button" onclick="p.type = 'password'; document.title = 'sent'">Sign up</button></div>`,
+  // An eye drawn as a new button on every press: with words, and as an icon with a label.
+  neweye: `<form action="/welcome"><input id="u" name="email" type="email"><input id="p" type="password" name="pw"><span id="slot"></span><button id="go">Join now</button></form><script>
+    const draw = () => { slot.innerHTML = '<button id="eye" type="button">' + (p.type === 'password' ? 'Show' : 'Hide') + '</button>'; eye.onclick = () => { p.type = p.type === 'password' ? 'text' : 'password'; draw(); }; }; draw();</script>`,
+  newicon: `<form action="/welcome"><input id="u" name="email" type="email"><input id="p" type="password" name="pw"><span id="slot"></span><button id="go">Join now</button></form><script>
+    const draw = () => { slot.innerHTML = '<button id="eye" type="button" aria-label="' + (p.type === 'password' ? 'Show' : 'Hide') + ' password"><svg width="16" height="16"></svg></button>';
+      eye.onclick = () => { p.type = p.type === 'password' ? 'text' : 'password'; draw(); }; }; draw();</script>`,
+  // The box is drawn anew as well: what the page puts into the new one no longer counts as typed.
+  newbox: `<form action="/welcome"><input id="u" name="email" type="email"><span id="slot"></span><button id="go">Join now</button></form><script>
+    const draw = (type, value) => { slot.innerHTML = '<input id="p" name="pw" type="' + type + '"><button id="eye" type="button">' + (type === 'password' ? 'Show' : 'Hide') + '</button>';
+      p.value = value; eye.onclick = () => draw(type === 'password' ? 'text' : 'password', p.value); }; draw('password', '');</script>`,
+  // Sends a shown password by script, from a button with the words in the address. "Show" leaves the password as it is, every other one hides it as it sends.
+  sends: `<div><input id="u" type="email" name="email"><input id="p" type="password" name="pw"><button id="eye" type="button" onclick="p.type = 'text'">Show</button>
+    <button id="go" type="button"><svg width="16" height="16"></svg></button></div><script>const words = decodeURIComponent(location.search.slice(1)); go.append(words);
+    go.onclick = () => { if (words !== 'Show') p.type = 'password'; document.title = 'sent'; };</script>`,
   // Values the page chose, in the very box the person uses. rewrite: over what was typed. alone: with nobody at the keyboard. inside: within the person's
   // own key press. ahead: before it, so that the key only adds to it. prefilled: there from the start.
   rewrite: `<form action="/welcome"><input id="p" type="password"><button id="go">Sign up</button></form><script>go.onpointerdown = () => { p.value = 'site-chosen-1'; };</script>`,
@@ -224,19 +238,35 @@ try {
   await page.locator('#tip').click();
   await none('a click on a word beside the box is not the sign-up');
 
-  await open('eye');
-  const unopened = await opened();
-  await type('p', PW.slice(0, 6));
-  for (const press of ['Show', 'Hide']) {
-    await page.locator('#eye').click();
-    await none(`pressing ${press} on a half-typed password holds nothing`);
+  for (const name of ['eye', 'neweye', 'newicon']) {
+    await open(name);
+    const unopened = await opened();
+    await type('p', PW.slice(0, 6));
+    for (const press of ['Show', 'Hide']) {
+      await page.locator('#eye').click();
+      await none(`${name}: pressing ${press} on a half-typed password holds nothing`);
+    }
+    check(`${name}: and opens no popup`, (await opened()) === unopened);
+    await page.locator('#p').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(PW.slice(6));
+    await page.locator('#go').click();
+    await one(`${name}: the finished one is held when the form is sent`, { username: '', password: PW });
   }
-  check('and opens no popup', (await opened()) === unopened);
-  await page.locator('#p').click();
-  await page.keyboard.press('End');
-  await page.keyboard.type(PW.slice(6));
+  await open('newbox');
+  await type('u', EMAIL);
+  await type('p', PW);
+  for (const press of ['Show', 'Hide']) await page.locator('#eye', { hasText: press }).click();
   await page.locator('#go').click();
-  await one('the finished one is held when the form is sent', { username: '', password: PW });
+  await one('a password shown and hidden in a box drawn anew each time is held');
+  for (const words of ['Continue', 'Log in', 'Show my account', 'Sign in and hide this', '', 'Show']) {
+    await open(`sends?${encodeURIComponent(words)}`);
+    await type('u', EMAIL);
+    await type('p', PW);
+    await page.locator('#eye').click();
+    await page.locator('#go').click();
+    await one(`a shown password sent with ${words ? `"${words}"` : 'an icon without words'} is held`);
+  }
   await open('review');
   await type('u', EMAIL);
   await type('p', PW);

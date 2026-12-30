@@ -222,3 +222,13 @@ test('the one sheet for an idea, a new name or a new folder asks the same before
   assert.match(name, /<Sheet visible title=\{title\} doneLabel="Save" onClose=\{close\} onDone=\{submit\}>/);
   assert.match(name, /await onSubmit\(value\);\s*onClose\(\);/, 'saved: no question');
 });
+
+test('the tags sheet asks too while a new tag is not saved, but never about ticks alone', () => {
+  const sheets = read('src/library/sheets.tsx');
+  const tags = sheets.slice(sheets.indexOf('export function TagsSheet('));
+  assert.match(tags, /if \(!known\.includes\(tag\)\) \{\s*setKnown\(\(k\) => \[\.\.\.k, tag\]\);\s*setAdded\(\(a\) => \[\.\.\.a, tag\]\);/);
+  assert.match(tags, /const typed = draftTag\(\);\s*const unsaved = \(typed !== null && !selected\.includes\(typed\)\) \|\| added\.some\(\(t\) => selected\.includes\(t\)\);\s*useUnsaved\(unsaved, \.\.\.UNSAVED\);/);
+  assert.match(tags, /const close = \(\) => \(unsaved \? void askLeave\(\.\.\.UNSAVED\)\.then\(\(yes\) => yes && onClose\(\)\) : onClose\(\)\);/);
+  assert.match(tags, /<Sheet visible title="Tags" doneLabel="Save" onClose=\{close\} onDone=\{save\}>/);
+  assert.match(tags, /await onSave\([^\n]*\);\s*onClose\(\);/, 'saved: no question');
+});
