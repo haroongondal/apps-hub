@@ -18,6 +18,14 @@ test('columns, row caps and category names are the contract ones', () => {
   assert.deepEqual(CATEGORIES, file.money_total.categories);
 });
 
+test("Inflow's answer to the question before the fingerprint holds the choice and not a figure, a count or a date", () => {
+  const { from, to, with_fingerprint: asks, without } = file.money_total.question;
+  assert.deepEqual([from, to], [0, 1]);
+  for (const [row, word] of [[asks, 'needed'], [without, 'not_needed']]) {
+    assert.deepEqual(row, { kind: 'looked', direction: null, currency: null, category: null, amount_minor: 0, count: 0, kept_from_ai: 0, fingerprint: word });
+  }
+});
+
 test("Inflow's example answers are read whole", () => {
   const money = readMoney(cursor(file.money_total));
   assert.ok(money.state === 'looked');

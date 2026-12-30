@@ -16,14 +16,16 @@ export interface MoneyTotalRow {
   count: number;
   /** 1 when the total holds a payment Inflow never sends to an AI: such a total must never go into a request. */
   kept_from_ai: number;
+  /** needed or not_needed in the answer to the question money_total/0/1, asked before the fingerprint; null in every other row. */
+  fingerprint: string | null;
 }
 
 export const MONEY_TOTAL_SHARE = defineShare<MoneyTotalRow>()({
   authority: 'com.haroon.inflow.autopilot',
   path: 'money_total',
-  columns: { kind: 'string', direction: 'string?', currency: 'string?', category: 'string?', amount_minor: 'long', count: 'int', kept_from_ai: 'int' },
+  columns: { kind: 'string', direction: 'string?', currency: 'string?', category: 'string?', amount_minor: 'long', count: 'int', kept_from_ai: 'int', fingerprint: 'string?' },
   maxRows: 200,
-  description: "The Money tab's sums between two times, by direction, currency and category, for AI hub alone when the owner asks Jarvis. One 'off' row while the owner's switch is off.",
+  description: "The Money tab's sums between two times, by direction, currency and category, for AI hub alone when the owner asks Jarvis. One 'off' row while the owner's switch is off. money_total/0/1 says only whether AI hub has to ask for the fingerprint first.",
 });
 
 export interface ComingUpRow {

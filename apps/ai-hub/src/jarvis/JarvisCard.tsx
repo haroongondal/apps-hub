@@ -57,7 +57,7 @@ function Card({ own, card }: { own: boolean; card: number }) {
     from,
     ask: jarvis.ask,
     facts: jarvis.phoneFacts,
-    switchedOff: (app) => jarvis.switchedOff(card, app),
+    asks: (app) => jarvis.asks(card, app),
     unlock: () => jarvis.unlock(card),
     readInflow: (share, from, to) => jarvis.readInflow(card, share, from, to),
     readBroker: () => jarvis.readBroker(card),
@@ -141,8 +141,8 @@ function Card({ own, card }: { own: boolean; card: number }) {
         </View>
         {/* These three ask no AI, so they work offline too. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          <Button label="Money this month" size="sm" variant="ghost" onPress={() => void work(() => moneyAnswer({ direction: 'out', category: null, ...thisMonth(Date.now()) }, port, Date.now()))} disabled={!!busy} accessibilityHint="Money out this month, from Inflow, after your fingerprint" />
-          <Button label="Coming up" size="sm" variant="ghost" onPress={() => void work(() => comingAnswer(nextDays(Date.now()), port, Date.now()))} disabled={!!busy} accessibilityHint="Bills, meetings and to-dos of the next seven days, from Inflow, after your fingerprint" />
+          <Button label="Money this month" size="sm" variant="ghost" onPress={() => void work(() => moneyAnswer({ direction: 'out', category: null, ...thisMonth(Date.now()) }, port, Date.now()))} disabled={!!busy} accessibilityHint="Money out this month, from Inflow" />
+          <Button label="Coming up" size="sm" variant="ghost" onPress={() => void work(() => comingAnswer(nextDays(Date.now()), port, Date.now()))} disabled={!!busy} accessibilityHint="Bills, meetings and to-dos of the next seven days, from Inflow" />
           <Button label="About this phone" size="sm" variant="ghost" onPress={() => setAnswer(phoneAnswer(jarvis.phoneFacts(), Date.now()))} disabled={!!busy} accessibilityHint="Time, next alarm, battery and storage" />
         </View>
       </View>

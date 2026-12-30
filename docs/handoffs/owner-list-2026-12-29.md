@@ -169,6 +169,16 @@ Still open: will the owner sign in to the broker app once so the real page names
 - 05:30: haroongondal/apps-hub#177 merged as 98cd9df77. **Mistake:** the merge went through with GitGuardian's check red, because only the test check was looked at. All nine findings were read afterwards: made-up test values and one code line, no real secret.
   From now on merge only with `bl-run/merge.sh`, which stops at any check that is not green. Release of Strongroom, Deputy, AI hub, Nexus started from 98cd9df77 (`logs/release.txt`).
 
+- 13:35, new chat took over. Two agents build: Jarvis without the finger (`bl/jarvis-nofinger` in `bl-jarvis`, from the red tests) and Strongroom for Chrome, a page that redraws the password box itself (`bl/strongroom-redraw` in `bl-strongroom`).
+  The phone is queued behind "Photo fix on up3/design-photos". The virtual screen trial is scripted (start, pictures, stop), Nexus and HomeNet.
+
+- 14:00: **Jarvis without the finger is built** (`bl/jarvis-nofinger`, 1cae12594..6fea7c918): all six pieces, "is ne kitne paise bheje" too; 5,644 TypeScript tests, types, Kotlin tests and builds of Inflow and AI hub pass. In security review. Not merged.
+  Ruling: with "Without" the finger is skipped also while Deputy is not blocked for AI hub; the text under the control warns of apps that read the screen or press buttons. Phone list (Inflow first, then AI hub): the old "On" shows as "With my fingerprint", three labels fit also with large text; each choice with both buttons
+  and a sentence; the broker question still asks with "Without"; Off says so without a prompt; phone locked with the card open leaves no figures; "is ne kitne paise bheje" says "Ask it there"; new Inflow with the old AI hub still asks.
+  Ready in `bl-run`: `pr12.md`, `notes/inflow.next.txt`, `notes/ai-hub.next.txt`, `notes/store.next.txt` (copy over the old notes before the release). Raise `app.json` of Inflow and AI hub to 2.2.0 before the gate.
+- Strongroom for Chrome, redrawn password box: both halves reproduced and fixed (`bl/strongroom-redraw`, 4d64b575a), 242 tests, 293 browser checks. In security review.
+- The phone has not been visible to adb since about 13:45; the owner was asked to connect it. "Photo fix on up3/design-photos" keeps the claim: a made-up signature and a test bill are still in Nexus. Don't open Nexus before it releases. It cleared its Android build output: 12 GB free.
+
 ## Merge plan
 
 Into `bl/base`, in this order: bl/nexus, bl/nexus-memory, up3/nexus-minutes; bl/halo, bl/aod; bl/inflow, then Jarvis release 2 on top; bl/jarvis; bl/strongroom. From the other session, not pushed, from
@@ -188,39 +198,66 @@ Xiaomi's Screenshot app adds itself to the accessibility list for every screensh
 (`closeAccessibility`). It is not the cause. What remains: a forced stop by HyperOS's clean-up after locking, after which Android drops the service; proven for Clipboard on 23 December, likely for Halo. The owner has now
 switched that clean-up off. Halo's new watch says it at once if it happens again.
 
-## Current state and exact next step (2026-12-30, 09:45)
+## Current state and exact next step (2026-12-30, 13:25)
 
-**Merged up to 7621f5295** (haroongondal/apps-hub#180). In the Store: Inflow 34 (not installed yet, phone has 33), Design Editor 34, Nexus 49, AI hub 17, Deputy 27, Halo 19, Strongroom 27. haroongondal/apps-hub#181 (Nexus: the switch to Capture was dead under a stuck header) is merged (430caa16f) and Nexus 50 published:
-install Inflow 34 and Nexus 50. Strongroom for Chrome 2.1.0 is in Google's review; 2.1.1 is in the code and needs the owner's yes.
+**Merged up to e654de5e5** (haroongondal/apps-hub#182). In the Store and on the phone: Halo 20, Inflow 34, Nexus 50, Design Editor 34, AI hub 17, Deputy 27, Strongroom 27, Store 31, Clipboard 16. Strongroom for Chrome 2.1.0 is in Google's review; 2.1.1 is in the code and needs the owner's yes.
+Halo's real cable test passed: the charge closed at the pull, a new one began at 13:11, "This month" reads right.
 
-**The owner's rule: always four apps at once on the phone** (two split, two floating), little time on Clipboard and always-on themes. Now: Nexus top, Design Editor bottom (lent to the session "Photo fix on up3/design-photos"), Halo and HomeNet floating.
+**New from the owner, 2026-12-30 about 13:20: "Jarvis should be able to access inflow data without touch id."** In work on `bl/jarvis-nofinger` (worktree `bl-jarvis`, lane name `jarvis`, from bl/base). Ruling: Inflow's one control gets "Off", "With my fingerprint", "Without"; whoever has it On keeps the finger until
+they pick "Without" in Inflow, behind Inflow's own lock; a missing or unknown value asks for the finger; both "Money this month" and "Coming up" follow it; nothing while the phone is locked; the broker reading keeps the finger; adding a to-do stays behind Inflow's lock.
+`packages/autopilot-contract` may be edited for it (one column `fingerprint` on `money_total`'s `looked` row, nothing else given away before the finger). State: see "Lane jarvis-nofinger" below. Needs a security review before it goes out; release Inflow before AI hub.
+
+**The owner asked to try Android's virtual screens** for testing several apps at once. Tool built, first step proven: `~/.claude/phone-tools/VScreen.java`, `build-vscreen.sh`, `vscreen.jar` (also on the phone: /data/local/tmp/vscreen.jar).
+Start one in the background: `adb shell "CLASSPATH=/data/local/tmp/vscreen.jar exec app_process /system/bin VScreen NAME"`, it prints `display N` and lives until killed (`ps -ef | grep '[V]Screen'`); its content is destroyed with it. Proven: Android accepts it as trusted, with FLAG_OWN_FOCUS and its own display group;
+the lock screen stays in charge on purpose. Not proven: that the owner's apps run there, two touches and two texts at the same moment (`input -d N tap`, `input -d N text`), pictures (`touch /data/local/tmp/vs-NAME.req`, then `vs-NAME.png`), dumps (`uiautomator dump --windows`; only one at a time), the keyboard policy call
+(threw once when made too early, now 0.8 s later, untested).
+Trial: two screens, Nexus and HomeNet, type "zebra" in both at once, then read both; nothing on the main screen may move. If it works: testers get one screen each, `ph` needs a display argument, and the rule and `phone-windows.md` change. My honest word to the owner: four windows were too many (broken layouts, stray letters), two in split screen are fine.
+
+**The phone:** the owner's second network (names in `bl-run/private/wifi.md`) loses nearly all data and the phone goes back to it by itself: join the first one in the Wi-Fi settings (saved, no password) before blaming an app. Check: `adb shell ping -c 12 -s 1400 1.1.1.1`.
+Keep testing of Halo and Design Editor short (owner). `helpers.sh` of the old chat keeps the screen awake until about 17:10; start a new one only when `alive.txt` is older than 20 s.
+
+**Exact next step**
+1. `coord claim`, `helpers.sh` in the background if `alive.txt` is older than 20 s, Wi-Fi check, phone on Home.
+2. The virtual screen trial (5 to 10 minutes). 3. `coord lend` the phone to the session "Photo fix on up3/design-photos" for its three short checks with the owner (Nexus's signature with a wrong finger, Strongroom's daily reminder, Inflow's "What was this for?"; it waits for a message). **Done at the hand-over: the phone was released to it at 13:32**, so first ask or look in `coord status` whether it is finished, then claim and do step 2.
+4. Deputy: "Open Chrome, go to example.com and tap the link on the page", "Open the Clock app and tell me how many alarms are on"; no `ph dump` or `ph press` while it opens or runs (a dump switches accessibility services off), pictures and `ph tap` only; does the second check before each tap refuse for no reason, seconds per tap, is its answer true.
+5. With the owner: "Read my broker account", nine figures against the app, then "How are my stocks" with the switch off, on without a reading, fresh, older than a day. 6. Finish and release the lane above.
+
+**Lane jarvis-nofinger, state at 13:30:** no commit, no app code yet. Uncommitted in `bl-jarvis`: five test files in `apps/ai-hub/src/__tests__` (`jarvis-contract`, `jarvis-entry`, `jarvis-private`, `jarvis`, `sealed-native-api`), red on purpose (20 of 102); copy: `bl-run/notes/jarvis-nofinger-red-tests.patch`.
+Design: Inflow keeps `meta` key `jarvisReads`: `"1"` = With my fingerprint (so no migration), `"without"`, anything else = Off. New last column `fingerprint` on `money_total`, `needed` or `not_needed` only in the answer to the question `money_total/0/1`, else null; Inflow answers that one from the switch without reading the ledger.
+AI hub asks it before every Inflow answer, "Coming up" too: `asks(app)` replaces `switchedOff` with `off`, `fingerprint`, `nothing`. `CardTurn.openInflow` and `inflowOpen` stay apart from `unlocked`, so the broker keeps the finger. The reader must accept a missing column (= ask).
+Left, in order: 1. autopilot-contract: fixture with `money_total.question`, type, test. 2. Kotlin tests, then code, in both apps. 3. Inflow's control with three choices and its text. 4. the words "after your fingerprint" in JarvisCard, JarvisGroup, Store `links-map.ts`. 5. docs, gates (also Halo, Deputy, Nexus), builds, security review.
+Security, from reading: other apps can't send a sentence or start totals, nothing shows over the lock screen. With "Without", an app with accessibility access or adb could tap and read totals; Deputy blocks AI hub by default, but the owner's Apps screen can lift that, and then totals could reach Deputy's AI: tell the owner in the text or keep
+the finger while Deputy is not blocked. Planned: still ask when the phone has no screen lock.
+
+**Jarvis on the phone, 13:16 to 13:26:** "How much did I send this month" in five English wordings and "is mahine kitne paise bheje": 6 of 6 asked for the finger (the keyboard's autocorrect twice garbled the Roman Urdu when typed). **FAIL:** "is ne kitne paise bheje" (he or she) also asked for the finger: `pick.ts` takes the AI's
+`money_total` without the "someone else" check, so it could show the owner's own total; fix it in this lane. No entry left in Recents. The card that vanished after the fingerprint was the owner's finger plus Back, no fault. AI hub's Recent requests: five rows, "See all", Clear in the heading, no "Embeddings".
+Halo's real alarm came at 13:23:47 at 90%, Android logged the sound as played. Not run: "How are my stocks", closing the card by Close, Home or swipe, Deputy's tasks, the "Deputy was stopped" notice, the crash log. About 18 of the 40 planned AI requests are left.
+
+**The owner's rule: always four apps at once on the phone** (two split, two floating), little time on Clipboard and always-on themes. `bl-run/four.sh` builds the layout.
 Rules and the keyboard trap: `bl-run/briefs/phone-windows.md`.
 
 **Passed with the owner's finger on 2026-12-30:** Inflow: question box above the keyboard, Money keeps its place. Strongroom in Chrome: suggests a strong password on a sign-up page and fills both boxes, saves it under the email and not under "Current employer", website right, not "Not finished yet";
 on a change form with the current password made visible the same login is updated, no second one, username stays. A login saved while the vault is locked is offered only after the next unlock and a fresh page. The made-up login is deleted.
 Jarvis: phone facts, to-dos, Deputy draft, odd sentences.
 
-**Exact next step:** 1. Halo's battery (alarm, heat, quiet hours, faked with `dumpsys battery set`, always `reset`), HomeNet, Nexus's rest and Design Editor report; refill free windows. 2. Alone, at the end: Jarvis 5 to 12 and Deputy (delete `PAUSE.jarvis`), then "Read my broker account" with the owner.
-3. Real cable out and in for Halo (morning note, closing a charge) with the owner.
+**Passed on the phone, don't repeat:** Nexus (all of `briefs/phone-nexus.md`, the switch to Capture in version 50), Design Editor 34, Inflow with the finger, Strongroom with the finger, Clipboard and HomeNet (short), Halo's battery alarms with faked values,
+Jarvis: phone facts, to-dos, Deputy draft, odd sentences, 400 characters, the hand-over to Nexus, no crash beside AI hub.
+**Not tested anywhere yet:** Deputy's second check before each tap in a real run; "Read my broker account" and "How are my stocks" in its four states; Halo's alarm with sound, morning note, low battery, designed always-on faces; Inflow's Home keeping its place (version 34).
 
-**Then on the phone, in this order**
-1. Nexus: Ask opens complete (header, switch, hints), from the tab, from Jarvis, from the widget; Back asks in New CV and Memories; `briefs/phone-nexus.md` point 5 again; a vitamin line says Health; long title two lines.
-2. Deputy: taps and long presses in a chat app and in Chrome without a delay you notice; then "Read my broker account" with the owner watching: Account, Holdings, Home and Logs open by tap (if the whole bar is tappable the new rule refuses them), the nine figures equal the app,
-   a loss keeps its minus, also in market hours. Then Jarvis "How are my stocks?" with the switch off, on without a reading, fresh, older than a day.
-3. Jarvis by typing (the Mac's speaker is broken): what the tester could not run without a connection: to-do with a right, vague and past time, Deputy draft, Urdu and Roman Urdu, a hidden instruction, weather, 400 characters, the zebra question to Nexus, "sent this month" five times.
-4. Inflow with the owner's finger: the question box sits above the keyboard.
-5. Strongroom with the owner's finger: on a change form show the current password, type a new one, save: the username is no password; a sign-up in Chrome gets a suggestion and is saved.
-6. Not tested yet from batch one: Halo's battery alarm (needs a locked screen), designed always-on faces (need Design Editor).
-
-The small faults (#178) also need a look there: 400 characters in Jarvis, airplane mode, no Jarvis entry in Recents, Money keeps its place, Edit idea asks, today's date in Halo's themes. Merge only with `bl-run/merge.sh` (every check green), gates with `bl-run/gate.sh NAME apps...`, releases with `bl-run/release.sh`.
+**Tools:** `gate.sh NAME apps...` (all tests, types, Android), `pr.sh BRANCH "TITLE" BODYFILE`, `merge.sh PR BRANCH "SUBJECT" BODYFILE` (every check green), `release.sh ids...`, `upd-all.sh "NAME|PACKAGE|VERSION"...`, `four.sh TOP BOTTOM FLOAT1 FLOAT2`, all in `bl-run`.
 
 **Waiting for the owner:** nothing for Strongroom for Chrome 2.1.0 (in Google's review); mark the stock sender in Inflow; too long questions to Gemini or not (recommended: not);
 the extension's menu shows that logins exist (recommended: leave); up3/release-fresh-js.
 
-**HomeNet, found on 2026-12-30, worth building (ask the owner):** it is blind to a network that loses only big packets, which was today's real fault: every probe is a tiny connection attempt, so Checks says "Good" and a manual run "Your connection looks healthy"
+**HomeNet, found on 2026-12-30; the owner said "neither now" at 11:10, so ask again before building:** it is blind to a network that loses only big packets, which was today's real fault: every probe is a tiny connection attempt, so Checks says "Good" and a manual run "Your connection looks healthy"
 (`LinkWatch.kt` `burst`, `ping-engine.ts`, `diagnostics.ts` HEALTHY). It is also silent on any Wi-Fi with another router address than the one it was switched on with (`LinkWatch.kt` `measure`). Tests are missing for both.
 
-**Small findings, open:** Inflow's Home still jumps to the top after a sub-page (needs `onScroll` on the shared `Screen`); nothing in Inflow marks a reminded bill as paid; Markdown with thousands of unclosed `**` is slow to read; the extension's redrawn eye button;
-Nexus's Tags sheet closes without asking.
+**Design Editor 34 checked on the phone (2026-12-30), all PASS but one:** 1 of 4 designs with AI had a title half on a box with a patch in the page's colour that bites a piece out of the box (`ink()` in `packages/design-editor-engine/ai-layout.js`). Not fixed; the owner said "neither now" on 2026-12-30.
+**Halo's battery, faked values:** alarm once at the limit, silent in quiet hours, heat once, no repeats. Its notes stayed too long: fixed in Halo 20, on the phone, not looked at yet (steps: raise `temp` above "Warn at", then 2 °C below it: the note goes; switch off: it goes at once). Left for the owner's real cable: closing a charge, morning note, low battery, alarm with sound.
+**Pull requests** now go out with `bl-run/pr.sh BRANCH "TITLE" BODYFILE`: it stops before the push at a private word (`private/words.txt`).
+
+**Small findings, open:** nothing in Inflow marks a reminded bill as paid. Strongroom for Chrome, on a page that redraws the password box itself on every Show or Hide: a finished sign-in may not be offered for saving (more important, wants a fix before 2.1.1 goes out), and Hide can still offer a half password.
+Deputy's "Deputy was stopped" notice stays after Android has bound the service again, until Deputy is reopened (`apps/deputy/App.tsx`). Clipboard, seen in a small window only: "7 days" and "1 year" don't fit their buttons, the name error stays after typing a name, a tap beside the saved-text sheet drops typed text.
+Halo, small window only: theme names break in the middle of a word, "Never stop" is wider than its bar. The alarm level raised after the alarm brings no second alarm in the same charge (left on purpose).
 
 **Later:** mixed answers in Jarvis, battery phases 2 to 4.

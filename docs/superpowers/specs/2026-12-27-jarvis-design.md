@@ -74,7 +74,7 @@ A small widget with one microphone button. In phase 1 the same button is inside 
 |---|---|
 | Offline | "You are offline, so Jarvis can't work out the question." Three buttons still work without AI: Money this month, Coming up, Phone. |
 | Locked phone | Nothing. The widget is for the home screen only, like your other three [11]. |
-| Private answer | Fingerprint once per visit, or Jarvis would be a way around Inflow's lock. Leaving the screen clears the answer, as in Inflow [12]. |
+| Private answer | Fingerprint once per visit, or Jarvis would be a way around Inflow's lock. Leaving the screen clears the answer, as in Inflow [12]. Since 2026-12-30 the owner can choose in Inflow that its totals and dates need no fingerprint (`docs/handoffs/ai-hub.md`). |
 | Someone beside you | Answers are never spoken or put in a notification, and are hidden from screenshots and recent apps, as in Strongroom [13]. |
 
 ## What each app may answer

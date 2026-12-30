@@ -149,9 +149,10 @@ class AutopilotProviderShareTest {
     }
     // On the binder thread, before any hop: AI hub alone, then the range, then the switch, and only then the store's rows. Any failure is an empty answer.
     val rows = src.substringAfter("private fun jarvisRows(").substringBefore("\n  }.getOrDefault(emptyList())")
-    val order = listOf("JarvisShares.callerIsAiHub(context?.packageManager?.getPackagesForUid(Binder.getCallingUid()))", "JarvisShares.range(uri.pathSegments.drop(1))", "Briefing.on(store.meta(JarvisShares.META))", "rows(store, from, to)")
+    val order = listOf("JarvisShares.callerIsAiHub(context?.packageManager?.getPackagesForUid(Binder.getCallingUid()))", "JarvisShares.range(uri.pathSegments.drop(1))", "if (JarvisShares.choice(store.meta(JarvisShares.META)) == JarvisShares.OFF) listOf(off)", "else rows(store, from, to)")
     assertEquals(order, order.sortedBy { rows.indexOf(it).also { i -> assertTrue(rows, i >= 0) } })
-    assertTrue(rows, rows.contains("listOf(off)"))
+    // The question asked before the fingerprint: answered from the choice, and only another range gets to the ledger.
+    assertTrue(query, query.contains("{ s, from, to -> JarvisShares.question(from, to, s.meta(JarvisShares.META)) ?: SqlLedgerStore(s.db).jarvisMoney(from, to) }"))
     assertTrue("bills with a reminder and meetings in the calendar too, not only what waits", query.contains("JarvisShares.stillDue(fresh(s).list(JarvisShares.COMING_STATES, Int.MAX_VALUE), reminded, now)"))
     assertTrue("Looks paid? over the same bills", query.contains("val paid = JarvisShares.mayBePaid(due, SqlLedgerStore(s.db)::between, s.meta(LooksPaid.META))"))
   }

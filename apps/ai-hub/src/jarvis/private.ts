@@ -1,4 +1,4 @@
-// Jarvis's private answers. The order is fixed: is it switched on there, fingerprint, then one read from Inflow or Deputy, then a fixed sentence with that app's own numbers in it.
+// Jarvis's private answers. The order is fixed: what the owner chose there, the fingerprint unless that was "Without" (Inflow alone), one read from Inflow or Deputy, then a fixed sentence with that app's own numbers in it.
 // Nothing here goes to an AI, and changing the month or category reads again without asking one.
 import { BROKER_NAMES, readBroker } from './broker.ts';
 import type { Answer, Port } from './flow.ts';
@@ -38,7 +38,9 @@ const NOT_READ = {
 
 /** Why nothing may be read yet, or null. A switch that is off comes first: nobody gives a fingerprint to hear that. */
 async function closed(port: Port, app: 'inflow' | 'deputy'): Promise<Answer | null> {
-  if (await port.switchedOff(app)) return (app === 'inflow' ? NOT_READ : BROKER_NOT_READ).off;
+  const asks = await port.asks(app);
+  if (asks === 'off') return (app === 'inflow' ? NOT_READ : BROKER_NOT_READ).off;
+  if (app === 'inflow' && asks === 'nothing') return null; // any other word asks for the finger
   const lock = await port.unlock();
   if (lock.ok) return null;
   return lock.message ? { lines: [lock.message], tone: 'danger' } : NOT_READ.locked;

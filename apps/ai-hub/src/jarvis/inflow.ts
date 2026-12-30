@@ -1,6 +1,6 @@
 // What Inflow answers, checked row by row (packages/autopilot-contract/fixtures/jarvis.json). Anything odd counts as no answer: a wrong sum is
 // worse than none, and an empty list must never read as "nothing".
-export const MONEY_COLUMNS = ['kind', 'direction', 'currency', 'category', 'amount_minor', 'count', 'kept_from_ai'] as const;
+export const MONEY_COLUMNS = ['kind', 'direction', 'currency', 'category', 'amount_minor', 'count', 'kept_from_ai', 'fingerprint'] as const;
 export const MONEY_MAX = 200;
 export const COMING_COLUMNS = ['kind', 'n', 'title', 'due_at', 'all_day', 'from_message', 'may_be_paid'] as const;
 export const COMING_MAX = 51;
@@ -16,7 +16,7 @@ export const CATEGORIES: Record<Direction, string[]> = {
   in: ['Salary', 'Received from people', 'Refund', 'Other income'],
 };
 
-/** What another app's list came back as, Deputy's too. `locked`: the fingerprint was not given for the card that is open, so nothing was read. */
+/** What another app's list came back as, Deputy's too. `locked`: the card was not open to that app, so nothing was read. */
 export type InflowReply = { status: 'rows'; columns: string[]; rows: unknown[][] } | { status: 'no_answer' | 'not_installed' | 'locked' };
 export type NoRows = { state: 'off' | 'no_answer' | 'not_installed' | 'locked' };
 
@@ -55,7 +55,8 @@ export function table(reply: InflowReply, columns: readonly string[], max: numbe
 }
 
 export function readMoney(reply: InflowReply): NoRows | { state: 'looked'; ownMoves: number; totals: Total[] } {
-  const t = table(reply, MONEY_COLUMNS, MONEY_MAX);
+  // `fingerprint` has a word only in the answer to the question (JarvisSwitch), and an older Inflow doesn't have it.
+  const t = table(reply, MONEY_COLUMNS.filter((c) => c !== 'fingerprint'), MONEY_MAX);
   if ('state' in t) return t;
   const totals: Total[] = [];
   const seen = new Set<string>();

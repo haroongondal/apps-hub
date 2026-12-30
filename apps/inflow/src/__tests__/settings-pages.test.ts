@@ -6,7 +6,7 @@ import test from 'node:test';
 import type { DoseRow } from '../../modules/inflow-core/src/index.ts';
 import { homeHealthLines, nextMedicineLine } from '../medicines.ts';
 import { setupRows } from '../setup.ts';
-import { SETTINGS_PAGES, settingsPageSubtitle } from '../settingsPages.ts';
+import { JARVIS_CHOICES, SETTINGS_PAGES, settingsPageSubtitle } from '../settingsPages.ts';
 
 const src = (f: string) => readFileSync(join(import.meta.dirname, '..', f), 'utf8');
 const NOW = new Date(2026, 11, 2, 10, 0).getTime();
@@ -48,6 +48,25 @@ test('I7: Ask AI\'s Turn on AI opens the AI page, where Use AI is first', () => 
   assert.match(s, /useState<SettingsPage \| null>\(at === 'ai' \? 'ai' : null\)/);
   const ai = s.slice(s.indexOf("{page === 'ai' && ("));
   assert.match(ai, /^\{page === 'ai' && \(\s*<>\s*<AiSettings \/>/);
+});
+
+test('Jarvis has one control with three choices, and what "Without" gives away stands under it before anyone picks it', () => {
+  assert.deepEqual(JARVIS_CHOICES.map((c) => [c.key, c.label]), [['off', 'Off'], ['fingerprint', 'With my fingerprint'], ['without', 'Without']]);
+  const s = src('SettingsScreen.tsx');
+  const links = s.slice(s.indexOf("{page === 'links' && ("), s.indexOf("{page === 'data' && ("));
+  const group = links.slice(links.indexOf('<Group title="Jarvis in AI hub"'));
+  assert.equal(group.match(/<Segmented/g)?.length, 1, 'one control for money and for what is coming up');
+  assert.match(group, /<Segmented accessibilityLabel="Let Jarvis read my totals and dates" options=\{JARVIS_CHOICES\} value=\{jarvisReads\} onChange=\{\(k\) => change\(\(\) => InflowCore\.setJarvisReads\(k\)\)\} \/>/);
+  assert.match(s, /useState<JarvisChoice>\('off'\)/, 'until it is read');
+  const under = /footer="([^"]+)"/.exec(group)?.[1] ?? '';
+  assert.match(under, /^Without: anyone holding your unlocked phone can see these totals and dates through Jarvis\./);
+  assert.match(under, /So can an app you allowed to read the screen or press buttons for you\./);
+  const above = /subtitle="([^"]+)"/.exec(group)?.[1] ?? '';
+  assert.match(above, /Jarvis sends none of it to an AI\.$/);
+  assert.doesNotMatch(above, /fingerprint/, 'true for all three choices');
+  // The words the native side saves by; one it doesn't know would switch Jarvis off.
+  const kotlin = src('../modules/inflow-core/android/src/main/java/expo/modules/inflowcore/core/JarvisShares.kt');
+  for (const c of JARVIS_CHOICES) assert.ok(kotlin.includes(`"${c.key}"`), c.key);
 });
 
 test('I7: every switch, row and footer text is word for word the one the long page had', () => {

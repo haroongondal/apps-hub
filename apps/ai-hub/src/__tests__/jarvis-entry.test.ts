@@ -171,22 +171,41 @@ test('a card that was replaced can do nothing any more: every call that acts nam
   assert.match(native, /startActivityForResult\(intent, JarvisCard\.turn\.handOverCode\)/);
 });
 
-test('Inflow and Deputy are read only after the fingerprint of the card that asks, and the rows stay back when that card is gone', () => {
+test('Inflow and Deputy are read only for a card that is open to them, and the rows stay back when that card is gone or the phone was locked', () => {
   const body = (name: string) => native.slice(native.indexOf(`Function("${name}")`), native.indexOf('Function("', native.indexOf(`Function("${name}")`) + 10));
-  assert.match(body('readInflow'), /card: Int[^>]*->\s*unlocked\(card\) \{ JarvisReader\.inflow\([^\n]*\) \}\s*\}/);
-  assert.match(body('readBroker'), /card: Int -> unlocked\(card\) \{ JarvisReader\.broker\(context\) \} \}/);
+  assert.match(body('readInflow'), /card: Int[^>]*->\s*ifOpen\(card, JarvisCard\.turn::inflowOpen\) \{ JarvisReader\.inflow\([^\n]*\) \}\s*\}/);
+  assert.match(body('readBroker'), /card: Int -> ifOpen\(card, JarvisCard\.turn::unlocked\) \{ JarvisReader\.broker\(context\) \} \}/, 'the fingerprint itself, whatever Inflow says');
   assert.equal(native.match(/JarvisReader\.\w+\(/g)?.length, 3, 'one way in for each, and the question below');
-  // Before the fingerprint: yes or no, for the card in sight on an unlocked phone. The addresses it asks hold no figure (InflowSharesTest).
-  assert.match(body('switchedOff'), /card: Int, app: String ->\s*JarvisCard\.turn\.holds\(card\) && !locked\(\) && JarvisReader\.switchedOff\(context, app\)\s*\}/);
-  const guard = native.slice(native.indexOf('private suspend fun unlocked('), native.indexOf('private fun locked()'));
-  assert.match(guard, /^[^\n]*\n\s*if \(!JarvisCard\.turn\.unlocked\(card\) \|\| locked\(\)\) return LOCKED\n\s*val reply = read\(\)/, 'the check comes first');
-  assert.match(guard, /val reply = read\(\)\s*return if \(JarvisCard\.turn\.unlocked\(card\)\) reply else LOCKED/, 'and again once the other app has answered');
+  const guard = native.slice(native.indexOf('private suspend fun ifOpen('), native.indexOf('private fun locked()'));
+  assert.match(guard, /fun may\(\) = open\(card\) && inSight\(card\) && !locked\(\)\s*if \(!may\(\)\) return LOCKED\s*val reply = read\(\)\s*return if \(may\(\)\) reply else LOCKED/, 'checked first, and again once the other app has answered');
   assert.equal(native.match(/turn\.unlock\(/g)?.length, 1, 'one way to unlock');
   // CardTurnTest drives the decision itself (CardTurn.unlock); here is what it is fed.
   assert.match(body('unlock'), /activity == null \|\| locked\(\) -> OwnerAnswer\.NOT_ASKED\s*else -> Fingerprint\.ask\(activity\)/);
-  assert.ok(body('unlock').includes('val inSight = activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true\n'));
-  assert.ok(body('unlock').includes('mapOf("ok" to JarvisCard.turn.unlock(card, answer, inSight, locked()), "message" to answer.message)\n'));
+  assert.ok(body('unlock').includes('mapOf("ok" to JarvisCard.turn.unlock(card, answer, inSight(card), locked()), "message" to answer.message)\n'));
+  assert.match(native, /private fun inSight\(card: Int\) = \(JarvisCard\.activity\(card\) as\? FragmentActivity\)\?\.lifecycle\?\.currentState\?\.isAtLeast\(Lifecycle\.State\.STARTED\) == true\n/);
   assert.match(own, /override fun onStop\(\) \{\s*super\.onStop\(\)\s*JarvisCard\.left\(this\)/, 'out of sight locks it again');
+});
+
+test('only Inflow can say that no fingerprint is needed, for the card in sight on an unlocked phone that has a lock; anything else means ask', () => {
+  const body = native.slice(native.indexOf('Function("asks")'), native.indexOf('AsyncFunction("readInflow")'));
+  // The addresses it asks hold no figure, and only a clear word counts (InflowSharesTest, CardTurnTest).
+  assert.match(body, /if \(!JarvisCard\.turn\.holds\(card\) \|\| locked\(\)\) return@Coroutine JarvisSwitch\.FINGERPRINT\s*val says = JarvisReader\.asks\(context, app\)/);
+  assert.match(body, /val open = JarvisCard\.turn\.openInflow\(card, says == JarvisSwitch\.NOTHING && secure\(\), inSight\(card\), locked\(\)\)\s*if \(says == JarvisSwitch\.NOTHING && !open\) JarvisSwitch\.FINGERPRINT else says/);
+  assert.equal(native.match(/openInflow\(/g)?.length, 1);
+  assert.match(native, /private fun secure\(\) = [^\n]*\.isDeviceSecure\n/);
+});
+
+test('totals and dates start with a tap on the card or with the words that were sent, never when it opens', () => {
+  const starts = card.split('\n').filter((l) => /\b(?:moneyAnswer|comingAnswer)\(/.test(l));
+  assert.equal(starts.length, 3, 'the two buttons, and the month and category');
+  for (const line of starts) assert.match(line, /onPress=\{\(\) => void work\(|onChange=\{\(next\) => void work\(/);
+  assert.equal(card.match(/useEffect\(/g)?.length, 3, 'the restart, the clean-up, and listening');
+});
+
+test('no text promises a fingerprint for money and dates, which Inflow may not need; the broker account always does', () => {
+  assert.doesNotMatch(card, /fingerprint/);
+  const footer = /footer="([^"]+)"/.exec(read(APP, 'src/jarvis/JarvisGroup.tsx'))?.[1] ?? '';
+  assert.match(footer, /Your broker account always needs your fingerprint; money and dates need it unless you chose Without in Inflow\./);
 });
 
 test("the prompt says yes in one place: when Android says that it was the owner", () => {

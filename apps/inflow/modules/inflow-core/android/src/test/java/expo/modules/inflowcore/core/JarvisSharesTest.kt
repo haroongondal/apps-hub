@@ -61,7 +61,7 @@ class JarvisSharesTest {
   }
 
   @Test fun nothingFoundIsARowThatSaysInflowLooked() {
-    assertEquals(listOf(listOf("looked", null, null, null, 0L, 0L, 0L)), JarvisShares.moneyRows(emptyList(), emptySet()).map(::plain))
+    assertEquals(listOf(listOf("looked", null, null, null, 0L, 0L, 0L, null)), JarvisShares.moneyRows(emptyList(), emptySet()).map(::plain))
     assertEquals(listOf(listOf("looked", 0L, null, null, 0L, 0L, 0L)), JarvisShares.comingRows(emptyList(), emptySet(), emptyList(), 1, 2, zone).map(::plain))
   }
 
@@ -167,9 +167,29 @@ class JarvisSharesTest {
     }
   }
 
-  @Test fun theSwitchStartsOffAndOffIsOneRow() {
-    assertFalse(Briefing.on(null))
-    assertEquals(listOf("off", null, null, null, 0L, 0L, 0L), plain(JarvisShares.MONEY_OFF))
+  // "1" is what On was saved as before there were three choices: nobody's choice changes by itself.
+  @Test fun theChoiceStartsOffAndWhoeverHadItOnKeepsTheFingerprint() {
+    assertEquals("off", JarvisShares.choice(null))
+    assertEquals("fingerprint", JarvisShares.choice("1"))
+    assertEquals("without", JarvisShares.choice("without"))
+    for (odd in listOf("", "0", "2", "on", "true", "Without", " without", "fingerprint", "off")) assertEquals(odd, "off", JarvisShares.choice(odd))
+    for (choice in listOf("off", "fingerprint", "without")) assertEquals(choice, JarvisShares.choice(JarvisShares.metaFor(choice)))
+    assertEquals("1", JarvisShares.metaFor("fingerprint"))
+    for (off in listOf("off", "", "on", "1", "Without")) assertNull("$off takes the choice away", JarvisShares.metaFor(off))
+  }
+
+  @Test fun theQuestionBeforeTheFingerprintIsAnsweredFromTheChoiceAlone() {
+    val question = share(JarvisShares.MONEY_PATH).getValue("question").jsonObject
+    val columns = share(JarvisShares.MONEY_PATH).getValue("columns").jsonArray.map { it.jsonPrimitive.content }
+    fun row(k: String) = columns.map { c -> (question.getValue(k).jsonObject.getValue(c) as JsonPrimitive).let { if (it is JsonNull) null else if (it.isString) it.content else it.long } }
+    fun answer(meta: String?) = JarvisShares.question(question.num("from"), question.num("to"), meta)!!.map(::plain)
+    assertEquals(listOf(row("without")), answer("without"))
+    for (meta in listOf("1", null, "", "yes", "Without")) assertEquals("$meta", listOf(row("with_fingerprint")), answer(meta))
+    for ((from, to) in listOf(0L to 2L, 1L to 2L, 1_796_065_200_000L to 1_798_743_600_000L)) assertNull("only that one question", JarvisShares.question(from, to, "without"))
+  }
+
+  @Test fun offIsOneRow() {
+    assertEquals(listOf("off", null, null, null, 0L, 0L, 0L, null), plain(JarvisShares.MONEY_OFF))
     assertEquals(listOf("off", 0L, null, null, 0L, 0L, 0L), plain(JarvisShares.COMING_OFF))
   }
 }

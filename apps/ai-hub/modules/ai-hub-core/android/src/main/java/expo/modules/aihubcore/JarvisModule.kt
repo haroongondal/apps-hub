@@ -26,6 +26,7 @@ import expo.modules.aihubcore.applink.AppLinkTarget
 import expo.modules.aihubcore.applink.SiblingPackages
 import expo.modules.aihubcore.core.CardTurn
 import expo.modules.aihubcore.core.JarvisLinks
+import expo.modules.aihubcore.core.JarvisSwitch
 import expo.modules.aihubcore.core.OwnerAnswer
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
@@ -59,7 +60,7 @@ object JarvisCard {
     turn.next()
   }
 
-  /** Out of sight: the next private answer needs the fingerprint again. */
+  /** Out of sight: the next private answer has to ask again. */
   fun left(activity: Activity) {
     if (open.get() === activity) turn.lock()
   }
@@ -68,7 +69,7 @@ object JarvisCard {
   fun activity(card: Int): Activity? = open.get()?.takeIf { turn.holds(card) && !it.isFinishing }
 }
 
-/** The phone's side of Jarvis (apps/ai-hub/src/jarvis). Of other apps it reads two lists of Inflow's and Deputy's last reading of the broker app, after the fingerprint. */
+/** The phone's side of Jarvis (apps/ai-hub/src/jarvis). Of other apps it reads Deputy's last reading of the broker app, after the fingerprint, and two lists of Inflow's, after it too unless the owner chose "Without" there. */
 class JarvisModule : Module() {
   private val context: Context
     get() = requireNotNull(appContext.reactContext) { "React context unavailable" }
@@ -123,20 +124,22 @@ class JarvisModule : Module() {
         activity == null || locked() -> OwnerAnswer.NOT_ASKED
         else -> Fingerprint.ask(activity)
       }
-      val inSight = activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
-      mapOf("ok" to JarvisCard.turn.unlock(card, answer, inSight, locked()), "message" to answer.message)
+      mapOf("ok" to JarvisCard.turn.unlock(card, answer, inSight(card), locked()), "message" to answer.message)
     }
 
-    // Asked before the fingerprint: yes or no, never a row.
-    AsyncFunction("switchedOff") Coroutine { card: Int, app: String ->
-      JarvisCard.turn.holds(card) && !locked() && JarvisReader.switchedOff(context, app)
+    // Asked before every private answer: one word, never a row. On a phone without a screen lock "Without" still asks, and Fingerprint then says what to set up.
+    AsyncFunction("asks") Coroutine { card: Int, app: String ->
+      if (!JarvisCard.turn.holds(card) || locked()) return@Coroutine JarvisSwitch.FINGERPRINT
+      val says = JarvisReader.asks(context, app)
+      val open = JarvisCard.turn.openInflow(card, says == JarvisSwitch.NOTHING && secure(), inSight(card), locked())
+      if (says == JarvisSwitch.NOTHING && !open) JarvisSwitch.FINGERPRINT else says
     }
 
     AsyncFunction("readInflow") Coroutine { card: Int, share: String, from: Double, to: Double ->
-      unlocked(card) { JarvisReader.inflow(context, share, from.toLong(), to.toLong()) }
+      ifOpen(card, JarvisCard.turn::inflowOpen) { JarvisReader.inflow(context, share, from.toLong(), to.toLong()) }
     }
 
-    AsyncFunction("readBroker") Coroutine { card: Int -> unlocked(card) { JarvisReader.broker(context) } }
+    AsyncFunction("readBroker") Coroutine { card: Int -> ifOpen(card, JarvisCard.turn::unlocked) { JarvisReader.broker(context) } }
 
     // Opens the other app's own screen; what happens there is the owner's tap. The answer is one of JarvisLinks' words.
     AsyncFunction("handOver") { card: Int, action: String, extras: Map<String, Any?>, promise: Promise ->
@@ -228,14 +231,20 @@ class JarvisModule : Module() {
     Function("setLanguage") { id: String -> HubStore.get(context).put(LANGUAGE, JsonPrimitive(id).toString()) }
   }
 
-  private suspend fun unlocked(card: Int, read: suspend () -> Map<String, Any?>): Map<String, Any?> {
-    if (!JarvisCard.turn.unlocked(card) || locked()) return LOCKED
+  private suspend fun ifOpen(card: Int, open: (Int) -> Boolean, read: suspend () -> Map<String, Any?>): Map<String, Any?> {
+    // In sight too: a card can be left between the check in `asks` and the moment it is opened. Under the closing fingerprint prompt it is in sight.
+    fun may() = open(card) && inSight(card) && !locked()
+    if (!may()) return LOCKED
     val reply = read()
-    // Left or replaced while the other app was answering: the rows stay here.
-    return if (JarvisCard.turn.unlocked(card)) reply else LOCKED
+    // Left, replaced or locked while the other app was answering: the rows stay here.
+    return if (may()) reply else LOCKED
   }
 
+  private fun inSight(card: Int) = (JarvisCard.activity(card) as? FragmentActivity)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+
   private fun locked() = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+  private fun secure() = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
   private fun start(intent: Intent): Boolean = try {
     context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

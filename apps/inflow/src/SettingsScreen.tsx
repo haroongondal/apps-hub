@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Sheet, Text, confirmAction } from '@apps-hub/ui';
-import InflowCore, { type AppSetting, type SenderName, type Status } from 'inflow-core';
+import InflowCore, { type AppSetting, type JarvisChoice, type SenderName, type Status } from 'inflow-core';
 import { AiSettings } from './AiSettings.tsx';
 import { AutopilotSettings } from './AutopilotSettings.tsx';
 import { HEALTH_IN_ASK_NOTE } from './doctor.ts';
@@ -13,7 +13,7 @@ import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
 import { setupRowElements, useSetupAction } from './SetupScreen.tsx';
 import { setupRows } from './setup.ts';
 import { SuggestionsScreen } from './SuggestionsScreen.tsx';
-import { SETTINGS_PAGES, settingsPageSubtitle, type SettingsPage } from './settingsPages.ts';
+import { JARVIS_CHOICES, SETTINGS_PAGES, settingsPageSubtitle, type SettingsPage } from './settingsPages.ts';
 import { useHardwareBack } from './useHardwareBack.ts';
 import { useScrollPlace } from './useScrollPlace.ts';
 
@@ -61,7 +61,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
   const [widgetPrivate, setWidgetPrivate] = useState(true);
   const [nexusAsk, setNexusAsk] = useState(false);
   const [nexusDebits, setNexusDebits] = useState(false);
-  const [jarvisReads, setJarvisReads] = useState(false);
+  const [jarvisReads, setJarvisReads] = useState<JarvisChoice>('off');
   const [sub, setSub] = useState<'autopilot' | 'suggestions' | null>(null);
   const keep = useScrollPlace(useRef({ y: 0 }), sub === null);
   const { run, notice } = useSetupAction(refreshStatus);
@@ -206,9 +206,9 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
               <Segmented accessibilityLabel="Let Nexus match my receipts" options={RECORD_OPTIONS} value={nexusDebits ? 'on' : 'off'} onChange={(k) => change(() => InflowCore.setNexusDebits(k === 'on'))} />
             </Row>
           </Group>
-          <Group title="Jarvis in AI hub">
-            <Row title="Let Jarvis read my totals and dates" subtitle="When you ask Jarvis, it reads your money totals, bills, meetings and dated to-dos here, after your fingerprint. None of it goes to an AI.">
-              <Segmented accessibilityLabel="Let Jarvis read my totals and dates" options={RECORD_OPTIONS} value={jarvisReads ? 'on' : 'off'} onChange={(k) => change(() => InflowCore.setJarvisReads(k === 'on'))} />
+          <Group title="Jarvis in AI hub" footer="Without: anyone holding your unlocked phone can see these totals and dates through Jarvis. So can an app you allowed to read the screen or press buttons for you.">
+            <Row title="Let Jarvis read my totals and dates" subtitle="When you ask Jarvis, it reads your money totals, bills, meetings and dated to-dos here. Jarvis sends none of it to an AI.">
+              <Segmented accessibilityLabel="Let Jarvis read my totals and dates" options={JARVIS_CHOICES} value={jarvisReads} onChange={(k) => change(() => InflowCore.setJarvisReads(k))} />
             </Row>
           </Group>
         </>

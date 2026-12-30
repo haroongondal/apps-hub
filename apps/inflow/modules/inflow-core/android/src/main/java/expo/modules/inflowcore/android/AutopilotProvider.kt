@@ -35,7 +35,7 @@ import java.time.ZoneId
  *  - `briefing` (query, up to 20 lines of today's briefing, built in Inflow from structured data: see Briefing): rows only for Halo and only while 'Show my morning briefing in Halo' is on, otherwise an empty cursor. They come from the snapshot
  *    BriefingRefresh keeps; the query never runs a reader, and starts at most one background rebuild when the snapshot is older than 10 minutes. The lines that come from the health-in-briefing switch are dropped while that switch is off.
  *  - `money_total/<from>/<to>`, `coming_up/<from>/<to>` (query, AI hub alone, for Jarvis, behind 'Let Jarvis read my totals and dates': see JarvisShares). They answer while Inflow is locked too: AI hub asks for
- *    the fingerprint before it reads. One 'off' row while the switch is off; an empty cursor only when Inflow can't answer.
+ *    the fingerprint before it reads, unless the owner chose 'Without'; `money_total/0/1` tells it which, from the choice alone. One 'off' row while the choice is Off; an empty cursor only when Inflow can't answer.
  *  - `ask_items/<sinceId>`, `ask_ids/<sinceId>`, `debits/<sinceId>` (query, Nexus alone, each behind its own switch: see NexusShares); anything else gets an empty cursor.
  *
  * The projection, selection and sort arguments are ignored: the columns are fixed.
@@ -98,7 +98,7 @@ class AutopilotProvider : ContentProvider() {
           .getOrDefault(emptyList()).forEach { c.addRow(it) }
       }
       MONEY_TOTAL -> MatrixCursor(JarvisShares.MONEY_COLUMNS).also { c ->
-        jarvisRows(uri, store, JarvisShares.MONEY_OFF) { s, from, to -> SqlLedgerStore(s.db).jarvisMoney(from, to) }.forEach { c.addRow(it) }
+        jarvisRows(uri, store, JarvisShares.MONEY_OFF) { s, from, to -> JarvisShares.question(from, to, s.meta(JarvisShares.META)) ?: SqlLedgerStore(s.db).jarvisMoney(from, to) }.forEach { c.addRow(it) }
       }
       COMING_UP -> MatrixCursor(JarvisShares.COMING_COLUMNS).also { c ->
         jarvisRows(uri, store, JarvisShares.COMING_OFF) { s, from, to ->
@@ -117,7 +117,7 @@ class AutopilotProvider : ContentProvider() {
   private fun jarvisRows(uri: Uri, store: SqlItemStore?, off: Array<Any?>, rows: (SqlItemStore, Long, Long) -> List<Array<Any?>>): List<Array<Any?>> = runCatching {
     if (store == null || !JarvisShares.callerIsAiHub(context?.packageManager?.getPackagesForUid(Binder.getCallingUid()))) return emptyList()
     val (from, to) = JarvisShares.range(uri.pathSegments.drop(1)) ?: return emptyList()
-    if (Briefing.on(store.meta(JarvisShares.META))) rows(store, from, to) else listOf(off)
+    if (JarvisShares.choice(store.meta(JarvisShares.META)) == JarvisShares.OFF) listOf(off) else rows(store, from, to)
   }.getOrDefault(emptyList())
 
   // Runs on the binder thread before any hop, so the calling uid is the reader's own; any failure serves nothing.

@@ -485,6 +485,9 @@ export interface DoctorSummary {
   error: string | null;
 }
 
+/** Whether Jarvis may read the totals and dates, and whether AI hub asks for the fingerprint first. */
+export type JarvisChoice = 'off' | 'fingerprint' | 'without';
+
 /** InflowPlace in the Kotlin module. */
 export type OpenPlace = 'todos' | 'add-todo' | 'money' | 'search' | 'medicines';
 
@@ -714,8 +717,8 @@ export interface InflowCoreApi {
   nexusDebits(): boolean;
   setNexusDebits(on: boolean): void;
   // AI hub alone may read money totals, bills, meetings and dated to-dos, when the owner asks Jarvis; off by default.
-  jarvisReads(): boolean;
-  setJarvisReads(on: boolean): void;
+  jarvisReads(): JarvisChoice;
+  setJarvisReads(choice: JarvisChoice): void;
   addListener(event: 'onCaptured' | 'onSuggestions', listener: (e: { count: number }) => void): { remove(): void };
 }
 

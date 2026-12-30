@@ -1051,11 +1051,12 @@ class InflowCoreModule : Module() {
     }
 
     Function("jarvisReads") { ->
-      Briefing.on(store().meta(JarvisShares.META))
+      JarvisShares.choice(store().meta(JarvisShares.META))
     }
 
-    Function("setJarvisReads") { on: Boolean ->
-      if (on) store().setMeta(JarvisShares.META, "1") else store().deleteMeta(JarvisShares.META)
+    Function("setJarvisReads") { choice: String ->
+      val saved = JarvisShares.metaFor(choice)
+      if (saved != null) store().setMeta(JarvisShares.META, saved) else store().deleteMeta(JarvisShares.META)
     }
   }
 }

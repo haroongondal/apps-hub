@@ -125,6 +125,7 @@ export function pickFrom(replyJson: string, sentence: string, now: number): Pick
     case 'phone_now':
       return { tool: 'phone_now', about: String(args.about) };
     case 'money_total': {
+      if (someoneElse(sentence)) return { tool: 'something_else', app: 'inflow' };
       // A category belongs to one direction, whatever the AI said about it.
       const side = (['out', 'in'] as const).find((d) => CATEGORIES[d].includes(args.category as string)) ?? (args.category === 'all' ? (args.direction as Direction) : null);
       if (side !== 'out' && side !== 'in') return allMoney(args, sentence, now) ?? { tool: 'something_else', app: 'inflow' };
@@ -159,7 +160,28 @@ const MOVED = {
 };
 const HOW_MUCH = set('much total kitne kitna kitni کتنے کتنا کتنی');
 const FILLER = set('how money amount in all did do have has i my me the is it this month so far mahine mahina maine mein ne paise paisa rupay rupees hain hai kiye kiya اس مہینے مہینہ میں نے پیسے پیسہ روپے ہیں ہے کیے کیا');
-const MYSELF = set('mein me میں');
+const MYSELF = set('mein me main mai hum ham میں ہم');
+const NE = set('ne nay ney نے');
+/** "usne", "unhone", "kisne", "اسنے", "انھوںنے" in one word. "maine" and "humne" are the owner. */
+const NE_JOINED = /^(?:(?:[ui]|[jk]i)s|[ui]n(?:h?on?)?)n(?:e|ay|ey)$|^(?:[اجک]س|ان(?:[ہھ]وں?)?)نے$/;
+const ENGLISH = set('how much what');
+const ASKS = set('did does has have had do');
+/** What may follow one of ASKS when nobody else is meant: "did I", "has been spent", "have to pay". */
+const NOBODY_ELSE = set('i we been to already');
+
+/** Someone else sent or got it: "is ne", "Ahmed ne", "usne", "how much did he send", "how much did Ahmed send". "is" and "اس" alone also start "this month". */
+function someoneElse(sentence: string): boolean {
+  const said = words(sentence).map((w) => w.replace(/\p{M}/gu, '')); // "اُس" is "اس"
+  // In Roman Urdu "he" and "they" are also "is" and "were", and "do" is "two" or "give".
+  const english = said.some((w) => ENGLISH.has(w));
+  return said.some(
+    (w, i) =>
+      NE_JOINED.test(w) ||
+      (NE.has(w) && !MYSELF.has(said[i - 1] ?? '')) ||
+      (english && /^(?:he|she|they)$/.test(w)) ||
+      (english && ASKS.has(w) && !NOBODY_ELSE.has(said[i + 1] ?? 'i') && said.slice(i + 2).some((v) => MOVED.out.has(v) || MOVED.in.has(v))),
+  );
+}
 const OTHER_TIMES = set('today yesterday last week year past days aaj kal pichle hafte saal din آج کل پچھلے ہفتے سال دن');
 
 /**
@@ -171,9 +193,7 @@ function allMoney(args: Record<string, unknown>, sentence: string, now: number):
   const sides = (['out', 'in'] as const).filter((d) => said.some((w) => MOVED[d].has(w)));
   const dated = given(args.from_date) || given(args.to_date);
   const known = (w: string) => MOVED.out.has(w) || MOVED.in.has(w) || HOW_MUCH.has(w) || FILLER.has(w) || (dated && OTHER_TIMES.has(w));
-  // "is ne", "اس نے": he or she did, though "is" and "اس" alone also start "this month".
-  const someoneElse = said.some((w, i) => (w === 'ne' || w === 'نے') && !MYSELF.has(said[i - 1] ?? ''));
-  if (sides.length !== 1 || someoneElse || !said.some((w) => HOW_MUCH.has(w)) || !said.every(known)) return null;
+  if (sides.length !== 1 || someoneElse(sentence) || !said.some((w) => HOW_MUCH.has(w)) || !said.every(known)) return null;
   const period = periodFrom(args, thisMonth(now));
   return period ? { tool: 'money_total', ask: { direction: sides[0], category: null, ...period } } : WHICH_DAYS;
 }
