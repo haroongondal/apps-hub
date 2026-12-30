@@ -24,9 +24,12 @@ export type Block =
   | { kind: 'rule' }
   | TableBlock;
 
-// In order: an escaped mark, a line break tag, code, bold, a link or picture, a bare address. The counted repeats keep odd input quick.
+// In order: an escaped mark, a line break tag, code, where bold may start, a link or picture, a bare address. The counted repeats keep odd input quick.
 const INLINE =
-  /\\([`*_[\]#|])|<br\s{0,3}\/?>|`([^`\n]+)`|\*\*(?=\S)(.{1,2000}?)(?<=\S)\*\*|(!?)\[([^\]\n]{0,500})\]\(\s{0,3}<?((?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s{1,3}"[^"\n]{0,300}")?\s{0,3}\)|https?:\/\/[^\s<>]+/gi;
+  /\\([`*_[\]#|])|<br\s{0,3}\/?>|`([^`\n]+)`|\*\*(?=\S)|(!?)\[([^\]\n]{0,500})\]\(\s{0,3}<?((?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s{1,3}"[^"\n]{0,300}")?\s{0,3}\)|https?:\/\/[^\s<>]+/gi;
+// Where bold ends, or the line does. Looked for apart from INLINE: a search from every ** took 10 seconds in the phone's engine when thousands were never closed.
+const BOLD_END = /(?<=\S)\*\*|[\n\r\u2028\u2029]/g;
+const MAX_BOLD = 2000;
 const TAIL = '.,;:!?\'"\u00BB\u201D*]\u06D4\u060C';
 
 // The site's name in plain letters only: no look-alikes from another script, and no name before an @ (what stands before it looks like the site, but a tap opens
@@ -61,10 +64,30 @@ export function parseInline(src: string, bold?: true): Span[] {
     else out.push({ text, ...(bold ? { bold } : {}), ...more });
   };
   let at = 0;
-  for (const m of src.matchAll(INLINE)) {
+  let end = 0; // the next BOLD_END; it only moves forward, so the text is read once
+  let next = 0; // where to read on, kept here because bold calls this again and moves INLINE.lastIndex
+  for (;;) {
+    INLINE.lastIndex = next;
+    const m = INLINE.exec(src);
+    if (!m) break;
+    next = INLINE.lastIndex;
+    const [all, escaped, code, picture, label, url] = m;
+    let strong: string | undefined;
+    if (all === '**') {
+      const start = next;
+      if (end <= start) {
+        BOLD_END.lastIndex = start + 1;
+        end = BOLD_END.exec(src)?.index ?? Infinity;
+      }
+      if (end > start + MAX_BOLD || src[end] !== '*') {
+        next = m.index + 1; // not bold: the second star may start it
+        continue;
+      }
+      strong = src.slice(start, end);
+      next = end + 2;
+    }
     push(src.slice(at, m.index));
-    at = m.index + m[0].length;
-    const [all, escaped, code, strong, picture, label, url] = m;
+    at = next;
     if (escaped) push(escaped);
     else if (code) push(code, { code: true });
     else if (strong) out.push(...parseInline(strong, true));

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, type ScrollView, type TextInput } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { View, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Empty, Field, Group, Header, JarvisButton, Notice, Readout, Row, Screen, Text, space } from '@apps-hub/ui';
 import type { SuggestionRow } from '@apps-hub/autopilot-contract';
@@ -20,15 +20,19 @@ import { ConversationMenu, ItemMenu, itemRenameTarget } from './RecordMenus.tsx'
 import { RenameSheet, type RenameTarget } from './RenameSheet.tsx';
 import { TodoSheet, type TodoTarget } from './TodoSheet.tsx';
 import { ActionNotice, loadPaidHints, SuggestionRowItem, SuggestionsScreen, useSuggestionActions } from './SuggestionsScreen.tsx';
+import { useScrollPlace } from './useScrollPlace.ts';
 
 const WAITING_SHOWN = 3;
 const FOUND_SHOWN = 5;
 const SEARCH_WAIT_MS = 300;
 const EMPTY_TEXT = "New notifications will appear here as they arrive. Inflow can't read ones that came before it was set up.";
 
+export type HomePlace = { y: number; query: string };
+
 export function HomeScreen({
   status,
   refreshStatus,
+  place,
   onOpen,
   onOpenContacts,
   onOpenMoney,
@@ -41,6 +45,8 @@ export function HomeScreen({
 }: {
   status: Status;
   refreshStatus: () => void;
+  // App keeps it: a page over Home takes Home away until it closes.
+  place: RefObject<HomePlace>;
   onOpen: (filter: ItemFilter, title: string) => void;
   onOpenContacts: (pkg: string, title: string) => void;
   onOpenMoney: () => void;
@@ -56,10 +62,9 @@ export function HomeScreen({
   const [money, setMoney] = useState<MoneySummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(place.current.query);
   const [found, setFound] = useState<Item[] | null>(null);
   const searchBox = useRef<TextInput>(null);
-  const scroller = useRef<ScrollView>(null);
   const searchY = useRef(0);
   const { top } = useSafeAreaInsets();
   useEffect(() => {
@@ -82,6 +87,8 @@ export function HomeScreen({
   const [healthLine, setHealthLine] = useState<string | null>(null);
   const [medicineLine, setMedicineLine] = useState<string | null>(null);
   const [showAutopilot, setShowAutopilot] = useState(false);
+  const keep = useScrollPlace(place, !showSuggestions && !showAutopilot);
+  const scroller = keep.scrollRef;
 
   const loadWaiting = useCallback(() => {
     try {
@@ -238,7 +245,7 @@ export function HomeScreen({
   }
 
   return (
-    <Screen scroll scrollRef={scroller} refreshing={refreshing} onRefresh={pull}>
+    <Screen scroll {...keep} refreshing={refreshing} onRefresh={pull}>
       <Header title="Inflow" trailing={<JarvisButton jarvis={jarvisLink} />} />
       {error !== null && (
         <Notice tone="danger" action={error === LOAD_ERROR ? <Button label={TRY_AGAIN} size="sm" onPress={retryLoad} /> : undefined}>
@@ -257,7 +264,7 @@ export function HomeScreen({
         </Notice>
       )}
       <View onLayout={(e) => { searchY.current = e.nativeEvent.layout.y; }}>
-        <Field ref={searchBox} label="Search" placeholder="Search everything you saved" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
+        <Field ref={searchBox} label="Search" placeholder="Search everything you saved" value={query} onChangeText={(q) => { place.current.query = q; setQuery(q); }} onSubmitEditing={search} returnKeyType="search" />
       </View>
       {found !== null && (
         <Group title="Found">

@@ -42,6 +42,10 @@ test('bold and code, alone and together', () => {
   ]);
   assert.deepEqual(parseInline('**see `x`**'), [{ text: 'see ', bold: true }, { text: 'x', bold: true, code: true }]);
   assert.deepEqual(parseInline('\\*777# and \\[2\\]'), [{ text: '*777# and [2]' }]);
+  assert.deepEqual(parseInline('**a **b** c** **d**'), [{ text: 'a **b', bold: true }, { text: ' c** ' }, { text: 'd', bold: true }]);
+  const long = 'x'.repeat(2000);
+  assert.deepEqual(parseInline(`**${long}**`), [{ text: long, bold: true }]);
+  for (const open of [`**${long}x**`, '**a\nb**', '**a **']) assert.deepEqual(parseInline(open), [{ text: open }]);
   assert.deepEqual(parseInline('one<br>two<br/>three'), [{ text: 'one\ntwo\nthree' }]);
 });
 
@@ -187,6 +191,6 @@ test('no letter or number the AI wrote is ever lost, and odd input ends quickly'
     assert.equal(letters(plain(parseMarkdown(src))), letters(src), JSON.stringify(src));
   }
   const t0 = Date.now();
-  for (const evil of ['**a '.repeat(8000), '['.repeat(30000), '`'.repeat(30001), '[a]('.repeat(8000), '|'.repeat(30000), '![('.repeat(10000), `${'- '.repeat(10000)}x`, `# ${' '.repeat(30000)}#x`, `https://${'a.('.repeat(9000)}`]) parseMarkdown(evil);
+  for (const evil of ['**a '.repeat(8000), `${'**a '.repeat(8000)}b**`, '['.repeat(30000), '`'.repeat(30001), '[a]('.repeat(8000), '|'.repeat(30000), '![('.repeat(10000), `${'- '.repeat(10000)}x`, `# ${' '.repeat(30000)}#x`, `https://${'a.('.repeat(9000)}`]) parseMarkdown(evil);
   assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
 });

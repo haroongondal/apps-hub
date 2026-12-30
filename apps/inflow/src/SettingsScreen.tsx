@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Field, Group, Header, Notice, RecordMenu, Row, Screen, Segmented, Sheet, Text, confirmAction } from '@apps-hub/ui';
 import InflowCore, { type AppSetting, type SenderName, type Status } from 'inflow-core';
 import { AiSettings } from './AiSettings.tsx';
@@ -15,6 +15,7 @@ import { setupRows } from './setup.ts';
 import { SuggestionsScreen } from './SuggestionsScreen.tsx';
 import { SETTINGS_PAGES, settingsPageSubtitle, type SettingsPage } from './settingsPages.ts';
 import { useHardwareBack } from './useHardwareBack.ts';
+import { useScrollPlace } from './useScrollPlace.ts';
 
 const KEEP = [null, 365, 90, 30] as const;
 const keepKey = (days: number | null) => (days === null ? 'forever' : String(days));
@@ -62,6 +63,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
   const [nexusDebits, setNexusDebits] = useState(false);
   const [jarvisReads, setJarvisReads] = useState(false);
   const [sub, setSub] = useState<'autopilot' | 'suggestions' | null>(null);
+  const keep = useScrollPlace(useRef({ y: 0 }), sub === null);
   const { run, notice } = useSetupAction(refreshStatus);
 
   const load = useCallback(() => {
@@ -113,7 +115,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
 
   if (page === null) {
     return (
-      <Screen scroll>
+      <Screen scroll {...keep}>
         <Header title="Settings" />
         {error !== null && <Notice tone="danger">{error}</Notice>}
         <Group>
@@ -128,7 +130,7 @@ export function SettingsScreen({ status, refreshStatus, at = null, onAt }: { sta
   const title = SETTINGS_PAGES.find((p) => p.key === page)?.title ?? 'Settings';
 
   return (
-    <Screen scroll>
+    <Screen scroll {...keep}>
       <Back onBack={() => setPage(null)} />
       <Header title={title} />
       {error !== null && <Notice tone="danger">{error}</Notice>}

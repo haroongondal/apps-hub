@@ -278,6 +278,8 @@ export function TagsSheet({
 }) {
   const [known, setKnown] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  // New tags typed here, in the library only after Save.
+  const [added, setAdded] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [loaded, setLoaded] = useState(false);
@@ -300,19 +302,25 @@ export function TagsSheet({
   const add = () => {
     const tag = draftTag();
     if (!tag) return;
-    if (!known.includes(tag)) setKnown((k) => [...k, tag]);
+    if (!known.includes(tag)) {
+      setKnown((k) => [...k, tag]);
+      setAdded((a) => [...a, tag]);
+    }
     setSelected((s) => (s.includes(tag) ? s : [...s, tag]));
     setDraft('');
   };
+  const typed = draftTag();
+  const unsaved = (typed !== null && !selected.includes(typed)) || added.some((t) => selected.includes(t));
+  useUnsaved(unsaved, ...UNSAVED);
+  const close = () => (unsaved ? void askLeave(...UNSAVED).then((yes) => yes && onClose()) : onClose());
   const toggle = (name: string) =>
     setSelected((s) => (s.includes(name) ? s.filter((n) => n !== name) : [...s, name]));
 
   const save = async () => {
     // Saving before the item's tags have loaded would replace them with nothing.
     if (!loaded) return;
-    const tag = draftTag();
     try {
-      await onSave(tag && !selected.includes(tag) ? [...selected, tag] : selected);
+      await onSave(typed && !selected.includes(typed) ? [...selected, typed] : selected);
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -320,7 +328,7 @@ export function TagsSheet({
   };
 
   return (
-    <Sheet visible title="Tags" doneLabel="Save" onClose={onClose} onDone={save}>
+    <Sheet visible title="Tags" doneLabel="Save" onClose={close} onDone={save}>
       <Field
         label="Add a tag"
         value={draft}

@@ -59,6 +59,13 @@ export function saysSubmit(text: string): boolean {
   return t.length <= 30 && (MAKES.test(t) || SIGNS_IN.test(t) || SENDS.test(t));
 }
 
+const EYE = /^(show|hide|toggle|show ?(or|\/) ?hide)( ((the|my|your|new|current) )*password( visibility)?)?$/;
+
+/** Whether a button's text says it shows or hides the password, and nothing else: "Show my account" can be the sign-in. */
+export function saysEye(text: string): boolean {
+  return EYE.test(text.trim().toLowerCase().replace(/\s+/g, ' '));
+}
+
 /** Whether a form makes an account, by its words from the nearest (its button) to the farthest (the page's address): the first that says either decides. */
 export function pageMakesAccount(words: readonly string[]): boolean {
   for (const w of words) {
